@@ -104,6 +104,10 @@ test("db-migrations job runs the migration round trip test", () => {
   assert.match(runsOf("db-migrations"), /Backend\/db\/tests\/catalog\.test\.sh|db\/tests\/catalog\.test\.sh/);
 });
 
+test("db-fact job runs the fact schema and Cost Export plan test in its own job", () => {
+  assert.match(runsOf("db-fact"), /Backend\/db\/tests\/fact\.test\.sh/);
+});
+
 test("repo-tooling job runs on every event and runs the hook and CI script tests", () => {
   assert.equal(jobs["repo-tooling"].if, undefined);
   const runs = runsOf("repo-tooling");
