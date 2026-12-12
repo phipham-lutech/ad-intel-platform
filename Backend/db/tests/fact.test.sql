@@ -609,82 +609,165 @@ SELECT pg_temp.expect_equal(
   (SELECT count(*)::int FROM fx_effective_rates WHERE rate_date = '2026-12-05'), 2,
   'fx_effective_rates has one row per day and currency');
 
--- ingestion_watermarks
+-- ingestion_watermarks: Ad Account rows are keyed by ad_account_id, Adjust rows by the app token (ingest-raw.v1)
 SELECT pg_temp.expect_ok(
-  $q$INSERT INTO ingestion_watermarks (platform_code, ad_account_id, reporting_date, reporting_hour, kind)
+  $q$INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind)
      VALUES ('meta', '00000000-0000-0000-0000-0000000000c0', '2026-12-05', 3, 'delivery')$q$,
   'watermark insert defaults to pending');
 SELECT pg_temp.expect_equal(
-  (SELECT status FROM ingestion_watermarks WHERE reporting_hour = 3), 'pending', 'watermark default status');
+  (SELECT status || ' ' || platform_code || ' ' || account_ref FROM ingestion_watermarks WHERE reporting_hour = 3),
+  'pending meta 00000000-0000-0000-0000-0000000000c0', 'watermark default status, platform_code and account_ref');
 SELECT pg_temp.expect_error(
-  $q$INSERT INTO ingestion_watermarks (platform_code, ad_account_id, reporting_date, reporting_hour, kind)
+  $q$INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind)
      VALUES ('meta', '00000000-0000-0000-0000-0000000000c0', '2026-12-05', 3, 'delivery')$q$,
-  '23505', 'watermark primary key (platform, account, date, hour, kind)');
+  '23505', 'watermark primary key (source, account, date, hour, kind)');
 SELECT pg_temp.expect_ok(
-  $q$INSERT INTO ingestion_watermarks (platform_code, ad_account_id, reporting_date, reporting_hour, kind, status,
+  $q$INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind, status,
        payload_sha256, r2_key, fx_provisional, last_synced_at)
      VALUES ('meta', '00000000-0000-0000-0000-0000000000c0', '2026-12-05', 4, 'delivery', 'ok',
              repeat('a', 64), 'raw/meta/2026-12-05/act_fact_' || repeat('a', 64) || '.json.zst', true, now())$q$,
   'watermark ok with payload');
 SELECT pg_temp.expect_ok(
-  $q$INSERT INTO ingestion_watermarks (platform_code, ad_account_id, reporting_date, reporting_hour, kind, status)
+  $q$INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind, status)
      VALUES ('meta', '00000000-0000-0000-0000-0000000000c0', '2026-12-05', 5, 'delivery', 'gap_retrying'),
             ('meta', '00000000-0000-0000-0000-0000000000c0', '2026-12-05', 6, 'delivery', 'anomaly_hold')$q$,
   'watermark gap_retrying and anomaly_hold');
 SELECT pg_temp.expect_error(
-  $q$INSERT INTO ingestion_watermarks (platform_code, ad_account_id, reporting_date, reporting_hour, kind, status)
+  $q$INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind, status)
      VALUES ('meta', '00000000-0000-0000-0000-0000000000c0', '2026-12-05', 7, 'delivery', 'done')$q$,
   '23514', 'watermark status domain');
 SELECT pg_temp.expect_error(
-  $q$INSERT INTO ingestion_watermarks (platform_code, ad_account_id, reporting_date, reporting_hour, kind)
+  $q$INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind)
      VALUES ('meta', '00000000-0000-0000-0000-0000000000c0', '2026-12-05', 24, 'delivery')$q$,
   '23514', 'watermark hour range');
 SELECT pg_temp.expect_ok(
-  $q$INSERT INTO ingestion_watermarks (platform_code, ad_account_id, reporting_date, reporting_hour, kind,
+  $q$INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind,
        hourly_unavailable)
      VALUES ('meta', '00000000-0000-0000-0000-0000000000c0', '2026-09-20', 0, 'delivery', true),
             ('meta', '00000000-0000-0000-0000-0000000000c0', '2026-12-05', 0, 'structure', false)$q$,
   'watermark: day-level backfill row on hour 0 and a structure pull');
 SELECT pg_temp.expect_error(
-  $q$INSERT INTO ingestion_watermarks (platform_code, ad_account_id, reporting_date, reporting_hour, kind,
+  $q$INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind,
        hourly_unavailable)
      VALUES ('meta', '00000000-0000-0000-0000-0000000000c0', '2026-09-20', 5, 'delivery', true)$q$,
   '23514', 'watermark hourly_unavailable only on hour 0');
 SELECT pg_temp.expect_error(
-  $q$INSERT INTO ingestion_watermarks (platform_code, ad_account_id, reporting_date, reporting_hour, kind)
-     VALUES ('meta', '00000000-0000-0000-0000-0000000000c0', '2026-12-05', 8, 'cohort')$q$,
-  '23514', 'watermark kind domain (Ad Account scoped kinds only)');
-SELECT pg_temp.expect_error(
-  $q$INSERT INTO ingestion_watermarks (platform_code, ad_account_id, reporting_date, reporting_hour, kind,
+  $q$INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind,
        payload_sha256)
      VALUES ('meta', '00000000-0000-0000-0000-0000000000c0', '2026-12-05', 8, 'delivery', 'xyz')$q$,
   '23514', 'watermark sha256 format');
 SELECT pg_temp.expect_error(
-  $q$INSERT INTO ingestion_watermarks (platform_code, ad_account_id, reporting_date, reporting_hour, kind)
+  $q$INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind)
      VALUES ('meta', gen_random_uuid(), '2026-12-05', 8, 'delivery')$q$,
   '23503', 'watermark ad account foreign key');
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind)
+     VALUES ('snapchat', '00000000-0000-0000-0000-0000000000c0', '2026-12-05', 8, 'delivery')$q$,
+  '23503', 'watermark source of an Ad Account row must be a known Ad Platform');
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind)
+     VALUES ('meta', '00000000-0000-0000-0000-0000000000c0', '2026-12-05', 8, 'cohort')$q$,
+  '23514', 'Ad Account rows only carry delivery and structure');
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO ingestion_watermarks (source, reporting_date, reporting_hour, kind)
+     VALUES ('meta', '2026-12-05', 8, 'delivery')$q$,
+  '23502', 'Ad Platform rows need an ad_account_id (account_ref is NOT NULL)');
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO ingestion_watermarks (source, ad_account_id, adjust_app_token, reporting_date, reporting_hour, kind)
+     VALUES ('meta', '00000000-0000-0000-0000-0000000000c0', 'tok', '2026-12-05', 8, 'delivery')$q$,
+  '23514', 'Ad Platform rows carry no Adjust app token');
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO ingestion_watermarks (source, ad_account_id, account_ref, reporting_date, reporting_hour, kind)
+     VALUES ('meta', '00000000-0000-0000-0000-0000000000c0', 'x', '2026-12-05', 8, 'delivery')$q$,
+  '428C9', 'account_ref is generated, never written');
 
--- anomaly_holds reference a watermark and allow one open hold per watermark and rule
+-- Adjust rows: every Adjust kind of ingest-raw.v1, keyed by app token, no Ad Account
 SELECT pg_temp.expect_ok(
-  $q$INSERT INTO anomaly_holds (platform_code, ad_account_id, reporting_date, reporting_hour, kind, rule, observed,
-       baseline)
+  $q$INSERT INTO ingestion_watermarks (source, adjust_app_token, reporting_date, reporting_hour, kind, status,
+       payload_sha256)
+     VALUES ('adjust', 'abc123token', '2026-12-05', 0, 'cohort', 'ok', repeat('b', 64)),
+            ('adjust', 'abc123token', '2026-12-05', 0, 'active_ad_revenue', 'ok', repeat('c', 64)),
+            ('adjust', 'abc123token', '2026-12-05', 0, 'skan', 'pending', NULL),
+            ('adjust', 'abc123token', '2026-12-05', 9, 'active_ad_revenue', 'pending', NULL)$q$,
+  'Adjust cohort, active_ad_revenue and skan watermarks');
+SELECT pg_temp.expect_equal(
+  (SELECT coalesce(platform_code, '-') || ' ' || account_ref FROM ingestion_watermarks
+    WHERE source = 'adjust' AND kind = 'cohort'),
+  '- abc123token', 'Adjust row has no platform_code and account_ref is the app token');
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO ingestion_watermarks (source, adjust_app_token, reporting_date, reporting_hour, kind)
+     VALUES ('adjust', 'abc123token', '2026-12-05', 0, 'cohort')$q$,
+  '23505', 'Adjust watermark primary key');
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO ingestion_watermarks (source, adjust_app_token, reporting_date, reporting_hour, kind)
+     VALUES ('adjust', 'abc123token', '2026-12-05', 1, 'delivery')$q$,
+  '23514', 'Adjust rows only carry cohort, active_ad_revenue and skan');
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO ingestion_watermarks (source, reporting_date, reporting_hour, kind)
+     VALUES ('adjust', '2026-12-05', 1, 'cohort')$q$,
+  '23502', 'Adjust rows need an app token (account_ref is NOT NULL)');
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO ingestion_watermarks (source, ad_account_id, adjust_app_token, reporting_date, reporting_hour, kind)
+     VALUES ('adjust', '00000000-0000-0000-0000-0000000000c0', 'abc123token', '2026-12-05', 1, 'cohort')$q$,
+  '23514', 'Adjust rows carry no ad_account_id');
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO ingestion_watermarks (source, adjust_app_token, reporting_date, reporting_hour, kind)
+     VALUES ('adjust', '', '2026-12-05', 1, 'cohort')$q$,
+  '23514', 'Adjust app token is not empty');
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind)
+     VALUES ('Meta', '00000000-0000-0000-0000-0000000000c0', '2026-12-05', 8, 'delivery')$q$,
+  '23514', 'watermark source format');
+
+-- SHA-256 dedup (FR-ING-04): the writer upserts on the primary key and skips an unchanged payload
+DO $$
+DECLARE
+  n integer;
+BEGIN
+  INSERT INTO ingestion_watermarks AS w (source, adjust_app_token, reporting_date, reporting_hour, kind, status,
+    payload_sha256)
+  VALUES ('adjust', 'abc123token', '2026-12-05', 0, 'cohort', 'ok', repeat('b', 64))
+  ON CONFLICT (source, account_ref, reporting_date, reporting_hour, kind) DO UPDATE
+    SET payload_sha256 = EXCLUDED.payload_sha256, last_synced_at = now()
+    WHERE w.payload_sha256 IS DISTINCT FROM EXCLUDED.payload_sha256;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  PERFORM pg_temp.expect_equal(n, 0, 'unchanged Adjust payload is skipped');
+  INSERT INTO ingestion_watermarks AS w (source, adjust_app_token, reporting_date, reporting_hour, kind, status,
+    payload_sha256)
+  VALUES ('adjust', 'abc123token', '2026-12-05', 0, 'cohort', 'ok', repeat('d', 64))
+  ON CONFLICT (source, account_ref, reporting_date, reporting_hour, kind) DO UPDATE
+    SET payload_sha256 = EXCLUDED.payload_sha256, last_synced_at = now()
+    WHERE w.payload_sha256 IS DISTINCT FROM EXCLUDED.payload_sha256;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  PERFORM pg_temp.expect_equal(n, 1, 'changed Adjust payload is written');
+  INSERT INTO ingestion_watermarks AS w (source, ad_account_id, reporting_date, reporting_hour, kind, status,
+    payload_sha256)
+  VALUES ('meta', '00000000-0000-0000-0000-0000000000c0', '2026-12-05', 4, 'delivery', 'ok', repeat('a', 64))
+  ON CONFLICT (source, account_ref, reporting_date, reporting_hour, kind) DO UPDATE
+    SET payload_sha256 = EXCLUDED.payload_sha256, last_synced_at = now()
+    WHERE w.payload_sha256 IS DISTINCT FROM EXCLUDED.payload_sha256;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  PERFORM pg_temp.expect_equal(n, 0, 'unchanged Ad Account payload is skipped');
+END $$;
+
+-- anomaly_holds reference an Ad Account watermark and allow one open hold per watermark and rule
+SELECT pg_temp.expect_ok(
+  $q$INSERT INTO anomaly_holds (source, ad_account_id, reporting_date, reporting_hour, kind, rule, observed, baseline)
      VALUES ('meta', '00000000-0000-0000-0000-0000000000c0', '2026-12-05', 6, 'delivery', 'spend_spike', 900, 200)$q$,
   'anomaly hold insert');
 SELECT pg_temp.expect_equal(
-  (SELECT status FROM anomaly_holds WHERE rule = 'spend_spike'), 'open', 'anomaly hold starts open');
+  (SELECT status || ' ' || (created_at IS NOT NULL)::text FROM anomaly_holds WHERE rule = 'spend_spike'),
+  'open true', 'anomaly hold starts open with created_at');
 SELECT pg_temp.expect_error(
-  $q$INSERT INTO anomaly_holds (platform_code, ad_account_id, reporting_date, reporting_hour, kind, rule, observed,
-       baseline)
+  $q$INSERT INTO anomaly_holds (source, ad_account_id, reporting_date, reporting_hour, kind, rule, observed, baseline)
      VALUES ('meta', '00000000-0000-0000-0000-0000000000c0', '2026-12-05', 6, 'delivery', 'spend_spike', 950, 200)$q$,
   '23505', 'one open hold per watermark and rule');
 SELECT pg_temp.expect_ok(
-  $q$INSERT INTO anomaly_holds (platform_code, ad_account_id, reporting_date, reporting_hour, kind, rule, observed,
-       baseline)
+  $q$INSERT INTO anomaly_holds (source, ad_account_id, reporting_date, reporting_hour, kind, rule, observed, baseline)
      VALUES ('meta', '00000000-0000-0000-0000-0000000000c0', '2026-12-05', 6, 'delivery', 'click_drop', 5, 100)$q$,
   'a different rule can hold the same watermark');
 SELECT pg_temp.expect_error(
-  $q$INSERT INTO anomaly_holds (platform_code, ad_account_id, reporting_date, reporting_hour, kind, rule, observed,
-       baseline)
+  $q$INSERT INTO anomaly_holds (source, ad_account_id, reporting_date, reporting_hour, kind, rule, observed, baseline)
      VALUES ('meta', '00000000-0000-0000-0000-0000000000c0', '2026-12-05', 20, 'delivery', 'spend_spike', 1, 1)$q$,
   '23503', 'anomaly hold needs an existing watermark');
 SELECT pg_temp.expect_error(
@@ -693,22 +776,21 @@ SELECT pg_temp.expect_error(
 SELECT pg_temp.expect_ok(
   $q$UPDATE anomaly_holds SET status = 'released', resolved_at = now(), resolved_by = gen_random_uuid()
      WHERE rule = 'spend_spike'$q$,
-  'operator release');
+  'operator release records the resolver');
 SELECT pg_temp.expect_ok(
-  $q$INSERT INTO anomaly_holds (platform_code, ad_account_id, reporting_date, reporting_hour, kind, rule, observed,
-       baseline)
+  $q$INSERT INTO anomaly_holds (source, ad_account_id, reporting_date, reporting_hour, kind, rule, observed, baseline)
      VALUES ('meta', '00000000-0000-0000-0000-0000000000c0', '2026-12-05', 6, 'delivery', 'spend_spike', 800, 200)$q$,
   'a released hold does not block a new open hold');
 SELECT pg_temp.expect_ok(
-  $q$UPDATE anomaly_holds SET status = 'auto_released', resolved_at = now()
-     WHERE rule = 'click_drop'$q$,
-  'automatic release has no resolver');
+  $q$UPDATE anomaly_holds SET status = 'released', resolved_at = now() WHERE rule = 'click_drop'$q$,
+  'automatic release is released with no resolver');
 SELECT pg_temp.expect_error(
-  $q$UPDATE anomaly_holds SET resolved_by = gen_random_uuid() WHERE rule = 'click_drop'$q$,
-  '23514', 'only a manual release records a resolver');
+  $q$UPDATE anomaly_holds SET resolved_by = gen_random_uuid()
+     WHERE rule = 'spend_spike' AND status = 'open'$q$,
+  '23514', 'an open hold has no resolver');
 SELECT pg_temp.expect_error(
-  $q$UPDATE anomaly_holds SET status = 'dismissed', resolved_at = now() WHERE rule = 'click_drop'$q$,
-  '23514', 'anomaly hold status domain');
+  $q$UPDATE anomaly_holds SET status = 'auto_released', resolved_at = now() WHERE rule = 'click_drop'$q$,
+  '23514', 'anomaly hold status domain matches AnomalyHoldStatus (open, released)');
 
 -- spend_revisions
 SELECT pg_temp.expect_ok(
