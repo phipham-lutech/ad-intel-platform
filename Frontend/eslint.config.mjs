@@ -7,7 +7,7 @@ import tseslint from "typescript-eslint";
 import adintel from "./eslint-rules/no-jsdoc.mjs";
 
 export default tseslint.config(
-  { ignores: ["dist", "coverage", "node_modules", "playwright-report", "test-results"] },
+  { ignores: ["dist", "coverage", "node_modules", "playwright-report", "test-results", "public/mockServiceWorker.js"] },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   {
