@@ -10,13 +10,14 @@
     "build": "pnpm -r build",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "pnpm -r typecheck",
-    "test": "node --test eslint-rules/ contracts/fixtures/ && pnpm -r test",
+    "test": "node --test eslint-rules/ contracts/fixtures/ deploy/tests/deploy-config.test.mjs && pnpm -r test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "openapi:gen": "bash scripts/openapi-generate.sh",
     "openapi:check": "bash scripts/openapi-check.sh",
     "contracts:gen": "node packages/contracts-ts/codegen/cli.mts",
-    "contracts:check": "bash scripts/contracts-check.sh"
+    "contracts:check": "bash scripts/contracts-check.sh",
+    "deploy:rehearsal": "bash deploy/tests/rehearsal.sh"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
@@ -30,6 +31,7 @@
     "prettier": "^3.10.2",
     "ts-jest": "^29.4.15",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.75.0"
+    "typescript-eslint": "^8.75.0",
+    "yaml": "^2.9.1"
   }
 }

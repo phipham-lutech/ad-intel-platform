@@ -1,0 +1,452 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { parse } from "yaml";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const deployDir = join(here, "..");
+const backendDir = join(deployDir, "..");
+const repoDir = join(backendDir, "..");
+
+const read = (path) => readFileSync(path, "utf8");
+const compose = parse(read(join(deployDir, "compose.prod.yml")), { merge: true });
+const rehearsal = parse(read(join(deployDir, "compose.rehearsal.yml")), { merge: true });
+const envExample = read(join(deployDir, "prod.env.example"));
+
+const SECRET_KEY = /(PASSWORD|SECRET|TOKEN|ENCRYPTION_KEY|ACCESS_KEY)/;
+const ONE_SHOT = new Set(["migrate"]);
+const APP_SERVICES = ["api", "workers", "data-core", "web"];
+const DOCKERFILES = {
+  api: join(backendDir, "apps/api/Dockerfile"),
+  workers: join(backendDir, "apps/workers/Dockerfile"),
+  "data-core": join(backendDir, "crates/data-core/Dockerfile"),
+  migrate: join(backendDir, "db/Dockerfile"),
+  backup: join(deployDir, "backup/Dockerfile"),
+  web: join(repoDir, "Frontend/Dockerfile"),
+};
+
+const envKeys = new Set(
+  envExample
+    .split("\n")
+    .filter((line) => /^[A-Z][A-Z0-9_]*=/.test(line))
+    .map((line) => line.split("=")[0]),
+);
+
+function interpolations(text) {
+  const found = [];
+  for (const match of text.matchAll(/\$\{([A-Z][A-Z0-9_]*)(:?[-?][^}]*)?\}/g)) {
+    found.push({ name: match[1], modifier: match[2] ?? "" });
+  }
+  return found;
+}
+
+function stageInstructions(dockerfile) {
+  return dockerfile
+    .replace(/\\\n/g, " ")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("#"));
+}
+
+function lastStage(dockerfile) {
+  const lines = stageInstructions(dockerfile);
+  const from = lines.map((line, index) => (/^FROM\s/i.test(line) ? index : -1)).filter((index) => index >= 0);
+  return lines.slice(from.at(-1));
+}
+
+function scratchDir() {
+  return mkdtempSync(join(tmpdir(), "adintel-deploy-test-"));
+}
+
+function envFile(mode) {
+  const file = join(scratchDir(), ".env.prod");
+  writeFileSync(file, "A=1\n");
+  chmodSync(file, mode);
+  return file;
+}
+
+function run(script, args, env = {}) {
+  return spawnSync("bash", [join(deployDir, script), ...args], {
+    encoding: "utf8",
+    env: { PATH: process.env.PATH, ...env },
+  });
+}
+
+describe("compose.prod.yml", () => {
+  it("declares the production topology", () => {
+    assert.deepEqual(Object.keys(compose.services).sort(), [
+      "api",
+      "backup",
+      "caddy",
+      "data-core",
+      "migrate",
+      "postgres",
+      "redis",
+      "web",
+      "workers",
+    ]);
+  });
+
+  it("publishes ports only through the caddy edge", () => {
+    for (const [name, service] of Object.entries(compose.services)) {
+      if (name === "caddy") {
+        assert.ok(service.ports.length >= 2, "caddy publishes http and https");
+      } else {
+        assert.equal(service.ports, undefined, `${name} must not publish host ports`);
+      }
+    }
+  });
+
+  it("restarts and health-checks every long running service", () => {
+    for (const [name, service] of Object.entries(compose.services)) {
+      if (ONE_SHOT.has(name)) {
+        assert.equal(service.restart, "no", `${name} is a one-shot job`);
+        continue;
+      }
+      assert.equal(service.restart, "unless-stopped", `${name} restart policy`);
+      if (!service.build) assert.ok(service.healthcheck?.test, `${name} needs a healthcheck`);
+    }
+  });
+
+  it("pins every third-party image to a version tag", () => {
+    for (const [name, service] of Object.entries(compose.services)) {
+      if (service.build) continue;
+      assert.match(service.image, /:\d[\w.-]*$/, `${name} image must be pinned: ${service.image}`);
+    }
+  });
+
+  it("builds first-party images from the repository with a release tag", () => {
+    for (const name of [...APP_SERVICES, "migrate", "backup"]) {
+      const service = compose.services[name];
+      assert.ok(service.build, `${name} has a build section`);
+      assert.match(service.image, /\$\{ADINTEL_IMAGE_PREFIX/, `${name} image uses the registry prefix`);
+      assert.match(service.image, /\$\{ADINTEL_TAG/, `${name} image carries the release tag`);
+    }
+  });
+
+  it("never hardcodes a secret value", () => {
+    for (const [name, service] of Object.entries(compose.services)) {
+      const environment = service.environment ?? {};
+      for (const [key, value] of Object.entries(environment)) {
+        if (SECRET_KEY.test(key)) {
+          assert.match(String(value), /^\$\{[A-Z0-9_]+(:?[-?][^}]*)?\}$/, `${name}.${key} must come from the env file`);
+        }
+      }
+      assert.equal(service.build?.args, undefined, `${name} must not take build args that could carry secrets`);
+      for (const value of Object.values(environment)) {
+        assert.doesNotMatch(String(value), /:\/\/[^:/@$]+:[^$@]+@/, `${name} embeds a literal password in a URL`);
+      }
+    }
+  });
+
+  it("documents every required variable in prod.env.example", () => {
+    const text = read(join(deployDir, "compose.prod.yml"));
+    const rehearsalText = read(join(deployDir, "compose.rehearsal.yml"));
+    const generated = new Set(["ADINTEL_TAG"]);
+    for (const { name, modifier } of [...interpolations(text), ...interpolations(rehearsalText)]) {
+      if (generated.has(name)) continue;
+      if (modifier.startsWith(":?") || modifier === "") {
+        assert.ok(envKeys.has(name), `${name} is required by compose but missing from prod.env.example`);
+      }
+    }
+  });
+
+  it("runs migrations before any app service starts", () => {
+    for (const name of ["api", "workers", "data-core"]) {
+      assert.equal(compose.services[name].depends_on.migrate.condition, "service_completed_successfully");
+    }
+    assert.equal(compose.services.migrate.depends_on.postgres.condition, "service_healthy");
+  });
+
+  it("hardens the first-party application containers", () => {
+    for (const name of ["api", "workers", "data-core"]) {
+      const service = compose.services[name];
+      assert.ok(service.cap_drop?.includes("ALL"), `${name} drops capabilities`);
+      assert.ok(service.security_opt?.includes("no-new-privileges:true"), `${name} no-new-privileges`);
+      assert.equal(service.read_only, true, `${name} read-only root filesystem`);
+    }
+  });
+
+  it("rotates container logs", () => {
+    for (const [name, service] of Object.entries(compose.services)) {
+      assert.equal(service.logging?.options?.["max-size"], "10m", `${name} log rotation`);
+    }
+  });
+
+  it("keeps redis durable because the ingest stream is the hand-off to data-core", () => {
+    const command = JSON.stringify(compose.services.redis.command);
+    assert.match(command, /--appendonly yes/);
+    assert.match(command, /--requirepass/);
+  });
+
+  it("keeps postgres and redis off the edge network that caddy shares", () => {
+    assert.deepEqual(compose.services.postgres.networks, ["backend"]);
+    assert.deepEqual(compose.services.redis.networks, ["backend"]);
+    assert.deepEqual(compose.services.caddy.networks, ["edge"]);
+    for (const name of ["web", "api", "data-core"]) assert.ok(compose.services[name].networks.includes("edge"), name);
+  });
+
+  it("persists state in named volumes only", () => {
+    assert.deepEqual(Object.keys(compose.volumes).sort(), [
+      "backup-spool",
+      "caddy-config",
+      "caddy-data",
+      "postgres-data",
+      "redis-data",
+    ]);
+  });
+});
+
+describe("compose.rehearsal.yml", () => {
+  it("adds only the local R2 emulator and bucket bootstrap", () => {
+    assert.deepEqual(Object.keys(rehearsal.services).sort(), ["backup", "floci", "r2-init"]);
+    assert.equal(rehearsal.services.floci.ports, undefined);
+  });
+});
+
+describe("prod.env.example", () => {
+  it("contains placeholders only, never a live secret", () => {
+    for (const line of envExample.split("\n")) {
+      const match = /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(line);
+      if (!match || !SECRET_KEY.test(match[1])) continue;
+      assert.match(match[2], /^(CHANGE_ME[A-Z_]*)?$/, `${match[1]} must be a placeholder`);
+    }
+  });
+
+  it("is committable while the real env file stays ignored", () => {
+    const check = (file) => spawnSync("git", ["check-ignore", "-q", file], { cwd: repoDir });
+    assert.equal(check("Backend/deploy/.env.prod").status, 0, ".env.prod must be ignored");
+    assert.equal(check("Backend/deploy/prod.env.example").status, 1, "prod.env.example must be tracked");
+  });
+});
+
+describe("Dockerfiles", () => {
+  for (const [name, path] of Object.entries(DOCKERFILES)) {
+    describe(name, () => {
+      it("exists", () => {
+        assert.ok(existsSync(path), `${path} is missing`);
+      });
+
+      it("pins base images and carries no secret build args", () => {
+        const text = read(path);
+        for (const match of text.matchAll(/^ARG\s+(\w*IMAGE\w*)=(.+)$/gm)) {
+          assert.match(match[2], /:\d[\w.-]*(@sha256:[0-9a-f]{64})?(\s|$)/, `${match[1]} must be pinned`);
+        }
+        for (const line of stageInstructions(text)) {
+          if (/^(ARG|ENV)\s/i.test(line)) assert.doesNotMatch(line, SECRET_KEY, `secret-like name in: ${line}`);
+          assert.doesNotMatch(line, /^(COPY|ADD)\s.*\.env/i, `must not copy env files: ${line}`);
+        }
+      });
+
+      it("runs as a non-root user and declares a health check", () => {
+        const final = lastStage(read(path)).join("\n");
+        assert.match(final, /^USER\s+(?!root\b)(?!0\b)\S+/m, "final stage needs a non-root USER");
+        if (name !== "migrate") assert.match(final, /^HEALTHCHECK\s/m, "final stage needs a HEALTHCHECK");
+      });
+    });
+  }
+
+  it("ignores env files and build output in the build contexts", () => {
+    for (const file of [join(backendDir, ".dockerignore"), join(repoDir, "Frontend/.dockerignore")]) {
+      const lines = read(file).split("\n");
+      assert.ok(lines.includes(".env*") || lines.includes("**/.env*"), `${file} must ignore .env*`);
+      assert.ok(lines.includes("**/node_modules"), `${file} must ignore node_modules`);
+    }
+  });
+});
+
+describe("Caddyfile", () => {
+  const caddyfile = read(join(deployDir, "caddy/Caddyfile"));
+
+  it("terminates TLS for the configured site and requires an ACME contact", () => {
+    assert.match(caddyfile, /email \{\$ACME_EMAIL\}/);
+    assert.match(caddyfile, /^\{\$SITE_ADDRESS\} \{/m);
+    assert.match(caddyfile, /Strict-Transport-Security/);
+  });
+
+  it("keeps /internal off the public edge, ahead of the catch-all handler", () => {
+    assert.match(caddyfile, /@internal path \/internal \/internal\/\*/);
+    assert.ok(caddyfile.indexOf("handle @internal") < caddyfile.indexOf("handle /api/export"), "block comes first");
+    assert.match(caddyfile, /handle @internal \{\s*respond 404/);
+  });
+
+  it("routes by path to api, data-core and the static web image", () => {
+    assert.match(caddyfile, /handle \/api\/export\/\*\s*\{\s*reverse_proxy data-core:8081/);
+    assert.match(caddyfile, /handle \/api\/v1\/\*\s*\{\s*reverse_proxy api:3000/);
+    assert.match(caddyfile, /handle \/healthz\s*\{\s*reverse_proxy api:3000/);
+    assert.match(caddyfile, /handle\s*\{\s*reverse_proxy web:8080/);
+  });
+
+  it("does not write credentials into the access log", () => {
+    assert.match(caddyfile, /request>headers>X-Api-Key delete/);
+  });
+});
+
+describe("apply-lifecycle.sh", () => {
+  const print = (kind, env = {}) => {
+    const result = run("backup/apply-lifecycle.sh", ["--print", kind], env);
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+
+  it("expires Raw Payloads after 180 days by default", () => {
+    const [rule] = print("raw").Rules;
+    assert.equal(rule.Status, "Enabled");
+    assert.equal(rule.Expiration.Days, 180);
+    assert.deepEqual(rule.Filter, { Prefix: "" });
+    assert.equal(rule.AbortIncompleteMultipartUpload.DaysAfterInitiation, 7);
+  });
+
+  it("expires daily backups after the retention window", () => {
+    const [rule] = print("backup", { BACKUP_RETENTION_DAYS: "21" }).Rules;
+    assert.equal(rule.Expiration.Days, 21);
+    assert.equal(rule.Filter.Prefix, "postgres/");
+  });
+
+  it("rejects a retention window that is not a positive integer", () => {
+    const result = run("backup/apply-lifecycle.sh", ["--print", "raw"], { RAW_RETENTION_DAYS: "0" });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /RAW_RETENTION_DAYS/);
+  });
+});
+
+describe("backup scheduling", () => {
+  const delay = (target, now) => {
+    const result = spawnSync(
+      "bash",
+      ["-c", `. "${join(deployDir, "backup/lib.sh")}"; seconds_until "${target}" "${now}"`],
+      { encoding: "utf8", env: { PATH: process.env.PATH } },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    return Number(result.stdout.trim());
+  };
+
+  it("waits until the next occurrence of the configured time", () => {
+    assert.equal(delay("03:30", "03:00:00"), 1800);
+    assert.equal(delay("03:30", "04:00:00"), 23.5 * 3600);
+    assert.equal(delay("03:30", "03:30:00"), 86400);
+    assert.equal(delay("00:05", "23:59:30"), 330);
+  });
+
+  it("rejects a malformed time", () => {
+    const result = spawnSync("bash", ["-c", `. "${join(deployDir, "backup/lib.sh")}"; seconds_until 25:99 00:00:00`], {
+      encoding: "utf8",
+    });
+    assert.notEqual(result.status, 0);
+  });
+});
+
+describe("backup-health.sh", () => {
+  const health = (status, now, started = String(now)) => {
+    const file = join(scratchDir(), "status");
+    writeFileSync(file, status);
+    return run("backup/backup-health.sh", [], {
+      BACKUP_STATUS_FILE: file,
+      NOW_EPOCH: String(now),
+      BACKUP_STARTED_EPOCH: String(started),
+    }).status;
+  };
+
+  it("is healthy right after a successful backup", () => {
+    assert.equal(health("last_success_epoch=1000000\n", 1000000 + 3600), 0);
+  });
+
+  it("turns unhealthy when the last success is older than 26 hours", () => {
+    assert.equal(health("last_success_epoch=1000000\n", 1000000 + 27 * 3600), 1);
+  });
+
+  it("gives a fresh container one window before the first backup is due", () => {
+    assert.equal(health("", 5000000, 5000000 - 3600), 0);
+    assert.equal(health("", 5000000, 5000000 - 27 * 3600), 1);
+  });
+});
+
+describe("deploy.sh", () => {
+  const dry = (args, env = {}) =>
+    run("scripts/deploy.sh", args, { DEPLOY_DRY_RUN: "1", ADINTEL_RELEASE_TAG: "abc123", ...env });
+
+  it("refuses to run without an env file", () => {
+    const result = dry(["up"], { ENV_FILE: "/nonexistent/.env.prod" });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /env file/);
+  });
+
+  it("refuses an env file readable by group or others", () => {
+    const result = dry(["up"], { ENV_FILE: envFile(0o644) });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /chmod 600/);
+  });
+
+  it("rejects an unknown command", () => {
+    const result = dry(["explode"], { ENV_FILE: envFile(0o600) });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /usage/i);
+  });
+
+  it("builds, backs up, then starts the stack on up", () => {
+    const result = dry(["up"], {
+      ENV_FILE: envFile(0o600),
+      DEPLOY_DRY_RUN_POSTGRES_UP: "1",
+      DEPLOY_STATE_DIR: scratchDir(),
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const lines = result.stdout.split("\n").filter((line) => line.startsWith("+ "));
+    const at = (needle) => lines.findIndex((line) => line.includes(needle));
+    assert.ok(at(" build") >= 0, "builds images");
+    assert.ok(at("backup.sh") > at(" build"), "takes the pre-deploy backup after building");
+    assert.ok(at("up -d") > at("backup.sh"), "starts the stack after the backup");
+    assert.ok(lines.every((line) => line.includes("ADINTEL_TAG=abc123") || !line.includes("compose")));
+  });
+
+  it("rolls back to a named tag without building", () => {
+    const result = dry(["rollback", "v1"], { ENV_FILE: envFile(0o600), DEPLOY_STATE_DIR: scratchDir() });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /ADINTEL_TAG=v1/);
+    assert.match(result.stdout, /up -d --no-build/);
+    assert.doesNotMatch(result.stdout, / build( |$)/);
+  });
+});
+
+describe("shell scripts", () => {
+  const scripts = [
+    "backup/lib.sh",
+    "backup/backup.sh",
+    "backup/restore.sh",
+    "backup/backup-loop.sh",
+    "backup/backup-health.sh",
+    "backup/apply-lifecycle.sh",
+    "scripts/deploy.sh",
+    "scripts/check-image-secrets.sh",
+    "tests/rehearsal.sh",
+  ];
+  for (const script of scripts) {
+    it(`${script} parses and uses strict mode`, () => {
+      const path = join(deployDir, script);
+      assert.ok(existsSync(path), `${script} is missing`);
+      assert.equal(spawnSync("bash", ["-n", path]).status, 0);
+      if (!script.endsWith("lib.sh")) assert.match(read(path), /^set -[a-z]*e[a-z]*u|^set -euo pipefail/m);
+    });
+  }
+});
+
+describe("runbook", () => {
+  const runbook = read(join(deployDir, "RUNBOOK.md"));
+
+  it("covers install, deploy, rollback, backup, restore and the deferred VPS acceptance", () => {
+    for (const heading of [
+      /^## .*Cài mới/m,
+      /^## .*Triển khai/m,
+      /^## .*Rollback/m,
+      /^## .*Backup/m,
+      /^## .*Restore/m,
+    ]) {
+      assert.match(runbook, heading);
+    }
+    assert.match(runbook, /VPS thật/);
+  });
+});
