@@ -70,6 +70,11 @@ export interface OverviewQuery {
 const isPendingScenario = (query: OverviewQuery): boolean =>
   query.os === "ios" && APPS.some((app) => app.id === query.app && app.bundle_id === PENDING_APP);
 
+const jitter = (index: number): number => {
+  const x = Math.sin(index * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x) - 0.5;
+};
+
 const parseDay = (iso: string): number => Date.parse(`${iso}T00:00:00Z`);
 
 const buildDaily = (from: string, to: string): Schemas["OverviewDailyPoint"][] => {
@@ -79,7 +84,7 @@ const buildDaily = (from: string, to: string): Schemas["OverviewDailyPoint"][] =
   const days = Math.round((end - start) / DAY_MS) + 1;
   return Array.from({ length: days }, (_, index) => {
     const date = new Date(start + index * DAY_MS).toISOString().slice(0, 10);
-    const noise = Math.sin(index * 12.9898) * 0.5;
+    const noise = jitter(index);
     const wave = Math.round(Math.sin(index / 3) * 900 + noise * 1200);
     const spend = 11000 + index * 120 + wave;
     const roas = 0.42 + Math.sin(index / 4) * 0.03 + noise * 0.025;

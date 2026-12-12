@@ -97,6 +97,14 @@ describe("GET /api/v1/overview", () => {
     expect(typeof body.daily[0]?.spend).toBe("string");
   });
 
+  it("varies from day to day instead of following a smooth curve", async () => {
+    const { body } = await getOverview("?from=2026-11-13&to=2026-12-12");
+    const spend = body.daily.map((point) => Number(point.spend));
+    const steps = spend.slice(1).map((value, index) => value - (spend[index] ?? 0));
+    const reversals = steps.slice(1).filter((step, index) => Math.sign(step) !== Math.sign(steps[index] ?? 0)).length;
+    expect(reversals).toBeGreaterThanOrEqual(8);
+  });
+
   it("splits spend by Ad Platform and lists recent Label changes", async () => {
     const { body } = await getOverview();
     expect(body.by_platform.map((entry) => entry.platform).sort()).toEqual(["google", "meta", "tiktok"]);
