@@ -19,6 +19,7 @@ beforeAll(() => {
   server.listen({ onUnhandledFrame: "error" });
 });
 afterEach(() => {
+  server.events.removeAllListeners();
   server.resetHandlers();
   resetInsightsMock();
 });
@@ -61,7 +62,7 @@ describe("insight review queue", () => {
   it("falls back to a statement template when the AI text is missing", async () => {
     await mount();
     expect(
-      await within(queuePanel()).findByText(/có Win Rate cao hơn \d\.\d+ lần so với nhóm còn lại/),
+      await within(queuePanel()).findByText(/có Win Rate cao hơn \d,\d{2} lần so với nhóm còn lại/),
     ).toBeInTheDocument();
   });
 
@@ -153,6 +154,35 @@ describe("insight review queue", () => {
     expect(
       within(evidence).getByRole("img", { name: /khoảng từ .* đến .*, khoảng tin cậy nằm trên 1\.0/ }),
     ).toBeInTheDocument();
+  });
+
+  it("shows platform-only evidence in the drawer even though /lift defaults to the mmp basis", async () => {
+    const user = userEvent.setup();
+    const lifts: (string | null)[] = [];
+    server.events.on("request:start", ({ request }) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith("/lift")) lifts.push(url.searchParams.get("basis"));
+    });
+    const evidenceRow = LIFT_ROWS[17];
+    expect(evidenceRow?.basis).toBe("platform_only");
+    await mount();
+    const list = await within(queuePanel()).findByRole("list", { name: "Danh sách Insight Chờ duyệt" });
+    const item = within(list)
+      .getAllByRole("listitem")
+      .find((li) => /Hook type = ugc có Win Rate cao hơn \d,\d{2} lần/.test(li.textContent));
+    expect(item).toBeDefined();
+    await user.click(within(item as HTMLElement).getByRole("button", { name: /^Xem bằng chứng/ }));
+    const drawer = await screen.findByRole("dialog", { name: "Chi tiết Insight" });
+    const evidence = await within(drawer).findByRole("list", { name: "Bằng chứng Lift" });
+    expect(within(evidence).getAllByRole("listitem")).toHaveLength(1);
+    expect(lifts).toEqual(expect.arrayContaining(["mmp", "platform_only"]));
+  });
+
+  it("treats a /lift request without basis as mmp, like the contract default", async () => {
+    const response = await fetch("http://localhost/api/v1/lift");
+    const body = (await response.json()) as { items: { basis: string }[] };
+    expect(body.items.length).toBeGreaterThan(0);
+    expect(body.items.every((row) => row.basis === "mmp")).toBe(true);
   });
 
   it("shows the empty state for a status without insights", async () => {

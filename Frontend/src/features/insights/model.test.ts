@@ -6,6 +6,7 @@ import {
   ciVerdict,
   countByStatus,
   formatLift,
+  formatLiftProse,
   insightSubject,
   matchesFilters,
   paginate,
@@ -68,6 +69,11 @@ describe("formatting", () => {
   it("formats lift to two decimals and falls back for invalid input", () => {
     expect(formatLift("1.4207")).toBe("1.42");
     expect(formatLift("abc")).toBe("–");
+  });
+
+  it("writes lift with a decimal comma inside Vietnamese statements", () => {
+    expect(formatLiftProse("2.1234")).toBe("2,12");
+    expect(formatLiftProse("abc")).toBe("–");
   });
 
   it("widens the CI scale to the next half step above the highest bound, at least 2", () => {

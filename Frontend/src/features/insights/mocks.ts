@@ -246,7 +246,8 @@ const listInsights = (params: URLSearchParams): Schemas["InsightPage"] => {
   const limit = Math.min(Math.max(Number.parseInt(params.get("limit") ?? "", 10) || DEFAULT_LIMIT, 1), 200);
   const filtered = store.filter(
     (insight) =>
-      (status === null || insight.status === status) && (wantedApp === null || insight.scope.app_id === wantedApp),
+      (status === null || insight.status === status) &&
+      (wantedApp === null || insight.scope.app_id === null || insight.scope.app_id === wantedApp),
   );
   const offset = decodeCursor(params.get("cursor"));
   const next = offset + limit;
@@ -257,12 +258,12 @@ const listInsights = (params: URLSearchParams): Schemas["InsightPage"] => {
 };
 
 const listLift = (params: URLSearchParams): Schemas["LiftList"] => {
-  const basis = toKnown(LIFT_BASES, params.get("basis"));
+  const basis = toKnown(LIFT_BASES, params.get("basis")) ?? "mmp";
   const wanted = (key: string): string | null => params.get(key);
   return {
     items: LIFT_ROWS.filter(
       (row) =>
-        (basis === null || row.basis === basis) &&
+        row.basis === basis &&
         (wanted("app_id") === null || row.app_id === wanted("app_id")) &&
         (wanted("os") === null || row.os === wanted("os")) &&
         (wanted("platform") === null || row.platform === wanted("platform")) &&

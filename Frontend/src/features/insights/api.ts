@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getClient, unwrap } from "../../app/api";
 import { DEFAULT_FILTERS } from "../../components/filters";
 
+import { LIFT_BASES } from "./model";
+
 import type { Schemas } from "../../api/client";
 import type { ApiError } from "../../app/api";
 import type { FilterState } from "../../components/filters";
@@ -50,10 +52,11 @@ export const buildLiftQuery = (filters: FilterState, options: LiftQueryOptions =
   ...(options.attribute === undefined ? {} : { attribute: options.attribute }),
 });
 
-export const buildScopeLiftQuery = (scope: LiftScope): LiftQuery => ({
+export const buildScopeLiftQuery = (scope: LiftScope, basis: LiftBasis): LiftQuery => ({
   ...(scope.appId === null ? {} : { app_id: scope.appId }),
   ...(scope.os === null ? {} : { os: scope.os }),
   ...(scope.platform === null ? {} : { platform: scope.platform }),
+  basis,
 });
 
 const fetchAllInsights = async (query: InsightsQuery): Promise<Insight[]> => {
@@ -90,7 +93,12 @@ export const useLift = (filters: FilterState, options: LiftQueryOptions = {}): U
 export const useLiftEvidence = (scope: LiftScope | null): UseQueryResult<LiftRow[], ApiError> =>
   useQuery<LiftRow[], ApiError>({
     queryKey: ["lift", "evidence", scope],
-    queryFn: () => fetchLift(buildScopeLiftQuery(scope ?? { appId: null, os: null, platform: null })),
+    queryFn: async () => {
+      const target = scope ?? { appId: null, os: null, platform: null };
+      // The contract defaults /lift to basis=mmp, so evidence needs every basis to find platform-only rows.
+      const pages = await Promise.all(LIFT_BASES.map((basis) => fetchLift(buildScopeLiftQuery(target, basis))));
+      return pages.flat();
+    },
     enabled: scope !== null,
   });
 

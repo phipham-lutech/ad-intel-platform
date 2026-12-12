@@ -1,4 +1,4 @@
-import { insightSubject } from "./model";
+import { formatLiftProse, insightSubject } from "./model";
 
 import type { Insight } from "./model";
 import type { TFunction } from "i18next";
@@ -39,7 +39,7 @@ export const statementText = (t: TFunction<"insights">, insight: Insight): strin
           defaultValue: "",
           attribute: attributeLabel(t, subject.attribute),
           value: subject.value,
-          lift: subject.lift,
+          lift: formatLiftProse(subject.lift),
         });
   return templated === "" ? t("statement.unknown", { code: insight.statement_code }) : templated;
 };

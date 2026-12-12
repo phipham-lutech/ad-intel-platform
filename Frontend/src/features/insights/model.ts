@@ -61,6 +61,8 @@ export const formatLift = (value: string): string => {
   return Number.isNaN(parsed) ? "–" : parsed.toFixed(2);
 };
 
+export const formatLiftProse = (value: string): string => formatLift(value).replace(".", ",");
+
 export const matchesFilters = (insight: Insight, filters: FilterState): boolean => {
   const { app_id: appId, os, platform } = insight.scope;
   if (filters.app !== DEFAULT_FILTERS.app && appId !== null && appId !== filters.app) return false;
