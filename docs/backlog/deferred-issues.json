@@ -936,6 +936,58 @@
       "linked_task": "IAM-004",
       "estimated_effort": 1,
       "status": "open"
+    },
+    {
+      "id": "DEF-072",
+      "severity": "low",
+      "title": "Step-up dialog dựa vào mã lỗi STEP_UP_REQUIRED (401) rồi gọi lại, chưa dùng step_up_expires_at của /auth/me để",
+      "evidence": "Step-up dialog dựa vào mã lỗi STEP_UP_REQUIRED (401) rồi gọi lại, chưa dùng step_up_expires_at của /auth/me để hỏi trước",
+      "origin": "FE-008 2026-12-13",
+      "module": "frontend",
+      "affected": [],
+      "recommendation": "Đồng bộ với FE-002 (dialog Step-up dùng chung) và IAM-005",
+      "linked_task": "FE-008",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-073",
+      "severity": "low",
+      "title": "Backend openapi: Jest suite của apps/api lỗi do ESM (path-to-regexp, prettier dynamic import) trong sandbox, t",
+      "evidence": "Backend openapi: Jest suite của apps/api lỗi do ESM (path-to-regexp, prettier dynamic import) trong sandbox, trước FE-008 đã có",
+      "origin": "FE-008 2026-12-13",
+      "module": "frontend",
+      "affected": [],
+      "recommendation": "Kiểm tra cấu hình jest/ESM của apps/api",
+      "linked_task": "FE-008",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-074",
+      "severity": "low",
+      "title": "Danh sách Users và Audit dùng phân trang cursor Trước/Sau, chưa có tổng số bản ghi",
+      "evidence": "Danh sách Users và Audit dùng phân trang cursor Trước/Sau, chưa có tổng số bản ghi",
+      "origin": "FE-008 2026-12-13",
+      "module": "frontend",
+      "affected": [],
+      "recommendation": "Thêm total vào contract nếu cần",
+      "linked_task": "FE-008",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-075",
+      "severity": "low",
+      "title": "Filter Audit theo feature dựa trên catalog quyền và tiền tố permission, giả định backend lọc theo feature của ",
+      "evidence": "Filter Audit theo feature dựa trên catalog quyền và tiền tố permission, giả định backend lọc theo feature của permission",
+      "origin": "FE-008 2026-12-13",
+      "module": "frontend",
+      "affected": [],
+      "recommendation": "Xác minh khi IAM-004 xong",
+      "linked_task": "FE-008",
+      "estimated_effort": 1,
+      "status": "open"
     }
   ]
 }
