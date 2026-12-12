@@ -1,0 +1,118 @@
+import { http, HttpResponse } from "msw";
+
+import { API_BASE_PATH } from "../../../api/client";
+
+import type { Schemas } from "../../../api/client";
+import type { HttpHandler } from "msw";
+
+const ROOT = `*${API_BASE_PATH}`;
+const STEP_UP_MS = 10 * 60_000;
+export const MOCK_TOTP = "123456";
+export const MOCK_RECOVERY = "k3c9-2mfa-x81q";
+export const MOCK_PASSWORD = "adintel-demo-password";
+
+const baseUser: Schemas["CurrentUser"] = {
+  id: "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b01",
+  email: "minh.tran@lutech.vn",
+  display_name: "Trần Minh",
+  roles: ["analyst"],
+  permissions: ["overview.view", "campaigns.view", "creatives.view", "insights.view", "data-health.view"],
+  app_scope: { all: true, app_ids: [] },
+  step_up_expires_at: null,
+  two_factor_enabled: false,
+  two_factor_required: false,
+};
+
+interface MockState {
+  signedIn: boolean;
+  user: Schemas["CurrentUser"];
+}
+
+const initialState = (): MockState => ({ signedIn: true, user: { ...baseUser } });
+let state = initialState();
+
+export const resetAuthMock = (): void => {
+  state = initialState();
+};
+
+export const signOutMock = (): void => {
+  state = { ...state, signedIn: false };
+};
+
+export const setMockUser = (patch: Partial<Schemas["CurrentUser"]>): void => {
+  state = { ...state, user: { ...state.user, ...patch } };
+};
+
+const error = (code: string, status: number) => HttpResponse.json({ code, params: {} }, { status });
+const session = (): Schemas["Session"] => ({ csrf_token: "mock-csrf-token", user: state.user });
+const recoveryCodes = (): string[] =>
+  Array.from({ length: 10 }, (_, index) => `${MOCK_RECOVERY.slice(0, 5)}${String(index).padStart(2, "0")}ab-m2kc`);
+
+interface LoginBody {
+  email?: string;
+  password?: string;
+  totp_code?: string;
+  recovery_code?: string;
+}
+
+const login = async (request: Request): Promise<Response> => {
+  const body = (await request.json()) as LoginBody;
+  const email = body.email ?? "";
+  if (body.password === "locked") return error("ACCOUNT_LOCKED", 423);
+  if (body.password !== MOCK_PASSWORD) return error("INVALID_CREDENTIALS", 401);
+  const twoFactor = email.startsWith("2fa");
+  if (twoFactor) {
+    if (body.totp_code === undefined && body.recovery_code === undefined) return error("TWO_FACTOR_REQUIRED", 401);
+    if (body.totp_code !== undefined && body.totp_code !== MOCK_TOTP) return error("INVALID_TOTP_CODE", 401);
+    if (body.recovery_code !== undefined && body.recovery_code !== MOCK_RECOVERY) {
+      return error("INVALID_RECOVERY_CODE", 401);
+    }
+  }
+  state = {
+    signedIn: true,
+    user: {
+      ...baseUser,
+      email,
+      two_factor_enabled: twoFactor,
+      two_factor_required: email.startsWith("forced"),
+    },
+  };
+  return HttpResponse.json(session());
+};
+
+const stepUp = async (request: Request): Promise<Response> => {
+  const body = (await request.json()) as { password?: string; totp_code?: string };
+  if (body.totp_code !== undefined && body.totp_code !== MOCK_TOTP) return error("INVALID_TOTP_CODE", 401);
+  if (body.totp_code === undefined && body.password !== MOCK_PASSWORD) return error("INVALID_CREDENTIALS", 401);
+  const expires = new Date(Date.now() + STEP_UP_MS).toISOString();
+  state = { ...state, user: { ...state.user, step_up_expires_at: expires } };
+  return HttpResponse.json({ expires_at: expires });
+};
+
+export const authHandlers: HttpHandler[] = [
+  http.get(`${ROOT}/auth/me`, () => (state.signedIn ? HttpResponse.json(session()) : error("UNAUTHENTICATED", 401))),
+  http.post(`${ROOT}/auth/login`, ({ request }) => login(request)),
+  http.post(`${ROOT}/auth/logout`, () => {
+    state = { ...state, signedIn: false };
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.post(`${ROOT}/auth/step-up`, ({ request }) => stepUp(request)),
+  http.post(`${ROOT}/auth/2fa/setup`, () =>
+    HttpResponse.json({
+      secret: "JBSWY3DPEHPK3PXP",
+      otpauth_url: `otpauth://totp/AdIntel:${encodeURIComponent(state.user.email)}?secret=JBSWY3DPEHPK3PXP`,
+    }),
+  ),
+  http.post(`${ROOT}/auth/2fa/verify`, async ({ request }) => {
+    const body = (await request.json()) as { code?: string };
+    if (body.code !== MOCK_TOTP) return error("INVALID_TOTP_CODE", 400);
+    state = { ...state, user: { ...state.user, two_factor_enabled: true } };
+    return HttpResponse.json({ recovery_codes: recoveryCodes() });
+  }),
+  http.post(`${ROOT}/auth/2fa/disable`, async ({ request }) => {
+    const body = (await request.json()) as { code?: string };
+    if (body.code !== MOCK_TOTP) return error("INVALID_TOTP_CODE", 400);
+    state = { ...state, user: { ...state.user, two_factor_enabled: false } };
+    return new HttpResponse(null, { status: 204 });
+  }),
+];
