@@ -2,6 +2,7 @@ import { delay, http, HttpResponse } from "msw";
 
 import { API_BASE_PATH } from "../../api/client";
 import { createMockHandlers } from "../../api/mocks/handlers";
+import { creativeHandlers } from "../../features/creatives/mocks/handlers";
 import { insightsHandlers } from "../../features/insights/mocks";
 
 import { APPS, CAMPAIGNS } from "./fixtures";
@@ -34,6 +35,8 @@ const SESSION: Schemas["Session"] = {
       "overview.view",
       "campaigns.view",
       "creatives.view",
+      "creatives.edit_attributes",
+      "creatives.merge_split",
       "insights.view",
       "insights.review",
       "data-health.view",
@@ -156,4 +159,9 @@ const handWritten: HttpHandler[] = [
   ),
 ];
 
-export const handlers: HttpHandler[] = [...handWritten, ...insightsHandlers, ...createMockHandlers(ROOT)];
+export const handlers: HttpHandler[] = [
+  ...handWritten,
+  ...creativeHandlers,
+  ...insightsHandlers,
+  ...createMockHandlers(ROOT),
+];

@@ -1,0 +1,212 @@
+import { ATTRIBUTE_NAMES, buildAttributeRows, isTrusted } from "../attributes";
+
+import { buildSeed, toMetric, uuid } from "./seed";
+
+import type { Schemas } from "../../../api/client";
+import type { CreativeRecord } from "./seed";
+
+type Row = Schemas["CreativeRow"];
+type Detail = Schemas["CreativeDetail"];
+type Sort = Schemas["CreativeSort"];
+
+const DEFAULT_LIMIT = 24;
+const MAX_LIMIT = 200;
+const SORT_KEYS: readonly Sort[] = ["spend", "ipm", "hook_rate", "score", "name"];
+const LABELS: readonly Schemas["Label"][] = ["winner", "candidate", "learning", "fatigued", "underperform"];
+
+export class MockHttpError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string) {
+    super(code);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const platformsOf = (record: CreativeRecord): string[] => [...new Set(record.media.map((media) => media.platform))];
+
+const toRow = (record: CreativeRecord): Row => ({
+  id: record.id,
+  display_name: record.displayName,
+  kind: record.kind,
+  thumbnail_url: record.thumbnailUrl,
+  platforms: platformsOf(record),
+  spend: record.spend,
+  ipm: toMetric(record.ipm),
+  hook_rate: toMetric(record.hookRate),
+  score: record.score,
+  label: record.label,
+  platform_only: record.platformOnly,
+  attributes: record.attributes,
+});
+
+const toDetail = (record: CreativeRecord): Detail => ({
+  ...toRow(record),
+  attributes: record.attributes,
+  cohort_curve: [],
+  evaluations: record.evaluations,
+  latest_recommendation: null,
+  platform_media: record.media,
+  preview_url: null,
+  velocity: [],
+});
+
+const sortValue = (record: CreativeRecord, key: Sort): string | number | null => {
+  switch (key) {
+    case "name":
+      return record.displayName;
+    case "spend":
+      return Number(record.spend);
+    case "ipm":
+      return record.ipm === null ? null : Number(record.ipm);
+    case "hook_rate":
+      return record.hookRate === null ? null : Number(record.hookRate);
+    case "score":
+      return record.score === null ? null : Number(record.score);
+  }
+};
+
+const compare = (left: string | number, right: string | number): number =>
+  typeof left === "string" || typeof right === "string" ? String(left).localeCompare(String(right)) : left - right;
+
+const known = <T extends string>(values: readonly T[], raw: string | null): T | null =>
+  values.find((value) => value === raw) ?? null;
+
+const effectiveValue = (record: CreativeRecord, name: string): string | null =>
+  buildAttributeRows(record.attributes).find((row) => row.name === name)?.current?.value ?? null;
+
+const hasNoTrustedAttributes = (record: CreativeRecord): boolean => !record.attributes.some(isTrusted);
+
+const decodeCursor = (cursor: string | null): number => {
+  if (!cursor) return 0;
+  const offset = Number.parseInt(atob(cursor), 10);
+  return Number.isFinite(offset) && offset >= 0 ? offset : 0;
+};
+
+const matches = (value: string, wanted: string | null): boolean =>
+  wanted === null || wanted === "all" || value === wanted;
+
+export interface CreativeStore {
+  list: (params: URLSearchParams) => Schemas["CreativePage"];
+  get: (id: string) => Detail;
+  updateAttributes: (id: string, update: Schemas["AttributeAssignment"][]) => Detail;
+  merge: (request: Schemas["CreativeMergeRequest"]) => Detail;
+  split: (id: string, platformMediaIds: string[]) => Detail;
+}
+
+export const createCreativeStore = (seed: CreativeRecord[] = buildSeed()): CreativeStore => {
+  let records = seed;
+  let nextId = records.length + 1;
+
+  const find = (id: string): CreativeRecord => {
+    const record = records.find((candidate) => candidate.id === id);
+    if (record === undefined) throw new MockHttpError(404, "NOT_FOUND");
+    return record;
+  };
+
+  const replace = (next: CreativeRecord): void => {
+    records = records.map((record) => (record.id === next.id ? next : record));
+  };
+
+  const list = (params: URLSearchParams): Schemas["CreativePage"] => {
+    const label = known(LABELS, params.get("label"));
+    const sortKey = known(SORT_KEYS, params.get("sort"));
+    const attribute = params.get("attribute");
+    const attributeValue = params.get("attribute_value");
+    const text = params.get("q")?.toLowerCase() ?? "";
+    const limit = Math.min(Math.max(Number.parseInt(params.get("limit") ?? "", 10) || DEFAULT_LIMIT, 1), MAX_LIMIT);
+    const platform = params.get("platform");
+    const filtered = records.filter(
+      (record) =>
+        matches(record.appId, params.get("app_id")) &&
+        matches(record.os, params.get("os")) &&
+        (platform === null || platform === "all" || platformsOf(record).includes(platform)) &&
+        (label === null || record.label === label) &&
+        record.displayName.toLowerCase().includes(text) &&
+        (attribute === null || attribute === "" || effectiveValue(record, attribute) !== null) &&
+        (attribute === null || attributeValue === null || effectiveValue(record, attribute) === attributeValue) &&
+        (params.get("missing_attributes") !== "true" || hasNoTrustedAttributes(record)),
+    );
+    const factor = params.get("order") === "asc" ? 1 : -1;
+    const sorted =
+      sortKey === null
+        ? filtered
+        : [...filtered].sort((a, b) => {
+            const left = sortValue(a, sortKey);
+            const right = sortValue(b, sortKey);
+            if (left === null && right === null) return 0;
+            if (left === null) return 1;
+            if (right === null) return -1;
+            return compare(left, right) * factor;
+          });
+    const offset = decodeCursor(params.get("cursor"));
+    const next = offset + limit;
+    return {
+      items: sorted.slice(offset, next).map(toRow),
+      next_cursor: next < sorted.length ? btoa(String(next)) : null,
+    };
+  };
+
+  const updateAttributes = (id: string, update: Schemas["AttributeAssignment"][]): Detail => {
+    const record = find(id);
+    if (
+      update.length === 0 ||
+      update.some((item) => item.value.trim() === "" || !ATTRIBUTE_NAMES.some((n) => n === item.attribute))
+    ) {
+      throw new MockHttpError(400, "VALIDATION_FAILED");
+    }
+    const touched = new Set(update.map((item) => item.attribute));
+    const kept = record.attributes.filter((item) => !touched.has(item.attribute));
+    const manual = update.map((item): Schemas["AttributeValue"] => ({
+      attribute: item.attribute,
+      value: item.value.trim(),
+      source: "manual",
+      confidence: "1.000",
+    }));
+    const next = { ...record, attributes: [...kept, ...manual] };
+    replace(next);
+    return toDetail(next);
+  };
+
+  const merge = (request: Schemas["CreativeMergeRequest"]): Detail => {
+    const target = find(request.target_id);
+    const sources = request.source_ids.map(find);
+    if (sources.length === 0 || request.source_ids.includes(request.target_id)) {
+      throw new MockHttpError(400, "VALIDATION_FAILED");
+    }
+    const merged: CreativeRecord = {
+      ...target,
+      spend: sources.reduce((sum, item) => sum + Number(item.spend), Number(target.spend)).toFixed(4),
+      media: [...target.media, ...sources.flatMap((item) => item.media)],
+    };
+    const removed = new Set(request.source_ids);
+    records = records
+      .filter((record) => !removed.has(record.id))
+      .map((record) => (record.id === merged.id ? merged : record));
+    return toDetail(merged);
+  };
+
+  const split = (id: string, platformMediaIds: string[]): Detail => {
+    const record = find(id);
+    const moving = record.media.filter((media) => platformMediaIds.includes(media.id));
+    if (moving.length === 0 || moving.length >= record.media.length) throw new MockHttpError(400, "VALIDATION_FAILED");
+    const created: CreativeRecord = {
+      ...record,
+      id: uuid(1, nextId),
+      displayName: `${record.displayName}_split`,
+      media: moving,
+      label: null,
+      score: null,
+      evaluations: [],
+      attributes: [],
+    };
+    nextId += 1;
+    replace({ ...record, media: record.media.filter((media) => !platformMediaIds.includes(media.id)) });
+    records = [...records, created];
+    return toDetail(created);
+  };
+
+  return { list, get: (id) => toDetail(find(id)), updateAttributes, merge, split };
+};
