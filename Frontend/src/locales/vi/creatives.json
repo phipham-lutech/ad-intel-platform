@@ -1,0 +1,149 @@
+{
+  "page": {
+    "title": "Creative",
+    "count": "{{count}} creative",
+    "countMore": "{{count}}+ creative"
+  },
+  "tabs": {
+    "aria": "Lọc theo Label",
+    "all": "Tất cả"
+  },
+  "toolbar": {
+    "search": "Tìm creative",
+    "searchPlaceholder": "Tìm theo tên",
+    "attribute": "Attribute",
+    "anyAttribute": "Mọi attribute",
+    "attributeValue": "Giá trị attribute",
+    "anyValue": "Mọi giá trị",
+    "missingAttributes": "Chưa có attribute tin cậy",
+    "view": "Kiểu hiển thị",
+    "viewTable": "Bảng",
+    "viewGrid": "Lưới",
+    "sort": "Sắp xếp",
+    "hookRateHidden": "Hook Rate chỉ hiện khi lọc một Ad Platform, không so chéo nền tảng",
+    "hookRateHiddenLabel": "Vì sao ẩn Hook Rate",
+    "merge": "Gộp {{count}} creative",
+    "mergeHint": "Chọn từ 2 creative để gộp"
+  },
+  "columns": {
+    "creative": "Creative",
+    "platform": "Ad Platform",
+    "spend": "Spend",
+    "ipm": "IPM",
+    "hookRate": "Hook Rate",
+    "score": "Score",
+    "label": "Label",
+    "attributes": "Attribute"
+  },
+  "list": {
+    "caption": "Danh sách creative",
+    "gridLabel": "Lưới creative",
+    "empty": "Không có creative phù hợp",
+    "emptyHint": "Thử bỏ bớt bộ lọc hoặc mở rộng khoảng ngày",
+    "clearFilters": "Xóa bộ lọc",
+    "noLabel": "Chưa đánh giá",
+    "noAttributes": "Chưa có attribute tin cậy",
+    "moreAttributes": "+{{count}}",
+    "openCreative": "Mở {{name}}"
+  },
+  "merge": {
+    "title": "Gộp creative",
+    "description": "Chọn creative giữ lại. Platform Media của các creative còn lại được chuyển sang creative này.",
+    "keep": "Giữ lại",
+    "confirm": "Gộp",
+    "success": "Đã gộp {{count}} creative",
+    "targetLabel": "Creative giữ lại"
+  },
+  "detail": {
+    "back": "Creative",
+    "backAria": "Quay lại danh sách Creative",
+    "notFound": "Không tìm thấy creative",
+    "notFoundHint": "Creative có thể đã được gộp vào creative khác",
+    "preview": "Preview",
+    "previewFallback": "Chưa có ảnh xem trước",
+    "metrics": "Chỉ số",
+    "hookRateCrossPlatform": "Creative chạy nhiều Ad Platform, xem Hook Rate trong từng Evaluation",
+    "platformOnly": "Evaluation platform-only"
+  },
+  "attributes": {
+    "title": "Attribute",
+    "caption": "Attribute của creative",
+    "name": "Attribute",
+    "value": "Giá trị",
+    "source": "Nguồn",
+    "confidence": "Confidence",
+    "edit": "Sửa",
+    "save": "Lưu",
+    "cancel": "Hủy",
+    "empty": "Chưa có",
+    "lowConfidence": "Dưới 0.90, không được dùng để tính Lift",
+    "lowConfidenceLabel": "Confidence thấp",
+    "manualHint": "Giá trị nhập tay có ưu tiên cao nhất",
+    "inputLabel": "Giá trị {{name}}",
+    "saveSuccess": "Đã lưu attribute",
+    "saveError": "Không lưu được attribute",
+    "noChange": "Chưa có thay đổi",
+    "errors": {
+      "number": "Nhập số không âm",
+      "length": "Tối đa 64 ký tự"
+    },
+    "names": {
+      "format": "Format",
+      "concept": "Concept",
+      "hook_type": "Hook type",
+      "hook_seconds": "Hook seconds",
+      "opening_visual": "Opening visual",
+      "pace_bucket": "Pace",
+      "cta": "CTA",
+      "aspect_ratio": "Aspect ratio",
+      "audience": "Audience",
+      "proof": "Proof"
+    }
+  },
+  "source": {
+    "manual": "Nhập tay",
+    "enrichment": "Enrichment",
+    "naming": "Naming",
+    "ai": "AI"
+  },
+  "media": {
+    "title": "Platform Media",
+    "caption": "Platform Media đã gộp",
+    "select": "Chọn media {{ref}}",
+    "split": "Tách",
+    "splitSelected": "Tách {{count}} media",
+    "splitHint": "Chọn media để tách thành creative mới, giữ lại ít nhất một media",
+    "confirmTitle": "Tách thành creative mới",
+    "confirmDescription": "{{count}} Platform Media được chuyển sang một creative mới.",
+    "success": "Đã tách {{count}} media",
+    "linkSource": {
+      "enrichment": "Ads Management",
+      "phash": "pHash",
+      "manual": "Nhập tay"
+    },
+    "linkConfidence": "Độ khớp {{value}}",
+    "empty": "Chưa có Platform Media",
+    "linkSourceHeader": "Nguồn gộp"
+  },
+  "evaluations": {
+    "title": "Evaluation theo Ad Platform",
+    "caption": "Evaluation của creative theo Ad Platform và OS",
+    "platform": "Ad Platform",
+    "os": "OS",
+    "cohort": "Cohort",
+    "label": "Label",
+    "score": "Score",
+    "trust": "Data Trust",
+    "gates": "Gates",
+    "peers": "Peer",
+    "date": "Ngày",
+    "empty": "Chưa có Evaluation",
+    "emptyHint": "Creative cần đủ Spend để được chấm"
+  },
+  "errors": {
+    "generic": "Không tải được dữ liệu",
+    "NOT_FOUND": "Không tìm thấy dữ liệu",
+    "VALIDATION_FAILED": "Dữ liệu không hợp lệ",
+    "FORBIDDEN": "Bạn chưa có quyền thực hiện thao tác này"
+  }
+}

@@ -1,0 +1,237 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { delay, http, HttpResponse } from "msw";
+import { describe, expect, it } from "vitest";
+
+import { handlers } from "../../app/mocks/handlers";
+
+import { mount, server, setupMockServer } from "./testing";
+
+setupMockServer();
+
+const rowsOf = (): HTMLElement[] =>
+  within(screen.getByRole("table", { name: "Danh sách creative" }))
+    .getAllByRole("row")
+    .slice(1);
+
+const waitForRows = async (): Promise<HTMLElement[]> => {
+  await waitFor(() => {
+    expect(screen.queryAllByTestId("skeleton-row")).toHaveLength(0);
+    expect(rowsOf().length).toBeGreaterThan(0);
+  });
+  return rowsOf();
+};
+
+describe("Creatives list", () => {
+  it("shows skeleton rows while loading", async () => {
+    server.use(
+      http.get("*/api/v1/creatives", async () => {
+        await delay(200);
+        return HttpResponse.json({ items: [], next_cursor: null });
+      }),
+    );
+    await mount("/creatives");
+    expect((await screen.findAllByTestId("skeleton-row")).length).toBeGreaterThan(0);
+    expect(await screen.findByText("Không có creative phù hợp")).toBeInTheDocument();
+  });
+
+  it("shows one row per creative with label, platform and spend", async () => {
+    await mount("/creatives");
+    expect(await screen.findByRole("heading", { level: 1, name: "Creative" })).toBeInTheDocument();
+    const rows = await waitForRows();
+    expect(rows).toHaveLength(24);
+    expect(within(rows[0] as HTMLElement).getByText(/^\$/)).toBeInTheDocument();
+  });
+
+  it("sorts by spend descending by default and flips when the Spend header is clicked", async () => {
+    const user = userEvent.setup();
+    await mount("/creatives");
+    const spendOf = (row: HTMLElement): number =>
+      Number((within(row).getAllByText(/^\$[\d,]+$/)[0]?.textContent ?? "").replace(/[$,]/g, ""));
+    const first = await waitForRows();
+    expect(spendOf(first[0] as HTMLElement)).toBeGreaterThan(spendOf(first[1] as HTMLElement));
+    await user.click(screen.getByRole("button", { name: "Sắp xếp Spend" }));
+    await user.click(screen.getByRole("button", { name: "Sắp xếp Spend" }));
+    await waitFor(() => {
+      const rows = rowsOf();
+      expect(spendOf(rows[0] as HTMLElement)).toBeLessThan(spendOf(rows[1] as HTMLElement));
+    });
+  });
+
+  it("filters by Label tab", async () => {
+    const user = userEvent.setup();
+    await mount("/creatives");
+    await waitForRows();
+    await user.click(screen.getByRole("tab", { name: "winner" }));
+    await waitFor(() => {
+      const rows = rowsOf();
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) expect(within(row).getByText("winner")).toBeInTheDocument();
+    });
+  });
+
+  it("searches by name after a short debounce", async () => {
+    const user = userEvent.setup();
+    await mount("/creatives");
+    await waitForRows();
+    await user.type(screen.getByRole("searchbox", { name: "Tìm creative" }), "Tutorial");
+    await waitFor(() => {
+      const rows = rowsOf();
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) expect(within(row).getByText(/Tutorial/)).toBeInTheDocument();
+    });
+  });
+
+  it("filters by attribute and value", async () => {
+    const user = userEvent.setup();
+    await mount("/creatives");
+    await waitForRows();
+    expect(screen.getByRole("combobox", { name: "Giá trị attribute" })).toBeDisabled();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Attribute" }), "cta");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Giá trị attribute" }), "play_now");
+    await waitFor(() => {
+      expect(rowsOf().length).toBeGreaterThan(0);
+      expect(rowsOf().length).toBeLessThan(24);
+    });
+  });
+
+  it("filters creatives that have no trusted attributes", async () => {
+    const user = userEvent.setup();
+    await mount("/creatives");
+    await waitForRows();
+    await user.click(screen.getByRole("checkbox", { name: "Chưa có attribute tin cậy" }));
+    await waitFor(() => {
+      const rows = rowsOf();
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.length).toBeLessThan(24);
+      for (const row of rows) expect(within(row).getAllByText("Pending").length).toBeGreaterThan(0);
+    });
+  });
+
+  it("pages forward and back with the cursor", async () => {
+    const user = userEvent.setup();
+    await mount("/creatives");
+    const first = await waitForRows();
+    const firstName = first[0]?.textContent;
+    await user.click(screen.getByRole("button", { name: "Sau" }));
+    await waitFor(() => {
+      expect(screen.getByText("25–30")).toBeInTheDocument();
+    });
+    expect(rowsOf()).toHaveLength(6);
+    expect(screen.getByRole("button", { name: "Sau" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Trước" }));
+    await waitFor(() => {
+      expect(rowsOf()[0]?.textContent).toBe(firstName);
+    });
+  });
+
+  it("shows Hook Rate only when one Ad Platform is selected, with the reason in a tooltip trigger", async () => {
+    await mount("/creatives");
+    await waitForRows();
+    expect(screen.queryByRole("columnheader", { name: /Hook Rate/ })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Vì sao ẩn Hook Rate")).toBeInTheDocument();
+  });
+
+  it("shows Hook Rate when the platform filter is set", async () => {
+    await mount("/creatives?platform=tiktok");
+    await waitForRows();
+    expect(screen.getByRole("columnheader", { name: /Hook Rate/ })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Vì sao ẩn Hook Rate")).not.toBeInTheDocument();
+  });
+
+  it("shows an empty state with a way to clear filters", async () => {
+    const user = userEvent.setup();
+    await mount("/creatives");
+    await waitForRows();
+    await user.type(screen.getByRole("searchbox", { name: "Tìm creative" }), "zzzz-nothing");
+    expect(await screen.findByText("Không có creative phù hợp")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Xóa bộ lọc" }));
+    expect((await waitForRows()).length).toBeGreaterThan(0);
+  });
+
+  it("shows an error state and recovers on retry", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get("*/api/v1/creatives", () => HttpResponse.json({ code: "INTERNAL", params: {} }, { status: 500 })),
+    );
+    await mount("/creatives");
+    expect(await screen.findByRole("alert", {}, { timeout: 4000 })).toHaveTextContent("Đã xảy ra lỗi");
+    server.resetHandlers(...handlers);
+    await user.click(screen.getByRole("button", { name: "Thử lại" }));
+    expect((await waitForRows()).length).toBeGreaterThan(0);
+  });
+
+  it("switches to the grid view and opens a creative from a card", async () => {
+    const user = userEvent.setup();
+    const router = await mount("/creatives");
+    await waitForRows();
+    await user.click(screen.getByRole("button", { name: "Lưới" }));
+    const grid = await screen.findByRole("list", { name: "Lưới creative" });
+    const cards = within(grid).getAllByRole("listitem");
+    expect(cards).toHaveLength(24);
+    await user.click(within(cards[0] as HTMLElement).getByRole("button", { name: /^Mở / }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toMatch(/^\/creatives\/.+/);
+    });
+  });
+
+  it("opens the detail page when a row is clicked, keeping the global filters", async () => {
+    const user = userEvent.setup();
+    const router = await mount("/creatives?os=android");
+    const rows = await waitForRows();
+    await user.click(within(rows[0] as HTMLElement).getByText(/^[A-Z]{2}_/));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toMatch(/^\/creatives\/.+/);
+    });
+    expect(router.state.location.search).toMatchObject({ os: "android" });
+  });
+});
+
+describe("Creatives merge", () => {
+  it("enables the merge action from two selected creatives and merges into the chosen one", async () => {
+    const user = userEvent.setup();
+    await mount("/creatives");
+    const rows = await waitForRows();
+    const mergeButton = screen.getByRole("button", { name: /^Gộp \d+ creative$/ });
+    expect(mergeButton).toBeDisabled();
+    await user.click(within(rows[0] as HTMLElement).getByRole("checkbox"));
+    expect(mergeButton).toBeDisabled();
+    await user.click(within(rows[1] as HTMLElement).getByRole("checkbox"));
+    expect(mergeButton).toBeEnabled();
+    expect(mergeButton).toHaveTextContent("Gộp 2 creative");
+    await user.click(mergeButton);
+    const dialog = await screen.findByRole("dialog", { name: "Gộp creative" });
+    await user.click(within(dialog).getByRole("button", { name: "Gộp" }));
+    expect(await screen.findByText("Đã gộp 2 creative")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    await user.click(await screen.findByRole("button", { name: "Sau" }));
+    expect(await screen.findByText("25–29")).toBeInTheDocument();
+  });
+
+  it("hides selection and merge controls without the merge_split permission", async () => {
+    server.use(
+      http.get("*/api/v1/auth/me", () =>
+        HttpResponse.json({
+          csrf_token: "t",
+          user: {
+            id: "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b01",
+            email: "v@lutech.vn",
+            display_name: "Viewer",
+            roles: ["viewer"],
+            permissions: ["creatives.view"],
+            app_scope: { all: true, app_ids: [] },
+            step_up_expires_at: null,
+            two_factor_enabled: false,
+            two_factor_required: false,
+          },
+        }),
+      ),
+    );
+    await mount("/creatives");
+    await waitForRows();
+    expect(screen.queryByRole("checkbox", { name: "Chọn tất cả" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Gộp \d+ creative$/ })).not.toBeInTheDocument();
+  });
+});

@@ -43,10 +43,23 @@ const devComponentsRoute = createRoute({
   component: lazyRouteComponent(() => import("./dev/ComponentGallery"), "ComponentGallery"),
 });
 
+const creativesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/creatives",
+  component: lazyRouteComponent(() => import("../features/creatives/CreativesPage"), "CreativesPage"),
+});
+
+const creativeDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/creatives/$creativeId",
+  component: lazyRouteComponent(() => import("../features/creatives/CreativeDetailPage"), "CreativeDetailPage"),
+});
+
 const routeTree = rootRoute.addChildren([
   page("/", "nav.overview"),
   page("/campaigns", "nav.campaigns"),
-  page("/creatives", "nav.creatives"),
+  creativesRoute,
+  creativeDetailRoute,
   insightsRoute,
   page("/health", "nav.dataHealth"),
   page("/settings", "nav.settings"),
