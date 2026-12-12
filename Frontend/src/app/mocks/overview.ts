@@ -1,7 +1,7 @@
 import type { OverviewKpi, OverviewPoint, OverviewResponse } from "./contract";
 
 const DAY_MS = 86_400_000;
-const IMMATURE_COHORT_DAYS = 7;
+const IMMATURE_COHORT_DAYS = 5;
 
 const DEFAULT_KPIS: OverviewKpi[] = [
   { key: "spend", value: "412860.00", deltaPct: "8.4" },
@@ -39,13 +39,14 @@ const buildSeries = (from: string, to: string): OverviewPoint[] => {
   const days = Math.round((end - start) / DAY_MS) + 1;
   return Array.from({ length: days }, (_, index) => {
     const date = new Date(start + index * DAY_MS).toISOString().slice(0, 10);
-    const wave = Math.round(Math.sin(index / 3) * 1400);
+    const noise = Math.sin(index * 12.9898) * 0.5;
+    const wave = Math.round(Math.sin(index / 3) * 900 + noise * 1200);
     const spend = 11000 + index * 120 + wave;
-    const roas = 0.42 + Math.sin(index / 4) * 0.05;
+    const roas = 0.42 + Math.sin(index / 4) * 0.03 + noise * 0.025;
     return {
       date,
       spend: spend.toFixed(2),
-      roasD7: index >= days - IMMATURE_COHORT_DAYS && index === days - 1 ? null : roas.toFixed(4),
+      roasD7: index >= days - IMMATURE_COHORT_DAYS ? null : roas.toFixed(4),
     };
   });
 };

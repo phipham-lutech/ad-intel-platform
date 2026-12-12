@@ -38,6 +38,7 @@ export function MiniChart({ series, label, height = 220 }: MiniChartProps) {
       role="img"
       aria-label={label}
       viewBox={`0 0 ${String(WIDTH)} ${String(height)}`}
+      preserveAspectRatio="none"
       className="w-full"
       style={{ height }}
     >
