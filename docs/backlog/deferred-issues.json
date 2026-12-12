@@ -52,6 +52,39 @@
       "linked_task": "CTR-004",
       "estimated_effort": 1,
       "status": "open"
+    },
+    {
+      "id": "DEF-005",
+      "severity": "low",
+      "title": "Contract analytics-*.v1 dùng POST /internal/analytics/*, spec §8.1 ghi GET",
+      "evidence": "Backend/contracts/schemas/analytics-*.v1.schema.json mô tả Query là JSON body của POST /internal/analytics/*; spec §8.1 và §8.3 ghi GET /internal/analytics/*",
+      "origin": "CTR-004 review 2026-12-13",
+      "module": "contracts",
+      "affected": [
+        "Backend/contracts/schemas/analytics-*.v1.schema.json",
+        "docs/specs/2026-12-13-adintel-mvp-design.md"
+      ],
+      "recommendation": "Chốt POST trong architecture review của CTR-004 (query có tới 1000 app_ids, không vừa query string) rồi sửa spec §8.1, §8.3; CORE-007 và các task api dùng theo contract",
+      "linked_task": "CORE-007",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-006",
+      "severity": "low",
+      "title": "Evidence Pack fact và LLM output có field ngoài danh sách của spec §12",
+      "evidence": "evidence-pack.v1 fact có metric + stat + cohort_age thay cho kind của spec {id, kind, value, unit, peer_percentile?, window}; llm-recommendation-output.v1 actions bắt buộc thêm text_vi",
+      "origin": "CTR-004 review 2026-12-13",
+      "module": "contracts",
+      "affected": [
+        "Backend/contracts/schemas/evidence-pack.v1.schema.json",
+        "Backend/contracts/schemas/llm-recommendation-output.v1.schema.json",
+        "docs/specs/2026-12-13-adintel-mvp-design.md"
+      ],
+      "recommendation": "Đưa vào architecture review của CTR-004; nếu giữ thì cập nhật spec §12 (metric/stat thay kind, actions có text_vi)",
+      "linked_task": "CTR-004",
+      "estimated_effort": 1,
+      "status": "open"
     }
   ]
 }
