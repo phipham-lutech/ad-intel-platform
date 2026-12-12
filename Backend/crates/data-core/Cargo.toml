@@ -1,0 +1,31 @@
+[package]
+name = "data-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+name = "data_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "data-core"
+path = "src/main.rs"
+
+[dependencies]
+axum.workspace = true
+chrono-tz.workspace = true
+rust_decimal.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+http-body-util.workspace = true
+tower.workspace = true
+
+[lints]
+workspace = true
