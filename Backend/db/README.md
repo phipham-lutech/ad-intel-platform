@@ -49,3 +49,6 @@ timestamp prefix into the task range if the current date falls outside it.
 `db/tests/catalog.test.sh` starts a throwaway Postgres 17 (own compose project, port `POSTGRES_HOST_PORT`, default
 55432), applies every migration, runs `db/tests/catalog.test.sql`, rolls every migration back and checks that no table
 is left, then applies and tests once more. Run from `Backend/`: `bash db/tests/catalog.test.sh`.
+
+`db/tests/eval.test.sh` does the same for the evaluation, creative, AI and IAM schema (`db/tests/eval.test.sql`), with
+its own compose project (default `adintel-eval-test`) and port (default 55433).
