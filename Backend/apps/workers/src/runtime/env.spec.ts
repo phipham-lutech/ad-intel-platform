@@ -1,0 +1,57 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { loadRuntimeEnv } from "./env";
+
+const valid = {
+  REDIS_URL: "redis://localhost:6379",
+  R2_ENDPOINT: "http://localhost:4566",
+  R2_ACCESS_KEY_ID: "dev-access-key",
+  R2_SECRET_ACCESS_KEY: "dev-secret-key",
+  R2_BUCKET_RAW: "adintel-raw-dev",
+};
+
+describe("loadRuntimeEnv", () => {
+  it("reads every R2 setting from the environment", () => {
+    const env = loadRuntimeEnv({ ...valid, R2_ENDPOINT: "https://abc123.r2.cloudflarestorage.com", R2_REGION: "auto" });
+    expect(env.R2_ENDPOINT).toBe("https://abc123.r2.cloudflarestorage.com");
+    expect(env.R2_BUCKET_RAW).toBe("adintel-raw-dev");
+    expect(env.R2_ACCESS_KEY_ID).toBe("dev-access-key");
+    expect(env.R2_SECRET_ACCESS_KEY).toBe("dev-secret-key");
+  });
+
+  it("defaults the region to us-east-1, which both R2 and the emulator accept", () => {
+    expect(loadRuntimeEnv(valid).R2_REGION).toBe("us-east-1");
+  });
+
+  it.each(["REDIS_URL", "R2_ENDPOINT", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET_RAW"])(
+    "rejects a missing %s instead of falling back to a hardcoded value",
+    (name) => {
+      const source = Object.fromEntries(Object.entries(valid).filter(([key]) => key !== name));
+      expect(() => loadRuntimeEnv(source)).toThrow(new RegExp(name));
+    },
+  );
+
+  it("rejects an endpoint that is not a URL", () => {
+    expect(() => loadRuntimeEnv({ ...valid, R2_ENDPOINT: "not a url" })).toThrow(/R2_ENDPOINT/);
+  });
+});
+
+describe("runtime sources", () => {
+  const sources = readdirSync(__dirname)
+    .filter((name) => name.endsWith(".ts") && !name.endsWith(".spec.ts"))
+    .map((name) => ({ name, text: readFileSync(join(__dirname, name), "utf8") }));
+
+  it("finds the runtime source files", () => {
+    expect(sources.length).toBeGreaterThan(1);
+  });
+
+  it.each([/cloudflarestorage\.com/, /amazonaws\.com/, /localhost:\d+/, /127\.0\.0\.1/])(
+    "does not hardcode an endpoint matching %s",
+    (pattern) => {
+      for (const source of sources) {
+        expect({ file: source.name, hit: pattern.test(source.text) }).toEqual({ file: source.name, hit: false });
+      }
+    },
+  );
+});

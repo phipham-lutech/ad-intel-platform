@@ -1,0 +1,135 @@
+import { Queue, Worker, type JobsOptions, type Processor, type WorkerOptions } from "bullmq";
+
+import type { Redis } from "ioredis";
+
+export type QueueSchedule =
+  { type: "cron"; pattern: string; tz: string } | { type: "every"; everyMs: number } | { type: "on-demand" };
+
+export interface QueueDefinition {
+  name: string;
+  schedule: QueueSchedule;
+  priority: number;
+}
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const REPORTING_TZ = "Asia/Ho_Chi_Minh";
+
+const PRIORITY_CRITICAL = 1;
+const PRIORITY_HOT = 2;
+const PRIORITY_REGULAR = 3;
+const PRIORITY_BACKGROUND = 4;
+const PRIORITY_AI = 5;
+const PRIORITY_BACKFILL = 10;
+
+export const QUEUE_DEFINITIONS = [
+  {
+    name: "fx-daily",
+    schedule: { type: "cron", pattern: "5 0 * * *", tz: REPORTING_TZ },
+    priority: PRIORITY_CRITICAL,
+  },
+  { name: "delivery-hot", schedule: { type: "every", everyMs: 15 * MINUTE_MS }, priority: PRIORITY_HOT },
+  { name: "delivery-stabilize", schedule: { type: "every", everyMs: 4 * HOUR_MS }, priority: PRIORITY_REGULAR },
+  { name: "structure-sync", schedule: { type: "every", everyMs: HOUR_MS }, priority: PRIORITY_REGULAR },
+  {
+    name: "cohort-maturity",
+    schedule: { type: "cron", pattern: "0 2 * * *", tz: REPORTING_TZ },
+    priority: PRIORITY_REGULAR,
+  },
+  { name: "account-discovery", schedule: { type: "every", everyMs: 24 * HOUR_MS }, priority: PRIORITY_BACKGROUND },
+  { name: "mmp-hot", schedule: { type: "every", everyMs: HOUR_MS }, priority: PRIORITY_HOT },
+  { name: "backfill", schedule: { type: "on-demand" }, priority: PRIORITY_BACKFILL },
+  { name: "enrichment-sync", schedule: { type: "every", everyMs: 15 * MINUTE_MS }, priority: PRIORITY_BACKGROUND },
+  { name: "gap-recovery", schedule: { type: "every", everyMs: 30 * MINUTE_MS }, priority: PRIORITY_REGULAR },
+  { name: "ai-attributes", schedule: { type: "on-demand" }, priority: PRIORITY_AI },
+  { name: "ai-insights", schedule: { type: "on-demand" }, priority: PRIORITY_AI },
+] as const satisfies readonly QueueDefinition[];
+
+export type QueueName = (typeof QUEUE_DEFINITIONS)[number]["name"];
+
+export const QUEUE_NAMES: readonly QueueName[] = QUEUE_DEFINITIONS.map((definition) => definition.name);
+
+export const TICK_JOB_NAME = "tick";
+
+export const MAX_ATTEMPTS = 5;
+export const BACKOFF_BASE_MS = 30_000;
+export const BACKOFF_JITTER = 0.5;
+
+export function queueDefinition(name: QueueName): QueueDefinition {
+  const definition = QUEUE_DEFINITIONS.find((candidate) => candidate.name === name);
+  if (!definition) {
+    throw new Error(`unknown queue ${name}`);
+  }
+  return definition;
+}
+
+export interface QueueRegistryOptions {
+  prefix?: string;
+  backoffBaseMs?: number;
+}
+
+export class QueueRegistry {
+  private readonly queues = new Map<QueueName, Queue>();
+  private readonly workers = new Set<Worker>();
+
+  constructor(
+    private readonly connection: Redis,
+    private readonly options: QueueRegistryOptions = {},
+  ) {}
+
+  queue(name: QueueName): Queue {
+    const existing = this.queues.get(name);
+    if (existing) {
+      return existing;
+    }
+    const created = new Queue(name, {
+      connection: this.connection,
+      ...(this.options.prefix === undefined ? {} : { prefix: this.options.prefix }),
+      defaultJobOptions: this.jobOptions(name),
+    });
+    this.queues.set(name, created);
+    return created;
+  }
+
+  worker(name: QueueName, processor: Processor, options: Partial<WorkerOptions> = {}): Worker {
+    const created = new Worker(name, processor, {
+      connection: this.connection,
+      ...(this.options.prefix === undefined ? {} : { prefix: this.options.prefix }),
+      ...options,
+    });
+    this.workers.add(created);
+    return created;
+  }
+
+  async syncSchedulers(): Promise<void> {
+    for (const definition of QUEUE_DEFINITIONS) {
+      const schedule: QueueSchedule = definition.schedule;
+      if (schedule.type === "on-demand") {
+        continue;
+      }
+      const repeat =
+        schedule.type === "cron" ? { pattern: schedule.pattern, tz: schedule.tz } : { every: schedule.everyMs };
+      await this.queue(definition.name).upsertJobScheduler(`${definition.name}-schedule`, repeat, {
+        name: TICK_JOB_NAME,
+        data: { queue: definition.name },
+      });
+    }
+  }
+
+  async close(): Promise<void> {
+    await Promise.all([...this.workers].map((worker) => worker.close()));
+    await Promise.all([...this.queues.values()].map((queue) => queue.close()));
+    this.workers.clear();
+    this.queues.clear();
+  }
+
+  private jobOptions(name: QueueName): JobsOptions {
+    return {
+      attempts: MAX_ATTEMPTS,
+      priority: queueDefinition(name).priority,
+      backoff: { type: "exponential", delay: this.options.backoffBaseMs ?? BACKOFF_BASE_MS, jitter: BACKOFF_JITTER },
+      removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
+      removeOnFail: { age: 7 * 24 * 60 * 60, count: 5000 },
+    };
+  }
+}

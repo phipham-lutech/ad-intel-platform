@@ -1,0 +1,113 @@
+import { QUEUE_DEFINITIONS, QUEUE_NAMES, QueueRegistry, queueDefinition } from "./queue-registry";
+import { connectTestRedis, describeRedis, uniqueName } from "./testing/redis-test-kit";
+
+import type { Redis } from "ioredis";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+describe("queue definitions (spec 8.2)", () => {
+  it("lists exactly the twelve queues of the spec", () => {
+    expect([...QUEUE_NAMES].sort()).toEqual(
+      [
+        "account-discovery",
+        "ai-attributes",
+        "ai-insights",
+        "backfill",
+        "cohort-maturity",
+        "delivery-hot",
+        "delivery-stabilize",
+        "enrichment-sync",
+        "fx-daily",
+        "gap-recovery",
+        "mmp-hot",
+        "structure-sync",
+      ].sort(),
+    );
+  });
+
+  it("uses names BullMQ accepts (no colon)", () => {
+    for (const name of QUEUE_NAMES) {
+      expect(name).not.toContain(":");
+    }
+  });
+
+  it.each([
+    ["fx-daily", { type: "cron", pattern: "5 0 * * *", tz: "Asia/Ho_Chi_Minh" }],
+    ["delivery-hot", { type: "every", everyMs: 15 * MINUTE }],
+    ["delivery-stabilize", { type: "every", everyMs: 4 * HOUR }],
+    ["structure-sync", { type: "every", everyMs: HOUR }],
+    ["cohort-maturity", { type: "cron", pattern: "0 2 * * *", tz: "Asia/Ho_Chi_Minh" }],
+    ["account-discovery", { type: "every", everyMs: 24 * HOUR }],
+    ["mmp-hot", { type: "every", everyMs: HOUR }],
+    ["enrichment-sync", { type: "every", everyMs: 15 * MINUTE }],
+    ["gap-recovery", { type: "every", everyMs: 30 * MINUTE }],
+    ["backfill", { type: "on-demand" }],
+    ["ai-attributes", { type: "on-demand" }],
+    ["ai-insights", { type: "on-demand" }],
+  ] as const)("schedules %s as in the spec", (name, schedule) => {
+    expect(queueDefinition(name).schedule).toEqual(schedule);
+  });
+
+  it("gives backfill the lowest priority (largest number)", () => {
+    const backfill = queueDefinition("backfill").priority;
+    for (const definition of QUEUE_DEFINITIONS) {
+      if (definition.name !== "backfill") {
+        expect(definition.priority).toBeLessThan(backfill);
+      }
+    }
+  });
+
+  it("keeps priorities inside the BullMQ range", () => {
+    for (const definition of QUEUE_DEFINITIONS) {
+      expect(definition.priority).toBeGreaterThanOrEqual(1);
+      expect(definition.priority).toBeLessThanOrEqual(2_097_151);
+    }
+  });
+});
+
+describeRedis("QueueRegistry", () => {
+  let redis: Redis;
+  let registry: QueueRegistry;
+  const prefix = uniqueName("bull-registry");
+
+  beforeAll(() => {
+    redis = connectTestRedis();
+    registry = new QueueRegistry(redis, { prefix });
+  });
+
+  afterAll(async () => {
+    await registry.close();
+    redis.disconnect();
+  });
+
+  it("creates queues with retry defaults of five attempts and exponential backoff with jitter", () => {
+    const queue = registry.queue("delivery-hot");
+    expect(queue.name).toBe("delivery-hot");
+    expect(queue.defaultJobOptions).toMatchObject({
+      attempts: 5,
+      priority: queueDefinition("delivery-hot").priority,
+      backoff: { type: "exponential" },
+    });
+    expect(queue.defaultJobOptions.backoff).toMatchObject({ jitter: expect.any(Number) as unknown });
+  });
+
+  it("returns the same queue instance for repeated lookups", () => {
+    expect(registry.queue("fx-daily")).toBe(registry.queue("fx-daily"));
+  });
+
+  it("syncs a job scheduler for every queue that has a fixed schedule and none for on-demand queues", async () => {
+    await registry.syncSchedulers();
+    const fx = await registry.queue("fx-daily").getJobSchedulers();
+    expect(fx).toHaveLength(1);
+    expect(fx[0]).toMatchObject({ pattern: "5 0 * * *", tz: "Asia/Ho_Chi_Minh" });
+    const hot = await registry.queue("delivery-hot").getJobSchedulers();
+    expect(hot[0]).toMatchObject({ every: 15 * MINUTE });
+    expect(await registry.queue("backfill").getJobSchedulers()).toHaveLength(0);
+  });
+
+  it("is idempotent when synced twice", async () => {
+    await registry.syncSchedulers();
+    expect(await registry.queue("fx-daily").getJobSchedulers()).toHaveLength(1);
+  });
+});
