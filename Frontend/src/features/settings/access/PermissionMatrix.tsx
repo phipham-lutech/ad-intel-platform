@@ -77,7 +77,10 @@ export function PermissionMatrix({ catalog, stateOf, onToggle, disabled = false 
             <tr>
               <th
                 scope="col"
-                className="sticky left-0 z-[1] h-9 border-b border-border bg-surface-muted px-2.5 text-left text-label whitespace-nowrap text-foreground-muted"
+                className={cn(
+                  "sticky left-0 z-[1] h-9 border-b border-border",
+                  "bg-surface-muted px-2.5 text-left text-label whitespace-nowrap text-foreground-muted",
+                )}
               >
                 {t("matrix.feature")}
               </th>
@@ -85,7 +88,10 @@ export function PermissionMatrix({ catalog, stateOf, onToggle, disabled = false 
                 <th
                   key={action}
                   scope="col"
-                  className="h-10 border-b border-border bg-surface-muted px-1 text-center align-middle text-caption leading-3.5 font-medium text-foreground-muted"
+                  className={cn(
+                    "h-10 border-b border-border bg-surface-muted px-1",
+                    "text-center align-middle text-caption leading-3.5 font-medium text-foreground-muted",
+                  )}
                 >
                   <span className="mx-auto block max-w-24">{labelOf(action)}</span>
                 </th>
@@ -97,7 +103,10 @@ export function PermissionMatrix({ catalog, stateOf, onToggle, disabled = false 
               <tr key={row.feature}>
                 <th
                   scope="row"
-                  className="sticky left-0 z-[1] h-10 border-b border-border bg-surface px-2.5 text-left text-table font-medium whitespace-nowrap"
+                  className={cn(
+                    "sticky left-0 z-[1] h-10 border-b border-border",
+                    "bg-surface px-2.5 text-left text-table font-medium whitespace-nowrap",
+                  )}
                 >
                   {row.feature}
                 </th>
@@ -118,7 +127,12 @@ export function PermissionMatrix({ catalog, stateOf, onToggle, disabled = false 
           </tbody>
         </table>
       </div>
-      <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 pt-3 text-label font-normal text-foreground-muted">
+      <ul
+        className={cn(
+          "flex flex-wrap items-center gap-x-4 gap-y-1",
+          "px-1 pt-3 text-label font-normal text-foreground-muted",
+        )}
+      >
         <LegendItem className="border-primary bg-primary" label={t("matrix.legendRole")} />
         <LegendItem className="border-success bg-success-soft" label={t("matrix.legendGrant")} />
         <LegendItem className="border-destructive bg-destructive-soft" label={t("matrix.legendRevoke")} />

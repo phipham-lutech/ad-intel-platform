@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 
+import { cn } from "../../../components/cn";
 import { formatDateTime } from "../access/format";
 
 import { diffRecords } from "./diff";
@@ -48,10 +49,20 @@ export function AuditDetail({ entry }: { entry: Schemas["AuditEntry"] }) {
                   <th scope="row" className="border-b border-border px-2.5 py-1.5 text-left align-top font-medium">
                     {row.key}
                   </th>
-                  <td className="border-b border-border bg-destructive-soft px-2.5 py-1.5 align-top font-mono text-label break-all">
+                  <td
+                    className={cn(
+                      "border-b border-border bg-destructive-soft px-2.5",
+                      "py-1.5 align-top font-mono text-label break-all",
+                    )}
+                  >
                     {row.before ?? t("audit.noValue")}
                   </td>
-                  <td className="border-b border-border bg-success-soft px-2.5 py-1.5 align-top font-mono text-label break-all">
+                  <td
+                    className={cn(
+                      "border-b border-border bg-success-soft px-2.5",
+                      "py-1.5 align-top font-mono text-label break-all",
+                    )}
+                  >
                     {row.after ?? t("audit.noValue")}
                   </td>
                 </tr>
