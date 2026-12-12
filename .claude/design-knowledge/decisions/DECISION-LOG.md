@@ -12,5 +12,6 @@ Record decisions that should remain consistent across future screens.
 | 2026-12-13 | Surface | Panel chỉ viền 1px, không shadow; shadow chỉ cho overlay; không card lồng card | Giảm nhiễu, theo design-principles Restraint | Product-wide | Proposed |
 | 2026-12-13 | Data display | Pending hiện "—" kèm tooltip, không bao giờ hiện 0; Hook Rate chỉ hiện khi lọc 1 Ad Platform | Anti-goal trong spec | Product-wide | Accepted |
 | 2026-12-13 | Layout | Tham chiếu bố cục: sidebar trái, filter bar, hàng KPI, chart + bảng (ảnh tham chiếu analytics dashboard) | Phù hợp dashboard dữ liệu dày | Product-wide | Proposed |
+| 2026-12-13 | Charts | Chart chuỗi thời gian (cột + đường, 2 trục, vùng tô Pending) dùng `SeriesChart` SVG theo token; ECharts dành cho chart phức tạp (Lift CI, heatmap) | Theo theme token, có bảng thay thế, test được trong jsdom; xem ADR 0010 | Overview, Campaign detail | Proposed |
 
 When a decision changes, add a new entry rather than silently rewriting history.

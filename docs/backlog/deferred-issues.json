@@ -819,6 +819,84 @@
       "linked_task": "FE-006",
       "estimated_effort": 1,
       "status": "open"
+    },
+    {
+      "id": "DEF-063",
+      "severity": "medium",
+      "title": "SeriesChart (SVG) deviates from spec section 13 which names ECharts; ADR 0010 is Proposed and needs owner conf",
+      "evidence": "SeriesChart (SVG) deviates from spec section 13 which names ECharts; ADR 0010 is Proposed and needs owner confirmation. Lift CI, heatmap and Data Health charts must not add a second stack for the same chart type.",
+      "origin": "FE-003 2026-12-13",
+      "module": "fe",
+      "affected": ["Frontend/src/features/campaigns/charts/SeriesChart.tsx"],
+      "recommendation": "Chủ dự án xác nhận ADR 0010; nếu giữ, chuyển SeriesChart sang components/ khi màn thứ hai dùng",
+      "linked_task": "FE-003",
+      "estimated_effort": 2,
+      "status": "open"
+    },
+    {
+      "id": "DEF-064",
+      "severity": "low",
+      "title": "A saved Recommendation cannot be acted on after reload: Campaign.latest_recommendation is a RecommendationRef",
+      "evidence": "A saved Recommendation cannot be acted on after reload: Campaign.latest_recommendation is a RecommendationRef (id, verdict, status) and the contract has no GET /recommendations/{id}, so claims and accept/reject need a regenerate that spends AI budget.",
+      "origin": "FE-003 2026-12-13",
+      "module": "fe",
+      "affected": ["Frontend/src/features/campaigns/detail/RecommendationPanel.tsx"],
+      "recommendation": "Thêm GET /api/v1/recommendations/{id} ở contract v2 (tương thích ngược) rồi để RecommendationPanel tải chi tiết",
+      "linked_task": "FE-003",
+      "estimated_effort": 2,
+      "status": "open"
+    },
+    {
+      "id": "DEF-065",
+      "severity": "low",
+      "title": "Campaigns list keeps Label tab, sort, search text and page cursor in component state, not the URL; going back ",
+      "evidence": "Campaigns list keeps Label tab, sort, search text and page cursor in component state, not the URL; going back from a campaign resets the list (global filters survive).",
+      "origin": "FE-003 2026-12-13",
+      "module": "fe",
+      "affected": ["Frontend/src/features/campaigns/CampaignsPage.tsx"],
+      "recommendation": "Đưa label/sort/q/cursor vào search params của route /campaigns",
+      "linked_task": "FE-003",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-066",
+      "severity": "low",
+      "title": "Overview imports SeriesChart, scale helpers, useGlobalFilters, display helpers and metricState from features/c",
+      "evidence": "Overview imports SeriesChart, scale helpers, useGlobalFilters, display helpers and metricState from features/campaigns, coupling the two features.",
+      "origin": "FE-003 2026-12-13",
+      "module": "fe",
+      "affected": ["Frontend/src/features/overview"],
+      "recommendation": "Chuyển các phần dùng chung sang components/ hoặc app/ khi có task chạm cả hai",
+      "linked_task": "FE-003",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-067",
+      "severity": "low",
+      "title": "FE-003 not verified with assistive technology (no screen reader run); chart shapes checked only on mock data.",
+      "evidence": "FE-003 not verified with assistive technology (no screen reader run); chart shapes checked only on mock data.",
+      "origin": "FE-003 2026-12-13",
+      "module": "fe",
+      "affected": [],
+      "recommendation": "Chạy VoiceOver/NVDA và kiểm chart với dữ liệu thật khi có staging",
+      "linked_task": "FE-003",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-068",
+      "severity": "low",
+      "title": "Lines over 120 chars that prettier cannot wrap: Tailwind className strings in CampaignsPage.tsx and SeriesChar",
+      "evidence": "Lines over 120 chars that prettier cannot wrap: Tailwind className strings in CampaignsPage.tsx and SeriesChart.tsx, the Vietnamese regex in features/i18n.test.ts, and table rows in docs/design/qa/fe-003/README.md.",
+      "origin": "FE-003 2026-12-13",
+      "module": "fe",
+      "affected": [],
+      "recommendation": "Tách className qua cn() hoặc hằng khi sửa các file này",
+      "linked_task": "FE-003",
+      "estimated_effort": 1,
+      "status": "open"
     }
   ]
 }
