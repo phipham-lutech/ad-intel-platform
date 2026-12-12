@@ -1,5 +1,39 @@
 {
   "pending": {
     "label": "Pending"
+  },
+  "label": {
+    "winner": "winner",
+    "candidate": "candidate",
+    "learning": "learning",
+    "fatigued": "fatigued",
+    "underperform": "underperform",
+    "platformOnly": "platform-only",
+    "platformOnlyTip": "Platform-only · Adjust chưa có số liệu cấp creative"
+  },
+  "score": {
+    "label": "Score",
+    "pendingReason": "Peer Group < 5 · chưa chấm"
+  },
+  "trust": {
+    "label": "Data Trust",
+    "good": "Tốt",
+    "warn": "Cảnh báo",
+    "low": "Thấp",
+    "coverage": "Coverage",
+    "freshness": "Freshness",
+    "revisionStability": "Revision Stability",
+    "pendingReason": "Chưa đủ dữ liệu để tính"
+  },
+  "gate": {
+    "list": "Gates",
+    "days": "Days",
+    "spend": "Spend",
+    "installs": "Installs",
+    "trust": "Trust",
+    "stability": "Stability",
+    "pass": "đạt",
+    "fail": "chưa đạt",
+    "na": "chưa tính"
   }
 }

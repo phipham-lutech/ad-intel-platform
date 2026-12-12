@@ -8,9 +8,9 @@ import type { NumericInput } from "./format";
 
 interface PendingValueProps {
   value: NumericInput | null | undefined;
-  format?: (value: NumericInput) => string;
-  reason?: string;
-  className?: string;
+  format?: ((value: NumericInput) => string) | undefined;
+  reason?: string | undefined;
+  className?: string | undefined;
 }
 
 export function PendingValue({ value, format, reason, className }: PendingValueProps) {

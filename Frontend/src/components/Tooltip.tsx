@@ -5,8 +5,8 @@ import type { ReactElement, ReactNode } from "react";
 interface TooltipProps {
   content: ReactNode;
   children: ReactElement;
-  side?: "top" | "right" | "bottom" | "left";
-  delayDuration?: number;
+  side?: "top" | "right" | "bottom" | "left" | undefined;
+  delayDuration?: number | undefined;
 }
 
 export function Tooltip({ content, children, side = "top", delayDuration = 100 }: TooltipProps) {
