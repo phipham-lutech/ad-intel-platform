@@ -1,14 +1,12 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { setupServer } from "msw/node";
-import { I18nextProvider } from "react-i18next";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { mockViewport } from "../components/test-utils";
-import { i18n } from "../i18n";
 
+import { AppProviders } from "./AppProviders";
 import { handlers } from "./mocks/handlers";
 import { createAppRouter } from "./router";
 
@@ -25,20 +23,16 @@ afterAll(() => {
 
 const mount = async (url: string) => {
   const router = createAppRouter({ initialEntries: [url] });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <I18nextProvider i18n={i18n}>
-      <QueryClientProvider client={client}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>
-    </I18nextProvider>,
+    <AppProviders>
+      <RouterProvider router={router} />
+    </AppProviders>,
   );
   await screen.findByRole("main");
   return router;
 };
 
-const searchOf = (router: Awaited<ReturnType<typeof mount>>): Record<string, unknown> =>
-  router.state.location.search;
+const searchOf = (router: Awaited<ReturnType<typeof mount>>): Record<string, unknown> => router.state.location.search;
 
 describe("app router: pages", () => {
   it("renders the Overview route with translated navigation", async () => {

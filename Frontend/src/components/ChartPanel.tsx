@@ -18,6 +18,7 @@ export type PanelStatus = "ready" | "loading" | "empty" | "error";
 
 interface ChartPanelProps {
   title: string;
+  headingLevel?: 2 | 3 | 4 | undefined;
   legend?: readonly LegendItem[] | undefined;
   actions?: ReactNode | undefined;
   status?: PanelStatus | undefined;
@@ -46,6 +47,7 @@ function Legend({ items }: { items: readonly LegendItem[] }) {
 
 export function ChartPanel({
   title,
+  headingLevel,
   legend,
   actions,
   status = "ready",
@@ -87,7 +89,7 @@ export function ChartPanel({
   }
 
   return (
-    <Panel title={title} actions={headerActions} className={className}>
+    <Panel title={title} headingLevel={headingLevel} actions={headerActions} className={className}>
       {body}
     </Panel>
   );

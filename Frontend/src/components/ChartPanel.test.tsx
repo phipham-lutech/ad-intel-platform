@@ -25,6 +25,15 @@ describe("ChartPanel", () => {
     expect(screen.getByTestId("chart")).toBeInTheDocument();
   });
 
+  it("can render its title one level lower when nested under a section", () => {
+    renderWithI18n(
+      <ChartPanel title="Nested" headingLevel={4}>
+        <div />
+      </ChartPanel>,
+    );
+    expect(screen.getByRole("heading", { level: 4, name: "Nested" })).toBeInTheDocument();
+  });
+
   it("renders header actions", () => {
     renderWithI18n(
       <ChartPanel title="T" actions={<button type="button">Export</button>}>
