@@ -35,5 +35,10 @@
     "pass": "đạt",
     "fail": "chưa đạt",
     "na": "chưa tính"
+  },
+  "kpi": {
+    "up": "tăng",
+    "down": "giảm",
+    "flat": "không đổi"
   }
 }

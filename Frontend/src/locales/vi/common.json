@@ -21,6 +21,7 @@
   "state": {
     "loading": "Đang tải",
     "empty": "Chưa có dữ liệu",
-    "error": "Đã xảy ra lỗi"
+    "error": "Đã xảy ra lỗi",
+    "retry": "Thử lại"
   }
 }
