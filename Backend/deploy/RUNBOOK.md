@@ -1,0 +1,185 @@
+# Runbook triển khai AdIntel lên VPS
+
+Tài liệu cho người vận hành. Mọi thao tác trên production cần chủ dự án duyệt trước khi chạy. Thuật ngữ theo
+[GLOSSARY.md](../../GLOSSARY.md); quyết định lưu trữ ở [ADR 0007](../../docs/adr/0007-raw-payloads-on-cloudflare-r2.md).
+
+## Tổng quan
+
+Một VPS chạy toàn bộ stack bằng `deploy/compose.prod.yml`. Chỉ Caddy mở cổng ra ngoài (80, 443), mọi service khác nằm
+trong mạng Docker.
+
+| Service     | Image                 | Vai trò                                                             |
+| ----------- | --------------------- | ------------------------------------------------------------------- |
+| `caddy`     | `caddy:2.11.9-alpine` | TLS (Let's Encrypt), định tuyến theo đường dẫn, chặn `/internal/*`  |
+| `web`       | `adintel/web`         | Frontend tĩnh (Vite build) phục vụ bằng Caddy nội bộ, cổng 8080     |
+| `api`       | `adintel/api`         | NestJS, `/api/v1/*` và `/healthz`, cổng 3000                        |
+| `workers`   | `adintel/workers`     | NestJS + BullMQ, `/healthz` ở cổng 3001 (chỉ trong mạng Docker)     |
+| `data-core` | `adintel/data-core`   | Rust, `/api/export/*` ra ngoài, `/internal/*` chỉ trong mạng Docker |
+| `migrate`   | `adintel/migrate`     | dbmate `up`, chạy một lần trước khi các service ứng dụng khởi động  |
+| `postgres`  | `postgres:17.12`      | Dữ liệu chính, volume `postgres-data`                               |
+| `redis`     | `redis:7.4.7`         | Session, cache, BullMQ, Redis Stream; AOF bật, volume `redis-data`  |
+| `backup`    | `adintel/backup`      | `pg_dump` hằng ngày 03:30 (giờ Việt Nam) lên R2, công cụ restore    |
+
+Định tuyến ở Caddy: `/api/export/*` tới `data-core:8081`; `/api/v1/*` và `/healthz` tới `api:3000`; `/internal/*` trả 404;
+mọi đường dẫn còn lại tới `web:8080` (SPA, deep link rơi về `index.html`).
+
+Raw Payload nằm ở bucket R2 `R2_BUCKET_RAW` (hết hạn sau 180 ngày); bản sao lưu Postgres nằm ở bucket riêng
+`R2_BUCKET_BACKUP`. Hai bucket dùng hai API token khác nhau: token ứng dụng chỉ có quyền trên bucket raw, token backup chỉ
+có quyền trên bucket backup, nên một ứng dụng bị chiếm không xóa được bản sao lưu.
+
+## Cài mới trên VPS trống
+
+Điều kiện: một VPS Linux x86_64 hoặc arm64 (chọn nhà cung cấp là việc của chủ dự án), tối thiểu 4 vCPU, 8 GB RAM, 80 GB
+đĩa; một tên miền trỏ bản ghi A/AAAA về IP của VPS; tài khoản Cloudflare có R2.
+
+1. **Chuẩn bị máy.** Cài Docker Engine 27 trở lên cùng plugin Compose v2 và `git`, `openssl`. Mở cổng 80/tcp, 443/tcp và
+   443/udp ở tường lửa; không mở cổng nào khác (SSH giới hạn theo IP nếu có thể). Tạo user vận hành thuộc nhóm `docker`.
+2. **Tạo hai bucket R2** trong Cloudflare: một cho Raw Payload (`R2_BUCKET_RAW`), một cho backup (`R2_BUCKET_BACKUP`). Không
+   bật truy cập công khai.
+3. **Tạo API token R2.** (a) token ứng dụng: quyền Object Read & Write, phạm vi chỉ bucket raw; (b) token backup: Object Read
+   & Write, phạm vi chỉ bucket backup; (c) token quản trị bucket (Admin Read & Write) chỉ dùng một lần ở bước lifecycle, không
+   lưu vào file cấu hình. Ghi lại Account ID để dựng `R2_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com`.
+4. **Lấy mã nguồn.** `git clone <repo> /opt/adintel && cd /opt/adintel && git checkout <tag hoặc commit đã duyệt>`.
+5. **Tạo file cấu hình.**
+   ```bash
+   cd /opt/adintel/Backend/deploy
+   cp prod.env.example .env.prod && chmod 600 .env.prod
+   ```
+   Sửa `.env.prod`: thay mọi giá trị `CHANGE_ME` (sinh mật khẩu bằng `openssl rand -hex 24`, khóa mã hóa credential bằng
+   `openssl rand -base64 32`), đặt `SITE_ADDRESS` là tên miền và `ACME_EMAIL` là email nhận thông báo chứng chỉ. Không
+   commit, không dán vào ticket hay chat. `deploy.sh` từ chối chạy nếu file có quyền cho group hoặc người khác đọc.
+   **Sao lưu `CREDENTIAL_ENCRYPTION_KEY` ở nơi an toàn riêng**: mất khóa này thì mọi credential Ad Platform đã mã hóa không
+   đọc lại được, và bản backup Postgres không khôi phục được chúng.
+6. **Dựng stack.** `bash scripts/deploy.sh up`. Script build image gắn tag là commit hiện tại, bỏ qua backup trước deploy
+   (chưa có Postgres), rồi `docker compose up -d --wait`. Thứ tự: Postgres và Redis healthy, `migrate` chạy xong, sau đó
+   `api`, `workers`, `data-core`, `web`, `caddy`. Lần đầu build Rust mất vài phút.
+7. **Áp lifecycle cho R2** (một lần, và mỗi khi đổi số ngày giữ):
+   ```bash
+   R2_ADMIN_ACCESS_KEY_ID=<token quản trị> R2_ADMIN_SECRET_ACCESS_KEY=<secret> bash scripts/deploy.sh lifecycle
+   ```
+   Raw Payload hết hạn sau `RAW_RETENTION_DAYS` (180) ngày; backup hết hạn sau `BACKUP_RETENTION_DAYS` (30) ngày. Lệnh
+   idempotent. Nếu Cloudflare từ chối thao tác này bằng API S3, đặt cùng quy tắc trong dashboard: R2, chọn bucket, Settings,
+   Object lifecycle rules, "Delete objects" sau 180 ngày với prefix rỗng.
+8. **Kiểm tra sau khi dựng.**
+   ```bash
+   bash scripts/deploy.sh ps                      # mọi dòng ở trạng thái healthy (migrate đã chạy xong nên không hiện)
+   curl -fsS https://<tên miền>/healthz           # {"status":"ok"}
+   curl -sS -o /dev/null -w '%{http_code}\n' https://<tên miền>/internal/analytics/overview   # 404
+   bash scripts/deploy.sh backup                  # in ra khóa đối tượng postgres/daily/...dump
+   bash scripts/deploy.sh restore --key <khóa vừa in>   # khôi phục thử vào database tạm, in số bảng và migration
+   ```
+   Chứng chỉ Let's Encrypt được cấp ở lần truy cập HTTPS đầu tiên; xem `docker compose logs caddy` nếu chưa cấp được (DNS
+   chưa trỏ, cổng 80 bị chặn).
+9. **Tài khoản quản trị đầu tiên** do task IAM cung cấp (xem tài liệu của task đó); chưa có thì không có tài khoản nào.
+
+## Triển khai bản mới
+
+```bash
+cd /opt/adintel && git fetch && git checkout <tag hoặc commit đã duyệt>
+cd Backend/deploy && bash scripts/deploy.sh up
+```
+
+`up` làm theo thứ tự: kiểm tra cấu hình (`compose config`), build image với tag mới, **sao lưu trước deploy** lên
+`postgres/predeploy/` (nếu Postgres đang chạy), rồi `up -d --wait`. Compose chạy lại `migrate` trước khi thay container ứng
+dụng; nếu migration lỗi, `up` dừng với mã khác 0: xem `deploy.sh logs migrate`, rồi rollback. Script ghi tag hiện tại và tag trước đó vào
+`~/.local/state/adintel-deploy/` để rollback.
+
+Migration của dbmate chỉ nên là thay đổi tương thích ngược (thêm bảng/cột, không đổi tên hay xóa) để bản cũ còn chạy được trên
+schema mới; xem mục Rollback.
+
+## Rollback
+
+Hai tầng, chọn tầng nhẹ nhất đủ dùng.
+
+**1. Chỉ đổi image (không đụng dữ liệu).** Dùng khi bản mới lỗi mà schema vẫn tương thích với bản cũ.
+
+```bash
+bash scripts/deploy.sh rollback            # về bản ngay trước đó
+bash scripts/deploy.sh rollback <tag>      # hoặc một tag cụ thể (docker images | grep adintel)
+```
+
+Lệnh dùng lại image đã build (`--no-build`), chạy `up -d --wait`, rồi ghi tag mới làm bản hiện tại. Image của bản cũ còn trên
+máy cho tới khi chạy `docker image prune`; chỉ prune sau khi chắc chắn không cần quay lại. Nếu image đã bị xóa, checkout lại
+commit cũ rồi chạy `deploy.sh up`.
+
+**2. Đổi image và khôi phục dữ liệu.** Dùng khi migration của bản mới đã phá schema hoặc dữ liệu.
+
+```bash
+bash scripts/deploy.sh rollback <tag>                                   # đưa image về bản cũ
+bash scripts/deploy.sh restore --key postgres/predeploy/<tên>.dump --production
+```
+
+`--production` dừng `api`, `workers`, `data-core`, đòi `RESTORE_CONFIRM=overwrite-production` (script tự đặt khi bạn truyền
+`--production`), khôi phục đè lên database thật bằng `pg_restore --clean`, rồi khởi động lại stack. Bản
+`postgres/predeploy/` do `deploy.sh up` tạo ngay trước lần deploy lỗi nên là điểm quay lại gần nhất. **Dữ liệu ghi sau thời
+điểm backup sẽ mất**; Raw Payload trên R2 vẫn còn nên ingestion bù lại được qua Gap detector.
+
+Sau rollback, kiểm tra `/healthz`, xem `deploy.sh ps`, và ghi lại sự cố cùng tag lỗi.
+
+## Backup
+
+- Container `backup` chạy `pg_dump --format=custom` lúc `BACKUP_TIME` (mặc định 03:30, giờ Việt Nam), thử lại tối đa 3 lần
+  cách nhau 5 phút nếu lỗi, kiểm tra bản dump đọc được (`pg_restore --list`), tính SHA-256 và tải lên
+  `s3://<R2_BUCKET_BACKUP>/postgres/daily/<db>-<thời điểm UTC>.dump` kèm file `.sha256`, rồi so kích thước đối tượng trên R2.
+- Healthcheck của `backup` chuyển `unhealthy` nếu lần backup thành công gần nhất quá 26 giờ. Theo dõi bằng
+  `docker compose ps` hoặc đặt cảnh báo trên trạng thái container.
+- Backup tay: `bash scripts/deploy.sh backup`. Backup trước deploy nằm ở `postgres/predeploy/`.
+- Lifecycle R2 xóa bản cũ hơn `BACKUP_RETENTION_DAYS` ngày (prefix `postgres/`). Muốn giữ lâu hơn một bản cụ thể, tải về lưu
+  riêng.
+- Redis không được backup: dữ liệu trong đó dựng lại được (session, cache, hàng đợi BullMQ có thể bơm lại, Raw Payload nằm
+  trên R2), nhưng Redis Stream `ingest.raw` chưa được data-core đọc sẽ mất nếu volume `redis-data` mất.
+
+## Restore
+
+Luôn thử trước ở database tạm, chỉ khôi phục đè khi cần.
+
+```bash
+bash scripts/deploy.sh restore                              # bản mới nhất, vào database tạm <db>_restore, rồi xóa
+bash scripts/deploy.sh restore --key postgres/daily/<tên>.dump
+bash scripts/deploy.sh restore --key <khóa> --production    # đè lên database thật (dừng api, workers, data-core)
+```
+
+Cả hai chế độ tải bản dump, kiểm tra SHA-256 (sai thì dừng), rồi `pg_restore --exit-on-error`. Chế độ thử in
+`tables=<n> migrations=<n> key=<khóa>`; chạy lệnh này định kỳ (mỗi quý) để biết backup còn dùng được.
+
+Dựng lại từ đầu sau khi mất VPS: thực hiện lại các bước ở mục Cài mới (bước 1 đến 6), dừng ở bước `deploy.sh up`, rồi chạy
+`deploy.sh restore --key <khóa> --production` và khôi phục `.env.prod` từ nơi lưu riêng (đặc biệt `CREDENTIAL_ENCRYPTION_KEY`).
+
+## Vận hành thường ngày
+
+| Việc               | Lệnh                                                                                   |
+| ------------------ | -------------------------------------------------------------------------------------- |
+| Trạng thái         | `bash scripts/deploy.sh ps`                                                            |
+| Log một service    | `bash scripts/deploy.sh logs -f --tail 200 api`                                        |
+| Dừng toàn bộ       | `bash scripts/deploy.sh down` (giữ volume; không thêm `-v`)                            |
+| Xoay mật khẩu/khóa | Sửa `.env.prod` rồi `deploy.sh up`. Đổi `POSTGRES_PASSWORD` cần `ALTER USER` trong DB. |
+| Đổi tên miền       | Sửa `SITE_ADDRESS`, trỏ DNS, `deploy.sh up`                                            |
+
+Log container xoay vòng 5 file x 10 MB. Không log secret: Caddy xóa `X-Api-Key`, `Authorization`, `Cookie` khỏi access log.
+
+## Kiểm tra cục bộ (không cần VPS)
+
+`Backend/deploy/tests/rehearsal.sh` (hoặc `pnpm -C Backend deploy:rehearsal`) diễn tập toàn bộ quy trình trên máy dev với
+Docker: build mọi image, dựng stack bằng `compose.prod.yml` cộng `compose.rehearsal.yml` (Floci thay R2), kiểm tra
+healthcheck và Caddy TLS, backup, restore thử và restore đè, lifecycle, deploy bản B rồi rollback về bản A, quét secret trong
+mọi image, rồi dọn sạch. Cần Docker, `openssl`, `curl`. Cổng mặc định 18480 và 18443; project Compose `adintel-ops003`.
+
+`scripts/check-image-secrets.sh [--env-file FILE] IMAGE...` quét image bằng `docker save`: mọi layer (kể cả file đã xóa ở layer
+sau), config và history; tìm file kiểu credential, khối PEM private key, AWS access key id, và từng giá trị secret trong file
+env. Chạy nó trong CI sau khi build image.
+
+## Chấp nhận trên VPS thật (chưa thực hiện)
+
+Task OPS-003 được làm khi không có quyền truy cập VPS hay Cloudflare, nên tiêu chí "dựng từ đầu trên VPS trống theo runbook"
+mới được diễn tập cục bộ, chưa chạy trên VPS thật. Khi có VPS, chủ dự án (hoặc người được duyệt) làm theo mục Cài mới rồi ghi
+kết quả của các bước sau; chỉ khi đủ chúng mới đóng tiêu chí này:
+
+- [ ] Làm đủ các bước ở mục Cài mới trên máy trống, `deploy.sh ps` toàn healthy, `https://<tên miền>/healthz` trả ok với
+      chứng chỉ Let's Encrypt hợp lệ.
+- [ ] `https://<tên miền>/internal/...` trả 404 từ Internet; chỉ cổng 80/443 mở (quét từ máy ngoài).
+- [ ] Backup đầu tiên xuất hiện ở bucket R2 thật; `deploy.sh restore` vào database tạm báo số bảng và migration đúng.
+- [ ] Lifecycle áp được lên R2 thật (qua S3 API hoặc dashboard) và hiện đúng 180 ngày ở bucket raw.
+- [ ] Rollback một bản thử về bản trước, kiểm tra lại `/healthz`.
+- [ ] Hai token R2 tách phạm vi: token ứng dụng không ghi được vào bucket backup (thử `aws s3 cp` bị 403).
+- [ ] Máy chủ vận hành: tường lửa, cập nhật bảo mật tự động, SSH khóa công khai (ngoài phạm vi OPS-003, ghi lại để chủ dự án
+      quyết định).
