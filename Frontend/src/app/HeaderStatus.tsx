@@ -11,7 +11,7 @@ import type { FilterState } from "../components/filters";
 export function HeaderStatus({ filters }: { filters: FilterState }) {
   const { t } = useTranslation("common");
   const overview = useOverview(filters);
-  const time = overview.data ? formatClock(overview.data.dataAsOf) : null;
+  const time = overview.dataUpdatedAt > 0 ? formatClock(new Date(overview.dataUpdatedAt).toISOString()) : null;
   if (time === null) return null;
   return (
     <Tooltip content={t("app.lastUpdatedTip")}>

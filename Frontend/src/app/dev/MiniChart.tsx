@@ -1,7 +1,7 @@
-import type { OverviewPoint } from "../mocks/contract";
+import type { Schemas } from "../../api/client";
 
 interface MiniChartProps {
-  series: readonly OverviewPoint[];
+  series: readonly Schemas["OverviewDailyPoint"][];
   label: string;
   height?: number;
 }
@@ -28,7 +28,7 @@ const toPoints = (values: readonly (number | null)[], height: number, normalise:
 
 export function MiniChart({ series, label, height = 220 }: MiniChartProps) {
   const spend = series.map((point) => Number(point.spend));
-  const roas = series.map((point) => (point.roasD7 === null ? null : Number(point.roasD7)));
+  const roas = series.map((point) => (point.roas_d7.pending ? null : Number(point.roas_d7.value)));
   const spendPoints = toPoints(spend, height, scale(spend));
   const roasPoints = toPoints(roas, height, scale(roas));
   const immature = roas.findIndex((value) => value === null);

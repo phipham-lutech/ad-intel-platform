@@ -24,37 +24,43 @@ const wrapper = ({ children }: { children: ReactNode }) => {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 };
 
-describe("query builders", () => {
-  it("omits default filters from the campaign query", () => {
-    expect(buildCampaignQuery({ app: "all", os: "all", platform: "all", range: "30d" }, {})).toBe("");
-  });
+const NOW = new Date("2026-12-13T02:15:00Z");
 
-  it("serialises active filters, label, sort and cursor", () => {
-    const query = buildCampaignQuery(
-      { app: "com.x", os: "ios", platform: "meta", range: "7d" },
-      { label: "winner", sort: "spend", dir: "desc", cursor: "abc", limit: 15 },
-    );
-    const params = new URLSearchParams(query);
-    expect(Object.fromEntries(params)).toEqual({
-      app: "com.x",
-      os: "ios",
-      platform: "meta",
-      label: "winner",
-      sort: "spend",
-      dir: "desc",
-      cursor: "abc",
-      limit: "15",
+describe("query builders", () => {
+  it("omits default filters and always sends the resolved UTC+7 window", () => {
+    expect(buildCampaignQuery({ app: "all", os: "all", platform: "all", range: "30d" }, {}, NOW)).toEqual({
+      from: "2026-11-13",
+      to: "2026-12-12",
     });
   });
 
-  it("adds the resolved UTC+7 window to the overview query", () => {
-    const query = buildOverviewQuery(
-      { app: "all", os: "all", platform: "all", range: "7d" },
-      new Date("2026-12-13T02:15:00Z"),
+  it("maps active filters, label, sort and cursor to the contract parameter names", () => {
+    const query = buildCampaignQuery(
+      { app: "3f2c8a8e", os: "ios", platform: "meta", range: "7d" },
+      { label: "winner", sort: "roas_d7", order: "desc", cursor: "abc", limit: 15 },
+      NOW,
     );
-    const params = new URLSearchParams(query);
-    expect(params.get("from")).toBe("2026-12-06");
-    expect(params.get("to")).toBe("2026-12-12");
+    expect(query).toEqual({
+      from: "2026-12-06",
+      to: "2026-12-12",
+      app_id: "3f2c8a8e",
+      os: "ios",
+      platform: "meta",
+      label: "winner",
+      sort: "roas_d7",
+      order: "desc",
+      cursor: "abc",
+      limit: 15,
+    });
+  });
+
+  it("names the app parameter app on the overview endpoint", () => {
+    expect(buildOverviewQuery({ app: "3f2c8a8e", os: "all", platform: "tiktok", range: "7d" }, NOW)).toEqual({
+      from: "2026-12-06",
+      to: "2026-12-12",
+      app: "3f2c8a8e",
+      platform: "tiktok",
+    });
   });
 });
 
@@ -64,7 +70,7 @@ describe("hooks against the mock API", () => {
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true);
     });
-    expect(result.current.data?.apps.length).toBeGreaterThan(1);
+    expect(result.current.data?.length).toBeGreaterThan(1);
   });
 
   it("loads campaigns filtered by the global filters", async () => {
@@ -75,7 +81,8 @@ describe("hooks against the mock API", () => {
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true);
     });
-    expect(result.current.data?.rows.every((row) => row.os === "ios")).toBe(true);
+    expect(result.current.data?.items.length).toBeGreaterThan(0);
+    expect(result.current.data?.items.every((row) => row.os === "ios")).toBe(true);
   });
 
   it("loads the overview", async () => {
@@ -85,7 +92,8 @@ describe("hooks against the mock API", () => {
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true);
     });
-    expect(result.current.data?.kpis).toHaveLength(6);
+    expect(result.current.data?.kpis.winners).toEqual(expect.any(Number));
+    expect(result.current.data?.daily).toHaveLength(7);
   });
 
   it("surfaces the backend error code, not a message", async () => {
@@ -97,6 +105,7 @@ describe("hooks against the mock API", () => {
       expect(result.current.isError).toBe(true);
     });
     expect(result.current.error).toBeInstanceOf(ApiError);
-    expect((result.current.error as ApiError).code).toBe("MOCK_FORCED_ERROR");
+    expect(result.current.error?.code).toBe("MOCK_FORCED_ERROR");
+    expect(result.current.error?.status).toBe(500);
   });
 });

@@ -119,7 +119,7 @@ export function AppShellSection() {
 export function FilterBarSection() {
   const apps = useApps();
   const [value, setValue] = useState<FilterState>(DEFAULT_FILTERS);
-  const options = apps.data?.apps ?? [];
+  const options = apps.data ?? [];
   return (
     <GallerySectionFrame
       id="filterbar"
@@ -155,7 +155,7 @@ export function KpiStripSection() {
 export function ChartPanelSection() {
   const overview = useOverview(DEFAULT_FILTERS);
   const { toast } = useToast();
-  const series = overview.data?.series ?? [];
+  const series = overview.data?.daily ?? [];
   return (
     <GallerySectionFrame
       id="chartpanel"

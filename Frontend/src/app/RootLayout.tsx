@@ -51,8 +51,8 @@ export function RootLayout() {
       footerItems={FOOTER_NAV.map(toItem)}
       activeKey={activeKeyFor(pathname)}
       renderLink={renderRouterLink}
-      user={me.data ? { name: me.data.name, role: t(`role.${me.data.role}`) } : undefined}
-      filters={<FilterBar value={filters} onChange={onFiltersChange} apps={apps.data?.apps ?? []} />}
+      user={me.data ? { name: me.data.display_name, role: me.data.roles[0] ?? "" } : undefined}
+      filters={<FilterBar value={filters} onChange={onFiltersChange} apps={apps.data ?? []} />}
       headerRight={<HeaderStatus filters={filters} />}
     >
       <Outlet />

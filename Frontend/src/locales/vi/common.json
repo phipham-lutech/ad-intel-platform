@@ -2,7 +2,7 @@
   "app": {
     "name": "AdIntel",
     "lastUpdated": "Cập nhật {{time}}",
-    "lastUpdatedTip": "Cập nhật lần cuối · UTC+7"
+    "lastUpdatedTip": "Lần tải số liệu gần nhất · UTC+7"
   },
   "nav": {
     "overview": "Tổng quan",
@@ -25,10 +25,5 @@
     "empty": "Chưa có dữ liệu",
     "error": "Đã xảy ra lỗi",
     "retry": "Thử lại"
-  },
-  "role": {
-    "operator": "operator",
-    "admin": "admin",
-    "viewer": "viewer"
   }
 }

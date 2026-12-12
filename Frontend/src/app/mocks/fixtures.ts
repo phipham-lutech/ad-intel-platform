@@ -1,40 +1,79 @@
-import type { AppSummary, CampaignRowDto, GateResultDto, GateStatusValue, LabelValue, Os, Platform } from "./contract";
+import type { Schemas } from "../../api/client";
 
-export const APPS: AppSummary[] = [
-  { id: "com.lutech.blockjewel", name: "Block Jewel Puzzle" },
-  { id: "com.lutech.sortmaster", name: "Sort Master 3D" },
-  { id: "com.lutech.fitplan", name: "FitPlan: Home Workout" },
-];
+type AppKey = "blockjewel" | "sortmaster" | "fitplan";
+type Os = Schemas["Os"];
+type GateStatusValue = "pass" | "fail" | "na";
+
+const APP_DEFINITIONS: Record<
+  AppKey,
+  { id: string; bundle: string; name: string; monetization: Schemas["App"]["monetization"] }
+> = {
+  blockjewel: {
+    id: "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b11",
+    bundle: "com.lutech.blockjewel",
+    name: "Block Jewel Puzzle",
+    monetization: "hybrid",
+  },
+  sortmaster: {
+    id: "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b12",
+    bundle: "com.lutech.sortmaster",
+    name: "Sort Master 3D",
+    monetization: "iaa",
+  },
+  fitplan: {
+    id: "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b13",
+    bundle: "com.lutech.fitplan",
+    name: "FitPlan: Home Workout",
+    monetization: "sub",
+  },
+};
+
+export const APPS: Schemas["App"][] = Object.values(APP_DEFINITIONS).map((app) => ({
+  id: app.id,
+  bundle_id: app.bundle,
+  name: app.name,
+  os: "android",
+  monetization: app.monetization,
+  cohort_primary_age: "d7",
+  adjust_app_token: null,
+}));
 
 type GateTuple = [GateStatusValue, GateStatusValue, GateStatusValue, GateStatusValue, GateStatusValue];
 
-const GATE_KEYS = ["days", "spend", "installs", "trust", "stability"] as const;
+const GATE_IDS = ["g1_days", "g2_spend", "g3_installs", "g4_trust", "g5_stability"] as const;
+const GATE_THRESHOLDS = ["7", "2500", "400", "82", "68"] as const;
 
 const ALL_PASS: GateTuple = ["pass", "pass", "pass", "pass", "pass"];
 
-const buildGates = (status: GateTuple, actuals: readonly [string, string, string, string, string]): GateResultDto[] => {
-  const thresholds = ["7", "$2,500", "400", "Trust 82", "68%"] as const;
-  return GATE_KEYS.map((key, index) => ({
-    key,
-    status: status[index] ?? "na",
-    actual: status[index] === "na" ? null : (actuals[index] ?? null),
-    threshold: thresholds[index] ?? null,
+const money = (value: string): string => Number(value).toFixed(4);
+
+const metric = (value: string | null): Schemas["Metric"] =>
+  value === null ? { pending: true, value: null } : { pending: false, value };
+
+const buildGates = (
+  status: GateTuple,
+  observed: readonly [string, string, string, string, string],
+): Schemas["GateResult"][] =>
+  GATE_IDS.map((gate, index) => ({
+    gate,
+    passed: status[index] === "pass",
+    observed: status[index] === "na" ? null : (observed[index] ?? null),
+    threshold: GATE_THRESHOLDS[index] ?? null,
   }));
-};
 
 interface Seed {
   id: string;
   name: string;
-  appId: string;
+  app: AppKey;
   os: Os;
-  platform: Platform;
-  label: LabelValue;
+  platform: string;
+  label: Schemas["Label"];
+  platformOnly?: boolean;
   activeDays: number;
   spend: string;
   installs: string | null;
   cpi: string | null;
   roasD7: string | null;
-  linkCtr: string;
   score: number | null;
   gates: GateTuple;
   dataTrust: number;
@@ -44,7 +83,7 @@ const SEEDS: Seed[] = [
   {
     id: "c01",
     name: "BJ_AND_US_ROAS_Fail-Hook_v2_2026-11-04",
-    appId: "com.lutech.blockjewel",
+    app: "blockjewel",
     os: "android",
     platform: "meta",
     label: "winner",
@@ -53,7 +92,6 @@ const SEEDS: Seed[] = [
     installs: "29110",
     cpi: "1.44",
     roasD7: "0.8310",
-    linkCtr: "1.92",
     score: 91,
     gates: ALL_PASS,
     dataTrust: 96,
@@ -61,7 +99,7 @@ const SEEDS: Seed[] = [
   {
     id: "c02",
     name: "BJ_IOS_US_AEO_ASMR_v1_2026-11-12_broad-lookalike-1pct-payers",
-    appId: "com.lutech.blockjewel",
+    app: "blockjewel",
     os: "ios",
     platform: "meta",
     label: "candidate",
@@ -70,7 +108,6 @@ const SEEDS: Seed[] = [
     installs: "5120",
     cpi: "3.56",
     roasD7: "0.6120",
-    linkCtr: "1.31",
     score: 78,
     gates: ["pass", "pass", "pass", "pass", "fail"],
     dataTrust: 88,
@@ -78,7 +115,7 @@ const SEEDS: Seed[] = [
   {
     id: "c03",
     name: "SM_AND_T1_tCPI_Satisfying_v3_2026-12-01",
-    appId: "com.lutech.sortmaster",
+    app: "sortmaster",
     os: "android",
     platform: "tiktok",
     label: "winner",
@@ -87,7 +124,6 @@ const SEEDS: Seed[] = [
     installs: "31840",
     cpi: "0.87",
     roasD7: "0.7740",
-    linkCtr: "2.41",
     score: 88,
     gates: ALL_PASS,
     dataTrust: 94,
@@ -95,7 +131,7 @@ const SEEDS: Seed[] = [
   {
     id: "c04",
     name: "SM_IOS_US_ROAS_UGC-Face_v1_2026-10-22",
-    appId: "com.lutech.sortmaster",
+    app: "sortmaster",
     os: "ios",
     platform: "tiktok",
     label: "fatigued",
@@ -104,7 +140,6 @@ const SEEDS: Seed[] = [
     installs: "10230",
     cpi: "3.56",
     roasD7: "0.4210",
-    linkCtr: "0.98",
     score: 64,
     gates: ["pass", "pass", "pass", "pass", "fail"],
     dataTrust: 90,
@@ -112,7 +147,7 @@ const SEEDS: Seed[] = [
   {
     id: "c05",
     name: "FP_AND_BR_MAI_Before-After_v2_2026-12-05",
-    appId: "com.lutech.fitplan",
+    app: "fitplan",
     os: "android",
     platform: "google",
     label: "learning",
@@ -121,7 +156,6 @@ const SEEDS: Seed[] = [
     installs: null,
     cpi: null,
     roasD7: null,
-    linkCtr: "1.12",
     score: null,
     gates: ["fail", "fail", "na", "fail", "na"],
     dataTrust: 71,
@@ -129,7 +163,7 @@ const SEEDS: Seed[] = [
   {
     id: "c06",
     name: "FP_IOS_US_ROAS_Challenge_v1_2026-12-08",
-    appId: "com.lutech.fitplan",
+    app: "fitplan",
     os: "ios",
     platform: "meta",
     label: "learning",
@@ -138,7 +172,6 @@ const SEEDS: Seed[] = [
     installs: "0",
     cpi: null,
     roasD7: "0.0000",
-    linkCtr: "0.74",
     score: 41,
     gates: ["fail", "fail", "fail", "pass", "na"],
     dataTrust: 83,
@@ -146,7 +179,7 @@ const SEEDS: Seed[] = [
   {
     id: "c07",
     name: "BJ_AND_JP_ROAS_Tutorial_v3_2026-10-30",
-    appId: "com.lutech.blockjewel",
+    app: "blockjewel",
     os: "android",
     platform: "google",
     label: "underperform",
@@ -155,7 +188,6 @@ const SEEDS: Seed[] = [
     installs: "6140",
     cpi: "3.61",
     roasD7: "0.1980",
-    linkCtr: "0.62",
     score: 29,
     gates: ["pass", "pass", "pass", "fail", "fail"],
     dataTrust: 76,
@@ -163,16 +195,16 @@ const SEEDS: Seed[] = [
   {
     id: "c08",
     name: "SM_AND_DE_AEO_Challenge_v2_2026-11-19",
-    appId: "com.lutech.sortmaster",
+    app: "sortmaster",
     os: "android",
     platform: "meta",
     label: "candidate",
+    platformOnly: true,
     activeDays: 24,
     spend: "15980.40",
     installs: "11860",
     cpi: "1.35",
     roasD7: "0.5630",
-    linkCtr: "1.54",
     score: 76,
     gates: ["pass", "pass", "pass", "fail", "pass"],
     dataTrust: 81,
@@ -180,7 +212,7 @@ const SEEDS: Seed[] = [
   {
     id: "c09",
     name: "FP_AND_VN_tCPI_UGC-Face_v1_2026-11-25",
-    appId: "com.lutech.fitplan",
+    app: "fitplan",
     os: "android",
     platform: "tiktok",
     label: "candidate",
@@ -189,7 +221,6 @@ const SEEDS: Seed[] = [
     installs: "13400",
     cpi: "0.69",
     roasD7: "0.5120",
-    linkCtr: "2.12",
     score: 73,
     gates: ["pass", "pass", "pass", "pass", "fail"],
     dataTrust: 92,
@@ -197,7 +228,7 @@ const SEEDS: Seed[] = [
   {
     id: "c10",
     name: "BJ_IOS_BR_ROAS_Satisfying_v2_2026-12-02",
-    appId: "com.lutech.blockjewel",
+    app: "blockjewel",
     os: "ios",
     platform: "tiktok",
     label: "underperform",
@@ -206,7 +237,6 @@ const SEEDS: Seed[] = [
     installs: "1980",
     cpi: "3.24",
     roasD7: "0.2240",
-    linkCtr: "0.81",
     score: 33,
     gates: ["pass", "pass", "pass", "pass", "fail"],
     dataTrust: 85,
@@ -214,7 +244,7 @@ const SEEDS: Seed[] = [
   {
     id: "c11",
     name: "SM_IOS_JP_MAI_Fail-Hook_v1_2026-12-09",
-    appId: "com.lutech.sortmaster",
+    app: "sortmaster",
     os: "ios",
     platform: "google",
     label: "learning",
@@ -223,7 +253,6 @@ const SEEDS: Seed[] = [
     installs: null,
     cpi: null,
     roasD7: null,
-    linkCtr: "0.91",
     score: null,
     gates: ["fail", "fail", "na", "fail", "na"],
     dataTrust: 64,
@@ -231,7 +260,7 @@ const SEEDS: Seed[] = [
   {
     id: "c12",
     name: "FP_IOS_DE_AEO_Tutorial_v2_2026-11-08",
-    appId: "com.lutech.fitplan",
+    app: "fitplan",
     os: "ios",
     platform: "tiktok",
     label: "winner",
@@ -240,7 +269,6 @@ const SEEDS: Seed[] = [
     installs: "9040",
     cpi: "3.41",
     roasD7: "0.7120",
-    linkCtr: "1.77",
     score: 86,
     gates: ALL_PASS,
     dataTrust: 95,
@@ -248,7 +276,7 @@ const SEEDS: Seed[] = [
   {
     id: "c13",
     name: "BJ_AND_T1_tCPI_ASMR_v4_2026-12-10",
-    appId: "com.lutech.blockjewel",
+    app: "blockjewel",
     os: "android",
     platform: "tiktok",
     label: "learning",
@@ -257,7 +285,6 @@ const SEEDS: Seed[] = [
     installs: "212",
     cpi: "0.90",
     roasD7: null,
-    linkCtr: "2.02",
     score: null,
     gates: ["fail", "fail", "fail", "pass", "na"],
     dataTrust: 97,
@@ -265,7 +292,7 @@ const SEEDS: Seed[] = [
   {
     id: "c14",
     name: "SM_AND_WW_ROAS_Satisfying_v3_2026-11-27",
-    appId: "com.lutech.sortmaster",
+    app: "sortmaster",
     os: "android",
     platform: "meta",
     label: "fatigued",
@@ -274,33 +301,30 @@ const SEEDS: Seed[] = [
     installs: "15110",
     cpi: "1.31",
     roasD7: "0.4390",
-    linkCtr: "1.07",
     score: 62,
     gates: ["pass", "pass", "pass", "pass", "fail"],
     dataTrust: 89,
   },
 ];
 
-export const CAMPAIGNS: CampaignRowDto[] = SEEDS.map((seed) => ({
-  id: seed.id,
+export const CAMPAIGNS: Schemas["CampaignRow"][] = SEEDS.map((seed) => ({
+  id: `5e9d0c00-0000-4000-8000-0000000000${seed.id.slice(1)}`,
   name: seed.name,
-  appId: seed.appId,
-  os: seed.os,
   platform: seed.platform,
-  label: seed.label,
-  activeDays: seed.activeDays,
-  spend: seed.spend,
-  installs: seed.installs,
-  cpi: seed.cpi,
-  roasD7: seed.roasD7,
-  linkCtr: seed.linkCtr,
-  score: seed.score,
+  os: seed.os,
+  app_id: APP_DEFINITIONS[seed.app].id,
+  app_name: APP_DEFINITIONS[seed.app].name,
+  spend: money(seed.spend),
+  cpi: metric(seed.cpi),
+  roas_d7: metric(seed.roasD7),
+  score: seed.score === null ? null : seed.score.toFixed(2),
   gates: buildGates(seed.gates, [
     String(seed.activeDays),
-    `$${seed.spend}`,
-    seed.installs ?? "Pending",
-    `Trust ${String(seed.dataTrust)}`,
-    "—",
+    money(seed.spend),
+    seed.installs ?? "0",
+    String(seed.dataTrust),
+    seed.gates[4] === "pass" ? "81" : "52",
   ]),
-  dataTrust: seed.dataTrust,
+  label: seed.label,
+  platform_only: seed.platformOnly ?? false,
 }));

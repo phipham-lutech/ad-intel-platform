@@ -2,36 +2,28 @@ import { useState } from "react";
 
 import { DataTable } from "../../../components/DataTable";
 import { DEFAULT_FILTERS } from "../../../components/filters";
-import { formatInteger, formatPercent, formatUsd } from "../../../components/format";
+import { formatPercent, formatUsd } from "../../../components/format";
 import { GateChecklist } from "../../../components/GateChecklist";
 import { LabelBadge, LABELS } from "../../../components/LabelBadge";
 import { PendingValue } from "../../../components/PendingValue";
 import { ScoreBar } from "../../../components/ScoreBar";
 import { Tabs } from "../../../components/Tabs";
 import { useToast } from "../../../components/Toast";
-import { TrustDot } from "../../../components/TrustDot";
+import { metricValue, toGateResults, toScore } from "../../adapters";
 import { useCampaigns } from "../../api";
 import { GallerySectionFrame, State } from "../gallery";
 
+import type { Schemas } from "../../../api/client";
 import type { DataTableColumn, DataTableSort } from "../../../components/DataTable";
-import type { GateResult } from "../../../components/GateChecklist";
-import type { CampaignRowDto, CampaignSortKey, GateResultDto, LabelValue, Platform } from "../../mocks/contract";
+
+type CampaignRow = Schemas["CampaignRow"];
+type CampaignSort = Schemas["CampaignSort"];
 
 const PAGE_SIZE = 6;
-const PLATFORM_NAMES: Record<Platform, string> = { meta: "Meta", google: "Google", tiktok: "TikTok" };
-const SORTABLE: readonly CampaignSortKey[] = ["spend", "installs", "cpi", "roasD7", "linkCtr", "score", "dataTrust"];
+const PLATFORM_NAMES: Record<string, string> = { meta: "Meta", google: "Google", tiktok: "TikTok" };
+const SORTABLE: Record<string, CampaignSort> = { spend: "spend", cpi: "cpi", roasD7: "roas_d7", score: "score" };
 
-const toGateResults = (gates: readonly GateResultDto[]): GateResult[] =>
-  gates.map((gate) => ({
-    key: gate.key,
-    status: gate.status,
-    ...(gate.actual === null ? {} : { actual: gate.actual }),
-    ...(gate.threshold === null ? {} : { threshold: gate.threshold }),
-  }));
-
-const toSortKey = (id: string): CampaignSortKey | undefined => SORTABLE.find((key) => key === id);
-
-const COLUMNS: DataTableColumn<CampaignRowDto>[] = [
+const COLUMNS: DataTableColumn<CampaignRow>[] = [
   {
     id: "name",
     header: "Campaign",
@@ -42,11 +34,20 @@ const COLUMNS: DataTableColumn<CampaignRowDto>[] = [
         <div className="truncate font-medium" title={row.name}>
           {row.name}
         </div>
-        <div className="text-caption text-foreground-muted">{`${row.appId} · ${row.os === "ios" ? "iOS" : "Android"} · ${String(row.activeDays)} ngày`}</div>
+        <div className="text-caption text-foreground-muted">{`${row.app_name ?? "—"} · ${row.os === "ios" ? "iOS" : "Android"}`}</div>
       </div>
     ),
   },
-  { id: "label", header: "Label", cell: (row) => <LabelBadge label={row.label} /> },
+  {
+    id: "label",
+    header: "Label",
+    cell: (row) =>
+      row.label === null ? (
+        <PendingValue value={null} reason="Chưa đánh giá" />
+      ) : (
+        <LabelBadge label={row.label} platformOnly={row.platform_only} />
+      ),
+  },
   {
     id: "platform",
     header: "Nền tảng",
@@ -57,52 +58,40 @@ const COLUMNS: DataTableColumn<CampaignRowDto>[] = [
           className="size-2 rounded-[2px]"
           style={{ background: `var(--platform-${row.platform})` }}
         />
-        {PLATFORM_NAMES[row.platform]}
+        {PLATFORM_NAMES[row.platform] ?? row.platform}
       </span>
     ),
   },
   { id: "spend", header: "Spend", align: "right", sortable: true, cell: (row) => formatUsd(row.spend) },
   {
-    id: "installs",
-    header: "Installs",
-    align: "right",
-    sortable: true,
-    headerTip: "Attributed Installs · Adjust",
-    cell: (row) => <PendingValue value={row.installs} format={formatInteger} reason="Adjust chưa trả số liệu" />,
-  },
-  {
     id: "cpi",
     header: "CPI",
     align: "right",
     sortable: true,
-    cell: (row) => <PendingValue value={row.cpi} format={(v) => formatUsd(v, 2)} reason="Cần Attributed Installs" />,
+    cell: (row) => (
+      <PendingValue value={metricValue(row.cpi)} format={(v) => formatUsd(v, 2)} reason="Cần Attributed Installs" />
+    ),
   },
   {
     id: "roasD7",
     header: "ROAS D7",
     align: "right",
     sortable: true,
-    cell: (row) => <PendingValue value={row.roasD7} format={(v) => formatPercent(v)} reason="Cohort chưa đủ D7" />,
+    cell: (row) => (
+      <PendingValue value={metricValue(row.roas_d7)} format={(v) => formatPercent(v)} reason="Cohort chưa đủ D7" />
+    ),
   },
-  { id: "score", header: "Score", sortable: true, cell: (row) => <ScoreBar score={row.score} /> },
+  { id: "score", header: "Score", sortable: true, cell: (row) => <ScoreBar score={toScore(row.score)} /> },
   {
     id: "gates",
     header: "Gates",
     headerTip: "Days · Spend · Installs · Trust · Stability",
     cell: (row) => <GateChecklist gates={toGateResults(row.gates)} />,
   },
-  {
-    id: "dataTrust",
-    header: "Trust",
-    align: "right",
-    sortable: true,
-    headerTip: "Data Trust",
-    cell: (row) => <TrustDot value={row.dataTrust} />,
-  },
 ];
 
 const TAB_VALUES = ["all", ...LABELS] as const;
-const toLabel = (value: string): LabelValue | undefined => LABELS.find((label) => label === value);
+const toLabel = (value: string): Schemas["Label"] | undefined => LABELS.find((label) => label === value);
 
 function LiveCampaignTable() {
   const { toast } = useToast();
@@ -111,11 +100,11 @@ function LiveCampaignTable() {
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const page = cursors.length - 1;
-  const sortKey = sort ? toSortKey(sort.columnId) : undefined;
+  const sortKey = sort ? SORTABLE[sort.columnId] : undefined;
   const query = useCampaigns(DEFAULT_FILTERS, {
     label: toLabel(tab),
     sort: sortKey,
-    dir: sort?.direction,
+    order: sort?.direction,
     cursor: cursors[page],
     limit: PAGE_SIZE,
   });
@@ -124,14 +113,8 @@ function LiveCampaignTable() {
     setCursors([undefined]);
     setSelected(new Set());
   };
-  const counts = data?.labelCounts;
-  const total = counts ? Object.values(counts).reduce((sum, count) => sum + count, 0) : undefined;
-  const tabs = TAB_VALUES.map((value) => ({
-    value,
-    label: value === "all" ? "Tất cả" : value,
-    count: value === "all" ? total : counts?.[value],
-  }));
-  const rows = data?.rows ?? [];
+  const tabs = TAB_VALUES.map((value) => ({ value, label: value === "all" ? "Tất cả" : value }));
+  const rows = data?.items ?? [];
 
   return (
     <div className="rounded-panel border border-border">
@@ -167,14 +150,13 @@ function LiveCampaignTable() {
         pagination={{
           from: page * PAGE_SIZE + (rows.length > 0 ? 1 : 0),
           to: page * PAGE_SIZE + rows.length,
-          total: data?.total,
           hasPrevious: page > 0,
-          hasNext: data?.nextCursor != null,
+          hasNext: data?.next_cursor != null,
           onPrevious: () => {
             setCursors((current) => current.slice(0, -1));
           },
           onNext: () => {
-            const next = data?.nextCursor;
+            const next = data?.next_cursor;
             if (next) setCursors((current) => [...current, next]);
           },
         }}

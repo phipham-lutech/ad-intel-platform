@@ -94,8 +94,8 @@ describe("ComponentGallery behaviour", () => {
       .getByText(/FP_IOS_US_ROAS_Challenge_v1/)
       .closest("tr");
     expect(zeroRow).not.toBeNull();
-    expect(within(zeroRow as HTMLElement).getByText("0")).toBeInTheDocument();
     expect(within(zeroRow as HTMLElement).getByText("0.0%")).toBeInTheDocument();
+    expect(within(zeroRow as HTMLElement).getByText("—")).toBeInTheDocument();
   });
 
   it("filters the table by label tab and updates counts from the API", async () => {
