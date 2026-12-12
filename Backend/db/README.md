@@ -56,15 +56,32 @@ The five fact tables (`fact_delivery_hourly`, `fact_delivery_daily_reach`, `fact
   partition exists.
 - **Creating partitions.** `ensure_fact_partitions(from_date, to_date)` creates every missing monthly partition of all
   five tables that covers the range and returns how many it created. It is idempotent and safe to call concurrently.
-  A writer calls it for the date range of a batch before `COPY`. `ensure_fact_partitions_ahead(months_ahead)` covers the
+  A writer calls it for the date range of a batch before `COPY`, in its own short transaction that commits before
+  the `COPY`/upsert transaction starts (see Locking). `ensure_fact_partitions_ahead(months_ahead)` covers the
   current Reporting Date month and the following `months_ahead` months (default two); schedule it at least monthly. The
   migration creates the three previous months (90 day backfill, 60 day cohort window) and the next two.
-- **Locking.** Creating a partition takes a short `ACCESS EXCLUSIVE` lock on its fact table. The function sets
+- **Locking.** `CREATE TABLE ... PARTITION OF` takes an `ACCESS EXCLUSIVE` lock on the parent fact table, held until
+  the caller's transaction ends. Called inside a long `COPY`/upsert transaction, it would block every Cost Export read
+  for the whole batch whenever a new month is created, so always call it in its own transaction. The function sets
   `lock_timeout` to 10 s so it fails instead of queueing writers behind a long transaction; the caller retries.
 - **Money** is `NUMERIC`: amounts `numeric(24, 6)`, `fx_rate_applied` and `fx_daily_rates.rate` `numeric(20, 8)`.
   `fx_rate_applied` is Original Currency units per 1 USD, so `spend_usd = spend_original / fx_rate_applied`.
 - **Retention.** Fact stays in Postgres for at least 13 months; an old partition can be detached and archived with
-  `ALTER TABLE ... DETACH PARTITION` without touching the others.
+  `ALTER TABLE ... DETACH PARTITION` without touching the others. A detached table keeps its `<table>_pYYYYMM`
+  name, so `ensure_fact_partitions` treats that month as present and does not recreate it; rename or drop the
+  detached table if the month must take rows again.
+
+## Watermarks and Anomaly Holds
+
+- `ingestion_watermarks` is keyed by `(source, account_ref, reporting_date, reporting_hour, kind)`, the idempotency
+  key of every ingestion job. `source` and `kind` follow `ingest-raw.v1`. An Ad Platform row sets `ad_account_id`
+  (kinds `delivery`, `structure`); an Adjust row sets `adjust_app_token` (kinds `cohort`, `active_ad_revenue`,
+  `skan`). `account_ref` is generated from whichever is set; use it in `ON CONFLICT`, never write it. Daily kinds use
+  `reporting_hour` 0. `payload_sha256` is the SHA-256 dedup record: upsert with
+  `WHERE payload_sha256 IS DISTINCT FROM EXCLUDED.payload_sha256` to skip an unchanged payload.
+- `anomaly_holds` hold Ad Account watermarks only and match the OpenAPI `AnomalyHold` schema: `source` is its
+  `platform`, `created_at` is its `created_at`, and `status` is `open` or `released`. An operator release sets
+  `resolved_by`; an automatic release leaves it NULL.
 
 `db/tests/fact.test.sh` starts its own Postgres 17 (compose project `adintel-fact-test`, port `POSTGRES_HOST_PORT`,
 default 55433), applies every migration, runs `fact.test.sql` (constraints, partition routing, rejection, the
