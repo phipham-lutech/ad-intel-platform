@@ -13,6 +13,7 @@ service-account*.json
 # Claude Code local state (skills & design-knowledge are committed)
 .claude/settings.local.json
 .claude/.cc-writes/
+.claude/worktrees/
 
 # Dependencies & build output
 node_modules/
@@ -40,6 +41,7 @@ test-results/
 *.log
 npm-debug.log*
 pnpm-debug.log*
+.pnpm-store/
 
 # OS / editor
 .DS_Store

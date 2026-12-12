@@ -23,3 +23,16 @@ Nội dung task (`tasks.json`) không ghi tên model. Bảng dưới đây là k
   (xem manifest) và review kiến trúc.
 - Shell nguy hiểm (xóa dữ liệu, push force, thao tác production) luôn cần chủ dự án duyệt, bất kể model.
 - Spike cần credential thật: agent chỉ đọc từ `.env` local, không in giá trị ra log hay báo cáo.
+
+## Gán cụ thể theo task
+
+Áp dụng từ lần chạy Wave 0–1 thứ hai. Quy tắc xếp nhóm: `priority = critical` hoặc `complexity ∈ {high, very_high}` →
+code phức tạp; CTR-005 xếp phức tạp vì expected của fixture là chuẩn cho mọi test Rust.
+
+| Bước / nhóm | Model, effort | Task |
+|---|---|---|
+| Kiến trúc | Opus 5.5, high | CTR-004, CTR-006 |
+| Code phức tạp | Sonnet 5.5, xhigh | CTR-002, CTR-005, IAM-003, ING-001, ING-003, ING-004, ING-005, ING-006, ING-007, CORE-001, CORE-002, CORE-003, CORE-004, CORE-005, CORE-006, CORE-007, EVA-002, EVA-003, AI-003, FE-001, OPS-003 |
+| Code thường | Sonnet 5.5, high | Mọi task còn lại |
+| Review (mọi task) | Opus 5.5, high | |
+| Sửa sau review, tích hợp/merge | Opus 5.5, medium | |
