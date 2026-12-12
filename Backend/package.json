@@ -12,7 +12,9 @@
     "typecheck": "pnpm -r typecheck",
     "test": "node --test eslint-rules/ && pnpm -r test",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "openapi:gen": "bash scripts/openapi-generate.sh",
+    "openapi:check": "bash scripts/openapi-check.sh"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

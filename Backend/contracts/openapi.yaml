@@ -1,0 +1,6074 @@
+# Generated from apps/api by `pnpm openapi:gen`. Do not edit by hand; regenerate after rebase.
+openapi: 3.1.0
+info:
+  title: AdIntel API
+  description: Dashboard API. Errors are { code, params }; lists use cursor pagination.
+  version: 1.0.0
+  contact: {}
+paths:
+  /ad-accounts:
+    get:
+      operationId: listAdAccounts
+      parameters:
+        - name: cursor
+          required: false
+          in: query
+          description: Opaque cursor from next_cursor of the previous page
+          schema:
+            type: string
+        - name: limit
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 200
+            default: 50
+            type: number
+        - name: platform
+          required: false
+          in: query
+          schema:
+            example: meta
+            type: string
+        - name: is_tracked
+          required: false
+          in: query
+          description: Filter by tracking state; untracked accounts with Spend first
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdAccountPage"
+              example:
+                items:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    platform: meta
+                    external_id: act_1234567890
+                    name: LT Games VN 01
+                    currency: VND
+                    timezone: Asia/Ho_Chi_Minh
+                    is_tracked: true
+                    credential_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    last_seen_spend_at: null
+                next_cursor: null
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Ad Accounts discovered by credentials
+      tags:
+        - catalog
+  /ad-accounts/{id}:
+    patch:
+      operationId: updateAdAccount
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdAccountUpdate"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdAccount"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                platform: meta
+                external_id: act_1234567890
+                name: LT Games VN 01
+                currency: VND
+                timezone: Asia/Ho_Chi_Minh
+                is_tracked: true
+                credential_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                last_seen_spend_at: null
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Track or untrack an Ad Account
+      tags:
+        - catalog
+  /adjust-mappings:
+    get:
+      operationId: listAdjustMappings
+      parameters: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdjustMappingList"
+              example:
+                items:
+                  - app_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    app_name: Bubble Shooter
+                    os: android
+                    adjust_app_token: a1b2c3d4e5f6
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: App and OS to Adjust app token
+      tags:
+        - catalog
+  /adjust-mappings/{app_id}:
+    put:
+      operationId: updateAdjustMapping
+      parameters:
+        - name: app_id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdjustMappingInput"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdjustMapping"
+              example:
+                app_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                app_name: Bubble Shooter
+                os: android
+                adjust_app_token: a1b2c3d4e5f6
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Set the Adjust app token of an App
+      tags:
+        - catalog
+  /api-keys:
+    get:
+      operationId: listApiKeys
+      parameters: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeyList"
+              example:
+                items:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    name: Finance cost sync
+                    prefix: aik_7f3a
+                    scopes:
+                      - export_cost
+                    last_used_at: null
+                    revoked_at: null
+                    created_at: 2026-12-13T09:15:00+07:00
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Cost Export API keys
+      tags:
+        - access
+    post:
+      operationId: createApiKey
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApiKeyCreate"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeyCreated"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                name: Finance cost sync
+                prefix: aik_7f3a
+                scopes:
+                  - export_cost
+                last_used_at: null
+                revoked_at: null
+                created_at: 2026-12-13T09:15:00+07:00
+                secret: aik_7f3a.9d2c4b1e8f7a6b5c
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Create an API key; the secret is returned once (step-up)
+      tags:
+        - access
+  /api-keys/{id}:
+    delete:
+      operationId: revokeApiKey
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: No content
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Revoke an API key (step-up)
+      tags:
+        - access
+  /apps:
+    get:
+      operationId: listApps
+      parameters:
+        - name: cursor
+          required: false
+          in: query
+          description: Opaque cursor from next_cursor of the previous page
+          schema:
+            type: string
+        - name: limit
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 200
+            default: 50
+            type: number
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppPage"
+              example:
+                items:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    bundle_id: com.lutech.bubbleshooter
+                    os: android
+                    name: Bubble Shooter
+                    monetization: iaa
+                    cohort_primary_age: d7
+                    adjust_app_token: a1b2c3d4e5f6
+                next_cursor: null
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Apps in the user's App Scope
+      tags:
+        - catalog
+    post:
+      operationId: createApp
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppInput"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/App"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                bundle_id: com.lutech.bubbleshooter
+                os: android
+                name: Bubble Shooter
+                monetization: iaa
+                cohort_primary_age: d7
+                adjust_app_token: a1b2c3d4e5f6
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Register an App
+      tags:
+        - catalog
+  /apps/{id}:
+    put:
+      operationId: updateApp
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppInput"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/App"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                bundle_id: com.lutech.bubbleshooter
+                os: android
+                name: Bubble Shooter
+                monetization: iaa
+                cohort_primary_age: d7
+                adjust_app_token: a1b2c3d4e5f6
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Update an App
+      tags:
+        - catalog
+  /audit:
+    get:
+      operationId: listAuditLog
+      parameters:
+        - name: cursor
+          required: false
+          in: query
+          description: Opaque cursor from next_cursor of the previous page
+          schema:
+            type: string
+        - name: limit
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 200
+            default: 50
+            type: number
+        - name: actor_id
+          required: false
+          in: query
+          schema:
+            format: uuid
+            type: string
+        - name: feature
+          required: false
+          in: query
+          schema:
+            example: users
+            type: string
+        - name: from
+          required: false
+          in: query
+          schema:
+            format: date-time
+            type: string
+        - name: to
+          required: false
+          in: query
+          schema:
+            format: date-time
+            type: string
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditLogPage"
+              example:
+                items:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    actor_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    actor_email: admin@lutech.vn
+                    permission: users.manage
+                    action: PUT /api/v1/users/{id}/overrides
+                    target_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    before:
+                      grant: []
+                    after:
+                      grant:
+                        - insights.review
+                    created_at: 2026-12-13T09:15:00+07:00
+                next_cursor: null
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Audit log
+      tags:
+        - access
+  /auth/2fa/disable:
+    post:
+      operationId: disableTwoFactor
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TotpCodeRequest"
+      responses:
+        "204":
+          description: No content
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Disable TOTP
+      tags:
+        - auth
+  /auth/2fa/setup:
+    post:
+      operationId: setupTwoFactor
+      parameters: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TwoFactorSetup"
+              example:
+                secret: JBSWY3DPEHPK3PXP
+                otpauth_url: otpauth://totp/AdIntel:analyst%40lutech.vn?secret=JBSWY3DPEHPK3PXP
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Start TOTP enrolment
+      tags:
+        - auth
+  /auth/2fa/verify:
+    post:
+      operationId: verifyTwoFactor
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TotpCodeRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecoveryCodes"
+              example:
+                recovery_codes:
+                  - k3c9-2mfa-x81q
+                  - p0dz-77ab-m2kc
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Confirm TOTP enrolment and receive recovery codes
+      tags:
+        - auth
+  /auth/login:
+    post:
+      operationId: login
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+              example:
+                user:
+                  id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                  email: analyst@lutech.vn
+                  display_name: Minh Anh
+                  roles:
+                    - analyst
+                  permissions:
+                    - overview.view
+                    - campaigns.view
+                    - creatives.view
+                  app_scope:
+                    all: false
+                    app_ids:
+                      - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                  two_factor_enabled: false
+                  two_factor_required: false
+                  step_up_expires_at: null
+                csrf_token: c2f1d9b7e4a84c0f9b3a
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security: []
+      summary: Log in with email and password
+      tags:
+        - auth
+  /auth/logout:
+    post:
+      operationId: logout
+      parameters: []
+      responses:
+        "204":
+          description: No content
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: End the current session
+      tags:
+        - auth
+  /auth/me:
+    get:
+      operationId: getMe
+      parameters: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+              example:
+                user:
+                  id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                  email: analyst@lutech.vn
+                  display_name: Minh Anh
+                  roles:
+                    - analyst
+                  permissions:
+                    - overview.view
+                    - campaigns.view
+                    - creatives.view
+                  app_scope:
+                    all: false
+                    app_ids:
+                      - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                  two_factor_enabled: false
+                  two_factor_required: false
+                  step_up_expires_at: null
+                csrf_token: c2f1d9b7e4a84c0f9b3a
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Current user and CSRF token
+      tags:
+        - auth
+  /auth/password:
+    post:
+      operationId: changePassword
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+      responses:
+        "204":
+          description: No content
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Change own password
+      tags:
+        - auth
+  /auth/step-up:
+    post:
+      operationId: stepUp
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StepUpRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StepUpGrant"
+              example:
+                expires_at: 2026-12-13T09:25:00+07:00
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Re-authenticate for sensitive actions (10 minutes)
+      tags:
+        - auth
+  /campaigns:
+    get:
+      operationId: listCampaigns
+      parameters:
+        - name: cursor
+          required: false
+          in: query
+          description: Opaque cursor from next_cursor of the previous page
+          schema:
+            type: string
+        - name: limit
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 200
+            default: 50
+            type: number
+        - name: from
+          required: true
+          in: query
+          schema:
+            format: date
+            example: 2026-11-13
+            type: string
+        - name: to
+          required: true
+          in: query
+          schema:
+            format: date
+            example: 2026-12-12
+            type: string
+        - name: app_id
+          required: false
+          in: query
+          schema:
+            format: uuid
+            type: string
+        - name: os
+          required: false
+          in: query
+          schema:
+            $ref: "#/components/schemas/Os"
+        - name: platform
+          required: false
+          in: query
+          schema:
+            example: meta
+            type: string
+        - name: label
+          required: false
+          in: query
+          schema:
+            $ref: "#/components/schemas/Label"
+        - name: q
+          required: false
+          in: query
+          description: Case-insensitive name search
+          schema:
+            type: string
+        - name: sort
+          required: false
+          in: query
+          schema:
+            $ref: "#/components/schemas/CampaignSort"
+        - name: order
+          required: false
+          in: query
+          schema:
+            $ref: "#/components/schemas/SortOrder"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignPage"
+              example:
+                items:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    name: BS_AND_VN_AEO_1212
+                    platform: meta
+                    os: android
+                    app_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    app_name: Bubble Shooter
+                    spend: "3120.4500"
+                    cpi:
+                      value: "1.2345"
+                      pending: false
+                    roas_d7:
+                      value: "1.2345"
+                      pending: false
+                    score: "74.20"
+                    gates:
+                      - gate: g2_spend
+                        passed: true
+                        observed: "3120.4500"
+                        threshold: "2500"
+                    label: candidate
+                    platform_only: false
+                next_cursor: null
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Campaigns
+      tags:
+        - analytics
+  /campaigns/{id}:
+    get:
+      operationId: getCampaign
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignDetail"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                name: BS_AND_VN_AEO_1212
+                platform: meta
+                os: android
+                app_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                app_name: Bubble Shooter
+                spend: "3120.4500"
+                cpi:
+                  value: "1.2345"
+                  pending: false
+                roas_d7:
+                  value: "1.2345"
+                  pending: false
+                score: "74.20"
+                gates:
+                  - gate: g2_spend
+                    passed: true
+                    observed: "3120.4500"
+                    threshold: "2500"
+                label: candidate
+                platform_only: false
+                ad_account_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                external_id: "120210000000000042"
+                status: ACTIVE
+                evaluation:
+                  id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                  eval_date: 2026-12-12
+                  platform: meta
+                  os: android
+                  cohort_age: d7
+                  formula_version_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                  peer_size: 18
+                  score: "74.20"
+                  label: candidate
+                  data_trust: "91.4"
+                  platform_only: false
+                  gates:
+                    - gate: g2_spend
+                      passed: true
+                      observed: "3120.4500"
+                      threshold: "2500"
+                  score_breakdown:
+                    - component: rev
+                      weight: "0.35"
+                      percentile: "81.5"
+                cohort_curve:
+                  - age: d7
+                    roas:
+                      value: "1.2345"
+                      pending: false
+                    ltv:
+                      value: "1.2345"
+                      pending: false
+                velocity:
+                  - date: 2026-12-12
+                    metric: roas_d7
+                    value:
+                      value: "1.2345"
+                      pending: false
+                    velocity: "0.0120"
+                    acceleration: "-0.0030"
+                creatives:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    display_name: UGC hook question 9x16 v2
+                    kind: video
+                    thumbnail_url: https://cdn.example.com/thumbs/ugc-q.jpg
+                    platforms:
+                      - meta
+                      - tiktok
+                    spend: "842.1000"
+                    ipm:
+                      value: "1.2345"
+                      pending: false
+                    hook_rate:
+                      value: "1.2345"
+                      pending: false
+                    score: "68.00"
+                    label: candidate
+                    platform_only: true
+                    attributes:
+                      - attribute: hook_type
+                        value: question
+                        source: naming
+                        confidence: "0.950"
+                latest_recommendation:
+                  id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                  verdict: hold
+                  status: shown
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Campaign with Gate, Score, Cohort curve and Velocity
+      tags:
+        - analytics
+  /campaigns/{id}/app:
+    put:
+      operationId: assignCampaignApp
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CampaignAppAssignment"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignAppMapping"
+              example:
+                campaign_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                app_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                app_mapping_source: manual
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Assign an App to an Unmapped Campaign
+      tags:
+        - catalog
+  /creatives:
+    get:
+      operationId: listCreatives
+      parameters:
+        - name: cursor
+          required: false
+          in: query
+          description: Opaque cursor from next_cursor of the previous page
+          schema:
+            type: string
+        - name: limit
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 200
+            default: 50
+            type: number
+        - name: from
+          required: true
+          in: query
+          schema:
+            format: date
+            example: 2026-11-13
+            type: string
+        - name: to
+          required: true
+          in: query
+          schema:
+            format: date
+            example: 2026-12-12
+            type: string
+        - name: app_id
+          required: false
+          in: query
+          schema:
+            format: uuid
+            type: string
+        - name: os
+          required: false
+          in: query
+          schema:
+            $ref: "#/components/schemas/Os"
+        - name: platform
+          required: false
+          in: query
+          schema:
+            example: meta
+            type: string
+        - name: label
+          required: false
+          in: query
+          schema:
+            $ref: "#/components/schemas/Label"
+        - name: attribute
+          required: false
+          in: query
+          schema:
+            example: hook_type
+            type: string
+        - name: attribute_value
+          required: false
+          in: query
+          schema:
+            example: question
+            type: string
+        - name: missing_attributes
+          required: false
+          in: query
+          description: Only Creatives without trusted Attributes
+          schema:
+            type: boolean
+        - name: q
+          required: false
+          in: query
+          schema:
+            type: string
+        - name: sort
+          required: false
+          in: query
+          schema:
+            $ref: "#/components/schemas/CreativeSort"
+        - name: order
+          required: false
+          in: query
+          schema:
+            $ref: "#/components/schemas/SortOrder"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreativePage"
+              example:
+                items:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    display_name: UGC hook question 9x16 v2
+                    kind: video
+                    thumbnail_url: https://cdn.example.com/thumbs/ugc-q.jpg
+                    platforms:
+                      - meta
+                      - tiktok
+                    spend: "842.1000"
+                    ipm:
+                      value: "1.2345"
+                      pending: false
+                    hook_rate:
+                      value: "1.2345"
+                      pending: false
+                    score: "68.00"
+                    label: candidate
+                    platform_only: true
+                    attributes:
+                      - attribute: hook_type
+                        value: question
+                        source: naming
+                        confidence: "0.950"
+                next_cursor: null
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Creatives
+      tags:
+        - creatives
+  /creatives/merge:
+    post:
+      operationId: mergeCreatives
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreativeMergeRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreativeDetail"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                display_name: UGC hook question 9x16 v2
+                kind: video
+                thumbnail_url: https://cdn.example.com/thumbs/ugc-q.jpg
+                platforms:
+                  - meta
+                  - tiktok
+                spend: "842.1000"
+                ipm:
+                  value: "1.2345"
+                  pending: false
+                hook_rate:
+                  value: "1.2345"
+                  pending: false
+                score: "68.00"
+                label: candidate
+                platform_only: true
+                attributes:
+                  - attribute: hook_type
+                    value: question
+                    source: naming
+                    confidence: "0.950"
+                preview_url: https://cdn.example.com/previews/ugc-q.mp4
+                platform_media:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    platform: meta
+                    ad_account_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    external_ref: "120210000000000001"
+                    kind: video
+                    thumbnail_url: https://cdn.example.com/thumbs/ugc-q.jpg
+                    link_source: phash
+                    link_confidence: "0.970"
+                evaluations:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    eval_date: 2026-12-12
+                    platform: meta
+                    os: android
+                    cohort_age: d7
+                    formula_version_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    peer_size: 18
+                    score: "74.20"
+                    label: candidate
+                    data_trust: "91.4"
+                    platform_only: false
+                    gates:
+                      - gate: g2_spend
+                        passed: true
+                        observed: "3120.4500"
+                        threshold: "2500"
+                    score_breakdown:
+                      - component: rev
+                        weight: "0.35"
+                        percentile: "81.5"
+                cohort_curve:
+                  - age: d7
+                    roas:
+                      value: "1.2345"
+                      pending: false
+                    ltv:
+                      value: "1.2345"
+                      pending: false
+                velocity:
+                  - date: 2026-12-12
+                    metric: roas_d7
+                    value:
+                      value: "1.2345"
+                      pending: false
+                    velocity: "0.0120"
+                    acceleration: "-0.0030"
+                latest_recommendation:
+                  id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                  verdict: hold
+                  status: shown
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Merge Creatives into one Creative Identity
+      tags:
+        - creatives
+  /creatives/{id}:
+    get:
+      operationId: getCreative
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreativeDetail"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                display_name: UGC hook question 9x16 v2
+                kind: video
+                thumbnail_url: https://cdn.example.com/thumbs/ugc-q.jpg
+                platforms:
+                  - meta
+                  - tiktok
+                spend: "842.1000"
+                ipm:
+                  value: "1.2345"
+                  pending: false
+                hook_rate:
+                  value: "1.2345"
+                  pending: false
+                score: "68.00"
+                label: candidate
+                platform_only: true
+                attributes:
+                  - attribute: hook_type
+                    value: question
+                    source: naming
+                    confidence: "0.950"
+                preview_url: https://cdn.example.com/previews/ugc-q.mp4
+                platform_media:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    platform: meta
+                    ad_account_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    external_ref: "120210000000000001"
+                    kind: video
+                    thumbnail_url: https://cdn.example.com/thumbs/ugc-q.jpg
+                    link_source: phash
+                    link_confidence: "0.970"
+                evaluations:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    eval_date: 2026-12-12
+                    platform: meta
+                    os: android
+                    cohort_age: d7
+                    formula_version_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    peer_size: 18
+                    score: "74.20"
+                    label: candidate
+                    data_trust: "91.4"
+                    platform_only: false
+                    gates:
+                      - gate: g2_spend
+                        passed: true
+                        observed: "3120.4500"
+                        threshold: "2500"
+                    score_breakdown:
+                      - component: rev
+                        weight: "0.35"
+                        percentile: "81.5"
+                cohort_curve:
+                  - age: d7
+                    roas:
+                      value: "1.2345"
+                      pending: false
+                    ltv:
+                      value: "1.2345"
+                      pending: false
+                velocity:
+                  - date: 2026-12-12
+                    metric: roas_d7
+                    value:
+                      value: "1.2345"
+                      pending: false
+                    velocity: "0.0120"
+                    acceleration: "-0.0030"
+                latest_recommendation:
+                  id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                  verdict: hold
+                  status: shown
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Creative with Attributes, Platform Media and Evaluations
+      tags:
+        - creatives
+  /creatives/{id}/attributes:
+    put:
+      operationId: updateCreativeAttributes
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreativeAttributesUpdate"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreativeDetail"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                display_name: UGC hook question 9x16 v2
+                kind: video
+                thumbnail_url: https://cdn.example.com/thumbs/ugc-q.jpg
+                platforms:
+                  - meta
+                  - tiktok
+                spend: "842.1000"
+                ipm:
+                  value: "1.2345"
+                  pending: false
+                hook_rate:
+                  value: "1.2345"
+                  pending: false
+                score: "68.00"
+                label: candidate
+                platform_only: true
+                attributes:
+                  - attribute: hook_type
+                    value: question
+                    source: naming
+                    confidence: "0.950"
+                preview_url: https://cdn.example.com/previews/ugc-q.mp4
+                platform_media:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    platform: meta
+                    ad_account_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    external_ref: "120210000000000001"
+                    kind: video
+                    thumbnail_url: https://cdn.example.com/thumbs/ugc-q.jpg
+                    link_source: phash
+                    link_confidence: "0.970"
+                evaluations:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    eval_date: 2026-12-12
+                    platform: meta
+                    os: android
+                    cohort_age: d7
+                    formula_version_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    peer_size: 18
+                    score: "74.20"
+                    label: candidate
+                    data_trust: "91.4"
+                    platform_only: false
+                    gates:
+                      - gate: g2_spend
+                        passed: true
+                        observed: "3120.4500"
+                        threshold: "2500"
+                    score_breakdown:
+                      - component: rev
+                        weight: "0.35"
+                        percentile: "81.5"
+                cohort_curve:
+                  - age: d7
+                    roas:
+                      value: "1.2345"
+                      pending: false
+                    ltv:
+                      value: "1.2345"
+                      pending: false
+                velocity:
+                  - date: 2026-12-12
+                    metric: roas_d7
+                    value:
+                      value: "1.2345"
+                      pending: false
+                    velocity: "0.0120"
+                    acceleration: "-0.0030"
+                latest_recommendation:
+                  id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                  verdict: hold
+                  status: shown
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Set manual Creative Attributes
+      tags:
+        - creatives
+  /creatives/{id}/split:
+    post:
+      operationId: splitCreative
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreativeSplitRequest"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreativeDetail"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                display_name: UGC hook question 9x16 v2
+                kind: video
+                thumbnail_url: https://cdn.example.com/thumbs/ugc-q.jpg
+                platforms:
+                  - meta
+                  - tiktok
+                spend: "842.1000"
+                ipm:
+                  value: "1.2345"
+                  pending: false
+                hook_rate:
+                  value: "1.2345"
+                  pending: false
+                score: "68.00"
+                label: candidate
+                platform_only: true
+                attributes:
+                  - attribute: hook_type
+                    value: question
+                    source: naming
+                    confidence: "0.950"
+                preview_url: https://cdn.example.com/previews/ugc-q.mp4
+                platform_media:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    platform: meta
+                    ad_account_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    external_ref: "120210000000000001"
+                    kind: video
+                    thumbnail_url: https://cdn.example.com/thumbs/ugc-q.jpg
+                    link_source: phash
+                    link_confidence: "0.970"
+                evaluations:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    eval_date: 2026-12-12
+                    platform: meta
+                    os: android
+                    cohort_age: d7
+                    formula_version_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    peer_size: 18
+                    score: "74.20"
+                    label: candidate
+                    data_trust: "91.4"
+                    platform_only: false
+                    gates:
+                      - gate: g2_spend
+                        passed: true
+                        observed: "3120.4500"
+                        threshold: "2500"
+                    score_breakdown:
+                      - component: rev
+                        weight: "0.35"
+                        percentile: "81.5"
+                cohort_curve:
+                  - age: d7
+                    roas:
+                      value: "1.2345"
+                      pending: false
+                    ltv:
+                      value: "1.2345"
+                      pending: false
+                velocity:
+                  - date: 2026-12-12
+                    metric: roas_d7
+                    value:
+                      value: "1.2345"
+                      pending: false
+                    velocity: "0.0120"
+                    acceleration: "-0.0030"
+                latest_recommendation:
+                  id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                  verdict: hold
+                  status: shown
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Move Platform Media to a new Creative
+      tags:
+        - creatives
+  /credentials:
+    get:
+      operationId: listCredentials
+      parameters: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CredentialList"
+              example:
+                items:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    provider: meta
+                    kind: system_user_token
+                    label: Meta system user
+                    status: active
+                    last_error_code: null
+                    rotated_at: null
+                    created_at: 2026-12-13T09:15:00+07:00
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Credentials
+      tags:
+        - catalog
+    post:
+      operationId: createCredential
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CredentialInput"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Credential"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                provider: meta
+                kind: system_user_token
+                label: Meta system user
+                status: active
+                last_error_code: null
+                rotated_at: null
+                created_at: 2026-12-13T09:15:00+07:00
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Validate with the platform, encrypt and store (step-up)
+      tags:
+        - catalog
+  /credentials/{id}:
+    put:
+      operationId: replaceCredential
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CredentialInput"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Credential"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                provider: meta
+                kind: system_user_token
+                label: Meta system user
+                status: active
+                last_error_code: null
+                rotated_at: null
+                created_at: 2026-12-13T09:15:00+07:00
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Replace a credential secret (step-up)
+      tags:
+        - catalog
+  /data-health/alerts:
+    get:
+      operationId: listDataHealthAlerts
+      parameters:
+        - name: cursor
+          required: false
+          in: query
+          description: Opaque cursor from next_cursor of the previous page
+          schema:
+            type: string
+        - name: limit
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 200
+            default: 50
+            type: number
+        - name: kind
+          required: false
+          in: query
+          schema:
+            $ref: "#/components/schemas/DataHealthAlertKind"
+        - name: status
+          required: false
+          in: query
+          schema:
+            $ref: "#/components/schemas/DataHealthAlertStatus"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataHealthAlertPage"
+              example:
+                items:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    kind: unmapped_campaign
+                    ref:
+                      campaign_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    status: open
+                    created_at: 2026-12-13T09:15:00+07:00
+                next_cursor: null
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Alerts
+      tags:
+        - data-health
+  /data-health/anomaly-holds:
+    get:
+      operationId: listAnomalyHolds
+      parameters:
+        - name: cursor
+          required: false
+          in: query
+          description: Opaque cursor from next_cursor of the previous page
+          schema:
+            type: string
+        - name: limit
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 200
+            default: 50
+            type: number
+        - name: platform
+          required: false
+          in: query
+          schema:
+            example: meta
+            type: string
+        - name: ad_account_id
+          required: false
+          in: query
+          schema:
+            format: uuid
+            type: string
+        - name: status
+          required: false
+          in: query
+          schema:
+            $ref: "#/components/schemas/AnomalyHoldStatus"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnomalyHoldPage"
+              example:
+                items:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    platform: meta
+                    ad_account_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    reporting_date: 2026-12-12
+                    reporting_hour: 9
+                    rule: SPEND_SPIKE
+                    observed: "5120.0000"
+                    baseline: "640.0000"
+                    status: open
+                    resolved_by: null
+                    created_at: 2026-12-13T09:15:00+07:00
+                next_cursor: null
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Anomaly Holds
+      tags:
+        - data-health
+  /data-health/anomaly-holds/{id}/release:
+    post:
+      operationId: releaseAnomalyHold
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnomalyHold"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                platform: meta
+                ad_account_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                reporting_date: 2026-12-12
+                reporting_hour: 9
+                rule: SPEND_SPIKE
+                observed: "5120.0000"
+                baseline: "640.0000"
+                status: open
+                resolved_by: null
+                created_at: 2026-12-13T09:15:00+07:00
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Release an Anomaly Hold
+      tags:
+        - data-health
+  /data-health/gaps:
+    get:
+      operationId: listGaps
+      parameters:
+        - name: cursor
+          required: false
+          in: query
+          description: Opaque cursor from next_cursor of the previous page
+          schema:
+            type: string
+        - name: limit
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 200
+            default: 50
+            type: number
+        - name: platform
+          required: false
+          in: query
+          schema:
+            example: meta
+            type: string
+        - name: ad_account_id
+          required: false
+          in: query
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GapPage"
+              example:
+                items:
+                  - platform: meta
+                    ad_account_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    ad_account_name: LT Games VN 01
+                    reporting_date: 2026-12-12
+                    reporting_hour: 13
+                    kind: delivery
+                    status: gap_retrying
+                    last_synced_at: null
+                next_cursor: null
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Missing or retrying hours
+      tags:
+        - data-health
+  /formula-versions:
+    get:
+      operationId: listFormulaVersions
+      parameters: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormulaVersionList"
+              example:
+                items:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    app_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    os: android
+                    weights:
+                      rev: "0.35"
+                      acq: "0.20"
+                      conv: "0.15"
+                      ret: "0.10"
+                      stab: "0.10"
+                      trust: "0.10"
+                    thresholds:
+                      winner_min_days_android: 7
+                      winner_min_days_ios: 10
+                      winner_min_spend_usd: "2500"
+                      winner_min_installs: 400
+                      min_coverage: "90"
+                      min_data_trust: "82"
+                      min_good_time_ratio: "68"
+                      good_score: "70"
+                    status: active
+                    created_by: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    activated_at: null
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Formula Versions
+      tags:
+        - formulas
+    post:
+      operationId: createFormulaVersion
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FormulaVersionInput"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormulaVersion"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                app_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                os: android
+                weights:
+                  rev: "0.35"
+                  acq: "0.20"
+                  conv: "0.15"
+                  ret: "0.10"
+                  stab: "0.10"
+                  trust: "0.10"
+                thresholds:
+                  winner_min_days_android: 7
+                  winner_min_days_ios: 10
+                  winner_min_spend_usd: "2500"
+                  winner_min_installs: 400
+                  min_coverage: "90"
+                  min_data_trust: "82"
+                  min_good_time_ratio: "68"
+                  good_score: "70"
+                status: active
+                created_by: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                activated_at: null
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Create a draft Formula Version
+      tags:
+        - formulas
+  /formula-versions/{id}/activate:
+    post:
+      operationId: activateFormulaVersion
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormulaVersion"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                app_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                os: android
+                weights:
+                  rev: "0.35"
+                  acq: "0.20"
+                  conv: "0.15"
+                  ret: "0.10"
+                  stab: "0.10"
+                  trust: "0.10"
+                thresholds:
+                  winner_min_days_android: 7
+                  winner_min_days_ios: 10
+                  winner_min_spend_usd: "2500"
+                  winner_min_installs: 400
+                  min_coverage: "90"
+                  min_data_trust: "82"
+                  min_good_time_ratio: "68"
+                  good_score: "70"
+                status: active
+                created_by: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                activated_at: null
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Activate a draft Formula Version (step-up)
+      tags:
+        - formulas
+  /fx-rates:
+    get:
+      operationId: listFxRates
+      parameters:
+        - name: from
+          required: true
+          in: query
+          schema:
+            format: date
+            example: 2026-11-13
+            type: string
+        - name: to
+          required: true
+          in: query
+          schema:
+            format: date
+            example: 2026-12-12
+            type: string
+        - name: source_currency
+          required: false
+          in: query
+          schema:
+            example: USD
+            type: string
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FxRateList"
+              example:
+                items:
+                  - rate_date: 2026-12-12
+                    source_currency: USD
+                    target_currency: VND
+                    rate: "25420.0000"
+                    provider: vietcombank
+                    is_override: false
+                    provisional: false
+                    fetched_at: 2026-12-13T09:15:00+07:00
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: FX Rates per day
+      tags:
+        - formulas
+  /fx-rates/{date}:
+    put:
+      operationId: overrideFxRate
+      parameters:
+        - name: date
+          required: true
+          in: path
+          schema:
+            type: string
+            format: date
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FxRateOverride"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FxRate"
+              example:
+                rate_date: 2026-12-12
+                source_currency: USD
+                target_currency: VND
+                rate: "25420.0000"
+                provider: vietcombank
+                is_override: false
+                provisional: false
+                fetched_at: 2026-12-13T09:15:00+07:00
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Override the FX Rate of a day (step-up)
+      tags:
+        - formulas
+  /insights:
+    get:
+      operationId: listInsights
+      parameters:
+        - name: cursor
+          required: false
+          in: query
+          description: Opaque cursor from next_cursor of the previous page
+          schema:
+            type: string
+        - name: limit
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 200
+            default: 50
+            type: number
+        - name: status
+          required: false
+          in: query
+          schema:
+            $ref: "#/components/schemas/InsightStatus"
+        - name: app_id
+          required: false
+          in: query
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InsightPage"
+              example:
+                items:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    status: proposed
+                    scope:
+                      app_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                      os: android
+                      platform: meta
+                    statement_code: ATTRIBUTE_LIFT_HIGH
+                    params:
+                      attribute: hook_type
+                      value: question
+                      lift: "1.42"
+                    evidence_lift_ids:
+                      - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    ai_text_vi: Hook dạng câu hỏi có Win Rate cao hơn 1,42 lần.
+                    reviewed_by: null
+                    reviewed_at: null
+                    created_at: 2026-12-13T09:15:00+07:00
+                next_cursor: null
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Insights
+      tags:
+        - insights
+  /insights/{id}:
+    patch:
+      operationId: reviewInsight
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InsightReview"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Insight"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                status: proposed
+                scope:
+                  app_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                  os: android
+                  platform: meta
+                statement_code: ATTRIBUTE_LIFT_HIGH
+                params:
+                  attribute: hook_type
+                  value: question
+                  lift: "1.42"
+                evidence_lift_ids:
+                  - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                ai_text_vi: Hook dạng câu hỏi có Win Rate cao hơn 1,42 lần.
+                reviewed_by: null
+                reviewed_at: null
+                created_at: 2026-12-13T09:15:00+07:00
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Confirm or retire an Insight
+      tags:
+        - insights
+  /lift:
+    get:
+      operationId: listLift
+      parameters:
+        - name: app_id
+          required: false
+          in: query
+          schema:
+            format: uuid
+            type: string
+        - name: os
+          required: false
+          in: query
+          schema:
+            $ref: "#/components/schemas/Os"
+        - name: platform
+          required: false
+          in: query
+          schema:
+            example: meta
+            type: string
+        - name: basis
+          required: false
+          in: query
+          schema:
+            $ref: "#/components/schemas/LiftBasis"
+        - name: attribute
+          required: false
+          in: query
+          schema:
+            example: hook_type
+            type: string
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiftList"
+              example:
+                items:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    computed_on: 2026-12-12
+                    basis: mmp
+                    app_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    os: android
+                    platform: meta
+                    cohort_age: d7
+                    attribute: hook_type
+                    value: question
+                    with_n: 34
+                    without_n: 112
+                    win_rate_with: "0.3235"
+                    win_rate_without: "0.2277"
+                    lift: "1.4207"
+                    ci_low: "1.0512"
+                    ci_high: "1.9204"
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Lift per Attribute value
+      tags:
+        - insights
+  /naming-conventions:
+    get:
+      operationId: listNamingConventions
+      parameters:
+        - name: ad_account_id
+          required: false
+          in: query
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamingConventionList"
+              example:
+                items:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    ad_account_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    version: 3
+                    separator: _
+                    fields:
+                      - attribute: concept
+                        position: 2
+                    status: active
+                    created_at: 2026-12-13T09:15:00+07:00
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Naming Convention versions
+      tags:
+        - catalog
+    post:
+      operationId: createNamingConvention
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NamingConventionInput"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamingConvention"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                ad_account_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                version: 3
+                separator: _
+                fields:
+                  - attribute: concept
+                    position: 2
+                status: active
+                created_at: 2026-12-13T09:15:00+07:00
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Create a new Naming Convention version
+      tags:
+        - catalog
+  /naming-conventions/{id}/preview:
+    post:
+      operationId: previewNamingConvention
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NamingPreviewRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamingPreview"
+              example:
+                matched: true
+                attributes:
+                  concept: hook-question
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Parse a sample name with a convention
+      tags:
+        - catalog
+  /overview:
+    get:
+      operationId: getOverview
+      parameters:
+        - name: app
+          required: false
+          in: query
+          schema:
+            format: uuid
+            type: string
+        - name: os
+          required: false
+          in: query
+          schema:
+            $ref: "#/components/schemas/OsFilter"
+        - name: platform
+          required: false
+          in: query
+          schema:
+            example: meta
+            type: string
+        - name: from
+          required: true
+          in: query
+          schema:
+            format: date
+            example: 2026-11-13
+            type: string
+        - name: to
+          required: true
+          in: query
+          schema:
+            format: date
+            example: 2026-12-12
+            type: string
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Overview"
+              example:
+                kpis:
+                  spend: "48210.5500"
+                  installs:
+                    value: "1.2345"
+                    pending: false
+                  cpi:
+                    value: "1.2345"
+                    pending: false
+                  roas_d7:
+                    value: "1.2345"
+                    pending: false
+                  winners: 12
+                  data_trust: "91.4"
+                daily:
+                  - date: 2026-12-12
+                    spend: "1620.3300"
+                    roas_d7:
+                      value: "1.2345"
+                      pending: false
+                by_platform:
+                  - platform: meta
+                    spend: "30120.1000"
+                recent_label_changes:
+                  - level: campaign
+                    subject_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    name: BS_AND_VN_AEO_1212
+                    from_label: candidate
+                    to_label: candidate
+                    changed_on: 2026-12-12
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: KPIs and daily series
+      tags:
+        - analytics
+  /permissions:
+    get:
+      operationId: listPermissions
+      parameters: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PermissionList"
+              example:
+                items:
+                  - key: campaigns.view
+                    feature: campaigns
+                    action: view
+                    sensitive: false
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Permission catalog declared in code
+      tags:
+        - access
+  /recommendations:
+    post:
+      operationId: requestRecommendation
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecommendationRequest"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Recommendation"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                evaluation_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                verdict: hold
+                verifier_result: passed
+                claims:
+                  - text_vi: ROAS D7 đạt 0,42, cao hơn 81% Peer Group.
+                    evidence_ids:
+                      - E1
+                      - E3
+                counter_evidence:
+                  - text_vi: ROAS D7 đạt 0,42, cao hơn 81% Peer Group.
+                    evidence_ids:
+                      - E1
+                      - E3
+                actions:
+                  - action: increase_budget_20
+                    evidence_ids:
+                      - E1
+                status: shown
+                decided_by: null
+                created_at: 2026-12-13T09:15:00+07:00
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Request a verified Recommendation for an Evaluation
+      tags:
+        - insights
+  /recommendations/{id}:
+    patch:
+      operationId: decideRecommendation
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecommendationDecision"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Recommendation"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                evaluation_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                verdict: hold
+                verifier_result: passed
+                claims:
+                  - text_vi: ROAS D7 đạt 0,42, cao hơn 81% Peer Group.
+                    evidence_ids:
+                      - E1
+                      - E3
+                counter_evidence:
+                  - text_vi: ROAS D7 đạt 0,42, cao hơn 81% Peer Group.
+                    evidence_ids:
+                      - E1
+                      - E3
+                actions:
+                  - action: increase_budget_20
+                    evidence_ids:
+                      - E1
+                status: shown
+                decided_by: null
+                created_at: 2026-12-13T09:15:00+07:00
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Accept or reject a Recommendation
+      tags:
+        - insights
+  /roles:
+    get:
+      operationId: listRoles
+      parameters: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleList"
+              example:
+                items:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    name: analyst
+                    require_2fa: false
+                    permissions:
+                      - overview.view
+                      - campaigns.view
+                    user_count: 4
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Roles
+      tags:
+        - access
+    post:
+      operationId: createRole
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleInput"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Role"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                name: analyst
+                require_2fa: false
+                permissions:
+                  - overview.view
+                  - campaigns.view
+                user_count: 4
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Create a Role (step-up)
+      tags:
+        - access
+  /roles/{id}:
+    put:
+      operationId: updateRole
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleInput"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Role"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                name: analyst
+                require_2fa: false
+                permissions:
+                  - overview.view
+                  - campaigns.view
+                user_count: 4
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Update a Role (step-up)
+      tags:
+        - access
+  /settings/security:
+    get:
+      operationId: getSecuritySettings
+      parameters: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SecuritySettings"
+              example:
+                require_2fa_all: false
+                session_idle_minutes: 720
+                lockout_attempts: 5
+                lockout_minutes: 15
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Security settings
+      tags:
+        - access
+    put:
+      operationId: updateSecuritySettings
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SecuritySettings"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SecuritySettings"
+              example:
+                require_2fa_all: false
+                session_idle_minutes: 720
+                lockout_attempts: 5
+                lockout_minutes: 15
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Update security settings (step-up)
+      tags:
+        - access
+  /users:
+    get:
+      operationId: listUsers
+      parameters:
+        - name: cursor
+          required: false
+          in: query
+          description: Opaque cursor from next_cursor of the previous page
+          schema:
+            type: string
+        - name: limit
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 200
+            default: 50
+            type: number
+        - name: q
+          required: false
+          in: query
+          description: Search by email or name
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserPage"
+              example:
+                items:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    email: analyst@lutech.vn
+                    display_name: Minh Anh
+                    status: active
+                    role_ids:
+                      - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    two_factor_enabled: true
+                    app_scope:
+                      all: false
+                      app_ids:
+                        - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    last_login_at: null
+                next_cursor: null
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Users
+      tags:
+        - access
+    post:
+      operationId: createUser
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserCreate"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                email: analyst@lutech.vn
+                display_name: Minh Anh
+                status: active
+                role_ids:
+                  - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                two_factor_enabled: true
+                app_scope:
+                  all: false
+                  app_ids:
+                    - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                last_login_at: null
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Create a User (step-up)
+      tags:
+        - access
+  /users/{id}:
+    patch:
+      operationId: updateUser
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserUpdate"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                email: analyst@lutech.vn
+                display_name: Minh Anh
+                status: active
+                role_ids:
+                  - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                two_factor_enabled: true
+                app_scope:
+                  all: false
+                  app_ids:
+                    - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                last_login_at: null
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Update a User (step-up)
+      tags:
+        - access
+  /users/{id}/app-scope:
+    put:
+      operationId: updateUserAppScope
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppScope"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserAppScope"
+              example:
+                all: false
+                app_ids:
+                  - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                user_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Set the App Scope of a User (step-up)
+      tags:
+        - access
+  /users/{id}/overrides:
+    put:
+      operationId: updateUserOverrides
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PermissionOverrides"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserOverrides"
+              example:
+                grant:
+                  - insights.review
+                revoke:
+                  - creatives.merge_split
+                user_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                effective_permissions:
+                  - overview.view
+                  - insights.review
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Grant or revoke Permissions per User (step-up)
+      tags:
+        - access
+tags: []
+servers:
+  - url: /api/v1
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: adintel_session
+    csrf:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: "Double-submit token: same value as the adintel_csrf cookie and Session.csrf_token"
+  schemas:
+    AdAccount:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        platform:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+          example: meta
+        external_id:
+          type: string
+          example: act_1234567890
+        name:
+          type: string
+          example: LT Games VN 01
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: VND
+        timezone:
+          type: string
+          example: Asia/Ho_Chi_Minh
+        is_tracked:
+          type: boolean
+          example: true
+        credential_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        last_seen_spend_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
+      required:
+        - id
+        - platform
+        - external_id
+        - name
+        - currency
+        - timezone
+        - is_tracked
+        - credential_id
+        - last_seen_spend_at
+    AdAccountPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdAccount"
+        next_cursor:
+          type:
+            - string
+            - "null"
+          example: null
+      required:
+        - items
+        - next_cursor
+    AdAccountUpdate:
+      type: object
+      properties:
+        is_tracked:
+          type: boolean
+          example: true
+      required:
+        - is_tracked
+    AdjustMapping:
+      type: object
+      properties:
+        app_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        app_name:
+          type: string
+          example: Bubble Shooter
+        os:
+          example: android
+          allOf:
+            - $ref: "#/components/schemas/Os"
+        adjust_app_token:
+          type:
+            - string
+            - "null"
+          example: a1b2c3d4e5f6
+      required:
+        - app_id
+        - app_name
+        - os
+        - adjust_app_token
+    AdjustMappingInput:
+      type: object
+      properties:
+        adjust_app_token:
+          type: string
+          example: a1b2c3d4e5f6
+      required:
+        - adjust_app_token
+    AdjustMappingList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdjustMapping"
+      required:
+        - items
+    AnomalyHold:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        platform:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+          example: meta
+        ad_account_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        reporting_date:
+          type: string
+          format: date
+          example: 2026-12-12
+        reporting_hour:
+          type: number
+          minimum: 0
+          maximum: 23
+          example: 9
+        rule:
+          type: string
+          example: SPEND_SPIKE
+        observed:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "5120.0000"
+        baseline:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "640.0000"
+        status:
+          example: open
+          allOf:
+            - $ref: "#/components/schemas/AnomalyHoldStatus"
+        resolved_by:
+          type:
+            - string
+            - "null"
+          format: uuid
+          example: null
+        created_at:
+          type: string
+          format: date-time
+          example: 2026-12-13T09:15:00+07:00
+      required:
+        - id
+        - platform
+        - ad_account_id
+        - reporting_date
+        - reporting_hour
+        - rule
+        - observed
+        - baseline
+        - status
+        - resolved_by
+        - created_at
+    AnomalyHoldPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnomalyHold"
+        next_cursor:
+          type:
+            - string
+            - "null"
+          example: null
+      required:
+        - items
+        - next_cursor
+    AnomalyHoldStatus:
+      type: string
+      enum:
+        - open
+        - released
+    ApiKey:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        name:
+          type: string
+          example: Finance cost sync
+        prefix:
+          type: string
+          example: aik_7f3a
+        scopes:
+          example:
+            - export_cost
+          type: array
+          items:
+            type: string
+        last_used_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
+        revoked_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
+        created_at:
+          type: string
+          format: date-time
+          example: 2026-12-13T09:15:00+07:00
+      required:
+        - id
+        - name
+        - prefix
+        - scopes
+        - last_used_at
+        - revoked_at
+        - created_at
+    ApiKeyCreate:
+      type: object
+      properties:
+        name:
+          type: string
+          example: Finance cost sync
+        scopes:
+          type: array
+          example:
+            - export_cost
+          items:
+            $ref: "#/components/schemas/ApiKeyScope"
+      required:
+        - name
+        - scopes
+    ApiKeyCreated:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        name:
+          type: string
+          example: Finance cost sync
+        prefix:
+          type: string
+          example: aik_7f3a
+        scopes:
+          example:
+            - export_cost
+          type: array
+          items:
+            type: string
+        last_used_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
+        revoked_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
+        created_at:
+          type: string
+          format: date-time
+          example: 2026-12-13T09:15:00+07:00
+        secret:
+          type: string
+          example: aik_7f3a.9d2c4b1e8f7a6b5c
+          description: Shown only once
+      required:
+        - id
+        - name
+        - prefix
+        - scopes
+        - last_used_at
+        - revoked_at
+        - created_at
+        - secret
+    ApiKeyList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiKey"
+      required:
+        - items
+    ApiKeyScope:
+      type: string
+      enum:
+        - export_cost
+    App:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        bundle_id:
+          type: string
+          example: com.lutech.bubbleshooter
+        os:
+          example: android
+          allOf:
+            - $ref: "#/components/schemas/Os"
+        name:
+          type: string
+          example: Bubble Shooter
+        monetization:
+          example: iaa
+          allOf:
+            - $ref: "#/components/schemas/Monetization"
+        cohort_primary_age:
+          example: d7
+          allOf:
+            - $ref: "#/components/schemas/CohortAge"
+        adjust_app_token:
+          type:
+            - string
+            - "null"
+          example: a1b2c3d4e5f6
+      required:
+        - id
+        - bundle_id
+        - os
+        - name
+        - monetization
+        - cohort_primary_age
+        - adjust_app_token
+    AppInput:
+      type: object
+      properties:
+        bundle_id:
+          type: string
+          example: com.lutech.bubbleshooter
+        os:
+          example: android
+          allOf:
+            - $ref: "#/components/schemas/Os"
+        name:
+          type: string
+          example: Bubble Shooter
+        monetization:
+          example: iaa
+          allOf:
+            - $ref: "#/components/schemas/Monetization"
+        cohort_primary_age:
+          example: d7
+          allOf:
+            - $ref: "#/components/schemas/CohortAge"
+      required:
+        - bundle_id
+        - os
+        - name
+        - monetization
+    AppMappingSource:
+      type: string
+      enum:
+        - platform
+        - manual
+    AppPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/App"
+        next_cursor:
+          type:
+            - string
+            - "null"
+          example: null
+      required:
+        - items
+        - next_cursor
+    AppScope:
+      type: object
+      properties:
+        all:
+          type: boolean
+          example: false
+          description: True when the user sees every App
+        app_ids:
+          example:
+            - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+        - all
+        - app_ids
+    AttributeAssignment:
+      type: object
+      properties:
+        attribute:
+          type: string
+          example: hook_type
+        value:
+          type: string
+          example: question
+      required:
+        - attribute
+        - value
+    AttributeSource:
+      type: string
+      enum:
+        - manual
+        - enrichment
+        - naming
+        - ai
+    AttributeValue:
+      type: object
+      properties:
+        attribute:
+          type: string
+          example: hook_type
+        value:
+          type: string
+          example: question
+        source:
+          example: naming
+          allOf:
+            - $ref: "#/components/schemas/AttributeSource"
+        confidence:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "0.950"
+      required:
+        - attribute
+        - value
+        - source
+        - confidence
+    AuditEntry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        actor_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        actor_email:
+          type:
+            - string
+            - "null"
+          example: admin@lutech.vn
+        permission:
+          type: string
+          example: users.manage
+        action:
+          type: string
+          example: PUT /api/v1/users/{id}/overrides
+        target_id:
+          type:
+            - string
+            - "null"
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        before:
+          type:
+            - object
+            - "null"
+          additionalProperties: true
+          example:
+            grant: []
+        after:
+          type:
+            - object
+            - "null"
+          additionalProperties: true
+          example:
+            grant:
+              - insights.review
+        created_at:
+          type: string
+          format: date-time
+          example: 2026-12-13T09:15:00+07:00
+      required:
+        - id
+        - actor_id
+        - actor_email
+        - permission
+        - action
+        - target_id
+        - before
+        - after
+        - created_at
+    AuditLogPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditEntry"
+        next_cursor:
+          type:
+            - string
+            - "null"
+          example: null
+      required:
+        - items
+        - next_cursor
+    CampaignAppAssignment:
+      type: object
+      properties:
+        app_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      required:
+        - app_id
+    CampaignAppMapping:
+      type: object
+      properties:
+        campaign_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        app_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        app_mapping_source:
+          example: manual
+          allOf:
+            - $ref: "#/components/schemas/AppMappingSource"
+      required:
+        - campaign_id
+        - app_id
+        - app_mapping_source
+    CampaignDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        name:
+          type: string
+          example: BS_AND_VN_AEO_1212
+        platform:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+          example: meta
+        os:
+          example: android
+          allOf:
+            - $ref: "#/components/schemas/Os"
+        app_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        app_name:
+          type:
+            - string
+            - "null"
+          example: Bubble Shooter
+        spend:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "3120.4500"
+        cpi:
+          $ref: "#/components/schemas/Metric"
+        roas_d7:
+          $ref: "#/components/schemas/Metric"
+        score:
+          type:
+            - string
+            - "null"
+          pattern: ^-?\d+(\.\d+)?$
+          example: "74.20"
+        gates:
+          type: array
+          items:
+            $ref: "#/components/schemas/GateResult"
+        label:
+          anyOf:
+            - $ref: "#/components/schemas/Label"
+            - type: "null"
+          example: candidate
+        platform_only:
+          type: boolean
+          example: false
+        ad_account_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        external_id:
+          type: string
+          example: "120210000000000042"
+        status:
+          type: string
+          example: ACTIVE
+        evaluation:
+          anyOf:
+            - $ref: "#/components/schemas/EvaluationSummary"
+            - type: "null"
+        cohort_curve:
+          type: array
+          items:
+            $ref: "#/components/schemas/CohortPoint"
+        velocity:
+          type: array
+          items:
+            $ref: "#/components/schemas/VelocityPoint"
+        creatives:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreativeRow"
+        latest_recommendation:
+          anyOf:
+            - $ref: "#/components/schemas/RecommendationRef"
+            - type: "null"
+      required:
+        - id
+        - name
+        - platform
+        - os
+        - app_id
+        - app_name
+        - spend
+        - cpi
+        - roas_d7
+        - score
+        - gates
+        - label
+        - platform_only
+        - ad_account_id
+        - external_id
+        - status
+        - evaluation
+        - cohort_curve
+        - velocity
+        - creatives
+        - latest_recommendation
+    CampaignPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CampaignRow"
+        next_cursor:
+          type:
+            - string
+            - "null"
+          example: null
+      required:
+        - items
+        - next_cursor
+    CampaignRow:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        name:
+          type: string
+          example: BS_AND_VN_AEO_1212
+        platform:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+          example: meta
+        os:
+          example: android
+          allOf:
+            - $ref: "#/components/schemas/Os"
+        app_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        app_name:
+          type:
+            - string
+            - "null"
+          example: Bubble Shooter
+        spend:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "3120.4500"
+        cpi:
+          $ref: "#/components/schemas/Metric"
+        roas_d7:
+          $ref: "#/components/schemas/Metric"
+        score:
+          type:
+            - string
+            - "null"
+          pattern: ^-?\d+(\.\d+)?$
+          example: "74.20"
+        gates:
+          type: array
+          items:
+            $ref: "#/components/schemas/GateResult"
+        label:
+          anyOf:
+            - $ref: "#/components/schemas/Label"
+            - type: "null"
+          example: candidate
+        platform_only:
+          type: boolean
+          example: false
+      required:
+        - id
+        - name
+        - platform
+        - os
+        - app_id
+        - app_name
+        - spend
+        - cpi
+        - roas_d7
+        - score
+        - gates
+        - label
+        - platform_only
+    CampaignSort:
+      type: string
+      enum:
+        - spend
+        - cpi
+        - roas_d7
+        - score
+        - name
+    ChangePasswordRequest:
+      type: object
+      properties:
+        current_password:
+          type: string
+          format: password
+          example: old password
+        new_password:
+          type: string
+          format: password
+          minLength: 12
+          example: a much longer new password
+      required:
+        - current_password
+        - new_password
+    CohortAge:
+      type: string
+      enum:
+        - d0
+        - d1
+        - d3
+        - d7
+        - d14
+        - d30
+    CohortPoint:
+      type: object
+      properties:
+        age:
+          example: d7
+          allOf:
+            - $ref: "#/components/schemas/CohortAge"
+        roas:
+          $ref: "#/components/schemas/Metric"
+        ltv:
+          $ref: "#/components/schemas/Metric"
+      required:
+        - age
+        - roas
+        - ltv
+    CreativeAttributesUpdate:
+      type: object
+      properties:
+        attributes:
+          description: Manual values; they win over every other Attribute Source
+          type: array
+          items:
+            $ref: "#/components/schemas/AttributeAssignment"
+      required:
+        - attributes
+    CreativeDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        display_name:
+          type: string
+          example: UGC hook question 9x16 v2
+        kind:
+          example: video
+          allOf:
+            - $ref: "#/components/schemas/MediaKind"
+        thumbnail_url:
+          type:
+            - string
+            - "null"
+          format: uri
+          example: https://cdn.example.com/thumbs/ugc-q.jpg
+        platforms:
+          example:
+            - meta
+            - tiktok
+          type: array
+          items:
+            type: string
+        spend:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "842.1000"
+        ipm:
+          $ref: "#/components/schemas/Metric"
+        hook_rate:
+          $ref: "#/components/schemas/Metric"
+        score:
+          type:
+            - string
+            - "null"
+          pattern: ^-?\d+(\.\d+)?$
+          example: "68.00"
+        label:
+          anyOf:
+            - $ref: "#/components/schemas/Label"
+            - type: "null"
+          example: candidate
+        platform_only:
+          type: boolean
+          example: true
+        attributes:
+          type: array
+          items:
+            $ref: "#/components/schemas/AttributeValue"
+        preview_url:
+          type:
+            - string
+            - "null"
+          format: uri
+          example: https://cdn.example.com/previews/ugc-q.mp4
+        platform_media:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlatformMedia"
+        evaluations:
+          description: One per Ad Platform and OS
+          type: array
+          items:
+            $ref: "#/components/schemas/EvaluationSummary"
+        cohort_curve:
+          type: array
+          items:
+            $ref: "#/components/schemas/CohortPoint"
+        velocity:
+          type: array
+          items:
+            $ref: "#/components/schemas/VelocityPoint"
+        latest_recommendation:
+          anyOf:
+            - $ref: "#/components/schemas/RecommendationRef"
+            - type: "null"
+      required:
+        - id
+        - display_name
+        - kind
+        - thumbnail_url
+        - platforms
+        - spend
+        - ipm
+        - hook_rate
+        - score
+        - label
+        - platform_only
+        - attributes
+        - preview_url
+        - platform_media
+        - evaluations
+        - cohort_curve
+        - velocity
+        - latest_recommendation
+    CreativeLinkSource:
+      type: string
+      enum:
+        - enrichment
+        - phash
+        - manual
+    CreativeMergeRequest:
+      type: object
+      properties:
+        target_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+          description: Creative that is kept
+        source_ids:
+          example:
+            - 9b0d1c3e-8f6a-4d2b-b1c4-7e5f3a2d1c0b
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+        - target_id
+        - source_ids
+    CreativePage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreativeRow"
+        next_cursor:
+          type:
+            - string
+            - "null"
+          example: null
+      required:
+        - items
+        - next_cursor
+    CreativeRow:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        display_name:
+          type: string
+          example: UGC hook question 9x16 v2
+        kind:
+          example: video
+          allOf:
+            - $ref: "#/components/schemas/MediaKind"
+        thumbnail_url:
+          type:
+            - string
+            - "null"
+          format: uri
+          example: https://cdn.example.com/thumbs/ugc-q.jpg
+        platforms:
+          example:
+            - meta
+            - tiktok
+          type: array
+          items:
+            type: string
+        spend:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "842.1000"
+        ipm:
+          $ref: "#/components/schemas/Metric"
+        hook_rate:
+          $ref: "#/components/schemas/Metric"
+        score:
+          type:
+            - string
+            - "null"
+          pattern: ^-?\d+(\.\d+)?$
+          example: "68.00"
+        label:
+          anyOf:
+            - $ref: "#/components/schemas/Label"
+            - type: "null"
+          example: candidate
+        platform_only:
+          type: boolean
+          example: true
+        attributes:
+          type: array
+          items:
+            $ref: "#/components/schemas/AttributeValue"
+      required:
+        - id
+        - display_name
+        - kind
+        - thumbnail_url
+        - platforms
+        - spend
+        - ipm
+        - hook_rate
+        - score
+        - label
+        - platform_only
+        - attributes
+    CreativeSort:
+      type: string
+      enum:
+        - spend
+        - ipm
+        - hook_rate
+        - score
+        - name
+    CreativeSplitRequest:
+      type: object
+      properties:
+        platform_media_ids:
+          example:
+            - 6a1f2e3d-4c5b-4a69-8877-665544332211
+          description: Platform Media moved to a new Creative
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+        - platform_media_ids
+    Credential:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        provider:
+          example: meta
+          allOf:
+            - $ref: "#/components/schemas/CredentialProvider"
+        kind:
+          type: string
+          example: system_user_token
+        label:
+          type: string
+          example: Meta system user
+        status:
+          example: active
+          allOf:
+            - $ref: "#/components/schemas/CredentialStatus"
+        last_error_code:
+          type:
+            - string
+            - "null"
+          example: null
+          description: Platform error code when status=error
+        rotated_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
+        created_at:
+          type: string
+          format: date-time
+          example: 2026-12-13T09:15:00+07:00
+      required:
+        - id
+        - provider
+        - kind
+        - label
+        - status
+        - last_error_code
+        - rotated_at
+        - created_at
+    CredentialInput:
+      type: object
+      properties:
+        provider:
+          example: meta
+          allOf:
+            - $ref: "#/components/schemas/CredentialProvider"
+        kind:
+          type: string
+          example: system_user_token
+        label:
+          type: string
+          example: Meta system user
+        secret:
+          type: object
+          additionalProperties:
+            type: string
+          example:
+            access_token: EAAB...
+          description: Write-only secret fields; never returned
+          writeOnly: true
+      required:
+        - provider
+        - kind
+        - label
+        - secret
+    CredentialList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Credential"
+      required:
+        - items
+    CredentialProvider:
+      type: string
+      enum:
+        - meta
+        - google
+        - tiktok
+        - adjust
+        - ads_management
+    CredentialStatus:
+      type: string
+      enum:
+        - active
+        - error
+        - disabled
+    CurrentUser:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        email:
+          type: string
+          format: email
+          example: analyst@lutech.vn
+        display_name:
+          type: string
+          example: Minh Anh
+        roles:
+          example:
+            - analyst
+          type: array
+          items:
+            type: string
+        permissions:
+          example:
+            - overview.view
+            - campaigns.view
+            - creatives.view
+          type: array
+          items:
+            type: string
+        app_scope:
+          $ref: "#/components/schemas/AppScope"
+        two_factor_enabled:
+          type: boolean
+          example: false
+        two_factor_required:
+          type: boolean
+          example: false
+          description: Role or system flag forces 2FA for this user
+        step_up_expires_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
+      required:
+        - id
+        - email
+        - display_name
+        - roles
+        - permissions
+        - app_scope
+        - two_factor_enabled
+        - two_factor_required
+        - step_up_expires_at
+    DataHealthAlert:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        kind:
+          example: unmapped_campaign
+          allOf:
+            - $ref: "#/components/schemas/DataHealthAlertKind"
+        ref:
+          type: object
+          additionalProperties: true
+          example:
+            campaign_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        status:
+          example: open
+          allOf:
+            - $ref: "#/components/schemas/DataHealthAlertStatus"
+        created_at:
+          type: string
+          format: date-time
+          example: 2026-12-13T09:15:00+07:00
+      required:
+        - id
+        - kind
+        - ref
+        - status
+        - created_at
+    DataHealthAlertKind:
+      type: string
+      enum:
+        - gap
+        - anomaly
+        - orphan_campaign
+        - untracked_account
+        - unmapped_campaign
+        - enrichment_down
+        - fx_provisional
+        - app_mapping_conflict
+    DataHealthAlertPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/DataHealthAlert"
+        next_cursor:
+          type:
+            - string
+            - "null"
+          example: null
+      required:
+        - items
+        - next_cursor
+    DataHealthAlertStatus:
+      type: string
+      enum:
+        - open
+        - resolved
+    ErrorResponse:
+      type: object
+      properties:
+        code:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_]*$
+          example: VALIDATION_FAILED
+        params:
+          type: object
+          additionalProperties: true
+          example:
+            field: email
+          description: Values interpolated by the Frontend i18n message for this code
+      required:
+        - code
+    EvaluationLevel:
+      type: string
+      enum:
+        - campaign
+        - creative
+    EvaluationSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        eval_date:
+          type: string
+          format: date
+          example: 2026-12-12
+        platform:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+          example: meta
+        os:
+          example: android
+          allOf:
+            - $ref: "#/components/schemas/Os"
+        cohort_age:
+          example: d7
+          allOf:
+            - $ref: "#/components/schemas/CohortAge"
+        formula_version_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        peer_size:
+          type: number
+          example: 18
+        score:
+          type:
+            - string
+            - "null"
+          pattern: ^-?\d+(\.\d+)?$
+          example: "74.20"
+        label:
+          example: candidate
+          allOf:
+            - $ref: "#/components/schemas/Label"
+        data_trust:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "91.4"
+        platform_only:
+          type: boolean
+          example: false
+        gates:
+          type: array
+          items:
+            $ref: "#/components/schemas/GateResult"
+        score_breakdown:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScoreComponent"
+      required:
+        - id
+        - eval_date
+        - platform
+        - os
+        - cohort_age
+        - formula_version_id
+        - peer_size
+        - score
+        - label
+        - data_trust
+        - platform_only
+        - gates
+        - score_breakdown
+    EvidencedText:
+      type: object
+      properties:
+        text_vi:
+          type: string
+          example: ROAS D7 đạt 0,42, cao hơn 81% Peer Group.
+        evidence_ids:
+          example:
+            - E1
+            - E3
+          type: array
+          items:
+            type: string
+      required:
+        - text_vi
+        - evidence_ids
+    FormulaThresholds:
+      type: object
+      properties:
+        winner_min_days_android:
+          type: number
+          example: 7
+        winner_min_days_ios:
+          type: number
+          example: 10
+        winner_min_spend_usd:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "2500"
+        winner_min_installs:
+          type: number
+          example: 400
+        min_coverage:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "90"
+        min_data_trust:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "82"
+        min_good_time_ratio:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "68"
+        good_score:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "70"
+      required:
+        - winner_min_days_android
+        - winner_min_days_ios
+        - winner_min_spend_usd
+        - winner_min_installs
+        - min_coverage
+        - min_data_trust
+        - min_good_time_ratio
+        - good_score
+    FormulaVersion:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        app_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        os:
+          anyOf:
+            - $ref: "#/components/schemas/Os"
+            - type: "null"
+          example: android
+        weights:
+          $ref: "#/components/schemas/FormulaWeights"
+        thresholds:
+          $ref: "#/components/schemas/FormulaThresholds"
+        status:
+          example: active
+          allOf:
+            - $ref: "#/components/schemas/FormulaVersionStatus"
+        created_by:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        activated_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
+      required:
+        - id
+        - app_id
+        - os
+        - weights
+        - thresholds
+        - status
+        - created_by
+        - activated_at
+    FormulaVersionInput:
+      type: object
+      properties:
+        app_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        os:
+          anyOf:
+            - $ref: "#/components/schemas/Os"
+            - type: "null"
+          example: android
+        weights:
+          $ref: "#/components/schemas/FormulaWeights"
+        thresholds:
+          $ref: "#/components/schemas/FormulaThresholds"
+      required:
+        - app_id
+        - os
+        - weights
+        - thresholds
+    FormulaVersionList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/FormulaVersion"
+      required:
+        - items
+    FormulaVersionStatus:
+      type: string
+      enum:
+        - draft
+        - active
+        - retired
+    FormulaWeights:
+      type: object
+      properties:
+        rev:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "0.35"
+        acq:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "0.20"
+        conv:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "0.15"
+        ret:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "0.10"
+        stab:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "0.10"
+        trust:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "0.10"
+      required:
+        - rev
+        - acq
+        - conv
+        - ret
+        - stab
+        - trust
+    FxRate:
+      type: object
+      properties:
+        rate_date:
+          type: string
+          format: date
+          example: 2026-12-12
+        source_currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: USD
+        target_currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: VND
+        rate:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "25420.0000"
+        provider:
+          type: string
+          example: vietcombank
+        is_override:
+          type: boolean
+          example: false
+        provisional:
+          type: boolean
+          example: false
+        fetched_at:
+          type: string
+          format: date-time
+          example: 2026-12-13T09:15:00+07:00
+      required:
+        - rate_date
+        - source_currency
+        - target_currency
+        - rate
+        - provider
+        - is_override
+        - provisional
+        - fetched_at
+    FxRateList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/FxRate"
+      required:
+        - items
+    FxRateOverride:
+      type: object
+      properties:
+        source_currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: USD
+        target_currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          example: VND
+        rate:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "25420.0000"
+      required:
+        - source_currency
+        - target_currency
+        - rate
+    Gap:
+      type: object
+      properties:
+        platform:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+          example: meta
+        ad_account_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        ad_account_name:
+          type: string
+          example: LT Games VN 01
+        reporting_date:
+          type: string
+          format: date
+          example: 2026-12-12
+        reporting_hour:
+          type: number
+          minimum: 0
+          maximum: 23
+          example: 13
+        kind:
+          type: string
+          example: delivery
+        status:
+          example: gap_retrying
+          allOf:
+            - $ref: "#/components/schemas/GapStatus"
+        last_synced_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
+      required:
+        - platform
+        - ad_account_id
+        - ad_account_name
+        - reporting_date
+        - reporting_hour
+        - kind
+        - status
+        - last_synced_at
+    GapPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Gap"
+        next_cursor:
+          type:
+            - string
+            - "null"
+          example: null
+      required:
+        - items
+        - next_cursor
+    GapStatus:
+      type: string
+      enum:
+        - pending
+        - gap_retrying
+    Gate:
+      type: string
+      enum:
+        - g1_days
+        - g2_spend
+        - g3_installs
+        - g4_trust
+        - g5_stability
+    GateResult:
+      type: object
+      properties:
+        gate:
+          example: g2_spend
+          allOf:
+            - $ref: "#/components/schemas/Gate"
+        passed:
+          type: boolean
+          example: true
+        observed:
+          type:
+            - string
+            - "null"
+          pattern: ^-?\d+(\.\d+)?$
+          example: "3120.4500"
+        threshold:
+          type:
+            - string
+            - "null"
+          pattern: ^-?\d+(\.\d+)?$
+          example: "2500"
+      required:
+        - gate
+        - passed
+        - observed
+        - threshold
+    Insight:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        status:
+          example: proposed
+          allOf:
+            - $ref: "#/components/schemas/InsightStatus"
+        scope:
+          $ref: "#/components/schemas/InsightScope"
+        statement_code:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_]*$
+          example: ATTRIBUTE_LIFT_HIGH
+        params:
+          type: object
+          additionalProperties: true
+          example:
+            attribute: hook_type
+            value: question
+            lift: "1.42"
+        evidence_lift_ids:
+          example:
+            - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+          type: array
+          items:
+            type: string
+            format: uuid
+        ai_text_vi:
+          type:
+            - string
+            - "null"
+          example: Hook dạng câu hỏi có Win Rate cao hơn 1,42 lần.
+        reviewed_by:
+          type:
+            - string
+            - "null"
+          format: uuid
+          example: null
+        reviewed_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
+        created_at:
+          type: string
+          format: date-time
+          example: 2026-12-13T09:15:00+07:00
+      required:
+        - id
+        - status
+        - scope
+        - statement_code
+        - params
+        - evidence_lift_ids
+        - ai_text_vi
+        - reviewed_by
+        - reviewed_at
+        - created_at
+    InsightPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Insight"
+        next_cursor:
+          type:
+            - string
+            - "null"
+          example: null
+      required:
+        - items
+        - next_cursor
+    InsightReview:
+      type: object
+      properties:
+        status:
+          example: confirmed
+          allOf:
+            - $ref: "#/components/schemas/InsightReviewStatus"
+      required:
+        - status
+    InsightReviewStatus:
+      type: string
+      enum:
+        - confirmed
+        - retired
+    InsightScope:
+      type: object
+      properties:
+        app_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        os:
+          anyOf:
+            - $ref: "#/components/schemas/Os"
+            - type: "null"
+          example: android
+        platform:
+          type:
+            - string
+            - "null"
+          example: meta
+      required:
+        - app_id
+        - os
+        - platform
+    InsightStatus:
+      type: string
+      enum:
+        - proposed
+        - confirmed
+        - retired
+    Label:
+      type: string
+      enum:
+        - learning
+        - candidate
+        - winner
+        - fatigued
+        - underperform
+    LabelChange:
+      type: object
+      properties:
+        level:
+          example: campaign
+          allOf:
+            - $ref: "#/components/schemas/EvaluationLevel"
+        subject_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        name:
+          type: string
+          example: BS_AND_VN_AEO_1212
+        from_label:
+          anyOf:
+            - $ref: "#/components/schemas/Label"
+            - type: "null"
+          example: candidate
+        to_label:
+          example: candidate
+          allOf:
+            - $ref: "#/components/schemas/Label"
+        changed_on:
+          type: string
+          format: date
+          example: 2026-12-12
+      required:
+        - level
+        - subject_id
+        - name
+        - from_label
+        - to_label
+        - changed_on
+    LiftBasis:
+      type: string
+      enum:
+        - mmp
+        - platform_only
+    LiftList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LiftRow"
+      required:
+        - items
+    LiftRow:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        computed_on:
+          type: string
+          format: date
+          example: 2026-12-12
+        basis:
+          example: mmp
+          allOf:
+            - $ref: "#/components/schemas/LiftBasis"
+        app_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        os:
+          example: android
+          allOf:
+            - $ref: "#/components/schemas/Os"
+        platform:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+          example: meta
+        cohort_age:
+          example: d7
+          allOf:
+            - $ref: "#/components/schemas/CohortAge"
+        attribute:
+          type: string
+          example: hook_type
+        value:
+          type: string
+          example: question
+        with_n:
+          type: number
+          example: 34
+        without_n:
+          type: number
+          example: 112
+        win_rate_with:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "0.3235"
+        win_rate_without:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "0.2277"
+        lift:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "1.4207"
+        ci_low:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "1.0512"
+        ci_high:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "1.9204"
+      required:
+        - id
+        - computed_on
+        - basis
+        - app_id
+        - os
+        - platform
+        - cohort_age
+        - attribute
+        - value
+        - with_n
+        - without_n
+        - win_rate_with
+        - win_rate_without
+        - lift
+        - ci_low
+        - ci_high
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          example: analyst@lutech.vn
+        password:
+          type: string
+          format: password
+          minLength: 1
+          example: correct horse battery staple
+        totp_code:
+          type: string
+          pattern: ^\d{6}$
+          example: "123456"
+        recovery_code:
+          type: string
+          example: k3c9-2mfa-x81q
+      required:
+        - email
+        - password
+    MediaKind:
+      type: string
+      enum:
+        - video
+        - image
+        - playable
+    Metric:
+      type: object
+      properties:
+        value:
+          type:
+            - string
+            - "null"
+          pattern: ^-?\d+(\.\d+)?$
+          example: "1.2345"
+        pending:
+          type: boolean
+          example: false
+          description: An input is still Pending; render as a dash
+      required:
+        - value
+        - pending
+    Monetization:
+      type: string
+      enum:
+        - iaa
+        - iap
+        - sub
+        - hybrid
+    NamingConvention:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        ad_account_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        version:
+          type: number
+          example: 3
+        separator:
+          type: string
+          example: _
+        fields:
+          type: array
+          items:
+            $ref: "#/components/schemas/NamingField"
+        status:
+          example: active
+          allOf:
+            - $ref: "#/components/schemas/NamingConventionStatus"
+        created_at:
+          type: string
+          format: date-time
+          example: 2026-12-13T09:15:00+07:00
+      required:
+        - id
+        - ad_account_id
+        - version
+        - separator
+        - fields
+        - status
+        - created_at
+    NamingConventionInput:
+      type: object
+      properties:
+        ad_account_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        separator:
+          type: string
+          example: _
+        fields:
+          type: array
+          items:
+            $ref: "#/components/schemas/NamingField"
+      required:
+        - ad_account_id
+        - separator
+        - fields
+    NamingConventionList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/NamingConvention"
+      required:
+        - items
+    NamingConventionStatus:
+      type: string
+      enum:
+        - draft
+        - active
+        - retired
+    NamingField:
+      type: object
+      properties:
+        attribute:
+          type: string
+          example: concept
+        position:
+          type: number
+          example: 2
+          description: Zero-based token position in the split name
+      required:
+        - attribute
+        - position
+    NamingPreview:
+      type: object
+      properties:
+        matched:
+          type: boolean
+          example: true
+        attributes:
+          type: object
+          additionalProperties:
+            type: string
+          example:
+            concept: hook-question
+      required:
+        - matched
+        - attributes
+    NamingPreviewRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          example: BS_UGC_hook-question_9x16_v2
+      required:
+        - name
+    Os:
+      type: string
+      enum:
+        - android
+        - ios
+    OsFilter:
+      type: string
+      enum:
+        - android
+        - ios
+        - all
+    Overview:
+      type: object
+      properties:
+        kpis:
+          $ref: "#/components/schemas/OverviewKpis"
+        daily:
+          type: array
+          items:
+            $ref: "#/components/schemas/OverviewDailyPoint"
+        by_platform:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlatformSpend"
+        recent_label_changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/LabelChange"
+      required:
+        - kpis
+        - daily
+        - by_platform
+        - recent_label_changes
+    OverviewDailyPoint:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+          example: 2026-12-12
+        spend:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "1620.3300"
+        roas_d7:
+          $ref: "#/components/schemas/Metric"
+      required:
+        - date
+        - spend
+        - roas_d7
+    OverviewKpis:
+      type: object
+      properties:
+        spend:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "48210.5500"
+        installs:
+          $ref: "#/components/schemas/Metric"
+        cpi:
+          $ref: "#/components/schemas/Metric"
+        roas_d7:
+          $ref: "#/components/schemas/Metric"
+        winners:
+          type: number
+          example: 12
+        data_trust:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "91.4"
+      required:
+        - spend
+        - installs
+        - cpi
+        - roas_d7
+        - winners
+        - data_trust
+    PermissionEntry:
+      type: object
+      properties:
+        key:
+          type: string
+          pattern: ^[a-z_]+\.[a-z_]+$
+          example: campaigns.view
+        feature:
+          type: string
+          example: campaigns
+        action:
+          type: string
+          example: view
+        sensitive:
+          type: boolean
+          example: false
+          description: Changing it requires step-up
+      required:
+        - key
+        - feature
+        - action
+        - sensitive
+    PermissionList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PermissionEntry"
+      required:
+        - items
+    PermissionOverrides:
+      type: object
+      properties:
+        grant:
+          example:
+            - insights.review
+          type: array
+          items:
+            type: string
+        revoke:
+          example:
+            - creatives.merge_split
+          type: array
+          items:
+            type: string
+      required:
+        - grant
+        - revoke
+    PlatformMedia:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        platform:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+          example: meta
+        ad_account_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        external_ref:
+          type: string
+          example: "120210000000000001"
+        kind:
+          example: video
+          allOf:
+            - $ref: "#/components/schemas/MediaKind"
+        thumbnail_url:
+          type:
+            - string
+            - "null"
+          format: uri
+          example: https://cdn.example.com/thumbs/ugc-q.jpg
+        link_source:
+          example: phash
+          allOf:
+            - $ref: "#/components/schemas/CreativeLinkSource"
+        link_confidence:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "0.970"
+      required:
+        - id
+        - platform
+        - ad_account_id
+        - external_ref
+        - kind
+        - thumbnail_url
+        - link_source
+        - link_confidence
+    PlatformSpend:
+      type: object
+      properties:
+        platform:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+          example: meta
+        spend:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "30120.1000"
+      required:
+        - platform
+        - spend
+    Recommendation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        evaluation_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        verdict:
+          example: hold
+          allOf:
+            - $ref: "#/components/schemas/Verdict"
+        verifier_result:
+          example: passed
+          allOf:
+            - $ref: "#/components/schemas/VerifierResult"
+        claims:
+          type: array
+          items:
+            $ref: "#/components/schemas/EvidencedText"
+        counter_evidence:
+          type: array
+          items:
+            $ref: "#/components/schemas/EvidencedText"
+        actions:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecommendedAction"
+        status:
+          example: shown
+          allOf:
+            - $ref: "#/components/schemas/RecommendationStatus"
+        decided_by:
+          type:
+            - string
+            - "null"
+          format: uuid
+          example: null
+        created_at:
+          type: string
+          format: date-time
+          example: 2026-12-13T09:15:00+07:00
+      required:
+        - id
+        - evaluation_id
+        - verdict
+        - verifier_result
+        - claims
+        - counter_evidence
+        - actions
+        - status
+        - decided_by
+        - created_at
+    RecommendationDecision:
+      type: object
+      properties:
+        status:
+          example: accepted
+          allOf:
+            - $ref: "#/components/schemas/RecommendationDecisionStatus"
+      required:
+        - status
+    RecommendationDecisionStatus:
+      type: string
+      enum:
+        - accepted
+        - rejected
+    RecommendationRef:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        verdict:
+          example: hold
+          allOf:
+            - $ref: "#/components/schemas/Verdict"
+        status:
+          example: shown
+          allOf:
+            - $ref: "#/components/schemas/RecommendationStatus"
+      required:
+        - id
+        - verdict
+        - status
+    RecommendationRequest:
+      type: object
+      properties:
+        evaluation_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      required:
+        - evaluation_id
+    RecommendationStatus:
+      type: string
+      enum:
+        - shown
+        - accepted
+        - rejected
+    RecommendedAction:
+      type: object
+      properties:
+        action:
+          type: string
+          example: increase_budget_20
+        evidence_ids:
+          example:
+            - E1
+          type: array
+          items:
+            type: string
+      required:
+        - action
+        - evidence_ids
+    RecoveryCodes:
+      type: object
+      properties:
+        recovery_codes:
+          example:
+            - k3c9-2mfa-x81q
+            - p0dz-77ab-m2kc
+          type: array
+          items:
+            type: string
+      required:
+        - recovery_codes
+    Role:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        name:
+          type: string
+          example: analyst
+        require_2fa:
+          type: boolean
+          example: false
+        permissions:
+          example:
+            - overview.view
+            - campaigns.view
+          type: array
+          items:
+            type: string
+        user_count:
+          type: number
+          example: 4
+      required:
+        - id
+        - name
+        - require_2fa
+        - permissions
+        - user_count
+    RoleInput:
+      type: object
+      properties:
+        name:
+          type: string
+          example: analyst
+        require_2fa:
+          type: boolean
+          example: false
+        permissions:
+          example:
+            - overview.view
+            - campaigns.view
+          type: array
+          items:
+            type: string
+      required:
+        - name
+        - require_2fa
+        - permissions
+    RoleList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Role"
+      required:
+        - items
+    ScoreComponent:
+      type: object
+      properties:
+        component:
+          example: rev
+          allOf:
+            - $ref: "#/components/schemas/ScoreComponentKey"
+        weight:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "0.35"
+        percentile:
+          type:
+            - string
+            - "null"
+          pattern: ^-?\d+(\.\d+)?$
+          example: "81.5"
+      required:
+        - component
+        - weight
+        - percentile
+    ScoreComponentKey:
+      type: string
+      enum:
+        - rev
+        - acq
+        - conv
+        - ret
+        - stab
+        - trust
+    SecuritySettings:
+      type: object
+      properties:
+        require_2fa_all:
+          type: boolean
+          example: false
+        session_idle_minutes:
+          type: number
+          example: 720
+          description: Idle session timeout in minutes
+        lockout_attempts:
+          type: number
+          example: 5
+        lockout_minutes:
+          type: number
+          example: 15
+      required:
+        - require_2fa_all
+        - session_idle_minutes
+        - lockout_attempts
+        - lockout_minutes
+    Session:
+      type: object
+      properties:
+        user:
+          $ref: "#/components/schemas/CurrentUser"
+        csrf_token:
+          type: string
+          example: c2f1d9b7e4a84c0f9b3a
+          description: Send back in the X-CSRF-Token header on every non-GET request
+      required:
+        - user
+        - csrf_token
+    SortOrder:
+      type: string
+      enum:
+        - asc
+        - desc
+    StepUpGrant:
+      type: object
+      properties:
+        expires_at:
+          type: string
+          format: date-time
+          example: 2026-12-13T09:25:00+07:00
+      required:
+        - expires_at
+    StepUpRequest:
+      type: object
+      properties:
+        password:
+          type: string
+          format: password
+          example: correct horse battery staple
+        totp_code:
+          type: string
+          pattern: ^\d{6}$
+          example: "123456"
+    TotpCodeRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          pattern: ^\d{6}$
+          example: "123456"
+      required:
+        - code
+    TwoFactorSetup:
+      type: object
+      properties:
+        secret:
+          type: string
+          example: JBSWY3DPEHPK3PXP
+        otpauth_url:
+          type: string
+          example: otpauth://totp/AdIntel:analyst%40lutech.vn?secret=JBSWY3DPEHPK3PXP
+      required:
+        - secret
+        - otpauth_url
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        email:
+          type: string
+          format: email
+          example: analyst@lutech.vn
+        display_name:
+          type: string
+          example: Minh Anh
+        status:
+          example: active
+          allOf:
+            - $ref: "#/components/schemas/UserStatus"
+        role_ids:
+          example:
+            - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+          type: array
+          items:
+            type: string
+            format: uuid
+        two_factor_enabled:
+          type: boolean
+          example: true
+        app_scope:
+          $ref: "#/components/schemas/AppScope"
+        last_login_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
+      required:
+        - id
+        - email
+        - display_name
+        - status
+        - role_ids
+        - two_factor_enabled
+        - app_scope
+        - last_login_at
+    UserAppScope:
+      type: object
+      properties:
+        all:
+          type: boolean
+          example: false
+          description: True when the user sees every App
+        app_ids:
+          example:
+            - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+          type: array
+          items:
+            type: string
+            format: uuid
+        user_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      required:
+        - all
+        - app_ids
+        - user_id
+    UserCreate:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          example: analyst@lutech.vn
+        display_name:
+          type: string
+          example: Minh Anh
+        role_ids:
+          example:
+            - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+          type: array
+          items:
+            type: string
+            format: uuid
+        initial_password:
+          type: string
+          format: password
+          minLength: 12
+          example: a temporary password
+          writeOnly: true
+      required:
+        - email
+        - display_name
+        - role_ids
+        - initial_password
+    UserOverrides:
+      type: object
+      properties:
+        grant:
+          example:
+            - insights.review
+          type: array
+          items:
+            type: string
+        revoke:
+          example:
+            - creatives.merge_split
+          type: array
+          items:
+            type: string
+        user_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        effective_permissions:
+          example:
+            - overview.view
+            - insights.review
+          type: array
+          items:
+            type: string
+      required:
+        - grant
+        - revoke
+        - user_id
+        - effective_permissions
+    UserPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/User"
+        next_cursor:
+          type:
+            - string
+            - "null"
+          example: null
+      required:
+        - items
+        - next_cursor
+    UserStatus:
+      type: string
+      enum:
+        - active
+        - disabled
+        - locked
+    UserUpdate:
+      type: object
+      properties:
+        display_name:
+          type: string
+          example: Minh Anh
+        status:
+          allOf:
+            - $ref: "#/components/schemas/UserStatus"
+        role_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+    VelocityMetric:
+      type: string
+      enum:
+        - roas_d7
+        - ipm
+    VelocityPoint:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+          example: 2026-12-12
+        metric:
+          example: roas_d7
+          allOf:
+            - $ref: "#/components/schemas/VelocityMetric"
+        value:
+          $ref: "#/components/schemas/Metric"
+        velocity:
+          type:
+            - string
+            - "null"
+          pattern: ^-?\d+(\.\d+)?$
+          example: "0.0120"
+        acceleration:
+          type:
+            - string
+            - "null"
+          pattern: ^-?\d+(\.\d+)?$
+          example: "-0.0030"
+      required:
+        - date
+        - metric
+        - value
+        - velocity
+        - acceleration
+    Verdict:
+      type: string
+      enum:
+        - scale
+        - hold
+        - cut
+        - refresh_creative
+        - insufficient_evidence
+    VerifierResult:
+      type: string
+      enum:
+        - passed
+        - rejected
