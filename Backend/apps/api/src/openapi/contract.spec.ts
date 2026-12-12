@@ -8,6 +8,8 @@ import { API_PREFIX, configureApiPrefix } from "./api-prefix";
 import { buildOpenApiDocument, type OpenApiDocument } from "./document";
 import { OPENAPI_PATH, renderOpenApiYaml } from "./generate";
 
+const IMPLEMENTED = new Set(["POST /auth/login", "POST /auth/logout", "GET /auth/me", "POST /auth/password"]);
+
 const METHODS = ["get", "post", "put", "patch", "delete"] as const;
 
 function concretePath(path: string): string {
@@ -42,6 +44,7 @@ describe("api contract", () => {
     for (const [path, item] of Object.entries(document.paths)) {
       for (const method of METHODS) {
         if (!(item as Record<string, unknown>)[method]) continue;
+        if (IMPLEMENTED.has(`${method.toUpperCase()} ${path}`)) continue;
         const response = await fastify.inject({
           method: method.toUpperCase() as Uppercase<(typeof METHODS)[number]>,
           url: `${API_PREFIX}${concretePath(path)}`,

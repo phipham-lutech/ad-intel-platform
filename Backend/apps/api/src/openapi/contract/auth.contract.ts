@@ -109,27 +109,6 @@ export class ChangePasswordRequest {
 @ContractTag("auth")
 @Controller("auth")
 export class AuthContractController {
-  @Endpoint.post("login", {
-    operationId: "login",
-    summary: "Log in with email and password",
-    response: Session,
-    status: HttpStatus.OK,
-    public: true,
-  })
-  login(@Body() body: LoginRequest): Session {
-    return notImplemented({ body });
-  }
-
-  @Endpoint.post("logout", { operationId: "logout", summary: "End the current session" })
-  logout(): void {
-    notImplemented();
-  }
-
-  @Endpoint.get("me", { operationId: "getMe", summary: "Current user and CSRF token", response: Session })
-  me(): Session {
-    return notImplemented();
-  }
-
   @Endpoint.post("2fa/setup", {
     operationId: "setupTwoFactor",
     summary: "Start TOTP enrolment",
@@ -163,10 +142,5 @@ export class AuthContractController {
   })
   stepUp(@Body() body: StepUpRequest): StepUpGrant {
     return notImplemented({ body });
-  }
-
-  @Endpoint.post("password", { operationId: "changePassword", summary: "Change own password" })
-  changePassword(@Body() body: ChangePasswordRequest): void {
-    notImplemented({ body });
   }
 }

@@ -9,6 +9,7 @@ import { configureApiPrefix } from "./openapi/api-prefix";
 
 async function bootstrap(): Promise<void> {
   const env = loadApiEnv();
+  if (!env.DATABASE_URL || !env.REDIS_URL) throw new Error("DATABASE_URL and REDIS_URL are required");
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());
   configureApiPrefix(app);
   app.enableShutdownHooks();

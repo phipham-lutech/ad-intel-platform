@@ -1,0 +1,132 @@
+import { Inject, Injectable, Logger } from "@nestjs/common";
+
+import { AUTH_OPTIONS } from "./auth.config";
+import { authErrors } from "./auth.errors";
+import { changePasswordSchema, loginSchema, parseBody } from "./auth.schemas";
+import { hashPassword, verifyAgainstDummy, verifyPassword } from "./password";
+import { newCsrfToken, SESSION_STORE } from "./session/session-store";
+import { USER_REPOSITORY } from "./users/user-repository";
+
+import type { AuthOptions } from "./auth.config";
+import type { AuthContext } from "./http";
+import type { SessionStore } from "./session/session-store";
+import type { UserCredentials, UserProfile, UserRepository } from "./users/user-repository";
+import type { Session } from "../../../openapi/contract/auth.contract";
+
+type Plain<T> = T extends (infer U)[] ? Plain<U>[] : T extends object ? { [K in keyof T]: Plain<T[K]> } : T;
+
+export type SessionBody = Plain<Session>;
+
+export interface LoginResult {
+  sessionId: string;
+  session: SessionBody;
+}
+
+function toSession(profile: UserProfile, csrfToken: string): SessionBody {
+  return {
+    user: {
+      id: profile.id,
+      email: profile.email,
+      display_name: profile.displayName,
+      roles: [profile.roleCode],
+      permissions: profile.permissions,
+      app_scope: { all: profile.allApps, app_ids: profile.appIds },
+      two_factor_enabled: profile.totpEnabled,
+      two_factor_required: profile.twoFactorRequired,
+      step_up_expires_at: null,
+    },
+    csrf_token: csrfToken,
+  };
+}
+
+@Injectable()
+export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
+  constructor(
+    @Inject(USER_REPOSITORY) private readonly users: UserRepository,
+    @Inject(SESSION_STORE) private readonly sessions: SessionStore,
+    @Inject(AUTH_OPTIONS) private readonly options: AuthOptions,
+  ) {}
+
+  async login(body: unknown, previousSessionId: string | undefined): Promise<LoginResult> {
+    const input = parseBody(loginSchema, body);
+    const now = this.options.now();
+    const credentials = await this.users.findCredentialsByEmail(input.email);
+    if (!credentials) {
+      await verifyAgainstDummy(input.password);
+      this.logger.warn("login rejected: unknown account");
+      throw authErrors.invalidCredentials();
+    }
+    this.assertNotLocked(credentials, now);
+
+    const passwordOk = await verifyPassword(input.password, credentials.passwordHash);
+    if (!passwordOk) throw await this.rejectFailedAttempt(credentials.id, now, authErrors.invalidCredentials());
+    if (credentials.status !== "active") {
+      this.logger.warn(`login rejected: disabled account ${credentials.id}`);
+      throw authErrors.invalidCredentials();
+    }
+    if (credentials.totpEnabled) throw authErrors.twoFactorRequired();
+
+    const profile = await this.users.loadProfile(credentials.id);
+    if (!profile) throw authErrors.invalidCredentials();
+    await this.users.recordSuccessfulLogin(credentials.id, now);
+    if (previousSessionId !== undefined) await this.sessions.destroy(previousSessionId);
+    const csrfToken = newCsrfToken();
+    const sessionId = await this.sessions.create({
+      userId: credentials.id,
+      csrfToken,
+      createdAt: now.toISOString(),
+    });
+    this.logger.log(`login succeeded: user ${credentials.id}`);
+    return { sessionId, session: toSession(profile, csrfToken) };
+  }
+
+  async logout(auth: AuthContext): Promise<void> {
+    await this.sessions.destroy(auth.sessionId);
+  }
+
+  async me(auth: AuthContext): Promise<SessionBody> {
+    const profile = await this.users.loadProfile(auth.userId);
+    if (!profile) {
+      await this.sessions.destroy(auth.sessionId);
+      throw authErrors.unauthenticated();
+    }
+    return toSession(profile, auth.csrfToken);
+  }
+
+  async changePassword(auth: AuthContext, body: unknown): Promise<void> {
+    const input = parseBody(changePasswordSchema, body);
+    if (input.new_password === input.current_password) throw authErrors.passwordUnchanged();
+    const now = this.options.now();
+    const credentials = await this.users.findCredentialsById(auth.userId);
+    if (credentials?.status !== "active") {
+      await this.sessions.destroy(auth.sessionId);
+      throw authErrors.unauthenticated();
+    }
+    this.assertNotLocked(credentials, now);
+
+    const currentOk = await verifyPassword(input.current_password, credentials.passwordHash);
+    if (!currentOk) throw await this.rejectFailedAttempt(credentials.id, now, authErrors.currentPasswordInvalid());
+
+    const passwordHash = await hashPassword(input.new_password, this.options.scryptParams);
+    await this.users.updatePassword(credentials.id, passwordHash, now);
+    await this.sessions.destroyAllForUser(credentials.id, auth.sessionId);
+    this.logger.log(`password changed: user ${credentials.id}`);
+  }
+
+  private assertNotLocked(credentials: UserCredentials, now: Date): void {
+    if (credentials.lockedUntil !== null && credentials.lockedUntil > now)
+      throw authErrors.locked(credentials.lockedUntil);
+  }
+
+  private async rejectFailedAttempt(userId: string, now: Date, fallback: Error): Promise<Error> {
+    const outcome = await this.users.recordFailedLogin(userId, now);
+    if (outcome.lockedUntil !== null && outcome.lockedUntil > now) {
+      this.logger.warn(`account locked after ${String(outcome.failedCount)} failed attempts: user ${userId}`);
+      return authErrors.locked(outcome.lockedUntil);
+    }
+    this.logger.warn(`failed attempt ${String(outcome.failedCount)}: user ${userId}`);
+    return fallback;
+  }
+}
