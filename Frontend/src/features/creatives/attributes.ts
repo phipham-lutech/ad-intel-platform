@@ -1,0 +1,85 @@
+import type { Schemas } from "../../api/client";
+
+export const ATTRIBUTE_NAMES = [
+  "format",
+  "concept",
+  "hook_type",
+  "hook_seconds",
+  "opening_visual",
+  "pace_bucket",
+  "cta",
+  "aspect_ratio",
+  "audience",
+  "proof",
+] as const;
+
+export type AttributeName = (typeof ATTRIBUTE_NAMES)[number];
+
+export const TRUST_CONFIDENCE = 0.9;
+export const MAX_VALUE_LENGTH = 64;
+
+export const ATTRIBUTE_SUGGESTIONS: Record<AttributeName, readonly string[]> = {
+  format: ["ugc", "motion", "gameplay", "static", "playable"],
+  concept: ["before_after", "challenge", "tutorial", "testimonial", "fail_clip"],
+  hook_type: ["question", "shock", "story", "demo", "social_proof"],
+  hook_seconds: ["1", "2", "3", "5"],
+  opening_visual: ["face", "gameplay", "product", "text_card", "animation"],
+  pace_bucket: ["slow", "medium", "fast"],
+  cta: ["install_now", "play_now", "try_free", "learn_more"],
+  aspect_ratio: ["9x16", "1x1", "4x5", "16x9"],
+  audience: ["casual", "core", "women_25_45", "seniors", "kids_parents"],
+  proof: ["rating", "downloads", "award", "creator", "none"],
+};
+
+const SOURCE_PRIORITY: Record<Schemas["AttributeSource"], number> = { manual: 0, enrichment: 1, naming: 2, ai: 3 };
+
+export type ValidationIssue = "number" | "length";
+
+export interface AttributeRow {
+  name: string;
+  current: Schemas["AttributeValue"] | null;
+}
+
+const isKnownName = (name: string): boolean => ATTRIBUTE_NAMES.some((known) => known === name);
+
+export const isTrusted = (attribute: Schemas["AttributeValue"]): boolean =>
+  attribute.source === "manual" || Number(attribute.confidence) >= TRUST_CONFIDENCE;
+
+export const isKnownAttribute = (name: string): name is AttributeName => isKnownName(name);
+
+const preferred = (left: Schemas["AttributeValue"], right: Schemas["AttributeValue"]): Schemas["AttributeValue"] =>
+  SOURCE_PRIORITY[right.source] < SOURCE_PRIORITY[left.source] ? right : left;
+
+export const buildAttributeRows = (attributes: readonly Schemas["AttributeValue"][]): AttributeRow[] => {
+  const effective = new Map<string, Schemas["AttributeValue"]>();
+  for (const attribute of attributes) {
+    const existing = effective.get(attribute.attribute);
+    effective.set(attribute.attribute, existing === undefined ? attribute : preferred(existing, attribute));
+  }
+  const known: AttributeRow[] = ATTRIBUTE_NAMES.map((name) => ({ name, current: effective.get(name) ?? null }));
+  const extra: AttributeRow[] = [...effective.entries()]
+    .filter(([name]) => !isKnownName(name))
+    .map(([name, current]) => ({ name, current }));
+  return [...known, ...extra];
+};
+
+export const validateAttributeValue = (name: string, raw: string): ValidationIssue | null => {
+  const text = raw.trim();
+  if (text === "") return null;
+  if (text.length > MAX_VALUE_LENGTH) return "length";
+  if (name === "hook_seconds" && !/^\d+(\.\d+)?$/.test(text)) return "number";
+  return null;
+};
+
+export const buildAttributeUpdate = (
+  rows: readonly AttributeRow[],
+  drafts: Readonly<Record<string, string>>,
+): Schemas["AttributeAssignment"][] => {
+  const updates: Schemas["AttributeAssignment"][] = [];
+  for (const row of rows) {
+    const draft = drafts[row.name]?.trim() ?? "";
+    if (draft === "" || draft === row.current?.value) continue;
+    updates.push({ attribute: row.name, value: draft });
+  }
+  return updates;
+};
