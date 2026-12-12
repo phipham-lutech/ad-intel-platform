@@ -1,0 +1,5807 @@
+// Generated from Backend/contracts/openapi.yaml by `pnpm api:gen`. Do not edit by hand.
+/* eslint-disable max-lines -- generated contract types mirror the whole API in one module */
+export interface paths {
+  "/ad-accounts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Ad Accounts discovered by credentials
+    get: operations["listAdAccounts"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/ad-accounts/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    // Track or untrack an Ad Account
+    patch: operations["updateAdAccount"];
+    trace?: never;
+  };
+  "/adjust-mappings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // App and OS to Adjust app token
+    get: operations["listAdjustMappings"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/adjust-mappings/{app_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    // Set the Adjust app token of an App
+    put: operations["updateAdjustMapping"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api-keys": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Cost Export API keys
+    get: operations["listApiKeys"];
+    put?: never;
+    // Create an API key; the secret is returned once (step-up)
+    post: operations["createApiKey"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api-keys/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    // Revoke an API key (step-up)
+    delete: operations["revokeApiKey"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/apps": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Apps in the user's App Scope
+    get: operations["listApps"];
+    put?: never;
+    // Register an App
+    post: operations["createApp"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/apps/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    // Update an App
+    put: operations["updateApp"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/audit": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Audit log
+    get: operations["listAuditLog"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/auth/2fa/disable": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    // Disable TOTP
+    post: operations["disableTwoFactor"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/auth/2fa/setup": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    // Start TOTP enrolment
+    post: operations["setupTwoFactor"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/auth/2fa/verify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    // Confirm TOTP enrolment and receive recovery codes
+    post: operations["verifyTwoFactor"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/auth/login": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    // Log in with email and password
+    post: operations["login"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/auth/logout": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    // End the current session
+    post: operations["logout"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/auth/me": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Current user and CSRF token
+    get: operations["getMe"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/auth/password": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    // Change own password
+    post: operations["changePassword"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/auth/step-up": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    // Re-authenticate for sensitive actions (10 minutes)
+    post: operations["stepUp"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/campaigns": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Campaigns
+    get: operations["listCampaigns"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/campaigns/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Campaign with Gate, Score, Cohort curve and Velocity
+    get: operations["getCampaign"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/campaigns/{id}/app": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    // Assign an App to an Unmapped Campaign
+    put: operations["assignCampaignApp"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/creatives": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Creatives
+    get: operations["listCreatives"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/creatives/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Creative with Attributes, Platform Media and Evaluations
+    get: operations["getCreative"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/creatives/{id}/attributes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    // Set manual Creative Attributes
+    put: operations["updateCreativeAttributes"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/creatives/{id}/split": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    // Move Platform Media to a new Creative
+    post: operations["splitCreative"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/creatives/merge": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    // Merge Creatives into one Creative Identity
+    post: operations["mergeCreatives"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/credentials": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Credentials
+    get: operations["listCredentials"];
+    put?: never;
+    // Validate with the platform, encrypt and store (step-up)
+    post: operations["createCredential"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/credentials/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    // Replace a credential secret (step-up)
+    put: operations["replaceCredential"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/data-health/alerts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Alerts
+    get: operations["listDataHealthAlerts"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/data-health/anomaly-holds": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Anomaly Holds
+    get: operations["listAnomalyHolds"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/data-health/anomaly-holds/{id}/release": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    // Release an Anomaly Hold
+    post: operations["releaseAnomalyHold"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/data-health/gaps": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Missing or retrying hours
+    get: operations["listGaps"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/formula-versions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Formula Versions
+    get: operations["listFormulaVersions"];
+    put?: never;
+    // Create a draft Formula Version
+    post: operations["createFormulaVersion"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/formula-versions/{id}/activate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    // Activate a draft Formula Version (step-up)
+    post: operations["activateFormulaVersion"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/fx-rates": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // FX Rates per day
+    get: operations["listFxRates"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/fx-rates/{date}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    // Override the FX Rate of a day (step-up)
+    put: operations["overrideFxRate"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/insights": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Insights
+    get: operations["listInsights"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/insights/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    // Confirm or retire an Insight
+    patch: operations["reviewInsight"];
+    trace?: never;
+  };
+  "/lift": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Lift per Attribute value
+    get: operations["listLift"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/naming-conventions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Naming Convention versions
+    get: operations["listNamingConventions"];
+    put?: never;
+    // Create a new Naming Convention version
+    post: operations["createNamingConvention"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/naming-conventions/{id}/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    // Parse a sample name with a convention
+    post: operations["previewNamingConvention"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/overview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // KPIs and daily series
+    get: operations["getOverview"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/permissions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Permission catalog declared in code
+    get: operations["listPermissions"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/recommendations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    // Request a verified Recommendation for an Evaluation
+    post: operations["requestRecommendation"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/recommendations/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    // Accept or reject a Recommendation
+    patch: operations["decideRecommendation"];
+    trace?: never;
+  };
+  "/roles": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Roles
+    get: operations["listRoles"];
+    put?: never;
+    // Create a Role (step-up)
+    post: operations["createRole"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/roles/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    // Update a Role (step-up)
+    put: operations["updateRole"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/settings/security": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Security settings
+    get: operations["getSecuritySettings"];
+    // Update security settings (step-up)
+    put: operations["updateSecuritySettings"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/users": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Users
+    get: operations["listUsers"];
+    put?: never;
+    // Create a User (step-up)
+    post: operations["createUser"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/users/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    // Update a User (step-up)
+    patch: operations["updateUser"];
+    trace?: never;
+  };
+  "/users/{id}/app-scope": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    // Set the App Scope of a User (step-up)
+    put: operations["updateUserAppScope"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/users/{id}/overrides": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    // Grant or revoke Permissions per User (step-up)
+    put: operations["updateUserOverrides"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+}
+export type webhooks = Record<string, never>;
+export interface components {
+  schemas: {
+    AdAccount: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      credential_id: string | null;
+      // @example VND
+      currency: string;
+      // @example act_1234567890
+      external_id: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example true
+      is_tracked: boolean;
+      // Format: date-time
+      // @example null
+      last_seen_spend_at: string | null;
+      // @example LT Games VN 01
+      name: string;
+      // @example meta
+      platform: string;
+      // @example Asia/Ho_Chi_Minh
+      timezone: string;
+    };
+    AdAccountPage: {
+      items: components["schemas"]["AdAccount"][];
+      // @example null
+      next_cursor: string | null;
+    };
+    AdAccountUpdate: {
+      // @example true
+      is_tracked: boolean;
+    };
+    AdjustMapping: {
+      // @example a1b2c3d4e5f6
+      adjust_app_token: string | null;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      app_id: string;
+      // @example Bubble Shooter
+      app_name: string;
+      // @example android
+      os: components["schemas"]["Os"];
+    };
+    AdjustMappingInput: {
+      // @example a1b2c3d4e5f6
+      adjust_app_token: string;
+    };
+    AdjustMappingList: {
+      items: components["schemas"]["AdjustMapping"][];
+    };
+    AnomalyHold: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      ad_account_id: string;
+      // @example 640.0000
+      baseline: string;
+      // Format: date-time
+      // @example 2026-12-13T09:15:00+07:00
+      created_at: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example 5120.0000
+      observed: string;
+      // @example meta
+      platform: string;
+      // Format: date
+      // @example 2026-12-12
+      reporting_date: string;
+      // @example 9
+      reporting_hour: number;
+      // Format: uuid
+      // @example null
+      resolved_by: string | null;
+      // @example SPEND_SPIKE
+      rule: string;
+      // @example open
+      status: components["schemas"]["AnomalyHoldStatus"];
+    };
+    AnomalyHoldPage: {
+      items: components["schemas"]["AnomalyHold"][];
+      // @example null
+      next_cursor: string | null;
+    };
+    // @enum {string}
+    AnomalyHoldStatus: "open" | "released";
+    ApiKey: {
+      // Format: date-time
+      // @example 2026-12-13T09:15:00+07:00
+      created_at: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // Format: date-time
+      // @example null
+      last_used_at: string | null;
+      // @example Finance cost sync
+      name: string;
+      // @example aik_7f3a
+      prefix: string;
+      // Format: date-time
+      // @example null
+      revoked_at: string | null;
+      // @example [
+      //       "export_cost"
+      //     ]
+      scopes: string[];
+    };
+    ApiKeyCreate: {
+      // @example Finance cost sync
+      name: string;
+      // @example [
+      //       "export_cost"
+      //     ]
+      scopes: components["schemas"]["ApiKeyScope"][];
+    };
+    ApiKeyCreated: {
+      // Format: date-time
+      // @example 2026-12-13T09:15:00+07:00
+      created_at: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // Format: date-time
+      // @example null
+      last_used_at: string | null;
+      // @example Finance cost sync
+      name: string;
+      // @example aik_7f3a
+      prefix: string;
+      // Format: date-time
+      // @example null
+      revoked_at: string | null;
+      // @example [
+      //       "export_cost"
+      //     ]
+      scopes: string[];
+      // @description Shown only once
+      // @example aik_7f3a.9d2c4b1e8f7a6b5c
+      secret: string;
+    };
+    ApiKeyList: {
+      items: components["schemas"]["ApiKey"][];
+    };
+    // @enum {string}
+    ApiKeyScope: "export_cost";
+    App: {
+      // @example a1b2c3d4e5f6
+      adjust_app_token: string | null;
+      // @example com.lutech.bubbleshooter
+      bundle_id: string;
+      // @example d7
+      cohort_primary_age: components["schemas"]["CohortAge"];
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example iaa
+      monetization: components["schemas"]["Monetization"];
+      // @example Bubble Shooter
+      name: string;
+      // @example android
+      os: components["schemas"]["Os"];
+    };
+    AppInput: {
+      // @example com.lutech.bubbleshooter
+      bundle_id: string;
+      // @example d7
+      cohort_primary_age?: components["schemas"]["CohortAge"];
+      // @example iaa
+      monetization: components["schemas"]["Monetization"];
+      // @example Bubble Shooter
+      name: string;
+      // @example android
+      os: components["schemas"]["Os"];
+    };
+    // @enum {string}
+    AppMappingSource: "platform" | "manual";
+    AppPage: {
+      items: components["schemas"]["App"][];
+      // @example null
+      next_cursor: string | null;
+    };
+    AppScope: {
+      // @description True when the user sees every App
+      // @example false
+      all: boolean;
+      // @example [
+      //       "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+      //     ]
+      app_ids: string[];
+    };
+    AttributeAssignment: {
+      // @example hook_type
+      attribute: string;
+      // @example question
+      value: string;
+    };
+    // @enum {string}
+    AttributeSource: "manual" | "enrichment" | "naming" | "ai";
+    AttributeValue: {
+      // @example hook_type
+      attribute: string;
+      // @example 0.950
+      confidence: string;
+      // @example naming
+      source: components["schemas"]["AttributeSource"];
+      // @example question
+      value: string;
+    };
+    AuditEntry: {
+      // @example PUT /api/v1/users/{id}/overrides
+      action: string;
+      // @example admin@lutech.vn
+      actor_email: string | null;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      actor_id: string | null;
+      // @example {
+      //       "grant": [
+      //         "insights.review"
+      //       ]
+      //     }
+      after: {
+        [key: string]: unknown;
+      } | null;
+      // @example {
+      //       "grant": []
+      //     }
+      before: {
+        [key: string]: unknown;
+      } | null;
+      // Format: date-time
+      // @example 2026-12-13T09:15:00+07:00
+      created_at: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example users.manage
+      permission: string;
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      target_id: string | null;
+    };
+    AuditLogPage: {
+      items: components["schemas"]["AuditEntry"][];
+      // @example null
+      next_cursor: string | null;
+    };
+    CampaignAppAssignment: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      app_id: string;
+    };
+    CampaignAppMapping: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      app_id: string;
+      // @example manual
+      app_mapping_source: components["schemas"]["AppMappingSource"];
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      campaign_id: string;
+    };
+    CampaignDetail: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      ad_account_id: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      app_id: string | null;
+      // @example Bubble Shooter
+      app_name: string | null;
+      cohort_curve: components["schemas"]["CohortPoint"][];
+      cpi: components["schemas"]["Metric"];
+      creatives: components["schemas"]["CreativeRow"][];
+      evaluation: components["schemas"]["EvaluationSummary"] | null;
+      // @example 120210000000000042
+      external_id: string;
+      gates: components["schemas"]["GateResult"][];
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example candidate
+      label: components["schemas"]["Label"] | null;
+      latest_recommendation: components["schemas"]["RecommendationRef"] | null;
+      // @example BS_AND_VN_AEO_1212
+      name: string;
+      // @example android
+      os: components["schemas"]["Os"];
+      // @example meta
+      platform: string;
+      // @example false
+      platform_only: boolean;
+      roas_d7: components["schemas"]["Metric"];
+      // @example 74.20
+      score: string | null;
+      // @example 3120.4500
+      spend: string;
+      // @example ACTIVE
+      status: string;
+      velocity: components["schemas"]["VelocityPoint"][];
+    };
+    CampaignPage: {
+      items: components["schemas"]["CampaignRow"][];
+      // @example null
+      next_cursor: string | null;
+    };
+    CampaignRow: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      app_id: string | null;
+      // @example Bubble Shooter
+      app_name: string | null;
+      cpi: components["schemas"]["Metric"];
+      gates: components["schemas"]["GateResult"][];
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example candidate
+      label: components["schemas"]["Label"] | null;
+      // @example BS_AND_VN_AEO_1212
+      name: string;
+      // @example android
+      os: components["schemas"]["Os"];
+      // @example meta
+      platform: string;
+      // @example false
+      platform_only: boolean;
+      roas_d7: components["schemas"]["Metric"];
+      // @example 74.20
+      score: string | null;
+      // @example 3120.4500
+      spend: string;
+    };
+    // @enum {string}
+    CampaignSort: "spend" | "cpi" | "roas_d7" | "score" | "name";
+    ChangePasswordRequest: {
+      // Format: password
+      // @example old password
+      current_password: string;
+      // Format: password
+      // @example a much longer new password
+      new_password: string;
+    };
+    // @enum {string}
+    CohortAge: "d0" | "d1" | "d3" | "d7" | "d14" | "d30";
+    CohortPoint: {
+      // @example d7
+      age: components["schemas"]["CohortAge"];
+      ltv: components["schemas"]["Metric"];
+      roas: components["schemas"]["Metric"];
+    };
+    CreativeAttributesUpdate: {
+      // @description Manual values; they win over every other Attribute Source
+      attributes: components["schemas"]["AttributeAssignment"][];
+    };
+    CreativeDetail: {
+      attributes: components["schemas"]["AttributeValue"][];
+      cohort_curve: components["schemas"]["CohortPoint"][];
+      // @example UGC hook question 9x16 v2
+      display_name: string;
+      // @description One per Ad Platform and OS
+      evaluations: components["schemas"]["EvaluationSummary"][];
+      hook_rate: components["schemas"]["Metric"];
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      ipm: components["schemas"]["Metric"];
+      // @example video
+      kind: components["schemas"]["MediaKind"];
+      // @example candidate
+      label: components["schemas"]["Label"] | null;
+      latest_recommendation: components["schemas"]["RecommendationRef"] | null;
+      platform_media: components["schemas"]["PlatformMedia"][];
+      // @example true
+      platform_only: boolean;
+      // @example [
+      //       "meta",
+      //       "tiktok"
+      //     ]
+      platforms: string[];
+      // Format: uri
+      // @example https://cdn.example.com/previews/ugc-q.mp4
+      preview_url: string | null;
+      // @example 68.00
+      score: string | null;
+      // @example 842.1000
+      spend: string;
+      // Format: uri
+      // @example https://cdn.example.com/thumbs/ugc-q.jpg
+      thumbnail_url: string | null;
+      velocity: components["schemas"]["VelocityPoint"][];
+    };
+    // @enum {string}
+    CreativeLinkSource: "enrichment" | "phash" | "manual";
+    CreativeMergeRequest: {
+      // @example [
+      //       "9b0d1c3e-8f6a-4d2b-b1c4-7e5f3a2d1c0b"
+      //     ]
+      source_ids: string[];
+      // Format: uuid
+      // @description Creative that is kept
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      target_id: string;
+    };
+    CreativePage: {
+      items: components["schemas"]["CreativeRow"][];
+      // @example null
+      next_cursor: string | null;
+    };
+    CreativeRow: {
+      attributes: components["schemas"]["AttributeValue"][];
+      // @example UGC hook question 9x16 v2
+      display_name: string;
+      hook_rate: components["schemas"]["Metric"];
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      ipm: components["schemas"]["Metric"];
+      // @example video
+      kind: components["schemas"]["MediaKind"];
+      // @example candidate
+      label: components["schemas"]["Label"] | null;
+      // @example true
+      platform_only: boolean;
+      // @example [
+      //       "meta",
+      //       "tiktok"
+      //     ]
+      platforms: string[];
+      // @example 68.00
+      score: string | null;
+      // @example 842.1000
+      spend: string;
+      // Format: uri
+      // @example https://cdn.example.com/thumbs/ugc-q.jpg
+      thumbnail_url: string | null;
+    };
+    // @enum {string}
+    CreativeSort: "spend" | "ipm" | "hook_rate" | "score" | "name";
+    CreativeSplitRequest: {
+      // @description Platform Media moved to a new Creative
+      // @example [
+      //       "6a1f2e3d-4c5b-4a69-8877-665544332211"
+      //     ]
+      platform_media_ids: string[];
+    };
+    Credential: {
+      // Format: date-time
+      // @example 2026-12-13T09:15:00+07:00
+      created_at: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example system_user_token
+      kind: string;
+      // @example Meta system user
+      label: string;
+      // @description Platform error code when status=error
+      // @example null
+      last_error_code: string | null;
+      // @example meta
+      provider: components["schemas"]["CredentialProvider"];
+      // Format: date-time
+      // @example null
+      rotated_at: string | null;
+      // @example active
+      status: components["schemas"]["CredentialStatus"];
+    };
+    CredentialInput: {
+      // @example system_user_token
+      kind: string;
+      // @example Meta system user
+      label: string;
+      // @example meta
+      provider: components["schemas"]["CredentialProvider"];
+      // @description Write-only secret fields; never returned
+      // @example {
+      //       "access_token": "EAAB..."
+      //     }
+      secret: {
+        [key: string]: string;
+      };
+    };
+    CredentialList: {
+      items: components["schemas"]["Credential"][];
+    };
+    // @enum {string}
+    CredentialProvider: "meta" | "google" | "tiktok" | "adjust" | "ads_management";
+    // @enum {string}
+    CredentialStatus: "active" | "error" | "disabled";
+    CurrentUser: {
+      app_scope: components["schemas"]["AppScope"];
+      // @example Minh Anh
+      display_name: string;
+      // Format: email
+      // @example analyst@lutech.vn
+      email: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example [
+      //       "overview.view",
+      //       "campaigns.view",
+      //       "creatives.view"
+      //     ]
+      permissions: string[];
+      // @example [
+      //       "analyst"
+      //     ]
+      roles: string[];
+      // Format: date-time
+      // @example null
+      step_up_expires_at: string | null;
+      // @example false
+      two_factor_enabled: boolean;
+      // @description Role or system flag forces 2FA for this user
+      // @example false
+      two_factor_required: boolean;
+    };
+    DataHealthAlert: {
+      // Format: date-time
+      // @example 2026-12-13T09:15:00+07:00
+      created_at: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example unmapped_campaign
+      kind: components["schemas"]["DataHealthAlertKind"];
+      // @example {
+      //       "campaign_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+      //     }
+      ref: {
+        [key: string]: unknown;
+      };
+      // @example open
+      status: components["schemas"]["DataHealthAlertStatus"];
+    };
+    // @enum {string}
+    DataHealthAlertKind:
+      | "gap"
+      | "anomaly"
+      | "orphan_campaign"
+      | "untracked_account"
+      | "unmapped_campaign"
+      | "enrichment_down"
+      | "fx_provisional"
+      | "app_mapping_conflict";
+    DataHealthAlertPage: {
+      items: components["schemas"]["DataHealthAlert"][];
+      // @example null
+      next_cursor: string | null;
+    };
+    // @enum {string}
+    DataHealthAlertStatus: "open" | "resolved";
+    ErrorResponse: {
+      // @example VALIDATION_FAILED
+      code: string;
+      // @description Values interpolated by the Frontend i18n message for this code
+      // @example {
+      //       "field": "email"
+      //     }
+      params?: {
+        [key: string]: unknown;
+      };
+    };
+    // @enum {string}
+    EvaluationLevel: "campaign" | "creative";
+    EvaluationSummary: {
+      // @example d7
+      cohort_age: components["schemas"]["CohortAge"];
+      // @example 91.4
+      data_trust: string;
+      // Format: date
+      // @example 2026-12-12
+      eval_date: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      formula_version_id: string;
+      gates: components["schemas"]["GateResult"][];
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example candidate
+      label: components["schemas"]["Label"];
+      // @example android
+      os: components["schemas"]["Os"];
+      // @example 18
+      peer_size: number;
+      // @example meta
+      platform: string;
+      // @example false
+      platform_only: boolean;
+      // @example 74.20
+      score: string | null;
+      score_breakdown: components["schemas"]["ScoreComponent"][];
+    };
+    EvidencedText: {
+      // @example [
+      //       "E1",
+      //       "E3"
+      //     ]
+      evidence_ids: string[];
+      // @example ROAS D7 đạt 0,42, cao hơn 81% Peer Group.
+      text_vi: string;
+    };
+    FormulaThresholds: {
+      // @example 70
+      good_score: string;
+      // @example 90
+      min_coverage: string;
+      // @example 82
+      min_data_trust: string;
+      // @example 68
+      min_good_time_ratio: string;
+      // @example 7
+      winner_min_days_android: number;
+      // @example 10
+      winner_min_days_ios: number;
+      // @example 400
+      winner_min_installs: number;
+      // @example 2500
+      winner_min_spend_usd: string;
+    };
+    FormulaVersion: {
+      // Format: date-time
+      // @example null
+      activated_at: string | null;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      app_id: string | null;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      created_by: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example android
+      os: components["schemas"]["Os"] | null;
+      // @example active
+      status: components["schemas"]["FormulaVersionStatus"];
+      thresholds: components["schemas"]["FormulaThresholds"];
+      weights: components["schemas"]["FormulaWeights"];
+    };
+    FormulaVersionInput: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      app_id: string | null;
+      // @example android
+      os: components["schemas"]["Os"] | null;
+      thresholds: components["schemas"]["FormulaThresholds"];
+      weights: components["schemas"]["FormulaWeights"];
+    };
+    FormulaVersionList: {
+      items: components["schemas"]["FormulaVersion"][];
+    };
+    // @enum {string}
+    FormulaVersionStatus: "draft" | "active" | "retired";
+    FormulaWeights: {
+      // @example 0.20
+      acq: string;
+      // @example 0.15
+      conv: string;
+      // @example 0.10
+      ret: string;
+      // @example 0.35
+      rev: string;
+      // @example 0.10
+      stab: string;
+      // @example 0.10
+      trust: string;
+    };
+    FxRate: {
+      // Format: date-time
+      // @example 2026-12-13T09:15:00+07:00
+      fetched_at: string;
+      // @example false
+      is_override: boolean;
+      // @example vietcombank
+      provider: string;
+      // @example false
+      provisional: boolean;
+      // @example 25420.0000
+      rate: string;
+      // Format: date
+      // @example 2026-12-12
+      rate_date: string;
+      // @example USD
+      source_currency: string;
+      // @example VND
+      target_currency: string;
+    };
+    FxRateList: {
+      items: components["schemas"]["FxRate"][];
+    };
+    FxRateOverride: {
+      // @example 25420.0000
+      rate: string;
+      // @example USD
+      source_currency: string;
+      // @example VND
+      target_currency: string;
+    };
+    Gap: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      ad_account_id: string;
+      // @example LT Games VN 01
+      ad_account_name: string;
+      // @example delivery
+      kind: string;
+      // Format: date-time
+      // @example null
+      last_synced_at: string | null;
+      // @example meta
+      platform: string;
+      // Format: date
+      // @example 2026-12-12
+      reporting_date: string;
+      // @example 13
+      reporting_hour: number;
+      // @example gap_retrying
+      status: components["schemas"]["GapStatus"];
+    };
+    GapPage: {
+      items: components["schemas"]["Gap"][];
+      // @example null
+      next_cursor: string | null;
+    };
+    // @enum {string}
+    GapStatus: "pending" | "gap_retrying";
+    // @enum {string}
+    Gate: "g1_days" | "g2_spend" | "g3_installs" | "g4_trust" | "g5_stability";
+    GateResult: {
+      // @example g2_spend
+      gate: components["schemas"]["Gate"];
+      // @example 3120.4500
+      observed: string | null;
+      // @example true
+      passed: boolean;
+      // @example 2500
+      threshold: string | null;
+    };
+    Insight: {
+      // @example Hook dạng câu hỏi có Win Rate cao hơn 1,42 lần.
+      ai_text_vi: string | null;
+      // Format: date-time
+      // @example 2026-12-13T09:15:00+07:00
+      created_at: string;
+      // @example [
+      //       "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+      //     ]
+      evidence_lift_ids: string[];
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example {
+      //       "attribute": "hook_type",
+      //       "value": "question",
+      //       "lift": "1.42"
+      //     }
+      params: {
+        [key: string]: unknown;
+      };
+      // Format: date-time
+      // @example null
+      reviewed_at: string | null;
+      // Format: uuid
+      // @example null
+      reviewed_by: string | null;
+      scope: components["schemas"]["InsightScope"];
+      // @example ATTRIBUTE_LIFT_HIGH
+      statement_code: string;
+      // @example proposed
+      status: components["schemas"]["InsightStatus"];
+    };
+    InsightPage: {
+      items: components["schemas"]["Insight"][];
+      // @example null
+      next_cursor: string | null;
+    };
+    InsightReview: {
+      // @example confirmed
+      status: components["schemas"]["InsightReviewStatus"];
+    };
+    // @enum {string}
+    InsightReviewStatus: "confirmed" | "retired";
+    InsightScope: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      app_id: string | null;
+      // @example android
+      os: components["schemas"]["Os"] | null;
+      // @example meta
+      platform: string | null;
+    };
+    // @enum {string}
+    InsightStatus: "proposed" | "confirmed" | "retired";
+    // @enum {string}
+    Label: "learning" | "candidate" | "winner" | "fatigued" | "underperform";
+    LabelChange: {
+      // Format: date
+      // @example 2026-12-12
+      changed_on: string;
+      // @example candidate
+      from_label: components["schemas"]["Label"] | null;
+      // @example campaign
+      level: components["schemas"]["EvaluationLevel"];
+      // @example BS_AND_VN_AEO_1212
+      name: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      subject_id: string;
+      // @example candidate
+      to_label: components["schemas"]["Label"];
+    };
+    // @enum {string}
+    LiftBasis: "mmp" | "platform_only";
+    LiftList: {
+      items: components["schemas"]["LiftRow"][];
+    };
+    LiftRow: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      app_id: string;
+      // @example hook_type
+      attribute: string;
+      // @example mmp
+      basis: components["schemas"]["LiftBasis"];
+      // @example 1.9204
+      ci_high: string;
+      // @example 1.0512
+      ci_low: string;
+      // @example d7
+      cohort_age: components["schemas"]["CohortAge"];
+      // Format: date
+      // @example 2026-12-12
+      computed_on: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example 1.4207
+      lift: string;
+      // @example android
+      os: components["schemas"]["Os"];
+      // @example meta
+      platform: string;
+      // @example question
+      value: string;
+      // @example 0.3235
+      win_rate_with: string;
+      // @example 0.2277
+      win_rate_without: string;
+      // @example 34
+      with_n: number;
+      // @example 112
+      without_n: number;
+    };
+    LoginRequest: {
+      // Format: email
+      // @example analyst@lutech.vn
+      email: string;
+      // Format: password
+      // @example correct horse battery staple
+      password: string;
+      // @example k3c9-2mfa-x81q
+      recovery_code?: string;
+      // @example 123456
+      totp_code?: string;
+    };
+    // @enum {string}
+    MediaKind: "video" | "image" | "playable";
+    Metric: {
+      // @description An input is still Pending; render as a dash
+      // @example false
+      pending: boolean;
+      // @example 1.2345
+      value: string | null;
+    };
+    // @enum {string}
+    Monetization: "iaa" | "iap" | "sub" | "hybrid";
+    NamingConvention: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      ad_account_id: string;
+      // Format: date-time
+      // @example 2026-12-13T09:15:00+07:00
+      created_at: string;
+      fields: components["schemas"]["NamingField"][];
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example _
+      separator: string;
+      // @example active
+      status: components["schemas"]["NamingConventionStatus"];
+      // @example 3
+      version: number;
+    };
+    NamingConventionInput: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      ad_account_id: string;
+      fields: components["schemas"]["NamingField"][];
+      // @example _
+      separator: string;
+    };
+    NamingConventionList: {
+      items: components["schemas"]["NamingConvention"][];
+    };
+    // @enum {string}
+    NamingConventionStatus: "draft" | "active" | "retired";
+    NamingField: {
+      // @example concept
+      attribute: string;
+      // @description Zero-based token position in the split name
+      // @example 2
+      position: number;
+    };
+    NamingPreview: {
+      // @example {
+      //       "concept": "hook-question"
+      //     }
+      attributes: {
+        [key: string]: string;
+      };
+      // @example true
+      matched: boolean;
+    };
+    NamingPreviewRequest: {
+      // @example BS_UGC_hook-question_9x16_v2
+      name: string;
+    };
+    // @enum {string}
+    Os: "android" | "ios";
+    // @enum {string}
+    OsFilter: "android" | "ios" | "all";
+    Overview: {
+      by_platform: components["schemas"]["PlatformSpend"][];
+      daily: components["schemas"]["OverviewDailyPoint"][];
+      kpis: components["schemas"]["OverviewKpis"];
+      recent_label_changes: components["schemas"]["LabelChange"][];
+    };
+    OverviewDailyPoint: {
+      // Format: date
+      // @example 2026-12-12
+      date: string;
+      roas_d7: components["schemas"]["Metric"];
+      // @example 1620.3300
+      spend: string;
+    };
+    OverviewKpis: {
+      cpi: components["schemas"]["Metric"];
+      // @example 91.4
+      data_trust: string;
+      installs: components["schemas"]["Metric"];
+      roas_d7: components["schemas"]["Metric"];
+      // @example 48210.5500
+      spend: string;
+      // @example 12
+      winners: number;
+    };
+    PermissionEntry: {
+      // @example view
+      action: string;
+      // @example campaigns
+      feature: string;
+      // @example campaigns.view
+      key: string;
+      // @description Changing it requires step-up
+      // @example false
+      sensitive: boolean;
+    };
+    PermissionList: {
+      items: components["schemas"]["PermissionEntry"][];
+    };
+    PermissionOverrides: {
+      // @example [
+      //       "insights.review"
+      //     ]
+      grant: string[];
+      // @example [
+      //       "creatives.merge_split"
+      //     ]
+      revoke: string[];
+    };
+    PlatformMedia: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      ad_account_id: string;
+      // @example 120210000000000001
+      external_ref: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example video
+      kind: components["schemas"]["MediaKind"];
+      // @example 0.970
+      link_confidence: string;
+      // @example phash
+      link_source: components["schemas"]["CreativeLinkSource"];
+      // @example meta
+      platform: string;
+      // Format: uri
+      // @example https://cdn.example.com/thumbs/ugc-q.jpg
+      thumbnail_url: string | null;
+    };
+    PlatformSpend: {
+      // @example meta
+      platform: string;
+      // @example 30120.1000
+      spend: string;
+    };
+    Recommendation: {
+      actions: components["schemas"]["RecommendedAction"][];
+      claims: components["schemas"]["EvidencedText"][];
+      counter_evidence: components["schemas"]["EvidencedText"][];
+      // Format: date-time
+      // @example 2026-12-13T09:15:00+07:00
+      created_at: string;
+      // Format: uuid
+      // @example null
+      decided_by: string | null;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      evaluation_id: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example shown
+      status: components["schemas"]["RecommendationStatus"];
+      // @example hold
+      verdict: components["schemas"]["Verdict"];
+      // @example passed
+      verifier_result: components["schemas"]["VerifierResult"];
+    };
+    RecommendationDecision: {
+      // @example accepted
+      status: components["schemas"]["RecommendationDecisionStatus"];
+    };
+    // @enum {string}
+    RecommendationDecisionStatus: "accepted" | "rejected";
+    RecommendationRef: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example shown
+      status: components["schemas"]["RecommendationStatus"];
+      // @example hold
+      verdict: components["schemas"]["Verdict"];
+    };
+    RecommendationRequest: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      evaluation_id: string;
+    };
+    // @enum {string}
+    RecommendationStatus: "shown" | "accepted" | "rejected";
+    RecommendedAction: {
+      // @example increase_budget_20
+      action: string;
+      // @example [
+      //       "E1"
+      //     ]
+      evidence_ids: string[];
+    };
+    RecoveryCodes: {
+      // @example [
+      //       "k3c9-2mfa-x81q",
+      //       "p0dz-77ab-m2kc"
+      //     ]
+      recovery_codes: string[];
+    };
+    Role: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example analyst
+      name: string;
+      // @example [
+      //       "overview.view",
+      //       "campaigns.view"
+      //     ]
+      permissions: string[];
+      // @example false
+      require_2fa: boolean;
+      // @example 4
+      user_count: number;
+    };
+    RoleInput: {
+      // @example analyst
+      name: string;
+      // @example [
+      //       "overview.view",
+      //       "campaigns.view"
+      //     ]
+      permissions: string[];
+      // @example false
+      require_2fa: boolean;
+    };
+    RoleList: {
+      items: components["schemas"]["Role"][];
+    };
+    ScoreComponent: {
+      // @example rev
+      component: components["schemas"]["ScoreComponentKey"];
+      // @example 81.5
+      percentile: string | null;
+      // @example 0.35
+      weight: string;
+    };
+    // @enum {string}
+    ScoreComponentKey: "rev" | "acq" | "conv" | "ret" | "stab" | "trust";
+    SecuritySettings: {
+      // @example 5
+      lockout_attempts: number;
+      // @example 15
+      lockout_minutes: number;
+      // @example false
+      require_2fa_all: boolean;
+      // @description Idle session timeout in minutes
+      // @example 720
+      session_idle_minutes: number;
+    };
+    Session: {
+      // @description Send back in the X-CSRF-Token header on every non-GET request
+      // @example c2f1d9b7e4a84c0f9b3a
+      csrf_token: string;
+      user: components["schemas"]["CurrentUser"];
+    };
+    // @enum {string}
+    SortOrder: "asc" | "desc";
+    StepUpGrant: {
+      // Format: date-time
+      // @example 2026-12-13T09:25:00+07:00
+      expires_at: string;
+    };
+    StepUpRequest: {
+      // Format: password
+      // @example correct horse battery staple
+      password?: string;
+      // @example 123456
+      totp_code?: string;
+    };
+    TotpCodeRequest: {
+      // @example 123456
+      code: string;
+    };
+    TwoFactorSetup: {
+      // @example otpauth://totp/AdIntel:analyst%40lutech.vn?secret=JBSWY3DPEHPK3PXP
+      otpauth_url: string;
+      // @example JBSWY3DPEHPK3PXP
+      secret: string;
+    };
+    User: {
+      app_scope: components["schemas"]["AppScope"];
+      // @example Minh Anh
+      display_name: string;
+      // Format: email
+      // @example analyst@lutech.vn
+      email: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // Format: date-time
+      // @example null
+      last_login_at: string | null;
+      // @example [
+      //       "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+      //     ]
+      role_ids: string[];
+      // @example active
+      status: components["schemas"]["UserStatus"];
+      // @example true
+      two_factor_enabled: boolean;
+    };
+    UserAppScope: {
+      // @description True when the user sees every App
+      // @example false
+      all: boolean;
+      // @example [
+      //       "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+      //     ]
+      app_ids: string[];
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      user_id: string;
+    };
+    UserCreate: {
+      // @example Minh Anh
+      display_name: string;
+      // Format: email
+      // @example analyst@lutech.vn
+      email: string;
+      // Format: password
+      // @example a temporary password
+      initial_password: string;
+      // @example [
+      //       "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+      //     ]
+      role_ids: string[];
+    };
+    UserOverrides: {
+      // @example [
+      //       "overview.view",
+      //       "insights.review"
+      //     ]
+      effective_permissions: string[];
+      // @example [
+      //       "insights.review"
+      //     ]
+      grant: string[];
+      // @example [
+      //       "creatives.merge_split"
+      //     ]
+      revoke: string[];
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      user_id: string;
+    };
+    UserPage: {
+      items: components["schemas"]["User"][];
+      // @example null
+      next_cursor: string | null;
+    };
+    // @enum {string}
+    UserStatus: "active" | "disabled" | "locked";
+    UserUpdate: {
+      // @example Minh Anh
+      display_name?: string;
+      role_ids?: string[];
+      status?: components["schemas"]["UserStatus"];
+    };
+    // @enum {string}
+    VelocityMetric: "roas_d7" | "ipm";
+    VelocityPoint: {
+      // @example -0.0030
+      acceleration: string | null;
+      // Format: date
+      // @example 2026-12-12
+      date: string;
+      // @example roas_d7
+      metric: components["schemas"]["VelocityMetric"];
+      value: components["schemas"]["Metric"];
+      // @example 0.0120
+      velocity: string | null;
+    };
+    // @enum {string}
+    Verdict: "scale" | "hold" | "cut" | "refresh_creative" | "insufficient_evidence";
+    // @enum {string}
+    VerifierResult: "passed" | "rejected";
+  };
+  responses: never;
+  parameters: never;
+  requestBodies: never;
+  headers: never;
+  pathItems: never;
+}
+export type $defs = Record<string, never>;
+export interface operations {
+  listAdAccounts: {
+    parameters: {
+      query?: {
+        // @description Opaque cursor from next_cursor of the previous page
+        cursor?: string;
+        // @description Filter by tracking state; untracked accounts with Spend first
+        is_tracked?: boolean;
+        limit?: number;
+        platform?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "platform": "meta",
+          //           "external_id": "act_1234567890",
+          //           "name": "LT Games VN 01",
+          //           "currency": "VND",
+          //           "timezone": "Asia/Ho_Chi_Minh",
+          //           "is_tracked": true,
+          //           "credential_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "last_seen_spend_at": null
+          //         }
+          //       ],
+          //       "next_cursor": null
+          //     }
+          "application/json": components["schemas"]["AdAccountPage"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  updateAdAccount: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdAccountUpdate"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "platform": "meta",
+          //       "external_id": "act_1234567890",
+          //       "name": "LT Games VN 01",
+          //       "currency": "VND",
+          //       "timezone": "Asia/Ho_Chi_Minh",
+          //       "is_tracked": true,
+          //       "credential_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "last_seen_spend_at": null
+          //     }
+          "application/json": components["schemas"]["AdAccount"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listAdjustMappings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "app_name": "Bubble Shooter",
+          //           "os": "android",
+          //           "adjust_app_token": "a1b2c3d4e5f6"
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["AdjustMappingList"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  updateAdjustMapping: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        app_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdjustMappingInput"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "app_name": "Bubble Shooter",
+          //       "os": "android",
+          //       "adjust_app_token": "a1b2c3d4e5f6"
+          //     }
+          "application/json": components["schemas"]["AdjustMapping"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listApiKeys: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "name": "Finance cost sync",
+          //           "prefix": "aik_7f3a",
+          //           "scopes": [
+          //             "export_cost"
+          //           ],
+          //           "last_used_at": null,
+          //           "revoked_at": null,
+          //           "created_at": "2026-12-13T09:15:00+07:00"
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["ApiKeyList"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  createApiKey: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ApiKeyCreate"];
+      };
+    };
+    responses: {
+      // @description Success
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "name": "Finance cost sync",
+          //       "prefix": "aik_7f3a",
+          //       "scopes": [
+          //         "export_cost"
+          //       ],
+          //       "last_used_at": null,
+          //       "revoked_at": null,
+          //       "created_at": "2026-12-13T09:15:00+07:00",
+          //       "secret": "aik_7f3a.9d2c4b1e8f7a6b5c"
+          //     }
+          "application/json": components["schemas"]["ApiKeyCreated"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  revokeApiKey: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description No content
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listApps: {
+    parameters: {
+      query?: {
+        // @description Opaque cursor from next_cursor of the previous page
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "bundle_id": "com.lutech.bubbleshooter",
+          //           "os": "android",
+          //           "name": "Bubble Shooter",
+          //           "monetization": "iaa",
+          //           "cohort_primary_age": "d7",
+          //           "adjust_app_token": "a1b2c3d4e5f6"
+          //         }
+          //       ],
+          //       "next_cursor": null
+          //     }
+          "application/json": components["schemas"]["AppPage"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  createApp: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AppInput"];
+      };
+    };
+    responses: {
+      // @description Success
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "bundle_id": "com.lutech.bubbleshooter",
+          //       "os": "android",
+          //       "name": "Bubble Shooter",
+          //       "monetization": "iaa",
+          //       "cohort_primary_age": "d7",
+          //       "adjust_app_token": "a1b2c3d4e5f6"
+          //     }
+          "application/json": components["schemas"]["App"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  updateApp: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AppInput"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "bundle_id": "com.lutech.bubbleshooter",
+          //       "os": "android",
+          //       "name": "Bubble Shooter",
+          //       "monetization": "iaa",
+          //       "cohort_primary_age": "d7",
+          //       "adjust_app_token": "a1b2c3d4e5f6"
+          //     }
+          "application/json": components["schemas"]["App"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listAuditLog: {
+    parameters: {
+      query?: {
+        actor_id?: string;
+        // @description Opaque cursor from next_cursor of the previous page
+        cursor?: string;
+        feature?: string;
+        from?: string;
+        limit?: number;
+        to?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "actor_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "actor_email": "admin@lutech.vn",
+          //           "permission": "users.manage",
+          //           "action": "PUT /api/v1/users/{id}/overrides",
+          //           "target_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "before": {
+          //             "grant": []
+          //           },
+          //           "after": {
+          //             "grant": [
+          //               "insights.review"
+          //             ]
+          //           },
+          //           "created_at": "2026-12-13T09:15:00+07:00"
+          //         }
+          //       ],
+          //       "next_cursor": null
+          //     }
+          "application/json": components["schemas"]["AuditLogPage"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  disableTwoFactor: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TotpCodeRequest"];
+      };
+    };
+    responses: {
+      // @description No content
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  setupTwoFactor: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "secret": "JBSWY3DPEHPK3PXP",
+          //       "otpauth_url": "otpauth://totp/AdIntel:analyst%40lutech.vn?secret=JBSWY3DPEHPK3PXP"
+          //     }
+          "application/json": components["schemas"]["TwoFactorSetup"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  verifyTwoFactor: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TotpCodeRequest"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "recovery_codes": [
+          //         "k3c9-2mfa-x81q",
+          //         "p0dz-77ab-m2kc"
+          //       ]
+          //     }
+          "application/json": components["schemas"]["RecoveryCodes"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  login: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LoginRequest"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "user": {
+          //         "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //         "email": "analyst@lutech.vn",
+          //         "display_name": "Minh Anh",
+          //         "roles": [
+          //           "analyst"
+          //         ],
+          //         "permissions": [
+          //           "overview.view",
+          //           "campaigns.view",
+          //           "creatives.view"
+          //         ],
+          //         "app_scope": {
+          //           "all": false,
+          //           "app_ids": [
+          //             "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+          //           ]
+          //         },
+          //         "two_factor_enabled": false,
+          //         "two_factor_required": false,
+          //         "step_up_expires_at": null
+          //       },
+          //       "csrf_token": "c2f1d9b7e4a84c0f9b3a"
+          //     }
+          "application/json": components["schemas"]["Session"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  logout: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description No content
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getMe: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "user": {
+          //         "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //         "email": "analyst@lutech.vn",
+          //         "display_name": "Minh Anh",
+          //         "roles": [
+          //           "analyst"
+          //         ],
+          //         "permissions": [
+          //           "overview.view",
+          //           "campaigns.view",
+          //           "creatives.view"
+          //         ],
+          //         "app_scope": {
+          //           "all": false,
+          //           "app_ids": [
+          //             "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+          //           ]
+          //         },
+          //         "two_factor_enabled": false,
+          //         "two_factor_required": false,
+          //         "step_up_expires_at": null
+          //       },
+          //       "csrf_token": "c2f1d9b7e4a84c0f9b3a"
+          //     }
+          "application/json": components["schemas"]["Session"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  changePassword: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ChangePasswordRequest"];
+      };
+    };
+    responses: {
+      // @description No content
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  stepUp: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StepUpRequest"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "expires_at": "2026-12-13T09:25:00+07:00"
+          //     }
+          "application/json": components["schemas"]["StepUpGrant"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listCampaigns: {
+    parameters: {
+      query: {
+        app_id?: string;
+        // @description Opaque cursor from next_cursor of the previous page
+        cursor?: string;
+        from: string;
+        label?: components["schemas"]["Label"];
+        limit?: number;
+        order?: components["schemas"]["SortOrder"];
+        os?: components["schemas"]["Os"];
+        platform?: string;
+        // @description Case-insensitive name search
+        q?: string;
+        sort?: components["schemas"]["CampaignSort"];
+        to: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "name": "BS_AND_VN_AEO_1212",
+          //           "platform": "meta",
+          //           "os": "android",
+          //           "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "app_name": "Bubble Shooter",
+          //           "spend": "3120.4500",
+          //           "cpi": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "roas_d7": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "score": "74.20",
+          //           "gates": [
+          //             {
+          //               "gate": "g2_spend",
+          //               "passed": true,
+          //               "observed": "3120.4500",
+          //               "threshold": "2500"
+          //             }
+          //           ],
+          //           "label": "candidate",
+          //           "platform_only": false
+          //         }
+          //       ],
+          //       "next_cursor": null
+          //     }
+          "application/json": components["schemas"]["CampaignPage"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getCampaign: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "name": "BS_AND_VN_AEO_1212",
+          //       "platform": "meta",
+          //       "os": "android",
+          //       "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "app_name": "Bubble Shooter",
+          //       "spend": "3120.4500",
+          //       "cpi": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "roas_d7": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "score": "74.20",
+          //       "gates": [
+          //         {
+          //           "gate": "g2_spend",
+          //           "passed": true,
+          //           "observed": "3120.4500",
+          //           "threshold": "2500"
+          //         }
+          //       ],
+          //       "label": "candidate",
+          //       "platform_only": false,
+          //       "ad_account_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "external_id": "120210000000000042",
+          //       "status": "ACTIVE",
+          //       "evaluation": {
+          //         "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //         "eval_date": "2026-12-12",
+          //         "platform": "meta",
+          //         "os": "android",
+          //         "cohort_age": "d7",
+          //         "formula_version_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //         "peer_size": 18,
+          //         "score": "74.20",
+          //         "label": "candidate",
+          //         "data_trust": "91.4",
+          //         "platform_only": false,
+          //         "gates": [
+          //           {
+          //             "gate": "g2_spend",
+          //             "passed": true,
+          //             "observed": "3120.4500",
+          //             "threshold": "2500"
+          //           }
+          //         ],
+          //         "score_breakdown": [
+          //           {
+          //             "component": "rev",
+          //             "weight": "0.35",
+          //             "percentile": "81.5"
+          //           }
+          //         ]
+          //       },
+          //       "cohort_curve": [
+          //         {
+          //           "age": "d7",
+          //           "roas": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "ltv": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         }
+          //       ],
+          //       "velocity": [
+          //         {
+          //           "date": "2026-12-12",
+          //           "metric": "roas_d7",
+          //           "value": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "velocity": "0.0120",
+          //           "acceleration": "-0.0030"
+          //         }
+          //       ],
+          //       "creatives": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "display_name": "UGC hook question 9x16 v2",
+          //           "kind": "video",
+          //           "thumbnail_url": "https://cdn.example.com/thumbs/ugc-q.jpg",
+          //           "platforms": [
+          //             "meta",
+          //             "tiktok"
+          //           ],
+          //           "spend": "842.1000",
+          //           "ipm": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "hook_rate": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "score": "68.00",
+          //           "label": "candidate",
+          //           "platform_only": true,
+          //           "attributes": [
+          //             {
+          //               "attribute": "hook_type",
+          //               "value": "question",
+          //               "source": "naming",
+          //               "confidence": "0.950"
+          //             }
+          //           ]
+          //         }
+          //       ],
+          //       "latest_recommendation": {
+          //         "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //         "verdict": "hold",
+          //         "status": "shown"
+          //       }
+          //     }
+          "application/json": components["schemas"]["CampaignDetail"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  assignCampaignApp: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CampaignAppAssignment"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "campaign_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "app_mapping_source": "manual"
+          //     }
+          "application/json": components["schemas"]["CampaignAppMapping"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listCreatives: {
+    parameters: {
+      query: {
+        app_id?: string;
+        attribute?: string;
+        attribute_value?: string;
+        // @description Opaque cursor from next_cursor of the previous page
+        cursor?: string;
+        from: string;
+        label?: components["schemas"]["Label"];
+        limit?: number;
+        // @description Only Creatives without trusted Attributes
+        missing_attributes?: boolean;
+        order?: components["schemas"]["SortOrder"];
+        os?: components["schemas"]["Os"];
+        platform?: string;
+        q?: string;
+        sort?: components["schemas"]["CreativeSort"];
+        to: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "display_name": "UGC hook question 9x16 v2",
+          //           "kind": "video",
+          //           "thumbnail_url": "https://cdn.example.com/thumbs/ugc-q.jpg",
+          //           "platforms": [
+          //             "meta",
+          //             "tiktok"
+          //           ],
+          //           "spend": "842.1000",
+          //           "ipm": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "hook_rate": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "score": "68.00",
+          //           "label": "candidate",
+          //           "platform_only": true,
+          //           "attributes": [
+          //             {
+          //               "attribute": "hook_type",
+          //               "value": "question",
+          //               "source": "naming",
+          //               "confidence": "0.950"
+          //             }
+          //           ]
+          //         }
+          //       ],
+          //       "next_cursor": null
+          //     }
+          "application/json": components["schemas"]["CreativePage"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getCreative: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "display_name": "UGC hook question 9x16 v2",
+          //       "kind": "video",
+          //       "thumbnail_url": "https://cdn.example.com/thumbs/ugc-q.jpg",
+          //       "platforms": [
+          //         "meta",
+          //         "tiktok"
+          //       ],
+          //       "spend": "842.1000",
+          //       "ipm": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "hook_rate": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "score": "68.00",
+          //       "label": "candidate",
+          //       "platform_only": true,
+          //       "attributes": [
+          //         {
+          //           "attribute": "hook_type",
+          //           "value": "question",
+          //           "source": "naming",
+          //           "confidence": "0.950"
+          //         }
+          //       ],
+          //       "preview_url": "https://cdn.example.com/previews/ugc-q.mp4",
+          //       "platform_media": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "platform": "meta",
+          //           "ad_account_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "external_ref": "120210000000000001",
+          //           "kind": "video",
+          //           "thumbnail_url": "https://cdn.example.com/thumbs/ugc-q.jpg",
+          //           "link_source": "phash",
+          //           "link_confidence": "0.970"
+          //         }
+          //       ],
+          //       "evaluations": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "eval_date": "2026-12-12",
+          //           "platform": "meta",
+          //           "os": "android",
+          //           "cohort_age": "d7",
+          //           "formula_version_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "peer_size": 18,
+          //           "score": "74.20",
+          //           "label": "candidate",
+          //           "data_trust": "91.4",
+          //           "platform_only": false,
+          //           "gates": [
+          //             {
+          //               "gate": "g2_spend",
+          //               "passed": true,
+          //               "observed": "3120.4500",
+          //               "threshold": "2500"
+          //             }
+          //           ],
+          //           "score_breakdown": [
+          //             {
+          //               "component": "rev",
+          //               "weight": "0.35",
+          //               "percentile": "81.5"
+          //             }
+          //           ]
+          //         }
+          //       ],
+          //       "cohort_curve": [
+          //         {
+          //           "age": "d7",
+          //           "roas": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "ltv": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         }
+          //       ],
+          //       "velocity": [
+          //         {
+          //           "date": "2026-12-12",
+          //           "metric": "roas_d7",
+          //           "value": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "velocity": "0.0120",
+          //           "acceleration": "-0.0030"
+          //         }
+          //       ],
+          //       "latest_recommendation": {
+          //         "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //         "verdict": "hold",
+          //         "status": "shown"
+          //       }
+          //     }
+          "application/json": components["schemas"]["CreativeDetail"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  updateCreativeAttributes: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreativeAttributesUpdate"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "display_name": "UGC hook question 9x16 v2",
+          //       "kind": "video",
+          //       "thumbnail_url": "https://cdn.example.com/thumbs/ugc-q.jpg",
+          //       "platforms": [
+          //         "meta",
+          //         "tiktok"
+          //       ],
+          //       "spend": "842.1000",
+          //       "ipm": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "hook_rate": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "score": "68.00",
+          //       "label": "candidate",
+          //       "platform_only": true,
+          //       "attributes": [
+          //         {
+          //           "attribute": "hook_type",
+          //           "value": "question",
+          //           "source": "naming",
+          //           "confidence": "0.950"
+          //         }
+          //       ],
+          //       "preview_url": "https://cdn.example.com/previews/ugc-q.mp4",
+          //       "platform_media": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "platform": "meta",
+          //           "ad_account_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "external_ref": "120210000000000001",
+          //           "kind": "video",
+          //           "thumbnail_url": "https://cdn.example.com/thumbs/ugc-q.jpg",
+          //           "link_source": "phash",
+          //           "link_confidence": "0.970"
+          //         }
+          //       ],
+          //       "evaluations": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "eval_date": "2026-12-12",
+          //           "platform": "meta",
+          //           "os": "android",
+          //           "cohort_age": "d7",
+          //           "formula_version_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "peer_size": 18,
+          //           "score": "74.20",
+          //           "label": "candidate",
+          //           "data_trust": "91.4",
+          //           "platform_only": false,
+          //           "gates": [
+          //             {
+          //               "gate": "g2_spend",
+          //               "passed": true,
+          //               "observed": "3120.4500",
+          //               "threshold": "2500"
+          //             }
+          //           ],
+          //           "score_breakdown": [
+          //             {
+          //               "component": "rev",
+          //               "weight": "0.35",
+          //               "percentile": "81.5"
+          //             }
+          //           ]
+          //         }
+          //       ],
+          //       "cohort_curve": [
+          //         {
+          //           "age": "d7",
+          //           "roas": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "ltv": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         }
+          //       ],
+          //       "velocity": [
+          //         {
+          //           "date": "2026-12-12",
+          //           "metric": "roas_d7",
+          //           "value": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "velocity": "0.0120",
+          //           "acceleration": "-0.0030"
+          //         }
+          //       ],
+          //       "latest_recommendation": {
+          //         "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //         "verdict": "hold",
+          //         "status": "shown"
+          //       }
+          //     }
+          "application/json": components["schemas"]["CreativeDetail"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  splitCreative: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreativeSplitRequest"];
+      };
+    };
+    responses: {
+      // @description Success
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "display_name": "UGC hook question 9x16 v2",
+          //       "kind": "video",
+          //       "thumbnail_url": "https://cdn.example.com/thumbs/ugc-q.jpg",
+          //       "platforms": [
+          //         "meta",
+          //         "tiktok"
+          //       ],
+          //       "spend": "842.1000",
+          //       "ipm": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "hook_rate": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "score": "68.00",
+          //       "label": "candidate",
+          //       "platform_only": true,
+          //       "attributes": [
+          //         {
+          //           "attribute": "hook_type",
+          //           "value": "question",
+          //           "source": "naming",
+          //           "confidence": "0.950"
+          //         }
+          //       ],
+          //       "preview_url": "https://cdn.example.com/previews/ugc-q.mp4",
+          //       "platform_media": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "platform": "meta",
+          //           "ad_account_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "external_ref": "120210000000000001",
+          //           "kind": "video",
+          //           "thumbnail_url": "https://cdn.example.com/thumbs/ugc-q.jpg",
+          //           "link_source": "phash",
+          //           "link_confidence": "0.970"
+          //         }
+          //       ],
+          //       "evaluations": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "eval_date": "2026-12-12",
+          //           "platform": "meta",
+          //           "os": "android",
+          //           "cohort_age": "d7",
+          //           "formula_version_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "peer_size": 18,
+          //           "score": "74.20",
+          //           "label": "candidate",
+          //           "data_trust": "91.4",
+          //           "platform_only": false,
+          //           "gates": [
+          //             {
+          //               "gate": "g2_spend",
+          //               "passed": true,
+          //               "observed": "3120.4500",
+          //               "threshold": "2500"
+          //             }
+          //           ],
+          //           "score_breakdown": [
+          //             {
+          //               "component": "rev",
+          //               "weight": "0.35",
+          //               "percentile": "81.5"
+          //             }
+          //           ]
+          //         }
+          //       ],
+          //       "cohort_curve": [
+          //         {
+          //           "age": "d7",
+          //           "roas": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "ltv": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         }
+          //       ],
+          //       "velocity": [
+          //         {
+          //           "date": "2026-12-12",
+          //           "metric": "roas_d7",
+          //           "value": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "velocity": "0.0120",
+          //           "acceleration": "-0.0030"
+          //         }
+          //       ],
+          //       "latest_recommendation": {
+          //         "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //         "verdict": "hold",
+          //         "status": "shown"
+          //       }
+          //     }
+          "application/json": components["schemas"]["CreativeDetail"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  mergeCreatives: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreativeMergeRequest"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "display_name": "UGC hook question 9x16 v2",
+          //       "kind": "video",
+          //       "thumbnail_url": "https://cdn.example.com/thumbs/ugc-q.jpg",
+          //       "platforms": [
+          //         "meta",
+          //         "tiktok"
+          //       ],
+          //       "spend": "842.1000",
+          //       "ipm": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "hook_rate": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "score": "68.00",
+          //       "label": "candidate",
+          //       "platform_only": true,
+          //       "attributes": [
+          //         {
+          //           "attribute": "hook_type",
+          //           "value": "question",
+          //           "source": "naming",
+          //           "confidence": "0.950"
+          //         }
+          //       ],
+          //       "preview_url": "https://cdn.example.com/previews/ugc-q.mp4",
+          //       "platform_media": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "platform": "meta",
+          //           "ad_account_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "external_ref": "120210000000000001",
+          //           "kind": "video",
+          //           "thumbnail_url": "https://cdn.example.com/thumbs/ugc-q.jpg",
+          //           "link_source": "phash",
+          //           "link_confidence": "0.970"
+          //         }
+          //       ],
+          //       "evaluations": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "eval_date": "2026-12-12",
+          //           "platform": "meta",
+          //           "os": "android",
+          //           "cohort_age": "d7",
+          //           "formula_version_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "peer_size": 18,
+          //           "score": "74.20",
+          //           "label": "candidate",
+          //           "data_trust": "91.4",
+          //           "platform_only": false,
+          //           "gates": [
+          //             {
+          //               "gate": "g2_spend",
+          //               "passed": true,
+          //               "observed": "3120.4500",
+          //               "threshold": "2500"
+          //             }
+          //           ],
+          //           "score_breakdown": [
+          //             {
+          //               "component": "rev",
+          //               "weight": "0.35",
+          //               "percentile": "81.5"
+          //             }
+          //           ]
+          //         }
+          //       ],
+          //       "cohort_curve": [
+          //         {
+          //           "age": "d7",
+          //           "roas": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "ltv": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         }
+          //       ],
+          //       "velocity": [
+          //         {
+          //           "date": "2026-12-12",
+          //           "metric": "roas_d7",
+          //           "value": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "velocity": "0.0120",
+          //           "acceleration": "-0.0030"
+          //         }
+          //       ],
+          //       "latest_recommendation": {
+          //         "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //         "verdict": "hold",
+          //         "status": "shown"
+          //       }
+          //     }
+          "application/json": components["schemas"]["CreativeDetail"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listCredentials: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "provider": "meta",
+          //           "kind": "system_user_token",
+          //           "label": "Meta system user",
+          //           "status": "active",
+          //           "last_error_code": null,
+          //           "rotated_at": null,
+          //           "created_at": "2026-12-13T09:15:00+07:00"
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["CredentialList"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  createCredential: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CredentialInput"];
+      };
+    };
+    responses: {
+      // @description Success
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "provider": "meta",
+          //       "kind": "system_user_token",
+          //       "label": "Meta system user",
+          //       "status": "active",
+          //       "last_error_code": null,
+          //       "rotated_at": null,
+          //       "created_at": "2026-12-13T09:15:00+07:00"
+          //     }
+          "application/json": components["schemas"]["Credential"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  replaceCredential: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CredentialInput"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "provider": "meta",
+          //       "kind": "system_user_token",
+          //       "label": "Meta system user",
+          //       "status": "active",
+          //       "last_error_code": null,
+          //       "rotated_at": null,
+          //       "created_at": "2026-12-13T09:15:00+07:00"
+          //     }
+          "application/json": components["schemas"]["Credential"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listDataHealthAlerts: {
+    parameters: {
+      query?: {
+        // @description Opaque cursor from next_cursor of the previous page
+        cursor?: string;
+        kind?: components["schemas"]["DataHealthAlertKind"];
+        limit?: number;
+        status?: components["schemas"]["DataHealthAlertStatus"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "kind": "unmapped_campaign",
+          //           "ref": {
+          //             "campaign_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+          //           },
+          //           "status": "open",
+          //           "created_at": "2026-12-13T09:15:00+07:00"
+          //         }
+          //       ],
+          //       "next_cursor": null
+          //     }
+          "application/json": components["schemas"]["DataHealthAlertPage"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listAnomalyHolds: {
+    parameters: {
+      query?: {
+        ad_account_id?: string;
+        // @description Opaque cursor from next_cursor of the previous page
+        cursor?: string;
+        limit?: number;
+        platform?: string;
+        status?: components["schemas"]["AnomalyHoldStatus"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "platform": "meta",
+          //           "ad_account_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "reporting_date": "2026-12-12",
+          //           "reporting_hour": 9,
+          //           "rule": "SPEND_SPIKE",
+          //           "observed": "5120.0000",
+          //           "baseline": "640.0000",
+          //           "status": "open",
+          //           "resolved_by": null,
+          //           "created_at": "2026-12-13T09:15:00+07:00"
+          //         }
+          //       ],
+          //       "next_cursor": null
+          //     }
+          "application/json": components["schemas"]["AnomalyHoldPage"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  releaseAnomalyHold: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "platform": "meta",
+          //       "ad_account_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "reporting_date": "2026-12-12",
+          //       "reporting_hour": 9,
+          //       "rule": "SPEND_SPIKE",
+          //       "observed": "5120.0000",
+          //       "baseline": "640.0000",
+          //       "status": "open",
+          //       "resolved_by": null,
+          //       "created_at": "2026-12-13T09:15:00+07:00"
+          //     }
+          "application/json": components["schemas"]["AnomalyHold"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listGaps: {
+    parameters: {
+      query?: {
+        ad_account_id?: string;
+        // @description Opaque cursor from next_cursor of the previous page
+        cursor?: string;
+        limit?: number;
+        platform?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "platform": "meta",
+          //           "ad_account_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "ad_account_name": "LT Games VN 01",
+          //           "reporting_date": "2026-12-12",
+          //           "reporting_hour": 13,
+          //           "kind": "delivery",
+          //           "status": "gap_retrying",
+          //           "last_synced_at": null
+          //         }
+          //       ],
+          //       "next_cursor": null
+          //     }
+          "application/json": components["schemas"]["GapPage"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listFormulaVersions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "os": "android",
+          //           "weights": {
+          //             "rev": "0.35",
+          //             "acq": "0.20",
+          //             "conv": "0.15",
+          //             "ret": "0.10",
+          //             "stab": "0.10",
+          //             "trust": "0.10"
+          //           },
+          //           "thresholds": {
+          //             "winner_min_days_android": 7,
+          //             "winner_min_days_ios": 10,
+          //             "winner_min_spend_usd": "2500",
+          //             "winner_min_installs": 400,
+          //             "min_coverage": "90",
+          //             "min_data_trust": "82",
+          //             "min_good_time_ratio": "68",
+          //             "good_score": "70"
+          //           },
+          //           "status": "active",
+          //           "created_by": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "activated_at": null
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["FormulaVersionList"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  createFormulaVersion: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FormulaVersionInput"];
+      };
+    };
+    responses: {
+      // @description Success
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "os": "android",
+          //       "weights": {
+          //         "rev": "0.35",
+          //         "acq": "0.20",
+          //         "conv": "0.15",
+          //         "ret": "0.10",
+          //         "stab": "0.10",
+          //         "trust": "0.10"
+          //       },
+          //       "thresholds": {
+          //         "winner_min_days_android": 7,
+          //         "winner_min_days_ios": 10,
+          //         "winner_min_spend_usd": "2500",
+          //         "winner_min_installs": 400,
+          //         "min_coverage": "90",
+          //         "min_data_trust": "82",
+          //         "min_good_time_ratio": "68",
+          //         "good_score": "70"
+          //       },
+          //       "status": "active",
+          //       "created_by": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "activated_at": null
+          //     }
+          "application/json": components["schemas"]["FormulaVersion"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  activateFormulaVersion: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "os": "android",
+          //       "weights": {
+          //         "rev": "0.35",
+          //         "acq": "0.20",
+          //         "conv": "0.15",
+          //         "ret": "0.10",
+          //         "stab": "0.10",
+          //         "trust": "0.10"
+          //       },
+          //       "thresholds": {
+          //         "winner_min_days_android": 7,
+          //         "winner_min_days_ios": 10,
+          //         "winner_min_spend_usd": "2500",
+          //         "winner_min_installs": 400,
+          //         "min_coverage": "90",
+          //         "min_data_trust": "82",
+          //         "min_good_time_ratio": "68",
+          //         "good_score": "70"
+          //       },
+          //       "status": "active",
+          //       "created_by": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "activated_at": null
+          //     }
+          "application/json": components["schemas"]["FormulaVersion"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listFxRates: {
+    parameters: {
+      query: {
+        from: string;
+        source_currency?: string;
+        to: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "rate_date": "2026-12-12",
+          //           "source_currency": "USD",
+          //           "target_currency": "VND",
+          //           "rate": "25420.0000",
+          //           "provider": "vietcombank",
+          //           "is_override": false,
+          //           "provisional": false,
+          //           "fetched_at": "2026-12-13T09:15:00+07:00"
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["FxRateList"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  overrideFxRate: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        date: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FxRateOverride"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "rate_date": "2026-12-12",
+          //       "source_currency": "USD",
+          //       "target_currency": "VND",
+          //       "rate": "25420.0000",
+          //       "provider": "vietcombank",
+          //       "is_override": false,
+          //       "provisional": false,
+          //       "fetched_at": "2026-12-13T09:15:00+07:00"
+          //     }
+          "application/json": components["schemas"]["FxRate"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listInsights: {
+    parameters: {
+      query?: {
+        app_id?: string;
+        // @description Opaque cursor from next_cursor of the previous page
+        cursor?: string;
+        limit?: number;
+        status?: components["schemas"]["InsightStatus"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "status": "proposed",
+          //           "scope": {
+          //             "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //             "os": "android",
+          //             "platform": "meta"
+          //           },
+          //           "statement_code": "ATTRIBUTE_LIFT_HIGH",
+          //           "params": {
+          //             "attribute": "hook_type",
+          //             "value": "question",
+          //             "lift": "1.42"
+          //           },
+          //           "evidence_lift_ids": [
+          //             "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+          //           ],
+          //           "ai_text_vi": "Hook dạng câu hỏi có Win Rate cao hơn 1,42 lần.",
+          //           "reviewed_by": null,
+          //           "reviewed_at": null,
+          //           "created_at": "2026-12-13T09:15:00+07:00"
+          //         }
+          //       ],
+          //       "next_cursor": null
+          //     }
+          "application/json": components["schemas"]["InsightPage"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  reviewInsight: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["InsightReview"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "status": "proposed",
+          //       "scope": {
+          //         "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //         "os": "android",
+          //         "platform": "meta"
+          //       },
+          //       "statement_code": "ATTRIBUTE_LIFT_HIGH",
+          //       "params": {
+          //         "attribute": "hook_type",
+          //         "value": "question",
+          //         "lift": "1.42"
+          //       },
+          //       "evidence_lift_ids": [
+          //         "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+          //       ],
+          //       "ai_text_vi": "Hook dạng câu hỏi có Win Rate cao hơn 1,42 lần.",
+          //       "reviewed_by": null,
+          //       "reviewed_at": null,
+          //       "created_at": "2026-12-13T09:15:00+07:00"
+          //     }
+          "application/json": components["schemas"]["Insight"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listLift: {
+    parameters: {
+      query?: {
+        app_id?: string;
+        attribute?: string;
+        basis?: components["schemas"]["LiftBasis"];
+        os?: components["schemas"]["Os"];
+        platform?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "computed_on": "2026-12-12",
+          //           "basis": "mmp",
+          //           "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "os": "android",
+          //           "platform": "meta",
+          //           "cohort_age": "d7",
+          //           "attribute": "hook_type",
+          //           "value": "question",
+          //           "with_n": 34,
+          //           "without_n": 112,
+          //           "win_rate_with": "0.3235",
+          //           "win_rate_without": "0.2277",
+          //           "lift": "1.4207",
+          //           "ci_low": "1.0512",
+          //           "ci_high": "1.9204"
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["LiftList"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listNamingConventions: {
+    parameters: {
+      query?: {
+        ad_account_id?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "ad_account_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "version": 3,
+          //           "separator": "_",
+          //           "fields": [
+          //             {
+          //               "attribute": "concept",
+          //               "position": 2
+          //             }
+          //           ],
+          //           "status": "active",
+          //           "created_at": "2026-12-13T09:15:00+07:00"
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["NamingConventionList"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  createNamingConvention: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NamingConventionInput"];
+      };
+    };
+    responses: {
+      // @description Success
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "ad_account_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "version": 3,
+          //       "separator": "_",
+          //       "fields": [
+          //         {
+          //           "attribute": "concept",
+          //           "position": 2
+          //         }
+          //       ],
+          //       "status": "active",
+          //       "created_at": "2026-12-13T09:15:00+07:00"
+          //     }
+          "application/json": components["schemas"]["NamingConvention"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  previewNamingConvention: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NamingPreviewRequest"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "matched": true,
+          //       "attributes": {
+          //         "concept": "hook-question"
+          //       }
+          //     }
+          "application/json": components["schemas"]["NamingPreview"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getOverview: {
+    parameters: {
+      query: {
+        app?: string;
+        from: string;
+        os?: components["schemas"]["OsFilter"];
+        platform?: string;
+        to: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "kpis": {
+          //         "spend": "48210.5500",
+          //         "installs": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "cpi": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "roas_d7": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "winners": 12,
+          //         "data_trust": "91.4"
+          //       },
+          //       "daily": [
+          //         {
+          //           "date": "2026-12-12",
+          //           "spend": "1620.3300",
+          //           "roas_d7": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         }
+          //       ],
+          //       "by_platform": [
+          //         {
+          //           "platform": "meta",
+          //           "spend": "30120.1000"
+          //         }
+          //       ],
+          //       "recent_label_changes": [
+          //         {
+          //           "level": "campaign",
+          //           "subject_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "name": "BS_AND_VN_AEO_1212",
+          //           "from_label": "candidate",
+          //           "to_label": "candidate",
+          //           "changed_on": "2026-12-12"
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["Overview"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listPermissions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "key": "campaigns.view",
+          //           "feature": "campaigns",
+          //           "action": "view",
+          //           "sensitive": false
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["PermissionList"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  requestRecommendation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RecommendationRequest"];
+      };
+    };
+    responses: {
+      // @description Success
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "evaluation_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "verdict": "hold",
+          //       "verifier_result": "passed",
+          //       "claims": [
+          //         {
+          //           "text_vi": "ROAS D7 đạt 0,42, cao hơn 81% Peer Group.",
+          //           "evidence_ids": [
+          //             "E1",
+          //             "E3"
+          //           ]
+          //         }
+          //       ],
+          //       "counter_evidence": [
+          //         {
+          //           "text_vi": "ROAS D7 đạt 0,42, cao hơn 81% Peer Group.",
+          //           "evidence_ids": [
+          //             "E1",
+          //             "E3"
+          //           ]
+          //         }
+          //       ],
+          //       "actions": [
+          //         {
+          //           "action": "increase_budget_20",
+          //           "evidence_ids": [
+          //             "E1"
+          //           ]
+          //         }
+          //       ],
+          //       "status": "shown",
+          //       "decided_by": null,
+          //       "created_at": "2026-12-13T09:15:00+07:00"
+          //     }
+          "application/json": components["schemas"]["Recommendation"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  decideRecommendation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RecommendationDecision"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "evaluation_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "verdict": "hold",
+          //       "verifier_result": "passed",
+          //       "claims": [
+          //         {
+          //           "text_vi": "ROAS D7 đạt 0,42, cao hơn 81% Peer Group.",
+          //           "evidence_ids": [
+          //             "E1",
+          //             "E3"
+          //           ]
+          //         }
+          //       ],
+          //       "counter_evidence": [
+          //         {
+          //           "text_vi": "ROAS D7 đạt 0,42, cao hơn 81% Peer Group.",
+          //           "evidence_ids": [
+          //             "E1",
+          //             "E3"
+          //           ]
+          //         }
+          //       ],
+          //       "actions": [
+          //         {
+          //           "action": "increase_budget_20",
+          //           "evidence_ids": [
+          //             "E1"
+          //           ]
+          //         }
+          //       ],
+          //       "status": "shown",
+          //       "decided_by": null,
+          //       "created_at": "2026-12-13T09:15:00+07:00"
+          //     }
+          "application/json": components["schemas"]["Recommendation"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listRoles: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "name": "analyst",
+          //           "require_2fa": false,
+          //           "permissions": [
+          //             "overview.view",
+          //             "campaigns.view"
+          //           ],
+          //           "user_count": 4
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["RoleList"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  createRole: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RoleInput"];
+      };
+    };
+    responses: {
+      // @description Success
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "name": "analyst",
+          //       "require_2fa": false,
+          //       "permissions": [
+          //         "overview.view",
+          //         "campaigns.view"
+          //       ],
+          //       "user_count": 4
+          //     }
+          "application/json": components["schemas"]["Role"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  updateRole: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RoleInput"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "name": "analyst",
+          //       "require_2fa": false,
+          //       "permissions": [
+          //         "overview.view",
+          //         "campaigns.view"
+          //       ],
+          //       "user_count": 4
+          //     }
+          "application/json": components["schemas"]["Role"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getSecuritySettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "require_2fa_all": false,
+          //       "session_idle_minutes": 720,
+          //       "lockout_attempts": 5,
+          //       "lockout_minutes": 15
+          //     }
+          "application/json": components["schemas"]["SecuritySettings"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  updateSecuritySettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SecuritySettings"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "require_2fa_all": false,
+          //       "session_idle_minutes": 720,
+          //       "lockout_attempts": 5,
+          //       "lockout_minutes": 15
+          //     }
+          "application/json": components["schemas"]["SecuritySettings"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listUsers: {
+    parameters: {
+      query?: {
+        // @description Opaque cursor from next_cursor of the previous page
+        cursor?: string;
+        limit?: number;
+        // @description Search by email or name
+        q?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "email": "analyst@lutech.vn",
+          //           "display_name": "Minh Anh",
+          //           "status": "active",
+          //           "role_ids": [
+          //             "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+          //           ],
+          //           "two_factor_enabled": true,
+          //           "app_scope": {
+          //             "all": false,
+          //             "app_ids": [
+          //               "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+          //             ]
+          //           },
+          //           "last_login_at": null
+          //         }
+          //       ],
+          //       "next_cursor": null
+          //     }
+          "application/json": components["schemas"]["UserPage"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  createUser: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UserCreate"];
+      };
+    };
+    responses: {
+      // @description Success
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "email": "analyst@lutech.vn",
+          //       "display_name": "Minh Anh",
+          //       "status": "active",
+          //       "role_ids": [
+          //         "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+          //       ],
+          //       "two_factor_enabled": true,
+          //       "app_scope": {
+          //         "all": false,
+          //         "app_ids": [
+          //           "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+          //         ]
+          //       },
+          //       "last_login_at": null
+          //     }
+          "application/json": components["schemas"]["User"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  updateUser: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UserUpdate"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "email": "analyst@lutech.vn",
+          //       "display_name": "Minh Anh",
+          //       "status": "active",
+          //       "role_ids": [
+          //         "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+          //       ],
+          //       "two_factor_enabled": true,
+          //       "app_scope": {
+          //         "all": false,
+          //         "app_ids": [
+          //           "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+          //         ]
+          //       },
+          //       "last_login_at": null
+          //     }
+          "application/json": components["schemas"]["User"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  updateUserAppScope: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AppScope"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "all": false,
+          //       "app_ids": [
+          //         "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+          //       ],
+          //       "user_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+          //     }
+          "application/json": components["schemas"]["UserAppScope"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  updateUserOverrides: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PermissionOverrides"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "grant": [
+          //         "insights.review"
+          //       ],
+          //       "revoke": [
+          //         "creatives.merge_split"
+          //       ],
+          //       "user_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "effective_permissions": [
+          //         "overview.view",
+          //         "insights.review"
+          //       ]
+          //     }
+          "application/json": components["schemas"]["UserOverrides"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+}

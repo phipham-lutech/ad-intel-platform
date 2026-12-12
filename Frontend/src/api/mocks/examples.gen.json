@@ -1,0 +1,1129 @@
+[
+  {
+    "method": "get",
+    "path": "/ad-accounts",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "platform": "meta",
+          "external_id": "act_1234567890",
+          "name": "LT Games VN 01",
+          "currency": "VND",
+          "timezone": "Asia/Ho_Chi_Minh",
+          "is_tracked": true,
+          "credential_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "last_seen_spend_at": null
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "method": "patch",
+    "path": "/ad-accounts/{id}",
+    "status": 200,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "platform": "meta",
+      "external_id": "act_1234567890",
+      "name": "LT Games VN 01",
+      "currency": "VND",
+      "timezone": "Asia/Ho_Chi_Minh",
+      "is_tracked": true,
+      "credential_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "last_seen_spend_at": null
+    }
+  },
+  {
+    "method": "get",
+    "path": "/adjust-mappings",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "app_name": "Bubble Shooter",
+          "os": "android",
+          "adjust_app_token": "a1b2c3d4e5f6"
+        }
+      ]
+    }
+  },
+  {
+    "method": "put",
+    "path": "/adjust-mappings/{app_id}",
+    "status": 200,
+    "body": {
+      "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "app_name": "Bubble Shooter",
+      "os": "android",
+      "adjust_app_token": "a1b2c3d4e5f6"
+    }
+  },
+  {
+    "method": "get",
+    "path": "/api-keys",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "name": "Finance cost sync",
+          "prefix": "aik_7f3a",
+          "scopes": ["export_cost"],
+          "last_used_at": null,
+          "revoked_at": null,
+          "created_at": "2026-12-13T09:15:00+07:00"
+        }
+      ]
+    }
+  },
+  {
+    "method": "post",
+    "path": "/api-keys",
+    "status": 201,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "name": "Finance cost sync",
+      "prefix": "aik_7f3a",
+      "scopes": ["export_cost"],
+      "last_used_at": null,
+      "revoked_at": null,
+      "created_at": "2026-12-13T09:15:00+07:00",
+      "secret": "aik_7f3a.9d2c4b1e8f7a6b5c"
+    }
+  },
+  { "method": "delete", "path": "/api-keys/{id}", "status": 204, "body": null },
+  {
+    "method": "get",
+    "path": "/apps",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "bundle_id": "com.lutech.bubbleshooter",
+          "os": "android",
+          "name": "Bubble Shooter",
+          "monetization": "iaa",
+          "cohort_primary_age": "d7",
+          "adjust_app_token": "a1b2c3d4e5f6"
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "method": "post",
+    "path": "/apps",
+    "status": 201,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "bundle_id": "com.lutech.bubbleshooter",
+      "os": "android",
+      "name": "Bubble Shooter",
+      "monetization": "iaa",
+      "cohort_primary_age": "d7",
+      "adjust_app_token": "a1b2c3d4e5f6"
+    }
+  },
+  {
+    "method": "put",
+    "path": "/apps/{id}",
+    "status": 200,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "bundle_id": "com.lutech.bubbleshooter",
+      "os": "android",
+      "name": "Bubble Shooter",
+      "monetization": "iaa",
+      "cohort_primary_age": "d7",
+      "adjust_app_token": "a1b2c3d4e5f6"
+    }
+  },
+  {
+    "method": "get",
+    "path": "/audit",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "actor_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "actor_email": "admin@lutech.vn",
+          "permission": "users.manage",
+          "action": "PUT /api/v1/users/{id}/overrides",
+          "target_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "before": { "grant": [] },
+          "after": { "grant": ["insights.review"] },
+          "created_at": "2026-12-13T09:15:00+07:00"
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  { "method": "post", "path": "/auth/2fa/disable", "status": 204, "body": null },
+  {
+    "method": "post",
+    "path": "/auth/2fa/setup",
+    "status": 200,
+    "body": {
+      "secret": "JBSWY3DPEHPK3PXP",
+      "otpauth_url": "otpauth://totp/AdIntel:analyst%40lutech.vn?secret=JBSWY3DPEHPK3PXP"
+    }
+  },
+  {
+    "method": "post",
+    "path": "/auth/2fa/verify",
+    "status": 200,
+    "body": { "recovery_codes": ["k3c9-2mfa-x81q", "p0dz-77ab-m2kc"] }
+  },
+  {
+    "method": "post",
+    "path": "/auth/login",
+    "status": 200,
+    "body": {
+      "user": {
+        "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+        "email": "analyst@lutech.vn",
+        "display_name": "Minh Anh",
+        "roles": ["analyst"],
+        "permissions": ["overview.view", "campaigns.view", "creatives.view"],
+        "app_scope": { "all": false, "app_ids": ["3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"] },
+        "two_factor_enabled": false,
+        "two_factor_required": false,
+        "step_up_expires_at": null
+      },
+      "csrf_token": "c2f1d9b7e4a84c0f9b3a"
+    }
+  },
+  { "method": "post", "path": "/auth/logout", "status": 204, "body": null },
+  {
+    "method": "get",
+    "path": "/auth/me",
+    "status": 200,
+    "body": {
+      "user": {
+        "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+        "email": "analyst@lutech.vn",
+        "display_name": "Minh Anh",
+        "roles": ["analyst"],
+        "permissions": ["overview.view", "campaigns.view", "creatives.view"],
+        "app_scope": { "all": false, "app_ids": ["3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"] },
+        "two_factor_enabled": false,
+        "two_factor_required": false,
+        "step_up_expires_at": null
+      },
+      "csrf_token": "c2f1d9b7e4a84c0f9b3a"
+    }
+  },
+  { "method": "post", "path": "/auth/password", "status": 204, "body": null },
+  { "method": "post", "path": "/auth/step-up", "status": 200, "body": { "expires_at": "2026-12-13T09:25:00+07:00" } },
+  {
+    "method": "get",
+    "path": "/campaigns",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "name": "BS_AND_VN_AEO_1212",
+          "platform": "meta",
+          "os": "android",
+          "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "app_name": "Bubble Shooter",
+          "spend": "3120.4500",
+          "cpi": { "value": "1.2345", "pending": false },
+          "roas_d7": { "value": "1.2345", "pending": false },
+          "score": "74.20",
+          "gates": [{ "gate": "g2_spend", "passed": true, "observed": "3120.4500", "threshold": "2500" }],
+          "label": "candidate",
+          "platform_only": false
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "method": "get",
+    "path": "/campaigns/{id}",
+    "status": 200,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "name": "BS_AND_VN_AEO_1212",
+      "platform": "meta",
+      "os": "android",
+      "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "app_name": "Bubble Shooter",
+      "spend": "3120.4500",
+      "cpi": { "value": "1.2345", "pending": false },
+      "roas_d7": { "value": "1.2345", "pending": false },
+      "score": "74.20",
+      "gates": [{ "gate": "g2_spend", "passed": true, "observed": "3120.4500", "threshold": "2500" }],
+      "label": "candidate",
+      "platform_only": false,
+      "ad_account_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "external_id": "120210000000000042",
+      "status": "ACTIVE",
+      "evaluation": {
+        "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+        "eval_date": "2026-12-12",
+        "platform": "meta",
+        "os": "android",
+        "cohort_age": "d7",
+        "formula_version_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+        "peer_size": 18,
+        "score": "74.20",
+        "label": "candidate",
+        "data_trust": "91.4",
+        "platform_only": false,
+        "gates": [{ "gate": "g2_spend", "passed": true, "observed": "3120.4500", "threshold": "2500" }],
+        "score_breakdown": [{ "component": "rev", "weight": "0.35", "percentile": "81.5" }]
+      },
+      "cohort_curve": [
+        { "age": "d7", "roas": { "value": "1.2345", "pending": false }, "ltv": { "value": "1.2345", "pending": false } }
+      ],
+      "velocity": [
+        {
+          "date": "2026-12-12",
+          "metric": "roas_d7",
+          "value": { "value": "1.2345", "pending": false },
+          "velocity": "0.0120",
+          "acceleration": "-0.0030"
+        }
+      ],
+      "creatives": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "display_name": "UGC hook question 9x16 v2",
+          "kind": "video",
+          "thumbnail_url": "https://cdn.example.com/thumbs/ugc-q.jpg",
+          "platforms": ["meta", "tiktok"],
+          "spend": "842.1000",
+          "ipm": { "value": "1.2345", "pending": false },
+          "hook_rate": { "value": "1.2345", "pending": false },
+          "score": "68.00",
+          "label": "candidate",
+          "platform_only": true,
+          "attributes": [{ "attribute": "hook_type", "value": "question", "source": "naming", "confidence": "0.950" }]
+        }
+      ],
+      "latest_recommendation": { "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", "verdict": "hold", "status": "shown" }
+    }
+  },
+  {
+    "method": "put",
+    "path": "/campaigns/{id}/app",
+    "status": 200,
+    "body": {
+      "campaign_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "app_mapping_source": "manual"
+    }
+  },
+  {
+    "method": "get",
+    "path": "/creatives",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "display_name": "UGC hook question 9x16 v2",
+          "kind": "video",
+          "thumbnail_url": "https://cdn.example.com/thumbs/ugc-q.jpg",
+          "platforms": ["meta", "tiktok"],
+          "spend": "842.1000",
+          "ipm": { "value": "1.2345", "pending": false },
+          "hook_rate": { "value": "1.2345", "pending": false },
+          "score": "68.00",
+          "label": "candidate",
+          "platform_only": true,
+          "attributes": [{ "attribute": "hook_type", "value": "question", "source": "naming", "confidence": "0.950" }]
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "method": "post",
+    "path": "/creatives/merge",
+    "status": 200,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "display_name": "UGC hook question 9x16 v2",
+      "kind": "video",
+      "thumbnail_url": "https://cdn.example.com/thumbs/ugc-q.jpg",
+      "platforms": ["meta", "tiktok"],
+      "spend": "842.1000",
+      "ipm": { "value": "1.2345", "pending": false },
+      "hook_rate": { "value": "1.2345", "pending": false },
+      "score": "68.00",
+      "label": "candidate",
+      "platform_only": true,
+      "attributes": [{ "attribute": "hook_type", "value": "question", "source": "naming", "confidence": "0.950" }],
+      "preview_url": "https://cdn.example.com/previews/ugc-q.mp4",
+      "platform_media": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "platform": "meta",
+          "ad_account_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "external_ref": "120210000000000001",
+          "kind": "video",
+          "thumbnail_url": "https://cdn.example.com/thumbs/ugc-q.jpg",
+          "link_source": "phash",
+          "link_confidence": "0.970"
+        }
+      ],
+      "evaluations": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "eval_date": "2026-12-12",
+          "platform": "meta",
+          "os": "android",
+          "cohort_age": "d7",
+          "formula_version_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "peer_size": 18,
+          "score": "74.20",
+          "label": "candidate",
+          "data_trust": "91.4",
+          "platform_only": false,
+          "gates": [{ "gate": "g2_spend", "passed": true, "observed": "3120.4500", "threshold": "2500" }],
+          "score_breakdown": [{ "component": "rev", "weight": "0.35", "percentile": "81.5" }]
+        }
+      ],
+      "cohort_curve": [
+        { "age": "d7", "roas": { "value": "1.2345", "pending": false }, "ltv": { "value": "1.2345", "pending": false } }
+      ],
+      "velocity": [
+        {
+          "date": "2026-12-12",
+          "metric": "roas_d7",
+          "value": { "value": "1.2345", "pending": false },
+          "velocity": "0.0120",
+          "acceleration": "-0.0030"
+        }
+      ],
+      "latest_recommendation": { "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", "verdict": "hold", "status": "shown" }
+    }
+  },
+  {
+    "method": "get",
+    "path": "/creatives/{id}",
+    "status": 200,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "display_name": "UGC hook question 9x16 v2",
+      "kind": "video",
+      "thumbnail_url": "https://cdn.example.com/thumbs/ugc-q.jpg",
+      "platforms": ["meta", "tiktok"],
+      "spend": "842.1000",
+      "ipm": { "value": "1.2345", "pending": false },
+      "hook_rate": { "value": "1.2345", "pending": false },
+      "score": "68.00",
+      "label": "candidate",
+      "platform_only": true,
+      "attributes": [{ "attribute": "hook_type", "value": "question", "source": "naming", "confidence": "0.950" }],
+      "preview_url": "https://cdn.example.com/previews/ugc-q.mp4",
+      "platform_media": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "platform": "meta",
+          "ad_account_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "external_ref": "120210000000000001",
+          "kind": "video",
+          "thumbnail_url": "https://cdn.example.com/thumbs/ugc-q.jpg",
+          "link_source": "phash",
+          "link_confidence": "0.970"
+        }
+      ],
+      "evaluations": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "eval_date": "2026-12-12",
+          "platform": "meta",
+          "os": "android",
+          "cohort_age": "d7",
+          "formula_version_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "peer_size": 18,
+          "score": "74.20",
+          "label": "candidate",
+          "data_trust": "91.4",
+          "platform_only": false,
+          "gates": [{ "gate": "g2_spend", "passed": true, "observed": "3120.4500", "threshold": "2500" }],
+          "score_breakdown": [{ "component": "rev", "weight": "0.35", "percentile": "81.5" }]
+        }
+      ],
+      "cohort_curve": [
+        { "age": "d7", "roas": { "value": "1.2345", "pending": false }, "ltv": { "value": "1.2345", "pending": false } }
+      ],
+      "velocity": [
+        {
+          "date": "2026-12-12",
+          "metric": "roas_d7",
+          "value": { "value": "1.2345", "pending": false },
+          "velocity": "0.0120",
+          "acceleration": "-0.0030"
+        }
+      ],
+      "latest_recommendation": { "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", "verdict": "hold", "status": "shown" }
+    }
+  },
+  {
+    "method": "put",
+    "path": "/creatives/{id}/attributes",
+    "status": 200,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "display_name": "UGC hook question 9x16 v2",
+      "kind": "video",
+      "thumbnail_url": "https://cdn.example.com/thumbs/ugc-q.jpg",
+      "platforms": ["meta", "tiktok"],
+      "spend": "842.1000",
+      "ipm": { "value": "1.2345", "pending": false },
+      "hook_rate": { "value": "1.2345", "pending": false },
+      "score": "68.00",
+      "label": "candidate",
+      "platform_only": true,
+      "attributes": [{ "attribute": "hook_type", "value": "question", "source": "naming", "confidence": "0.950" }],
+      "preview_url": "https://cdn.example.com/previews/ugc-q.mp4",
+      "platform_media": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "platform": "meta",
+          "ad_account_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "external_ref": "120210000000000001",
+          "kind": "video",
+          "thumbnail_url": "https://cdn.example.com/thumbs/ugc-q.jpg",
+          "link_source": "phash",
+          "link_confidence": "0.970"
+        }
+      ],
+      "evaluations": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "eval_date": "2026-12-12",
+          "platform": "meta",
+          "os": "android",
+          "cohort_age": "d7",
+          "formula_version_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "peer_size": 18,
+          "score": "74.20",
+          "label": "candidate",
+          "data_trust": "91.4",
+          "platform_only": false,
+          "gates": [{ "gate": "g2_spend", "passed": true, "observed": "3120.4500", "threshold": "2500" }],
+          "score_breakdown": [{ "component": "rev", "weight": "0.35", "percentile": "81.5" }]
+        }
+      ],
+      "cohort_curve": [
+        { "age": "d7", "roas": { "value": "1.2345", "pending": false }, "ltv": { "value": "1.2345", "pending": false } }
+      ],
+      "velocity": [
+        {
+          "date": "2026-12-12",
+          "metric": "roas_d7",
+          "value": { "value": "1.2345", "pending": false },
+          "velocity": "0.0120",
+          "acceleration": "-0.0030"
+        }
+      ],
+      "latest_recommendation": { "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", "verdict": "hold", "status": "shown" }
+    }
+  },
+  {
+    "method": "post",
+    "path": "/creatives/{id}/split",
+    "status": 201,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "display_name": "UGC hook question 9x16 v2",
+      "kind": "video",
+      "thumbnail_url": "https://cdn.example.com/thumbs/ugc-q.jpg",
+      "platforms": ["meta", "tiktok"],
+      "spend": "842.1000",
+      "ipm": { "value": "1.2345", "pending": false },
+      "hook_rate": { "value": "1.2345", "pending": false },
+      "score": "68.00",
+      "label": "candidate",
+      "platform_only": true,
+      "attributes": [{ "attribute": "hook_type", "value": "question", "source": "naming", "confidence": "0.950" }],
+      "preview_url": "https://cdn.example.com/previews/ugc-q.mp4",
+      "platform_media": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "platform": "meta",
+          "ad_account_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "external_ref": "120210000000000001",
+          "kind": "video",
+          "thumbnail_url": "https://cdn.example.com/thumbs/ugc-q.jpg",
+          "link_source": "phash",
+          "link_confidence": "0.970"
+        }
+      ],
+      "evaluations": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "eval_date": "2026-12-12",
+          "platform": "meta",
+          "os": "android",
+          "cohort_age": "d7",
+          "formula_version_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "peer_size": 18,
+          "score": "74.20",
+          "label": "candidate",
+          "data_trust": "91.4",
+          "platform_only": false,
+          "gates": [{ "gate": "g2_spend", "passed": true, "observed": "3120.4500", "threshold": "2500" }],
+          "score_breakdown": [{ "component": "rev", "weight": "0.35", "percentile": "81.5" }]
+        }
+      ],
+      "cohort_curve": [
+        { "age": "d7", "roas": { "value": "1.2345", "pending": false }, "ltv": { "value": "1.2345", "pending": false } }
+      ],
+      "velocity": [
+        {
+          "date": "2026-12-12",
+          "metric": "roas_d7",
+          "value": { "value": "1.2345", "pending": false },
+          "velocity": "0.0120",
+          "acceleration": "-0.0030"
+        }
+      ],
+      "latest_recommendation": { "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", "verdict": "hold", "status": "shown" }
+    }
+  },
+  {
+    "method": "get",
+    "path": "/credentials",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "provider": "meta",
+          "kind": "system_user_token",
+          "label": "Meta system user",
+          "status": "active",
+          "last_error_code": null,
+          "rotated_at": null,
+          "created_at": "2026-12-13T09:15:00+07:00"
+        }
+      ]
+    }
+  },
+  {
+    "method": "post",
+    "path": "/credentials",
+    "status": 201,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "provider": "meta",
+      "kind": "system_user_token",
+      "label": "Meta system user",
+      "status": "active",
+      "last_error_code": null,
+      "rotated_at": null,
+      "created_at": "2026-12-13T09:15:00+07:00"
+    }
+  },
+  {
+    "method": "put",
+    "path": "/credentials/{id}",
+    "status": 200,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "provider": "meta",
+      "kind": "system_user_token",
+      "label": "Meta system user",
+      "status": "active",
+      "last_error_code": null,
+      "rotated_at": null,
+      "created_at": "2026-12-13T09:15:00+07:00"
+    }
+  },
+  {
+    "method": "get",
+    "path": "/data-health/alerts",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "kind": "unmapped_campaign",
+          "ref": { "campaign_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21" },
+          "status": "open",
+          "created_at": "2026-12-13T09:15:00+07:00"
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "method": "get",
+    "path": "/data-health/anomaly-holds",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "platform": "meta",
+          "ad_account_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "reporting_date": "2026-12-12",
+          "reporting_hour": 9,
+          "rule": "SPEND_SPIKE",
+          "observed": "5120.0000",
+          "baseline": "640.0000",
+          "status": "open",
+          "resolved_by": null,
+          "created_at": "2026-12-13T09:15:00+07:00"
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "method": "post",
+    "path": "/data-health/anomaly-holds/{id}/release",
+    "status": 200,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "platform": "meta",
+      "ad_account_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "reporting_date": "2026-12-12",
+      "reporting_hour": 9,
+      "rule": "SPEND_SPIKE",
+      "observed": "5120.0000",
+      "baseline": "640.0000",
+      "status": "open",
+      "resolved_by": null,
+      "created_at": "2026-12-13T09:15:00+07:00"
+    }
+  },
+  {
+    "method": "get",
+    "path": "/data-health/gaps",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "platform": "meta",
+          "ad_account_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "ad_account_name": "LT Games VN 01",
+          "reporting_date": "2026-12-12",
+          "reporting_hour": 13,
+          "kind": "delivery",
+          "status": "gap_retrying",
+          "last_synced_at": null
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "method": "get",
+    "path": "/formula-versions",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "os": "android",
+          "weights": { "rev": "0.35", "acq": "0.20", "conv": "0.15", "ret": "0.10", "stab": "0.10", "trust": "0.10" },
+          "thresholds": {
+            "winner_min_days_android": 7,
+            "winner_min_days_ios": 10,
+            "winner_min_spend_usd": "2500",
+            "winner_min_installs": 400,
+            "min_coverage": "90",
+            "min_data_trust": "82",
+            "min_good_time_ratio": "68",
+            "good_score": "70"
+          },
+          "status": "active",
+          "created_by": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "activated_at": null
+        }
+      ]
+    }
+  },
+  {
+    "method": "post",
+    "path": "/formula-versions",
+    "status": 201,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "os": "android",
+      "weights": { "rev": "0.35", "acq": "0.20", "conv": "0.15", "ret": "0.10", "stab": "0.10", "trust": "0.10" },
+      "thresholds": {
+        "winner_min_days_android": 7,
+        "winner_min_days_ios": 10,
+        "winner_min_spend_usd": "2500",
+        "winner_min_installs": 400,
+        "min_coverage": "90",
+        "min_data_trust": "82",
+        "min_good_time_ratio": "68",
+        "good_score": "70"
+      },
+      "status": "active",
+      "created_by": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "activated_at": null
+    }
+  },
+  {
+    "method": "post",
+    "path": "/formula-versions/{id}/activate",
+    "status": 200,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "os": "android",
+      "weights": { "rev": "0.35", "acq": "0.20", "conv": "0.15", "ret": "0.10", "stab": "0.10", "trust": "0.10" },
+      "thresholds": {
+        "winner_min_days_android": 7,
+        "winner_min_days_ios": 10,
+        "winner_min_spend_usd": "2500",
+        "winner_min_installs": 400,
+        "min_coverage": "90",
+        "min_data_trust": "82",
+        "min_good_time_ratio": "68",
+        "good_score": "70"
+      },
+      "status": "active",
+      "created_by": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "activated_at": null
+    }
+  },
+  {
+    "method": "get",
+    "path": "/fx-rates",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "rate_date": "2026-12-12",
+          "source_currency": "USD",
+          "target_currency": "VND",
+          "rate": "25420.0000",
+          "provider": "vietcombank",
+          "is_override": false,
+          "provisional": false,
+          "fetched_at": "2026-12-13T09:15:00+07:00"
+        }
+      ]
+    }
+  },
+  {
+    "method": "put",
+    "path": "/fx-rates/{date}",
+    "status": 200,
+    "body": {
+      "rate_date": "2026-12-12",
+      "source_currency": "USD",
+      "target_currency": "VND",
+      "rate": "25420.0000",
+      "provider": "vietcombank",
+      "is_override": false,
+      "provisional": false,
+      "fetched_at": "2026-12-13T09:15:00+07:00"
+    }
+  },
+  {
+    "method": "get",
+    "path": "/insights",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "status": "proposed",
+          "scope": { "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", "os": "android", "platform": "meta" },
+          "statement_code": "ATTRIBUTE_LIFT_HIGH",
+          "params": { "attribute": "hook_type", "value": "question", "lift": "1.42" },
+          "evidence_lift_ids": ["3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"],
+          "ai_text_vi": "Hook dạng câu hỏi có Win Rate cao hơn 1,42 lần.",
+          "reviewed_by": null,
+          "reviewed_at": null,
+          "created_at": "2026-12-13T09:15:00+07:00"
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "method": "patch",
+    "path": "/insights/{id}",
+    "status": 200,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "status": "proposed",
+      "scope": { "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", "os": "android", "platform": "meta" },
+      "statement_code": "ATTRIBUTE_LIFT_HIGH",
+      "params": { "attribute": "hook_type", "value": "question", "lift": "1.42" },
+      "evidence_lift_ids": ["3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"],
+      "ai_text_vi": "Hook dạng câu hỏi có Win Rate cao hơn 1,42 lần.",
+      "reviewed_by": null,
+      "reviewed_at": null,
+      "created_at": "2026-12-13T09:15:00+07:00"
+    }
+  },
+  {
+    "method": "get",
+    "path": "/lift",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "computed_on": "2026-12-12",
+          "basis": "mmp",
+          "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "os": "android",
+          "platform": "meta",
+          "cohort_age": "d7",
+          "attribute": "hook_type",
+          "value": "question",
+          "with_n": 34,
+          "without_n": 112,
+          "win_rate_with": "0.3235",
+          "win_rate_without": "0.2277",
+          "lift": "1.4207",
+          "ci_low": "1.0512",
+          "ci_high": "1.9204"
+        }
+      ]
+    }
+  },
+  {
+    "method": "get",
+    "path": "/naming-conventions",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "ad_account_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "version": 3,
+          "separator": "_",
+          "fields": [{ "attribute": "concept", "position": 2 }],
+          "status": "active",
+          "created_at": "2026-12-13T09:15:00+07:00"
+        }
+      ]
+    }
+  },
+  {
+    "method": "post",
+    "path": "/naming-conventions",
+    "status": 201,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "ad_account_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "version": 3,
+      "separator": "_",
+      "fields": [{ "attribute": "concept", "position": 2 }],
+      "status": "active",
+      "created_at": "2026-12-13T09:15:00+07:00"
+    }
+  },
+  {
+    "method": "post",
+    "path": "/naming-conventions/{id}/preview",
+    "status": 200,
+    "body": { "matched": true, "attributes": { "concept": "hook-question" } }
+  },
+  {
+    "method": "get",
+    "path": "/overview",
+    "status": 200,
+    "body": {
+      "kpis": {
+        "spend": "48210.5500",
+        "installs": { "value": "1.2345", "pending": false },
+        "cpi": { "value": "1.2345", "pending": false },
+        "roas_d7": { "value": "1.2345", "pending": false },
+        "winners": 12,
+        "data_trust": "91.4"
+      },
+      "daily": [{ "date": "2026-12-12", "spend": "1620.3300", "roas_d7": { "value": "1.2345", "pending": false } }],
+      "by_platform": [{ "platform": "meta", "spend": "30120.1000" }],
+      "recent_label_changes": [
+        {
+          "level": "campaign",
+          "subject_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "name": "BS_AND_VN_AEO_1212",
+          "from_label": "candidate",
+          "to_label": "candidate",
+          "changed_on": "2026-12-12"
+        }
+      ]
+    }
+  },
+  {
+    "method": "get",
+    "path": "/permissions",
+    "status": 200,
+    "body": { "items": [{ "key": "campaigns.view", "feature": "campaigns", "action": "view", "sensitive": false }] }
+  },
+  {
+    "method": "post",
+    "path": "/recommendations",
+    "status": 201,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "evaluation_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "verdict": "hold",
+      "verifier_result": "passed",
+      "claims": [{ "text_vi": "ROAS D7 đạt 0,42, cao hơn 81% Peer Group.", "evidence_ids": ["E1", "E3"] }],
+      "counter_evidence": [{ "text_vi": "ROAS D7 đạt 0,42, cao hơn 81% Peer Group.", "evidence_ids": ["E1", "E3"] }],
+      "actions": [{ "action": "increase_budget_20", "evidence_ids": ["E1"] }],
+      "status": "shown",
+      "decided_by": null,
+      "created_at": "2026-12-13T09:15:00+07:00"
+    }
+  },
+  {
+    "method": "patch",
+    "path": "/recommendations/{id}",
+    "status": 200,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "evaluation_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "verdict": "hold",
+      "verifier_result": "passed",
+      "claims": [{ "text_vi": "ROAS D7 đạt 0,42, cao hơn 81% Peer Group.", "evidence_ids": ["E1", "E3"] }],
+      "counter_evidence": [{ "text_vi": "ROAS D7 đạt 0,42, cao hơn 81% Peer Group.", "evidence_ids": ["E1", "E3"] }],
+      "actions": [{ "action": "increase_budget_20", "evidence_ids": ["E1"] }],
+      "status": "shown",
+      "decided_by": null,
+      "created_at": "2026-12-13T09:15:00+07:00"
+    }
+  },
+  {
+    "method": "get",
+    "path": "/roles",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "name": "analyst",
+          "require_2fa": false,
+          "permissions": ["overview.view", "campaigns.view"],
+          "user_count": 4
+        }
+      ]
+    }
+  },
+  {
+    "method": "post",
+    "path": "/roles",
+    "status": 201,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "name": "analyst",
+      "require_2fa": false,
+      "permissions": ["overview.view", "campaigns.view"],
+      "user_count": 4
+    }
+  },
+  {
+    "method": "put",
+    "path": "/roles/{id}",
+    "status": 200,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "name": "analyst",
+      "require_2fa": false,
+      "permissions": ["overview.view", "campaigns.view"],
+      "user_count": 4
+    }
+  },
+  {
+    "method": "get",
+    "path": "/settings/security",
+    "status": 200,
+    "body": { "require_2fa_all": false, "session_idle_minutes": 720, "lockout_attempts": 5, "lockout_minutes": 15 }
+  },
+  {
+    "method": "put",
+    "path": "/settings/security",
+    "status": 200,
+    "body": { "require_2fa_all": false, "session_idle_minutes": 720, "lockout_attempts": 5, "lockout_minutes": 15 }
+  },
+  {
+    "method": "get",
+    "path": "/users",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "email": "analyst@lutech.vn",
+          "display_name": "Minh Anh",
+          "status": "active",
+          "role_ids": ["3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"],
+          "two_factor_enabled": true,
+          "app_scope": { "all": false, "app_ids": ["3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"] },
+          "last_login_at": null
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "method": "post",
+    "path": "/users",
+    "status": 201,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "email": "analyst@lutech.vn",
+      "display_name": "Minh Anh",
+      "status": "active",
+      "role_ids": ["3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"],
+      "two_factor_enabled": true,
+      "app_scope": { "all": false, "app_ids": ["3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"] },
+      "last_login_at": null
+    }
+  },
+  {
+    "method": "patch",
+    "path": "/users/{id}",
+    "status": 200,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "email": "analyst@lutech.vn",
+      "display_name": "Minh Anh",
+      "status": "active",
+      "role_ids": ["3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"],
+      "two_factor_enabled": true,
+      "app_scope": { "all": false, "app_ids": ["3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"] },
+      "last_login_at": null
+    }
+  },
+  {
+    "method": "put",
+    "path": "/users/{id}/app-scope",
+    "status": 200,
+    "body": {
+      "all": false,
+      "app_ids": ["3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"],
+      "user_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+    }
+  },
+  {
+    "method": "put",
+    "path": "/users/{id}/overrides",
+    "status": 200,
+    "body": {
+      "grant": ["insights.review"],
+      "revoke": ["creatives.merge_split"],
+      "user_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "effective_permissions": ["overview.view", "insights.review"]
+    }
+  }
+]
