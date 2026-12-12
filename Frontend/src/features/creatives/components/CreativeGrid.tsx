@@ -23,7 +23,7 @@ export function CreativeGrid({ rows, selectedIds, onToggle, onOpen, selectable }
   const { t } = useTranslation("creatives");
   const { t: tc } = useTranslation("components");
   return (
-    <ul aria-label={t("list.gridLabel")} className="grid grid-cols-2 gap-3 p-4 xl:grid-cols-4 2xl:grid-cols-5">
+    <ul aria-label={t("list.gridLabel")} className="grid grid-cols-2 gap-3 p-4 lg:grid-cols-4 2xl:grid-cols-6">
       {rows.map((row) => {
         const selected = selectedIds.has(row.id);
         return (

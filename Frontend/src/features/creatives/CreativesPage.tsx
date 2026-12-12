@@ -269,7 +269,7 @@ export function CreativesPage() {
         }}
         onRowClick={openCreative}
         selection={canMerge ? { selectedIds: new Set(selected.keys()), onChange: changeSelection } : undefined}
-        pagination={pagination}
+        pagination={rows.length === 0 && page === 0 ? undefined : pagination}
         emptyState={emptyState}
         onRetry={() => void query.refetch()}
       />
@@ -325,7 +325,7 @@ export function CreativesPage() {
                     setMergeOpen(true);
                   }}
                 >
-                  {t("toolbar.merge", { count: selected.size })}
+                  {selected.size === 0 ? t("toolbar.merge") : t("toolbar.mergeCount", { count: selected.size })}
                 </Button>
               </span>
             </Tooltip>

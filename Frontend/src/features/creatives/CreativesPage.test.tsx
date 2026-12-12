@@ -192,7 +192,7 @@ describe("Creatives merge", () => {
     const user = userEvent.setup();
     await mount("/creatives");
     const rows = await waitForRows();
-    const mergeButton = screen.getByRole("button", { name: /^Gộp \d+ creative$/ });
+    const mergeButton = screen.getByRole("button", { name: /^Gộp( \d+)? creative$/ });
     expect(mergeButton).toBeDisabled();
     await user.click(within(rows[0] as HTMLElement).getByRole("checkbox"));
     expect(mergeButton).toBeDisabled();
@@ -232,6 +232,6 @@ describe("Creatives merge", () => {
     await mount("/creatives");
     await waitForRows();
     expect(screen.queryByRole("checkbox", { name: "Chọn tất cả" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Gộp \d+ creative$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Gộp( \d+)? creative$/ })).not.toBeInTheDocument();
   });
 });

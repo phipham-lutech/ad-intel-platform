@@ -30,8 +30,6 @@ export function EvaluationPanel({ evaluations }: { evaluations: readonly Evaluat
     { id: "score", header: t("evaluations.score"), cell: (row) => <ScoreBar score={toScore(row.score)} /> },
     { id: "trust", header: t("evaluations.trust"), cell: (row) => <TrustDot value={Number(row.data_trust)} /> },
     { id: "gates", header: t("evaluations.gates"), cell: (row) => <GateChecklist gates={toGateResults(row.gates)} /> },
-    { id: "peers", header: t("evaluations.peers"), align: "right", cell: (row) => row.peer_size },
-    { id: "date", header: t("evaluations.date"), align: "right", cell: (row) => row.eval_date },
   ];
   return (
     <Panel title={t("evaluations.title")} headingLevel={2} bodyClassName="p-0">

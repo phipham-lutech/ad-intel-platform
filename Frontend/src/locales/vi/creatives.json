@@ -22,8 +22,9 @@
     "sort": "Sắp xếp",
     "hookRateHidden": "Hook Rate chỉ hiện khi lọc một Ad Platform, không so chéo nền tảng",
     "hookRateHiddenLabel": "Vì sao ẩn Hook Rate",
-    "merge": "Gộp {{count}} creative",
-    "mergeHint": "Chọn từ 2 creative để gộp"
+    "merge": "Gộp creative",
+    "mergeHint": "Chọn từ 2 creative để gộp",
+    "mergeCount": "Gộp {{count}} creative"
   },
   "columns": {
     "creative": "Creative",
@@ -135,8 +136,6 @@
     "score": "Score",
     "trust": "Data Trust",
     "gates": "Gates",
-    "peers": "Peer",
-    "date": "Ngày",
     "empty": "Chưa có Evaluation",
     "emptyHint": "Creative cần đủ Spend để được chấm"
   },

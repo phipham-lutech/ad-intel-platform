@@ -65,7 +65,7 @@ function PreviewPanel({ creative }: { creative: Schemas["CreativeDetail"] }) {
 function DetailSkeleton() {
   const { t: tc } = useTranslation("common");
   return (
-    <div className="grid gap-4 xl:grid-cols-[18rem_minmax(0,1fr)]" aria-busy="true">
+    <div className="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]" aria-busy="true">
       <span role="status" className="sr-only">
         {tc("state.loading")}
       </span>
@@ -134,7 +134,7 @@ export function CreativeDetailPage() {
         }
       />
       {creative ? (
-        <div className="grid items-start gap-4 xl:grid-cols-[18rem_minmax(0,1fr)]">
+        <div className="grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
           <PreviewPanel creative={creative} />
           <div className="flex min-w-0 flex-col gap-4">
             <AttributePanel creativeId={creative.id} attributes={creative.attributes} canEdit={canEdit} />

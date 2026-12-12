@@ -37,7 +37,7 @@ export function CreativeName({ row }: { row: CreativeRow }) {
     <div className="flex min-w-0 items-center gap-2.5">
       <CreativeThumb src={row.thumbnail_url} size="sm" />
       <div className="min-w-0">
-        <div className="max-w-[260px] truncate font-medium" title={row.display_name}>
+        <div className="max-w-[220px] truncate font-medium" title={row.display_name}>
           {row.display_name}
         </div>
         <div className="text-caption text-foreground-muted">{row.kind}</div>
@@ -97,7 +97,7 @@ export const useCreativeColumns = (showHookRate: boolean): DataTableColumn<Creat
     {
       id: "attributes",
       header: t("columns.attributes"),
-      cell: (row) => <AttributeChips attributes={row.attributes} />,
+      cell: (row) => <AttributeChips attributes={row.attributes} max={1} />,
     },
   );
   return columns;

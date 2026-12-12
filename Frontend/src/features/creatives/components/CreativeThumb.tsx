@@ -12,7 +12,7 @@ interface CreativeThumbProps {
 const SIZES = {
   sm: "size-8",
   md: "size-12",
-  fill: "aspect-[4/5] w-full",
+  fill: "aspect-square w-full",
 } as const;
 
 export function CreativeThumb({ src, size, className }: CreativeThumbProps) {
