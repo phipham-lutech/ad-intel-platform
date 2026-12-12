@@ -44,6 +44,7 @@ const REQUIRED_OPERATIONS: readonly (readonly [string, string])[] = [
   ["get", "/users"],
   ["get", "/roles"],
   ["get", "/permissions"],
+  ["get", "/users/{id}/overrides"],
   ["put", "/users/{id}/overrides"],
   ["put", "/users/{id}/app-scope"],
   ["get", "/settings/security"],
