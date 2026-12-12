@@ -6,25 +6,23 @@ use crate::runtime::{Int, List};
 
 use super::common_v1;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum CohortBatchCompletedType {
-    #[serde(rename = "cohort.batch.completed")]
-    CohortBatchCompleted,
+crate::runtime::string_enum! {
+    CohortBatchCompletedType {
+        "cohort.batch.completed" => CohortBatchCompleted,
+    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum CohortBatchCompletedBatch {
-    #[serde(rename = "cohort_maturity")]
-    CohortMaturity,
-    #[serde(rename = "mmp_hot")]
-    MmpHot,
-    #[serde(rename = "backfill")]
-    Backfill,
+crate::runtime::string_enum! {
+    CohortBatchCompletedBatch {
+        "cohort_maturity" => CohortMaturity,
+        "mmp_hot" => MmpHot,
+        "backfill" => Backfill,
+    }
 }
 
 /// Workers finished a cohort-maturity or mmp-hot batch; data-core runs rollup, Evaluation and Lift for these apps.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct CohortBatchCompleted {
     pub schema_version: Int<1, 1>,
     pub r#type: CohortBatchCompletedType,
@@ -36,31 +34,31 @@ pub struct CohortBatchCompleted {
     pub app_ids: List<common_v1::Uuid, 1, 500>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum FxUpdatedType {
-    #[serde(rename = "fx.updated")]
-    FxUpdated,
+crate::runtime::object_only!(CohortBatchCompleted);
+
+crate::runtime::string_enum! {
+    FxUpdatedType {
+        "fx.updated" => FxUpdated,
+    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum FxUpdatedTargetCurrency {
-    #[serde(rename = "USD")]
-    Usd,
+crate::runtime::string_enum! {
+    FxUpdatedTargetCurrency {
+        "USD" => Usd,
+    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum FxUpdatedProvider {
-    #[serde(rename = "vietcombank")]
-    Vietcombank,
-    #[serde(rename = "open_er_api")]
-    OpenErApi,
-    #[serde(rename = "override")]
-    Override,
+crate::runtime::string_enum! {
+    FxUpdatedProvider {
+        "vietcombank" => Vietcombank,
+        "open_er_api" => OpenErApi,
+        "override" => Override,
+    }
 }
 
 /// A FX Rate for a date was stored or replaced; data-core recomputes spend_usd and rollups of that date.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct FxUpdated {
     pub schema_version: Int<1, 1>,
     pub r#type: FxUpdatedType,
@@ -78,15 +76,17 @@ pub struct FxUpdated {
     pub replaced_provisional: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum SpendRevisedType {
-    #[serde(rename = "spend.revised")]
-    SpendRevised,
+crate::runtime::object_only!(FxUpdated);
+
+crate::runtime::string_enum! {
+    SpendRevisedType {
+        "spend.revised" => SpendRevised,
+    }
 }
 
 /// Spend of a Reporting Date inside the 7 day window changed; consumers invalidate Cost Export cache.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct SpendRevised {
     pub schema_version: Int<1, 1>,
     pub r#type: SpendRevisedType,
@@ -101,23 +101,24 @@ pub struct SpendRevised {
     pub app_ids: List<common_v1::Uuid, 0, 500>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum MappingChangedType {
-    #[serde(rename = "mapping.changed")]
-    MappingChanged,
+crate::runtime::object_only!(SpendRevised);
+
+crate::runtime::string_enum! {
+    MappingChangedType {
+        "mapping.changed" => MappingChanged,
+    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum MappingChangedAppMappingSource {
-    #[serde(rename = "platform")]
-    Platform,
-    #[serde(rename = "manual")]
-    Manual,
+crate::runtime::string_enum! {
+    MappingChangedAppMappingSource {
+        "platform" => Platform,
+        "manual" => Manual,
+    }
 }
 
 /// A Campaign was mapped to an App or moved between Apps; data-core recomputes rollups and clears cache.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct MappingChanged {
     pub schema_version: Int<1, 1>,
     pub r#type: MappingChangedType,
@@ -130,6 +131,8 @@ pub struct MappingChanged {
     pub app_id: Option<common_v1::Uuid>,
     pub app_mapping_source: MappingChangedAppMappingSource,
 }
+
+crate::runtime::object_only!(MappingChanged);
 
 crate::runtime::tagged_union! {
     /// Message on Redis Stream events, stored as JSON in the entry field payload. Discriminated by type.

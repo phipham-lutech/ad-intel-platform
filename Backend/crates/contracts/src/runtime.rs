@@ -285,6 +285,133 @@ macro_rules! number_type {
     };
 }
 
+// A nested error message starts with "at <JSON Pointer>: " when the failing value sits below the value that reported
+// it. Buffered values (the tagged union reads the whole object before it knows the variant) lose the deserializer
+// path, so they carry the inner pointer in the message instead.
+pub fn json_pointer(path: &serde_path_to_error::Path) -> String {
+    path.iter()
+        .filter_map(|segment| match segment {
+            serde_path_to_error::Segment::Seq { index } => Some(format!("/{index}")),
+            serde_path_to_error::Segment::Map { key } => {
+                Some(format!("/{}", key.replace('~', "~0").replace('/', "~1")))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+pub fn split_located(message: &str) -> (&str, &str) {
+    message
+        .strip_prefix("at ")
+        .filter(|rest| rest.starts_with('/'))
+        .and_then(|rest| rest.split_once(": "))
+        .unwrap_or(("", message))
+}
+
+pub fn located(pointer: &str, message: &str) -> String {
+    let (inner, message) = split_located(message);
+    let pointer = format!("{pointer}{inner}");
+    if pointer.is_empty() {
+        message.to_owned()
+    } else {
+        format!("at {pointer}: {message}")
+    }
+}
+
+pub fn from_value_located<T: de::DeserializeOwned>(value: serde_json::Value) -> Result<T, String> {
+    serde_path_to_error::deserialize(value)
+        .map_err(|error| located(&json_pointer(error.path()), &error.inner().to_string()))
+}
+
+// Derived struct deserialization also accepts a positional JSON array, which JSON Schema rejects. Structs derive with
+// `remote = "Self"` so the derived code becomes inherent functions, and this wrapper only lets JSON objects reach them.
+macro_rules! object_only {
+    ($name:ident) => {
+        impl serde::Serialize for $name {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                $name::serialize(self, serializer)
+            }
+        }
+
+        impl<'de> serde::Deserialize<'de> for $name {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                struct ObjectVisitor;
+
+                impl<'de> serde::de::Visitor<'de> for ObjectVisitor {
+                    type Value = $name;
+
+                    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                        f.write_str(concat!("a JSON object for ", stringify!($name)))
+                    }
+
+                    fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<$name, A::Error> {
+                        $name::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+                    }
+                }
+
+                deserializer.deserialize_map(ObjectVisitor)
+            }
+        }
+    };
+}
+
+// Derived unit enums also accept the externally tagged map form ({"android": null}), which JSON Schema rejects, so
+// enums read a plain JSON string and nothing else.
+macro_rules! string_enum {
+    ($(#[$meta:meta])* $name:ident { $($value:literal => $variant:ident,)+ }) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum $name {
+            $($variant,)+
+        }
+
+        impl $name {
+            pub const VALUES: &'static [&'static str] = &[$($value),+];
+
+            pub fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $value,)+
+                }
+            }
+        }
+
+        impl std::fmt::Display for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(self.as_str())
+            }
+        }
+
+        impl serde::Serialize for $name {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.serialize_str(self.as_str())
+            }
+        }
+
+        impl<'de> serde::Deserialize<'de> for $name {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                struct StrVisitor;
+
+                impl serde::de::Visitor<'_> for StrVisitor {
+                    type Value = $name;
+
+                    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                        f.write_str(concat!("a string value of ", stringify!($name)))
+                    }
+
+                    fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<$name, E> {
+                        match value {
+                            $($value => Ok($name::$variant),)+
+                            other => Err(E::unknown_variant(other, $name::VALUES)),
+                        }
+                    }
+                }
+
+                deserializer.deserialize_str(StrVisitor)
+            }
+        }
+    };
+}
+
 // Variant structs keep their own tag field (a single value enum), so the union reads the tag, then hands the whole
 // object to the matching struct; serde's internally tagged enums would strip the tag and trip deny_unknown_fields.
 macro_rules! tagged_union {
@@ -306,12 +433,16 @@ macro_rules! tagged_union {
         impl<'de> serde::Deserialize<'de> for $name {
             fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
                 use serde::de::Error as _;
-                let value = <serde_json::Value as serde::Deserialize>::deserialize(deserializer)?;
-                let tag = value.get($tag).and_then(serde_json::Value::as_str).map(str::to_owned);
-                match tag.as_deref() {
-                    $(Some($value) => serde_json::from_value(value).map(Self::$variant).map_err(D::Error::custom),)+
-                    Some(other) => Err(D::Error::custom(format!("unknown {} {other:?}", $tag))),
-                    None => Err(D::Error::custom(format!("missing string field {}", $tag))),
+                let value = <serde_json::Map<String, serde_json::Value> as serde::Deserialize>::deserialize(deserializer)?;
+                let tag = value.get($tag).map(|tag| tag.as_str().map(str::to_owned));
+                let value = serde_json::Value::Object(value);
+                match tag {
+                    $(Some(Some(tag)) if tag == $value => {
+                        $crate::runtime::from_value_located(value).map(Self::$variant).map_err(D::Error::custom)
+                    })+
+                    Some(Some(other)) => Err(D::Error::custom(format!("at /{}: unknown {} {other:?}", $tag, $tag))),
+                    Some(None) => Err(D::Error::custom(format!("at /{}: expected a string", $tag))),
+                    None => Err(D::Error::missing_field($tag)),
                 }
             }
         }
@@ -331,4 +462,4 @@ macro_rules! registry {
     };
 }
 
-pub(crate) use {number_type, pattern_type, registry, tagged_union};
+pub(crate) use {number_type, object_only, pattern_type, registry, string_enum, tagged_union};

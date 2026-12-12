@@ -87,7 +87,11 @@ describe("invalid examples", () => {
     expect(validate(doc)).toBe(false);
     const parsed = zodFor(set.module, set.typeName).safeParse(doc);
     expect(parsed.success).toBe(false);
-    const reported = (parsed.error?.issues ?? []).map((issue) => encodePointer(issue.path));
+    const reported = (parsed.error?.issues ?? []).flatMap((issue) =>
+      issue.code === "unrecognized_keys"
+        ? issue.keys.map((key) => encodePointer([...issue.path, key]))
+        : [encodePointer(issue.path)],
+    );
     const hit = reported.some((p) => paths.some((op) => pointersOverlap(p, op.path)));
     expect({ reported, hit }).toEqual({ reported, hit: true });
   });

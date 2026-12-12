@@ -17,35 +17,28 @@ crate::runtime::pattern_type! {
     Some(512)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum IngestRawSource {
-    #[serde(rename = "meta")]
-    Meta,
-    #[serde(rename = "google")]
-    Google,
-    #[serde(rename = "tiktok")]
-    Tiktok,
-    #[serde(rename = "adjust")]
-    Adjust,
+crate::runtime::string_enum! {
+    IngestRawSource {
+        "meta" => Meta,
+        "google" => Google,
+        "tiktok" => Tiktok,
+        "adjust" => Adjust,
+    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum IngestRawKind {
-    #[serde(rename = "delivery")]
-    Delivery,
-    #[serde(rename = "structure")]
-    Structure,
-    #[serde(rename = "cohort")]
-    Cohort,
-    #[serde(rename = "active_ad_revenue")]
-    ActiveAdRevenue,
-    #[serde(rename = "skan")]
-    Skan,
+crate::runtime::string_enum! {
+    IngestRawKind {
+        "delivery" => Delivery,
+        "structure" => Structure,
+        "cohort" => Cohort,
+        "active_ad_revenue" => ActiveAdRevenue,
+        "skan" => Skan,
+    }
 }
 
 /// Message on Redis Stream ingest.raw: a Raw Payload is stored on R2 and ready for data-core.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct IngestRaw {
     pub schema_version: Int<1, 1>,
     pub source: IngestRawSource,
@@ -63,3 +56,5 @@ pub struct IngestRaw {
     /// True when the worker knew at fetch time that only a Provisional FX rate exists for the date.
     pub fx_provisional: bool,
 }
+
+crate::runtime::object_only!(IngestRaw);

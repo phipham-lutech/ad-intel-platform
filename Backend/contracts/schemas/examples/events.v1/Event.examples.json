@@ -166,6 +166,26 @@
           "value": 2
         }
       ]
+    },
+    "install_dates_array_form": {
+      "base": "cohort_batch_completed",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/install_dates",
+          "value": ["2026-10-14", "2026-12-05"]
+        }
+      ]
+    },
+    "array_form": {
+      "base": "fx_updated",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": [1, "fx.updated"]
+        }
+      ]
     }
   }
 }

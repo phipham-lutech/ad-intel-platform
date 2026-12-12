@@ -7,43 +7,40 @@ use crate::runtime::{Int, List, Text};
 use super::common_v1;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct AttributeFilter {
     pub attribute: common_v1::CreativeAttribute,
     pub value: common_v1::AttributeValue,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum CreativeSortField {
-    #[serde(rename = "spend_usd")]
-    SpendUsd,
-    #[serde(rename = "attributed_installs")]
-    AttributedInstalls,
-    #[serde(rename = "cpi")]
-    Cpi,
-    #[serde(rename = "roas")]
-    Roas,
-    #[serde(rename = "ipm")]
-    Ipm,
-    #[serde(rename = "score")]
-    Score,
-    #[serde(rename = "hook_rate")]
-    HookRate,
-    #[serde(rename = "display_name")]
-    DisplayName,
+crate::runtime::object_only!(AttributeFilter);
+
+crate::runtime::string_enum! {
+    CreativeSortField {
+        "spend_usd" => SpendUsd,
+        "attributed_installs" => AttributedInstalls,
+        "cpi" => Cpi,
+        "roas" => Roas,
+        "ipm" => Ipm,
+        "score" => Score,
+        "hook_rate" => HookRate,
+        "display_name" => DisplayName,
+    }
 }
 
 /// Rows with null in the sort field always come last.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct CreativeSort {
     pub field: CreativeSortField,
     pub order: common_v1::SortOrder,
 }
 
+crate::runtime::object_only!(CreativeSort);
+
 /// JSON body of POST /internal/analytics/creative-list, sent by api after Permission and App Scope checks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct AnalyticsCreativeListQuery {
     /// App Scope resolved by api. Empty means the user may see no App and the response has no rows, never all Apps.
     pub app_ids: List<common_v1::Uuid, 0, 1000>,
@@ -65,8 +62,10 @@ pub struct AnalyticsCreativeListQuery {
     pub limit: Int<1, 200>,
 }
 
+crate::runtime::object_only!(AnalyticsCreativeListQuery);
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct CreativeRow {
     pub creative_id: common_v1::Uuid,
     pub display_name: Text<1, 512>,
@@ -97,9 +96,11 @@ pub struct CreativeRow {
     pub mmp_pending: bool,
 }
 
+crate::runtime::object_only!(CreativeRow);
+
 /// Page of Creative rows, one per Evaluation unit (Creative, App, OS, Ad Platform).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct AnalyticsCreativeList {
     pub schema_version: Int<1, 1>,
     pub rows: List<CreativeRow, 0, 200>,
@@ -107,3 +108,5 @@ pub struct AnalyticsCreativeList {
     pub next_cursor: Option<common_v1::Cursor>,
     pub total: common_v1::Count,
 }
+
+crate::runtime::object_only!(AnalyticsCreativeList);

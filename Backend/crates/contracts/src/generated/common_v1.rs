@@ -100,12 +100,11 @@ crate::runtime::number_type! {
     Confidence, 0.0, 1.0
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Os {
-    #[serde(rename = "android")]
-    Android,
-    #[serde(rename = "ios")]
-    Ios,
+crate::runtime::string_enum! {
+    Os {
+        "android" => Android,
+        "ios" => Ios,
+    }
 }
 
 crate::runtime::pattern_type! {
@@ -116,20 +115,15 @@ crate::runtime::pattern_type! {
     Some(32)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum CohortAge {
-    #[serde(rename = "d0")]
-    D0,
-    #[serde(rename = "d1")]
-    D1,
-    #[serde(rename = "d3")]
-    D3,
-    #[serde(rename = "d7")]
-    D7,
-    #[serde(rename = "d14")]
-    D14,
-    #[serde(rename = "d30")]
-    D30,
+crate::runtime::string_enum! {
+    CohortAge {
+        "d0" => D0,
+        "d1" => D1,
+        "d3" => D3,
+        "d7" => D7,
+        "d14" => D14,
+        "d30" => D30,
+    }
 }
 
 /// Hour 0..23 in UTC+7 within a Reporting Date.
@@ -138,40 +132,31 @@ pub type ReportingHour = Int<0, 23>;
 /// Non-negative safe integer count (installs, impressions, clicks).
 pub type Count = Int<0, 9007199254740991>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Level {
-    #[serde(rename = "campaign")]
-    Campaign,
-    #[serde(rename = "creative")]
-    Creative,
+crate::runtime::string_enum! {
+    Level {
+        "campaign" => Campaign,
+        "creative" => Creative,
+    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Label {
-    #[serde(rename = "learning")]
-    Learning,
-    #[serde(rename = "candidate")]
-    Candidate,
-    #[serde(rename = "winner")]
-    Winner,
-    #[serde(rename = "underperform")]
-    Underperform,
-    #[serde(rename = "fatigued")]
-    Fatigued,
+crate::runtime::string_enum! {
+    Label {
+        "learning" => Learning,
+        "candidate" => Candidate,
+        "winner" => Winner,
+        "underperform" => Underperform,
+        "fatigued" => Fatigued,
+    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum GateCode {
-    #[serde(rename = "G1")]
-    G1,
-    #[serde(rename = "G2")]
-    G2,
-    #[serde(rename = "G3")]
-    G3,
-    #[serde(rename = "G4")]
-    G4,
-    #[serde(rename = "G5")]
-    G5,
+crate::runtime::string_enum! {
+    GateCode {
+        "G1" => G1,
+        "G2" => G2,
+        "G3" => G3,
+        "G4" => G4,
+        "G5" => G5,
+    }
 }
 
 crate::runtime::pattern_type! {
@@ -182,28 +167,19 @@ crate::runtime::pattern_type! {
     None
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum CreativeAttribute {
-    #[serde(rename = "format")]
-    Format,
-    #[serde(rename = "concept")]
-    Concept,
-    #[serde(rename = "hook_type")]
-    HookType,
-    #[serde(rename = "hook_seconds")]
-    HookSeconds,
-    #[serde(rename = "opening_visual")]
-    OpeningVisual,
-    #[serde(rename = "pace_bucket")]
-    PaceBucket,
-    #[serde(rename = "cta")]
-    Cta,
-    #[serde(rename = "aspect_ratio")]
-    AspectRatio,
-    #[serde(rename = "audience")]
-    Audience,
-    #[serde(rename = "proof")]
-    Proof,
+crate::runtime::string_enum! {
+    CreativeAttribute {
+        "format" => Format,
+        "concept" => Concept,
+        "hook_type" => HookType,
+        "hook_seconds" => HookSeconds,
+        "opening_visual" => OpeningVisual,
+        "pace_bucket" => PaceBucket,
+        "cta" => Cta,
+        "aspect_ratio" => AspectRatio,
+        "audience" => Audience,
+        "proof" => Proof,
+    }
 }
 
 crate::runtime::pattern_type! {
@@ -217,25 +193,26 @@ crate::runtime::pattern_type! {
 /// Opaque pagination cursor.
 pub type Cursor = Text<1, 512>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum SortOrder {
-    #[serde(rename = "asc")]
-    Asc,
-    #[serde(rename = "desc")]
-    Desc,
+crate::runtime::string_enum! {
+    SortOrder {
+        "asc" => Asc,
+        "desc" => Desc,
+    }
 }
 
 /// Inclusive range of calendar dates; from <= to is checked by the consumer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct DateRange {
     pub from: CalendarDate,
     pub to: CalendarDate,
 }
 
+crate::runtime::object_only!(DateRange);
+
 /// Gate outcome per Gate; null when no Evaluation exists yet.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct Gates {
     #[serde(deserialize_with = "Option::deserialize")]
     pub g1_days: Option<bool>,
@@ -248,3 +225,5 @@ pub struct Gates {
     #[serde(deserialize_with = "Option::deserialize")]
     pub g5_stability: Option<bool>,
 }
+
+crate::runtime::object_only!(Gates);

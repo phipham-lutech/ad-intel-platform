@@ -23,6 +23,18 @@
           "value": "Android"
         }
       ]
+    },
+    "map_form": {
+      "base": "android",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": {
+            "android": null
+          }
+        }
+      ]
     }
   }
 }

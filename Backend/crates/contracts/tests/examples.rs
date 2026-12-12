@@ -105,8 +105,12 @@ fn apply_patch(base: &Value, ops: &[Value]) -> Value {
     doc
 }
 
-fn pointers_overlap(a: &str, b: &str) -> bool {
-    a == b || a.starts_with(&format!("{b}/")) || b.starts_with(&format!("{a}/"))
+// The root pointer would overlap every path, so an error at the root only counts when the patch replaced the root.
+fn pointers_overlap(reported: &str, patched: &str) -> bool {
+    if reported.is_empty() || patched.is_empty() {
+        return reported == patched;
+    }
+    reported == patched || reported.starts_with(&format!("{patched}/")) || patched.starts_with(&format!("{reported}/"))
 }
 
 fn json_eq(a: &Value, b: &Value) -> bool {
@@ -135,24 +139,26 @@ impl TypeVisitor for Parse<'_> {
         match serde_path_to_error::deserialize::<_, T>(&mut de) {
             Ok(parsed) => Outcome::Accepted(serde_json::to_value(parsed).unwrap()),
             Err(error) => {
-                let pointer = error
-                    .path()
-                    .iter()
-                    .filter_map(|segment| match segment {
-                        serde_path_to_error::Segment::Seq { index } => Some(format!("/{index}")),
-                        serde_path_to_error::Segment::Map { key } => {
-                            Some(format!("/{}", key.replace('~', "~0").replace('/', "~1")))
-                        }
-                        _ => None,
-                    })
-                    .collect();
-                Outcome::Rejected {
-                    pointer,
-                    message: error.inner().to_string(),
-                }
+                let outer = contracts::runtime::json_pointer(error.path());
+                let full = error.inner().to_string();
+                let (inner, message) = contracts::runtime::split_located(&full);
+                let message = message.to_owned();
+                let pointer = format!("{outer}{inner}{}", field_suffix(&message));
+                Outcome::Rejected { pointer, message }
             }
         }
     }
+}
+
+// A missing field error is reported at the object that should hold the field; point at the field itself so the check
+// below can tell it apart from an unrelated failure of the whole object.
+fn field_suffix(message: &str) -> String {
+    message
+        .strip_prefix("missing field `")
+        .and_then(|rest| rest.split_once('`'))
+        .map_or_else(String::new, |(name, _)| {
+            format!("/{}", name.replace('~', "~0").replace('/', "~1"))
+        })
 }
 
 fn parse(module: &str, type_name: &str, doc: &Value) -> Outcome {

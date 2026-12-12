@@ -8,7 +8,7 @@ use super::common_v1;
 
 /// JSON body of POST /internal/analytics/cohort-curve, sent by api after Permission and App Scope checks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct AnalyticsCohortCurveQuery {
     /// App Scope resolved by api. Empty means the user may see no App and the response has no rows, never all Apps.
     pub app_ids: List<common_v1::Uuid, 0, 1000>,
@@ -22,9 +22,11 @@ pub struct AnalyticsCohortCurveQuery {
     pub range: common_v1::DateRange,
 }
 
+crate::runtime::object_only!(AnalyticsCohortCurveQuery);
+
 /// Revenue fields are null (Pending) until Adjust reports them; "0" means Adjust confirmed zero.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct CohortPoint {
     pub cohort_age: common_v1::CohortAge,
     pub spend_usd: common_v1::Money,
@@ -46,10 +48,14 @@ pub struct CohortPoint {
     pub matured: bool,
 }
 
+crate::runtime::object_only!(CohortPoint);
+
 /// Cumulative Cohort revenue, ROAS and LTV by Cohort Age for a Campaign or Creative.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct AnalyticsCohortCurve {
     pub schema_version: Int<1, 1>,
     pub points: List<CohortPoint, 0, 6>,
 }
+
+crate::runtime::object_only!(AnalyticsCohortCurve);

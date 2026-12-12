@@ -7,17 +7,21 @@ use crate::runtime::List;
 use super::common_v1;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct AttributeGuess {
     pub attribute: common_v1::CreativeAttribute,
     pub value: common_v1::AttributeValue,
     pub confidence: common_v1::Confidence,
 }
 
+crate::runtime::object_only!(AttributeGuess);
+
 /// JSON the model returns for purpose CREATIVE_ATTRIBUTES. confidence >= 0.9 applies, 0.7..0.9 goes to review, below
 /// 0.7 is dropped. Values outside the admin catalog are rejected by the caller.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct LlmCreativeAttributesOutput {
     pub attributes: List<AttributeGuess, 0, 10>,
 }
+
+crate::runtime::object_only!(LlmCreativeAttributesOutput);

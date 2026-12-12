@@ -88,6 +88,8 @@ function child(parent: Json, token: string): Json {
   return parent[token] ?? null;
 }
 
-export function pointersOverlap(a: string, b: string): boolean {
-  return a === b || a.startsWith(b + "/") || b.startsWith(a + "/");
+// The root pointer would overlap every path, so an error at the root only counts when the patch replaced the root.
+export function pointersOverlap(reported: string, patched: string): boolean {
+  if (reported === "" || patched === "") return reported === patched;
+  return reported === patched || reported.startsWith(patched + "/") || patched.startsWith(reported + "/");
 }

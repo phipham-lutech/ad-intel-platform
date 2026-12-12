@@ -6,35 +6,31 @@ use crate::runtime::{Int, List, Text};
 
 use super::common_v1;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum CampaignSortField {
-    #[serde(rename = "spend_usd")]
-    SpendUsd,
-    #[serde(rename = "attributed_installs")]
-    AttributedInstalls,
-    #[serde(rename = "cpi")]
-    Cpi,
-    #[serde(rename = "roas")]
-    Roas,
-    #[serde(rename = "ipm")]
-    Ipm,
-    #[serde(rename = "score")]
-    Score,
-    #[serde(rename = "name")]
-    Name,
+crate::runtime::string_enum! {
+    CampaignSortField {
+        "spend_usd" => SpendUsd,
+        "attributed_installs" => AttributedInstalls,
+        "cpi" => Cpi,
+        "roas" => Roas,
+        "ipm" => Ipm,
+        "score" => Score,
+        "name" => Name,
+    }
 }
 
 /// Rows with null in the sort field always come last.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct CampaignSort {
     pub field: CampaignSortField,
     pub order: common_v1::SortOrder,
 }
 
+crate::runtime::object_only!(CampaignSort);
+
 /// JSON body of POST /internal/analytics/campaign-list, sent by api after Permission and App Scope checks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct AnalyticsCampaignListQuery {
     /// App Scope resolved by api. Empty means the user may see no App and the response has no rows, never all Apps.
     pub app_ids: List<common_v1::Uuid, 0, 1000>,
@@ -54,8 +50,10 @@ pub struct AnalyticsCampaignListQuery {
     pub limit: Int<1, 200>,
 }
 
+crate::runtime::object_only!(AnalyticsCampaignListQuery);
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct CampaignRow {
     pub campaign_id: common_v1::Uuid,
     pub name: Text<1, 512>,
@@ -82,9 +80,11 @@ pub struct CampaignRow {
     pub mmp_pending: bool,
 }
 
+crate::runtime::object_only!(CampaignRow);
+
 /// Page of Campaign rows with metrics and Evaluation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct AnalyticsCampaignList {
     pub schema_version: Int<1, 1>,
     pub rows: List<CampaignRow, 0, 200>,
@@ -92,3 +92,5 @@ pub struct AnalyticsCampaignList {
     pub next_cursor: Option<common_v1::Cursor>,
     pub total: common_v1::Count,
 }
+
+crate::runtime::object_only!(AnalyticsCampaignList);

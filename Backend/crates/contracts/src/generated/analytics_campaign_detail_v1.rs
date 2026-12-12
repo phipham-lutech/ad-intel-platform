@@ -9,7 +9,7 @@ use super::common_v1;
 
 /// JSON body of POST /internal/analytics/campaign-detail, sent by api after Permission and App Scope checks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct AnalyticsCampaignDetailQuery {
     /// App Scope resolved by api. Empty means the user may see no App and the response has no rows, never all Apps.
     pub app_ids: List<common_v1::Uuid, 0, 1000>,
@@ -18,8 +18,10 @@ pub struct AnalyticsCampaignDetailQuery {
     pub cohort_age: common_v1::CohortAge,
 }
 
+crate::runtime::object_only!(AnalyticsCampaignDetailQuery);
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct CampaignInfo {
     pub campaign_id: common_v1::Uuid,
     pub name: Text<1, 512>,
@@ -30,9 +32,11 @@ pub struct CampaignInfo {
     pub status: Text<1, 64>,
 }
 
+crate::runtime::object_only!(CampaignInfo);
+
 /// Percentile of each component inside the Peer Group; null when not computed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct ComponentScores {
     #[serde(deserialize_with = "Option::deserialize")]
     pub s_rev: Option<common_v1::Percent>,
@@ -48,8 +52,10 @@ pub struct ComponentScores {
     pub s_trust: Option<common_v1::Percent>,
 }
 
+crate::runtime::object_only!(ComponentScores);
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct GateDetail {
     pub gate: common_v1::GateCode,
     pub passed: bool,
@@ -58,8 +64,10 @@ pub struct GateDetail {
     pub threshold: common_v1::Decimal,
 }
 
+crate::runtime::object_only!(GateDetail);
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct EvaluationDetail {
     pub evaluation_id: common_v1::Uuid,
     pub eval_date: common_v1::CalendarDate,
@@ -76,8 +84,10 @@ pub struct EvaluationDetail {
     pub gates: List<GateDetail, 5, 5>,
 }
 
+crate::runtime::object_only!(EvaluationDetail);
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct Totals {
     pub spend_usd: common_v1::Money,
     pub impressions: common_v1::Count,
@@ -100,8 +110,10 @@ pub struct Totals {
     pub mmp_pending: bool,
 }
 
+crate::runtime::object_only!(Totals);
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct TrendPoint {
     pub date: common_v1::CalendarDate,
     pub spend_usd: common_v1::Money,
@@ -119,8 +131,10 @@ pub struct TrendPoint {
     pub ipm_acceleration: Option<common_v1::Decimal>,
 }
 
+crate::runtime::object_only!(TrendPoint);
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct ChildCreative {
     pub creative_id: common_v1::Uuid,
     pub display_name: Text<1, 512>,
@@ -131,9 +145,11 @@ pub struct ChildCreative {
     pub label: Option<common_v1::Label>,
 }
 
+crate::runtime::object_only!(ChildCreative);
+
 /// Campaign header, latest Evaluation, totals, Cohort curve, daily trend and child Creatives.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct AnalyticsCampaignDetail {
     pub schema_version: Int<1, 1>,
     pub campaign: CampaignInfo,
@@ -144,3 +160,5 @@ pub struct AnalyticsCampaignDetail {
     pub trend: List<TrendPoint, 0, 92>,
     pub creatives: List<ChildCreative, 0, 200>,
 }
+
+crate::runtime::object_only!(AnalyticsCampaignDetail);

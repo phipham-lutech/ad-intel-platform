@@ -34,6 +34,16 @@
           "value": "true"
         }
       ]
+    },
+    "array_form": {
+      "base": "evaluated",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": [true, null, false, true, null]
+        }
+      ]
     }
   }
 }

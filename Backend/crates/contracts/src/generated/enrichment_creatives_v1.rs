@@ -31,7 +31,7 @@ crate::runtime::pattern_type! {
 
 /// Tokens parsed from the file name by the Naming Convention; all null when the name did not parse.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct NamingParts {
     #[serde(deserialize_with = "Option::deserialize")]
     pub app_code: Option<Text<1, 128>>,
@@ -57,19 +57,19 @@ pub struct NamingParts {
     pub seq: Option<Text<1, 128>>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum MediaSpecOrientation {
-    #[serde(rename = "PORTRAIT")]
-    Portrait,
-    #[serde(rename = "LANDSCAPE")]
-    Landscape,
-    #[serde(rename = "SQUARE")]
-    Square,
+crate::runtime::object_only!(NamingParts);
+
+crate::runtime::string_enum! {
+    MediaSpecOrientation {
+        "PORTRAIT" => Portrait,
+        "LANDSCAPE" => Landscape,
+        "SQUARE" => Square,
+    }
 }
 
 /// Technical metadata measured in the browser; display only.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct MediaSpec {
     #[serde(deserialize_with = "Option::deserialize")]
     pub width: Option<common_v1::Count>,
@@ -83,9 +83,11 @@ pub struct MediaSpec {
     pub duration_ms: Option<common_v1::Count>,
 }
 
+crate::runtime::object_only!(MediaSpec);
+
 /// Gemini media analysis after the Ads Management anti-corruption layer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct MediaAnalysis {
     pub summary: Text<1, 2000>,
     pub visual_style: List<Text<1, 128>, 0, 20>,
@@ -96,19 +98,19 @@ pub struct MediaAnalysis {
     pub confidence: common_v1::Confidence,
 }
 
-/// Ads Management platform code; maps to meta, google, tiktok.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum PlatformRefPlatform {
-    #[serde(rename = "META")]
-    Meta,
-    #[serde(rename = "GOOGLE_ADS")]
-    GoogleAds,
-    #[serde(rename = "TIKTOK")]
-    Tiktok,
+crate::runtime::object_only!(MediaAnalysis);
+
+crate::runtime::string_enum! {
+    /// Ads Management platform code; maps to meta, google, tiktok.
+    PlatformRefPlatform {
+        "META" => Meta,
+        "GOOGLE_ADS" => GoogleAds,
+        "TIKTOK" => Tiktok,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct PlatformRef {
     /// Ads Management platform code; maps to meta, google, tiktok.
     pub platform: PlatformRefPlatform,
@@ -118,20 +120,20 @@ pub struct PlatformRef {
     pub external_ref: common_v1::ExternalId,
 }
 
-/// Ads Management platform code; maps to meta, google, tiktok.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum AdRefPlatform {
-    #[serde(rename = "META")]
-    Meta,
-    #[serde(rename = "GOOGLE_ADS")]
-    GoogleAds,
-    #[serde(rename = "TIKTOK")]
-    Tiktok,
+crate::runtime::object_only!(PlatformRef);
+
+crate::runtime::string_enum! {
+    /// Ads Management platform code; maps to meta, google, tiktok.
+    AdRefPlatform {
+        "META" => Meta,
+        "GOOGLE_ADS" => GoogleAds,
+        "TIKTOK" => Tiktok,
+    }
 }
 
 /// Ad published from this asset.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct AdRef {
     /// Ads Management platform code; maps to meta, google, tiktok.
     pub platform: AdRefPlatform,
@@ -139,8 +141,10 @@ pub struct AdRef {
     pub external_ad_id: common_v1::ExternalId,
 }
 
+crate::runtime::object_only!(AdRef);
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct EnrichmentCreative {
     /// creative_assets.id in Ads Management.
     pub asset_id: common_v1::Uuid,
@@ -156,13 +160,17 @@ pub struct EnrichmentCreative {
     pub ad_refs: List<AdRef, 0, 500>,
 }
 
+crate::runtime::object_only!(EnrichmentCreative);
+
 /// Response of Ads Management GET /internal/v1/creatives?updated_since=&cursor=&limit= (API key auth). Pages are
 /// ordered by updated_at then asset_id; never contains tokens or secrets.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct EnrichmentCreativesPage {
     pub schema_version: Int<1, 1>,
     pub items: List<EnrichmentCreative, 0, 500>,
     #[serde(deserialize_with = "Option::deserialize")]
     pub next_cursor: Option<common_v1::Cursor>,
 }
+
+crate::runtime::object_only!(EnrichmentCreativesPage);

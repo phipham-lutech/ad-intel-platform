@@ -8,7 +8,7 @@ use super::common_v1;
 
 /// JSON body of POST /internal/analytics/overview, sent by api after Permission and App Scope checks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct AnalyticsOverviewQuery {
     /// App Scope resolved by api. Empty means the user may see no App and the response has no rows, never all Apps.
     pub app_ids: List<common_v1::Uuid, 0, 1000>,
@@ -20,8 +20,10 @@ pub struct AnalyticsOverviewQuery {
     pub cohort_age: common_v1::CohortAge,
 }
 
+crate::runtime::object_only!(AnalyticsOverviewQuery);
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct Kpis {
     pub spend_usd: common_v1::Money,
     #[serde(deserialize_with = "Option::deserialize")]
@@ -37,8 +39,10 @@ pub struct Kpis {
     pub mmp_pending: bool,
 }
 
+crate::runtime::object_only!(Kpis);
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct DailyPoint {
     pub date: common_v1::CalendarDate,
     pub spend_usd: common_v1::Money,
@@ -48,8 +52,10 @@ pub struct DailyPoint {
     pub roas: Option<common_v1::Decimal>,
 }
 
+crate::runtime::object_only!(DailyPoint);
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct PlatformSplit {
     pub platform_code: common_v1::PlatformCode,
     pub spend_usd: common_v1::Money,
@@ -61,8 +67,10 @@ pub struct PlatformSplit {
     pub roas: Option<common_v1::Decimal>,
 }
 
+crate::runtime::object_only!(PlatformSplit);
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct LabelChange {
     pub level: common_v1::Level,
     pub subject_id: common_v1::Uuid,
@@ -74,9 +82,11 @@ pub struct LabelChange {
     pub changed_on: common_v1::CalendarDate,
 }
 
+crate::runtime::object_only!(LabelChange);
+
 /// Overview KPI, daily series, split by Ad Platform.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct AnalyticsOverview {
     pub schema_version: Int<1, 1>,
     pub data_as_of: common_v1::Timestamp,
@@ -85,3 +95,5 @@ pub struct AnalyticsOverview {
     pub by_platform: List<PlatformSplit, 0, 20>,
     pub label_changes: List<LabelChange, 0, 20>,
 }
+
+crate::runtime::object_only!(AnalyticsOverview);

@@ -142,16 +142,13 @@ class RustModuleWriter {
         return ["crate::runtime::tagged_union! {", ...docs(decl.description, "    "), open, ...variants, "    }", "}"];
       }
       case "enum": {
-        this.usesSerde = true;
-        const variants = decl.values.flatMap((v) => [
-          `    #[serde(rename = ${JSON.stringify(v)})]`,
-          `    ${variantIdent(v)},`,
-        ]);
+        const variants = decl.values.map((v) => `        ${JSON.stringify(v)} => ${variantIdent(v)},`);
         return [
-          ...head,
-          "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]",
-          `pub enum ${decl.name} {`,
+          "crate::runtime::string_enum! {",
+          ...docs(decl.description, "    "),
+          `    ${decl.name} {`,
           ...variants,
+          "    }",
           "}",
         ];
       }
@@ -162,10 +159,12 @@ class RustModuleWriter {
         return [
           ...head,
           "#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]",
-          "#[serde(deny_unknown_fields)]",
+          '#[serde(remote = "Self", deny_unknown_fields)]',
           `pub struct ${decl.name} {`,
           ...decl.fields.flatMap((f) => this.field(f)),
           "}",
+          "",
+          `crate::runtime::object_only!(${decl.name});`,
         ];
       }
     }

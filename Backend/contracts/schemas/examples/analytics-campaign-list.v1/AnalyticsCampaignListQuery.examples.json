@@ -69,6 +69,18 @@
           "value": ""
         }
       ]
+    },
+    "os_map_form": {
+      "base": "sorted",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/os",
+          "value": {
+            "android": null
+          }
+        }
+      ]
     }
   }
 }

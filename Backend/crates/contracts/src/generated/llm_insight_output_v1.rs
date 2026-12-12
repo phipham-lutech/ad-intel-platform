@@ -6,16 +6,15 @@ use crate::runtime::{List, Text};
 
 use super::common_v1;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum InsightDraftStatementCode {
-    #[serde(rename = "attribute_value_outperforms")]
-    AttributeValueOutperforms,
-    #[serde(rename = "attribute_value_underperforms")]
-    AttributeValueUnderperforms,
+crate::runtime::string_enum! {
+    InsightDraftStatementCode {
+        "attribute_value_outperforms" => AttributeValueOutperforms,
+        "attribute_value_underperforms" => AttributeValueUnderperforms,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct InsightDraft {
     pub statement_code: InsightDraftStatementCode,
     pub attribute: common_v1::CreativeAttribute,
@@ -25,9 +24,13 @@ pub struct InsightDraft {
     pub text_vi: Text<1, 600>,
 }
 
+crate::runtime::object_only!(InsightDraft);
+
 /// JSON the model returns for purpose INSIGHT_DRAFT; each draft becomes an Insight in status proposed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct LlmInsightOutput {
     pub insights: List<InsightDraft, 0, 10>,
 }
+
+crate::runtime::object_only!(LlmInsightOutput);

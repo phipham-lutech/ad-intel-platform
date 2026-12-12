@@ -7,57 +7,54 @@ use crate::runtime::{List, Text};
 use super::common_v1;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct Statement {
     pub text_vi: Text<1, 600>,
     pub evidence_ids: List<common_v1::EvidenceId, 1, 10>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum ActionAction {
-    #[serde(rename = "increase_budget")]
-    IncreaseBudget,
-    #[serde(rename = "keep_budget")]
-    KeepBudget,
-    #[serde(rename = "decrease_budget")]
-    DecreaseBudget,
-    #[serde(rename = "pause")]
-    Pause,
-    #[serde(rename = "refresh_creative")]
-    RefreshCreative,
-    #[serde(rename = "wait_for_data")]
-    WaitForData,
+crate::runtime::object_only!(Statement);
+
+crate::runtime::string_enum! {
+    ActionAction {
+        "increase_budget" => IncreaseBudget,
+        "keep_budget" => KeepBudget,
+        "decrease_budget" => DecreaseBudget,
+        "pause" => Pause,
+        "refresh_creative" => RefreshCreative,
+        "wait_for_data" => WaitForData,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct Action {
     pub action: ActionAction,
     pub text_vi: Text<1, 300>,
     pub evidence_ids: List<common_v1::EvidenceId, 1, 10>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum LlmRecommendationOutputVerdict {
-    #[serde(rename = "scale")]
-    Scale,
-    #[serde(rename = "hold")]
-    Hold,
-    #[serde(rename = "cut")]
-    Cut,
-    #[serde(rename = "refresh_creative")]
-    RefreshCreative,
-    #[serde(rename = "insufficient_evidence")]
-    InsufficientEvidence,
+crate::runtime::object_only!(Action);
+
+crate::runtime::string_enum! {
+    LlmRecommendationOutputVerdict {
+        "scale" => Scale,
+        "hold" => Hold,
+        "cut" => Cut,
+        "refresh_creative" => RefreshCreative,
+        "insufficient_evidence" => InsufficientEvidence,
+    }
 }
 
 /// JSON the model returns for purpose EVALUATION_EXPLAIN. The verifier also requires at least one counter_evidence item
 /// when verdict is not insufficient_evidence, known evidence_ids and numbers that match the pack.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct LlmRecommendationOutput {
     pub verdict: LlmRecommendationOutputVerdict,
     pub claims: List<Statement, 0, 8>,
     pub counter_evidence: List<Statement, 0, 8>,
     pub actions: List<Action, 0, 5>,
 }
+
+crate::runtime::object_only!(LlmRecommendationOutput);

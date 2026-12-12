@@ -8,7 +8,7 @@ use super::common_v1;
 
 /// What was evaluated. Deliberately has no Label, operator opinion or person name.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct Subject {
     pub level: common_v1::Level,
     pub subject_id: common_v1::Uuid,
@@ -20,108 +20,70 @@ pub struct Subject {
     pub platform_only: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum FactMetric {
-    #[serde(rename = "spend_usd")]
-    SpendUsd,
-    #[serde(rename = "impressions")]
-    Impressions,
-    #[serde(rename = "link_clicks")]
-    LinkClicks,
-    #[serde(rename = "attributed_installs")]
-    AttributedInstalls,
-    #[serde(rename = "click_through_installs")]
-    ClickThroughInstalls,
-    #[serde(rename = "view_through_installs")]
-    ViewThroughInstalls,
-    #[serde(rename = "cpm")]
-    Cpm,
-    #[serde(rename = "link_ctr")]
-    LinkCtr,
-    #[serde(rename = "cpc")]
-    Cpc,
-    #[serde(rename = "ct_cvr")]
-    CtCvr,
-    #[serde(rename = "mmp_cvr")]
-    MmpCvr,
-    #[serde(rename = "ipm")]
-    Ipm,
-    #[serde(rename = "cpi")]
-    Cpi,
-    #[serde(rename = "platform_cpi")]
-    PlatformCpi,
-    #[serde(rename = "roas_all")]
-    RoasAll,
-    #[serde(rename = "roas_ad")]
-    RoasAd,
-    #[serde(rename = "roas_iap")]
-    RoasIap,
-    #[serde(rename = "roas_sub")]
-    RoasSub,
-    #[serde(rename = "ltv")]
-    Ltv,
-    #[serde(rename = "hook_rate")]
-    HookRate,
-    #[serde(rename = "retention")]
-    Retention,
-    #[serde(rename = "score")]
-    Score,
-    #[serde(rename = "s_rev")]
-    SRev,
-    #[serde(rename = "s_acq")]
-    SAcq,
-    #[serde(rename = "s_conv")]
-    SConv,
-    #[serde(rename = "s_ret")]
-    SRet,
-    #[serde(rename = "s_stab")]
-    SStab,
-    #[serde(rename = "s_trust")]
-    STrust,
-    #[serde(rename = "data_trust")]
-    DataTrust,
-    #[serde(rename = "coverage")]
-    Coverage,
-    #[serde(rename = "freshness")]
-    Freshness,
-    #[serde(rename = "revision_stability")]
-    RevisionStability,
-    #[serde(rename = "good_time_ratio")]
-    GoodTimeRatio,
-    #[serde(rename = "active_days")]
-    ActiveDays,
+crate::runtime::object_only!(Subject);
+
+crate::runtime::string_enum! {
+    FactMetric {
+        "spend_usd" => SpendUsd,
+        "impressions" => Impressions,
+        "link_clicks" => LinkClicks,
+        "attributed_installs" => AttributedInstalls,
+        "click_through_installs" => ClickThroughInstalls,
+        "view_through_installs" => ViewThroughInstalls,
+        "cpm" => Cpm,
+        "link_ctr" => LinkCtr,
+        "cpc" => Cpc,
+        "ct_cvr" => CtCvr,
+        "mmp_cvr" => MmpCvr,
+        "ipm" => Ipm,
+        "cpi" => Cpi,
+        "platform_cpi" => PlatformCpi,
+        "roas_all" => RoasAll,
+        "roas_ad" => RoasAd,
+        "roas_iap" => RoasIap,
+        "roas_sub" => RoasSub,
+        "ltv" => Ltv,
+        "hook_rate" => HookRate,
+        "retention" => Retention,
+        "score" => Score,
+        "s_rev" => SRev,
+        "s_acq" => SAcq,
+        "s_conv" => SConv,
+        "s_ret" => SRet,
+        "s_stab" => SStab,
+        "s_trust" => STrust,
+        "data_trust" => DataTrust,
+        "coverage" => Coverage,
+        "freshness" => Freshness,
+        "revision_stability" => RevisionStability,
+        "good_time_ratio" => GoodTimeRatio,
+        "active_days" => ActiveDays,
+    }
 }
 
-/// value is the metric over window; velocity and acceleration are the latest daily changes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum FactStat {
-    #[serde(rename = "value")]
-    Value,
-    #[serde(rename = "velocity")]
-    Velocity,
-    #[serde(rename = "acceleration")]
-    Acceleration,
+crate::runtime::string_enum! {
+    /// value is the metric over window; velocity and acceleration are the latest daily changes.
+    FactStat {
+        "value" => Value,
+        "velocity" => Velocity,
+        "acceleration" => Acceleration,
+    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum FactUnit {
-    #[serde(rename = "usd")]
-    Usd,
-    #[serde(rename = "count")]
-    Count,
-    #[serde(rename = "percent")]
-    Percent,
-    #[serde(rename = "ratio")]
-    Ratio,
-    #[serde(rename = "days")]
-    Days,
-    #[serde(rename = "score")]
-    Score,
+crate::runtime::string_enum! {
+    FactUnit {
+        "usd" => Usd,
+        "count" => Count,
+        "percent" => Percent,
+        "ratio" => Ratio,
+        "days" => Days,
+        "score" => Score,
+    }
 }
 
 /// One pre-computed fact the model may cite by id.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct Fact {
     pub id: common_v1::EvidenceId,
     pub metric: FactMetric,
@@ -137,9 +99,11 @@ pub struct Fact {
     pub window: common_v1::DateRange,
 }
 
+crate::runtime::object_only!(Fact);
+
 /// Gate result of the Evaluation; always present for G1..G5, never truncated.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct GateResult {
     pub id: common_v1::EvidenceId,
     pub gate: common_v1::GateCode,
@@ -149,17 +113,18 @@ pub struct GateResult {
     pub threshold: common_v1::Decimal,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum InsightBasis {
-    #[serde(rename = "mmp")]
-    Mmp,
-    #[serde(rename = "platform_only")]
-    PlatformOnly,
+crate::runtime::object_only!(GateResult);
+
+crate::runtime::string_enum! {
+    InsightBasis {
+        "mmp" => Mmp,
+        "platform_only" => PlatformOnly,
+    }
 }
 
 /// Confirmed Insight related to the subject; dropped first when the pack is too large.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct Insight {
     pub id: common_v1::EvidenceId,
     pub insight_id: common_v1::Uuid,
@@ -173,9 +138,11 @@ pub struct Insight {
     pub without_n: common_v1::Count,
 }
 
+crate::runtime::object_only!(Insight);
+
 /// Response of POST /internal/evidence-pack: the only input an LLM reads for a Recommendation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct EvidencePack {
     pub schema_version: Int<1, 1>,
     /// SHA-256 of the canonical pack without this field.
@@ -188,3 +155,5 @@ pub struct EvidencePack {
     pub gates: List<GateResult, 5, 5>,
     pub insights: List<Insight, 0, 5>,
 }
+
+crate::runtime::object_only!(EvidencePack);
