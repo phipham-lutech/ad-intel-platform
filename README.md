@@ -26,6 +26,7 @@ pnpm install          # cài tooling và bật git hook (husky)
 pnpm commitlint --help
 pnpm test:hooks       # test script kiểm tra commit message
 pnpm format:check     # kiểm tra định dạng file cấu hình ở gốc
+pnpm test:ci          # test workflow CI và các script kiểm tra commit, file sinh
 ```
 
 ## Quy ước commit
@@ -36,3 +37,22 @@ pnpm format:check     # kiểm tra định dạng file cấu hình ở gốc
   `scripts/check-no-ai-trace.sh`). Tên provider dùng trong sản phẩm (OpenAI, Gemini) không bị chặn; đường dẫn `.claude/`
   được phép.
 - Định dạng: Prettier `printWidth` 120, rustfmt `max_width` 120, tối đa 1000 dòng mỗi file, không dùng khối JSDoc.
+
+## CI
+
+Workflow `.github/workflows/ci.yml` chạy trên mỗi pull request và mỗi push vào `development`. Các job chạy song song,
+mỗi job có `timeout-minutes` tối đa 15.
+
+| Job               | Nội dung                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------ |
+| `commits`         | `scripts/ci-check-commits.sh`: commitlint và chặn dấu vết AI cho từng commit của PR  |
+| `repo-tooling`    | Prettier file gốc, `pnpm test:hooks`, `pnpm test:ci`                                 |
+| `backend`         | Lint, typecheck, format check, test TS (Postgres 17, Redis 7)                        |
+| `rust`            | `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test` (Postgres 17, Redis 7) |
+| `frontend`        | Lint, typecheck, format check, Vitest, build                                         |
+| `generated-files` | `scripts/check-generated-drift.sh`: chạy generator rồi fail nếu cây làm việc bị lệch |
+| `db-migrations`   | `Backend/db/tests/catalog.test.sh`: up, test, down, up trên Postgres 17              |
+
+`scripts/check-generated-drift.sh` chạy các script `contracts:gen` (Backend), `openapi:gen` (Backend) và `api:gen`
+(Frontend) nếu `package.json` tương ứng đã có; script nào chưa có thì bỏ qua. Task thêm generator phải dùng đúng các tên
+này hoặc bổ sung vào `DRIFT_TARGETS` trong script.
