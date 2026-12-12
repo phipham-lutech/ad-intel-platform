@@ -39,6 +39,19 @@
       "linked_task": "FE-001",
       "estimated_effort": 0,
       "status": "open"
+    },
+    {
+      "id": "DEF-004",
+      "severity": "low",
+      "title": "Job generated-drift chưa chạy generator nào cho tới khi có script contracts:gen, openapi:gen, api:gen",
+      "evidence": "scripts/check-generated-drift.sh trên repo hiện tại báo skip cả 3 target và pass; tên script chỉ ghi trong README.md",
+      "origin": "OPS-001 review 2026-12-13",
+      "module": "ops",
+      "affected": ["scripts/check-generated-drift.sh", "Backend/package.json", "Frontend/package.json"],
+      "recommendation": "CTR-004 thêm script \"contracts:gen\" và \"openapi:gen\" vào Backend/package.json, CTR-006 thêm \"api:gen\" vào Frontend/package.json; khi đó job drift mới thực sự kiểm tra",
+      "linked_task": "CTR-004",
+      "estimated_effort": 1,
+      "status": "open"
     }
   ]
 }
