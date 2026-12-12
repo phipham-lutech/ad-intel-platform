@@ -164,6 +164,16 @@ describe("Drawer", () => {
     expect(onOpenChange).toHaveBeenCalledTimes(2);
   });
 
+  it("can drop the body padding so embedded content controls its own spacing", async () => {
+    renderWithI18n(
+      <Drawer open onOpenChange={() => undefined} title="Menu" flush>
+        <p>Nội dung</p>
+      </Drawer>,
+    );
+    await screen.findByRole("dialog");
+    expect(screen.getByText("Nội dung").parentElement).toHaveClass("p-0");
+  });
+
   it("renders nothing while closed", () => {
     renderWithI18n(
       <Drawer open={false} onOpenChange={() => undefined} title="Chi tiết nhanh">

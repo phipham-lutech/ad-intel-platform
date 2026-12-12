@@ -13,12 +13,22 @@ interface DrawerProps {
   onOpenChange: (open: boolean) => void;
   title: string;
   side?: "left" | "right" | undefined;
+  flush?: boolean | undefined;
   children?: ReactNode | undefined;
   footer?: ReactNode | undefined;
   className?: string | undefined;
 }
 
-export function Drawer({ open, onOpenChange, title, side = "right", children, footer, className }: DrawerProps) {
+export function Drawer({
+  open,
+  onOpenChange,
+  title,
+  side = "right",
+  flush = false,
+  children,
+  footer,
+  className,
+}: DrawerProps) {
   const { t } = useTranslation("components");
   const returnFocus = useReturnFocus();
   return (
@@ -43,7 +53,7 @@ export function Drawer({ open, onOpenChange, title, side = "right", children, fo
               </Button>
             </DialogPrimitive.Close>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
+          <div className={cn("min-h-0 flex-1 overflow-y-auto", flush ? "p-0" : "p-4")}>{children}</div>
           {footer ? <div className="flex shrink-0 justify-end gap-2 border-t border-border p-4">{footer}</div> : null}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
