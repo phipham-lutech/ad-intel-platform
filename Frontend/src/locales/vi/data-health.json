@@ -90,7 +90,8 @@
       "pending": "pending",
       "gap_retrying": "gap",
       "anomaly_hold": "anomaly hold"
-    }
+    },
+    "issuesHeader": "Số giờ cần chú ý"
   },
   "errorTitle": "Không tải được dữ liệu",
   "updated": "Cập nhật {{time}}",

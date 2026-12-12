@@ -767,6 +767,58 @@
       "linked_task": "FE-002",
       "estimated_effort": 1,
       "status": "open"
+    },
+    {
+      "id": "DEF-059",
+      "severity": "low",
+      "title": "Data health: bảng cảnh báo và heatmap cuộn ngang trong panel ở 390px",
+      "evidence": "docs/design/qa/fe-006/health-390-pass2.png; docs/design/qa/fe-006/visual-qa-report.md mục 'Còn lại'",
+      "origin": "FE-006 visual QA 2026-12-13",
+      "module": "frontend",
+      "affected": ["AlertsPanel", "WatermarkHeatmap"],
+      "recommendation": "Nếu cần dùng trên mobile: đổi bảng cảnh báo sang dạng thẻ và heatmap 12 giờ gần nhất",
+      "linked_task": "FE-006",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-060",
+      "severity": "informational",
+      "title": "Data health: chưa có ảnh cho loading, error, empty, dialog Nhả lô, dark mode; chưa kiểm bàn phím và screen reader thật",
+      "evidence": "docs/design/qa/fe-006/visual-qa-report.md mục 'Còn lại'; các trạng thái có test Vitest trong DataHealthPage.test.tsx",
+      "origin": "FE-006 visual QA 2026-12-13",
+      "module": "frontend",
+      "affected": ["DataHealthPage"],
+      "recommendation": "Chụp bổ sung khi có e2e Playwright với MSW hoặc API thật",
+      "linked_task": "FE-006",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-061",
+      "severity": "low",
+      "title": "Data health: GET /data-health/alerts không có tham số platform",
+      "evidence": "Contract v1: listDataHealthAlerts chỉ có cursor, kind, limit, status. Client lọc theo ref.platform; Orphan, Unmapped, FX, Enrichment vẫn toàn cục và có ghi chú trên màn hình",
+      "origin": "FE-006 visual QA 2026-12-13",
+      "module": "frontend",
+      "affected": ["DataHealthPage", "contracts"],
+      "recommendation": "Thêm platform vào contract v2 cho alerts có platform",
+      "linked_task": "FE-006",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-062",
+      "severity": "low",
+      "title": "Data health: tải tối đa 10 trang × 200 mục mỗi danh sách",
+      "evidence": "Frontend/src/features/data-health/api.ts MAX_PAGES = 10; vượt mức thì strip hiện '<n>+' và tooltip báo số mục đã tải",
+      "origin": "FE-006 visual QA 2026-12-13",
+      "module": "frontend",
+      "affected": ["DataHealthPage"],
+      "recommendation": "Khi API có endpoint đếm (summary) thì lấy số đếm từ server thay vì đếm phía client",
+      "linked_task": "FE-006",
+      "estimated_effort": 1,
+      "status": "open"
     }
   ]
 }

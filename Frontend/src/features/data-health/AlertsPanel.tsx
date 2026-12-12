@@ -77,11 +77,19 @@ function DetailCell({ row }: { row: AlertRow }) {
   }
   const text = detail.entries.map(([key, value]) => `${key}: ${value}`).join(" · ");
   return (
-    <span title={text} className="block max-w-[360px] truncate font-mono text-label text-foreground-muted">
+    <span
+      title={text}
+      className="block max-w-[220px] truncate font-mono xl:max-w-[360px] text-label text-foreground-muted"
+    >
       {text}
     </span>
   );
 }
+
+const TABS_CLASS = cn(
+  "[&_[role=tablist]]:max-w-full [&_[role=tablist]]:min-w-0 [&_[role=tablist]]:overflow-x-auto",
+  "[&_[role=tab]]:shrink-0 [&_[role=tab]]:whitespace-nowrap",
+);
 
 const LINK_CLASS = cn(
   "inline-flex h-7 items-center rounded-control border border-border-strong bg-surface px-2.5 text-label",
@@ -205,6 +213,7 @@ export function AlertsPanel({ rows, counts, status, errorCode, onRetry, activeKi
     <Panel title={t("alerts.title")} bodyClassName="p-0">
       <Tabs
         items={tabs}
+        className={TABS_CLASS}
         value={activeKind ?? ALL}
         onValueChange={(value) => {
           setPageIndex(0);

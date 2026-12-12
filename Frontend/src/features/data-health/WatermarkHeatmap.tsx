@@ -45,7 +45,7 @@ function HeatmapBody({ heatmap }: { heatmap: Heatmap }) {
   const { t } = useTranslation("data-health");
   const columns = `repeat(${String(heatmap.slots.length)}, minmax(10px, 1fr))`;
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table className="w-full min-w-[820px] border-separate border-spacing-0">
         <caption className="sr-only">{t("heatmap.caption")}</caption>
         <thead>
@@ -76,8 +76,8 @@ function HeatmapBody({ heatmap }: { heatmap: Heatmap }) {
                 ))}
               </div>
             </th>
-            <th scope="col" className="w-20 pb-1.5 pl-3 text-right text-label font-normal text-foreground-muted">
-              <span className="sr-only">{t("heatmap.account")}</span>
+            <th scope="col" className="w-28 pb-1.5 pl-3 text-right text-label font-normal text-foreground-muted">
+              <span className="sr-only">{t("heatmap.issuesHeader")}</span>
             </th>
           </tr>
         </thead>
@@ -122,7 +122,7 @@ function HeatmapBody({ heatmap }: { heatmap: Heatmap }) {
                   })}
                 </div>
               </td>
-              <td className="num w-20 py-[3px] pl-3 text-right text-label font-normal">
+              <td className="num w-28 py-[3px] pl-3 text-right text-label font-normal whitespace-nowrap">
                 {row.issues > 0 ? (
                   <span className="text-warning">{t("heatmap.issues", { count: row.issues })}</span>
                 ) : null}
