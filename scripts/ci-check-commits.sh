@@ -15,9 +15,21 @@ TOOLING_ROOT="$(cd "$SCRIPTS_DIR/.." && pwd)"
 MSG_FILE="$(mktemp "${TMPDIR:-/tmp}/ci-commit-msg.XXXXXX")"
 trap 'rm -f "$MSG_FILE"' EXIT
 
+for ref in "$BASE" "$HEAD_SHA"; do
+  if ! git rev-parse --quiet --verify "$ref^{commit}" >/dev/null; then
+    echo "FAIL  cannot resolve commit '$ref'; fetch more history (fetch-depth: 0) or check the base sha" >&2
+    exit 2
+  fi
+done
+
+if ! revs="$(git rev-list --no-merges --reverse "$BASE..$HEAD_SHA")"; then
+  echo "FAIL  cannot list commits in $BASE..$HEAD_SHA" >&2
+  exit 2
+fi
+
 failures=0
 count=0
-for sha in $(git rev-list --no-merges --reverse "$BASE..$HEAD_SHA"); do
+for sha in $revs; do
   count=$((count + 1))
   git log -1 --format=%B "$sha" >"$MSG_FILE"
   subject="$(git log -1 --format='%h %s' "$sha")"

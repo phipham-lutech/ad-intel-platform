@@ -25,9 +25,9 @@ commit() {
 
 expect() {
   local want="$1" label="$2" dir="$3"
-  local base head
-  base="$(git -C "$dir" rev-parse main)"
-  head="$(git -C "$dir" rev-parse HEAD)"
+  local base="${4:-}" head="${5:-}"
+  [ -n "$base" ] || base="$(git -C "$dir" rev-parse main)"
+  [ -n "$head" ] || head="$(git -C "$dir" rev-parse HEAD)"
   (cd "$dir" && bash "$SCRIPT" "$base" "$head" >"$WORK/out.log" 2>&1)
   local code=$?
   if { [ "$want" = "pass" ] && [ "$code" -eq 0 ]; } || { [ "$want" = "fail" ] && [ "$code" -ne 0 ]; }; then
@@ -83,6 +83,14 @@ expect pass "merge commits are skipped" "$repo"
 
 repo="$(new_repo empty-range)"
 expect pass "empty range passes" "$repo"
+
+repo="$(new_repo unknown-base)"
+git -C "$repo" switch -q -c feature
+commit "$repo" "updated some stuff"
+expect fail "all-zero base sha fails" "$repo" 0000000000000000000000000000000000000000
+expect fail "unknown base sha fails" "$repo" deadbeef
+expect fail "unknown head sha fails" "$repo" "" deadbeef
+expect fail "base that is not a commit fails" "$repo" "HEAD^{tree}"
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures failure(s)"
