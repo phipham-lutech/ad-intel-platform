@@ -7,8 +7,9 @@ BACKEND_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 node "$BACKEND_DIR/packages/contracts-ts/codegen/cli.mts" --check
 
-if command -v rustfmt >/dev/null 2>&1; then
-  rustfmt --check --edition 2024 --config-path "$BACKEND_DIR/rustfmt.toml" "$BACKEND_DIR"/crates/contracts/src/generated/*.rs
-else
-  echo "rustfmt not found, skipped formatting check of generated Rust" >&2
+if ! command -v rustfmt >/dev/null 2>&1; then
+  echo "rustfmt not found; install the Rust toolchain to check the generated Rust" >&2
+  exit 1
 fi
+rustfmt --check --edition 2024 --config-path "$BACKEND_DIR/rustfmt.toml" \
+  "$BACKEND_DIR"/crates/contracts/src/generated/*.rs
