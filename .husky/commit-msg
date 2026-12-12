@@ -1,0 +1,1 @@
+pnpm exec commitlint --edit "$1" && bash scripts/check-no-ai-trace.sh "$1"

@@ -1,0 +1,22 @@
+{
+  "name": "adintel",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Repo-level tooling for AdIntel",
+  "packageManager": "pnpm@10.34.5",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "prepare": "husky",
+    "commitlint": "commitlint",
+    "test:hooks": "bash scripts/check-no-ai-trace.test.sh",
+    "format:check": "prettier --check --print-width 120 package.json commitlint.config.cjs README.md"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^19.8.0",
+    "@commitlint/config-conventional": "^19.8.0",
+    "husky": "^9.1.7",
+    "prettier": "^3.5.3"
+  }
+}
