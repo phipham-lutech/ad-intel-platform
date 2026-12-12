@@ -1,0 +1,26 @@
+{
+  "app": {
+    "name": "AdIntel"
+  },
+  "nav": {
+    "overview": "Tổng quan",
+    "campaigns": "Chiến dịch",
+    "creatives": "Creative",
+    "insights": "Insight",
+    "dataHealth": "Sức khỏe dữ liệu",
+    "settings": "Cài đặt"
+  },
+  "metric": {
+    "spend": "Spend",
+    "installs": "Installs",
+    "cpi": "CPI",
+    "roasD7": "ROAS D7",
+    "winners": "Winners",
+    "dataTrust": "Data Trust"
+  },
+  "state": {
+    "loading": "Đang tải",
+    "empty": "Chưa có dữ liệu",
+    "error": "Đã xảy ra lỗi"
+  }
+}

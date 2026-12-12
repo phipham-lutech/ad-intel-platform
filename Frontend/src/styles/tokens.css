@@ -1,0 +1,48 @@
+:root {
+  --background: #f6f8fc;
+  --surface: #ffffff;
+  --surface-muted: #eef1f5;
+  --border: #e4e7ec;
+  --border-strong: #d0d5dd;
+
+  --foreground: #111a2e;
+  --foreground-muted: #5b6678;
+  --foreground-subtle: #8a94a6;
+
+  --primary: #2f5ec4;
+  --primary-hover: #244ba0;
+  --primary-foreground: #ffffff;
+  --primary-soft: #e8effc;
+  --primary-soft-fg: #1e3f8a;
+  --accent: #4d8bf3;
+  --accent-light: #77c3fc;
+
+  --success: #11743a;
+  --success-soft: #e7f6ec;
+  --warning: #a14a07;
+  --warning-soft: #fef3e2;
+  --destructive: #b42318;
+  --destructive-soft: #fdecec;
+  --neutral-badge: #eef1f5;
+  --neutral-badge-fg: #475467;
+  --focus-ring: #2f5ec4;
+
+  --platform-meta: #2f5ec4;
+  --platform-google: #0e9384;
+  --platform-tiktok: #7a5af8;
+
+  --font-ui: "Be Vietnam Pro", system-ui, sans-serif;
+  --font-code: ui-monospace, monospace;
+
+  --radius-panel: 8px;
+  --radius-control: 6px;
+  --radius-badge: 4px;
+
+  --shadow-menu: 0 4px 12px rgb(17 26 46 / 0.08);
+  --shadow-dialog: 0 12px 32px rgb(17 26 46 / 0.16);
+
+  --sidebar-width: 232px;
+  --sidebar-width-collapsed: 64px;
+  --header-height: 56px;
+  --table-row-height: 40px;
+}
