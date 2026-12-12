@@ -1,0 +1,10 @@
+ARG DBMATE_IMAGE=amacneil/dbmate:2.39.0
+
+FROM ${DBMATE_IMAGE} AS runtime
+ENV DBMATE_MIGRATIONS_DIR=/db/migrations
+ENV DBMATE_NO_DUMP_SCHEMA=true
+ENV DBMATE_WAIT=true
+ENV DBMATE_WAIT_TIMEOUT=60s
+COPY --chown=0:0 db/migrations /db/migrations
+USER 65532:65532
+CMD ["up"]
