@@ -42,6 +42,29 @@ migration_count() {
   find "$BACKEND_DIR/db/migrations" -maxdepth 1 -name '*.sql' | wc -l | tr -d ' '
 }
 
+wait_ready() {
+  for _ in $(seq 1 60); do
+    if psql_run -At -c "SELECT 1" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "FAIL: postgres is not accepting connections" >&2
+  return 1
+}
+
+migrate_with_retry() {
+  local attempt
+  for attempt in 1 2 3; do
+    if "${MIGRATE[@]}" "$@" >/dev/null; then
+      return 0
+    fi
+    echo "retry: migrate $* failed (attempt $attempt), waiting for postgres" >&2
+    wait_ready
+  done
+  "${MIGRATE[@]}" "$@"
+}
+
 user_table_count() {
   psql_run -At -c "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'schema_migrations'"
 }
@@ -61,16 +84,19 @@ if [ "${SKIP_SAMPLE:-0}" != "1" ]; then
   psql_run <"$TESTS_DIR/fact.explain.sql"
 fi
 
+# The 1M row load leaves checkpoint and autovacuum work behind; wait until postgres accepts connections again.
+wait_ready
 echo "== down all ($(migration_count) migrations) =="
 for _ in $(seq 1 "$(migration_count)"); do
-  "${MIGRATE[@]}" down >/dev/null
+  migrate_with_retry down
 done
 remaining="$(user_table_count)"
 if [ "$remaining" != "0" ]; then
   echo "FAIL: $remaining tables left after rolling back every migration" >&2
   exit 1
 fi
-leftover="$(psql_run -At -c "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public'")"
+leftover="$(psql_run -At -c "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public'")"
 if [ "$leftover" != "0" ]; then
   echo "FAIL: $leftover functions left after rolling back every migration" >&2
   exit 1
