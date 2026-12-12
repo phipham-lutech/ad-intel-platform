@@ -40,15 +40,39 @@ describe("VietcombankClient", () => {
       source: "vietcombank",
       basis: "sell",
       currency: "VND",
+      units_per_usd: "26170.00",
       rate_to_usd: "0.00003821169277799",
       as_of: "2026-12-13T08:30:12+07:00",
     });
   });
 
-  it("ngoại tệ khác: bán(cur) / bán(USD)", async () => {
+  it("ngoại tệ khác: rate_to_usd = bán(cur) / bán(USD), units_per_usd = bán(USD) / bán(cur)", async () => {
     const client = new VietcombankClient({ fetch: respond(() => json(VCB_OK)) });
-    expect((await client.fetchRateToUsd("EUR", "2026-12-13")).rate_to_usd).toBe("1.165456629728696981");
-    expect((await client.fetchRateToUsd("USD", "2026-12-13")).rate_to_usd).toBe("1");
+    const eur = await client.fetchRateToUsd("EUR", "2026-12-13");
+    expect(eur.rate_to_usd).toBe("1.165456629728696981");
+    expect(eur.units_per_usd).toBe("0.858032786885245902");
+    const usd = await client.fetchRateToUsd("USD", "2026-12-13");
+    expect(usd.rate_to_usd).toBe("1");
+    expect(usd.units_per_usd).toBe("1");
+  });
+
+  it("bảng trả về khác ngày yêu cầu ⇒ FX_SOURCE_INVALID, không lặng lẽ dùng tỷ giá ngày khác", async () => {
+    const client = new VietcombankClient({
+      fetch: respond(() => json({ ...(VCB_OK as object), Date: "2026-12-14T00:00:00" })),
+    });
+    const error = await rejection(client.fetchRateToUsd("VND", "2026-12-13"));
+    expect(error).toBeInstanceOf(FxSourceError);
+    expect(error).toMatchObject({ reason: "FX_SOURCE_INVALID" });
+  });
+
+  it("bảng không có trường Date thì vẫn nhận", async () => {
+    const withoutDate = { ...(VCB_OK as Record<string, unknown>) };
+    delete withoutDate.Date;
+    const quote = await new VietcombankClient({ fetch: respond(() => json(withoutDate)) }).fetchRateToUsd(
+      "VND",
+      "2026-12-13",
+    );
+    expect(quote.units_per_usd).toBe("26170.00");
   });
 
   it("tiền không có trong bảng hoặc bán là '-' ⇒ FX_CURRENCY_NOT_LISTED", async () => {
@@ -118,17 +142,19 @@ const ER_OK = {
 };
 
 describe("OpenErApiClient", () => {
-  it("rate_to_usd = 1 / rates[currency]", async () => {
+  it("units_per_usd = rates[currency] nguyên văn, rate_to_usd = 1 / rates[currency]", async () => {
     const fetchMock = respond(() => json(ER_OK));
     const quote = await new OpenErApiClient({ fetch: fetchMock }).fetchRateToUsd("VND");
     expect(fetchMock.mock.calls[0]?.[0]).toBe("https://open.er-api.com/v6/latest/USD");
     expect(quote).toMatchObject({ source: "open_er_api", basis: "mid", currency: "VND" });
+    expect(quote.units_per_usd).toBe("26150.5");
     expect(quote.rate_to_usd).toBe("0.000038240186612111");
   });
 
   it("USD ⇒ 1", async () => {
     const quote = await new OpenErApiClient({ fetch: respond(() => json(ER_OK)) }).fetchRateToUsd("USD");
     expect(quote.rate_to_usd).toBe("1");
+    expect(quote.units_per_usd).toBe("1");
   });
 
   it("tiền không có trong bảng ⇒ FX_CURRENCY_NOT_LISTED", async () => {

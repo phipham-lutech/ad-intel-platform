@@ -19,6 +19,7 @@ const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const bodySchema = z.object({
   Data: z.array(z.object({ currencyCode: z.unknown(), sell: z.unknown().optional() })).min(1),
+  Date: z.string().optional(),
   UpdatedDate: z.string().optional(),
 });
 
@@ -41,7 +42,11 @@ function sellOf(raw: unknown, currency: string): string | null {
 }
 
 // Bảng tỷ giá BÁN: VND cho 1 đơn vị mỗi loại tiền, loại không niêm yết bị bỏ. Lỗi định dạng ⇒ FX_SOURCE_INVALID.
-export function parseVietcombankSellRates(body: unknown): { sell: Map<string, string>; asOf: string | null } {
+export function parseVietcombankSellRates(body: unknown): {
+  sell: Map<string, string>;
+  asOf: string | null;
+  tableDay: string | null;
+} {
   const parsed = bodySchema.safeParse(body);
   if (!parsed.success) throw invalid("thiếu bảng Data");
   const sell = new Map<string, string>();
@@ -53,11 +58,14 @@ export function parseVietcombankSellRates(body: unknown): { sell: Map<string, st
   const usd = sell.get("USD");
   if (usd === undefined) throw invalid("thiếu giá bán USD");
   if (Number(usd) < USD_SELL_MIN || Number(usd) > USD_SELL_MAX) throw invalid("giá bán USD ngoài khoảng hợp lý");
-  return { sell, asOf: parsed.data.UpdatedDate ?? null };
+  const tableDay = parsed.data.Date?.slice(0, 10) ?? null;
+  if (tableDay !== null && !ISO_DAY.test(tableDay)) throw invalid("ngày của bảng sai dạng");
+  return { sell, asOf: parsed.data.UpdatedDate ?? null, tableDay };
 }
 
-// Nguồn chính của FX Rate (FR-ING-05): tỷ giá BÁN của Vietcombank. Quy về USD qua VND: 1 đơn vị X = bán(X) VND =
-// bán(X) / bán(USD) USD.
+// Nguồn chính của FX Rate (FR-ING-05): tỷ giá BÁN của Vietcombank, quy về USD qua VND: 1 USD = bán(USD) VND =
+// bán(USD) / bán(X) đơn vị X. VND giữ nguyên văn giá bán USD (vd "26170.00"). Nếu bảng ghi `Date` khác ngày yêu cầu
+// (nguồn bỏ qua `?date=`) thì từ chối thay vì lặng lẽ dùng tỷ giá ngày khác.
 export class VietcombankClient {
   private readonly fetchImpl: FetchLike;
   private readonly timeoutMs: number;
@@ -72,14 +80,17 @@ export class VietcombankClient {
   async fetchRateToUsd(currency: string, day: string): Promise<FxQuote> {
     if (!ISO_DAY.test(day)) throw new RangeError("Ngày phải có dạng YYYY-MM-DD.");
     const body = await getJson(this.fetchImpl, `${this.baseUrl}?date=${day}`, this.timeoutMs);
-    const { sell, asOf } = parseVietcombankSellRates(body);
+    const { sell, asOf, tableDay } = parseVietcombankSellRates(body);
+    if (tableDay !== null && tableDay !== day) throw invalid(`bảng của ngày ${tableDay}, không phải ${day}`);
     const usd = sell.get("USD");
     const own = currency === "VND" ? "1" : sell.get(currency);
     if (usd === undefined || own === undefined) throw new FxSourceError("FX_CURRENCY_NOT_LISTED");
+    const unitsPerUsd = currency === "USD" ? "1" : currency === "VND" ? usd : divideDecimal(usd, own);
     return {
       source: "vietcombank",
       basis: "sell",
       currency,
+      units_per_usd: unitsPerUsd,
       rate_to_usd: currency === "USD" ? "1" : divideDecimal(own, usd),
       as_of: asOf,
     };

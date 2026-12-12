@@ -24,7 +24,7 @@ export interface OpenErApiClientOptions {
 }
 
 // Nguồn dự phòng của FX Rate (FR-ING-05): tỷ giá trung bình của open.er-api.com, cơ sở USD. `rates[X]` là số X đổi
-// được từ 1 USD nên X→USD = 1 / rates[X].
+// được từ 1 USD: units_per_usd = rates[X] nguyên văn, X→USD = 1 / rates[X].
 export class OpenErApiClient {
   private readonly fetchImpl: FetchLike;
   private readonly timeoutMs: number;
@@ -47,6 +47,7 @@ export class OpenErApiClient {
       source: "open_er_api",
       basis: "mid",
       currency,
+      units_per_usd: perUsd,
       rate_to_usd: divideDecimal("1", perUsd),
       as_of: parsed.data.time_last_update_utc ?? null,
     };
