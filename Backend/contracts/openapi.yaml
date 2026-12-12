@@ -3233,6 +3233,46 @@ paths:
       tags:
         - access
   /users/{id}/overrides:
+    get:
+      operationId: getUserOverrides
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserOverrides"
+              example:
+                grant:
+                  - insights.review
+                revoke:
+                  - creatives.merge_split
+                user_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                effective_permissions:
+                  - overview.view
+                  - insights.review
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Current Permission grants and revokes of a User
+      tags:
+        - access
     put:
       operationId: updateUserOverrides
       parameters:

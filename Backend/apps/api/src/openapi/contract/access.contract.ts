@@ -255,6 +255,16 @@ export class AccessContractController {
     return notImplemented({ id, body });
   }
 
+  @Endpoint.get("users/:id/overrides", {
+    operationId: "getUserOverrides",
+    summary: "Current Permission grants and revokes of a User",
+    response: UserOverrides,
+    params: ID_PARAM,
+  })
+  getOverrides(@Param("id") id: string): UserOverrides {
+    return notImplemented({ id });
+  }
+
   @Endpoint.put("users/:id/overrides", {
     operationId: "updateUserOverrides",
     summary: "Grant or revoke Permissions per User (step-up)",

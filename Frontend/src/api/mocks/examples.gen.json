@@ -1116,6 +1116,17 @@
     }
   },
   {
+    "method": "get",
+    "path": "/users/{id}/overrides",
+    "status": 200,
+    "body": {
+      "grant": ["insights.review"],
+      "revoke": ["creatives.merge_split"],
+      "user_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "effective_permissions": ["overview.view", "insights.review"]
+    }
+  },
+  {
     "method": "put",
     "path": "/users/{id}/overrides",
     "status": 200,

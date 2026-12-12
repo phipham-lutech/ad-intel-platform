@@ -866,7 +866,8 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    // Current Permission grants and revokes of a User
+    get: operations["getUserOverrides"];
     // Grant or revoke Permissions per User (step-up)
     put: operations["updateUserOverrides"];
     post?: never;
@@ -5731,6 +5732,56 @@ export interface operations {
           //       "user_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
           //     }
           "application/json": components["schemas"]["UserAppScope"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getUserOverrides: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "grant": [
+          //         "insights.review"
+          //       ],
+          //       "revoke": [
+          //         "creatives.merge_split"
+          //       ],
+          //       "user_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "effective_permissions": [
+          //         "overview.view",
+          //         "insights.review"
+          //       ]
+          //     }
+          "application/json": components["schemas"]["UserOverrides"];
         };
       };
       // @description Error: { code, params }
