@@ -1,0 +1,45 @@
+{
+  "title": "Tổng quan",
+  "meta": {
+    "window": "{{range}}",
+    "timezone": "UTC+7",
+    "currency": "USD"
+  },
+  "kpi": {
+    "group": "Chỉ số chính",
+    "spendTip": "Tổng chi tiêu quy đổi USD trong khoảng đã chọn",
+    "installsTip": "Attributed Installs từ Adjust",
+    "cpiTip": "Spend chia Attributed Installs",
+    "roasD7Tip": "Doanh thu Cohort D7 chia Spend",
+    "winnersTip": "Số Campaign có Label winner",
+    "dataTrustTip": "Điểm tin cậy dữ liệu trung bình",
+    "installsPending": "Adjust chưa trả đủ dữ liệu",
+    "cpiPending": "Installs còn Pending",
+    "roasPending": "Cohort chưa đủ D7"
+  },
+  "chart": {
+    "title": "Spend & ROAS D7",
+    "aria": "Biểu đồ Spend và ROAS D7 theo ngày",
+    "day": "Ngày",
+    "immature": "Cohort chưa đủ D7",
+    "pending": "Pending"
+  },
+  "platform": {
+    "title": "Spend theo nền tảng",
+    "list": "Spend theo nền tảng quảng cáo"
+  },
+  "changes": {
+    "title": "Đổi Label gần đây",
+    "all": "Tất cả",
+    "caption": "Campaign và Creative đổi Label gần đây",
+    "name": "Tên",
+    "level": "Cấp",
+    "change": "Label",
+    "date": "Ngày",
+    "campaign": "Campaign",
+    "creative": "Creative",
+    "new": "mới",
+    "emptyTitle": "Chưa có thay đổi Label",
+    "emptyHint": "Trong khoảng đã chọn không có Campaign nào đổi Label"
+  }
+}
