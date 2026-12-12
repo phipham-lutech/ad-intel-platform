@@ -1,0 +1,50 @@
+# Secrets & credentials
+.env
+.env.*
+!.env.example
+*.cert.json
+*.token.json
+*.pem
+*.key
+*.p12
+credentials*.json
+service-account*.json
+
+# Claude Code local state (skills & design-knowledge are committed)
+.claude/settings.local.json
+.claude/.cc-writes/
+
+# Dependencies & build output
+node_modules/
+dist/
+build/
+.turbo/
+.vite/
+target/
+coverage/
+*.tsbuildinfo
+
+# Test artifacts
+playwright-report/
+test-results/
+.screenshots/
+.playwright-mcp/
+
+# Data dumps
+*.dump
+*.sql.gz
+*.json.zst
+.data/
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

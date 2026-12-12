@@ -1,0 +1,5 @@
+{
+  "enabledPlugins": {
+    "dashboard-design@anthropic-plugin-directory": true
+  }
+}

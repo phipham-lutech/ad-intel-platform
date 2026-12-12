@@ -1,0 +1,91 @@
+{
+  "id": "BE-ORDER-001",
+  "external_id": null,
+  "title": "Implement paginated order retrieval API",
+  "type": "feature",
+  "category": "backend",
+  "module": "orders",
+  "parent_id": "EPIC-ORDERS",
+  "requirement_ids": [
+    "REQ-ORDER-001"
+  ],
+  "objective": "Provide a contract-compliant API for retrieving orders with pagination and status filtering.",
+  "context": "Implement against the approved order API contract and existing repository conventions.",
+  "scope": {
+    "in": [
+      "Implement GET /orders",
+      "Validate pagination and status filters",
+      "Add unit and contract tests"
+    ],
+    "out": [
+      "Create orders",
+      "Cancel orders"
+    ]
+  },
+  "inputs": [
+    "Approved API contract",
+    "Order persistence schema"
+  ],
+  "outputs": [
+    "REST endpoint",
+    "DTO validation",
+    "Automated tests"
+  ],
+  "interface_contract": "contracts/orders.openapi.yaml",
+  "acceptance_criteria": [
+    "Response matches the approved API contract",
+    "Pagination returns stable results",
+    "Invalid query parameters return documented errors"
+  ],
+  "definition_of_done": [
+    "Build passes",
+    "Required tests pass",
+    "Reviewer approves"
+  ],
+  "dependencies": [
+    {
+      "task_id": "CONTRACT-ORDER-001",
+      "type": "hard",
+      "reason": "Endpoint behavior and response schema must be approved."
+    }
+  ],
+  "execution": {
+    "role": "backend_developer",
+    "capabilities": [
+      "coding"
+    ],
+    "parallelizable": true,
+    "execution_group": "orders-api",
+    "estimated_effort": 5,
+    "complexity": "medium",
+    "priority": "high"
+  },
+  "file_ownership": [
+    "src/modules/orders/**"
+  ],
+  "integration_points": [
+    "GET /orders"
+  ],
+  "testing": {
+    "unit": true,
+    "integration": true,
+    "contract": true,
+    "e2e": false,
+    "performance": false,
+    "security": false,
+    "notes": []
+  },
+  "deliverables": [
+    "Implementation",
+    "Test results"
+  ],
+  "risks": [],
+  "assumptions": [],
+  "labels": [
+    "orders",
+    "backend"
+  ],
+  "status": "ready",
+  "created_at": null,
+  "updated_at": null
+}

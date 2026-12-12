@@ -1,0 +1,16 @@
+# Design Decision Log
+
+Record decisions that should remain consistent across future screens.
+
+| Date | Area | Decision | Rationale | Scope | Status |
+|---|---|---|---|---|---|
+| 2026-12-13 | Typography | Be Vietnam Pro cho toàn UI | Hiển thị dấu tiếng Việt chuẩn, theo yêu cầu chủ dự án | Product-wide | Accepted |
+| 2026-12-13 | Copy | Tối giản chữ trên UI: nhãn ngắn, ưu tiên icon + tooltip, không câu giải thích dài trên màn hình | Người dùng là chuyên gia UA, cần quét nhanh; yêu cầu chủ dự án | Product-wide | Accepted |
+| 2026-12-13 | Language | UI tiếng Việt qua i18n; thuật ngữ kỹ thuật và tên chỉ số nền tảng giữ tiếng Anh (Spend, CPI, ROAS D7, Hook Rate) | Khớp thuật ngữ trong GLOSSARY.md và cách team đang nói | Product-wide | Accepted |
+| 2026-12-13 | Color | Màu lấy từ logo công ty: #2F5EC4, #4D8BF3, #77C3FC, nền #F6F8FC; semantic token trong `foundations/color-system.md` | Nhận diện thương hiệu; contrast đã đo | Product-wide | Proposed |
+| 2026-12-13 | Density | Compact-balanced: bảng 40px/13px, KPI & tiêu đề balanced | Chuyên gia UA quét so sánh nhiều dòng | Product-wide | Proposed |
+| 2026-12-13 | Surface | Panel chỉ viền 1px, không shadow; shadow chỉ cho overlay; không card lồng card | Giảm nhiễu, theo design-principles Restraint | Product-wide | Proposed |
+| 2026-12-13 | Data display | Pending hiện "—" kèm tooltip, không bao giờ hiện 0; Hook Rate chỉ hiện khi lọc 1 Ad Platform | Anti-goal trong spec | Product-wide | Accepted |
+| 2026-12-13 | Layout | Tham chiếu bố cục: sidebar trái, filter bar, hàng KPI, chart + bảng (ảnh tham chiếu analytics dashboard) | Phù hợp dashboard dữ liệu dày | Product-wide | Proposed |
+
+When a decision changes, add a new entry rather than silently rewriting history.

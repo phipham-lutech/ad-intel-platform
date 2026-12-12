@@ -1,0 +1,73 @@
+# Color System
+
+## Use semantic roles
+Define colors by purpose rather than scattering raw hex values:
+- `--background`
+- `--foreground`
+- `--surface`
+- `--surface-muted`
+- `--foreground-muted`
+- `--border`
+- `--primary`
+- `--primary-foreground`
+- `--secondary`
+- `--destructive`
+- `--success`
+- `--warning`
+- `--focus-ring`
+
+## Rules
+- Color must not be the only way to communicate state.
+- Verify text and control contrast.
+- Use status colors consistently.
+- Avoid using the primary brand color for every element.
+- Keep neutral surfaces calm; reserve strong color for actions, status, and meaningful emphasis.
+- Support light/dark themes only when required, and verify both independently.
+
+## Project decisions (2026-12-13)
+
+Màu gốc từ logo: `#2F5EC4` (đậm), `#4D8BF3` (vừa), `#77C3FC` (nhạt), nền logo `#F6F8FC`.
+
+### Semantic tokens (light theme)
+
+| Token | Giá trị | Dùng cho | Contrast |
+|---|---|---|---|
+| `--background` | `#F6F8FC` | Nền trang | — |
+| `--surface` | `#FFFFFF` | Panel, bảng, sidebar | — |
+| `--surface-muted` | `#EEF1F5` | Header bảng, hover dòng, ô input disabled | — |
+| `--border` | `#E4E7EC` | Viền panel, divider | — |
+| `--border-strong` | `#D0D5DD` | Viền input, checkbox | — |
+| `--foreground` | `#111A2E` | Chữ chính, số KPI | 16.3:1 trên background |
+| `--foreground-muted` | `#5B6678` | Nhãn, metadata | 5.8:1 trên surface, 5.1:1 trên surface-muted |
+| `--foreground-subtle` | `#8A94A6` | Placeholder, icon phụ — **không dùng cho chữ quan trọng** | 3.1:1 |
+| `--primary` | `#2F5EC4` | Nút chính, link, nav active, series chính | 6.0:1 trắng trên primary |
+| `--primary-hover` | `#244BA0` | Hover nút chính | 8.1:1 |
+| `--primary-soft` | `#E8EFFC` | Nền nav active, nền badge candidate | — |
+| `--primary-soft-fg` | `#1E3F8A` | Chữ trên primary-soft | 8.5:1 |
+| `--accent` | `#4D8BF3` | Series biểu đồ thứ 2, icon nhấn — không làm chữ nhỏ | 3.3:1 |
+| `--accent-light` | `#77C3FC` | Fill biểu đồ/area — **không bao giờ làm chữ** | 1.9:1 |
+| `--success` / `--success-soft` | `#11743A` / `#E7F6EC` | winner, tăng tốt | 5.2:1 |
+| `--warning` / `--warning-soft` | `#A14A07` / `#FEF3E2` | fatigued, provisional, Gap | 5.5:1 |
+| `--destructive` / `--destructive-soft` | `#B42318` / `#FDECEC` | underperform, lỗi, xóa | 5.8:1 |
+| `--neutral-badge` / `--neutral-badge-fg` | `#EEF1F5` / `#475467` | learning, Pending | 6.8:1 |
+| `--focus-ring` | `#2F5EC4` | Outline 2px offset 2px | — |
+
+### Label (luôn có chữ, màu chỉ là tín hiệu phụ)
+
+| Label | Nền / chữ |
+|---|---|
+| winner | success-soft / success |
+| candidate | primary-soft / primary-soft-fg |
+| learning | neutral-badge / neutral-badge-fg |
+| fatigued | warning-soft / warning |
+| underperform | destructive-soft / destructive |
+
+### Biểu đồ
+
+- Series chính `--primary`, series so sánh `--accent`, vùng fill `--accent-light` opacity 0.25.
+- Phân theo Ad Platform: Meta `#2F5EC4`, Google `#0E9384`, TikTok `#7A5AF8` (kèm legend và tên; không dùng màu thương
+  hiệu của nền tảng).
+- Tăng/giảm trong KPI: success/destructive **kèm mũi tên**; với chỉ số "thấp là tốt" (CPI, CPM) đảo nghĩa màu.
+
+### Theme
+Chỉ light theme ở MVP. Dark mode chưa làm; token đặt tên semantic để thêm sau không đổi component.
