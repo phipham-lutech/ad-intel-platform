@@ -11,7 +11,7 @@ export { ApiError };
 
 let shared: ApiClient | undefined;
 
-const getClient = (): ApiClient => {
+export const getClient = (): ApiClient => {
   shared ??= createApiClient({ baseUrl: `${globalThis.location.origin}${API_BASE_PATH}` });
   return shared;
 };
@@ -70,7 +70,7 @@ const simulation = (options: Pick<CampaignQueryOptions, "forceError" | "delayMs"
   ...(options.delayMs === undefined ? {} : { "x-mock-delay": String(options.delayMs) }),
 });
 
-const unwrap = <T>(result: { data?: T | undefined; error?: unknown; response: Response }): T => {
+export const unwrap = <T>(result: { data?: T | undefined; error?: unknown; response: Response }): T => {
   if (result.data === undefined) throw toApiError(result.error, result.response.status);
   return result.data;
 };

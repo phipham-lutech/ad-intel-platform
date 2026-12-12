@@ -2,6 +2,7 @@ import { delay, http, HttpResponse } from "msw";
 
 import { API_BASE_PATH } from "../../api/client";
 import { createMockHandlers } from "../../api/mocks/handlers";
+import { insightsHandlers } from "../../features/insights/mocks";
 
 import { APPS, CAMPAIGNS } from "./fixtures";
 import { buildOverview } from "./overview";
@@ -28,8 +29,15 @@ const SESSION: Schemas["Session"] = {
     id: ME_ID,
     email: "minh.tran@lutech.vn",
     display_name: "Trần Minh",
-    roles: ["analyst"],
-    permissions: ["overview.view", "campaigns.view", "creatives.view", "insights.view", "data-health.view"],
+    roles: ["operator"],
+    permissions: [
+      "overview.view",
+      "campaigns.view",
+      "creatives.view",
+      "insights.view",
+      "insights.review",
+      "data-health.view",
+    ],
     app_scope: { all: true, app_ids: [] },
     step_up_expires_at: null,
     two_factor_enabled: false,
@@ -148,4 +156,4 @@ const handWritten: HttpHandler[] = [
   ),
 ];
 
-export const handlers: HttpHandler[] = [...handWritten, ...createMockHandlers(ROOT)];
+export const handlers: HttpHandler[] = [...handWritten, ...insightsHandlers, ...createMockHandlers(ROOT)];
