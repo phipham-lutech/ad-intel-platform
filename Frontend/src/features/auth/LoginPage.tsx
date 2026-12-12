@@ -9,8 +9,8 @@ import { AuthLayout } from "./components/AuthLayout";
 import { CodeField, isCompleteCode } from "./components/CodeField";
 import { FormAlert } from "./components/FormAlert";
 import { TextField } from "./components/TextField";
-import { hasCode, TWO_FACTOR_REQUIRED, translateError } from "./errors";
-import { postLoginTarget } from "./paths";
+import { isTotpNeededAtLogin, isTwoFactorEnrolmentRequired, translateError } from "./errors";
+import { postLoginTarget, TWO_FACTOR_PATH } from "./paths";
 
 import type { SubmitEvent } from "react";
 
@@ -73,8 +73,12 @@ export function LoginPage() {
           router.history.replace(postLoginTarget(session.user, redirect));
         },
         onError: (error) => {
-          if (stage === "credentials" && hasCode(error, TWO_FACTOR_REQUIRED)) {
+          if (stage === "credentials" && isTotpNeededAtLogin(error)) {
             setStage("code");
+            return;
+          }
+          if (isTwoFactorEnrolmentRequired(error)) {
+            router.history.replace(TWO_FACTOR_PATH);
             return;
           }
           setFormError(translateError(t, error));

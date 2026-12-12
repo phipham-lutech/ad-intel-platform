@@ -1,11 +1,12 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
 import { MOCK_TOTP, setMockUser } from "./mocks/handlers";
 import { mountApp, startAuthServer } from "./test-helpers";
 
-startAuthServer();
+const server = startAuthServer();
 
 describe("TwoFactorSetupPage", () => {
   it("walks through setup: secret, TOTP confirmation, recovery codes, finish", async () => {
@@ -67,5 +68,31 @@ describe("TwoFactorSetupPage", () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe("/login");
     });
+  });
+
+  it("lets a user locked out by enrolment finish setup and reach the app", async () => {
+    setMockUser({ two_factor_enabled: false, two_factor_required: true });
+    const router = mountApp("/account/2fa");
+    const actor = userEvent.setup();
+    await actor.click(await screen.findByRole("button", { name: "Bắt đầu cài đặt" }));
+    await actor.type(await screen.findByLabelText("Mã 6 số"), MOCK_TOTP);
+    await actor.click(screen.getByRole("button", { name: "Xác nhận và bật 2FA" }));
+    await actor.click(await screen.findByRole("checkbox", { name: "Tôi đã lưu các recovery code" }));
+    await actor.click(screen.getByRole("button", { name: "Hoàn tất" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Tổng quan" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/");
+  });
+
+  it("tells the user when signing out fails", async () => {
+    server.use(
+      http.post("*/api/v1/auth/logout", () =>
+        HttpResponse.json({ code: "INTERNAL_ERROR", params: {} }, { status: 500 }),
+      ),
+    );
+    setMockUser({ two_factor_enabled: false });
+    const router = mountApp("/account/2fa");
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Đăng xuất" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Đã xảy ra lỗi, thử lại sau");
+    expect(router.state.location.pathname).toBe("/account/2fa");
   });
 });

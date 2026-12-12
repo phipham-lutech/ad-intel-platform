@@ -1,11 +1,12 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
-import { MOCK_PASSWORD, MOCK_RECOVERY, MOCK_TOTP, signOutMock } from "./mocks/handlers";
+import { MOCK_PASSWORD, MOCK_RECOVERY, MOCK_TOTP, setMockUser, signOutMock } from "./mocks/handlers";
 import { mountApp, startAuthServer } from "./test-helpers";
 
-startAuthServer();
+const server = startAuthServer();
 
 const openLogin = async (url = "/login") => {
   signOutMock();
@@ -119,5 +120,48 @@ describe("LoginPage", () => {
     await user.click(screen.getByRole("button", { name: "Quay lại" }));
     expect(screen.getByLabelText("Email")).toBeInTheDocument();
     expect(MOCK_TOTP).toHaveLength(6);
+  });
+
+  it("sends a 403 TWO_FACTOR_REQUIRED login (enrolment pending) to 2FA setup, not to the TOTP prompt", async () => {
+    const router = await openLogin();
+    server.use(
+      http.post("*/api/v1/auth/login", () => {
+        setMockUser({ two_factor_enabled: false, two_factor_required: true });
+        return HttpResponse.json({ code: "TWO_FACTOR_REQUIRED", params: {} }, { status: 403 });
+      }),
+      http.get("*/api/v1/auth/me", () =>
+        HttpResponse.json({ code: "TWO_FACTOR_REQUIRED", params: {} }, { status: 403 }),
+      ),
+    );
+    await fillCredentials("forced@lutech.vn", MOCK_PASSWORD);
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/account/2fa");
+    });
+    expect(screen.queryByLabelText("Mã xác thực")).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Bắt đầu cài đặt" })).toBeInTheDocument();
+  });
+
+  it("drops cached data from a previous user when a new user signs in", async () => {
+    const seen: string[] = [];
+    server.use(
+      http.get("*/api/v1/apps", ({ request }) => {
+        seen.push(request.url);
+        return undefined;
+      }),
+    );
+    const router = mountApp("/");
+    expect(await screen.findByRole("heading", { level: 1, name: "Tổng quan" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(seen.length).toBeGreaterThan(0);
+    });
+    const before = seen.length;
+    signOutMock();
+    router.history.replace("/login");
+    await screen.findByRole("heading", { level: 1, name: "Đăng nhập" });
+    await fillCredentials("other@lutech.vn", MOCK_PASSWORD);
+    expect(await screen.findByRole("heading", { level: 1, name: "Tổng quan" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(seen.length).toBeGreaterThan(before);
+    });
   });
 });

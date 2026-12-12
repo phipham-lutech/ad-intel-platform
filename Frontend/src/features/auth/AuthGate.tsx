@@ -6,7 +6,7 @@ import { useMe } from "../../app/api";
 import { ErrorState } from "../../components/ErrorState";
 import { Skeleton } from "../../components/Skeleton";
 
-import { isSessionExpired, translateError } from "./errors";
+import { isSessionExpired, isTwoFactorEnrolmentRequired, translateError } from "./errors";
 import { loginPathFor, mustSetUpTwoFactor, TWO_FACTOR_PATH } from "./paths";
 
 import type { ReactNode } from "react";
@@ -21,8 +21,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const location = useRouterState({ select: (state) => state.location });
   const me = useMe();
   const current = `${location.pathname}${location.searchStr}`;
+  const onSetup = location.pathname === TWO_FACTOR_PATH;
   const expired = me.isError && isSessionExpired(me.error);
-  const forced = me.data !== undefined && mustSetUpTwoFactor(me.data) && location.pathname !== TWO_FACTOR_PATH;
+  const enrolling = me.isError && isTwoFactorEnrolmentRequired(me.error);
+  const forced = !onSetup && (enrolling || (me.data !== undefined && mustSetUpTwoFactor(me.data)));
   const target = expired ? loginPathFor(current) : forced ? TWO_FACTOR_PATH : null;
 
   useEffect(() => {
@@ -40,7 +42,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       </GateFallback>
     );
   }
-  if (me.isError) {
+  if (me.isError && !enrolling) {
     return (
       <GateFallback>
         <ErrorState

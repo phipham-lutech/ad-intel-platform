@@ -89,7 +89,16 @@ const stepUp = async (request: Request): Promise<Response> => {
   return HttpResponse.json({ expires_at: expires });
 };
 
+const ENROLMENT_OPEN_PATHS = ["/auth/2fa/", "/auth/login", "/auth/logout"];
+
+const enrolmentLocked = (request: Request): boolean => {
+  if (!state.signedIn || state.user.two_factor_enabled || !state.user.two_factor_required) return false;
+  const path = new URL(request.url).pathname.slice(API_BASE_PATH.length);
+  return !ENROLMENT_OPEN_PATHS.some((open) => path.startsWith(open));
+};
+
 export const authHandlers: HttpHandler[] = [
+  http.all(`${ROOT}/*`, ({ request }) => (enrolmentLocked(request) ? error("TWO_FACTOR_REQUIRED", 403) : undefined)),
   http.get(`${ROOT}/auth/me`, () => (state.signedIn ? HttpResponse.json(session()) : error("UNAUTHENTICATED", 401))),
   http.post(`${ROOT}/auth/login`, ({ request }) => login(request)),
   http.post(`${ROOT}/auth/logout`, () => {

@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { ApiError } from "../../api/client";
 
-import { errorMessageKey, isSessionExpired, isStepUpActive } from "./errors";
+import {
+  errorMessageKey,
+  isSessionExpired,
+  isStepUpActive,
+  isTotpNeededAtLogin,
+  isTwoFactorEnrolmentRequired,
+} from "./errors";
 import { loginPathFor, mustSetUpTwoFactor, safeRedirect } from "./paths";
 
 describe("safeRedirect", () => {
@@ -46,6 +52,17 @@ describe("error mapping", () => {
     expect(isSessionExpired(new ApiError("UNAUTHENTICATED", {}, 401))).toBe(true);
     expect(isSessionExpired(new ApiError("STEP_UP_REQUIRED", {}, 401))).toBe(false);
     expect(isSessionExpired(new ApiError("X", {}, 500))).toBe(false);
+    expect(isSessionExpired(new ApiError("TWO_FACTOR_REQUIRED", {}, 401))).toBe(false);
+  });
+
+  it("tells the login TOTP step apart from the 2FA enrolment lock by HTTP status", () => {
+    const loginStep = new ApiError("TWO_FACTOR_REQUIRED", {}, 401);
+    const enrolment = new ApiError("TWO_FACTOR_REQUIRED", {}, 403);
+    expect(isTotpNeededAtLogin(loginStep)).toBe(true);
+    expect(isTotpNeededAtLogin(enrolment)).toBe(false);
+    expect(isTwoFactorEnrolmentRequired(enrolment)).toBe(true);
+    expect(isTwoFactorEnrolmentRequired(loginStep)).toBe(false);
+    expect(isTwoFactorEnrolmentRequired(new ApiError("FORBIDDEN", {}, 403))).toBe(false);
   });
 
   it("evaluates the step-up window", () => {

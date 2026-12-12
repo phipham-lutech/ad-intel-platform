@@ -80,6 +80,7 @@ export const useMe = (): UseQueryResult<Schemas["CurrentUser"], ApiError> =>
     queryKey: ["me"],
     queryFn: async () => unwrap(await getClient().GET("/auth/me")).user,
     staleTime: 5 * 60_000,
+    retryOnMount: false,
   });
 
 export const useApps = (): UseQueryResult<Schemas["App"][], ApiError> =>

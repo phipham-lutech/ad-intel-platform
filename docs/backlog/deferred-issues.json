@@ -698,6 +698,75 @@
       "linked_task": "OPS-001",
       "estimated_effort": 1,
       "status": "open"
+    },
+    {
+      "id": "DEF-054",
+      "severity": "medium",
+      "title": "Mã lỗi auth mà frontend dựa vào chưa được xác nhận với backend",
+      "evidence": "Contract v1 chỉ khai báo VALIDATION_FAILED. Frontend giả định: 401 TWO_FACTOR_REQUIRED = login cần mã TOTP; 403 TWO_FACTOR_REQUIRED = user bắt buộc 2FA chưa bật (IAM-002); 401 INVALID_CREDENTIALS, INVALID_TOTP_CODE, INVALID_RECOVERY_CODE; 423 ACCOUNT_LOCKED; 401 STEP_UP_REQUIRED. Xem Frontend/src/features/auth/errors.ts",
+      "origin": "FE-002 review 2026-12-13",
+      "module": "frontend",
+      "affected": [
+        "Frontend/src/features/auth/errors.ts",
+        "Frontend/src/features/auth/LoginPage.tsx",
+        "Frontend/src/features/auth/mocks/handlers.ts"
+      ],
+      "recommendation": "IAM-001/IAM-002 chốt mã lỗi và HTTP status (hoặc dùng mã riêng cho bước TOTP khi đăng nhập, ví dụ TOTP_CODE_REQUIRED), ghi vào contract và cập nhật errors.ts nếu khác",
+      "linked_task": "IAM-002",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-055",
+      "severity": "low",
+      "title": "Login trả 403 TWO_FACTOR_REQUIRED: chưa rõ backend có cấp session giới hạn hay không",
+      "evidence": "LoginPage chuyển sang /account/2fa khi login trả 403 TWO_FACTOR_REQUIRED, giả định đã có session chỉ gọi được /auth/2fa/*. Nếu backend không cấp session, AuthGate sẽ đưa user về /login",
+      "origin": "FE-002 review 2026-12-13",
+      "module": "frontend",
+      "affected": ["Frontend/src/features/auth/LoginPage.tsx"],
+      "recommendation": "Xác nhận với IAM-002; nếu login thành công trả 200 kèm two_factor_required thì nhánh 403 chỉ là phòng hờ",
+      "linked_task": "IAM-002",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-056",
+      "severity": "low",
+      "title": "User đã đăng nhập mở /login vẫn thấy form đăng nhập",
+      "evidence": "RootLayout bỏ qua AuthGate ở /login nên không kiểm tra phiên trước khi hiện form",
+      "origin": "FE-002 review 2026-12-13",
+      "module": "frontend",
+      "affected": ["Frontend/src/app/RootLayout.tsx", "Frontend/src/features/auth/LoginPage.tsx"],
+      "recommendation": "Ở LoginPage gọi /auth/me (không retry); nếu có phiên hợp lệ thì chuyển tới redirect an toàn",
+      "linked_task": "FE-002",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-057",
+      "severity": "low",
+      "title": "Route /dev/step-up và /dev/components có trong bản production",
+      "evidence": "Frontend/src/app/router.tsx đăng ký các route /dev/* không kiểm tra import.meta.env.DEV",
+      "origin": "FE-002 review 2026-12-13",
+      "module": "frontend",
+      "affected": ["Frontend/src/app/router.tsx"],
+      "recommendation": "Chỉ thêm route /dev/* khi import.meta.env.DEV hoặc sau feature flag",
+      "linked_task": "FE-001",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-058",
+      "severity": "low",
+      "title": "Màn cài 2FA chưa hiển thị QR code",
+      "evidence": "TwoFactorSetupPage chỉ hiện khóa dạng chữ và link otpauth; nội dung giới thiệu đã sửa thành 'nhập khóa cài đặt'",
+      "origin": "FE-002 review 2026-12-13",
+      "module": "frontend",
+      "affected": ["Frontend/src/features/auth/TwoFactorSetupPage.tsx"],
+      "recommendation": "Thêm thư viện tạo QR (ví dụ qrcode) và render QR từ otpauth_url, rồi cập nhật lại copy",
+      "linked_task": "FE-002",
+      "estimated_effort": 1,
+      "status": "open"
     }
   ]
 }

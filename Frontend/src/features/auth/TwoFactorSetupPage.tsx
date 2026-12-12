@@ -14,7 +14,7 @@ import { AuthLayout } from "./components/AuthLayout";
 import { CodeField, isCompleteCode } from "./components/CodeField";
 import { FormAlert } from "./components/FormAlert";
 import { RecoveryCodeList } from "./components/RecoveryCodeList";
-import { translateError } from "./errors";
+import { isTwoFactorEnrolmentRequired, translateError } from "./errors";
 import { mustSetUpTwoFactor } from "./paths";
 
 import type { Schemas } from "../../api/client";
@@ -235,6 +235,8 @@ function EnabledPanel({ required }: { required: boolean }) {
   );
 }
 
+const ENROLMENT_PENDING = { two_factor_enabled: false, two_factor_required: true } as const;
+
 export function TwoFactorSetupPage() {
   const { t } = useTranslation("auth");
   const router = useRouter();
@@ -245,14 +247,16 @@ export function TwoFactorSetupPage() {
   const [setup, setSetup] = useState<Schemas["TwoFactorSetup"] | null>(null);
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
 
-  const user = me.data;
+  const enrolling = me.isError && isTwoFactorEnrolmentRequired(me.error);
+  const user = me.data ?? (enrolling ? ENROLMENT_PENDING : undefined);
   const forced =
     user !== undefined && (mustSetUpTwoFactor(user) || (user.two_factor_required && recoveryCodes !== null));
 
   const finish = (): void => {
     toast({ kind: "success", message: t("twoFactor.enabled.enabledToast") });
-    router.history.replace("/");
-    void queryClient.invalidateQueries({ queryKey: ME_KEY });
+    void queryClient.refetchQueries({ queryKey: ME_KEY }).then(() => {
+      router.history.replace("/");
+    });
   };
 
   const body = (() => {
