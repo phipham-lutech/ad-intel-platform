@@ -1,0 +1,254 @@
+flowchart LR
+  subgraph W0[Wave 0]
+    CTR_005["CTR-005"]
+    FND_001["FND-001"]
+    FND_002["FND-002"]
+    FND_003["FND-003"]
+    FND_004["FND-004"]
+    FND_005["FND-005"]
+    SPK_001["SPK-001"]
+    SPK_002["SPK-002"]
+    SPK_003["SPK-003"]
+    SPK_004["SPK-004"]
+  end
+  subgraph W1[Wave 1]
+    CON_001["CON-001"]
+    CON_003["CON-003"]
+    CORE_006["CORE-006"]
+    CTR_001["CTR-001"]
+    CTR_004["CTR-004"]
+    CTR_006["CTR-006"]
+    FE_001["FE-001"]
+    OPS_001["OPS-001"]
+  end
+  subgraph W2[Wave 2]
+    CTR_002["CTR-002"]
+    CTR_003["CTR-003"]
+    EXT_001["EXT-001"]
+    FE_002["FE-002"]
+    FE_003["FE-003"]
+    FE_004["FE-004"]
+    FE_005["FE-005"]
+    FE_006["FE-006"]
+    FE_007["FE-007"]
+    FE_008["FE-008"]
+    ING_001["ING-001"]
+    OPS_003["OPS-003"]
+  end
+  subgraph W3[Wave 3]
+    AI_001["AI-001"]
+    CORE_001["CORE-001"]
+    EVA_001["EVA-001"]
+    EVA_002["EVA-002"]
+    IAM_001["IAM-001"]
+    ING_002["ING-002"]
+    ING_003["ING-003"]
+    ING_004["ING-004"]
+    ING_005["ING-005"]
+    ING_006["ING-006"]
+    ING_007["ING-007"]
+    ING_008["ING-008"]
+  end
+  subgraph W4[Wave 4]
+    CORE_002["CORE-002"]
+    CORE_003["CORE-003"]
+    CORE_004["CORE-004"]
+    EVA_003["EVA-003"]
+    IAM_002["IAM-002"]
+    IAM_003["IAM-003"]
+    IAM_004["IAM-004"]
+    OPS_002["OPS-002"]
+  end
+  subgraph W5[Wave 5]
+    AI_002["AI-002"]
+    AI_003["AI-003"]
+    API_001["API-001"]
+    CON_002["CON-002"]
+    CORE_005["CORE-005"]
+    CRE_001["CRE-001"]
+    CRE_002["CRE-002"]
+    EVA_006["EVA-006"]
+    IAM_005["IAM-005"]
+  end
+  subgraph W6[Wave 6]
+    AI_005["AI-005"]
+    API_002["API-002"]
+    CORE_007["CORE-007"]
+    CRE_003["CRE-003"]
+    EVA_004["EVA-004"]
+    EVA_005["EVA-005"]
+    EXP_001["EXP-001"]
+    FE_009["FE-009"]
+  end
+  subgraph W7[Wave 7]
+    AI_004["AI-004"]
+  end
+  FND_001 -.-> FND_002
+  FND_005 --> CTR_001
+  CTR_001 --> CTR_002
+  CTR_001 --> CTR_003
+  FND_002 --> CTR_004
+  FND_003 --> CTR_004
+  SPK_001 -.-> CTR_005
+  SPK_002 -.-> CTR_005
+  SPK_003 -.-> CTR_005
+  FND_002 --> CTR_006
+  FND_004 --> CTR_006
+  CTR_003 --> IAM_001
+  FND_002 --> IAM_001
+  CTR_006 -.-> IAM_001
+  IAM_001 --> IAM_002
+  IAM_001 --> IAM_003
+  IAM_001 --> IAM_004
+  IAM_003 -.-> IAM_004
+  IAM_003 --> IAM_005
+  IAM_002 --> IAM_005
+  IAM_004 --> IAM_005
+  FND_002 --> CON_001
+  CON_001 --> CON_002
+  CTR_001 --> CON_002
+  IAM_003 --> CON_002
+  IAM_002 --> CON_002
+  CON_003 -.-> CON_002
+  FND_002 --> CON_003
+  SPK_002 -.-> CON_003
+  SPK_004 -.-> CON_003
+  FND_002 --> ING_001
+  FND_005 --> ING_001
+  CTR_004 --> ING_001
+  ING_001 --> ING_002
+  CON_003 --> ING_002
+  CTR_002 --> ING_002
+  ING_001 --> ING_003
+  CON_001 --> ING_003
+  SPK_003 -.-> ING_003
+  ING_001 --> ING_004
+  CON_001 --> ING_004
+  SPK_001 -.-> ING_004
+  ING_001 --> ING_005
+  CON_001 --> ING_005
+  SPK_003 -.-> ING_005
+  ING_001 --> ING_006
+  CON_003 --> ING_006
+  SPK_002 -.-> ING_006
+  ING_001 --> ING_007
+  CTR_002 --> ING_007
+  ING_003 -.-> ING_007
+  ING_004 -.-> ING_007
+  ING_005 -.-> ING_007
+  ING_006 -.-> ING_007
+  ING_001 --> ING_008
+  CTR_004 --> ING_008
+  EXT_001 -.-> ING_008
+  FND_003 --> CORE_006
+  FND_003 --> CORE_001
+  CTR_004 --> CORE_001
+  CTR_002 --> CORE_001
+  CORE_001 --> CORE_002
+  CTR_005 --> CORE_002
+  SPK_001 -.-> CORE_002
+  SPK_003 -.-> CORE_002
+  CORE_001 --> CORE_003
+  CTR_005 --> CORE_003
+  SPK_002 -.-> CORE_003
+  CORE_001 --> CORE_004
+  CTR_002 --> CORE_004
+  CORE_004 --> CORE_005
+  CORE_006 --> CORE_007
+  CORE_005 --> CORE_007
+  CTR_004 --> CORE_007
+  EVA_004 -.-> CORE_007
+  CORE_006 --> EVA_001
+  CTR_002 --> EVA_001
+  CORE_006 --> EVA_002
+  CTR_003 --> EVA_002
+  EVA_001 --> EVA_003
+  EVA_002 --> EVA_003
+  EVA_003 --> EVA_004
+  CORE_005 --> EVA_004
+  EVA_003 --> EVA_005
+  CRE_002 --> EVA_005
+  CORE_004 --> EVA_006
+  CORE_003 --> EVA_006
+  ING_001 --> CRE_001
+  CTR_001 --> CRE_001
+  IAM_003 --> CRE_001
+  ING_003 -.-> CRE_001
+  CTR_003 --> CRE_002
+  IAM_003 --> CRE_002
+  ING_008 --> CRE_003
+  CRE_001 --> CRE_003
+  CRE_002 --> CRE_003
+  FND_002 --> AI_001
+  CTR_003 --> AI_001
+  EVA_003 --> AI_002
+  CTR_004 --> AI_002
+  AI_001 --> AI_003
+  CTR_004 --> AI_003
+  IAM_003 --> AI_003
+  AI_002 -.-> AI_003
+  AI_001 --> AI_004
+  EVA_005 --> AI_004
+  IAM_003 --> AI_004
+  AI_001 --> AI_005
+  CRE_002 --> AI_005
+  CRE_001 -.-> AI_005
+  IAM_003 --> API_001
+  CTR_004 --> API_001
+  CTR_006 --> API_001
+  CORE_007 -.-> API_001
+  IAM_003 --> API_002
+  IAM_005 --> API_002
+  CTR_003 --> API_002
+  CTR_002 --> API_002
+  CORE_005 --> EXP_001
+  CTR_004 --> EXP_001
+  CTR_003 --> EXP_001
+  FND_004 --> FE_001
+  CTR_006 -.-> FE_001
+  FE_001 --> FE_002
+  CTR_006 --> FE_002
+  IAM_002 -.-> FE_002
+  FE_001 --> FE_003
+  CTR_006 --> FE_003
+  API_001 -.-> FE_003
+  AI_003 -.-> FE_003
+  FE_001 --> FE_004
+  CTR_006 --> FE_004
+  CRE_001 -.-> FE_004
+  CRE_002 -.-> FE_004
+  FE_001 --> FE_005
+  CTR_006 --> FE_005
+  AI_004 -.-> FE_005
+  FE_001 --> FE_006
+  CTR_006 --> FE_006
+  API_002 -.-> FE_006
+  FE_001 --> FE_007
+  CTR_006 --> FE_007
+  CON_002 -.-> FE_007
+  API_002 -.-> FE_007
+  FE_001 --> FE_008
+  CTR_006 --> FE_008
+  IAM_005 -.-> FE_008
+  FE_002 --> FE_009
+  FE_003 --> FE_009
+  FE_005 --> FE_009
+  FE_008 --> FE_009
+  API_001 --> FE_009
+  AI_003 --> FE_009
+  IAM_005 --> FE_009
+  FND_002 --> OPS_001
+  FND_003 --> OPS_001
+  FND_004 --> OPS_001
+  FND_001 -.-> OPS_001
+  ING_001 --> OPS_002
+  CORE_001 --> OPS_002
+  AI_001 -.-> OPS_002
+  OPS_001 --> OPS_003
+  OPS_002 -.-> OPS_003
+  CORE_007 -.-> OPS_003
+  API_001 -.-> OPS_003
+  FE_003 -.-> OPS_003
+  CTR_004 --> EXT_001
+  classDef crit stroke:#B42318,stroke-width:2px
+  class FND_005,CTR_001,CTR_002,CORE_001,CORE_004,CORE_005,CORE_007 crit

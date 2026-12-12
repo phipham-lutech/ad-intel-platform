@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "issues": [
+    {
+      "id": "DEF-001",
+      "severity": "low",
+      "title": "Select khoảng ngày bị cắt chữ ở 390px",
+      "evidence": "docs/design/visual-qa-report.md mục 'Còn lại': nhãn '30 ngày · 13/11–12/' bị cắt trong prototype",
+      "origin": "prototype visual QA 2026-12-13",
+      "module": "frontend",
+      "affected": ["FilterBar"],
+      "recommendation": "Dùng date-range picker riêng, nhãn rút gọn ở mobile (ví dụ '30N')",
+      "linked_task": "FE-001",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-002",
+      "severity": "low",
+      "title": "Badge underperform sát mép phải bảng Creatives trong Campaign detail",
+      "evidence": "docs/design/visual-qa-report.md mục 'Còn lại'",
+      "origin": "prototype visual QA 2026-12-13",
+      "module": "frontend",
+      "affected": ["DataTable", "LabelBadge"],
+      "recommendation": "Cột cuối của DataTable có padding-right bằng padding ô; kiểm lại ở FE-003",
+      "linked_task": "FE-003",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-003",
+      "severity": "informational",
+      "title": "Phạm vi chưa kiểm ở prototype",
+      "evidence": "Chưa chụp #/creatives ở 1440, chưa kiểm tablet 1024, bàn phím, screen reader, chưa đo tnum",
+      "origin": "prototype visual QA 2026-12-13",
+      "module": "frontend",
+      "affected": ["Creatives", "toàn bộ màn"],
+      "recommendation": "Đã đưa vào tiêu chí chấp nhận của FE-001..FE-008 (visual QA 1440/1024); kiểm bàn phím trong FE-001",
+      "linked_task": "FE-001",
+      "estimated_effort": 0,
+      "status": "open"
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+# Ví dụ cấu hình chạy backlog AdIntel. Kiểm tra model ID có sẵn trước khi dùng.
+version: 1
+backlog: docs/backlog/tasks.json
+
+routing:
+  coding:
+    standard:
+      primary: { provider: anthropic, model: claude-sonnet-5-5, effort: high }
+      fallback: { provider: anthropic, model: claude-opus-5-5, effort: medium }
+    complex:
+      primary: { provider: anthropic, model: claude-sonnet-5-5, effort: extra_high }
+      fallback: { provider: anthropic, model: claude-opus-5-5, effort: high }
+      applies_when:
+        - "execution.priority == critical"
+        - "execution.complexity in [high, very_high]"
+  architecture:
+    primary: { provider: anthropic, model: claude-opus-5-5, effort: high }
+    fallback: { provider: anthropic, model: claude-opus-5-5, effort: medium }
+    task_ids: [CTR-004, CTR-006]
+  review:
+    primary: { provider: anthropic, model: claude-opus-5-5, effort: high }
+    fallback: { provider: anthropic, model: claude-sonnet-5-5, effort: high }
+  debugging:
+    primary: { provider: anthropic, model: claude-opus-5-5, effort: medium }
+    fallback: { provider: anthropic, model: claude-sonnet-5-5, effort: high }
+  routine_operations:
+    primary: { provider: anthropic, model: claude-haiku-5-5, effort: low }
+    fallback: { provider: configured, model: alternate-small-fast-model, effort: low }
+
+execution:
+  max_parallel_tasks: 5
+  max_retries:
+    provider_error: 2
+    rate_limit: 3
+    timeout: 2
+    invalid_output: 1
+    quality_failure: 1
+  retry_backoff: exponential_with_jitter
+  require_independent_reviewer: true
+  use_git_worktrees: true
+  base_branch: development
+  checkpoint:
+    keep: [task_state, changed_files, test_evidence, git_head]
+
+locks:
+  db-migrations:
+    paths: ["Backend/db/migrations/**"]
+    owners: [CTR-001, CTR-002, CTR-003]
+    rule: "Mỗi task một dải timestamp: 000100-199, 000200-299, 000300-399. Task khác cần cột mới thì mở task CTR mới."
+  contracts:
+    paths: ["Backend/contracts/schemas/**", "Backend/packages/contracts-ts/**", "Backend/crates/contracts/**"]
+    owners: [CTR-004]
+    rule: "Sau CTR-004, đổi schema cần review kiến trúc và gen lại cả hai phía."
+  openapi:
+    paths: ["Backend/contracts/openapi.yaml", "Frontend/src/api/schema.d.ts"]
+    rule: "File sinh. Xung đột merge: rebase rồi chạy lại pnpm openapi:gen, không sửa tay."
+  permission-catalog:
+    paths: ["Backend/packages/shared/src/permissions/catalog.ts"]
+    owners: [IAM-003]
+  lockfiles:
+    paths: ["Backend/pnpm-lock.yaml", "Frontend/pnpm-lock.yaml", "Backend/Cargo.lock"]
+    rule: "Thêm dependency: rebase rồi cài lại, không merge tay lockfile."
+
+approvals:
+  dangerous_commands: required
+  production_changes: required # OPS-003
+  irreversible_migrations: required
+  architecture_boundary_changes: required
+  external_repo_changes: required # EXT-001 sửa repo ads-management
+  real_credentials: required # SPK-001..004 dùng credential thật từ .env local
