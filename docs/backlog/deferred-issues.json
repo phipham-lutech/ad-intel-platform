@@ -992,6 +992,58 @@
       "linked_task": "FE-008",
       "estimated_effort": 1,
       "status": "open"
+    },
+    {
+      "id": "DEF-076",
+      "severity": "medium",
+      "title": "Ngân sách request Meta và TikTok trong DEFAULT_RATE_LIMITS là giá trị tạm",
+      "evidence": "Backend/apps/workers/src/runtime/token-bucket.ts: // UNVERIFIED(SPK-003): meta capacity 10, refill 1/s; tiktok capacity 5, refill 0.5/s chưa đo trên account thật",
+      "origin": "ING-001 review 2026-12-13",
+      "module": "ingestion",
+      "affected": ["Backend/apps/workers/src/runtime/token-bucket.ts"],
+      "recommendation": "Chạy SPK-003, đo header usage của Meta (x-business-use-case-usage) và quota TikTok rồi chỉnh capacity/refill",
+      "linked_task": "SPK-003",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-077",
+      "severity": "medium",
+      "title": "Ngân sách request Google Ads per customer trong DEFAULT_RATE_LIMITS là giá trị tạm",
+      "evidence": "Backend/apps/workers/src/runtime/token-bucket.ts: // UNVERIFIED(SPK-001): google capacity 10, refill 1/s chưa đo",
+      "origin": "ING-001 review 2026-12-13",
+      "module": "ingestion",
+      "affected": ["Backend/apps/workers/src/runtime/token-bucket.ts"],
+      "recommendation": "Chạy SPK-001, đối chiếu quota Google Ads API (operations/ngày, QPS) rồi chỉnh capacity/refill",
+      "linked_task": "SPK-001",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-078",
+      "severity": "medium",
+      "title": "Ngân sách request Adjust Report Service trong DEFAULT_RATE_LIMITS là giá trị tạm",
+      "evidence": "Backend/apps/workers/src/runtime/token-bucket.ts: // UNVERIFIED(SPK-002): adjust capacity 5, refill 0.5/s chưa đo",
+      "origin": "ING-001 review 2026-12-13",
+      "module": "ingestion",
+      "affected": ["Backend/apps/workers/src/runtime/token-bucket.ts"],
+      "recommendation": "Chạy SPK-002, đo giới hạn Report Service rồi chỉnh capacity/refill",
+      "linked_task": "SPK-002",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-079",
+      "severity": "low",
+      "title": "Pull bị delay vì bucket rỗng hoặc cooldown chạy lại từ trang đầu",
+      "evidence": "Backend/apps/workers/src/runtime/pull-processor.ts: chờ refill ngắn hơn maxBucketWaitMs (30s) được ngủ ngay trong process, nhưng khi phải delay (cooldown 429 hoặc refill quá lâu) job chạy lại handler từ đầu; nếu một pull cần nhiều token hơn capacity mà refill chậm hơn cap thì có thể không bao giờ xong",
+      "origin": "ING-001 review 2026-12-13",
+      "module": "ingestion",
+      "affected": ["Backend/apps/workers/src/runtime/pull-processor.ts"],
+      "recommendation": "Khi viết puller có phân trang (ING-002..), lưu cursor trang đã xong vào job.data qua updateData trước khi delay và đọc lại khi chạy tiếp",
+      "linked_task": "ING-002",
+      "estimated_effort": 2,
+      "status": "open"
     }
   ]
 }
