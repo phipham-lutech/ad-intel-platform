@@ -1,0 +1,105 @@
+{
+  "results": [
+    {
+      "campaign": {
+        "resourceName": "customers/9900000002/campaigns/9900000022001",
+        "id": "9900000022001"
+      },
+      "adGroupAd": {
+        "ad": {
+          "id": "9900000023001"
+        }
+      },
+      "segments": {
+        "date": "2026-12-12",
+        "hour": 10
+      },
+      "metrics": {
+        "costMicros": "12345678",
+        "impressions": "1500",
+        "clicks": "60"
+      }
+    },
+    {
+      "campaign": {
+        "resourceName": "customers/9900000002/campaigns/9900000022001",
+        "id": "9900000022001"
+      },
+      "adGroupAd": {
+        "ad": {
+          "id": "9900000023001"
+        }
+      },
+      "segments": {
+        "date": "2026-12-12",
+        "hour": 11
+      },
+      "metrics": {
+        "costMicros": "7000005",
+        "impressions": "800",
+        "clicks": "20"
+      }
+    },
+    {
+      "campaign": {
+        "resourceName": "customers/9900000002/campaigns/9900000022001",
+        "id": "9900000022001"
+      },
+      "adGroupAd": {
+        "ad": {
+          "id": "9900000023001"
+        }
+      },
+      "segments": {
+        "date": "2026-12-12",
+        "hour": 12
+      },
+      "metrics": {
+        "costMicros": "999999",
+        "impressions": "100",
+        "clicks": "3"
+      }
+    },
+    {
+      "campaign": {
+        "resourceName": "customers/9900000002/campaigns/9900000022001",
+        "id": "9900000022001"
+      },
+      "adGroupAd": {
+        "ad": {
+          "id": "9900000023001"
+        }
+      },
+      "segments": {
+        "date": "2026-12-12",
+        "hour": 13
+      },
+      "metrics": {
+        "costMicros": "0",
+        "impressions": "5",
+        "clicks": "0"
+      }
+    },
+    {
+      "campaign": {
+        "resourceName": "customers/9900000002/campaigns/9900000022001",
+        "id": "9900000022001"
+      },
+      "adGroupAd": {
+        "ad": {
+          "id": "9900000023001"
+        }
+      },
+      "segments": {
+        "date": "2026-12-12",
+        "hour": 14
+      },
+      "metrics": {
+        "costMicros": "123456",
+        "impressions": "40",
+        "clicks": "1"
+      }
+    }
+  ],
+  "fieldMask": "campaign.id,metrics.costMicros"
+}

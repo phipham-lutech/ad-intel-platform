@@ -1,0 +1,16 @@
+{
+  "ad_account": {
+    "platform_code": "tiktok",
+    "external_id": "9900000111001",
+    "currency": "USD",
+    "timezone": "Asia/Ho_Chi_Minh"
+  },
+  "campaigns": [
+    {
+      "external_id": "9900000112001",
+      "app_bundle_id": null,
+      "os": null
+    }
+  ],
+  "fx_rates": []
+}

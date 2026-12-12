@@ -1,0 +1,14 @@
+[
+  {
+    "subject_external_id": "9900000082001",
+    "changed_on": "2026-12-10",
+    "from_label": "winner",
+    "to_label": "fatigued",
+    "reason": {
+      "rule": "fatigued",
+      "metric": "roas_d7",
+      "negative_acceleration_days": 3,
+      "spend_not_decreasing": true
+    }
+  }
+]

@@ -1,0 +1,117 @@
+{
+  "eval_date": "2026-12-13",
+  "level": "campaign",
+  "app_bundle_id": "com.example.puzzle",
+  "os": "android",
+  "platform_code": "meta",
+  "cohort_age": "d7",
+  "peer_size": 5,
+  "platform_only": false,
+  "subjects": [
+    {
+      "external_id": "9900000072001",
+      "previous_label": null,
+      "percentiles": {
+        "rev": "80",
+        "acq": "60",
+        "conv": "70",
+        "ret": "50",
+        "stab": "90",
+        "trust": "100"
+      },
+      "gate_inputs": {
+        "active_days": 8,
+        "spend_usd": "3100.0000",
+        "installs": 520,
+        "coverage": "96",
+        "data_trust": "88",
+        "has_pending": false,
+        "good_time_ratio": "75"
+      }
+    },
+    {
+      "external_id": "9900000072002",
+      "previous_label": null,
+      "percentiles": {
+        "rev": "100",
+        "acq": "100",
+        "conv": "100",
+        "ret": "100",
+        "stab": "100",
+        "trust": "100"
+      },
+      "gate_inputs": {
+        "active_days": 8,
+        "spend_usd": "3100.0000",
+        "installs": 520,
+        "coverage": "96",
+        "data_trust": "88",
+        "has_pending": false,
+        "good_time_ratio": "75"
+      }
+    },
+    {
+      "external_id": "9900000072003",
+      "previous_label": null,
+      "percentiles": {
+        "rev": "60",
+        "acq": "60",
+        "conv": "60",
+        "ret": "60",
+        "stab": "60",
+        "trust": "60"
+      },
+      "gate_inputs": {
+        "active_days": 8,
+        "spend_usd": "3100.0000",
+        "installs": 520,
+        "coverage": "96",
+        "data_trust": "88",
+        "has_pending": false,
+        "good_time_ratio": "50"
+      }
+    },
+    {
+      "external_id": "9900000072004",
+      "previous_label": null,
+      "percentiles": {
+        "rev": "75",
+        "acq": "65",
+        "conv": "55",
+        "ret": "45",
+        "stab": "85",
+        "trust": "95"
+      },
+      "gate_inputs": {
+        "active_days": 8,
+        "spend_usd": "3100.0000",
+        "installs": 300,
+        "coverage": "96",
+        "data_trust": "88",
+        "has_pending": false,
+        "good_time_ratio": "75"
+      }
+    },
+    {
+      "external_id": "9900000072005",
+      "previous_label": null,
+      "percentiles": {
+        "rev": "70",
+        "acq": "70",
+        "conv": "70",
+        "ret": "70",
+        "stab": "70",
+        "trust": "70"
+      },
+      "gate_inputs": {
+        "active_days": 8,
+        "spend_usd": "3100.0000",
+        "installs": 520,
+        "coverage": "96",
+        "data_trust": "80",
+        "has_pending": false,
+        "good_time_ratio": "75"
+      }
+    }
+  ]
+}

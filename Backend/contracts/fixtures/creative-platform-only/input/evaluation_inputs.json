@@ -1,0 +1,75 @@
+{
+  "eval_date": "2026-12-13",
+  "level": "creative",
+  "app_bundle_id": "com.example.puzzle",
+  "os": "android",
+  "platform_code": "meta",
+  "cohort_age": "d7",
+  "peer_size": 12,
+  "platform_only": true,
+  "subjects": [
+    {
+      "external_id": "9900000122001",
+      "previous_label": null,
+      "percentiles": {
+        "link_ctr": "80",
+        "hook_rate": "70",
+        "ct_cvr": "60",
+        "platform_cpi": "90",
+        "stab": "50",
+        "trust": "80"
+      },
+      "gate_inputs": {
+        "active_days": 9,
+        "spend_usd": "3000.0000",
+        "installs": 450,
+        "coverage": "95",
+        "data_trust": "88",
+        "has_pending": false,
+        "good_time_ratio": "70"
+      }
+    },
+    {
+      "external_id": "9900000122002",
+      "previous_label": null,
+      "percentiles": {
+        "link_ctr": "40",
+        "hook_rate": null,
+        "ct_cvr": "50",
+        "platform_cpi": "30",
+        "stab": "60",
+        "trust": "70"
+      },
+      "gate_inputs": {
+        "active_days": 9,
+        "spend_usd": "2800.0000",
+        "installs": 420,
+        "coverage": "93",
+        "data_trust": "85",
+        "has_pending": false,
+        "good_time_ratio": "40"
+      }
+    },
+    {
+      "external_id": "9900000122003",
+      "previous_label": null,
+      "percentiles": {
+        "link_ctr": "90",
+        "hook_rate": "80",
+        "ct_cvr": "70",
+        "platform_cpi": "70",
+        "stab": "70",
+        "trust": "90"
+      },
+      "gate_inputs": {
+        "active_days": 9,
+        "spend_usd": "3200.0000",
+        "installs": 380,
+        "coverage": "95",
+        "data_trust": "88",
+        "has_pending": false,
+        "good_time_ratio": "72"
+      }
+    }
+  ]
+}

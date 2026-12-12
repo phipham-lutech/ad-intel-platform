@@ -1,0 +1,20 @@
+{
+  "weights": {
+    "rev": "0.35",
+    "acq": "0.20",
+    "conv": "0.15",
+    "ret": "0.10",
+    "stab": "0.10",
+    "trust": "0.10"
+  },
+  "thresholds": {
+    "winner_min_days": 7,
+    "winner_min_spend_usd": "2500",
+    "winner_min_installs": 400,
+    "min_coverage": "90",
+    "min_data_trust": "82",
+    "min_good_time_ratio": "68",
+    "good_score": "70"
+  },
+  "peer_group_min_size": 5
+}

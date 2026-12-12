@@ -1,0 +1,51 @@
+[
+  {
+    "date": "2026-12-05",
+    "metric": "roas_d7",
+    "value": "1.00",
+    "velocity": null,
+    "acceleration": null
+  },
+  {
+    "date": "2026-12-06",
+    "metric": "roas_d7",
+    "value": "1.10",
+    "velocity": "0.10",
+    "acceleration": null
+  },
+  {
+    "date": "2026-12-07",
+    "metric": "roas_d7",
+    "value": "1.22",
+    "velocity": "0.12",
+    "acceleration": "0.02"
+  },
+  {
+    "date": "2026-12-08",
+    "metric": "roas_d7",
+    "value": "1.32",
+    "velocity": "0.10",
+    "acceleration": "-0.02"
+  },
+  {
+    "date": "2026-12-09",
+    "metric": "roas_d7",
+    "value": "1.40",
+    "velocity": "0.08",
+    "acceleration": "-0.02"
+  },
+  {
+    "date": "2026-12-10",
+    "metric": "roas_d7",
+    "value": "1.44",
+    "velocity": "0.04",
+    "acceleration": "-0.04"
+  },
+  {
+    "date": "2026-12-11",
+    "metric": "roas_d7",
+    "value": "1.44",
+    "velocity": "0.00",
+    "acceleration": "-0.04"
+  }
+]

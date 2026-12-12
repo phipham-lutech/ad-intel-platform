@@ -1,0 +1,104 @@
+[
+  {
+    "eval_date": "2026-12-13",
+    "level": "creative",
+    "subject_external_id": "9900000122001",
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "platform_code": "meta",
+    "cohort_age": "d7",
+    "peer_size": 12,
+    "component_scores": {
+      "rev": null,
+      "acq": "90",
+      "conv": "70",
+      "ret": null,
+      "stab": "50",
+      "trust": "80"
+    },
+    "effective_weights": {
+      "acq": "0.3125",
+      "conv": "0.2625",
+      "stab": "0.2125",
+      "trust": "0.2125"
+    },
+    "score": "74.1250",
+    "gates": {
+      "g1_days": true,
+      "g2_spend": true,
+      "g3_installs": true,
+      "g4_trust": true,
+      "g5_stability": true
+    },
+    "label": "candidate",
+    "platform_only": true
+  },
+  {
+    "eval_date": "2026-12-13",
+    "level": "creative",
+    "subject_external_id": "9900000122002",
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "platform_code": "meta",
+    "cohort_age": "d7",
+    "peer_size": 12,
+    "component_scores": {
+      "rev": null,
+      "acq": "30",
+      "conv": "45",
+      "ret": null,
+      "stab": "60",
+      "trust": "70"
+    },
+    "effective_weights": {
+      "acq": "0.3125",
+      "conv": "0.2625",
+      "stab": "0.2125",
+      "trust": "0.2125"
+    },
+    "score": "48.8125",
+    "gates": {
+      "g1_days": true,
+      "g2_spend": true,
+      "g3_installs": true,
+      "g4_trust": true,
+      "g5_stability": false
+    },
+    "label": "underperform",
+    "platform_only": true
+  },
+  {
+    "eval_date": "2026-12-13",
+    "level": "creative",
+    "subject_external_id": "9900000122003",
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "platform_code": "meta",
+    "cohort_age": "d7",
+    "peer_size": 12,
+    "component_scores": {
+      "rev": null,
+      "acq": "70",
+      "conv": "80",
+      "ret": null,
+      "stab": "70",
+      "trust": "90"
+    },
+    "effective_weights": {
+      "acq": "0.3125",
+      "conv": "0.2625",
+      "stab": "0.2125",
+      "trust": "0.2125"
+    },
+    "score": "76.8750",
+    "gates": {
+      "g1_days": true,
+      "g2_spend": true,
+      "g3_installs": false,
+      "g4_trust": true,
+      "g5_stability": true
+    },
+    "label": "learning",
+    "platform_only": true
+  }
+]

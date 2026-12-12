@@ -1,0 +1,16 @@
+{
+  "ad_account": {
+    "platform_code": "meta",
+    "external_id": "act_9900000061001",
+    "currency": "USD",
+    "timezone": "Asia/Ho_Chi_Minh"
+  },
+  "campaigns": [
+    {
+      "external_id": "9900000062001",
+      "app_bundle_id": "com.example.puzzle",
+      "os": "android"
+    }
+  ],
+  "fx_rates": []
+}

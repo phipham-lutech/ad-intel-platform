@@ -1,0 +1,28 @@
+[
+  {
+    "reporting_date": "2026-12-12",
+    "reporting_hour": 9,
+    "app_bundle_id": "com.example.puzzle",
+    "os": "ios",
+    "platform_code": "tiktok",
+    "spend_usd": "25.6000",
+    "spend_original_by_ccy": {
+      "USD": "25.60"
+    },
+    "impressions": 4000,
+    "link_clicks": 120
+  },
+  {
+    "reporting_date": "2026-12-12",
+    "reporting_hour": 10,
+    "app_bundle_id": "com.example.puzzle",
+    "os": "ios",
+    "platform_code": "tiktok",
+    "spend_usd": "18.4000",
+    "spend_original_by_ccy": {
+      "USD": "18.40"
+    },
+    "impressions": 2500,
+    "link_clicks": 70
+  }
+]

@@ -1,0 +1,48 @@
+{
+  "rows": [
+    {
+      "day": "2026-12-12",
+      "campaign_id_network": "9900000032001",
+      "app_token": "demo_adjust_token_puzzle_android",
+      "os_name": "android",
+      "clicks": "40",
+      "impressions": "2000"
+    },
+    {
+      "day": "2026-12-11",
+      "campaign_id_network": "9900000032002",
+      "app_token": "demo_adjust_token_puzzle_android",
+      "os_name": "android",
+      "installs": "150",
+      "clicks": "310",
+      "impressions": "9000",
+      "ad_revenue_d0": "12.50",
+      "ad_revenue_d1": "20.00",
+      "ad_revenue_d3": null,
+      "iap_revenue_d0": "0",
+      "iap_revenue_d1": "0",
+      "iap_revenue_d3": null,
+      "sub_revenue_d0": "0",
+      "sub_revenue_d1": "0"
+    },
+    {
+      "day": "2026-12-10",
+      "campaign_id_network": "9900000032003",
+      "app_token": "demo_adjust_token_puzzle_android",
+      "os_name": "android",
+      "installs": "0",
+      "clicks": "25",
+      "impressions": "1200",
+      "ad_revenue_d0": "0",
+      "ad_revenue_d1": "0",
+      "ad_revenue_d3": "0",
+      "iap_revenue_d0": "0",
+      "iap_revenue_d1": "0",
+      "iap_revenue_d3": "0",
+      "sub_revenue_d0": "0",
+      "sub_revenue_d1": "0",
+      "sub_revenue_d3": "0"
+    }
+  ],
+  "warnings": []
+}

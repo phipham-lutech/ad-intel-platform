@@ -1,0 +1,32 @@
+{
+  "rows": [
+    {
+      "day": "2026-12-12",
+      "campaign_id_network": "9900000042001",
+      "app_token": "demo_adjust_token_puzzle_ios",
+      "os_name": "ios",
+      "conversion_value": "0",
+      "skad_installs": "2",
+      "skad_revenue": "0"
+    },
+    {
+      "day": "2026-12-12",
+      "campaign_id_network": "9900000042001",
+      "app_token": "demo_adjust_token_puzzle_ios",
+      "os_name": "ios",
+      "conversion_value": "5",
+      "skad_installs": "3",
+      "skad_revenue": "4.50"
+    },
+    {
+      "day": "2026-12-12",
+      "campaign_id_network": "9900000042001",
+      "app_token": "demo_adjust_token_puzzle_ios",
+      "os_name": "ios",
+      "conversion_value": "12",
+      "skad_installs": "2",
+      "skad_revenue": "3.00"
+    }
+  ],
+  "warnings": []
+}

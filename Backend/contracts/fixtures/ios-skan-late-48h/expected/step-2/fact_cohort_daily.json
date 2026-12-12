@@ -1,0 +1,46 @@
+[
+  {
+    "install_date": "2026-12-10",
+    "campaign_external_id": "9900000042001",
+    "creative_external_id": null,
+    "app_bundle_id": "com.example.puzzle",
+    "os": "ios",
+    "is_skan": false,
+    "attributed_installs": 10,
+    "ad_rev": {
+      "d0": "1.20",
+      "d1": "1.80",
+      "d3": null,
+      "d7": null,
+      "d14": null,
+      "d30": null
+    },
+    "iap_rev": {
+      "d0": "0",
+      "d1": "0",
+      "d3": null,
+      "d7": null,
+      "d14": null,
+      "d30": null
+    },
+    "sub_rev": {
+      "d0": "0",
+      "d1": "0",
+      "d3": null,
+      "d7": null,
+      "d14": null,
+      "d30": null
+    },
+    "retention": {
+      "d0": null,
+      "d1": null,
+      "d3": null,
+      "d7": null,
+      "d14": null,
+      "d30": null
+    },
+    "mmp_clicks": 70,
+    "mmp_impressions": 4000,
+    "finalized": false
+  }
+]

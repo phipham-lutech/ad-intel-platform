@@ -1,0 +1,15 @@
+[
+  {
+    "postback_date": "2026-12-12",
+    "campaign_external_id": "9900000042001",
+    "app_bundle_id": "com.example.puzzle",
+    "installs": 7,
+    "conversion_values": {
+      "0": 2,
+      "5": 3,
+      "12": 2
+    },
+    "revenue_estimated": "7.50",
+    "estimated": true
+  }
+]

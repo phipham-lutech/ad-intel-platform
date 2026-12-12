@@ -1,0 +1,33 @@
+{
+  "ad_account": {
+    "platform_code": "meta",
+    "external_id": "act_9900000101001",
+    "currency": "VND",
+    "timezone": "Asia/Ho_Chi_Minh"
+  },
+  "campaigns": [
+    {
+      "external_id": "9900000102001",
+      "app_bundle_id": "com.example.puzzle",
+      "os": "android"
+    }
+  ],
+  "fx_rates": [
+    {
+      "rate_date": "2026-12-11",
+      "source_currency": "VND",
+      "target_currency": "USD",
+      "rate": "25300",
+      "provider": "vietcombank",
+      "is_override": false
+    },
+    {
+      "rate_date": "2026-12-12",
+      "source_currency": "VND",
+      "target_currency": "USD",
+      "rate": "25400",
+      "provider": "vietcombank",
+      "is_override": false
+    }
+  ]
+}

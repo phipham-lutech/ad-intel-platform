@@ -1,0 +1,170 @@
+{
+  "data": [
+    {
+      "account_id": "9900000091001",
+      "account_currency": "USD",
+      "campaign_id": "9900000092001",
+      "ad_id": "9900000093001",
+      "date_start": "2026-12-12",
+      "date_stop": "2026-12-12",
+      "hourly_stats_aggregated_by_advertiser_time_zone": "00:00:00 - 00:59:59",
+      "spend": "10.00",
+      "impressions": "2000",
+      "clicks": "40",
+      "inline_link_clicks": "30",
+      "actions": [
+        {
+          "action_type": "mobile_app_install",
+          "value": "3",
+          "7d_click": "3",
+          "1d_view": "0"
+        }
+      ],
+      "video_3_sec_watched_actions": [
+        {
+          "action_type": "video_view",
+          "value": "600"
+        }
+      ],
+      "video_play_actions": [
+        {
+          "action_type": "video_view",
+          "value": "1800"
+        }
+      ]
+    },
+    {
+      "account_id": "9900000091001",
+      "account_currency": "USD",
+      "campaign_id": "9900000092001",
+      "ad_id": "9900000093001",
+      "date_start": "2026-12-12",
+      "date_stop": "2026-12-12",
+      "hourly_stats_aggregated_by_advertiser_time_zone": "09:00:00 - 09:59:59",
+      "spend": "20.50",
+      "impressions": "3600",
+      "clicks": "70",
+      "inline_link_clicks": "52",
+      "actions": [
+        {
+          "action_type": "mobile_app_install",
+          "value": "6",
+          "7d_click": "5",
+          "1d_view": "1"
+        }
+      ],
+      "video_3_sec_watched_actions": [
+        {
+          "action_type": "video_view",
+          "value": "1000"
+        }
+      ],
+      "video_play_actions": [
+        {
+          "action_type": "video_view",
+          "value": "3200"
+        }
+      ]
+    },
+    {
+      "account_id": "9900000091001",
+      "account_currency": "USD",
+      "campaign_id": "9900000092001",
+      "ad_id": "9900000093001",
+      "date_start": "2026-12-12",
+      "date_stop": "2026-12-12",
+      "hourly_stats_aggregated_by_advertiser_time_zone": "10:00:00 - 10:59:59",
+      "spend": "7.25",
+      "impressions": "1500",
+      "clicks": "28",
+      "inline_link_clicks": "20",
+      "actions": [
+        {
+          "action_type": "mobile_app_install",
+          "value": "2",
+          "7d_click": "2",
+          "1d_view": "0"
+        }
+      ],
+      "video_3_sec_watched_actions": [
+        {
+          "action_type": "video_view",
+          "value": "420"
+        }
+      ],
+      "video_play_actions": [
+        {
+          "action_type": "video_view",
+          "value": "1300"
+        }
+      ]
+    },
+    {
+      "account_id": "9900000091001",
+      "account_currency": "USD",
+      "campaign_id": "9900000092001",
+      "ad_id": "9900000093001",
+      "date_start": "2026-12-12",
+      "date_stop": "2026-12-12",
+      "hourly_stats_aggregated_by_advertiser_time_zone": "18:00:00 - 18:59:59",
+      "spend": "3.10",
+      "impressions": "900",
+      "clicks": "15",
+      "inline_link_clicks": "10",
+      "actions": [
+        {
+          "action_type": "mobile_app_install",
+          "value": "1",
+          "7d_click": "1",
+          "1d_view": "0"
+        }
+      ],
+      "video_3_sec_watched_actions": [
+        {
+          "action_type": "video_view",
+          "value": "250"
+        }
+      ],
+      "video_play_actions": [
+        {
+          "action_type": "video_view",
+          "value": "800"
+        }
+      ]
+    },
+    {
+      "account_id": "9900000091001",
+      "account_currency": "USD",
+      "campaign_id": "9900000092001",
+      "ad_id": "9900000093001",
+      "date_start": "2026-12-12",
+      "date_stop": "2026-12-12",
+      "hourly_stats_aggregated_by_advertiser_time_zone": "23:00:00 - 23:59:59",
+      "spend": "15.75",
+      "impressions": "2800",
+      "clicks": "55",
+      "inline_link_clicks": "40",
+      "actions": [
+        {
+          "action_type": "mobile_app_install",
+          "value": "5",
+          "7d_click": "4",
+          "1d_view": "1"
+        }
+      ],
+      "video_3_sec_watched_actions": [
+        {
+          "action_type": "video_view",
+          "value": "800"
+        }
+      ],
+      "video_play_actions": [
+        {
+          "action_type": "video_view",
+          "value": "2500"
+        }
+      ]
+    }
+  ],
+  "paging": {}
+}

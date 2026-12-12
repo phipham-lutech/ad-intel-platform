@@ -1,0 +1,22 @@
+[
+  {
+    "eval_date": "2026-12-10",
+    "level": "campaign",
+    "subject_external_id": "9900000082001",
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "platform_code": "meta",
+    "cohort_age": "d7",
+    "peer_size": 24,
+    "score": "76.0000",
+    "gates": {
+      "g1_days": true,
+      "g2_spend": true,
+      "g3_installs": true,
+      "g4_trust": true,
+      "g5_stability": true
+    },
+    "label": "fatigued",
+    "platform_only": false
+  }
+]

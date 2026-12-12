@@ -1,0 +1,134 @@
+[
+  {
+    "install_date": "2026-12-12",
+    "campaign_external_id": "9900000032001",
+    "creative_external_id": null,
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "is_skan": false,
+    "attributed_installs": null,
+    "ad_rev": {
+      "d0": null,
+      "d1": null,
+      "d3": null,
+      "d7": null,
+      "d14": null,
+      "d30": null
+    },
+    "iap_rev": {
+      "d0": null,
+      "d1": null,
+      "d3": null,
+      "d7": null,
+      "d14": null,
+      "d30": null
+    },
+    "sub_rev": {
+      "d0": null,
+      "d1": null,
+      "d3": null,
+      "d7": null,
+      "d14": null,
+      "d30": null
+    },
+    "retention": {
+      "d0": null,
+      "d1": null,
+      "d3": null,
+      "d7": null,
+      "d14": null,
+      "d30": null
+    },
+    "mmp_clicks": 40,
+    "mmp_impressions": 2000,
+    "finalized": false
+  },
+  {
+    "install_date": "2026-12-11",
+    "campaign_external_id": "9900000032002",
+    "creative_external_id": null,
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "is_skan": false,
+    "attributed_installs": 150,
+    "ad_rev": {
+      "d0": "12.50",
+      "d1": "20.00",
+      "d3": null,
+      "d7": null,
+      "d14": null,
+      "d30": null
+    },
+    "iap_rev": {
+      "d0": "0",
+      "d1": "0",
+      "d3": null,
+      "d7": null,
+      "d14": null,
+      "d30": null
+    },
+    "sub_rev": {
+      "d0": "0",
+      "d1": "0",
+      "d3": null,
+      "d7": null,
+      "d14": null,
+      "d30": null
+    },
+    "retention": {
+      "d0": null,
+      "d1": null,
+      "d3": null,
+      "d7": null,
+      "d14": null,
+      "d30": null
+    },
+    "mmp_clicks": 310,
+    "mmp_impressions": 9000,
+    "finalized": false
+  },
+  {
+    "install_date": "2026-12-10",
+    "campaign_external_id": "9900000032003",
+    "creative_external_id": null,
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "is_skan": false,
+    "attributed_installs": 0,
+    "ad_rev": {
+      "d0": "0",
+      "d1": "0",
+      "d3": "0",
+      "d7": null,
+      "d14": null,
+      "d30": null
+    },
+    "iap_rev": {
+      "d0": "0",
+      "d1": "0",
+      "d3": "0",
+      "d7": null,
+      "d14": null,
+      "d30": null
+    },
+    "sub_rev": {
+      "d0": "0",
+      "d1": "0",
+      "d3": "0",
+      "d7": null,
+      "d14": null,
+      "d30": null
+    },
+    "retention": {
+      "d0": null,
+      "d1": null,
+      "d3": null,
+      "d7": null,
+      "d14": null,
+      "d30": null
+    },
+    "mmp_clicks": 25,
+    "mmp_impressions": 1200,
+    "finalized": false
+  }
+]

@@ -1,0 +1,182 @@
+[
+  {
+    "eval_date": "2026-12-13",
+    "level": "campaign",
+    "subject_external_id": "9900000072001",
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "platform_code": "meta",
+    "cohort_age": "d7",
+    "peer_size": 5,
+    "component_scores": {
+      "rev": "80",
+      "acq": "60",
+      "conv": "70",
+      "ret": "50",
+      "stab": "90",
+      "trust": "100"
+    },
+    "effective_weights": {
+      "rev": "0.35",
+      "acq": "0.20",
+      "conv": "0.15",
+      "ret": "0.10",
+      "stab": "0.10",
+      "trust": "0.10"
+    },
+    "score": "74.5000",
+    "gates": {
+      "g1_days": true,
+      "g2_spend": true,
+      "g3_installs": true,
+      "g4_trust": true,
+      "g5_stability": true
+    },
+    "label": "winner",
+    "platform_only": false
+  },
+  {
+    "eval_date": "2026-12-13",
+    "level": "campaign",
+    "subject_external_id": "9900000072002",
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "platform_code": "meta",
+    "cohort_age": "d7",
+    "peer_size": 5,
+    "component_scores": {
+      "rev": "100",
+      "acq": "100",
+      "conv": "100",
+      "ret": "100",
+      "stab": "100",
+      "trust": "100"
+    },
+    "effective_weights": {
+      "rev": "0.35",
+      "acq": "0.20",
+      "conv": "0.15",
+      "ret": "0.10",
+      "stab": "0.10",
+      "trust": "0.10"
+    },
+    "score": "100.0000",
+    "gates": {
+      "g1_days": true,
+      "g2_spend": true,
+      "g3_installs": true,
+      "g4_trust": true,
+      "g5_stability": true
+    },
+    "label": "winner",
+    "platform_only": false
+  },
+  {
+    "eval_date": "2026-12-13",
+    "level": "campaign",
+    "subject_external_id": "9900000072003",
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "platform_code": "meta",
+    "cohort_age": "d7",
+    "peer_size": 5,
+    "component_scores": {
+      "rev": "60",
+      "acq": "60",
+      "conv": "60",
+      "ret": "60",
+      "stab": "60",
+      "trust": "60"
+    },
+    "effective_weights": {
+      "rev": "0.35",
+      "acq": "0.20",
+      "conv": "0.15",
+      "ret": "0.10",
+      "stab": "0.10",
+      "trust": "0.10"
+    },
+    "score": "60.0000",
+    "gates": {
+      "g1_days": true,
+      "g2_spend": true,
+      "g3_installs": true,
+      "g4_trust": true,
+      "g5_stability": false
+    },
+    "label": "underperform",
+    "platform_only": false
+  },
+  {
+    "eval_date": "2026-12-13",
+    "level": "campaign",
+    "subject_external_id": "9900000072004",
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "platform_code": "meta",
+    "cohort_age": "d7",
+    "peer_size": 5,
+    "component_scores": {
+      "rev": "75",
+      "acq": "65",
+      "conv": "55",
+      "ret": "45",
+      "stab": "85",
+      "trust": "95"
+    },
+    "effective_weights": {
+      "rev": "0.35",
+      "acq": "0.20",
+      "conv": "0.15",
+      "ret": "0.10",
+      "stab": "0.10",
+      "trust": "0.10"
+    },
+    "score": "70.0000",
+    "gates": {
+      "g1_days": true,
+      "g2_spend": true,
+      "g3_installs": false,
+      "g4_trust": true,
+      "g5_stability": true
+    },
+    "label": "learning",
+    "platform_only": false
+  },
+  {
+    "eval_date": "2026-12-13",
+    "level": "campaign",
+    "subject_external_id": "9900000072005",
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "platform_code": "meta",
+    "cohort_age": "d7",
+    "peer_size": 5,
+    "component_scores": {
+      "rev": "70",
+      "acq": "70",
+      "conv": "70",
+      "ret": "70",
+      "stab": "70",
+      "trust": "70"
+    },
+    "effective_weights": {
+      "rev": "0.35",
+      "acq": "0.20",
+      "conv": "0.15",
+      "ret": "0.10",
+      "stab": "0.10",
+      "trust": "0.10"
+    },
+    "score": "70.0000",
+    "gates": {
+      "g1_days": true,
+      "g2_spend": true,
+      "g3_installs": true,
+      "g4_trust": false,
+      "g5_stability": true
+    },
+    "label": "candidate",
+    "platform_only": false
+  }
+]

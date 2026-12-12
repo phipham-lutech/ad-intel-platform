@@ -1,0 +1,90 @@
+[
+  {
+    "eval_date": "2026-12-13",
+    "level": "campaign",
+    "subject_external_id": "9900000072001",
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "platform_code": "meta",
+    "cohort_age": "d7",
+    "peer_size": 4,
+    "component_scores": null,
+    "effective_weights": null,
+    "score": null,
+    "gates": {
+      "g1_days": true,
+      "g2_spend": true,
+      "g3_installs": true,
+      "g4_trust": true,
+      "g5_stability": true
+    },
+    "label": "learning",
+    "platform_only": false
+  },
+  {
+    "eval_date": "2026-12-13",
+    "level": "campaign",
+    "subject_external_id": "9900000072002",
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "platform_code": "meta",
+    "cohort_age": "d7",
+    "peer_size": 4,
+    "component_scores": null,
+    "effective_weights": null,
+    "score": null,
+    "gates": {
+      "g1_days": true,
+      "g2_spend": true,
+      "g3_installs": true,
+      "g4_trust": true,
+      "g5_stability": true
+    },
+    "label": "learning",
+    "platform_only": false
+  },
+  {
+    "eval_date": "2026-12-13",
+    "level": "campaign",
+    "subject_external_id": "9900000072003",
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "platform_code": "meta",
+    "cohort_age": "d7",
+    "peer_size": 4,
+    "component_scores": null,
+    "effective_weights": null,
+    "score": null,
+    "gates": {
+      "g1_days": false,
+      "g2_spend": true,
+      "g3_installs": true,
+      "g4_trust": true,
+      "g5_stability": true
+    },
+    "label": "learning",
+    "platform_only": false
+  },
+  {
+    "eval_date": "2026-12-13",
+    "level": "campaign",
+    "subject_external_id": "9900000072004",
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "platform_code": "meta",
+    "cohort_age": "d7",
+    "peer_size": 4,
+    "component_scores": null,
+    "effective_weights": null,
+    "score": null,
+    "gates": {
+      "g1_days": true,
+      "g2_spend": true,
+      "g3_installs": true,
+      "g4_trust": false,
+      "g5_stability": true
+    },
+    "label": "learning",
+    "platform_only": false
+  }
+]

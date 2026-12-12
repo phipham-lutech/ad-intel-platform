@@ -1,0 +1,42 @@
+{
+  "code": 0,
+  "message": "OK",
+  "data": {
+    "list": [
+      {
+        "dimensions": {
+          "ad_id": "9900000113001",
+          "stat_time_hour": "2026-12-12 09:00:00"
+        },
+        "metrics": {
+          "campaign_id": "9900000112001",
+          "spend": "25.60",
+          "impressions": "4000",
+          "clicks": "120",
+          "video_play_actions": "3000",
+          "video_watched_2s": "900",
+          "currency": "USD"
+        }
+      },
+      {
+        "dimensions": {
+          "ad_id": "9900000113001",
+          "stat_time_hour": "2026-12-12 10:00:00"
+        },
+        "metrics": {
+          "campaign_id": "9900000112001",
+          "spend": "18.40",
+          "impressions": "2500",
+          "clicks": "70",
+          "video_play_actions": "1800",
+          "video_watched_2s": "500",
+          "currency": "USD"
+        }
+      }
+    ],
+    "page_info": {
+      "page": 1,
+      "total_page": 1
+    }
+  }
+}

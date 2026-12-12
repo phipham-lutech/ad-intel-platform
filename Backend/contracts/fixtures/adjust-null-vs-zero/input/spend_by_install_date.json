@@ -1,0 +1,17 @@
+[
+  {
+    "install_date": "2026-12-12",
+    "campaign_external_id": "9900000032001",
+    "spend_usd": "30.0000"
+  },
+  {
+    "install_date": "2026-12-11",
+    "campaign_external_id": "9900000032002",
+    "spend_usd": "75.0000"
+  },
+  {
+    "install_date": "2026-12-10",
+    "campaign_external_id": "9900000032003",
+    "spend_usd": "10.0000"
+  }
+]

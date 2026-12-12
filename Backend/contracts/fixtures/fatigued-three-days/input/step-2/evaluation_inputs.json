@@ -1,0 +1,27 @@
+{
+  "eval_date": "2026-12-10",
+  "level": "campaign",
+  "app_bundle_id": "com.example.puzzle",
+  "os": "android",
+  "platform_code": "meta",
+  "cohort_age": "d7",
+  "peer_size": 24,
+  "platform_only": false,
+  "subjects": [
+    {
+      "external_id": "9900000082001",
+      "previous_label": "winner",
+      "score": "76.0000",
+      "percentiles": null,
+      "gate_inputs": {
+        "active_days": 12,
+        "spend_usd": "6200.0000",
+        "installs": 800,
+        "coverage": "97",
+        "data_trust": "90",
+        "has_pending": false,
+        "good_time_ratio": "80"
+      }
+    }
+  ]
+}

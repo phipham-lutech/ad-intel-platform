@@ -1,0 +1,71 @@
+{
+  "data": [
+    {
+      "account_id": "9900000051001",
+      "account_currency": "USD",
+      "campaign_id": "9900000052001",
+      "ad_id": "9900000053001",
+      "date_start": "2026-12-12",
+      "date_stop": "2026-12-12",
+      "hourly_stats_aggregated_by_advertiser_time_zone": "14:00:00 - 14:59:59",
+      "spend": "47.00",
+      "impressions": "8000",
+      "clicks": "25",
+      "inline_link_clicks": "20",
+      "actions": [
+        {
+          "action_type": "mobile_app_install",
+          "value": "47",
+          "7d_click": "12",
+          "1d_view": "35"
+        }
+      ],
+      "video_3_sec_watched_actions": [
+        {
+          "action_type": "video_view",
+          "value": "2400"
+        }
+      ],
+      "video_play_actions": [
+        {
+          "action_type": "video_view",
+          "value": "7600"
+        }
+      ]
+    },
+    {
+      "account_id": "9900000051001",
+      "account_currency": "USD",
+      "campaign_id": "9900000052001",
+      "ad_id": "9900000053001",
+      "date_start": "2026-12-12",
+      "date_stop": "2026-12-12",
+      "hourly_stats_aggregated_by_advertiser_time_zone": "15:00:00 - 15:59:59",
+      "spend": "30.00",
+      "impressions": "5000",
+      "clicks": "18",
+      "inline_link_clicks": "15",
+      "actions": [
+        {
+          "action_type": "mobile_app_install",
+          "value": "55",
+          "7d_click": "15",
+          "1d_view": "40"
+        }
+      ],
+      "video_3_sec_watched_actions": [
+        {
+          "action_type": "video_view",
+          "value": "1500"
+        }
+      ],
+      "video_play_actions": [
+        {
+          "action_type": "video_view",
+          "value": "4800"
+        }
+      ]
+    }
+  ],
+  "paging": {}
+}

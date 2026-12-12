@@ -1,0 +1,74 @@
+[
+  {
+    "subject": "cohort 2026-12-12 9900000032001",
+    "metric": "cpi",
+    "numerator": "30.0000",
+    "denominator": null,
+    "multiplier": "1",
+    "value": null,
+    "state": "pending"
+  },
+  {
+    "subject": "cohort 2026-12-11 9900000032002",
+    "metric": "cpi",
+    "numerator": "75.0000",
+    "denominator": "150",
+    "multiplier": "1",
+    "value": "0.5000",
+    "state": "value"
+  },
+  {
+    "subject": "cohort 2026-12-11 9900000032002",
+    "metric": "roas_d1_all",
+    "numerator": "20.00",
+    "denominator": "75.0000",
+    "multiplier": "1",
+    "value": "0.2667",
+    "state": "value"
+  },
+  {
+    "subject": "cohort 2026-12-11 9900000032002",
+    "metric": "roas_d3_all",
+    "numerator": null,
+    "denominator": "75.0000",
+    "multiplier": "1",
+    "value": null,
+    "state": "pending"
+  },
+  {
+    "subject": "cohort 2026-12-11 9900000032002",
+    "metric": "ltv_d1_all",
+    "numerator": "20.00",
+    "denominator": "150",
+    "multiplier": "1",
+    "value": "0.1333",
+    "state": "value"
+  },
+  {
+    "subject": "cohort 2026-12-10 9900000032003",
+    "metric": "cpi",
+    "numerator": "10.0000",
+    "denominator": "0",
+    "multiplier": "1",
+    "value": null,
+    "state": "undefined"
+  },
+  {
+    "subject": "cohort 2026-12-10 9900000032003",
+    "metric": "roas_d3_all",
+    "numerator": "0",
+    "denominator": "10.0000",
+    "multiplier": "1",
+    "value": "0.0000",
+    "state": "value"
+  },
+  {
+    "subject": "cohort 2026-12-10 9900000032003",
+    "metric": "ltv_d3_all",
+    "numerator": "0",
+    "denominator": "0",
+    "multiplier": "1",
+    "value": null,
+    "state": "undefined"
+  }
+]

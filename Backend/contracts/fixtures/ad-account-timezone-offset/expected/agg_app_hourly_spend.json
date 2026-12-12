@@ -1,0 +1,67 @@
+[
+  {
+    "reporting_date": "2026-12-12",
+    "reporting_hour": 14,
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "platform_code": "meta",
+    "spend_usd": "10.0000",
+    "spend_original_by_ccy": {
+      "USD": "10.00"
+    },
+    "impressions": 2000,
+    "link_clicks": 30
+  },
+  {
+    "reporting_date": "2026-12-12",
+    "reporting_hour": 23,
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "platform_code": "meta",
+    "spend_usd": "20.5000",
+    "spend_original_by_ccy": {
+      "USD": "20.50"
+    },
+    "impressions": 3600,
+    "link_clicks": 52
+  },
+  {
+    "reporting_date": "2026-12-13",
+    "reporting_hour": 0,
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "platform_code": "meta",
+    "spend_usd": "7.2500",
+    "spend_original_by_ccy": {
+      "USD": "7.25"
+    },
+    "impressions": 1500,
+    "link_clicks": 20
+  },
+  {
+    "reporting_date": "2026-12-13",
+    "reporting_hour": 8,
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "platform_code": "meta",
+    "spend_usd": "3.1000",
+    "spend_original_by_ccy": {
+      "USD": "3.10"
+    },
+    "impressions": 900,
+    "link_clicks": 10
+  },
+  {
+    "reporting_date": "2026-12-13",
+    "reporting_hour": 13,
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "platform_code": "meta",
+    "spend_usd": "15.7500",
+    "spend_original_by_ccy": {
+      "USD": "15.75"
+    },
+    "impressions": 2800,
+    "link_clicks": 40
+  }
+]

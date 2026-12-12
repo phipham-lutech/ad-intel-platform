@@ -1,0 +1,56 @@
+[
+  {
+    "subject": "hour 2026-12-12T14 ad 9900000053001",
+    "metric": "ct_cvr",
+    "numerator": "12",
+    "denominator": "20",
+    "multiplier": "100",
+    "value": "60.0000",
+    "state": "value"
+  },
+  {
+    "subject": "hour 2026-12-12T14 ad 9900000053001",
+    "metric": "platform_cpi",
+    "numerator": "47.0000",
+    "denominator": "47",
+    "multiplier": "1",
+    "value": "1.0000",
+    "state": "value"
+  },
+  {
+    "subject": "hour 2026-12-12T15 ad 9900000053001",
+    "metric": "ct_cvr",
+    "numerator": "15",
+    "denominator": "15",
+    "multiplier": "100",
+    "value": "100.0000",
+    "state": "value"
+  },
+  {
+    "subject": "hour 2026-12-12T15 ad 9900000053001",
+    "metric": "platform_cpi",
+    "numerator": "30.0000",
+    "denominator": "55",
+    "multiplier": "1",
+    "value": "0.5455",
+    "state": "value"
+  },
+  {
+    "subject": "day 2026-12-12 ad 9900000053001",
+    "metric": "ct_cvr",
+    "numerator": "27",
+    "denominator": "35",
+    "multiplier": "100",
+    "value": "77.1429",
+    "state": "value"
+  },
+  {
+    "subject": "day 2026-12-12 ad 9900000053001",
+    "metric": "platform_cpi",
+    "numerator": "77.0000",
+    "denominator": "102",
+    "multiplier": "1",
+    "value": "0.7549",
+    "state": "value"
+  }
+]

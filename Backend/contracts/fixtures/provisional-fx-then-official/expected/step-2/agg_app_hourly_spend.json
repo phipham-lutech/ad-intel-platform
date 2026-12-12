@@ -1,0 +1,28 @@
+[
+  {
+    "reporting_date": "2026-12-12",
+    "reporting_hour": 10,
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "platform_code": "meta",
+    "spend_usd": "39.3701",
+    "spend_original_by_ccy": {
+      "VND": "1000000"
+    },
+    "impressions": 6000,
+    "link_clicks": 80
+  },
+  {
+    "reporting_date": "2026-12-12",
+    "reporting_hour": 11,
+    "app_bundle_id": "com.example.puzzle",
+    "os": "android",
+    "platform_code": "meta",
+    "spend_usd": "78.7402",
+    "spend_original_by_ccy": {
+      "VND": "2000000"
+    },
+    "impressions": 9000,
+    "link_clicks": 120
+  }
+]
