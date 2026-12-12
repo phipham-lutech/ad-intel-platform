@@ -2,6 +2,7 @@ import { delay, http, HttpResponse } from "msw";
 
 import { API_BASE_PATH } from "../../api/client";
 import { createMockHandlers } from "../../api/mocks/handlers";
+import { campaignHandlers } from "../../features/campaigns/mocks/handlers";
 import { creativeHandlers } from "../../features/creatives/mocks/handlers";
 import { createDataHealthHandlers } from "../../features/data-health/mocks";
 import { insightsHandlers } from "../../features/insights/mocks";
@@ -37,6 +38,7 @@ const SESSION: Schemas["Session"] = {
     permissions: [
       "overview.view",
       "campaigns.view",
+      "campaigns.request_recommendation",
       "creatives.view",
       "creatives.edit_attributes",
       "creatives.merge_split",
@@ -167,6 +169,7 @@ export const handlers: HttpHandler[] = [
   ...createDataHealthHandlers(ROOT),
   ...createSettingsMock().handlers,
   ...handWritten,
+  ...campaignHandlers,
   ...creativeHandlers,
   ...insightsHandlers,
   ...createMockHandlers(ROOT),

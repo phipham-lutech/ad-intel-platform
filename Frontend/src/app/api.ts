@@ -21,6 +21,7 @@ export interface CampaignQueryOptions {
   sort?: Schemas["CampaignSort"] | undefined;
   order?: Schemas["SortOrder"] | undefined;
   cursor?: string | undefined;
+  q?: string | undefined;
   limit?: number | undefined;
   forceError?: boolean | undefined;
   delayMs?: number | undefined;
@@ -36,6 +37,7 @@ type CampaignQuery = {
   sort?: Schemas["CampaignSort"];
   order?: Schemas["SortOrder"];
   cursor?: string;
+  q?: string;
   limit?: number;
 };
 
@@ -56,6 +58,7 @@ export const buildCampaignQuery = (filters: FilterState, options: CampaignQueryO
   ...(options.sort === undefined ? {} : { sort: options.sort }),
   ...(options.order === undefined ? {} : { order: options.order }),
   ...(options.cursor === undefined ? {} : { cursor: options.cursor }),
+  ...(options.q === undefined || options.q === "" ? {} : { q: options.q }),
   ...(options.limit === undefined ? {} : { limit: options.limit }),
 });
 
