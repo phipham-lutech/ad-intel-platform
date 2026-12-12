@@ -79,14 +79,12 @@
     "column": {
       "attribute": "Thuộc tính",
       "app": "App",
-      "os": "OS",
-      "platform": "Ad Platform",
       "cohort": "Cohort",
       "sample": "Mẫu có / không",
-      "winRateWith": "Win Rate có",
-      "winRateWithout": "Win Rate không",
       "lift": "Lift",
-      "ci": "Khoảng tin cậy"
+      "ci": "Khoảng tin cậy",
+      "scope": "OS · Ad Platform",
+      "winRate": "Win Rate có / không"
     },
     "ciTip": "Khoảng tin cậy Wilson của Lift. Khoảng chứa 1.0 nghĩa là chưa đủ căn cứ để kết luận.",
     "ciLegend": "Vạch đứng là Lift 1.0. Xanh: khoảng nằm trên 1.0. Đỏ: nằm dưới 1.0. Xám: khoảng chứa 1.0.",

@@ -52,35 +52,6 @@ export function LiftTable({
         ),
       },
       {
-        id: "app",
-        header: t("lift.column.app"),
-        cell: (row) => appNames.get(row.app_id) ?? t("lift.unknownApp"),
-        className: "max-w-44 truncate",
-      },
-      { id: "os", header: t("lift.column.os"), cell: (row) => osLabel(tc, row.os) },
-      { id: "platform", header: t("lift.column.platform"), cell: (row) => platformLabel(tc, row.platform) },
-      { id: "cohort", header: t("lift.column.cohort"), cell: (row) => row.cohort_age.toUpperCase() },
-      {
-        id: "with_n",
-        header: t("lift.column.sample"),
-        sortable: true,
-        align: "right",
-        cell: (row) => `${String(row.with_n)} / ${String(row.without_n)}`,
-      },
-      {
-        id: "win_rate_with",
-        header: t("lift.column.winRateWith"),
-        sortable: true,
-        align: "right",
-        cell: (row) => formatPercent(row.win_rate_with),
-      },
-      {
-        id: "win_rate_without",
-        header: t("lift.column.winRateWithout"),
-        align: "right",
-        cell: (row) => formatPercent(row.win_rate_without),
-      },
-      {
         id: "lift",
         header: t("lift.column.lift"),
         sortable: true,
@@ -99,6 +70,32 @@ export function LiftTable({
           </span>
         ),
       },
+      {
+        id: "win_rate_with",
+        header: t("lift.column.winRate"),
+        sortable: true,
+        align: "right",
+        cell: (row) => `${formatPercent(row.win_rate_with)} / ${formatPercent(row.win_rate_without)}`,
+      },
+      {
+        id: "with_n",
+        header: t("lift.column.sample"),
+        sortable: true,
+        align: "right",
+        cell: (row) => `${String(row.with_n)} / ${String(row.without_n)}`,
+      },
+      {
+        id: "app",
+        header: t("lift.column.app"),
+        cell: (row) => appNames.get(row.app_id) ?? t("lift.unknownApp"),
+        className: "max-w-44 truncate",
+      },
+      {
+        id: "scope",
+        header: t("lift.column.scope"),
+        cell: (row) => `${osLabel(tc, row.os)} · ${platformLabel(tc, row.platform)}`,
+      },
+      { id: "cohort", header: t("lift.column.cohort"), cell: (row) => row.cohort_age.toUpperCase() },
     ],
     [t, tc, appNames, scaleMax],
   );

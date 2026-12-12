@@ -36,7 +36,6 @@ export function InsightRow({ insight, appNames, canReview, pending, onOpen, onCo
             </span>
           ) : null}
           <span>{scope.join(" · ")}</span>
-          <span aria-hidden="true">·</span>
           <span>{t("queue.createdAt", { date: formatDay(insight.created_at) })}</span>
           {reviewedAt === null ? null : <span>{t("queue.reviewedAt", { date: reviewedAt })}</span>}
         </div>

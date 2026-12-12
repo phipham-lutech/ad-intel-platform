@@ -223,7 +223,7 @@ describe("lift table", () => {
     const table = await within(panel).findByRole("table");
     const liftOf = (rowIndex: number): number => {
       const cells = within(within(table).getAllByRole("row")[rowIndex] as HTMLElement).getAllByRole("cell");
-      return Number(cells[8]?.textContent);
+      return Number(cells[1]?.textContent);
     };
     expect(liftOf(1)).toBeGreaterThanOrEqual(liftOf(2));
     await user.click(within(table).getByRole("button", { name: "Sắp xếp Lift" }));
