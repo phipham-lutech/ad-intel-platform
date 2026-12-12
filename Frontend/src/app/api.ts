@@ -9,6 +9,7 @@ import type {
   CampaignSortKey,
   ErrorResponse,
   LabelValue,
+  MeResponse,
   OverviewResponse,
 } from "./mocks/contract";
 import type { UseQueryResult } from "@tanstack/react-query";
@@ -87,6 +88,13 @@ const simulation = (options: {
   if (options.delayMs !== undefined) headers["x-mock-delay"] = String(options.delayMs);
   return headers;
 };
+
+export const useMe = (): UseQueryResult<MeResponse, ApiError> =>
+  useQuery<MeResponse, ApiError>({
+    queryKey: ["me"],
+    queryFn: async () => (await request("/api/v1/auth/me")) as MeResponse,
+    staleTime: 5 * 60_000,
+  });
 
 export const useApps = (): UseQueryResult<AppsResponse, ApiError> =>
   useQuery<AppsResponse, ApiError>({

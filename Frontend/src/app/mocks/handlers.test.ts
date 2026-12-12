@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { handlers } from "./handlers";
 
-import type { AppsResponse, CampaignListResponse, ErrorResponse, OverviewResponse } from "./contract";
+import type { AppsResponse, CampaignListResponse, ErrorResponse, MeResponse, OverviewResponse } from "./contract";
 
 const server = setupServer(...handlers);
 
@@ -47,6 +47,16 @@ const getCampaignError = async (init: RequestInit): Promise<Reply<ErrorResponse>
   const reply = await request("/api/v1/campaigns", init);
   return { status: reply.status, body: reply.body as ErrorResponse };
 };
+
+describe("GET /api/v1/auth/me", () => {
+  it("returns the signed-in user with a role code", async () => {
+    const reply = await request("/api/v1/auth/me");
+    const body = reply.body as MeResponse;
+    expect(reply.status).toBe(200);
+    expect(body.name.length).toBeGreaterThan(0);
+    expect(["viewer", "operator", "admin"]).toContain(body.role);
+  });
+});
 
 describe("GET /api/v1/apps", () => {
   it("lists apps with id and name", async () => {

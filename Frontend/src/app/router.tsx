@@ -1,20 +1,51 @@
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet } from "@tanstack/react-router";
-import { useTranslation } from "react-i18next";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  lazyRouteComponent,
+  retainSearchParams,
+} from "@tanstack/react-router";
 
+import { filtersToSearch, parseFilters } from "../components/filters";
+
+import { PlaceholderPage } from "./pages/PlaceholderPage";
+import { RootLayout } from "./RootLayout";
+
+import type { FilterSearch } from "../components/filters";
+import type { AppPath } from "./nav";
 import type { RouterHistory } from "@tanstack/react-router";
 
-function OverviewPage() {
-  const { t } = useTranslation("common");
-  return (
-    <main className="p-6">
-      <h1 className="text-page text-foreground">{t("nav.overview")}</h1>
-    </main>
-  );
-}
+const FILTER_KEYS: (keyof FilterSearch)[] = ["app", "os", "platform", "range"];
 
-const rootRoute = createRootRoute({ component: Outlet });
-const overviewRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: OverviewPage });
-const routeTree = rootRoute.addChildren([overviewRoute]);
+const rootRoute = createRootRoute({
+  component: RootLayout,
+  validateSearch: (search: Record<string, unknown>): FilterSearch => filtersToSearch(parseFilters(search)),
+  search: { middlewares: [retainSearchParams<FilterSearch>(FILTER_KEYS)] },
+});
+
+const page = (path: AppPath, titleKey: string) =>
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path,
+    component: () => <PlaceholderPage titleKey={titleKey} />,
+  });
+
+const devComponentsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/dev/components",
+  component: lazyRouteComponent(() => import("./dev/ComponentGallery"), "ComponentGallery"),
+});
+
+const routeTree = rootRoute.addChildren([
+  page("/", "nav.overview"),
+  page("/campaigns", "nav.campaigns"),
+  page("/creatives", "nav.creatives"),
+  page("/insights", "nav.insights"),
+  page("/health", "nav.dataHealth"),
+  page("/settings", "nav.settings"),
+  devComponentsRoute,
+]);
 
 interface RouterOptions {
   initialEntries?: string[];

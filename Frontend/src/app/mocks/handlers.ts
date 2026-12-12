@@ -3,7 +3,14 @@ import { delay, http, HttpResponse } from "msw";
 import { APPS, CAMPAIGNS } from "./fixtures";
 import { buildOverview } from "./overview";
 
-import type { CampaignListResponse, CampaignRowDto, CampaignSortKey, ErrorResponse, LabelValue } from "./contract";
+import type {
+  CampaignListResponse,
+  CampaignRowDto,
+  CampaignSortKey,
+  ErrorResponse,
+  LabelValue,
+  MeResponse,
+} from "./contract";
 
 const DEFAULT_LIMIT = 15;
 const MAX_LIMIT = 100;
@@ -51,6 +58,12 @@ const withControls = async (request: Request): Promise<Response | null> => {
 };
 
 export const handlers = [
+  http.get("*/api/v1/auth/me", async ({ request }) => {
+    const forced = await withControls(request);
+    const body: MeResponse = { name: "Trần Minh", role: "operator" };
+    return forced ?? HttpResponse.json(body);
+  }),
+
   http.get("*/api/v1/apps", async ({ request }) => {
     const forced = await withControls(request);
     return forced ?? HttpResponse.json({ apps: APPS });

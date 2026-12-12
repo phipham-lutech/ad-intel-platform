@@ -9,6 +9,11 @@ export interface ErrorResponse {
   params?: Record<string, string | number>;
 }
 
+export interface MeResponse {
+  name: string;
+  role: "viewer" | "operator" | "admin";
+}
+
 export interface AppSummary {
   id: string;
   name: string;
