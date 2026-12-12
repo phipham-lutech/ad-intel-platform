@@ -11,12 +11,14 @@
     "prepare": "husky",
     "commitlint": "commitlint",
     "test:hooks": "bash scripts/check-no-ai-trace.test.sh",
-    "format:check": "prettier --check --print-width 120 package.json commitlint.config.cjs README.md"
+    "test:ci": "node --test scripts/ci-workflow.test.mjs && bash scripts/ci-check-commits.test.sh && bash scripts/check-generated-drift.test.sh",
+    "format:check": "prettier --check --print-width 120 package.json commitlint.config.cjs README.md scripts/ci-workflow.test.mjs .github/workflows/ci.yml"
   },
   "devDependencies": {
     "@commitlint/cli": "^19.8.0",
     "@commitlint/config-conventional": "^19.8.0",
     "husky": "^9.1.7",
-    "prettier": "^3.5.3"
+    "prettier": "^3.5.3",
+    "yaml": "^2.9.1"
   }
 }
