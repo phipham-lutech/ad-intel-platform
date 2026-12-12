@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import { AppShell } from "../components/AppShell";
 import { FilterBar } from "../components/FilterBar";
 import { filtersToSearch, parseFilters } from "../components/filters";
+import { AuthGate } from "../features/auth/AuthGate";
+import { LOGIN_PATH, TWO_FACTOR_PATH } from "../features/auth/paths";
 
 import { useApps, useMe } from "./api";
 import { HeaderStatus } from "./HeaderStatus";
@@ -25,7 +27,7 @@ const renderRouterLink: NavLinkRenderer = ({ item, className, ariaLabel, onClick
   </Link>
 );
 
-export function RootLayout() {
+function ShellLayout() {
   const { t } = useTranslation("common");
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -58,4 +60,10 @@ export function RootLayout() {
       <Outlet />
     </AppShell>
   );
+}
+
+export function RootLayout() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  if (pathname === LOGIN_PATH) return <Outlet />;
+  return <AuthGate>{pathname === TWO_FACTOR_PATH ? <Outlet /> : <ShellLayout />}</AuthGate>;
 }

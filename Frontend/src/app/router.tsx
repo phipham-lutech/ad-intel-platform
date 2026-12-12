@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 
 import { filtersToSearch, parseFilters } from "../components/filters";
+import { LOGIN_PATH, TWO_FACTOR_PATH } from "../features/auth/paths";
 import { createSettingsRoutes } from "../features/settings/routes";
 
 import { PlaceholderPage } from "./pages/PlaceholderPage";
@@ -56,6 +57,24 @@ const creativeDetailRoute = createRoute({
   component: lazyRouteComponent(() => import("../features/creatives/CreativeDetailPage"), "CreativeDetailPage"),
 });
 
+const loginRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: LOGIN_PATH,
+  component: lazyRouteComponent(() => import("../features/auth/LoginPage"), "LoginPage"),
+});
+
+const twoFactorRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: TWO_FACTOR_PATH,
+  component: lazyRouteComponent(() => import("../features/auth/TwoFactorSetupPage"), "TwoFactorSetupPage"),
+});
+
+const stepUpDemoRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/dev/step-up",
+  component: lazyRouteComponent(() => import("../features/auth/dev/StepUpDemoPage"), "StepUpDemoPage"),
+});
+
 const routeTree = rootRoute.addChildren([
   page("/", "nav.overview"),
   page("/campaigns", "nav.campaigns"),
@@ -65,6 +84,9 @@ const routeTree = rootRoute.addChildren([
   page("/health", "nav.dataHealth"),
   ...createSettingsRoutes(rootRoute),
   devComponentsRoute,
+  loginRoute,
+  twoFactorRoute,
+  stepUpDemoRoute,
 ]);
 
 interface RouterOptions {
