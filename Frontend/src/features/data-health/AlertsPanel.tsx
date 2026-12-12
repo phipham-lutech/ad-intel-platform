@@ -1,0 +1,271 @@
+import { Link } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Button } from "../../components/Button";
+import { cn } from "../../components/cn";
+import { DataTable } from "../../components/DataTable";
+import { ConfirmDialog } from "../../components/Dialog";
+import { EmptyState } from "../../components/EmptyState";
+import { Panel } from "../../components/Panel";
+import { TabPanel, Tabs } from "../../components/Tabs";
+import { useToast } from "../../components/Toast";
+
+import { useReleaseHold } from "./api";
+import { formatDateTime, KIND_ACTIONS, KIND_ORDER, sortAlertRows, toRatio } from "./model";
+
+import type { DataTableColumn, DataTableSort } from "../../components/DataTable";
+import type { ApiError } from "./api";
+import type { AlertKind, AlertRow, AlertSort } from "./model";
+
+const PAGE_SIZE = 15;
+const ALL = "all";
+const SORT_COLUMNS: readonly AlertSort["columnId"][] = ["kind", "subject", "time"];
+
+interface AlertsPanelProps {
+  rows: readonly AlertRow[];
+  counts: Record<AlertKind, number>;
+  status: "ready" | "loading" | "error";
+  errorCode?: string | undefined;
+  onRetry: () => void;
+  activeKind: AlertKind | null;
+  onSelectKind: (kind: AlertKind | null) => void;
+}
+
+const toAlertSort = (sort: DataTableSort | null): AlertSort | null => {
+  const columnId = SORT_COLUMNS.find((candidate) => candidate === sort?.columnId);
+  return sort && columnId ? { columnId, direction: sort.direction } : null;
+};
+
+function KindBadge({ kind }: { kind: AlertKind }) {
+  const { t } = useTranslation("data-health");
+  const critical = kind === "anomaly";
+  return (
+    <span
+      className={cn(
+        "inline-flex h-[22px] items-center rounded-badge px-2 text-label whitespace-nowrap",
+        critical ? "bg-destructive-soft text-destructive" : "bg-warning-soft text-warning",
+      )}
+    >
+      {t(`kind.${kind}`)}
+    </span>
+  );
+}
+
+function DetailCell({ row }: { row: AlertRow }) {
+  const { t } = useTranslation("data-health");
+  const { detail } = row;
+  if (detail.type === "anomaly") {
+    const text = t("detail.anomaly", {
+      rule: t(`rule.${detail.rule}`, { defaultValue: detail.rule }),
+      observed: Number(detail.observed).toLocaleString("en-US", { maximumFractionDigits: 2 }),
+      baseline: Number(detail.baseline).toLocaleString("en-US", { maximumFractionDigits: 2 }),
+      ratio: toRatio(detail.observed, detail.baseline),
+    });
+    return <span className="num">{text}</span>;
+  }
+  if (detail.type === "gap") {
+    const synced = detail.lastSyncedAt === null ? null : Date.parse(detail.lastSyncedAt);
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <span>{t(detail.status === "gap_retrying" ? "detail.gapRetrying" : "detail.gapPending")}</span>
+        <span className="num text-foreground-muted">
+          {`· ${synced === null ? t("detail.neverSynced") : t("detail.lastSynced", { time: formatDateTime(synced) })}`}
+        </span>
+      </span>
+    );
+  }
+  const text = detail.entries.map(([key, value]) => `${key}: ${value}`).join(" · ");
+  return (
+    <span title={text} className="block max-w-[360px] truncate font-mono text-label text-foreground-muted">
+      {text}
+    </span>
+  );
+}
+
+const LINK_CLASS = cn(
+  "inline-flex h-7 items-center rounded-control border border-border-strong bg-surface px-2.5 text-label",
+  "whitespace-nowrap text-foreground hover:border-foreground-subtle",
+);
+
+export function AlertsPanel({ rows, counts, status, errorCode, onRetry, activeKind, onSelectKind }: AlertsPanelProps) {
+  const { t } = useTranslation("data-health");
+  const { toast } = useToast();
+  const release = useReleaseHold();
+  const [sort, setSort] = useState<DataTableSort | null>(null);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pending, setPending] = useState<AlertRow | null>(null);
+
+  const visible = useMemo(
+    () =>
+      sortAlertRows(
+        rows.filter((row) => activeKind === null || row.kind === activeKind),
+        toAlertSort(sort),
+      ),
+    [rows, activeKind, sort],
+  );
+  const lastPage = Math.max(0, Math.ceil(visible.length / PAGE_SIZE) - 1);
+  const page = Math.min(pageIndex, lastPage);
+  const shown = visible.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+
+  const tabs = [
+    { value: ALL, label: t("alerts.all"), count: rows.length },
+    ...KIND_ORDER.filter((kind) => counts[kind] > 0 || kind === activeKind).map((kind) => ({
+      value: kind,
+      label: t(`kind.${kind}`),
+      count: counts[kind],
+    })),
+  ];
+
+  const subjectOf = (row: AlertRow): string => row.subject ?? t(`kind.${row.kind}`);
+
+  const confirmRelease = (): void => {
+    const target = pending;
+    if (target?.holdId == null) return;
+    const subject = subjectOf(target);
+    const time = formatDateTime(target.time);
+    release.mutate(target.holdId, {
+      onSuccess: () => {
+        toast({ kind: "success", message: t("release.success", { subject, time }) });
+      },
+      onError: (error: ApiError) => {
+        const reason = t(`errors.${error.code}`, { defaultValue: t("errors.UNKNOWN_ERROR") });
+        toast({ kind: "error", message: t("release.failed", { reason }) });
+      },
+      onSettled: () => {
+        setPending(null);
+      },
+    });
+  };
+
+  const columns: DataTableColumn<AlertRow>[] = [
+    { id: "kind", header: t("alerts.columns.kind"), sortable: true, cell: (row) => <KindBadge kind={row.kind} /> },
+    {
+      id: "subject",
+      header: t("alerts.columns.subject"),
+      sortable: true,
+      cell: (row) =>
+        row.subject === null ? (
+          <span className="text-foreground-subtle">—</span>
+        ) : (
+          <span className="inline-flex items-baseline gap-1.5">
+            {row.platform ? <span className="text-caption text-foreground-muted uppercase">{row.platform}</span> : null}
+            <span className="font-medium">{row.subject}</span>
+          </span>
+        ),
+    },
+    {
+      id: "time",
+      header: t("alerts.columns.time"),
+      sortable: true,
+      cell: (row) => <span className="num">{formatDateTime(row.time)}</span>,
+    },
+    { id: "detail", header: t("alerts.columns.detail"), cell: (row) => <DetailCell row={row} /> },
+    {
+      id: "action",
+      header: t("alerts.columns.action"),
+      align: "right",
+      cell: (row) => {
+        const action = KIND_ACTIONS[row.kind];
+        if (action === "release" && row.holdId !== null) {
+          return (
+            <Button
+              variant="primary"
+              className="h-7 px-2.5 text-label"
+              aria-label={t("action.releaseLabel", { subject: subjectOf(row), time: formatDateTime(row.time) })}
+              onClick={() => {
+                setPending(row);
+              }}
+            >
+              {t("action.release")}
+            </Button>
+          );
+        }
+        if (action === "autoRetry") {
+          return <span className="text-label text-foreground-muted">{t("action.autoRetry")}</span>;
+        }
+        return (
+          <Link to="/settings" className={LINK_CLASS}>
+            {t("action.resolve")}
+          </Link>
+        );
+      },
+    },
+  ];
+
+  const tableStatus = status;
+  const emptyTitle = activeKind === null ? t("alerts.emptyTitle") : t("alerts.emptyKind");
+
+  return (
+    <Panel title={t("alerts.title")} bodyClassName="p-0">
+      <Tabs
+        items={tabs}
+        value={activeKind ?? ALL}
+        onValueChange={(value) => {
+          setPageIndex(0);
+          onSelectKind(KIND_ORDER.find((kind) => kind === value) ?? null);
+        }}
+        ariaLabel={t("alerts.tabsLabel")}
+      >
+        <TabPanel value={activeKind ?? ALL} forceMount className="min-w-0">
+          <DataTable
+            caption={t("alerts.caption")}
+            columns={columns}
+            rows={shown}
+            getRowId={(row) => row.id}
+            status={tableStatus}
+            sort={sort}
+            onSortChange={(next) => {
+              setSort(next);
+              setPageIndex(0);
+            }}
+            onRetry={onRetry}
+            emptyState={
+              <EmptyState
+                title={emptyTitle}
+                description={activeKind === null ? t("alerts.emptyDescription") : undefined}
+              />
+            }
+            pagination={
+              visible.length > PAGE_SIZE
+                ? {
+                    from: page * PAGE_SIZE + 1,
+                    to: page * PAGE_SIZE + shown.length,
+                    total: visible.length,
+                    hasPrevious: page > 0,
+                    hasNext: page < lastPage,
+                    onPrevious: () => {
+                      setPageIndex(page - 1);
+                    },
+                    onNext: () => {
+                      setPageIndex(page + 1);
+                    },
+                  }
+                : undefined
+            }
+          />
+          {status === "error" && errorCode ? (
+            <p className="px-4 pb-3 text-center">
+              <code className="rounded-badge bg-surface-muted px-1.5 py-0.5 font-mono text-caption">{errorCode}</code>
+            </p>
+          ) : null}
+        </TabPanel>
+      </Tabs>
+      <ConfirmDialog
+        open={pending !== null}
+        onOpenChange={(open) => {
+          if (!open) setPending(null);
+        }}
+        title={t("release.title")}
+        description={
+          pending
+            ? t("release.description", { subject: subjectOf(pending), time: formatDateTime(pending.time) })
+            : undefined
+        }
+        confirmLabel={t("release.confirm")}
+        loading={release.isPending}
+        onConfirm={confirmRelease}
+      />
+    </Panel>
+  );
+}

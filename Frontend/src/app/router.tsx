@@ -75,13 +75,19 @@ const stepUpDemoRoute = createRoute({
   component: lazyRouteComponent(() => import("../features/auth/dev/StepUpDemoPage"), "StepUpDemoPage"),
 });
 
+const dataHealthRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/health",
+  component: lazyRouteComponent(() => import("../features/data-health/DataHealthPage"), "DataHealthPage"),
+});
+
 const routeTree = rootRoute.addChildren([
   page("/", "nav.overview"),
   page("/campaigns", "nav.campaigns"),
   creativesRoute,
   creativeDetailRoute,
   insightsRoute,
-  page("/health", "nav.dataHealth"),
+  dataHealthRoute,
   ...createSettingsRoutes(rootRoute),
   devComponentsRoute,
   loginRoute,

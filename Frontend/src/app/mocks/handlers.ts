@@ -3,6 +3,7 @@ import { delay, http, HttpResponse } from "msw";
 import { API_BASE_PATH } from "../../api/client";
 import { createMockHandlers } from "../../api/mocks/handlers";
 import { creativeHandlers } from "../../features/creatives/mocks/handlers";
+import { createDataHealthHandlers } from "../../features/data-health/mocks";
 import { insightsHandlers } from "../../features/insights/mocks";
 import { createSettingsMock } from "../../features/settings/mocks/handlers";
 import { SETTINGS_PERMISSIONS } from "../../features/settings/mocks/seed";
@@ -163,6 +164,7 @@ const handWritten: HttpHandler[] = [
 ];
 
 export const handlers: HttpHandler[] = [
+  ...createDataHealthHandlers(ROOT),
   ...createSettingsMock().handlers,
   ...handWritten,
   ...creativeHandlers,

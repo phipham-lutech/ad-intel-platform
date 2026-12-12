@@ -1,0 +1,275 @@
+import { RouterProvider } from "@tanstack/react-router";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+
+import { AppProviders } from "../../app/AppProviders";
+import { handlers } from "../../app/mocks/handlers";
+import { createAppRouter } from "../../app/router";
+
+import { resetDataHealthMocks } from "./mocks";
+
+const server = setupServer(...handlers);
+beforeAll(() => {
+  server.listen({ onUnhandledFrame: "error" });
+});
+afterEach(() => {
+  server.resetHandlers();
+  resetDataHealthMocks();
+});
+afterAll(() => {
+  server.close();
+});
+
+const API = "*/api/v1";
+const emptyPage = { items: [], next_cursor: null };
+
+const mount = async (url = "/health") => {
+  const router = createAppRouter({ initialEntries: [url] });
+  render(
+    <AppProviders>
+      <RouterProvider router={router} />
+    </AppProviders>,
+  );
+  await screen.findByRole("heading", { level: 1, name: "Sức khỏe dữ liệu" });
+  return router;
+};
+
+const alertsTable = () => screen.getByRole("table", { name: "Cảnh báo dữ liệu đang mở" });
+
+const waitForRows = async () => {
+  await waitFor(() => {
+    expect(within(alertsTable()).getAllByRole("row").length).toBeGreaterThan(2);
+  });
+};
+
+const stripCell = (kind: string) => screen.getByTestId(`health-${kind}`);
+
+describe("status strip", () => {
+  it("shows the open count of every health signal from the API", async () => {
+    await mount();
+    await waitFor(() => {
+      expect(within(stripCell("gap")).getByText("5")).toBeInTheDocument();
+    });
+    expect(within(stripCell("anomaly")).getByText("3")).toBeInTheDocument();
+    expect(within(stripCell("orphan_campaign")).getByText("2")).toBeInTheDocument();
+    expect(within(stripCell("untracked_account")).getByText("1")).toBeInTheDocument();
+    expect(within(stripCell("fx_provisional")).getByText("1")).toBeInTheDocument();
+    expect(within(stripCell("enrichment_down")).getByText("OK")).toBeInTheDocument();
+  });
+
+  it("marks signals that need attention with text, not only colour", async () => {
+    await mount();
+    await waitFor(() => {
+      expect(within(stripCell("gap")).getByText("Cần xử lý")).toBeInTheDocument();
+    });
+    expect(within(stripCell("enrichment_down")).getByText("Ổn")).toBeInTheDocument();
+  });
+
+  it("filters the alert table when a signal is selected and clears it when pressed again", async () => {
+    const user = userEvent.setup();
+    await mount();
+    await waitForRows();
+    const orphan = within(stripCell("orphan_campaign")).getByRole("button");
+    await user.click(orphan);
+    expect(orphan).toHaveAttribute("aria-pressed", "true");
+    const rows = within(alertsTable()).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(within(row).getByText("Orphan Campaign")).toBeInTheDocument();
+    await user.click(orphan);
+    expect(orphan).toHaveAttribute("aria-pressed", "false");
+    expect(within(alertsTable()).getAllByRole("row").length).toBeGreaterThan(3);
+  });
+
+  it("shows enrichment as Down when the API reports it", async () => {
+    server.use(
+      http.get(`${API}/data-health/alerts`, () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "a1e70000-0000-4000-8000-0000000000ff",
+              kind: "enrichment_down",
+              ref: { source: "ads-management" },
+              status: "open",
+              created_at: new Date().toISOString(),
+            },
+          ],
+          next_cursor: null,
+        }),
+      ),
+    );
+    await mount();
+    await waitFor(() => {
+      expect(within(stripCell("enrichment_down")).getByText("Down")).toBeInTheDocument();
+    });
+  });
+});
+
+describe("alert table", () => {
+  it("lists holds, gaps and other alerts with a detail line and an action each", async () => {
+    await mount();
+    await waitForRows();
+    const table = alertsTable();
+    expect(within(table).getAllByText("Anomaly Hold").length).toBeGreaterThanOrEqual(3);
+    expect(within(table).getByText(/Spend tăng đột biến · 5,120 so với 640 \(8\.0×\)/)).toBeInTheDocument();
+    expect(within(table).getAllByRole("button", { name: /Nhả lô/ })).toHaveLength(3);
+    expect(within(table).getAllByText("Đang chạy bù")).toHaveLength(3);
+    expect(within(table).getAllByRole("link", { name: "Xử lý trong Cài đặt" }).length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("releases an Anomaly Hold after confirmation and refreshes the list", async () => {
+    const user = userEvent.setup();
+    await mount();
+    await waitForRows();
+    const release = within(alertsTable()).getByRole("button", { name: /Nhả lô LT Games VN 01/ });
+    await user.click(release);
+    const dialog = await screen.findByRole("dialog", { name: "Nhả lô Anomaly Hold?" });
+    await user.click(within(dialog).getByRole("button", { name: "Nhả lô" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(within(alertsTable()).queryByRole("button", { name: /Nhả lô LT Games VN 01/ })).not.toBeInTheDocument();
+    });
+    expect(within(stripCell("anomaly")).getByText("2")).toBeInTheDocument();
+    expect(await screen.findByText(/Đã nhả lô .* của LT Games VN 01/)).toBeInTheDocument();
+  });
+
+  it("does not call the API when the confirmation is cancelled", async () => {
+    const user = userEvent.setup();
+    let calls = 0;
+    server.use(
+      http.post(`${API}/data-health/anomaly-holds/:id/release`, () => {
+        calls += 1;
+        return HttpResponse.json({}, { status: 500 });
+      }),
+    );
+    await mount();
+    await waitForRows();
+    await user.click(within(alertsTable()).getByRole("button", { name: /Nhả lô LT Games VN 01/ }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Hủy" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(calls).toBe(0);
+  });
+
+  it("translates a release failure by error code and keeps the hold listed", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.post(`${API}/data-health/anomaly-holds/:id/release`, () =>
+        HttpResponse.json({ code: "PERMISSION_DENIED", params: {} }, { status: 403 }),
+      ),
+    );
+    await mount();
+    await waitForRows();
+    await user.click(within(alertsTable()).getByRole("button", { name: /Nhả lô LT Games VN 01/ }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Nhả lô" }));
+    expect(await screen.findByText("Không nhả được lô: bạn chưa có quyền nhả lô")).toBeInTheDocument();
+    expect(within(alertsTable()).getByRole("button", { name: /Nhả lô LT Games VN 01/ })).toBeInTheDocument();
+  });
+
+  it("sorts by the subject column", async () => {
+    const user = userEvent.setup();
+    await mount();
+    await waitForRows();
+    await user.click(screen.getByRole("button", { name: "Sắp xếp Đối tượng" }));
+    const rows = within(alertsTable()).getAllByRole("row").slice(1);
+    const subjects = rows.map((row) => within(row).getAllByRole("cell")[1]?.querySelector(".font-medium")?.textContent);
+    const named = subjects.filter((text): text is string => text !== undefined);
+    expect(named.length).toBeGreaterThan(3);
+    expect(named).toEqual([...named].sort((a, b) => a.localeCompare(b)));
+  });
+
+  it("shows the empty state when there is nothing to fix", async () => {
+    server.use(
+      http.get(`${API}/data-health/gaps`, () => HttpResponse.json(emptyPage)),
+      http.get(`${API}/data-health/anomaly-holds`, () => HttpResponse.json(emptyPage)),
+      http.get(`${API}/data-health/alerts`, () => HttpResponse.json(emptyPage)),
+    );
+    await mount();
+    expect(await screen.findByText("Không có cảnh báo")).toBeInTheDocument();
+    expect(within(stripCell("gap")).getByText("Ổn")).toBeInTheDocument();
+  });
+
+  it("shows an error state per panel and recovers on retry", async () => {
+    const user = userEvent.setup();
+    let failing = true;
+    server.use(
+      http.get(`${API}/data-health/gaps`, () =>
+        failing
+          ? HttpResponse.json({ code: "INTERNAL_ERROR", params: {} }, { status: 500 })
+          : HttpResponse.json(emptyPage),
+      ),
+    );
+    await mount();
+    const alerts = await screen.findAllByRole("alert", undefined, { timeout: 4000 });
+    expect(alerts.length).toBeGreaterThanOrEqual(2);
+    failing = false;
+    await user.click(within(alerts[0] as HTMLElement).getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => {
+      expect(within(stripCell("gap")).getByText("0")).toBeInTheDocument();
+    });
+  });
+});
+
+describe("watermark heatmap", () => {
+  const heatmap = () => screen.getByRole("table", { name: /Watermark 48 giờ/ });
+
+  it("draws one row per tracked Ad Account with 48 hourly cells", async () => {
+    await mount();
+    await waitFor(() => {
+      expect(within(heatmap()).getAllByRole("row").length).toBeGreaterThan(3);
+    });
+    const bodyRows = within(heatmap()).getAllByTestId("heatmap-row");
+    expect(bodyRows).toHaveLength(5);
+    for (const row of bodyRows) expect(row.querySelectorAll("[data-status]")).toHaveLength(48);
+    expect(within(heatmap()).queryByText("LT TikTok Test")).not.toBeInTheDocument();
+  });
+
+  it("colours holds, gaps and pending hours and keeps a text alternative", async () => {
+    await mount();
+    await waitFor(() => {
+      expect(heatmap().querySelectorAll("[data-status='anomaly_hold']")).toHaveLength(3);
+    });
+    expect(heatmap().querySelectorAll("[data-status='gap_retrying']")).toHaveLength(3);
+    expect(heatmap().querySelectorAll("[data-status='pending']")).toHaveLength(2);
+    const hold = heatmap().querySelector("[data-status='anomaly_hold']");
+    expect(hold?.textContent).toMatch(/\d{2}\/\d{2} \d+:00 · anomaly hold/);
+  });
+
+  it("explains the colours in a legend", async () => {
+    await mount();
+    const legend = await screen.findByRole("list", { name: "Chú giải trạng thái Watermark" });
+    expect(within(legend).getAllByRole("listitem")).toHaveLength(4);
+  });
+
+  it("shows an empty state when no Ad Account is tracked", async () => {
+    server.use(http.get(`${API}/ad-accounts`, () => HttpResponse.json(emptyPage)));
+    server.use(
+      http.get(`${API}/data-health/gaps`, () => HttpResponse.json(emptyPage)),
+      http.get(`${API}/data-health/anomaly-holds`, () => HttpResponse.json(emptyPage)),
+    );
+    await mount();
+    expect(await screen.findByText("Chưa có Ad Account được theo dõi")).toBeInTheDocument();
+  });
+});
+
+describe("global filters", () => {
+  it("limits holds, gaps and accounts to the selected Ad Platform", async () => {
+    await mount("/health?platform=meta");
+    await waitFor(() => {
+      expect(within(stripCell("gap")).getByText("3")).toBeInTheDocument();
+    });
+    expect(within(stripCell("anomaly")).getByText("1")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        within(screen.getByRole("table", { name: /Watermark 48 giờ/ })).getAllByTestId("heatmap-row"),
+      ).toHaveLength(2);
+    });
+  });
+});

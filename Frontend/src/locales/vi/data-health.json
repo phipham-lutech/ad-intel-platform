@@ -1,0 +1,95 @@
+{
+  "title": "Sức khỏe dữ liệu",
+  "window": "48 giờ gần nhất · UTC+7",
+  "strip": {
+    "label": "Trạng thái dữ liệu",
+    "ok": "Ổn",
+    "attention": "Cần xử lý",
+    "enrichmentOk": "OK",
+    "enrichmentDown": "Down",
+    "filter": "Lọc cảnh báo {{kind}}: {{value}}",
+    "tip": {
+      "gap": "Giờ thiếu dữ liệu, đang chờ hoặc đang chạy bù",
+      "anomaly": "Lô bị giữ vì số liệu bất thường, chưa ghi vào fact",
+      "orphan_campaign": "Có Install trên Adjust nhưng không khớp Campaign đang theo dõi",
+      "untracked_account": "Ad Account có Spend nhưng chưa được theo dõi",
+      "fx_provisional": "Ngày dùng tỷ giá tạm, sẽ tự tính lại khi có tỷ giá chính thức",
+      "enrichment_down": "Nguồn đặc điểm Creative từ Ads Management không phản hồi"
+    }
+  },
+  "kind": {
+    "gap": "Gap",
+    "anomaly": "Anomaly Hold",
+    "orphan_campaign": "Orphan Campaign",
+    "untracked_account": "Untracked Ad Account",
+    "unmapped_campaign": "Unmapped Campaign",
+    "enrichment_down": "Enrichment",
+    "fx_provisional": "FX provisional",
+    "app_mapping_conflict": "App Mapping Conflict"
+  },
+  "alerts": {
+    "title": "Cảnh báo",
+    "tabsLabel": "Lọc theo loại cảnh báo",
+    "all": "Tất cả",
+    "caption": "Cảnh báo dữ liệu đang mở",
+    "columns": {
+      "kind": "Loại",
+      "subject": "Đối tượng",
+      "time": "Thời điểm",
+      "detail": "Chi tiết",
+      "action": "Hành động"
+    },
+    "emptyTitle": "Không có cảnh báo",
+    "emptyDescription": "Dữ liệu đang đầy đủ và nhất quán",
+    "emptyKind": "Không có cảnh báo loại này"
+  },
+  "detail": {
+    "anomaly": "{{rule}} · {{observed}} so với {{baseline}} ({{ratio}}×)",
+    "gapPending": "Chờ chạy bù",
+    "gapRetrying": "Đang chạy bù",
+    "lastSynced": "sync cuối {{time}}",
+    "neverSynced": "chưa sync"
+  },
+  "rule": {
+    "SPEND_SPIKE": "Spend tăng đột biến",
+    "LINK_CLICK_DROP": "Link Click tụt",
+    "INSTALL_DROP": "Install tụt"
+  },
+  "action": {
+    "release": "Nhả lô",
+    "releaseLabel": "Nhả lô {{subject}} lúc {{time}}",
+    "autoRetry": "Tự chạy bù",
+    "resolve": "Xử lý trong Cài đặt"
+  },
+  "release": {
+    "title": "Nhả lô Anomaly Hold?",
+    "description": "Lô {{time}} của {{subject}} sẽ được ghi vào fact và các chỉ số liên quan được tính lại.",
+    "confirm": "Nhả lô",
+    "success": "Đã nhả lô {{time}} của {{subject}}",
+    "failed": "Không nhả được lô: {{reason}}"
+  },
+  "errors": {
+    "UNKNOWN_ERROR": "lỗi không xác định",
+    "PERMISSION_DENIED": "bạn chưa có quyền nhả lô",
+    "ANOMALY_HOLD_NOT_FOUND": "lô không còn tồn tại",
+    "ANOMALY_HOLD_ALREADY_RELEASED": "lô đã được nhả trước đó"
+  },
+  "heatmap": {
+    "title": "Watermark theo giờ",
+    "caption": "Trạng thái Watermark 48 giờ gần nhất theo Ad Account",
+    "account": "Ad Account",
+    "legendLabel": "Chú giải trạng thái Watermark",
+    "cell": "{{date}} {{hour}}:00 · {{status}}",
+    "issues": "{{count}} giờ cần chú ý",
+    "emptyTitle": "Chưa có Ad Account được theo dõi",
+    "emptyDescription": "Kết nối và bật theo dõi Ad Account để xem Watermark",
+    "status": {
+      "ok": "ok",
+      "pending": "pending",
+      "gap_retrying": "gap",
+      "anomaly_hold": "anomaly hold"
+    }
+  },
+  "errorTitle": "Không tải được dữ liệu",
+  "updated": "Cập nhật {{time}}"
+}
