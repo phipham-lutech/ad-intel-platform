@@ -12,6 +12,7 @@ import type { TokenBucketLimiter } from "./token-bucket";
 export const PULL_JOB_NAME = "pull";
 
 const DEFAULT_MAX_RATE_LIMIT_DELAYS = 50;
+const DEFAULT_MAX_BUCKET_WAIT_MS = 30_000;
 const DELAY_JITTER_RATIO = 0.2;
 
 export const pullJobDataSchema = z.looseObject({
@@ -29,7 +30,7 @@ export type PullOutcome<R> = { status: "done"; value: R } | { status: "skipped";
 export class RateLimitedError extends Error {
   constructor(
     readonly retryAfterMs: number,
-    readonly origin: "platform" | "bucket" = "platform",
+    readonly origin: "platform" | "bucket" | "lock" = "platform",
   ) {
     super(`rate limited, retry after ${String(retryAfterMs)} ms`);
     this.name = "RateLimitedError";
@@ -38,6 +39,7 @@ export class RateLimitedError extends Error {
 
 export interface PullContext {
   job: Job;
+  signal: AbortSignal;
   takeToken(cost?: number): Promise<void>;
   ingest(input: IngestInput): Promise<IngestResult>;
 }
@@ -49,12 +51,36 @@ export interface PullProcessorDeps {
   limiter: TokenBucketLimiter;
   ingest: Pick<IngestPipeline, "ingest">;
   maxRateLimitDelays?: number;
+  maxBucketWaitMs?: number;
+  bucketReserveRatio?: number;
   random?: () => number;
+  sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+}
+
+function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason as Error);
+      return;
+    }
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(signal.reason as Error);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 export function createPullProcessor<R>(deps: PullProcessorDeps, handler: PullHandler<R>): Processor {
   const maxDelays = deps.maxRateLimitDelays ?? DEFAULT_MAX_RATE_LIMIT_DELAYS;
+  const maxBucketWaitMs = deps.maxBucketWaitMs ?? DEFAULT_MAX_BUCKET_WAIT_MS;
+  const consumeOptions = deps.bucketReserveRatio === undefined ? {} : { reserveRatio: deps.bucketReserveRatio };
   const random = deps.random ?? Math.random;
+  const sleep = deps.sleep ?? abortableSleep;
 
   return async (job, token) => {
     const parsed = pullJobDataSchema.safeParse(job.data);
@@ -63,22 +89,40 @@ export function createPullProcessor<R>(deps: PullProcessorDeps, handler: PullHan
     }
     const data = parsed.data;
     const key = pullLockKey({ platform: data.platform, accountId: data.accountId, date: data.date, kind: data.kind });
-    const context: PullContext = {
-      job,
-      takeToken: async (cost = 1) => {
-        const result = await deps.limiter.consume(data.platform, data.accountId, cost);
-        if (!result.allowed) {
+    const jobId = job.id ?? randomUUID();
+
+    const takeToken = async (signal: AbortSignal, cost: number): Promise<void> => {
+      for (;;) {
+        signal.throwIfAborted();
+        const result = await deps.limiter.consume(data.platform, data.accountId, cost, consumeOptions);
+        if (result.allowed) {
+          return;
+        }
+        if (result.reason === "blocked" || result.retryAfterMs > maxBucketWaitMs) {
           throw new RateLimitedError(result.retryAfterMs, "bucket");
         }
-      },
-      ingest: (input) => deps.ingest.ingest(input),
+        await sleep(Math.ceil(result.retryAfterMs * (1 + DELAY_JITTER_RATIO * random())), signal);
+      }
     };
 
+    const run = (signal: AbortSignal): Promise<R> =>
+      handler(data, {
+        job,
+        signal,
+        takeToken: (cost = 1) => takeToken(signal, cost),
+        ingest: (input) => deps.ingest.ingest(input),
+      });
+
     try {
-      const outcome = await deps.lock.withLock(key, () => handler(data, context), job.id ?? randomUUID());
-      return outcome.acquired
-        ? ({ status: "done", value: outcome.value } satisfies PullOutcome<R>)
-        : ({ status: "skipped", reason: "locked" } satisfies PullOutcome<R>);
+      const outcome = await deps.lock.withLock(key, run, `${jobId}:${randomUUID()}`);
+      if (outcome.acquired) {
+        return { status: "done", value: outcome.value } satisfies PullOutcome<R>;
+      }
+      const holder = await deps.lock.holder(key);
+      if (holder?.owner.startsWith(`${jobId}:`)) {
+        throw new RateLimitedError(Math.max(1, holder.remainingMs), "lock");
+      }
+      return { status: "skipped", reason: "locked" } satisfies PullOutcome<R>;
     } catch (error) {
       if (!(error instanceof RateLimitedError)) {
         throw error;

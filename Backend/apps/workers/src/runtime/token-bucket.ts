@@ -10,7 +10,11 @@ export interface RateLimitConfig {
   [platform: string]: BucketConfig;
 }
 
-export type ConsumeResult = { allowed: true } | { allowed: false; retryAfterMs: number };
+export type ConsumeResult = { allowed: true } | { allowed: false; retryAfterMs: number; reason: "blocked" | "empty" };
+
+export interface ConsumeOptions {
+  reserveRatio?: number;
+}
 
 const CONSUME_SCRIPT = `
 local bucket = KEYS[1]
@@ -18,13 +22,14 @@ local block = KEYS[2]
 local capacity = tonumber(ARGV[1])
 local refill_per_ms = tonumber(ARGV[2]) / 1000
 local cost = tonumber(ARGV[3])
+local reserve = tonumber(ARGV[4])
 
 local now = redis.call('TIME')
 local now_ms = now[1] * 1000 + math.floor(now[2] / 1000)
 
 local blocked_ms = redis.call('PTTL', block)
 if blocked_ms > 0 then
-  return {0, blocked_ms}
+  return {0, blocked_ms, 1}
 end
 
 local state = redis.call('HMGET', bucket, 'tokens', 'ts')
@@ -39,16 +44,16 @@ tokens = math.min(capacity, tokens + math.max(0, now_ms - ts) * refill_per_ms)
 
 local allowed = 0
 local retry_ms = 0
-if tokens >= cost then
+if tokens >= cost + reserve then
   tokens = tokens - cost
   allowed = 1
 else
-  retry_ms = math.ceil((cost - tokens) / refill_per_ms)
+  retry_ms = math.max(1, math.ceil((cost + reserve - tokens) / refill_per_ms))
 end
 
 redis.call('HSET', bucket, 'tokens', tostring(tokens), 'ts', tostring(now_ms))
 redis.call('PEXPIRE', bucket, math.ceil(capacity / refill_per_ms) + 60000)
-return {allowed, retry_ms}
+return {allowed, retry_ms, 0}
 `;
 
 export class TokenBucketLimiter {
@@ -57,11 +62,16 @@ export class TokenBucketLimiter {
     private readonly config: RateLimitConfig,
   ) {}
 
-  async consume(platform: string, accountId: string, cost = 1): Promise<ConsumeResult> {
+  async consume(platform: string, accountId: string, cost = 1, options: ConsumeOptions = {}): Promise<ConsumeResult> {
     const bucket = this.configFor(platform);
     if (cost > bucket.capacity) {
       throw new Error(`token cost ${String(cost)} exceeds the bucket capacity ${String(bucket.capacity)}`);
     }
+    const ratio = options.reserveRatio ?? 0;
+    if (ratio < 0 || ratio >= 1) {
+      throw new Error(`token reserve ratio ${String(ratio)} must be at least 0 and below 1`);
+    }
+    const reserve = Math.min(bucket.capacity * ratio, bucket.capacity - cost);
     const reply = (await this.redis.eval(
       CONSUME_SCRIPT,
       2,
@@ -70,8 +80,12 @@ export class TokenBucketLimiter {
       bucket.capacity,
       bucket.refillPerSecond,
       cost,
-    )) as [number, number];
-    return reply[0] === 1 ? { allowed: true } : { allowed: false, retryAfterMs: reply[1] };
+      reserve,
+    )) as [number, number, number];
+    if (reply[0] === 1) {
+      return { allowed: true };
+    }
+    return { allowed: false, retryAfterMs: reply[1], reason: reply[2] === 1 ? "blocked" : "empty" };
   }
 
   async block(platform: string, accountId: string, durationMs: number): Promise<void> {

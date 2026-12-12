@@ -79,4 +79,35 @@ describeRedis("TokenBucketLimiter", () => {
     await sleep(200);
     expect((await bucket.consume("meta", account)).allowed).toBe(true);
   });
+
+  it("tells a platform cooldown apart from an empty bucket", async () => {
+    const bucket = limiter(1, 0.1);
+    const account = uniqueName("act");
+    await bucket.consume("meta", account);
+    expect(await bucket.consume("meta", account)).toMatchObject({ allowed: false, reason: "empty" });
+    await bucket.block("meta", account, 500);
+    expect(await bucket.consume("meta", account)).toMatchObject({ allowed: false, reason: "blocked" });
+  });
+
+  it("makes a caller with a reserve leave that share of the bucket to other callers", async () => {
+    const bucket = limiter(4, 0.01);
+    const account = uniqueName("act");
+    expect((await bucket.consume("meta", account, 1, { reserveRatio: 0.5 })).allowed).toBe(true);
+    expect((await bucket.consume("meta", account, 1, { reserveRatio: 0.5 })).allowed).toBe(true);
+    const refused = await bucket.consume("meta", account, 1, { reserveRatio: 0.5 });
+    expect(refused).toMatchObject({ allowed: false, reason: "empty" });
+    expect((await bucket.consume("meta", account)).allowed).toBe(true);
+    expect((await bucket.consume("meta", account)).allowed).toBe(true);
+    expect((await bucket.consume("meta", account)).allowed).toBe(false);
+  });
+
+  it("shrinks the reserve so a full bucket still serves a cost up to its capacity", async () => {
+    expect(await limiter(2, 0.01).consume("meta", uniqueName("act"), 2, { reserveRatio: 0.5 })).toEqual({
+      allowed: true,
+    });
+  });
+
+  it("refuses a reserve ratio outside [0, 1) as a configuration error", async () => {
+    await expect(limiter(2, 1).consume("meta", uniqueName("act"), 1, { reserveRatio: 1 })).rejects.toThrow(/reserve/);
+  });
 });

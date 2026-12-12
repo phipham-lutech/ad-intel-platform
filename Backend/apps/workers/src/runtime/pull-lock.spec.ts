@@ -38,16 +38,28 @@ describeRedis("PullLock", () => {
     await again?.release();
   });
 
-  it("lets the same owner take the lock back when its job is redelivered after a stall", async () => {
+  it("refuses the lock even to the same owner name while it is held, and reports the holder", async () => {
     const lock = new PullLock(redis, { ttlMs: 5_000 });
     const key = keyFor();
-    const first = await lock.acquire(key, "job-7");
+    const first = await lock.acquire(key, "job-7:a");
     expect(first).not.toBeNull();
-    const redelivered = await lock.acquire(key, "job-7");
-    expect(redelivered).not.toBeNull();
-    expect(await lock.acquire(key, "job-8")).toBeNull();
-    await redelivered?.release();
+    expect(await lock.acquire(key, "job-7:a")).toBeNull();
+    expect(await lock.holder(key)).toMatchObject({ owner: "job-7:a", remainingMs: expect.any(Number) as unknown });
     await first?.release();
+    expect(await lock.holder(key)).toBeNull();
+  });
+
+  it("aborts the work signal when the heartbeat finds the lock taken by someone else", async () => {
+    const lock = new PullLock(redis, { ttlMs: 5_000, heartbeatMs: 30 });
+    const key = keyFor();
+    const outcome = await lock.withLock(key, async (signal) => {
+      await redis.set(key, "intruder");
+      await sleep(150);
+      return signal.aborted;
+    });
+    expect(outcome).toEqual({ acquired: true, value: true });
+    expect(await redis.get(key)).toBe("intruder");
+    await redis.del(key);
   });
 
   it("stores the lock with a TTL", async () => {

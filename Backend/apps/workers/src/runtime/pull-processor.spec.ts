@@ -46,7 +46,14 @@ describeRedis("pull processor on BullMQ", () => {
     return { platform: "meta", accountId, date: "2026-12-12", kind: "delivery", ...overrides };
   }
 
-  function start<R>(handler: PullHandler<R>, options: { lockTtlMs?: number; maxRateLimitDelays?: number } = {}) {
+  interface StartOptions {
+    lockTtlMs?: number;
+    maxRateLimitDelays?: number;
+    maxBucketWaitMs?: number;
+    bucketReserveRatio?: number;
+  }
+
+  function start<R>(handler: PullHandler<R>, options: StartOptions = {}) {
     const lock = new PullLock(redis, { ttlMs: options.lockTtlMs ?? 5_000 });
     const processor = createPullProcessor<R>(
       {
@@ -55,6 +62,8 @@ describeRedis("pull processor on BullMQ", () => {
         ingest,
         random: () => 0,
         ...(options.maxRateLimitDelays === undefined ? {} : { maxRateLimitDelays: options.maxRateLimitDelays }),
+        ...(options.maxBucketWaitMs === undefined ? {} : { maxBucketWaitMs: options.maxBucketWaitMs }),
+        ...(options.bucketReserveRatio === undefined ? {} : { bucketReserveRatio: options.bucketReserveRatio }),
       },
       handler,
     );
@@ -157,17 +166,67 @@ describeRedis("pull processor on BullMQ", () => {
     expect(delayed?.delay).toBeGreaterThanOrEqual(300);
   });
 
-  it("delays a job when the account token bucket is empty, using the refill time as the delay", async () => {
+  it("waits in process for bucket refills so a pull needing more calls than the capacity completes", async () => {
+    const account = uniqueName("act");
+    limiter = new TokenBucketLimiter(redis, { default: { capacity: 3, refillPerSecond: 50 } });
+    let runs = 0;
+    let pages = 0;
+    start(
+      async (_data, ctx) => {
+        runs += 1;
+        for (let page = 0; page < 10; page += 1) {
+          await ctx.takeToken();
+          pages += 1;
+        }
+        return pages;
+      },
+      { maxRateLimitDelays: 2 },
+    );
+    const queue = registry.queue(QUEUE);
+    const job = await queue.add("pull", data(account));
+    await settle(1);
+    const done = await queue.getJob(job.id ?? "");
+    expect(await done?.getState()).toBe("completed");
+    expect(runs).toBe(1);
+    expect(pages).toBe(10);
+    expect(done?.data).not.toHaveProperty("rateLimitDelays");
+  });
+
+  it("completes when several jobs of one account share a small bucket", async () => {
+    const account = uniqueName("act");
+    limiter = new TokenBucketLimiter(redis, { default: { capacity: 2, refillPerSecond: 40 } });
+    let calls = 0;
+    const handler: PullHandler<number> = async (_data, ctx) => {
+      for (let page = 0; page < 6; page += 1) {
+        await ctx.takeToken();
+        calls += 1;
+      }
+      return calls;
+    };
+    start(handler);
+    start(handler);
+    const queue = registry.queue(QUEUE);
+    await Promise.all(
+      ["2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12"].map((date) =>
+        queue.add("pull", data(account, { date })),
+      ),
+    );
+    await settle(4);
+    expect(await queue.getJobCounts("completed", "failed")).toEqual({ completed: 4, failed: 0 });
+    expect(calls).toBe(24);
+  });
+
+  it("delays the job instead of sleeping when the refill wait is longer than the in-process cap", async () => {
     const account = uniqueName("act");
     limiter = new TokenBucketLimiter(redis, { default: { capacity: 1, refillPerSecond: 2 } });
-    let pages = 0;
-    start(async (_data, ctx) => {
-      await ctx.takeToken();
-      pages += 1;
-      await ctx.takeToken();
-      pages += 1;
-      return pages;
-    });
+    start(
+      async (_data, ctx) => {
+        await ctx.takeToken();
+        await ctx.takeToken();
+        return "ok";
+      },
+      { maxBucketWaitMs: 100 },
+    );
     const queue = registry.queue(QUEUE);
     const job = await queue.add("pull", data(account));
     await waitFor(async () => ((await job.getState()) === "delayed" ? true : undefined));
@@ -175,6 +234,48 @@ describeRedis("pull processor on BullMQ", () => {
     expect(delayed?.attemptsMade).toBe(0);
     expect(delayed?.delay).toBeGreaterThan(0);
     expect(delayed?.delay).toBeLessThanOrEqual(600);
+  });
+
+  it("leaves the reserved share of the bucket to other callers when it runs with a reserve", async () => {
+    const account = uniqueName("act");
+    limiter = new TokenBucketLimiter(redis, { default: { capacity: 4, refillPerSecond: 0.01 } });
+    let pages = 0;
+    start(
+      async (_data, ctx) => {
+        for (let page = 0; page < 4; page += 1) {
+          await ctx.takeToken();
+          pages += 1;
+        }
+        return pages;
+      },
+      { bucketReserveRatio: 0.5 },
+    );
+    const queue = registry.queue(QUEUE);
+    const job = await queue.add("pull", data(account));
+    await waitFor(async () => ((await job.getState()) === "delayed" ? true : undefined));
+    expect(pages).toBe(2);
+    expect((await limiter.consume("meta", account)).allowed).toBe(true);
+    expect((await limiter.consume("meta", account)).allowed).toBe(true);
+  });
+
+  it("delays, rather than skips, a redelivered copy of a job whose earlier run still holds the lock", async () => {
+    const account = uniqueName("act");
+    const key = pullLockKey({ platform: "meta", accountId: account, date: "2026-12-12", kind: "delivery" });
+    let runs = 0;
+    start(() => {
+      runs += 1;
+      return Promise.resolve("pulled");
+    });
+    const queue = registry.queue(QUEUE);
+    const jobId = uniqueName("job");
+    await redis.set(key, `${jobId}:stale-run`, "PX", 300);
+    const job = await queue.add("pull", data(account), { jobId });
+    await waitFor(async () => ((await job.getState()) === "delayed" ? true : undefined));
+    expect(runs).toBe(0);
+    await settle(1);
+    const done = await queue.getJob(jobId);
+    expect(runs).toBe(1);
+    expect((done?.returnvalue as PullOutcome<string>).status).toBe("done");
   });
 
   it("stops delaying after too many rate limit delays and sends the job to the dead letter queue", async () => {

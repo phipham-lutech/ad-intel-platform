@@ -19,7 +19,13 @@ export interface PullLockOptions {
 }
 
 export interface PullLockHandle {
+  readonly signal: AbortSignal;
   release(): Promise<void>;
+}
+
+export interface LockHolder {
+  owner: string;
+  remainingMs: number;
 }
 
 export type LockedResult<T> = { acquired: true; value: T } | { acquired: false };
@@ -40,6 +46,13 @@ return 0
 
 const DEFAULT_TTL_MS = 120_000;
 
+export class PullLockLostError extends Error {
+  constructor(readonly key: string) {
+    super(`pull lock ${key} was lost while the work was running`);
+    this.name = "PullLockLostError";
+  }
+}
+
 export class PullLock {
   private readonly ttlMs: number;
   private readonly heartbeatMs: number;
@@ -54,38 +67,48 @@ export class PullLock {
 
   async acquire(key: string, owner: string = randomUUID()): Promise<PullLockHandle | null> {
     const granted = await this.redis.set(key, owner, "PX", this.ttlMs, "NX");
-    if (granted === null && !(await this.takeOver(key, owner))) {
-      return null;
-    }
-    return this.handle(key, owner);
+    return granted === null ? null : this.handle(key, owner);
   }
 
-  async withLock<T>(key: string, work: () => Promise<T> | T, owner?: string): Promise<LockedResult<T>> {
+  async holder(key: string): Promise<LockHolder | null> {
+    const [owner, remainingMs] = await Promise.all([this.redis.get(key), this.redis.pttl(key)]);
+    return owner === null ? null : { owner, remainingMs: Math.max(0, remainingMs) };
+  }
+
+  async withLock<T>(
+    key: string,
+    work: (signal: AbortSignal) => Promise<T> | T,
+    owner?: string,
+  ): Promise<LockedResult<T>> {
     const handle = await this.acquire(key, owner);
     if (!handle) {
       return { acquired: false };
     }
     try {
-      return { acquired: true, value: await work() };
+      return { acquired: true, value: await work(handle.signal) };
     } finally {
       await handle.release();
     }
   }
 
-  private async takeOver(key: string, owner: string): Promise<boolean> {
-    const extended = await this.redis.eval(EXTEND_SCRIPT, 1, key, owner, this.ttlMs);
-    return extended === 1;
-  }
-
   private handle(key: string, owner: string): PullLockHandle {
+    const lost = new AbortController();
+    const extend = async (): Promise<void> => {
+      const extended = await this.redis.eval(EXTEND_SCRIPT, 1, key, owner, this.ttlMs);
+      if (extended !== 1) {
+        clearInterval(timer);
+        lost.abort(new PullLockLostError(key));
+      }
+    };
     const timer =
       this.heartbeatMs > 0
         ? setInterval(() => {
-            this.redis.eval(EXTEND_SCRIPT, 1, key, owner, this.ttlMs).catch(() => undefined);
+            extend().catch(() => undefined);
           }, this.heartbeatMs)
         : undefined;
     timer?.unref();
     return {
+      signal: lost.signal,
       release: async () => {
         if (timer) {
           clearInterval(timer);
