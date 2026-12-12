@@ -1,0 +1,117 @@
+{
+  "page": {
+    "title": "Insight"
+  },
+  "queue": {
+    "title": "Hàng chờ duyệt",
+    "description": "AI diễn giải Lift nổi bật thành Insight. Operator duyệt trước khi Insight được dùng làm căn cứ gợi ý.",
+    "tabsLabel": "Trạng thái Insight",
+    "listLabel": "Danh sách Insight {{status}}",
+    "status": {
+      "proposed": "Chờ duyệt",
+      "confirmed": "Đã duyệt",
+      "retired": "Đã bỏ"
+    },
+    "empty": {
+      "proposed": "Không có Insight chờ duyệt",
+      "confirmed": "Chưa có Insight nào được duyệt",
+      "retired": "Chưa có Insight nào bị bỏ",
+      "hint": "Insight mới xuất hiện sau mỗi lần AI diễn giải Lift hằng ngày."
+    },
+    "error": "Không tải được danh sách Insight",
+    "scope": {
+      "all": "Mọi App",
+      "anyOs": "Android + iOS",
+      "anyPlatform": "Mọi nền tảng"
+    },
+    "createdAt": "Tạo {{date}}",
+    "reviewedAt": "Duyệt {{date}}",
+    "lift": "Lift",
+    "evidence": "Xem bằng chứng",
+    "evidenceCount": "{{count}} dòng Lift",
+    "evidenceFor": "Xem bằng chứng của Insight {{subject}}"
+  },
+  "action": {
+    "confirm": "Duyệt",
+    "dismiss": "Bỏ",
+    "retire": "Ngừng dùng",
+    "confirmedToast": "Đã duyệt Insight",
+    "retiredToast": "Đã bỏ Insight",
+    "failedToast": "Không cập nhật được Insight",
+    "retireTitle": "Bỏ Insight này?",
+    "retireDescription": "Insight sẽ chuyển sang trạng thái đã bỏ và không còn được đưa vào gợi ý của AI.",
+    "retireConfirm": "Bỏ Insight",
+    "confirmFor": "Duyệt Insight {{subject}}",
+    "dismissFor": "Bỏ Insight {{subject}}",
+    "retireFor": "Ngừng dùng Insight {{subject}}"
+  },
+  "statement": {
+    "ATTRIBUTE_LIFT_HIGH": "{{attribute}} = {{value}} có Win Rate cao hơn {{lift}} lần so với nhóm còn lại.",
+    "ATTRIBUTE_LIFT_LOW": "{{attribute}} = {{value}} có Win Rate thấp hơn nhóm còn lại, Lift {{lift}}.",
+    "unknown": "Nhận định {{code}} chưa có mẫu hiển thị, xem bằng chứng Lift bên dưới."
+  },
+  "attribute": {
+    "format": "Format",
+    "concept": "Concept",
+    "hook_type": "Hook type",
+    "hook_seconds": "Hook seconds",
+    "opening_visual": "Opening visual",
+    "pace_bucket": "Pace",
+    "cta": "CTA",
+    "aspect_ratio": "Aspect ratio",
+    "audience": "Audience",
+    "proof": "Proof"
+  },
+  "lift": {
+    "title": "Bảng Lift",
+    "description": "Lift = Win Rate khi có giá trị / Win Rate khi không có. Chỉ tính khi mỗi phía có đủ Creative.",
+    "tableCaption": "Lift theo Creative Attribute, App, OS, Ad Platform và Cohort Age",
+    "basis": {
+      "label": "Cơ sở tính Lift",
+      "mmp": "MMP",
+      "platform_only": "Platform-only",
+      "mmpTip": "Winner xác định bằng số liệu Adjust",
+      "platformOnlyTip": "Winner xác định bằng số liệu Ad Platform, tối đa candidate",
+      "platformOnlyNote": "Platform-only coi candidate là thắng và được tính tách riêng, không trộn với Lift dựa trên Adjust."
+    },
+    "attributeFilter": "Thuộc tính",
+    "allAttributes": "Mọi thuộc tính",
+    "column": {
+      "attribute": "Thuộc tính",
+      "app": "App",
+      "os": "OS",
+      "platform": "Ad Platform",
+      "cohort": "Cohort",
+      "sample": "Mẫu có / không",
+      "winRateWith": "Win Rate có",
+      "winRateWithout": "Win Rate không",
+      "lift": "Lift",
+      "ci": "Khoảng tin cậy"
+    },
+    "ciTip": "Khoảng tin cậy Wilson của Lift. Khoảng chứa 1.0 nghĩa là chưa đủ căn cứ để kết luận.",
+    "ciLegend": "Vạch đứng là Lift 1.0. Xanh: khoảng nằm trên 1.0. Đỏ: nằm dưới 1.0. Xám: khoảng chứa 1.0.",
+    "verdict": {
+      "above": "khoảng tin cậy nằm trên 1.0",
+      "below": "khoảng tin cậy nằm dưới 1.0",
+      "overlap": "khoảng tin cậy chứa 1.0"
+    },
+    "ciLabel": "Lift {{lift}}, khoảng từ {{low}} đến {{high}}, {{verdict}}",
+    "empty": "Chưa có Lift cho bộ lọc này",
+    "emptyHint": "Thử đổi cơ sở tính, thuộc tính hoặc bộ lọc App, OS, Ad Platform.",
+    "error": "Không tải được bảng Lift",
+    "unknownApp": "App không rõ"
+  },
+  "drawer": {
+    "title": "Chi tiết Insight",
+    "scope": "Phạm vi",
+    "statement": "Nhận định",
+    "evidence": "Bằng chứng Lift",
+    "evidenceEmpty": "Không tìm thấy dòng Lift đi kèm Insight này",
+    "evidenceError": "Không tải được bằng chứng Lift",
+    "status": "Trạng thái",
+    "retiredNote": "Insight đã bỏ, chỉ để tra cứu.",
+    "sample": "Mẫu {{withN}} có / {{withoutN}} không",
+    "winRate": "Win Rate {{with}} so với {{without}}",
+    "created": "Ngày tạo"
+  }
+}

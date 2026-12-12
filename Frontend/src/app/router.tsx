@@ -31,6 +31,12 @@ const page = (path: AppPath, titleKey: string) =>
     component: () => <PlaceholderPage titleKey={titleKey} />,
   });
 
+const insightsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/insights",
+  component: lazyRouteComponent(() => import("../features/insights/InsightsPage"), "InsightsPage"),
+});
+
 const devComponentsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/dev/components",
@@ -41,7 +47,7 @@ const routeTree = rootRoute.addChildren([
   page("/", "nav.overview"),
   page("/campaigns", "nav.campaigns"),
   page("/creatives", "nav.creatives"),
-  page("/insights", "nav.insights"),
+  insightsRoute,
   page("/health", "nav.dataHealth"),
   page("/settings", "nav.settings"),
   devComponentsRoute,
