@@ -51,6 +51,20 @@ export const QUEUE_NAMES: readonly QueueName[] = QUEUE_DEFINITIONS.map((definiti
 
 export const TICK_JOB_NAME = "tick";
 
+export interface PullBudget {
+  bucketReserveRatio: number;
+  maxConcurrency: number | null;
+}
+
+// BullMQ priority only orders jobs inside one queue. Backfill shares the per-account token bucket with the hot tier,
+// so it may only spend the upper half of the bucket and runs one job at a time (spec 7.5b).
+export const BACKFILL_PULL_BUDGET: PullBudget = { bucketReserveRatio: 0.5, maxConcurrency: 1 };
+const DEFAULT_PULL_BUDGET: PullBudget = { bucketReserveRatio: 0, maxConcurrency: null };
+
+export function pullBudget(name: QueueName): PullBudget {
+  return name === "backfill" ? BACKFILL_PULL_BUDGET : DEFAULT_PULL_BUDGET;
+}
+
 export const MAX_ATTEMPTS = 5;
 export const BACKOFF_BASE_MS = 30_000;
 export const BACKOFF_JITTER = 0.5;

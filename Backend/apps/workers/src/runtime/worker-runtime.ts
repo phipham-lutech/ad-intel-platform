@@ -7,7 +7,7 @@ import { IngestPublisher, INGEST_RAW_STREAM } from "./ingest-publisher";
 import { R2ObjectStore, type ObjectStore } from "./object-store";
 import { PullLock, type PullLockOptions } from "./pull-lock";
 import { createPullProcessor, type PullHandler } from "./pull-processor";
-import { QueueRegistry, type QueueName } from "./queue-registry";
+import { QueueRegistry, pullBudget, type QueueName } from "./queue-registry";
 import { RawStore, RedisDigestIndex } from "./raw-store";
 import { DEFAULT_RATE_LIMITS, TokenBucketLimiter, type RateLimitConfig } from "./token-bucket";
 
@@ -71,8 +71,14 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions = {}): WorkerR
     ingest,
     queue: (name) => registry.queue(name),
     startPullWorker: (name, handler) => {
-      const worker = registry.worker(name, createPullProcessor({ lock, limiter, ingest }, handler), {
-        concurrency: options.concurrency ?? DEFAULT_CONCURRENCY,
+      const budget = pullBudget(name);
+      const processor = createPullProcessor(
+        { lock, limiter, ingest, bucketReserveRatio: budget.bucketReserveRatio },
+        handler,
+      );
+      const concurrency = options.concurrency ?? DEFAULT_CONCURRENCY;
+      const worker = registry.worker(name, processor, {
+        concurrency: budget.maxConcurrency === null ? concurrency : Math.min(concurrency, budget.maxConcurrency),
       });
       deadLetters.attach(worker);
       return worker;

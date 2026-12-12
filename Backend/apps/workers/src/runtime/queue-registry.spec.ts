@@ -1,4 +1,4 @@
-import { QUEUE_DEFINITIONS, QUEUE_NAMES, QueueRegistry, queueDefinition } from "./queue-registry";
+import { QUEUE_DEFINITIONS, QUEUE_NAMES, QueueRegistry, pullBudget, queueDefinition } from "./queue-registry";
 import { connectTestRedis, describeRedis, uniqueName } from "./testing/redis-test-kit";
 
 import type { Redis } from "ioredis";
@@ -55,6 +55,16 @@ describe("queue definitions (spec 8.2)", () => {
       if (definition.name !== "backfill") {
         expect(definition.priority).toBeLessThan(backfill);
       }
+    }
+  });
+
+  it("leaves half of every account token bucket to the other queues when backfill pulls (spec 7.5b)", () => {
+    expect(pullBudget("backfill")).toEqual({ bucketReserveRatio: 0.5, maxConcurrency: 1 });
+  });
+
+  it("lets every other queue use the whole bucket without a concurrency cap", () => {
+    for (const name of QUEUE_NAMES.filter((candidate) => candidate !== "backfill")) {
+      expect(pullBudget(name)).toEqual({ bucketReserveRatio: 0, maxConcurrency: null });
     }
   });
 
