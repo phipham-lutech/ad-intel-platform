@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../../../components/Button";
+import { cn } from "../../../components/cn";
 import { DataTable } from "../../../components/DataTable";
 import { Drawer } from "../../../components/Drawer";
 import { EmptyState } from "../../../components/EmptyState";
@@ -36,7 +37,7 @@ export function UsersPage() {
 
   const roleNames = new Map((roles.data ?? []).map((role) => [role.id, role.name]));
   const items = users.data?.items ?? [];
-  const status = users.isPending ? "loading" : users.isError ? "error" : "ready";
+  const status = users.isPending || roles.isPending ? "loading" : users.isError || roles.isError ? "error" : "ready";
 
   const columns: DataTableColumn<User>[] = [
     {
@@ -98,7 +99,10 @@ export function UsersPage() {
               onChange={(event) => {
                 setSearch(event.target.value);
               }}
-              className="h-8 w-56 max-w-full rounded-control border border-border-strong bg-surface pr-2.5 pl-8 text-table placeholder:text-foreground-subtle hover:border-foreground-subtle"
+              className={cn(
+                "h-8 w-56 max-w-full rounded-control border border-border-strong bg-surface pr-2.5 pl-8 text-table",
+                "placeholder:text-foreground-subtle hover:border-foreground-subtle",
+              )}
             />
           </label>
           <Button
@@ -122,7 +126,8 @@ export function UsersPage() {
         status={status}
         onRowClick={setSelected}
         onRetry={() => {
-          void users.refetch();
+          if (users.isError) void users.refetch();
+          if (roles.isError) void roles.refetch();
         }}
         emptyState={<EmptyState title={q === "" ? t("users.empty") : t("users.emptySearch")} />}
         pagination={
@@ -141,7 +146,7 @@ export function UsersPage() {
               }
         }
       />
-      <CreateUserDialog open={creating} onOpenChange={setCreating} roles={roles.data ?? []} />
+      <CreateUserDialog open={creating} onOpenChange={setCreating} />
       <Drawer
         open={selected !== null}
         onOpenChange={(open) => {
@@ -150,9 +155,7 @@ export function UsersPage() {
         title={selected === null ? "" : t("users.editTitle", { name: selected.display_name })}
         className="w-[760px]"
       >
-        {selected === null ? null : (
-          <UserEditor key={selected.id} user={selected} roles={roles.data ?? []} onUserChange={setSelected} />
-        )}
+        {selected === null ? null : <UserEditor key={selected.id} user={selected} onUserChange={setSelected} />}
       </Drawer>
     </Panel>
   );

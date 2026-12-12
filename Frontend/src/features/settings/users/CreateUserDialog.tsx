@@ -5,7 +5,8 @@ import { Button } from "../../../components/Button";
 import { Dialog } from "../../../components/Dialog";
 import { CheckboxField, FieldGroup, TextField } from "../access/fields";
 import { toggleInSet } from "../access/permissions";
-import { useAccessActions } from "../access/queries";
+import { useAccessActions, useRoles } from "../access/queries";
+import { QueryBoundary } from "../access/QueryBoundary";
 import { useRunAction } from "../access/StepUp";
 
 import type { Schemas } from "../../../api/client";
@@ -17,11 +18,36 @@ const MIN_PASSWORD = 12;
 interface CreateUserDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  roles: readonly Schemas["Role"][];
 }
 
-function CreateUserForm({ roles, onClose }: { roles: readonly Schemas["Role"][]; onClose: () => void }) {
+function RoleChoices({
+  roles,
+  selected,
+  onChange,
+}: {
+  roles: readonly Schemas["Role"][];
+  selected: ReadonlySet<string>;
+  onChange: (next: ReadonlySet<string>) => void;
+}) {
+  return (
+    <>
+      {roles.map((role) => (
+        <CheckboxField
+          key={role.id}
+          label={role.name}
+          checked={selected.has(role.id)}
+          onChange={() => {
+            onChange(toggleInSet(role.id, selected));
+          }}
+        />
+      ))}
+    </>
+  );
+}
+
+function CreateUserForm({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation("settingsAccess");
+  const roles = useRoles();
   const actions = useAccessActions();
   const run = useRunAction();
   const [email, setEmail] = useState("");
@@ -87,22 +113,15 @@ function CreateUserForm({ roles, onClose }: { roles: readonly Schemas["Role"][];
         error={submitted ? passwordError : undefined}
       />
       <FieldGroup legend={t("users.create.roles")}>
-        {roles.map((role) => (
-          <CheckboxField
-            key={role.id}
-            label={role.name}
-            checked={roleIds.has(role.id)}
-            onChange={() => {
-              setRoleIds(toggleInSet(role.id, roleIds));
-            }}
-          />
-        ))}
+        <QueryBoundary query={roles} rows={2}>
+          {(loaded) => <RoleChoices roles={loaded} selected={roleIds} onChange={setRoleIds} />}
+        </QueryBoundary>
       </FieldGroup>
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose}>
           {t("action.cancel")}
         </Button>
-        <Button type="submit" loading={busy}>
+        <Button type="submit" loading={busy} disabled={!roles.isSuccess || roles.isError}>
           {t("action.create")}
         </Button>
       </div>
@@ -110,12 +129,11 @@ function CreateUserForm({ roles, onClose }: { roles: readonly Schemas["Role"][];
   );
 }
 
-export function CreateUserDialog({ open, onOpenChange, roles }: CreateUserDialogProps) {
+export function CreateUserDialog({ open, onOpenChange }: CreateUserDialogProps) {
   const { t } = useTranslation("settingsAccess");
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={t("users.create.title")}>
       <CreateUserForm
-        roles={roles}
         onClose={() => {
           onOpenChange(false);
         }}

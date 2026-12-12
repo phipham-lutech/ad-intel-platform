@@ -4,7 +4,7 @@ import {
   buildMatrix,
   cellStateFor,
   effectivePermissions,
-  overrideCount,
+  changedOverrideCount,
   sameOverrides,
   toggleInSet,
   toggleOverride,
@@ -66,7 +66,10 @@ describe("cell state and toggling", () => {
   });
 
   it("counts and compares overrides regardless of order", () => {
-    expect(overrideCount({ grant: ["a.b"], revoke: ["c.d", "e.f"] })).toBe(3);
+    const saved = { grant: ["a.b"], revoke: ["c.d"] };
+    expect(changedOverrideCount(saved, { grant: ["a.b"], revoke: ["c.d"] })).toBe(0);
+    expect(changedOverrideCount({ grant: ["a.b"], revoke: ["c.d", "e.f"] }, saved)).toBe(1);
+    expect(changedOverrideCount({ grant: [], revoke: ["a.b"] }, saved)).toBe(2);
     expect(sameOverrides({ grant: ["a.b", "c.d"], revoke: [] }, { grant: ["c.d", "a.b"], revoke: [] })).toBe(true);
     expect(sameOverrides({ grant: ["a.b"], revoke: [] }, { grant: [], revoke: ["a.b"] })).toBe(false);
   });

@@ -7,7 +7,8 @@ import { Panel } from "../../../components/Panel";
 import { SelectField } from "../../../components/SelectField";
 import { CheckboxField, FieldGroup, TextField } from "../access/fields";
 import { sameSet, toggleInSet } from "../access/permissions";
-import { useAccessActions } from "../access/queries";
+import { useAccessActions, useRoles } from "../access/queries";
+import { QueryBoundary } from "../access/QueryBoundary";
 import { useRunAction } from "../access/StepUp";
 
 import { OverridesPanel } from "./OverridesPanel";
@@ -20,11 +21,14 @@ const STATUSES: readonly UserStatus[] = ["active", "disabled", "locked"];
 
 interface UserEditorProps {
   user: Schemas["User"];
-  roles: readonly Schemas["Role"][];
   onUserChange: (user: Schemas["User"]) => void;
 }
 
-function ProfileSection({ user, roles, onUserChange }: UserEditorProps) {
+interface ProfileSectionProps extends UserEditorProps {
+  roles: readonly Schemas["Role"][];
+}
+
+function ProfileSection({ user, roles, onUserChange }: ProfileSectionProps) {
   const { t } = useTranslation("settingsAccess");
   const actions = useAccessActions();
   const run = useRunAction();
@@ -164,15 +168,20 @@ function ScopeSection({ user, onUserChange }: Pick<UserEditorProps, "user" | "on
   );
 }
 
-export function UserEditor({ user, roles, onUserChange }: UserEditorProps) {
+export function UserEditor({ user, onUserChange }: UserEditorProps) {
   const { t } = useTranslation("settingsAccess");
+  const roles = useRoles();
   return (
-    <div className="flex flex-col gap-4">
-      <ProfileSection user={user} roles={roles} onUserChange={onUserChange} />
-      <ScopeSection user={user} onUserChange={onUserChange} />
-      <Panel title={t("users.overridesLabel")} headingLevel={3}>
-        <OverridesPanel user={user} roles={roles} />
-      </Panel>
-    </div>
+    <QueryBoundary query={roles} rows={6}>
+      {(loaded) => (
+        <div className="flex flex-col gap-4">
+          <ProfileSection user={user} roles={loaded} onUserChange={onUserChange} />
+          <ScopeSection user={user} onUserChange={onUserChange} />
+          <Panel title={t("users.overridesLabel")} headingLevel={3}>
+            <OverridesPanel user={user} roles={loaded} />
+          </Panel>
+        </div>
+      )}
+    </QueryBoundary>
   );
 }

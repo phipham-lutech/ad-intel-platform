@@ -6,8 +6,8 @@ import { PermissionMatrix } from "../access/PermissionMatrix";
 import {
   baseFromRoles,
   cellStateFor,
+  changedOverrideCount,
   effectivePermissions,
-  overrideCount,
   sameOverrides,
   toggleOverride,
 } from "../access/permissions";
@@ -33,7 +33,7 @@ function OverridesForm({ user, base, saved, catalog }: FormProps) {
   const [draft, setDraft] = useState<Overrides>(savedOverrides);
   const [busy, setBusy] = useState(false);
   const dirty = !sameOverrides(draft, savedOverrides);
-  const changes = overrideCount(draft);
+  const changes = changedOverrideCount(draft, savedOverrides);
 
   const save = async (): Promise<void> => {
     setBusy(true);

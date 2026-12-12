@@ -66,6 +66,52 @@ describe("UsersPage: list states", () => {
   });
 });
 
+const failRoles = () =>
+  http.get(`*${API_BASE_PATH}/roles`, () => HttpResponse.json({ code: "INTERNAL_ERROR", params: {} }, { status: 500 }));
+
+describe("UsersPage: roles query states", () => {
+  it("shows an error instead of raw role ids when the roles query fails, then retries", async () => {
+    const user = userEvent.setup();
+    let fail = true;
+    server.use(
+      http.get(`*${API_BASE_PATH}/roles`, () =>
+        fail
+          ? HttpResponse.json({ code: "INTERNAL_ERROR", params: {} }, { status: 500 })
+          : HttpResponse.json({ items: backend.store().roles }),
+      ),
+    );
+    renderAccess(<UsersPage />);
+    expect(await screen.findByText("Đã xảy ra lỗi")).toBeInTheDocument();
+    expect(screen.queryByRole("row", { name: /Trần Minh/ })).not.toBeInTheDocument();
+    fail = false;
+    await user.click(screen.getByRole("button", { name: "Thử lại" }));
+    const row = await screen.findByRole("row", { name: /Trần Minh/ });
+    expect(within(row).getByText("operator")).toBeInTheDocument();
+  });
+
+  it("does not render the permission matrix or role checkboxes when roles fail to load in the drawer", async () => {
+    const user = userEvent.setup();
+    renderAccess(<UsersPage />);
+    await screen.findByRole("row", { name: /Trần Minh/ });
+    server.use(failRoles());
+    const dialog = await openUser(user, "Trần Minh");
+    expect(await within(dialog).findByText("Đã xảy ra lỗi")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: /creatives\.merge_split/ })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("checkbox", { name: "operator" })).not.toBeInTheDocument();
+  });
+
+  it("shows an error for the role list in the create dialog when roles fail to load", async () => {
+    const user = userEvent.setup();
+    renderAccess(<UsersPage />);
+    await screen.findByRole("row", { name: /Trần Minh/ });
+    server.use(failRoles());
+    await user.click(screen.getByRole("button", { name: "Thêm user" }));
+    const dialog = await screen.findByRole("dialog", { name: "Thêm user" });
+    expect(await within(dialog).findByText("Đã xảy ra lỗi")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("checkbox", { name: "viewer" })).not.toBeInTheDocument();
+  });
+});
+
 describe("UsersPage: permission matrix with grant and revoke", () => {
   it("shows role permissions as on and the rest as off", async () => {
     const user = userEvent.setup();
@@ -105,6 +151,17 @@ describe("UsersPage: permission matrix with grant and revoke", () => {
     });
     expect(await screen.findByText("Đã lưu user")).toBeInTheDocument();
     expect(backend.store().audit[0]?.action).toBe("PUT /api/v1/users/{id}/overrides");
+  });
+
+  it("counts only unsaved changes against the saved overrides", async () => {
+    const user = userEvent.setup();
+    backend.store().overrides.set("7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b02", { grant: ["fx.override"], revoke: [] });
+    renderAccess(<UsersPage />);
+    const dialog = await openUser(user, "Trần Minh");
+    expect(await within(dialog).findByRole("button", { name: "fx.override, grant" })).toBeInTheDocument();
+    expect(within(dialog).getByText(/0 thay đổi/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "formulas.manage, không có" }));
+    expect(within(dialog).getByText(/1 thay đổi/)).toBeInTheDocument();
   });
 
   it("clears a pending change with the reset button and leaves the server untouched", async () => {

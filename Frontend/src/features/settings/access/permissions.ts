@@ -77,4 +77,15 @@ export const sameOverrides = (left: Overrides, right: Overrides): boolean =>
 export const sameSet = (left: ReadonlySet<string>, right: ReadonlySet<string>): boolean =>
   sameList([...left], [...right]);
 
-export const overrideCount = (overrides: Overrides): number => overrides.grant.length + overrides.revoke.length;
+const keyStates = (overrides: Overrides): Map<string, "grant" | "revoke"> =>
+  new Map([
+    ...overrides.grant.map((key) => [key, "grant"] as const),
+    ...overrides.revoke.map((key) => [key, "revoke"] as const),
+  ]);
+
+export const changedOverrideCount = (draft: Overrides, saved: Overrides): number => {
+  const before = keyStates(saved);
+  const after = keyStates(draft);
+  const keys = new Set([...before.keys(), ...after.keys()]);
+  return [...keys].filter((key) => before.get(key) !== after.get(key)).length;
+};

@@ -45,7 +45,6 @@ function SecurityForm({ saved }: { saved: Settings }) {
   };
   const valid = Object.values(parsed).every((value) => value !== null);
   const dirty = require2faAll !== saved.require_2fa_all || NUMERIC_FIELDS.some(({ key }) => parsed[key] !== saved[key]);
-  const roleNames = (roles.data ?? []).filter((role) => role.require_2fa).map((role) => role.name);
 
   const save = async (): Promise<void> => {
     const { session_idle_minutes: idle, lockout_attempts: attempts, lockout_minutes: minutes } = parsed;
@@ -82,10 +81,15 @@ function SecurityForm({ saved }: { saved: Settings }) {
           />
         ))}
       </div>
-      <p className="text-table text-foreground-muted">
+      <div className="text-table text-foreground-muted">
         <span className="text-label">{t("security.rolesRequire2fa")}: </span>
-        {roleNames.length === 0 ? t("security.rolesNone") : roleNames.join(", ")}
-      </p>
+        <QueryBoundary query={roles} rows={1}>
+          {(loaded) => {
+            const names = loaded.filter((role) => role.require_2fa).map((role) => role.name);
+            return names.length === 0 ? t("security.rolesNone") : names.join(", ");
+          }}
+        </QueryBoundary>
+      </div>
       <div className="flex justify-end">
         <Button
           loading={busy}

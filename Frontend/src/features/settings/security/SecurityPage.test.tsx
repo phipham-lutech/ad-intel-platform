@@ -76,4 +76,23 @@ describe("SecurityPage", () => {
     await user.click(screen.getByRole("button", { name: "Thử lại" }));
     expect(await screen.findByLabelText("Session idle (phút)")).toHaveValue("60");
   });
+
+  it("shows an error with retry for the 2FA roles line instead of 'none' when roles fail", async () => {
+    const user = userEvent.setup();
+    let fail = true;
+    backend.server.use(
+      http.get(`*${API_BASE_PATH}/roles`, () =>
+        fail
+          ? HttpResponse.json({ code: "INTERNAL_ERROR", params: {} }, { status: 500 })
+          : HttpResponse.json({ items: backend.store().roles }),
+      ),
+    );
+    renderAccess(<SecurityPage />);
+    expect(await screen.findByText("Đã xảy ra lỗi")).toBeInTheDocument();
+    expect(screen.getByLabelText("Session idle (phút)")).toHaveValue("720");
+    expect(screen.queryByText("Không có")).not.toBeInTheDocument();
+    fail = false;
+    await user.click(screen.getByRole("button", { name: "Thử lại" }));
+    expect(await screen.findByText("admin")).toBeInTheDocument();
+  });
 });
