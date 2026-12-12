@@ -1,0 +1,133 @@
+import { AdjustClient } from "./client";
+import { AdjustPlatformError } from "./errors";
+
+const TOKEN = "fixture-adjust-token-aaaaaaaaaaaa";
+
+type FetchMock = jest.Mock<Promise<Response>, [string, (RequestInit | undefined)?]>;
+
+function respond(make: () => Response): FetchMock {
+  return jest.fn<Promise<Response>, [string, (RequestInit | undefined)?]>(() => Promise.resolve(make()));
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+}
+
+async function rejection(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error("phải bị từ chối");
+}
+
+function firstCall(fetchMock: FetchMock): { url: URL; init: RequestInit | undefined } {
+  const call = fetchMock.mock.calls[0];
+  if (call === undefined) throw new Error("fetch chưa được gọi");
+  return { url: new URL(call[0]), init: call[1] };
+}
+
+const QUERY = { appTokens: ["tok1", "tok2"], fromDay: "2026-12-01", toDay: "2026-12-07" };
+
+describe("AdjustClient.fetchReport", () => {
+  it("gọi Report Service với utc_offset=+07:00, token ở header, parse hàng", async () => {
+    const fetchMock = respond(() =>
+      json({
+        rows: [
+          {
+            day: "2026-12-01",
+            app_token: "tok1",
+            os_name: "ios",
+            campaign_id_network: "c1",
+            installs: "0",
+            ad_revenue_total_d0: "1.5",
+          },
+        ],
+      }),
+    );
+    const rows = await new AdjustClient({ fetch: fetchMock }).fetchReport(TOKEN, { ...QUERY, cohortDays: [0] });
+
+    const { url, init } = firstCall(fetchMock);
+    expect(url.origin + url.pathname).toBe("https://automate.adjust.com/reports-service/report");
+    expect(url.searchParams.get("utc_offset")).toBe("+07:00");
+    expect(url.searchParams.get("app_token__in")).toBe("tok1,tok2");
+    expect(url.searchParams.get("date_period")).toBe("2026-12-01:2026-12-07");
+    expect(url.searchParams.get("dimensions")).toBe("day,app_token,os_name,campaign_id_network");
+    expect(url.searchParams.get("metrics")).toContain("ad_revenue_total_d0");
+    expect(url.searchParams.get("metrics")).toContain("installs");
+    expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${TOKEN}`);
+    expect(url.toString()).not.toContain(TOKEN);
+    expect(rows[0]?.attributed_installs).toBe("0");
+    expect(rows[0]?.creative_id_network).toBeNull();
+    expect(rows[0]?.cohort.d0?.ad_rev).toBe("1.5");
+    expect(rows[0]?.cohort.d0?.iap_rev).toBeNull();
+  });
+
+  it("includeCreative thêm creative_id_network vào dimensions", async () => {
+    const fetchMock = respond(() => json({ rows: [] }));
+    await new AdjustClient({ fetch: fetchMock }).fetchReport(TOKEN, { ...QUERY, includeCreative: true });
+    expect(firstCall(fetchMock).url.searchParams.get("dimensions")).toBe(
+      "day,app_token,os_name,campaign_id_network,creative_id_network",
+    );
+  });
+
+  it("từ chối đầu vào sai trước khi gọi mạng", async () => {
+    const fetchMock = respond(() => json({ rows: [] }));
+    const client = new AdjustClient({ fetch: fetchMock });
+    await expect(client.fetchReport(TOKEN, { ...QUERY, appTokens: [] })).rejects.toThrow(RangeError);
+    await expect(client.fetchReport(TOKEN, { ...QUERY, fromDay: "2026-12-09" })).rejects.toThrow(RangeError);
+    await expect(client.fetchReport(TOKEN, { ...QUERY, toDay: "12/07/2026" })).rejects.toThrow(RangeError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [401, "ADJUST_TOKEN_REJECTED", "UNPROCESSABLE"],
+    [403, "ADJUST_TOKEN_REJECTED", "UNPROCESSABLE"],
+    [400, "ADJUST_REQUEST_REJECTED", "UNPROCESSABLE"],
+    [429, "ADJUST_RATE_LIMITED", "UPSTREAM"],
+    [500, "ADJUST_UNAVAILABLE", "UPSTREAM"],
+    [503, "ADJUST_UNAVAILABLE", "UPSTREAM"],
+  ])("HTTP %i ⇒ %s, không lộ chữ của Adjust hay token", async (status, reason, code) => {
+    const fetchMock = respond(() => json({ message: `echo ${TOKEN}` }, status));
+    const error = await rejection(new AdjustClient({ fetch: fetchMock }).fetchReport(TOKEN, QUERY));
+    expect(error).toBeInstanceOf(AdjustPlatformError);
+    expect(error).toMatchObject({ reason, code, httpStatus: status });
+    expect(String(error) + JSON.stringify(error)).not.toContain(TOKEN);
+  });
+
+  it("lỗi mạng ⇒ ADJUST_UNAVAILABLE, chỉ giữ tên lỗi", async () => {
+    const fetchMock = jest.fn(() => Promise.reject(new TypeError(`fetch failed https://x?token=${TOKEN}`)));
+    const error = await rejection(new AdjustClient({ fetch: fetchMock }).fetchReport(TOKEN, QUERY));
+    expect(error).toMatchObject({ reason: "ADJUST_UNAVAILABLE" });
+    expect(String(error)).toContain("TypeError");
+    expect(String(error)).not.toContain(TOKEN);
+  });
+
+  it("body không phải JSON ⇒ ADJUST_RESPONSE_INVALID", async () => {
+    const fetchMock = respond(() => new Response("<html>", { status: 200 }));
+    const error = await rejection(new AdjustClient({ fetch: fetchMock }).fetchReport(TOKEN, QUERY));
+    expect(error).toMatchObject({ reason: "ADJUST_RESPONSE_INVALID" });
+  });
+});
+
+describe("AdjustClient.fetchSkan", () => {
+  it("gọi cùng Report Service với dimension/metric SKAN và parse", async () => {
+    const fetchMock = respond(() =>
+      json({ rows: [{ day: "2026-12-01", app_token: "tok1", campaign_id_network: "c1", skad_installs: "3" }] }),
+    );
+    const rows = await new AdjustClient({ fetch: fetchMock }).fetchSkan(TOKEN, QUERY);
+    const { url } = firstCall(fetchMock);
+    expect(url.searchParams.get("metrics")).toBe("skad_installs,skad_total_installs");
+    expect(url.searchParams.get("utc_offset")).toBe("+07:00");
+    expect(rows).toEqual([
+      {
+        day: "2026-12-01",
+        app_token: "tok1",
+        campaign_id_network: "c1",
+        skan_installs: "3",
+        skan_total_installs: null,
+      },
+    ]);
+  });
+});

@@ -1,0 +1,46 @@
+export const ADJUST_REPORT_URL = "https://automate.adjust.com/reports-service/report";
+
+export const ADJUST_REQUEST_TIMEOUT_MS = 60_000;
+
+// Ngày của báo cáo tính theo giờ Việt Nam (FR-ING-03).
+export const ADJUST_UTC_OFFSET = "+07:00";
+
+// Tên dimension/metric của Report Service gom về MỘT chỗ. Tên theo tài liệu Adjust, chưa đối chiếu với tài khoản thật
+// (SPK-002); khi đối chiếu xong chỉ sửa ở đây và ở `ADJUST_METRIC_KEYS`.
+export const ADJUST_DIMENSIONS = {
+  day: "day",
+  appToken: "app_token",
+  os: "os_name",
+  campaign: "campaign_id_network",
+  creative: "creative_id_network",
+} as const;
+
+export const ADJUST_METRICS = {
+  installs: "installs",
+  clicks: "clicks",
+  impressions: "impressions",
+  activeAdRevenue: "ad_revenue",
+  skanInstalls: "skad_installs",
+  skanTotalInstalls: "skad_total_installs",
+} as const;
+
+export const ADJUST_DEFAULT_COHORT_DAYS: readonly number[] = [0, 1, 3, 7];
+
+export interface CohortMetricNames {
+  readonly adRev: string;
+  readonly iapRev: string;
+  readonly subRev: string;
+}
+
+export function cohortMetricNames(day: number): CohortMetricNames {
+  const suffix = `_d${String(day)}`;
+  return {
+    adRev: `ad_revenue_total${suffix}`,
+    iapRev: `revenue_total${suffix}`,
+    subRev: `subscription_revenue_total${suffix}`,
+  };
+}
+
+export function cohortKey(day: number): string {
+  return `d${String(day)}`;
+}
