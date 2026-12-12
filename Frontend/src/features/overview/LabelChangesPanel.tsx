@@ -25,23 +25,33 @@ export function LabelChangesPanel({ changes, status, onRetry }: LabelChangesPane
     {
       id: "name",
       header: t("changes.name"),
-      cell: (row) =>
-        row.level === "campaign" ? (
-          <Link
-            to="/campaigns/$campaignId"
-            params={{ campaignId: row.subject_id }}
-            title={row.name}
-            className="block max-w-[420px] truncate font-medium text-foreground hover:text-primary"
-          >
-            {row.name}
-          </Link>
-        ) : (
-          <span title={row.name} className="block max-w-[420px] truncate font-medium">
-            {row.name}
-          </span>
-        ),
+      className: "max-w-[140px] sm:max-w-[420px]",
+      cell: (row) => (
+        <div className="min-w-0">
+          {row.level === "campaign" ? (
+            <Link
+              to="/campaigns/$campaignId"
+              params={{ campaignId: row.subject_id }}
+              title={row.name}
+              className="block truncate font-medium text-foreground hover:text-primary"
+            >
+              {row.name}
+            </Link>
+          ) : (
+            <span title={row.name} className="block truncate font-medium">
+              {row.name}
+            </span>
+          )}
+          <span className="num block text-caption text-foreground-muted sm:hidden">{formatDay(row.changed_on)}</span>
+        </div>
+      ),
     },
-    { id: "level", header: t("changes.level"), cell: (row) => t(`changes.${row.level}`) },
+    {
+      id: "level",
+      header: t("changes.level"),
+      className: "hidden sm:table-cell",
+      cell: (row) => t(`changes.${row.level}`),
+    },
     {
       id: "change",
       header: t("changes.change"),
@@ -57,7 +67,13 @@ export function LabelChangesPanel({ changes, status, onRetry }: LabelChangesPane
         </span>
       ),
     },
-    { id: "date", header: t("changes.date"), align: "right", cell: (row) => formatDay(row.changed_on) },
+    {
+      id: "date",
+      header: t("changes.date"),
+      align: "right",
+      className: "hidden sm:table-cell",
+      cell: (row) => formatDay(row.changed_on),
+    },
   ];
 
   return (

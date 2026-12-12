@@ -19,7 +19,7 @@ export function CreativesPanel({ creatives }: { creatives: readonly Schemas["Cre
       id: "name",
       header: t("detail.creativeName"),
       cell: (row) => (
-        <span title={row.display_name} className="block max-w-[260px] truncate font-medium">
+        <span title={row.display_name} className="block max-w-[180px] xl:max-w-[260px] truncate font-medium">
           {row.display_name}
         </span>
       ),

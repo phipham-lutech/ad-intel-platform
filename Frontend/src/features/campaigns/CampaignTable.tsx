@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
-import { toGateResults, toScore } from "../../app/adapters";
+import { toScore } from "../../app/adapters";
 import { DataTable } from "../../components/DataTable";
 import { EmptyState } from "../../components/EmptyState";
 import { formatPercent, formatUsd } from "../../components/format";
@@ -10,7 +10,7 @@ import { LabelBadge } from "../../components/LabelBadge";
 import { PendingValue } from "../../components/PendingValue";
 import { ScoreBar } from "../../components/ScoreBar";
 
-import { MetricCell, PlatformTag, useOsName } from "./display";
+import { MetricCell, PlatformTag, toDisplayGates, useOsName } from "./display";
 
 import type { Schemas } from "../../api/client";
 import type { DataTableColumn, DataTablePagination, DataTableSort } from "../../components/DataTable";
@@ -42,7 +42,7 @@ export function CampaignTable({ rows, status, sort, onSortChange, pagination, on
       header: t("table.name"),
       sortable: true,
       sticky: true,
-      className: "max-w-[300px] min-w-[220px]",
+      className: "max-w-[240px] min-w-[200px]",
       cell: (row) => (
         <div className="min-w-0">
           <Link
@@ -66,15 +66,24 @@ export function CampaignTable({ rows, status, sort, onSortChange, pagination, on
     {
       id: "label",
       header: t("table.label"),
+      className: "max-w-[120px]",
       cell: (row) =>
         row.label === null ? (
           <PendingValue value={null} />
         ) : (
-          <LabelBadge label={row.label} platformOnly={row.platform_only} />
+          <LabelBadge label={row.label} platformOnly={row.platform_only} className="flex-wrap" />
         ),
     },
-    { id: "platform", header: t("table.platform"), cell: (row) => <PlatformTag platform={row.platform} /> },
-    { id: "os", header: t("table.os"), cell: (row) => osName(row.os) },
+    {
+      id: "platform",
+      header: t("table.platform"),
+      cell: (row) => (
+        <div className="min-w-0">
+          <PlatformTag platform={row.platform} />
+          <span className="block text-caption text-foreground-muted">{osName(row.os)}</span>
+        </div>
+      ),
+    },
     {
       id: "spend",
       header: t("table.spend"),
@@ -110,7 +119,7 @@ export function CampaignTable({ rows, status, sort, onSortChange, pagination, on
       id: "gates",
       header: t("table.gates"),
       headerTip: t("table.gatesTip"),
-      cell: (row) => <GateChecklist gates={toGateResults(row.gates)} />,
+      cell: (row) => <GateChecklist gates={toDisplayGates(row.gates)} />,
     },
   ];
 

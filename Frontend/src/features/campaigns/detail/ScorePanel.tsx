@@ -26,7 +26,7 @@ function ComponentRow({ item }: { item: Schemas["ScoreComponent"] }) {
         <span className="block h-full bg-primary" style={{ width: `${String(percentile ?? 0)}%` }} />
       </span>
       <span className="num text-right text-label font-normal text-foreground-muted">
-        {t("detail.weight", { weight: Number(item.weight) })}
+        {t("detail.weight", { weight: Number(item.weight).toFixed(2) })}
       </span>
       <span className="num text-right font-medium">
         <PendingValue value={percentile} />

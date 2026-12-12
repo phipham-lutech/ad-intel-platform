@@ -7,7 +7,11 @@ import type { Schemas } from "../../../api/client";
 
 const toNumber = (value: string | null): number | null => (value === null ? null : Number(value));
 
-const points = (value: number): string => `${value >= 0 ? "+" : ""}${(value * 100).toFixed(1)} pt`;
+const points = (value: number): string => {
+  const scaled = Number((value * 100).toFixed(1));
+  if (scaled === 0) return "0 pt";
+  return `${scaled > 0 ? "+" : ""}${String(scaled)} pt`;
+};
 
 const shortDate = (iso: string): string => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 

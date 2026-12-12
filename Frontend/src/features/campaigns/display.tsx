@@ -1,10 +1,11 @@
 import { useTranslation } from "react-i18next";
 
-import { metricValue } from "../../app/adapters";
-import { formatPercent, formatUsd } from "../../components/format";
+import { metricValue, toGateResults } from "../../app/adapters";
+import { formatInteger, formatPercent, formatUsd } from "../../components/format";
 import { PendingValue } from "../../components/PendingValue";
 
 import type { Schemas } from "../../api/client";
+import type { GateResult } from "../../components/GateChecklist";
 
 const PLATFORM_COLORS: Record<string, string> = {
   meta: "var(--platform-meta)",
@@ -57,3 +58,19 @@ export function PlatformTag({ platform }: { platform: string }) {
     </span>
   );
 }
+
+const GATE_FORMATTERS: Partial<Record<GateResult["key"], (value: string) => string>> = {
+  spend: (value) => formatUsd(value),
+  installs: (value) => formatInteger(value),
+};
+
+export const toDisplayGates = (gates: readonly Schemas["GateResult"][]): GateResult[] =>
+  toGateResults(gates).map((gate) => {
+    const format = GATE_FORMATTERS[gate.key];
+    if (format === undefined) return gate;
+    return {
+      ...gate,
+      ...(gate.actual === undefined ? {} : { actual: format(gate.actual) }),
+      ...(gate.threshold === undefined ? {} : { threshold: format(gate.threshold) }),
+    };
+  });
