@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+# Deploys the AdIntel stack with compose.prod.yml on one host.
+# Usage: deploy.sh up | rollback [TAG] | down | ps | logs [SERVICE] | backup | restore [--key K] [--production] | lifecycle
+# Environment: ENV_FILE (default deploy/.env.prod, mode 600), ADINTEL_RELEASE_TAG (default: short git commit),
+# COMPOSE_FILES (colon separated, default compose.prod.yml), DEPLOY_STATE_DIR, DEPLOY_PULL_BASE_IMAGES=0 (offline build),
+# DEPLOY_DRY_RUN=1 (print, do not run).
+set -euo pipefail
+
+DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ENV_FILE="${ENV_FILE:-$DEPLOY_DIR/.env.prod}"
+COMPOSE_FILES="${COMPOSE_FILES:-$DEPLOY_DIR/compose.prod.yml}"
+STATE_DIR="${DEPLOY_STATE_DIR:-${XDG_STATE_HOME:-${HOME:-$DEPLOY_DIR}/.local/state}/adintel-deploy}"
+DRY_RUN="${DEPLOY_DRY_RUN:-0}"
+WAIT_TIMEOUT="${DEPLOY_WAIT_TIMEOUT:-420}"
+PULL_BASE_IMAGES="${DEPLOY_PULL_BASE_IMAGES:-1}"
+
+usage() {
+  sed -n '2,6p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+  exit 2
+}
+
+fail() {
+  printf 'deploy: %s\n' "$*" >&2
+  exit 1
+}
+
+file_mode() {
+  stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"
+}
+
+preflight() {
+  [ -f "$ENV_FILE" ] || fail "env file $ENV_FILE not found; copy prod.env.example to .env.prod and fill it in"
+  case "$(file_mode "$ENV_FILE")" in
+    600 | 400) ;;
+    *) fail "env file $ENV_FILE must not be readable by group or others; run: chmod 600 $ENV_FILE" ;;
+  esac
+}
+
+env_value() {
+  sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1 | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"
+}
+
+compose() {
+  local args=(--env-file "$ENV_FILE") file project
+  project="${COMPOSE_PROJECT_NAME:-$(env_value COMPOSE_PROJECT_NAME)}"
+  if [ -n "$project" ]; then
+    args+=(-p "$project")
+  fi
+  local -a files
+  IFS=: read -ra files <<<"$COMPOSE_FILES"
+  for file in "${files[@]}"; do
+    args+=(-f "$file")
+  done
+  if [ "$DRY_RUN" = "1" ]; then
+    printf '+ ADINTEL_TAG=%s docker compose %s\n' "$ADINTEL_TAG" "$*"
+    return 0
+  fi
+  ADINTEL_TAG="$ADINTEL_TAG" docker compose "${args[@]}" "$@"
+}
+
+release_tag() {
+  if [ -n "${ADINTEL_RELEASE_TAG:-}" ]; then
+    printf '%s' "$ADINTEL_RELEASE_TAG"
+    return
+  fi
+  git -C "$DEPLOY_DIR" rev-parse --short=12 HEAD 2>/dev/null || fail "set ADINTEL_RELEASE_TAG, this is not a git checkout"
+}
+
+read_state() {
+  cat "$STATE_DIR/$1" 2>/dev/null || true
+}
+
+write_state() {
+  if [ "$DRY_RUN" = "1" ]; then
+    return 0
+  fi
+  mkdir -p "$STATE_DIR"
+  printf '%s\n' "$2" >"$STATE_DIR/$1"
+}
+
+postgres_running() {
+  if [ "$DRY_RUN" = "1" ]; then
+    [ "${DEPLOY_DRY_RUN_POSTGRES_UP:-0}" = "1" ]
+    return
+  fi
+  compose ps --status running --services 2>/dev/null | grep -x postgres >/dev/null
+}
+
+record_release() {
+  local current
+  current="$(read_state current)"
+  if [ -n "$current" ] && [ "$current" != "$1" ]; then
+    write_state previous "$current"
+  fi
+  write_state current "$1"
+}
+
+cmd_up() {
+  ADINTEL_TAG="$(release_tag)"
+  compose config --quiet
+  if [ "$PULL_BASE_IMAGES" = "1" ]; then
+    compose build --pull
+  else
+    compose build
+  fi
+  if postgres_running; then
+    compose run --rm --no-deps backup /opt/backup/backup.sh --kind predeploy --label "before-$ADINTEL_TAG"
+  else
+    echo "deploy: postgres is not running yet, skipping the pre-deploy backup (first install)"
+  fi
+  compose up -d --remove-orphans --wait --wait-timeout "$WAIT_TIMEOUT"
+  record_release "$ADINTEL_TAG"
+  compose ps
+}
+
+cmd_rollback() {
+  ADINTEL_TAG="${1:-$(read_state previous)}"
+  [ -n "$ADINTEL_TAG" ] || fail "no previous release recorded; pass the tag: deploy.sh rollback TAG"
+  compose config --quiet
+  compose up -d --no-build --remove-orphans --wait --wait-timeout "$WAIT_TIMEOUT"
+  record_release "$ADINTEL_TAG"
+  compose ps
+}
+
+cmd_backup() {
+  ADINTEL_TAG="$(read_state current)"
+  ADINTEL_TAG="${ADINTEL_TAG:-$(release_tag)}"
+  compose run --rm --no-deps backup /opt/backup/backup.sh --kind daily
+}
+
+cmd_restore() {
+  ADINTEL_TAG="$(read_state current)"
+  ADINTEL_TAG="${ADINTEL_TAG:-$(release_tag)}"
+  local production=0 arg
+  for arg in "$@"; do
+    if [ "$arg" = "--production" ]; then
+      production=1
+    fi
+  done
+  if [ "$production" -eq 1 ]; then
+    compose stop api workers data-core
+    compose run --rm --no-deps -e RESTORE_CONFIRM=overwrite-production backup /opt/backup/restore.sh "$@"
+    compose up -d --no-build --wait --wait-timeout "$WAIT_TIMEOUT"
+  else
+    compose run --rm --no-deps backup /opt/backup/restore.sh "$@"
+  fi
+}
+
+cmd_lifecycle() {
+  ADINTEL_TAG="$(read_state current)"
+  ADINTEL_TAG="${ADINTEL_TAG:-$(release_tag)}"
+  compose run --rm --no-deps -e R2_ADMIN_ACCESS_KEY_ID -e R2_ADMIN_SECRET_ACCESS_KEY backup /opt/backup/apply-lifecycle.sh
+}
+
+COMMAND="${1:-}"
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+case "$COMMAND" in
+  up | rollback | down | ps | logs | backup | restore | lifecycle) ;;
+  *) usage ;;
+esac
+preflight
+
+case "$COMMAND" in
+  up) cmd_up ;;
+  rollback) cmd_rollback "$@" ;;
+  backup) cmd_backup ;;
+  restore) cmd_restore "$@" ;;
+  lifecycle) cmd_lifecycle ;;
+  down | ps | logs)
+    ADINTEL_TAG="$(read_state current)"
+    ADINTEL_TAG="${ADINTEL_TAG:-$(release_tag)}"
+    compose "$COMMAND" "$@"
+    ;;
+esac
