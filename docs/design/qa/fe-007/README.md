@@ -12,10 +12,10 @@
 
 ## Lỗi tìm thấy và đã xử lý (lượt 1 → lượt 2)
 
-| Mức | Vị trí | Bằng chứng | Xử lý |
-|---|---|---|---|
-| P1 | Formula · bảng version, 1024 | Cột Thao tác (Kích hoạt, nhân bản) bị cắt, phải cuộn ngang mới thấy | Bỏ cột "Kích hoạt lúc" thành dòng phụ dưới trạng thái, trọng số xuống 2 dòng, nút "Nhân bản" ngắn hơn; chụp lại thấy đủ nút |
-| P2 | Naming · panel Thử tên, 1440 | Select Version lệch hàng với ô Tên mẫu do dòng gợi ý | Căn `items-start`, nút Thử cách đỉnh 22px; chụp lại |
+| Mức | Vị trí                       | Bằng chứng                                                          | Xử lý                                                                                                                       |
+| --- | ---------------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| P1  | Formula · bảng version, 1024 | Cột Thao tác (Kích hoạt, nhân bản) bị cắt, phải cuộn ngang mới thấy | Bỏ cột "Kích hoạt lúc" thành dòng phụ dưới trạng thái, trọng số xuống 2 dòng, nút "Nhân bản" ngắn hơn; chụp lại thấy đủ nút |
+| P2  | Naming · panel Thử tên, 1440 | Select Version lệch hàng với ô Tên mẫu do dòng gợi ý                | Căn `items-start`, nút Thử cách đỉnh 22px; chụp lại                                                                         |
 
 ## Còn lại
 
