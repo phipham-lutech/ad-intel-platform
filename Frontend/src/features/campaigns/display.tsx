@@ -1,8 +1,11 @@
 import { useTranslation } from "react-i18next";
 
-import { metricValue, toGateResults } from "../../app/adapters";
+import { toGateResults } from "../../app/adapters";
 import { formatInteger, formatPercent, formatUsd } from "../../components/format";
 import { PendingValue } from "../../components/PendingValue";
+import { Tooltip } from "../../components/Tooltip";
+
+import { formatMetric, metricState, NULL_TEXT } from "./metricState";
 
 import type { Schemas } from "../../api/client";
 import type { GateResult } from "../../components/GateChecklist";
@@ -15,15 +18,11 @@ const PLATFORM_COLORS: Record<string, string> = {
 
 export const platformColor = (platform: string): string => PLATFORM_COLORS[platform] ?? "var(--foreground-subtle)";
 
-export const usdMetric = (metric: Schemas["Metric"], fractionDigits = 2): string | null => {
-  const value = metricValue(metric);
-  return value === null ? null : formatUsd(value, fractionDigits);
-};
+export const usdMetric = (metric: Schemas["Metric"], fractionDigits = 2): string | null =>
+  formatMetric(metric, (value) => formatUsd(value, fractionDigits));
 
-export const percentMetric = (metric: Schemas["Metric"]): string | null => {
-  const value = metricValue(metric);
-  return value === null ? null : formatPercent(value);
-};
+export const percentMetric = (metric: Schemas["Metric"]): string | null =>
+  formatMetric(metric, (value) => formatPercent(value));
 
 interface MetricCellProps {
   metric: Schemas["Metric"];
@@ -31,8 +30,22 @@ interface MetricCellProps {
   reason?: string | undefined;
 }
 
+export function NullValue() {
+  const { t } = useTranslation("campaigns");
+  return (
+    <Tooltip content={t("table.nullTip")}>
+      <span tabIndex={0} className="cursor-help text-foreground-subtle">
+        {NULL_TEXT}
+      </span>
+    </Tooltip>
+  );
+}
+
 export function MetricCell({ metric, format, reason }: MetricCellProps) {
-  return <PendingValue value={metricValue(metric)} format={(value) => format(String(value))} reason={reason} />;
+  const state = metricState(metric);
+  if (state.kind === "null") return <NullValue />;
+  const value = state.kind === "value" ? state.value : null;
+  return <PendingValue value={value} format={(input) => format(String(input))} reason={reason} />;
 }
 
 export const usePlatformName = (): ((platform: string) => string) => {

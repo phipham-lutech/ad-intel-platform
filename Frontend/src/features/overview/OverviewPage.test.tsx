@@ -33,6 +33,33 @@ describe("OverviewPage", () => {
     }
   });
 
+  it("shows NULL, not Pending, for a ratio whose denominator is zero", async () => {
+    server.use(
+      http.get("*/api/v1/overview", () =>
+        HttpResponse.json({
+          kpis: {
+            spend: "120.0000",
+            installs: { pending: false, value: "0" },
+            cpi: { pending: false, value: null },
+            roas_d7: { pending: false, value: null },
+            winners: 0,
+            data_trust: "90",
+          },
+          daily: [],
+          by_platform: [],
+          recent_label_changes: [],
+        }),
+      ),
+    );
+    await mountApp("/");
+    await waitFor(() => {
+      expect(within(kpi("cpi")).getByText("N/A")).toBeInTheDocument();
+    });
+    expect(within(kpi("roasD7")).getByText("N/A")).toBeInTheDocument();
+    expect(within(kpi("cpi")).queryByText("Pending")).not.toBeInTheDocument();
+    expect(within(kpi("installs")).getByText("0")).toBeInTheDocument();
+  });
+
   it("renders the Spend and ROAS D7 chart with a table alternative and a shaded immature window", async () => {
     await mountApp("/");
     const chart = await screen.findByRole("img", { name: "Biểu đồ Spend và ROAS D7 theo ngày" });

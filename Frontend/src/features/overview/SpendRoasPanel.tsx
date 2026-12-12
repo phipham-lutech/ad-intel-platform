@@ -28,6 +28,7 @@ export function SpendRoasPanel({ daily, status, onRetry }: SpendRoasPanelProps) 
     const value = metricValue(point.roas_d7);
     return value === null ? null : Number(value);
   });
+  const immature = daily.map((point) => (point.roas_d7.pending ? null : 0));
   return (
     <ChartPanel
       title={t("chart.title")}
@@ -46,7 +47,7 @@ export function SpendRoasPanel({ daily, status, onRetry }: SpendRoasPanelProps) 
         tableHeader={t("chart.day")}
         pendingText={t("chart.pending")}
         categories={daily.map((point) => shortDate(point.date))}
-        shades={pendingRanges(roas).map((range) => ({ from: range.from, to: range.to }))}
+        shades={pendingRanges(immature).map((range) => ({ from: range.from, to: range.to }))}
         axisFormat={{ left: compactUsd, right: (value) => formatPercent(value, 0) }}
         series={[
           {

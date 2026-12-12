@@ -41,6 +41,38 @@ describe("CampaignsPage", () => {
     expect(zero).toHaveTextContent("0.0%");
   });
 
+  it("shows N/A rather than Pending for a CPI whose denominator is zero", async () => {
+    server.use(
+      http.get("*/api/v1/campaigns", () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "5e9d0c00-0000-4000-8000-000000000001",
+              name: "ZERO_INSTALLS_ROW",
+              platform: "meta",
+              os: "android",
+              app_id: null,
+              app_name: null,
+              spend: "10.0000",
+              cpi: { pending: false, value: null },
+              roas_d7: { pending: true, value: null },
+              score: null,
+              gates: [],
+              label: "learning",
+              platform_only: false,
+            },
+          ],
+          next_cursor: null,
+        }),
+      ),
+    );
+    await mountApp("/campaigns");
+    expect(await screen.findByText("ZERO_INSTALLS_ROW")).toBeInTheDocument();
+    const cell = screen.getByText("N/A");
+    expect(cell).not.toHaveTextContent("—");
+    expect(cell).not.toHaveTextContent("Pending");
+  });
+
   it("filters by Label tab through the API", async () => {
     const user = userEvent.setup();
     await mountApp("/campaigns");
