@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AdIntel Platform — Full Claude-Ready Technical &amp; Metrics Spec (Q1–Q12)</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; background: #f8fafc; margin: 0; padding: 32px 20px; line-height: 1.6; }
+    .container { max-width: 1120px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 36px 40px; }
+    h1 { font-size: 26px; margin: 0 0 8px; color: #101622; }
+    h2 { font-size: 19px; margin-top: 34px; padding-bottom: 8px; border-bottom: 2px solid #e2e8f0; color: #2253c4; }
+    h3 { font-size: 15px; margin-top: 20px; color: #0f172a; }
+    .meta { font-size: 13px; color: #475569; margin-bottom: 24px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin: 16px 0; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; margin: 16px 0; }
+    .card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; }
+    .card-label { font-size: 12px; color: #64748b; font-weight: 600; }
+    .card-val { font-size: 20px; font-weight: 700; color: #2253c4; font-family: ui-monospace, monospace; margin-top: 4px; }
+    pre { background: #0f172a; color: #e2e8f0; padding: 16px; border-radius: 12px; overflow-x: auto; font-size: 12px; line-height: 1.5; font-family: ui-monospace, SFMono-Regular, monospace; }
+    table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; }
+    th, td { border: 1px solid #e2e8f0; padding: 10px 12px; text-align: left; vertical-align: top; }
+    th { background: #f1f5f9; font-weight: 700; color: #334155; }
+    code { background: #f1f5f9; padding: 2px 5px; border-radius: 4px; font-family: ui-monospace, monospace; font-size: 12px; color: #1e40af; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; background: #dbeafe; color: #1d4ed8; }
+    .badge-green { background: #dcfce7; color: #15803d; }
+    .box { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px; padding: 14px 18px; margin: 14px 0; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Advertising Data &amp; Intelligence Platform — Full Claude-Ready Blueprint (Q1–Q12 &amp; E1–E3)</h1>
+    <div class="meta">Ngày xuất: <strong>2026-12-12</strong> · Múi giờ chuẩn: <strong>UTC+7 (Asia/Ho_Chi_Minh)</strong> · Spend từ Nền tảng Ads (FX động) · Installs &amp; Cohort Revenue tách Ad/IAP/Sub từ Adjust MMP · Export Cost cấp cho Service nội bộ.</div>
+
+    <div class="grid">
+      <div class="card"><div class="card-label">Creatives mới / ngày</div><div class="card-val">4,666</div></div>
+      <div class="card"><div class="card-label">Campaigns active song song</div><div class="card-val">4,500</div></div>
+      <div class="card"><div class="card-label">Fact Rows / tháng</div><div class="card-val">16.3M</div></div>
+      <div class="card"><div class="card-label">Hot Postgres Data / tháng</div><div class="card-val">7.9 GB</div></div>
+    </div>
+
+    <h2>1. Phần 1: Bộ Quy tắc Tối ưu Đã chốt (Q1–Q12 &amp; E1–E3)</h2>
+    <table>
+      <thead><tr><th>Mã</th><th>Chủ đề</th><th>Quyết định tối ưu</th><th>Lý do &amp; Cơ chế xử lý</th></tr></thead>
+      <tbody>
+        <tr><td><span class="badge">Ownership</span></td><td><strong>Quyền sở hữu nguồn (Nền tảng Ads vs Adjust vs Service Cost nội bộ)</strong></td><td>Nền tảng Ads (UTC+7) giữ Spend &amp; Delivery · Adjust MMP giữ Installs &amp; Cohort Revenue · "AdMob" là Service Cost nội bộ</td><td>Làm rõ bản chất: hệ thống "AdMob" nhắc trong trao đổi thực chất là Service Cost nội bộ của công ty gọi sang GET /api/export/cost (không phải Google AdMob SDK). Spend kéo trực tiếp từ Meta/TikTok/Google/Mintegral theo múi giờ UTC+7.</td></tr>
+        <tr><td><span class="badge">Q1</span></td><td><strong>Click tính Link CTR, CPC &amp; CVR</strong></td><td>Phương án A: Link Click (inline_link_clicks / clicks / metrics.clicks)</td><td>Loại bỏ like/comment/share ảo để CTR phản ánh đúng ý định về Store và tránh kéo tụt CVR sai lệch; vẫn lưu kèm all_clicks &amp; mmp_clicks để lọc click spam.</td></tr>
+        <tr><td><span class="badge">Q2</span></td><td><strong>Quy đổi tiền tệ VND → USD (Account Meta VN)</strong></td><td>API Tỷ giá động hằng ngày (/api/fx-rate + bảng fx_daily_rates) theo reporting_date UTC+7</td><td>Không chốt tỷ giá cứng để tránh méo ROAS/CPI khi tỷ giá biến động dài hạn hoặc scale ngân sách VND. Luôn lưu 4 cột: spend_original, original_currency, fx_rate_applied, spend_usd.</td></tr>
+        <tr><td><span class="badge">Q3</span></td><td><strong>Cửa sổ Lookback đồng bộ lại dữ liệu</strong></td><td>Lookback 3 tầng: Spend 7 ngày + Cohort Revenue đến mốc D_max</td><td>Tier 1 (0–2d) 15–30m; Tier 2 (3–7d) 4–6h để bắt clawback/invalid traffic; Tier 3 (D8–D30/60/90) kéo 1x/ngày lúc 02:00 AM UTC+7 rồi đóng băng is_finalized = TRUE.</td></tr>
+        <tr><td><span class="badge">Q4</span></td><td><strong>CPI chính thức vs CPI đối soát</strong></td><td>Phương án A: Tách 2 chỉ số — CPI Adjust (chính) &amp; CPI Platform (đối soát)</td><td>Adjust khử trùng lặp đa kênh là chuẩn tính ngân sách, còn CPI Platform giúp phát hiện kênh nào báo công ảo hoặc lệch attribution window.</td></tr>
+        <tr><td><span class="badge">Q5–Q6</span></td><td><strong>Mẫu số Spend tính ROAS (Cohort &amp; Tổng hợp)</strong></td><td>Phương án A: Dùng Spend từ Nền tảng Ads (UTC+7) gắn theo ngày cài đặt cohort</td><td>Khớp 100% hóa đơn chi tiêu thực tế trên Meta/TikTok/Google theo múi giờ UTC+7, cho phép đối soát nhanh ROAS D0..D30 mà không lệch ngày chuyển múi giờ.</td></tr>
+        <tr><td><span class="badge">Q7</span></td><td><strong>Mốc tuổi Cohort &amp; Doanh thu ngày phát sinh</strong></td><td>Phương án A: Cố định D0, D1, D3, D7, D14, D30 + Active Date Ad Revenue</td><td>Giúp so sánh công bằng các campaign Win ở đúng cùng tuổi cohort (D7 ROAS vs D7 ROAS), không thiên vị campaign chạy lâu hơn.</td></tr>
+        <tr><td><span class="badge">Q8</span></td><td><strong>Mẫu số Cohort Users tính LTV (Ads / IAP / Sub / All)</strong></td><td>Phương án A: Số Attributed Installs của đúng Cohort đó từ Adjust MMP</td><td>Đo chính xác giá trị vòng đời tạo ra trên mỗi user mua về, tránh chia nhầm cho Active Users tổng khiến LTV bị pha loãng bởi organic users.</td></tr>
+        <tr><td><span class="badge">Q9</span></td><td><strong>Phân tách 3 nguồn Doanh thu</strong></td><td>Phương án A: Lưu tách biệt Ad Revenue · IAP Revenue · Subscription Revenue</td><td>Mỗi app có cấu trúc tiền khác nhau (Game IAP, Utility IAA, Fitness Sub). Tách 3 cột riêng giúp tính đúng ROAS Ad / ROAS IAP / ROAS Sub và tránh gộp nhầm thuế/hoa hồng.</td></tr>
+        <tr><td><span class="badge">Q10</span></td><td><strong>Install Nền tảng &amp; Click-through CVR</strong></td><td>Phương án A: Tách Click-through vs View-through (chỉ event Install) → CVR ≤ 100%</td><td>Chỉ dùng Click-through Install chia cho Link Clicks làm tử số CVR để đảm bảo tính chặt chẽ toán học (không bao giờ &gt; 100%).</td></tr>
+        <tr><td><span class="badge">Q11</span></td><td><strong>Video Metrics &amp; Hook Rate giữa Meta vs TikTok</strong></td><td>Phương án A: Tính Hook Rate riêng từng nền tảng (Meta 3s · TikTok 2s) — Không so chéo</td><td>Meta đo video_3_sec_watched_actions còn TikTok đo 2-second views. So sánh trực tiếp sẽ sai lệch nghiêm trọng nên chỉ xếp hạng nội bộ từng kênh.</td></tr>
+        <tr><td><span class="badge">Q12</span></td><td><strong>Tách Android vs iOS (SKAN 4.0 / ATT)</strong></td><td>Phương án A: Tách rạch ròi theo os (android | ios) &amp; gắn cờ is_estimated_ios</td><td>Dữ liệu iOS qua SKAN bị trễ 24–48h và mất mát do ATT. Tách 2 bảng/nhãn riêng giúp thuật toán Winner không đánh trượt oan các campaign iOS.</td></tr>
+        <tr><td><span class="badge">E1–E3</span></td><td><strong>Chuẩn Múi giờ UTC+7 · Granularity · Lưu nguyên tử</strong></td><td>Thống nhất UTC+7 (Asia/Ho_Chi_Minh) · Lưu ngày + giờ UTC+7 · Chỉ lưu tử số &amp; mẫu số</td><td>Mọi puller chuyển dữ liệu về UTC+7 để khớp Export API theo giờ/ngày; tuyệt đối không kéo sẵn hay cộng trung bình các tỷ lệ (%) đã tính sẵn từ API.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>2. Phần 2: Từ điển Chỉ số Gốc, Công thức &amp; Logic Win</h2>
+    <h3>2.1. Chỉ số Gốc (Canonical Raw Ingestion)</h3>
+    <table>
+      <thead><tr><th>Chỉ số Canonical</th><th>Nguồn chuẩn</th><th>Mapping gốc</th><th>Quy tắc đặc thù</th></tr></thead>
+      <tbody>
+        <tr><td><code>spend_usd (platform.spend_usd)</code></td><td>Nền tảng Ads (Meta, TikTok, Google, Mintegral · UTC+7)</td><td>Meta/TikTok/Mintegral: spend ÷ fx_daily · Google: cost_micros ÷ 1e6 ÷ fx_daily</td><td>Lookback 7 ngày (0–2d mỗi 15m, 3–7d mỗi 4–6h). Quy đổi VND theo API Tỷ giá động hằng ngày (/api/fx-rate). Là nguồn Cost duy nhất trả cho Service Cost nội bộ ("AdMob Service") qua GET /api/export/cost.</td></tr>
+        <tr><td><code>impressions &amp; reach</code></td><td>Nền tảng Ads (UTC+7)</td><td>Meta/TikTok: impressions, reach · Google: metrics.impressions · Mintegral: impression</td><td>Polling 5–15 phút. Dùng làm mẫu số tính CPM, Link CTR, IPM và Hook Rate.</td></tr>
+        <tr><td><code>link_clicks (platform.link_clicks)</code></td><td>Nền tảng Ads (Q1)</td><td>Meta: inline_link_clicks · TikTok: clicks · Google: metrics.clicks · Mintegral: click</td><td>Mẫu số chuẩn cho Link CTR, CPC và Click-through CVR. Lưu kèm all_clicks &amp; mmp_clicks (Adjust) để phát hiện click spam.</td></tr>
+        <tr><td><code>click_through_installs &amp; view_through_installs</code></td><td>Nền tảng Ads (Q10)</td><td>Chỉ lọc event Install (bỏ qua Purchase/Sign-up); tách click-through vs view-through</td><td>Click-through Installs dùng tính Click-through CVR (≤ 100%) và đối soát CPI Nền tảng với CPI Adjust.</td></tr>
+        <tr><td><code>video_hook_views (Q11)</code></td><td>Nền tảng Ads (Riêng từng kênh)</td><td>Meta: video_3_sec_watched_actions · TikTok: video_views_p2s</td><td>Không so sánh chéo Meta 3s với TikTok 2s; chỉ xếp hạng Creative nội bộ trong cùng nền tảng.</td></tr>
+        <tr><td><code>adjust_installs &amp; cohort_users (Q4 &amp; Q8)</code></td><td>Adjust MMP (Tách OS Android / iOS SKAN)</td><td>installs (đã khử trùng lặp đa kênh theo os_type)</td><td>Phân biệt rạch ròi NULL (PENDING) vs 0 thật (ZERO). Là nguồn chuẩn tính CPI Adjust, IPM, MMP CVR và mẫu số Cohort Users cho LTV. Gắn cờ is_estimated_ios cho iOS SKAN.</td></tr>
+        <tr><td><code>ad_rev_cohort · iap_rev_cohort · sub_rev_cohort</code></td><td>Adjust MMP (Q7 &amp; Q9)</td><td>cohort_revenue D0, D1, D3, D7, D14, D30 tách riêng 3 nguồn Ad / IAP / Sub + Active Date Ad Rev</td><td>Kéo 1x/ngày (02:00 AM UTC+7) tới mốc trần D_max (30/60/90d) rồi đóng băng is_finalized = TRUE.</td></tr>
+        <tr><td><code>backend_purchases</code></td><td>App Backend (Server Truth)</td><td>verified_purchase / subscription_active</td><td>Đối soát doanh thu/thuê bao xác thực với Adjust để chống hoàn tiền &amp; sai số SKAN iOS.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>2.2. Chỉ số Tính bằng Công thức (Derived Metrics)</h3>
+    <table>
+      <thead><tr><th>Chỉ số</th><th>Công thức Toán học</th><th>Ý nghĩa nghiệp vụ</th></tr></thead>
+      <tbody>
+        <tr><td><strong>CPM (USD / 1,000 Imp)</strong></td><td><code>(spend_usd / NULLIF(impressions, 0)) × 1000</code></td><td>Đo giá thầu hiển thị theo ngày/giờ UTC+7 tại từng nền tảng Ads.</td></tr>
+        <tr><td><strong>Link CTR (%)</strong></td><td><code>(link_clicks / NULLIF(impressions, 0)) × 100</code></td><td>Q1: Đo sức hút chuyển hướng về Store (đã loại bỏ like/comment/share ảo).</td></tr>
+        <tr><td><strong>CPC (USD)</strong></td><td><code>spend_usd / NULLIF(link_clicks, 0)</code></td><td>Chi phí thực tế cho mỗi Link Click.</td></tr>
+        <tr><td><strong>Click-through CVR (%) &amp; MMP CVR (%)</strong></td><td><code>CT_CVR = (click_through_installs / NULLIF(link_clicks, 0)) × 100 · MMP_CVR = (adjust_installs / NULLIF(link_clicks, 0)) × 100</code></td><td>Q10: Tách View-through ra khỏi tử số để Click-through CVR luôn hợp lệ (≤ 100%).</td></tr>
+        <tr><td><strong>CPI Adjust (Chính) vs CPI Platform (Đối soát)</strong></td><td><code>CPI_Adjust = spend_usd / NULLIF(adjust_installs, 0) · CPI_Plat = spend_usd / NULLIF(click_through + view_through, 0)</code></td><td>Q4: Dùng CPI Adjust làm chuẩn đánh giá; CPI Platform để kiểm tra độ lệch self-attribution.</td></tr>
+        <tr><td><strong>Cohort ROAS (Ads / IAP / Sub / All · Dx)</strong></td><td><code>ROAS_All(Dx) = (ad_rev[Dx] + iap_rev[Dx] + sub_rev[Dx]) / NULLIF(spend_usd, 0)</code></td><td>Q5–Q9: Dùng Platform Spend UTC+7 đúng ngày cài đặt; so sánh công bằng các campaign cùng tuổi Dx.</td></tr>
+        <tr><td><strong>LTV (Ads / IAP / Sub / All · Dx)</strong></td><td><code>LTV_All(Dx) = (ad_rev[Dx] + iap_rev[Dx] + sub_rev[Dx]) / NULLIF(adjust_installs, 0)</code></td><td>Q8: Giá trị doanh thu lũy kế tạo ra trên mỗi Attributed Install (Cohort User).</td></tr>
+        <tr><td><strong>Hook Rate (Riêng từng nền tảng)</strong></td><td><code>Meta = (video_3s_views / NULLIF(impressions, 0)) × 100 · TikTok = (video_2s_views / NULLIF(impressions, 0)) × 100</code></td><td>Q11: Không so sánh chéo giữa Meta (3s) và TikTok (2s).</td></tr>
+        <tr><td><strong>Vận tốc (Δ) &amp; Gia tốc (Δ²)</strong></td><td><code>Velocity[t] = M[t] - M[t-1] · Accel[t] = V[t] - V[t-1]</code></td><td>Phát hiện sớm Creative Fatigue khi Spend tăng nhưng Gia tốc Click/Install/ROAS âm liên tiếp.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>2.3. Công thức Score v2 &amp; Năm (5) Điều kiện Bắt buộc đạt Mature Winner</h3>
+    <div class="box">
+      <strong>Công thức Score v2 (0–100):</strong>
+      <code>Score_v2 = w_rev*S_rev + w_acq*S_acq + w_conv*S_conv + w_ret*S_ret + w_stab*S_stab + w_trust*S_trust</code><br/>
+      <strong>Data Trust:</strong> <code>Coverage (50%) + Freshness (30%) + Revision Stability (20%)</code> ·
+      <strong>Good Time Ratio:</strong> <code>Số ngày Score ≥ Good / Tổng ngày chạy × 100</code>.
+    </div>
+    <table>
+      <thead><tr><th>Điều kiện (Gate)</th><th>Ngưỡng chuẩn</th><th>Lý do chống nhiễu</th></tr></thead>
+      <tbody>
+        <tr><td><strong>1. Đủ thời gian trưởng thành (Tách OS)</strong></td><td><code>active_days ≥ winnerMinDays (7d Android · 10d Subscription / iOS SKAN)</code></td><td>Tránh kết luận vội trong Learning Phase 48–72h đầu và trễ postback SKAN iOS (Q12).</td></tr>
+        <tr><td><strong>2. Đủ ngưỡng chi tiêu (Platform Spend UTC+7)</strong></td><td><code>spend_usd ≥ winnerMinSpend ($2,000 – $3,000, FX động)</code></td><td>Loại bỏ các campaign ngân sách nhỏ ăn may vài đơn đầu.</td></tr>
+        <tr><td><strong>3. Đủ cỡ mẫu chuyển đổi Adjust</strong></td><td><code>adjust_installs ≥ winnerMinConversions (250 – 600 installs)</code></td><td>Đảm bảo ý nghĩa thống kê trước khi bóc tách Creative DNA.</td></tr>
+        <tr><td><strong>4. Độ phủ &amp; Độ tin cậy dữ liệu</strong></td><td><code>coverage_pct ≥ 90% AND data_trust ≥ 82% (không PENDING/STALE)</code></td><td>Data Trust = Coverage (50%) + Freshness (30%) + Revision Stability (20%).</td></tr>
+        <tr><td><strong>5. Tính ổn định theo thời gian (Chống Spike)</strong></td><td><code>good_time_ratio ≥ 65% – 70% AND stability_score đạt ngưỡng</code></td><td>Good Time Ratio = Số ngày Score ≥ ngưỡng Good / Tổng ngày chạy. Loại bỏ campaign chỉ vọt đỉnh 1 ngày rồi tụt.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>2.4. Quy trình 4 bước bóc tách Creative Win &amp; Điểm giống nhau</h3>
+    <table>
+      <thead><tr><th>Bước</th><th>Cơ chế xử lý</th><th>Đầu ra</th></tr></thead>
+      <tbody>
+        <tr><td><strong>1. Lọc Creative Win</strong></td><td>Chỉ lấy creative từ campaign <code>mature_winner</code> ở cùng OS &amp; tuổi Cohort (D7/D14).</td><td>10 thuộc tính chuẩn: Format, Concept, Hook Type, Hook Sec, Visual 0–3s, Pace, CTA, Ratio, Audience, Proof.</td></tr>
+        <tr><td><strong>2. Vector k-NN</strong></td><td>Mã hóa 0–3s + hook script thành 768-dim vector trên OpenSearch HNSW.</td><td>Nhóm các Creative Win có cấu trúc giống nhau xuyên kênh/app.</td></tr>
+        <tr><td><strong>3. Significant Terms Lift</strong></td><td><code>Win_Rate(X) = Win có X / Tổng có X</code>; <code>Lift = Win_Rate(Có X) / Win_Rate(Không X)</code>.</td><td>Phát hiện đặc điểm vượt trội (VD: Hook &lt; 2.2s + Nhịp &lt; 1.5s/cut đạt 85.7% vs 21.4%).</td></tr>
+        <tr><td><strong>4. Knowledge &amp; Pre-Launch</strong></td><td>Operator xác nhận (<code>confirmed</code>) → nạp vào Gemini AI Layer.</td><td>Chấm điểm sẵn sàng Pre-Launch (0–100) + Cảnh báo Checkpoint 48h.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>3. Phần 3: PostgreSQL Canonical Schema &amp; Zero-Deploy Registry</h2>
+    <pre>-- 1. Zero-Deploy Registry (thêm Mintegral, AppLovin không cần sửa code)
+CREATE TABLE platforms_registry (
+  platform_code VARCHAR(32) PRIMARY KEY, -- 'meta','tiktok','google','mintegral'
+  auth_type     VARCHAR(24) NOT NULL,
+  endpoint_tpl  TEXT NOT NULL,
+  field_mapping JSONB NOT NULL,          -- {"spend":"spend","inline_link_clicks":"link_clicks"}
+  timezone_cfg  VARCHAR(32) NOT NULL DEFAULT 'Asia/Ho_Chi_Minh', -- UTC+7
+  is_active     BOOLEAN DEFAULT TRUE
+);
+
+-- 2. Bảng định danh Campaign chuẩn (Tách OS + KHÔNG join theo campaign_name)
+CREATE TABLE campaign_identity_map (
+  canonical_campaign_uid UUID PRIMARY KEY,
+  app_bundle_id          VARCHAR(128) NOT NULL, -- 'com.garena.ffvn' | 'id6472019384'
+  os_type                VARCHAR(16) NOT NULL CHECK (os_type IN ('android', 'ios')), -- Q12
+  platform_code          VARCHAR(32) NOT NULL,
+  ad_account_id          VARCHAR(64) NOT NULL,
+  external_campaign_id   VARCHAR(128) NOT NULL, -- ID gốc của Meta/Google/TikTok/Mintegral
+  attribution_window     VARCHAR(64) NOT NULL,  -- '7d_click_1d_view' | 'skan_4_0'
+  campaign_name_display  TEXT NOT NULL,         -- Chỉ hiển thị UI, không dùng làm khóa
+  UNIQUE (app_bundle_id, os_type, platform_code, external_campaign_id)
+);
+
+-- 3. Bảng tỷ giá động hằng ngày (Q2: Pull tự động từ /api/fx-rate theo UTC+7)
+CREATE TABLE fx_daily_rates (
+  rate_date       DATE NOT NULL,                -- Ngày báo cáo theo UTC+7
+  source_currency VARCHAR(8) NOT NULL,          -- 'VND'
+  target_currency VARCHAR(8) NOT NULL DEFAULT 'USD',
+  rate_to_usd     NUMERIC(12,4) NOT NULL,       -- VD: 25420.0000 (cập nhật mỗi ngày)
+  provider        VARCHAR(64) NOT NULL,         -- 'open.er-api.com' / 'exchangerate-api'
+  fetched_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (rate_date, source_currency, target_currency)
+);
+
+-- 4. Bảng cấu hình công thức chấm điểm &amp; điều kiện Win theo từng App
+CREATE TABLE app_formula_configs (
+  formula_version_id       VARCHAR(32) PRIMARY KEY,
+  app_bundle_id            VARCHAR(128) NOT NULL,
+  os_type                  VARCHAR(16) NOT NULL,
+  weights_json             JSONB NOT NULL,
+  winner_min_days          INT NOT NULL DEFAULT 7,
+  winner_min_spend_usd     NUMERIC(12,2) NOT NULL DEFAULT 2500,
+  winner_min_installs      INT NOT NULL DEFAULT 400,
+  winner_min_coverage_pct  NUMERIC(5,2) NOT NULL DEFAULT 90,
+  winner_min_trust_pct     NUMERIC(5,2) NOT NULL DEFAULT 82,
+  winner_min_good_ratio    NUMERIC(5,2) NOT NULL DEFAULT 68,
+  cohort_max_window_days   INT NOT NULL DEFAULT 60
+);
+
+-- 5. Canonical Fact Metrics (Partition theo ngày UTC+7 · Chỉ lưu giá trị nguyên tử)
+CREATE TABLE canonical_fact_metrics (
+  reporting_date         DATE NOT NULL,         -- Ngày chuẩn UTC+7
+  reporting_hour_utc7    SMALLINT NOT NULL DEFAULT 0 CHECK (reporting_hour_utc7 BETWEEN 0 AND 23),
+  app_bundle_id          VARCHAR(128) NOT NULL,
+  os_type                VARCHAR(16) NOT NULL,  -- Q12: Tách Android / iOS
+  is_estimated_ios       BOOLEAN NOT NULL DEFAULT FALSE,
+  platform_code          VARCHAR(32) NOT NULL,
+  canonical_campaign_uid UUID NOT NULL,
+  creative_id            VARCHAR(64) NOT NULL,
+  spend_original         NUMERIC(16,4) NOT NULL DEFAULT 0, -- Từ Nền tảng Ads (UTC+7)
+  original_currency      VARCHAR(8) NOT NULL DEFAULT 'USD',
+  fx_rate_applied        NUMERIC(12,4) NOT NULL DEFAULT 1, -- Tỷ giá động của reporting_date
+  spend_usd              NUMERIC(14,4) NOT NULL DEFAULT 0, -- spend_original / fx_rate_applied
+  impressions            BIGINT NOT NULL DEFAULT 0,
+  reach                  BIGINT DEFAULT 0,
+  link_clicks            BIGINT NOT NULL DEFAULT 0, -- Q1: Meta inline_link_clicks / TikTok clicks
+  all_clicks             BIGINT NOT NULL DEFAULT 0, -- Tổng tương tác phụ trợ Creative
+  mmp_clicks             BIGINT,                    -- Adjust clicks đối soát spam
+  click_through_installs BIGINT NOT NULL DEFAULT 0, -- Q10: Tử số CVR chuẩn (&lt;= 100%)
+  view_through_installs  BIGINT NOT NULL DEFAULT 0, -- Q10: Tách khỏi CVR
+  video_hook_views       BIGINT,                    -- Q11: Meta 3s hoặc TikTok 2s
+  adjust_installs        BIGINT,                    -- Q4 &amp; Q8: NULL = PENDING, 0 = ZERO thật (Cohort Users)
+  backend_purchases      BIGINT,                    -- Giao dịch xác thực từ App Backend
+  ad_rev_cohort          JSONB NOT NULL DEFAULT '{}'::jsonb,  -- Q7 &amp; Q9: {"d0":..,"d1":..,"d3":..,"d7":..,"d14":..,"d30":..}
+  iap_rev_cohort         JSONB NOT NULL DEFAULT '{}'::jsonb,  -- Q9: Doanh thu IAP tách riêng
+  sub_rev_cohort         JSONB NOT NULL DEFAULT '{}'::jsonb,  -- Q9: Doanh thu Subscription tách riêng
+  is_finalized           BOOLEAN NOT NULL DEFAULT FALSE,      -- Q3: Đóng băng sau D_max
+  winner_status          VARCHAR(24) NOT NULL,
+  creative_features      JSONB NOT NULL,
+  observed_at            TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (reporting_date, reporting_hour_utc7, app_bundle_id, os_type, canonical_campaign_uid, creative_id)
+) PARTITION BY RANGE (reporting_date);</pre>
+
+    <h2>4. Phần 4: Tối ưu PostgreSQL (Partitioning · Index · Conditional Upsert)</h2>
+    <div class="grid-2">
+      <div class="card">
+        <div style="font-weight:700;color:#0f172a;margin-bottom:6px">1. Declarative Range Partitioning + pg_partman (UTC+7)</div>
+        <div style="font-size:13px;color:#475569;margin-bottom:10px">Chia partition theo ngày (hoặc tuần) trên reporting_date (UTC+7). Giữ working set gọn trong RAM và DETACH PARTITION sang S3 Parquet sau 90 ngày không gây bloat.</div>
+        <pre style="margin:0">CREATE TABLE canonical_fact_2026_12 PARTITION OF canonical_fact_metrics
+FOR VALUES FROM ('2026-12-01') TO ('2027-01-01');</pre>
+      </div>
+      <div class="card">
+        <div style="font-weight:700;color:#0f172a;margin-bottom:6px">2. BRIN Index chuỗi thời gian &amp; GIN cho JSONB Cohort</div>
+        <div style="font-size:13px;color:#475569;margin-bottom:10px">BRIN trên observed_at nhỏ hơn B-Tree 95%. GIN trên creative_features và các cột ad/iap/sub_rev_cohort giúp lọc tức thì mọi creative Win theo từng nguồn tiền.</div>
+        <pre style="margin:0">CREATE INDEX idx_fact_observed_brin ON canonical_fact_metrics USING BRIN (observed_at);
+CREATE INDEX idx_creative_gin ON canonical_fact_metrics USING GIN (creative_features jsonb_path_ops);</pre>
+      </div>
+      <div class="card">
+        <div style="font-weight:700;color:#0f172a;margin-bottom:6px">3. Conditional Upsert chống Write Amplification (Q3)</div>
+        <div style="font-size:13px;color:#475569;margin-bottom:10px">Khi kéo lại Spend 7 ngày hoặc Cohort D0–D30, chỉ UPDATE nếu spend_usd hoặc cohort JSONB thực sự thay đổi (IS DISTINCT FROM), giảm 80% ghi WAL.</div>
+        <pre style="margin:0">ON CONFLICT (reporting_date, reporting_hour_utc7, app_bundle_id, os_type, canonical_campaign_uid, creative_id)
+DO UPDATE SET spend_usd = EXCLUDED.spend_usd, iap_rev_cohort = EXCLUDED.iap_rev_cohort
+WHERE canonical_fact_metrics.spend_usd IS DISTINCT FROM EXCLUDED.spend_usd
+   OR canonical_fact_metrics.iap_rev_cohort IS DISTINCT FROM EXCLUDED.iap_rev_cohort;</pre>
+      </div>
+      <div class="card">
+        <div style="font-weight:700;color:#0f172a;margin-bottom:6px">4. Covering Index Export Cost Service (&lt; 5ms) &amp; Đóng băng Cohort</div>
+        <div style="font-size:13px;color:#475569;margin-bottom:10px">Đánh Covering Index theo (app_bundle_id, os_type, reporting_date, reporting_hour_utc7) INCLUDE (spend_usd) để Service Cost nội bộ ("AdMob Service") query bằng Index-Only Scan, và Partial Index cho tập chưa chốt sổ.</div>
+        <pre style="margin:0">CREATE INDEX idx_export_cost_utc7 ON canonical_fact_metrics (app_bundle_id, os_type, reporting_date, reporting_hour_utc7)
+INCLUDE (spend_usd);
+CREATE INDEX idx_open_cohort_sync ON canonical_fact_metrics (reporting_date, app_bundle_id)
+WHERE is_finalized = FALSE;</pre>
+      </div>
+    </div>
+
+    <h2>5. Phần 5: Redis, BullMQ &amp; Chiến lược Lookback 3 tầng (UTC+7)</h2>
+    <h3>5.1. Chiến lược Lookback 3 tầng (Spend 7 ngày + Cohort đến D_max)</h3>
+    <table>
+      <thead><tr><th>Tầng đồng bộ</th><th>Khoảng ngày (UTC+7)</th><th>Tần suất kéo</th><th>Mục tiêu &amp; Tối ưu</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Tier 1 · Hot Spend &amp; Delivery</strong></td><td><code>T-0 → T-2 (theo giờ UTC+7)</code></td><td>Mỗi 15–30 phút</td><td>Cập nhật Spend Nền tảng (quy đổi FX động) phục vụ Service Cost nội bộ &amp; theo dõi realtime.</td></tr>
+        <tr><td><strong>Tier 2 · Spend Stabilization</strong></td><td><code>T-3 → T-7 (5 ngày)</code></td><td>Mỗi 4–6 giờ</td><td>Bắt trọn clawback/invalid click trong khung 7 ngày trên Meta/TikTok/Google; xóa Redis cache Export Cost nếu có revision.</td></tr>
+        <tr><td><strong>Tier 3 · Cohort Revenue Maturity</strong></td><td><code>T-8 → D_max (30/60/90d)</code></td><td>1x/ngày (02:00 UTC+7)</td><td>Cập nhật Ad/IAP/Sub Cohort Revenue từ Adjust; quá D_max đánh dấu is_finalized = TRUE để ngừng kéo.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>5.2. Cấu trúc 7 Queue phân tầng trong BullMQ</h3>
+    <table>
+      <thead><tr><th>Tên Queue &amp; Độ ưu tiên</th><th>Nhiệm vụ xử lý</th></tr></thead>
+      <tbody>
+        <tr><td><code>q:fx:daily-sync (Priority 1 · 00:05 UTC+7)</code></td><td>Pull tỷ giá động USD/VND từ /api/fx-rate lưu vào bảng fx_daily_rates trước khi chạy batch Spend.</td></tr>
+        <tr><td><code>q:polling:hot (Priority 1)</code></td><td>Pull Spend/Delivery Nền tảng T-0..T-2 theo từng giờ UTC+7 &amp; quy đổi VND bằng fx_daily_rates[date].</td></tr>
+        <tr><td><code>q:spend:stabilize (Priority 2)</code></td><td>Lookback T-3..T-7 mỗi 4–6h; nếu có revision Spend sẽ ghi log &amp; xóa cache Export Cost của Service nội bộ.</td></tr>
+        <tr><td><code>q:cohort:maturity (Priority 3)</code></td><td>Batch 02:00 AM UTC+7 kéo Ad/IAP/Sub Cohort Revenue D0..D30 từ Adjust cho các row is_finalized = FALSE.</td></tr>
+        <tr><td><code>q:creative:extract &amp; q:dlq</code></td><td>Xử lý ~4,800 creatives/ngày đẩy OpenSearch; cô lập job lỗi rate limit vào DLQ sau exponential backoff.</td></tr>
+        <tr><td><code>q:rollup:hourly &amp; q:recovery:gap</code></td><td>Cập nhật bảng Rollup Spend/Metrics mỗi 15m và quét ingestion_watermarks mỗi 30m để tự động chạy bù các giờ UTC+7 bị hổng.</td></tr>
+        <tr><td><code>q:backfill:replay (Isolated Pool)</code></td><td>Worker riêng đọc file raw .json.zst từ S3/MinIO để replay Zero-Deploy mapping &amp; Shadow Backfill công thức Win mà không đụng rate limit Ad API.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>5.3. Ba (3) Cơ chế Redis chống sập &amp; tăng tốc API</h3>
+    <table>
+      <thead><tr><th>Cơ chế Redis</th><th>Cách hoạt động</th></tr></thead>
+      <tbody>
+        <tr><td><strong>1. Token Bucket Rate Limiter theo Ad Account</strong></td><td>Mỗi tài khoản Meta/Google/TikTok có Redis Lua token-bucket riêng. Khi chạm 85% quota (VD: Google Ads HTTP 429), BullMQ tự động moveToDelayed() thay vì spam retry.</td></tr>
+        <tr><td><strong>2. Redlock Idempotency Lock (Theo UTC+7)</strong></td><td>Khóa phân tán lock:pull:platform:account:date_utc7 đảm bảo không có 2 worker kéo trùng cùng 1 kỳ báo cáo khi scale ngang nhiều pod.</td></tr>
+        <tr><td><strong>3. Export Cost Cache cho Service nội bộ</strong></td><td>Cache export:cost:com.garena.ffvn:os:granularity:from:to với TTL 15 phút; tự xóa cache ngay khi Platform worker ghi nhận điều chỉnh Spend trong khung 7 ngày.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>6. Phần 6: OpenSearch Creative Win Vector Search</h2>
+    <pre>// Index Mapping: creative_winner_index
+{
+  "settings": { "index.knn": true },
+  "mappings": {
+    "properties": {
+      "creative_id": { "type": "keyword" },
+      "app_bundle_id": { "type": "keyword" },
+      "os_type": { "type": "keyword" },
+      "platform_code": { "type": "keyword" },
+      "winner_status": { "type": "keyword" },
+      "format": { "type": "keyword" },
+      "hook_duration_sec": { "type": "float" },
+      "pace_bucket": { "type": "keyword" },
+      "visual_opening_text": { "type": "text" },
+      "creative_embedding": {
+        "type": "knn_vector",
+        "dimension": 768,
+        "method": { "name": "hnsw", "space_type": "cosinesimil", "engine": "faiss" }
+      }
+    }
+  }
+}
+
+// Truy vấn tìm cụm Creative Win giống nhau + trích xuất điểm chung
+POST /creative_winner_index/_search
+{
+  "query": {
+    "bool": {
+      "filter": [
+        { "term": { "winner_status": "mature_winner" } },
+        { "term": { "os_type": "android" } }
+      ],
+      "must": [{ "knn": { "creative_embedding": { "vector": [...], "k": 50 } } }]
+    }
+  },
+  "aggs": {
+    "common_hooks": { "significant_terms": { "field": "pace_bucket" } },
+    "common_formats": { "terms": { "field": "format" } }
+  }
+}</pre>
+
+    <h2>7. Phần 7: API Contracts &amp; Định hướng Tech Stack (React + Rust?)</h2>
+    <h3>7.1. API Contracts</h3>
+    <table>
+      <thead><tr><th>Endpoint</th><th>Chức năng</th><th>Payload / Logic chính</th></tr></thead>
+      <tbody>
+        <tr><td><code>GET /api/export/cost</code></td><td>Export Cost cho Service nội bộ ("AdMob Service")</td><td>Nhận <code>app_id</code>, <code>os=all|android|ios</code>, <code>granularity=daily|hourly</code>, <code>from</code>, <code>to</code>, <code>currency</code> → trả tổng Spend Nền tảng (UTC+7) + phân bổ 24h UTC+7 &amp; audit FX động.</td></tr>
+        <tr><td><code>GET /api/fx-rate</code></td><td>API Tỷ giá động hằng ngày</td><td>Nhận <code>?date=YYYY-MM-DD</code> → trả tỷ giá USD/VND động theo ngày (bảng <code>fx_daily_rates</code>) cho cả Ingestion và UI toggle.</td></tr>
+        <tr><td><code>POST /api/ai/evaluate-campaign</code></td><td>AI Gợi ý nhãn Win</td><td>Dùng Gemini đối chiếu Spend UTC+7, Adjust Installs, split Cohort Revenue &amp; iOS SKAN để đề xuất nhãn.</td></tr>
+        <tr><td><code>POST /api/ai/prelaunch-creative</code></td><td>Tối ưu Creative trước khi chạy</td><td>Đối chiếu PreLaunchCreativeDraft với Win DNA cùng App/OS để chấm Readiness Score &amp; sửa Hook 0–3s.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>7.2. Định hướng Ngôn ngữ Frontend &amp; Backend</h3>
+    <table>
+      <thead><tr><th>Thành phần</th><th>Lựa chọn</th><th>Nhận định &amp; Lý do tối ưu</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><strong>Frontend</strong></td>
+          <td><span class="badge badge-green">React + TypeScript (Next.js / Vite)</span></td>
+          <td>Tối ưu nhất cho dashboard phân tích đa trục, bảng nhiều cột, export dữ liệu và chia sẻ chung contract TypeScript với API.</td>
+        </tr>
+        <tr>
+          <td><strong>Kiến trúc Tối ưu Đề xuất</strong></td>
+          <td><span class="badge badge-green">Hybrid: TS/Go Pullers + Rust Data Core</span></td>
+          <td><strong>TypeScript (NestJS/Fastify + BullMQ)</strong> hoặc <strong>Go</strong> lo Ad Pullers &amp; AI Orchestration; tách <strong>Rust (Axum)</strong> cho 3 lõi nặng: Spend/FX Normalizer (<code>rust_decimal</code>) &amp; PostgreSQL COPY, Export Cost API (&lt; 3ms cho Service nội bộ), và Creative FFmpeg/Deduplication.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>8. Phần 8: Tối ưu Truy vấn (Rollup), Tự chạy bù (Self-Healing) &amp; Backfill Kiểm thử</h2>
+    <h3>8.1. Rollup Tables, Ingestion Watermarks &amp; Shadow Evaluation DDL</h3>
+    <pre>-- 1. Bảng Pre-Aggregated Rollup cho Export Cost API (&lt; 3ms bất kể dữ liệu phình to)
+CREATE TABLE agg_app_hourly_spend_utc7 (
+  reporting_date       DATE NOT NULL,
+  reporting_hour_utc7  SMALLINT NOT NULL CHECK (reporting_hour_utc7 BETWEEN 0 AND 23),
+  app_bundle_id        VARCHAR(128) NOT NULL,
+  os_type              VARCHAR(16) NOT NULL,
+  platform_code        VARCHAR(32) NOT NULL,
+  spend_usd_sum        NUMERIC(16,4) NOT NULL DEFAULT 0,
+  spend_vnd_sum        NUMERIC(20,2) NOT NULL DEFAULT 0,
+  impressions_sum      BIGINT NOT NULL DEFAULT 0,
+  link_clicks_sum      BIGINT NOT NULL DEFAULT 0,
+  updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (reporting_date, reporting_hour_utc7, app_bundle_id, os_type, platform_code)
+);
+
+-- 2. Bảng Pre-Aggregated Daily cho Dashboard &amp; Winner Scoring (120x ít row hơn fact giờ/creative)
+CREATE TABLE agg_campaign_daily_utc7 (
+  reporting_date          DATE NOT NULL,
+  app_bundle_id           VARCHAR(128) NOT NULL,
+  os_type                 VARCHAR(16) NOT NULL,
+  canonical_campaign_uid  UUID NOT NULL,
+  spend_usd               NUMERIC(14,4) NOT NULL DEFAULT 0,
+  link_clicks             BIGINT NOT NULL DEFAULT 0,
+  click_through_installs  BIGINT NOT NULL DEFAULT 0,
+  adjust_installs         BIGINT,
+  ad_rev_d7               NUMERIC(14,4) DEFAULT 0,
+  iap_rev_d7              NUMERIC(14,4) DEFAULT 0,
+  sub_rev_d7              NUMERIC(14,4) DEFAULT 0,
+  is_finalized            BOOLEAN NOT NULL DEFAULT FALSE,
+  PRIMARY KEY (reporting_date, app_bundle_id, os_type, canonical_campaign_uid)
+);
+
+-- 3. Ingestion Watermarks để tự phát hiện khoảng trống &amp; tự chạy bù (Self-Healing)
+CREATE TABLE ingestion_watermarks (
+  platform_code       VARCHAR(32) NOT NULL,
+  ad_account_id       VARCHAR(64) NOT NULL,
+  reporting_date      DATE NOT NULL,
+  reporting_hour_utc7 SMALLINT NOT NULL,
+  status              VARCHAR(24) NOT NULL CHECK (status IN ('pending','ok','gap_retrying','anomaly_hold')),
+  payload_sha256      CHAR(64),
+  raw_s3_uri          TEXT,            -- Đường dẫn file .json.zst tầng Bronze để Replay không cần gọi Ad API
+  fx_is_provisional   BOOLEAN NOT NULL DEFAULT FALSE, -- TRUE nếu tạm dùng FX ngày trước, tự bù khi có FX chính thức
+  last_synced_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (platform_code, ad_account_id, reporting_date, reporting_hour_utc7)
+);
+
+-- 4. Bảng lưu kết quả Shadow Backfill (Chạy thử công thức Win v2 song song với v1)
+CREATE TABLE shadow_eval_runs (
+  run_id             UUID PRIMARY KEY,
+  app_bundle_id      VARCHAR(128) NOT NULL,
+  os_type            VARCHAR(16) NOT NULL,
+  baseline_formula   VARCHAR(32) NOT NULL,
+  candidate_formula  VARCHAR(32) NOT NULL,
+  date_from          DATE NOT NULL,
+  date_to            DATE NOT NULL,
+  precision_delta    NUMERIC(6,4),
+  recall_delta       NUMERIC(6,4),
+  winners_changed    JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);</pre>
+
+    <h3>8.2. Cơ chế Tăng tốc Truy vấn &amp; Tự động Chạy bù Dữ liệu</h3>
+    <div class="grid-2">
+      <div class="card">
+        <div style="font-weight:700;color:#0f172a;margin-bottom:6px">1. Rollup + Batch COPY Pipeline (Nhanh hơn INSERT 10–20x)</div>
+        <div style="font-size:13px;color:#475569;margin-bottom:8px">Dashboard &amp; Service Cost nội bộ ("AdMob Service") đọc trực tiếp từ agg_app_hourly_spend_utc7 và agg_campaign_daily_utc7 (&lt; 3ms). Worker đẩy dữ liệu vào bảng UNLOGGED staging qua PostgreSQL COPY rồi merge 1 lần để giảm tối đa WAL &amp; lock.</div>
+        <div style="font-size:12px;color:#1d4ed8;font-weight:600">Scale &gt; 100M rows/tháng: Kích hoạt TimescaleDB Continuous Aggregates hoặc đồng bộ bảng fact sang ClickHouse (ReplacingMergeTree) cho OLAP.</div>
+      </div>
+      <div class="card">
+        <div style="font-weight:700;color:#0f172a;margin-bottom:6px">2. Watermark Gap Detector (Tự động chạy bù giờ UTC+7 bị thiếu)</div>
+        <div style="font-size:13px;color:#475569;margin-bottom:8px">Mỗi 30 phút, job q:recovery:gap rà bảng ingestion_watermarks trong khung 7 ngày gần nhất. Nếu thiếu giờ UTC+7 (do sập mạng, deploy hoặc Ad API 503), hệ thống tự đẩy job chạy bù đúng khung giờ hổng và tự xóa cache Export Cost.</div>
+        <div style="font-size:12px;color:#1d4ed8;font-weight:600">Kèm cờ fx_is_provisional: nếu /api/fx-rate trễ lúc 00:05 UTC+7, tạm dùng tỷ giá hôm qua và tự chạy bù chuẩn hóa lại spend_usd ngay khi có tỷ giá mới.</div>
+      </div>
+      <div class="card">
+        <div style="font-weight:700;color:#0f172a;margin-bottom:6px">3. Anomaly Circuit Breaker (Cầu dao chống dữ liệu lỗi từ sàn)</div>
+        <div style="font-size:13px;color:#475569;margin-bottom:8px">Trước khi commit vào Canonical DB, nếu Spend vọt &gt; 300% trung bình 7 ngày hoặc Click/Install tụt &gt; 80% bất thường (lỗi API trả thiếu trang), worker đưa batch vào trạng thái anomaly_hold và gửi cảnh báo thay vì làm ô nhiễm Export Cost &amp; điểm Win.</div>
+        <div style="font-size:12px;color:#1d4ed8;font-weight:600">Chỉ mở khóa ghi đè khi Operator xác nhận hoặc lần pull kế tiếp xác thực số liệu nhất quán.</div>
+      </div>
+      <div class="card">
+        <div style="font-weight:700;color:#0f172a;margin-bottom:6px">4. Data Contract Validation &amp; SHA-256 Deduplication</div>
+        <div style="font-size:13px;color:#475569;margin-bottom:8px">Mọi payload từ Ad API và Zero-Deploy JSON mapping đều qua Zod/JSON Schema check (chặn spend âm, thiếu currency, sai OS). Nếu payload_sha256 trùng 100% với lần kéo trước, worker bỏ qua bước ghi PostgreSQL.</div>
+        <div style="font-size:12px;color:#1d4ed8;font-weight:600">Giảm thêm ~40% lượt ghi thừa trong khung Lookback Tier 2 (3–7 ngày).</div>
+      </div>
+    </div>
+
+    <h3>8.3. Chiến lược Backfill Kiểm thử &amp; Zero-API Bronze Replay</h3>
+    <table>
+      <thead><tr><th>Chế độ Backfill</th><th>Khi nào sử dụng</th><th>Cơ chế thực thi an toàn</th></tr></thead>
+      <tbody>
+        <tr><td><strong>1. Zero-API Raw Bronze Replay (S3 / MinIO)</strong></td><td>Khi sửa lỗi mapping Zero-Deploy (VD: thêm Mintegral), đổi công thức FX động hoặc kiểm tra lệch UTC+7</td><td>Lưu nguyên bản JSON trả về từ Meta/TikTok/Google/Adjust vào s3://adintel-bronze/{platform}/{yyyy-mm-dd}/{account}_{sha256}.json.zst. Khi cần backfill, worker đọc file từ S3 thay vì gọi lại Ad API → tốc độ 50,000 rows/giây, 0 tốn quota API.</td></tr>
+        <tr><td><strong>2. Shadow Backfill Công thức Win (v1 vs v2)</strong></td><td>Trước khi thay đổi trọng số Score_v2 hoặc ngưỡng Winner (winnerMinSpend / winnerMinDays)</td><td>Chạy queue cô lập q:backfill:replay trên tập lịch sử 60–90 ngày ở chế độ shadow (ghi kết quả vào shadow_eval_runs, không sửa nhãn live). So sánh Precision/Recall, danh sách campaign lật nhãn Win/Non-Win trước khi bật chính thức.</td></tr>
+        <tr><td><strong>3. Golden Test Dataset &amp; Dry-Run CLI</strong></td><td>Mỗi lần CI/CD hoặc thay đổi code Normalizer / FX / SKAN</td><td>Duy trì bộ fixture 200+ snapshot thực tế (Meta VND giao ngày 23:45 UTC+7, Google cost_micros, Adjust NULL vs 0 thật, iOS SKAN delay 48h, View-through &gt; Link Clicks) để test hồi quy tự động 100% logic tính toán.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</body>
+</html>
