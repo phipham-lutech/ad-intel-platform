@@ -274,7 +274,7 @@ export function DataTable<T extends RowData>({
           {tc("state.loading")}
         </span>
       ) : null}
-      <div className="max-h-[70vh] overflow-auto">
+      <div className="relative max-h-[70vh] overflow-auto">
         <table aria-busy={status === "loading" || undefined} className="w-full border-separate border-spacing-0">
           <caption className="sr-only">{caption}</caption>
           <thead>

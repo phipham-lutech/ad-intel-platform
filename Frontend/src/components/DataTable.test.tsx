@@ -65,6 +65,12 @@ describe("DataTable structure", () => {
     expect(screen.getByRole("columnheader", { name: "Spend" })).toHaveClass("sticky", "top-0");
   });
 
+  it("contains screen-reader-only content inside its own scroll container", () => {
+    renderWithI18n(<DataTable {...baseProps} />);
+    const scroller = screen.getByRole("table", { name: "Campaigns" }).parentElement;
+    expect(scroller).toHaveClass("relative", "overflow-auto");
+  });
+
   it("keeps Pending as an em dash and a confirmed zero as 0", () => {
     renderWithI18n(<DataTable {...baseProps} />);
     const betaRow = screen.getByText("Beta campaign").closest("tr");
