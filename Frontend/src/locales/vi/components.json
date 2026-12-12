@@ -40,5 +40,12 @@
     "up": "tăng",
     "down": "giảm",
     "flat": "không đổi"
+  },
+  "table": {
+    "previous": "Trước",
+    "next": "Sau",
+    "selectAll": "Chọn tất cả",
+    "selectRow": "Chọn {{name}}",
+    "sort": "Sắp xếp {{column}}"
   }
 }
