@@ -1,0 +1,74 @@
+{
+  "title": "Naming Convention",
+  "account": {
+    "label": "Ad Account",
+    "choose": "Chọn Ad Account",
+    "none": "Chưa có Ad Account để cấu hình",
+    "noneHint": "Kết nối credential và chọn theo dõi Ad Account ở mục Kết nối."
+  },
+  "versions": {
+    "title": "Các version",
+    "caption": "Các version Naming Convention",
+    "add": "Tạo version mới",
+    "empty": "Ad Account này chưa có Naming Convention",
+    "emptyHint": "Tạo version đầu tiên để tách Creative Attribute từ tên.",
+    "columns": {
+      "version": "Version",
+      "separator": "Ký tự tách",
+      "fields": "Thuộc tính",
+      "status": "Trạng thái",
+      "createdAt": "Tạo lúc"
+    },
+    "status": {
+      "draft": "Nháp",
+      "active": "Đang dùng",
+      "retired": "Đã thay thế"
+    },
+    "immutable": "Version cũ không bị sửa: mỗi thay đổi tạo version mới.",
+    "usePreview": "Thử với version này"
+  },
+  "attributes": {
+    "format": "format",
+    "concept": "concept",
+    "hook_type": "hook_type",
+    "hook_seconds": "hook_seconds",
+    "opening_visual": "opening_visual",
+    "pace_bucket": "pace_bucket",
+    "cta": "cta",
+    "aspect_ratio": "aspect_ratio",
+    "audience": "audience",
+    "proof": "proof"
+  },
+  "form": {
+    "title": "Tạo Naming Convention mới",
+    "separator": "Ký tự tách",
+    "separatorHint": "Ví dụ: _ hoặc -",
+    "fields": "Thuộc tính theo vị trí",
+    "attribute": "Thuộc tính",
+    "position": "Vị trí (bắt đầu từ 0)",
+    "addField": "Thêm thuộc tính",
+    "removeField": "Xóa thuộc tính dòng {{index}}",
+    "submit": "Tạo version",
+    "saved": "Đã tạo version mới",
+    "exampleLabel": "Ví dụ",
+    "errors": {
+      "separator": "Nhập một ký tự tách",
+      "noFields": "Thêm ít nhất một thuộc tính",
+      "duplicateAttribute": "Thuộc tính bị trùng",
+      "position": "Vị trí là số nguyên từ 0",
+      "duplicatePosition": "Vị trí bị trùng"
+    }
+  },
+  "preview": {
+    "title": "Thử tên",
+    "version": "Version dùng để thử",
+    "sample": "Tên mẫu",
+    "sampleHint": "Ví dụ: BS_UGC_hook-question_9x16_v2",
+    "run": "Thử",
+    "matched": "Khớp quy ước",
+    "unmatched": "Không khớp: tên này sẽ vào hàng chờ chưa có Attribute",
+    "attribute": "Thuộc tính",
+    "value": "Giá trị",
+    "idle": "Nhập tên mẫu rồi bấm Thử để xem các thuộc tính được tách ra."
+  }
+}

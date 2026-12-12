@@ -1,0 +1,53 @@
+{
+  "title": "Cài đặt",
+  "navLabel": "Mục cài đặt",
+  "sections": {
+    "connections": "Kết nối",
+    "apps": "Apps & mapping",
+    "naming": "Naming Convention",
+    "formula": "Formula Version",
+    "fx": "Tỷ giá FX"
+  },
+  "sectionHints": {
+    "connections": "Credential Ad Platform, Adjust, Ads Management và Ad Account được theo dõi",
+    "apps": "Danh mục App, Adjust app token theo App + OS, Campaign chưa gán App",
+    "naming": "Quy ước đặt tên để tách Creative Attribute, theo từng Ad Account",
+    "formula": "Trọng số và ngưỡng Gate; mỗi lần đổi tạo một version mới",
+    "fx": "Tỷ giá quy đổi theo ngày và ghi đè thủ công"
+  },
+  "requiredMark": "bắt buộc",
+  "noPermission": "Bạn chỉ có quyền xem mục này.",
+  "stepUp": {
+    "title": "Xác thực lại",
+    "description": "Thao tác nhạy cảm cần nhập lại mật khẩu. Hiệu lực 10 phút.",
+    "password": "Mật khẩu",
+    "totp": "Mã TOTP",
+    "confirm": "Xác thực",
+    "cancel": "Hủy",
+    "failed": "Chưa xác thực được. Kiểm tra mật khẩu hoặc mã TOTP rồi thử lại."
+  },
+  "errors": {
+    "generic": "Không lưu được. Thử lại sau ít phút.",
+    "STEP_UP_REQUIRED": "Cần xác thực lại trước khi lưu.",
+    "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này.",
+    "CREDENTIAL_INVALID": "Nền tảng từ chối credential này. Kiểm tra lại secret rồi thử lại; chưa có gì được lưu.",
+    "VALIDATION_FAILED": "Dữ liệu chưa hợp lệ. Kiểm tra các trường được đánh dấu.",
+    "MOCK_FORCED_ERROR": "Máy chủ giả lập trả lỗi."
+  },
+  "actions": {
+    "save": "Lưu",
+    "cancel": "Hủy",
+    "close": "Đóng",
+    "retry": "Thử lại",
+    "loadMore": "Tải thêm"
+  },
+  "os": {
+    "android": "Android",
+    "ios": "iOS"
+  },
+  "validation": {
+    "required": "Bắt buộc nhập",
+    "number": "Nhập một số hợp lệ",
+    "positive": "Nhập số lớn hơn 0"
+  }
+}

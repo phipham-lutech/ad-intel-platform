@@ -1,0 +1,57 @@
+{
+  "title": "Tỷ giá FX",
+  "filters": {
+    "range": "Khoảng ngày",
+    "currency": "Tiền tệ nguồn",
+    "allCurrencies": "Mọi tiền tệ",
+    "ranges": {
+      "7d": "7 ngày",
+      "30d": "30 ngày",
+      "90d": "90 ngày"
+    }
+  },
+  "table": {
+    "title": "Tỷ giá theo ngày",
+    "caption": "Tỷ giá theo ngày",
+    "override": "Ghi đè",
+    "overrideFor": "Ghi đè tỷ giá {{pair}} ngày {{date}}",
+    "add": "Ghi đè tỷ giá",
+    "empty": "Chưa có tỷ giá trong khoảng này",
+    "emptyHint": "Tỷ giá được kéo lúc 00:05 mỗi ngày. Chưa có thì dùng Provisional FX của ngày trước.",
+    "columns": {
+      "date": "Ngày",
+      "pair": "Cặp tiền",
+      "rate": "Tỷ giá",
+      "provider": "Nguồn",
+      "state": "Trạng thái",
+      "actions": "Thao tác"
+    },
+    "state": {
+      "override": "Ghi đè",
+      "provisional": "Provisional",
+      "official": "Chính thức"
+    },
+    "providers": {
+      "vietcombank": "Vietcombank",
+      "open_er_api": "open.er-api.com",
+      "manual": "Thủ công"
+    }
+  },
+  "dialog": {
+    "title": "Ghi đè tỷ giá",
+    "description": "Tỷ giá ghi đè áp cho cả ngày và được ghi vào audit log.",
+    "date": "Ngày",
+    "source": "Tiền tệ nguồn",
+    "target": "Tiền tệ đích",
+    "rate": "Tỷ giá",
+    "rateHint": "1 {{source}} = ? {{target}}",
+    "submit": "Ghi đè",
+    "saved": "Đã ghi đè tỷ giá",
+    "errors": {
+      "date": "Nhập ngày theo dạng YYYY-MM-DD",
+      "currency": "Mã tiền tệ gồm 3 chữ in hoa",
+      "rate": "Nhập tỷ giá lớn hơn 0"
+    },
+    "cancel": "Hủy"
+  }
+}

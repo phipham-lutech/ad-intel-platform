@@ -1,0 +1,71 @@
+{
+  "title": "Apps & mapping",
+  "apps": {
+    "title": "Apps",
+    "caption": "Danh sách App",
+    "add": "Thêm App",
+    "edit": "Sửa",
+    "editFor": "Sửa {{name}}",
+    "empty": "Chưa có App nào",
+    "emptyHint": "Thêm App để gán Campaign và cấu hình Adjust token.",
+    "columns": {
+      "name": "App",
+      "bundle": "Bundle ID",
+      "os": "OS",
+      "monetization": "Monetization",
+      "cohortAge": "Cohort chính",
+      "adjust": "Adjust app token",
+      "actions": "Thao tác"
+    },
+    "noToken": "Chưa có token"
+  },
+  "monetization": {
+    "iaa": "IAA",
+    "iap": "IAP",
+    "sub": "Subscription",
+    "hybrid": "Hybrid"
+  },
+  "form": {
+    "addTitle": "Thêm App",
+    "editTitle": "Sửa App",
+    "name": "Tên App",
+    "bundleId": "Bundle ID",
+    "bundleHint": "Ví dụ: com.lutech.bubbleshooter",
+    "os": "OS",
+    "monetization": "Monetization",
+    "cohortAge": "Cohort Age chính",
+    "submit": "Lưu App",
+    "saved": "Đã lưu App",
+    "errors": {
+      "name": "Nhập tên App",
+      "bundleId": "Bundle ID gồm chữ, số, dấu chấm, gạch ngang hoặc gạch dưới"
+    }
+  },
+  "adjust": {
+    "title": "Adjust app token",
+    "dialogTitle": "Adjust app token của {{name}}",
+    "dialogDescription": "Mỗi App + OS ánh xạ tới một Adjust app token.",
+    "token": "Adjust app token",
+    "set": "Đặt token",
+    "change": "Đổi token",
+    "tokenError": "Token chỉ gồm chữ và số",
+    "saved": "Đã lưu Adjust token"
+  },
+  "unmapped": {
+    "title": "Campaign chưa gán App",
+    "caption": "Campaign chưa gán App",
+    "scopeNote": "Xét Campaign 90 ngày gần nhất",
+    "empty": "Mọi Campaign đã có App",
+    "emptyHint": "Campaign mới thiếu App sẽ hiện ở đây.",
+    "columns": {
+      "name": "Campaign",
+      "platform": "Nền tảng",
+      "os": "OS",
+      "assign": "Gán App"
+    },
+    "assignLabel": "Gán App cho {{name}}",
+    "choose": "Chọn App",
+    "assignAction": "Gán",
+    "assigned": "Đã gán {{name}} cho App"
+  }
+}

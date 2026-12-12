@@ -1,0 +1,76 @@
+{
+  "title": "Formula Version",
+  "versions": {
+    "title": "Các Formula Version",
+    "caption": "Các Formula Version",
+    "add": "Tạo version mới",
+    "empty": "Chưa có Formula Version nào",
+    "emptyHint": "Tạo version đầu tiên với trọng số và ngưỡng Gate.",
+    "columns": {
+      "scope": "Phạm vi",
+      "status": "Trạng thái",
+      "weights": "Trọng số",
+      "gates": "Gate chính",
+      "actions": "Thao tác"
+    },
+    "scopeAll": "Mặc định (mọi App)",
+    "status": {
+      "draft": "Nháp",
+      "active": "Đang dùng",
+      "retired": "Đã thay thế"
+    },
+    "notActivated": "Chưa kích hoạt",
+    "activate": "Kích hoạt",
+    "activateFor": "Kích hoạt version {{scope}}",
+    "duplicate": "Nhân bản",
+    "duplicateFor": "Tạo version mới từ {{scope}}",
+    "immutable": "Version đã tạo không bị sửa. Chỉnh bằng cách tạo version mới; Evaluation ghi lại version đã dùng.",
+    "gatesSummary": "{{days}} ngày · ${{spend}} · {{installs}} installs",
+    "scope": "{{app}} · {{os}}"
+  },
+  "form": {
+    "title": "Tạo Formula Version mới",
+    "scope": "Áp dụng cho",
+    "app": "App",
+    "os": "OS",
+    "allApps": "Mọi App",
+    "allOs": "Mọi OS",
+    "weightsTitle": "Trọng số Score",
+    "weightsHint": "Tổng 6 trọng số phải bằng 1.00",
+    "weightsSum": "Tổng hiện tại: {{sum}}",
+    "thresholdsTitle": "Ngưỡng Gate",
+    "submit": "Lưu bản nháp",
+    "saved": "Đã lưu bản nháp Formula Version",
+    "weights": {
+      "rev": "Revenue (S_rev)",
+      "acq": "Acquisition (S_acq)",
+      "conv": "Conversion (S_conv)",
+      "ret": "Retention (S_ret)",
+      "stab": "Stability (S_stab)",
+      "trust": "Trust (S_trust)"
+    },
+    "thresholds": {
+      "winner_min_days_android": "Số ngày tối thiểu (Android)",
+      "winner_min_days_ios": "Số ngày tối thiểu (iOS)",
+      "winner_min_spend_usd": "Spend tối thiểu (USD)",
+      "winner_min_installs": "Installs tối thiểu",
+      "min_coverage": "Coverage tối thiểu (%)",
+      "min_data_trust": "Data Trust tối thiểu",
+      "min_good_time_ratio": "Good Time Ratio tối thiểu (%)",
+      "good_score": "Good Score"
+    },
+    "errors": {
+      "weightRange": "Nhập số từ 0 đến 1",
+      "weightSum": "Tổng trọng số phải bằng 1.00 (đang là {{sum}})",
+      "integer": "Nhập số nguyên lớn hơn 0",
+      "percent": "Nhập số từ 0 đến 100",
+      "amount": "Nhập số lớn hơn 0"
+    }
+  },
+  "activate": {
+    "title": "Kích hoạt Formula Version",
+    "description": "Version này sẽ thay version đang dùng cho {{scope}} từ lần Evaluation tiếp theo.",
+    "confirm": "Kích hoạt",
+    "done": "Đã kích hoạt Formula Version"
+  }
+}

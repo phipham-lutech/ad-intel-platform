@@ -1,0 +1,95 @@
+{
+  "title": "Kết nối",
+  "credentials": {
+    "title": "Credential",
+    "caption": "Danh sách credential",
+    "add": "Thêm credential",
+    "replace": "Thay secret",
+    "replaceFor": "Thay secret của {{label}}",
+    "empty": "Chưa có credential nào",
+    "emptyHint": "Thêm credential Meta, Google Ads, TikTok, Adjust hoặc Ads Management để bắt đầu kéo dữ liệu.",
+    "columns": {
+      "provider": "Nền tảng",
+      "label": "Tên",
+      "status": "Trạng thái",
+      "rotatedAt": "Đổi secret lần cuối",
+      "actions": "Thao tác"
+    },
+    "never": "Chưa đổi",
+    "status": {
+      "active": "Đang hoạt động",
+      "error": "Lỗi",
+      "disabled": "Đã tắt"
+    },
+    "errorCode": "Mã lỗi nền tảng: {{code}}"
+  },
+  "providers": {
+    "meta": "Meta",
+    "google": "Google Ads",
+    "tiktok": "TikTok",
+    "adjust": "Adjust",
+    "ads_management": "Ads Management"
+  },
+  "form": {
+    "addTitle": "Thêm credential",
+    "replaceTitle": "Thay secret",
+    "provider": "Nền tảng",
+    "label": "Tên gợi nhớ",
+    "labelHint": "Ví dụ: Meta system user VN",
+    "secretNote": "Secret chỉ ghi, không bao giờ hiển thị lại. Hệ thống kiểm tra với nền tảng rồi mới mã hóa lưu.",
+    "replaceNote": "Nhập lại toàn bộ secret mới. Lịch sử Ad Account được giữ nguyên.",
+    "submit": "Kiểm tra và lưu",
+    "saved": "Đã lưu credential",
+    "fields": {
+      "access_token": "System User token",
+      "app_secret": "App secret",
+      "service_account_json": "Service account JSON",
+      "login_customer_id": "MCC (login customer ID)",
+      "app_id": "App ID",
+      "auth_code": "auth_code",
+      "api_token": "Adjust API token",
+      "base_url": "URL Ads Management",
+      "api_key": "API key"
+    },
+    "fieldHints": {
+      "login_customer_id": "Tùy chọn, 10 chữ số",
+      "auth_code": "Đổi lấy token dài hạn khi lưu",
+      "base_url": "Ví dụ: https://ads.example.com"
+    },
+    "errors": {
+      "required": "Bắt buộc nhập",
+      "invalidJson": "JSON không hợp lệ hoặc không phải object",
+      "invalidCustomerId": "MCC gồm 10 chữ số",
+      "invalidUrl": "Nhập URL bắt đầu bằng http:// hoặc https://",
+      "label": "Nhập tên gợi nhớ"
+    }
+  },
+  "adAccounts": {
+    "title": "Ad Account",
+    "caption": "Danh sách Ad Account",
+    "platformFilter": "Lọc theo nền tảng",
+    "trackedFilter": "Lọc theo trạng thái theo dõi",
+    "allPlatforms": "Mọi nền tảng",
+    "tracked": {
+      "all": "Tất cả",
+      "tracked": "Đang theo dõi",
+      "untracked": "Chưa theo dõi"
+    },
+    "columns": {
+      "name": "Ad Account",
+      "platform": "Nền tảng",
+      "currency": "Tiền tệ",
+      "lastSpend": "Spend gần nhất",
+      "tracking": "Theo dõi"
+    },
+    "toggle": "Theo dõi {{name}}",
+    "untrackedSpend": "Chưa theo dõi nhưng đang có Spend",
+    "noSpend": "Chưa có Spend",
+    "empty": "Chưa thấy Ad Account nào",
+    "emptyHint": "Ad Account hiện ra sau khi credential được kết nối và quét lần đầu.",
+    "trackedOn": "Đã bật theo dõi",
+    "trackedOff": "Đã tắt theo dõi",
+    "failed": "Không đổi được trạng thái theo dõi",
+    "mappingNote": "Gán App cho Campaign nằm ở mục Apps & mapping."
+  }
+}
