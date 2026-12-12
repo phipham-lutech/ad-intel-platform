@@ -35,11 +35,11 @@ add a new one.
 dbmate orders migrations by the numeric timestamp prefix (`YYYYMMDDHHMMSS`). Each schema task owns a reserved range so
 parallel branches never collide and the foreign-key order is stable:
 
-| Task | Content | Range |
-|---|---|---|
+| Task    | Content                                                                             | Range                                |
+| ------- | ----------------------------------------------------------------------------------- | ------------------------------------ |
 | CTR-001 | Catalog and identity (apps, ad_platforms, ad_accounts, credentials, campaigns, ads) | `20261213000100` to `20261213000199` |
-| CTR-002 | Fact, rollup, FX, watermark, partitions | `20261213000200` to `20261213000299` |
-| CTR-003 | Evaluation, creative, AI, IAM | `20261213000300` to `20261213000399` |
+| CTR-002 | Fact, rollup, FX, watermark, partitions                                             | `20261213000200` to `20261213000299` |
+| CTR-003 | Evaluation, creative, AI, IAM                                                       | `20261213000300` to `20261213000399` |
 
 Later tasks use `20261213000400` and above, in the order they merge. Generate names with `dbmate new` and then rename the
 timestamp prefix into the task range if the current date falls outside it.
