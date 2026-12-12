@@ -6,6 +6,7 @@ import { campaignHandlers } from "../../features/campaigns/mocks/handlers";
 import { creativeHandlers } from "../../features/creatives/mocks/handlers";
 import { createDataHealthHandlers } from "../../features/data-health/mocks";
 import { insightsHandlers } from "../../features/insights/mocks";
+import { createAccessMockHandlers } from "../../features/settings/access/mocks/handlers";
 import { createSettingsMock } from "../../features/settings/mocks/handlers";
 import { SETTINGS_PERMISSIONS } from "../../features/settings/mocks/seed";
 
@@ -165,9 +166,20 @@ const handWritten: HttpHandler[] = [
   ),
 ];
 
+const settingsMock = createSettingsMock();
+
+// Access and connection settings keep separate step-up windows; one step-up in dev unlocks both.
+const stepUpBridge = http.post(`${ROOT}/auth/step-up`, async ({ request }) => {
+  const body = (await request.clone().json()) as Schemas["StepUpRequest"];
+  if (body.password !== "wrong" && body.totp_code !== "000000") settingsMock.grantStepUp();
+  return undefined;
+});
+
 export const handlers: HttpHandler[] = [
+  stepUpBridge,
   ...createDataHealthHandlers(ROOT),
-  ...createSettingsMock().handlers,
+  ...createAccessMockHandlers(ROOT),
+  ...settingsMock.handlers,
   ...handWritten,
   ...campaignHandlers,
   ...creativeHandlers,

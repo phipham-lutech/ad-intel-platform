@@ -1,0 +1,290 @@
+import { delay, http, HttpResponse } from "msw";
+
+import { ME_USER_ID, PERMISSION_CATALOG, seedApiKeys, seedAudit, seedRoles, seedSecurity, seedUsers } from "./seed";
+
+import type { Schemas } from "../../../../api/client";
+import type { HttpHandler } from "msw";
+
+const STEP_UP_WINDOW_MS = 10 * 60_000;
+const DEFAULT_LIMIT = 50;
+const MAX_LIMIT = 200;
+const MAX_DELAY_MS = 3000;
+const SELF_PERMISSION = "users.manage";
+
+export interface AccessStore {
+  users: Schemas["User"][];
+  roles: Schemas["Role"][];
+  overrides: Map<string, Schemas["PermissionOverrides"]>;
+  security: Schemas["SecuritySettings"];
+  audit: Schemas["AuditEntry"][];
+  apiKeys: Schemas["ApiKey"][];
+  stepUpUntil: number;
+  nextId: number;
+}
+
+export const createAccessStore = (): AccessStore => ({
+  users: seedUsers(),
+  roles: seedRoles(),
+  overrides: new Map(),
+  security: seedSecurity(),
+  audit: seedAudit(),
+  apiKeys: seedApiKeys(),
+  stepUpUntil: 0,
+  nextId: 1,
+});
+
+const error = (code: string, status: number): Response => HttpResponse.json({ code, params: {} }, { status });
+
+const paginate = <T>(rows: readonly T[], params: URLSearchParams): { items: T[]; next_cursor: string | null } => {
+  const limit = Math.min(Math.max(Number.parseInt(params.get("limit") ?? "", 10) || DEFAULT_LIMIT, 1), MAX_LIMIT);
+  const cursor = params.get("cursor");
+  const parsed = cursor === null ? 0 : Number.parseInt(atob(cursor), 10);
+  const offset = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+  const next = offset + limit;
+  return { items: rows.slice(offset, next), next_cursor: next < rows.length ? btoa(String(next)) : null };
+};
+
+const effective = (store: AccessStore, user: Schemas["User"]): string[] => {
+  const keys = new Set<string>();
+  for (const role of store.roles) {
+    if (user.role_ids.includes(role.id)) for (const key of role.permissions) keys.add(key);
+  }
+  const override = store.overrides.get(user.id);
+  for (const key of override?.grant ?? []) keys.add(key);
+  for (const key of override?.revoke ?? []) keys.delete(key);
+  return [...keys];
+};
+
+export const createAccessMockHandlers = (root: string, store: AccessStore = createAccessStore()): HttpHandler[] => {
+  const record = (
+    permission: string,
+    action: string,
+    target: string | null,
+    before: object | null,
+    after: object | null,
+  ) => {
+    store.audit.unshift({
+      id: `a0d17000-0000-4000-8000-${String(1000 + store.nextId++).padStart(12, "0")}`,
+      actor_id: ME_USER_ID,
+      actor_email: "linh.nguyen@lutech.vn",
+      permission,
+      action,
+      target_id: target,
+      before: before as Record<string, unknown> | null,
+      after: after as Record<string, unknown> | null,
+      created_at: new Date().toISOString(),
+    });
+  };
+
+  const gate = async (request: Request): Promise<Response | null> => {
+    const wait = Number(request.headers.get("x-mock-delay"));
+    if (Number.isFinite(wait) && wait > 0) await delay(Math.min(wait, MAX_DELAY_MS));
+    if (request.headers.has("x-mock-error")) return error("MOCK_FORCED_ERROR", 500);
+    return null;
+  };
+
+  const needStepUp = (): Response | null => (Date.now() < store.stepUpUntil ? null : error("STEP_UP_REQUIRED", 401));
+
+  const newId = (prefix: string): string => `${prefix}-0000-4000-8000-${String(store.nextId++).padStart(12, "0")}`;
+
+  return [
+    http.get(`${root}/users`, async ({ request }) => {
+      const forced = await gate(request);
+      if (forced) return forced;
+      const params = new URL(request.url).searchParams;
+      const q = params.get("q")?.toLowerCase() ?? "";
+      const rows = store.users.filter(
+        (user) => user.email.toLowerCase().includes(q) || user.display_name.toLowerCase().includes(q),
+      );
+      return HttpResponse.json(paginate(rows, params));
+    }),
+    http.post(`${root}/users`, async ({ request }) => {
+      const stepUp = needStepUp();
+      if (stepUp) return stepUp;
+      const body = (await request.json()) as Schemas["UserCreate"];
+      if (store.users.some((user) => user.email === body.email)) return error("EMAIL_TAKEN", 409);
+      const user: Schemas["User"] = {
+        id: newId("7c1a0b52"),
+        email: body.email,
+        display_name: body.display_name,
+        status: "active",
+        role_ids: body.role_ids,
+        two_factor_enabled: false,
+        app_scope: { all: false, app_ids: [] },
+        last_login_at: null,
+      };
+      store.users.push(user);
+      record("users.manage", "POST /api/v1/users", user.id, null, { email: user.email, role_ids: user.role_ids });
+      return HttpResponse.json(user, { status: 201 });
+    }),
+    http.patch(`${root}/users/:id`, async ({ request, params }) => {
+      const stepUp = needStepUp();
+      if (stepUp) return stepUp;
+      const user = store.users.find((item) => item.id === params["id"]);
+      if (!user) return error("NOT_FOUND", 404);
+      const body = (await request.json()) as Schemas["UserUpdate"];
+      const before = { display_name: user.display_name, status: user.status, role_ids: user.role_ids };
+      Object.assign(user, {
+        ...(body.display_name === undefined ? {} : { display_name: body.display_name }),
+        ...(body.status === undefined ? {} : { status: body.status }),
+        ...(body.role_ids === undefined ? {} : { role_ids: body.role_ids }),
+      });
+      record("users.manage", "PATCH /api/v1/users/{id}", user.id, before, {
+        display_name: user.display_name,
+        status: user.status,
+        role_ids: user.role_ids,
+      });
+      return HttpResponse.json(user);
+    }),
+    http.get(`${root}/users/:id/overrides`, async ({ request, params }) => {
+      const forced = await gate(request);
+      if (forced) return forced;
+      const user = store.users.find((item) => item.id === params["id"]);
+      if (!user) return error("NOT_FOUND", 404);
+      const saved = store.overrides.get(user.id) ?? { grant: [], revoke: [] };
+      const body: Schemas["UserOverrides"] = {
+        ...saved,
+        user_id: user.id,
+        effective_permissions: effective(store, user),
+      };
+      return HttpResponse.json(body);
+    }),
+    http.put(`${root}/users/:id/overrides`, async ({ request, params }) => {
+      const stepUp = needStepUp();
+      if (stepUp) return stepUp;
+      const user = store.users.find((item) => item.id === params["id"]);
+      if (!user) return error("NOT_FOUND", 404);
+      const body = (await request.json()) as Schemas["PermissionOverrides"];
+      if (user.id === ME_USER_ID && body.revoke.includes(SELF_PERMISSION)) return error("SELF_LOCKOUT", 409);
+      const before = store.overrides.get(user.id) ?? { grant: [], revoke: [] };
+      store.overrides.set(user.id, { grant: body.grant, revoke: body.revoke });
+      record("users.manage", "PUT /api/v1/users/{id}/overrides", user.id, before, body);
+      const result: Schemas["UserOverrides"] = {
+        ...body,
+        user_id: user.id,
+        effective_permissions: effective(store, user),
+      };
+      return HttpResponse.json(result);
+    }),
+    http.put(`${root}/users/:id/app-scope`, async ({ request, params }) => {
+      const stepUp = needStepUp();
+      if (stepUp) return stepUp;
+      const user = store.users.find((item) => item.id === params["id"]);
+      if (!user) return error("NOT_FOUND", 404);
+      const body = (await request.json()) as Schemas["AppScope"];
+      const before = user.app_scope;
+      user.app_scope = { all: body.all, app_ids: body.app_ids };
+      record("users.manage", "PUT /api/v1/users/{id}/app-scope", user.id, before, user.app_scope);
+      return HttpResponse.json({ ...user.app_scope, user_id: user.id });
+    }),
+    http.get(`${root}/roles`, async ({ request }) => {
+      const forced = await gate(request);
+      if (forced) return forced;
+      return HttpResponse.json({ items: store.roles });
+    }),
+    http.post(`${root}/roles`, async ({ request }) => {
+      const stepUp = needStepUp();
+      if (stepUp) return stepUp;
+      const body = (await request.json()) as Schemas["RoleInput"];
+      const role: Schemas["Role"] = { id: newId("5a1d0c10"), ...body, user_count: 0 };
+      store.roles.push(role);
+      record("users.manage", "POST /api/v1/roles", role.id, null, body);
+      return HttpResponse.json(role, { status: 201 });
+    }),
+    http.put(`${root}/roles/:id`, async ({ request, params }) => {
+      const stepUp = needStepUp();
+      if (stepUp) return stepUp;
+      const role = store.roles.find((item) => item.id === params["id"]);
+      if (!role) return error("NOT_FOUND", 404);
+      const body = (await request.json()) as Schemas["RoleInput"];
+      const before = { name: role.name, require_2fa: role.require_2fa, permissions: role.permissions };
+      Object.assign(role, body);
+      record("users.manage", "PUT /api/v1/roles/{id}", role.id, before, body);
+      return HttpResponse.json(role);
+    }),
+    http.get(`${root}/permissions`, async ({ request }) => {
+      const forced = await gate(request);
+      if (forced) return forced;
+      return HttpResponse.json({ items: PERMISSION_CATALOG });
+    }),
+    http.get(`${root}/settings/security`, async ({ request }) => {
+      const forced = await gate(request);
+      if (forced) return forced;
+      return HttpResponse.json(store.security);
+    }),
+    http.put(`${root}/settings/security`, async ({ request }) => {
+      const stepUp = needStepUp();
+      if (stepUp) return stepUp;
+      const body = (await request.json()) as Schemas["SecuritySettings"];
+      const before = store.security;
+      store.security = body;
+      record("security.manage", "PUT /api/v1/settings/security", null, before, body);
+      return HttpResponse.json(body);
+    }),
+    http.get(`${root}/audit`, async ({ request }) => {
+      const forced = await gate(request);
+      if (forced) return forced;
+      const params = new URL(request.url).searchParams;
+      const feature = params.get("feature");
+      const actor = params.get("actor_id");
+      const from = params.get("from");
+      const to = params.get("to");
+      const rows = store.audit.filter(
+        (entry) =>
+          (feature === null || entry.permission.startsWith(`${feature}.`)) &&
+          (actor === null || entry.actor_id === actor) &&
+          (from === null || Date.parse(entry.created_at) >= Date.parse(from)) &&
+          (to === null || Date.parse(entry.created_at) <= Date.parse(to)),
+      );
+      return HttpResponse.json(paginate(rows, params));
+    }),
+    http.get(`${root}/api-keys`, async ({ request }) => {
+      const forced = await gate(request);
+      if (forced) return forced;
+      return HttpResponse.json({ items: store.apiKeys });
+    }),
+    http.post(`${root}/api-keys`, async ({ request }) => {
+      const stepUp = needStepUp();
+      if (stepUp) return stepUp;
+      const body = (await request.json()) as Schemas["ApiKeyCreate"];
+      const prefix = `aik_${newId("0").slice(-4)}`;
+      const key: Schemas["ApiKey"] = {
+        id: newId("c0ffee00"),
+        name: body.name,
+        prefix,
+        scopes: body.scopes,
+        last_used_at: null,
+        revoked_at: null,
+        created_at: new Date().toISOString(),
+      };
+      store.apiKeys.unshift(key);
+      record("export_keys.manage", "POST /api/v1/api-keys", key.id, null, { name: key.name, scopes: key.scopes });
+      return HttpResponse.json({ ...key, secret: `${prefix}.9d2c4b1e8f7a6b5c` }, { status: 201 });
+    }),
+    http.delete(`${root}/api-keys/:id`, ({ params }) => {
+      const stepUp = needStepUp();
+      if (stepUp) return stepUp;
+      const key = store.apiKeys.find((item) => item.id === params["id"]);
+      if (!key) return error("NOT_FOUND", 404);
+      key.revoked_at = new Date().toISOString();
+      record(
+        "export_keys.manage",
+        "DELETE /api/v1/api-keys/{id}",
+        key.id,
+        { revoked_at: null },
+        { revoked_at: key.revoked_at },
+      );
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.post(`${root}/auth/step-up`, async ({ request }) => {
+      const body = (await request.json()) as Schemas["StepUpRequest"];
+      const ok =
+        body.totp_code !== undefined
+          ? /^[0-9]{6}$/.test(body.totp_code)
+          : (body.password ?? "") !== "" && body.password !== "wrong";
+      if (!ok || body.totp_code === "000000") return error("INVALID_CREDENTIALS", 401);
+      store.stepUpUntil = Date.now() + STEP_UP_WINDOW_MS;
+      return HttpResponse.json({ expires_at: new Date(store.stepUpUntil).toISOString() });
+    }),
+  ];
+};
