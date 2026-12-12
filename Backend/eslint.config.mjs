@@ -9,7 +9,7 @@ export default tseslint.config(
   { ignores: ["**/dist/**", "**/node_modules/**", "**/coverage/**"] },
   js.configs.recommended,
   {
-    files: ["**/*.ts"],
+    files: ["**/*.ts", "**/*.mts"],
     extends: [...tseslint.configs.strictTypeChecked, ...tseslint.configs.stylisticTypeChecked],
     languageOptions: {
       parserOptions: {
@@ -44,7 +44,7 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.node, ...globals.jest } },
   },
   {
-    files: ["**/*.ts", "**/*.mjs", "**/*.cjs"],
+    files: ["**/*.ts", "**/*.mts", "**/*.mjs", "**/*.cjs"],
     plugins: { local },
     languageOptions: { globals: { ...globals.node } },
     rules: {
