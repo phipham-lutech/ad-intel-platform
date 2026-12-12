@@ -50,6 +50,11 @@ describe("tailwind theme mapping", () => {
     expect(css).toContain("--font-sans: var(--font-ui)");
   });
 
+  it("keeps the root font size at the browser default so rem spacing stays on a 4px grid", () => {
+    expect(css).not.toMatch(/html\s*\{[^}]*font-size/);
+    expect(css).toMatch(/body\s*\{[^}]*font-size:\s*14px/);
+  });
+
   it("applies tabular numerals through a num utility", () => {
     expect(css).toMatch(/@utility\s+num\s*\{[^}]*font-variant-numeric:\s*tabular-nums/);
   });

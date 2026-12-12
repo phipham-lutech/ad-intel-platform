@@ -79,10 +79,14 @@
 @layer base {
   html {
     background-color: var(--background);
+  }
+
+  body {
     color: var(--foreground);
     font-family: var(--font-ui);
     font-size: 14px;
     line-height: 20px;
+    -webkit-font-smoothing: antialiased;
   }
 
   :focus-visible {
