@@ -12,6 +12,7 @@ import { LOGIN_PATH, TWO_FACTOR_PATH } from "../features/auth/paths";
 import { CampaignDetailPage } from "../features/campaigns/CampaignDetailPage";
 import { CampaignsPage } from "../features/campaigns/CampaignsPage";
 import { OverviewPage } from "../features/overview/OverviewPage";
+import { createAccessRoutes } from "../features/settings/access/routes";
 import { createSettingsRoutes } from "../features/settings/routes";
 
 import { RootLayout } from "./RootLayout";
@@ -26,6 +27,8 @@ const rootRoute = createRootRoute({
   validateSearch: (search: Record<string, unknown>): FilterSearch => filtersToSearch(parseFilters(search)),
   search: { middlewares: [retainSearchParams<FilterSearch>(FILTER_KEYS)] },
 });
+
+export type AppRootRoute = typeof rootRoute;
 
 const overviewRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: OverviewPage });
 const campaignsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/campaigns", component: CampaignsPage });
@@ -92,6 +95,7 @@ const routeTree = rootRoute.addChildren([
   insightsRoute,
   dataHealthRoute,
   ...createSettingsRoutes(rootRoute),
+  createAccessRoutes(rootRoute),
   devComponentsRoute,
   loginRoute,
   twoFactorRoute,
