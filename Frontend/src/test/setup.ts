@@ -17,7 +17,9 @@ const polyfill = (target: object, key: string, value: unknown): void => {
 };
 
 polyfill(globalThis, "ResizeObserver", ResizeObserverStub);
-polyfill(Element.prototype, "hasPointerCapture", () => false);
-polyfill(Element.prototype, "setPointerCapture", () => undefined);
-polyfill(Element.prototype, "releasePointerCapture", () => undefined);
-polyfill(Element.prototype, "scrollIntoView", () => undefined);
+if (typeof Element !== "undefined") {
+  polyfill(Element.prototype, "hasPointerCapture", () => false);
+  polyfill(Element.prototype, "setPointerCapture", () => undefined);
+  polyfill(Element.prototype, "releasePointerCapture", () => undefined);
+  polyfill(Element.prototype, "scrollIntoView", () => undefined);
+}
