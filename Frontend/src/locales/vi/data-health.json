@@ -1,6 +1,6 @@
 {
   "title": "Sức khỏe dữ liệu",
-  "window": "48 giờ gần nhất · UTC+7",
+  "window": "Cảnh báo đang mở · Gap trong 7 ngày",
   "strip": {
     "label": "Trạng thái dữ liệu",
     "ok": "Ổn",
@@ -15,7 +15,9 @@
       "untracked_account": "Ad Account có Spend nhưng chưa được theo dõi",
       "fx_provisional": "Ngày dùng tỷ giá tạm, sẽ tự tính lại khi có tỷ giá chính thức",
       "enrichment_down": "Nguồn đặc điểm Creative từ Ads Management không phản hồi"
-    }
+    },
+    "partial": "{{count}}+",
+    "partialNote": "Chỉ tải {{count}} mục đầu tiên, số thực tế có thể lớn hơn"
   },
   "kind": {
     "gap": "Gap",
@@ -63,7 +65,7 @@
   },
   "release": {
     "title": "Nhả lô Anomaly Hold?",
-    "description": "Lô {{time}} của {{subject}} sẽ được ghi vào fact và các chỉ số liên quan được tính lại.",
+    "description": "Lô {{time}} của {{subject}} sẽ ghi vào fact, chỉ số liên quan được tính lại.",
     "confirm": "Nhả lô",
     "success": "Đã nhả lô {{time}} của {{subject}}",
     "failed": "Không nhả được lô: {{reason}}"
@@ -91,5 +93,7 @@
     }
   },
   "errorTitle": "Không tải được dữ liệu",
-  "updated": "Cập nhật {{time}}"
+  "updated": "Cập nhật {{time}}",
+  "heatmapWindow": "Heatmap 48 giờ · UTC+7",
+  "globalNote": "Orphan Campaign, Unmapped Campaign, FX provisional và Enrichment không lọc theo Ad Platform"
 }

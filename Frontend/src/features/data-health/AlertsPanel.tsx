@@ -95,6 +95,11 @@ export function AlertsPanel({ rows, counts, status, errorCode, onRetry, activeKi
   const [sort, setSort] = useState<DataTableSort | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
   const [pending, setPending] = useState<AlertRow | null>(null);
+  const [seenKind, setSeenKind] = useState<AlertKind | null>(activeKind);
+  if (seenKind !== activeKind) {
+    setSeenKind(activeKind);
+    setPageIndex(0);
+  }
 
   const visible = useMemo(
     () =>

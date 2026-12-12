@@ -12,6 +12,8 @@ import type { AlertKind } from "./model";
 
 interface StatusStripProps {
   counts: Record<AlertKind, number> | null;
+  partial: ReadonlySet<AlertKind>;
+  partialLimit: number;
   loading: boolean;
   errorCode?: string | undefined;
   failed: boolean;
@@ -22,6 +24,8 @@ interface StatusStripProps {
 
 export function StatusStrip({
   counts,
+  partial,
+  partialLimit,
   loading,
   failed,
   errorCode,
@@ -50,7 +54,9 @@ export function StatusStrip({
           const attention = count > 0;
           const pressed = activeKind === kind;
           const isEnrichment = kind === "enrichment_down";
-          const value = isEnrichment ? t(attention ? "strip.enrichmentDown" : "strip.enrichmentOk") : String(count);
+          const truncated = !isEnrichment && partial.has(kind);
+          const shownCount = truncated ? t("strip.partial", { count }) : String(count);
+          const value = isEnrichment ? t(attention ? "strip.enrichmentDown" : "strip.enrichmentOk") : shownCount;
           const label = t(`kind.${kind}`);
           return (
             <li
@@ -85,7 +91,12 @@ export function StatusStrip({
                   </>
                 ) : (
                   <>
-                    <span className="num block text-left text-kpi">{value}</span>
+                    <span
+                      className="num block text-left text-kpi"
+                      title={truncated ? t("strip.partialNote", { count: partialLimit }) : undefined}
+                    >
+                      {value}
+                    </span>
                     <span
                       className={cn(
                         "mt-0.5 flex items-center gap-1.5 text-caption font-normal",

@@ -1,72 +1,108 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { API_BASE_PATH, ApiError, createApiClient, toApiError } from "../../api/client";
+import { ApiError, toApiError } from "../../api/client";
+import { getClient } from "../../app/api";
 
-import type { ApiClient, Schemas } from "../../api/client";
+import type { Schemas } from "../../api/client";
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 
 export const DATA_HEALTH_KEY = "data-health";
 export const REFRESH_MS = 60_000;
-const PAGE_LIMIT = 200;
+export const PAGE_LIMIT = 200;
+export const MAX_PAGES = 10;
 
-let shared: ApiClient | undefined;
+export interface ListResult<T> {
+  items: T[];
+  truncated: boolean;
+}
 
-const getClient = (): ApiClient => {
-  shared ??= createApiClient({ baseUrl: `${globalThis.location.origin}${API_BASE_PATH}` });
-  return shared;
-};
+interface Page<T> {
+  items: T[];
+  next_cursor: string | null;
+}
 
 const unwrap = <T>(result: { data?: T | undefined; error?: unknown; response: Response }): T => {
   if (result.data === undefined) throw toApiError(result.error, result.response.status);
   return result.data;
 };
 
+const withCursor = (cursor: string | null): { cursor?: string } => (cursor === null ? {} : { cursor });
+
+export const fetchAllPages = async <T>(
+  fetchPage: (cursor: string | null) => Promise<Page<T>>,
+): Promise<ListResult<T>> => {
+  const items: T[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const result: Page<T> = await fetchPage(cursor);
+    items.push(...result.items);
+    cursor = result.next_cursor;
+    if (cursor === null) return { items, truncated: false };
+  }
+  return { items, truncated: true };
+};
+
 const platformQuery = (platform: string): { platform?: string } => (platform === "all" ? {} : { platform });
 
 const REFRESH = { refetchInterval: REFRESH_MS, placeholderData: keepPreviousData } as const;
 
-export const useGaps = (platform: string): UseQueryResult<Schemas["Gap"][], ApiError> =>
-  useQuery<Schemas["Gap"][], ApiError>({
+export const useGaps = (platform: string): UseQueryResult<ListResult<Schemas["Gap"]>, ApiError> =>
+  useQuery<ListResult<Schemas["Gap"]>, ApiError>({
     queryKey: [DATA_HEALTH_KEY, "gaps", platform],
-    queryFn: async () =>
-      unwrap(
-        await getClient().GET("/data-health/gaps", {
-          params: { query: { limit: PAGE_LIMIT, ...platformQuery(platform) } },
-        }),
-      ).items,
+    queryFn: () =>
+      fetchAllPages(async (cursor) =>
+        unwrap(
+          await getClient().GET("/data-health/gaps", {
+            params: { query: { limit: PAGE_LIMIT, ...platformQuery(platform), ...withCursor(cursor) } },
+          }),
+        ),
+      ),
     ...REFRESH,
   });
 
-export const useAnomalyHolds = (platform: string): UseQueryResult<Schemas["AnomalyHold"][], ApiError> =>
-  useQuery<Schemas["AnomalyHold"][], ApiError>({
+export const useAnomalyHolds = (platform: string): UseQueryResult<ListResult<Schemas["AnomalyHold"]>, ApiError> =>
+  useQuery<ListResult<Schemas["AnomalyHold"]>, ApiError>({
     queryKey: [DATA_HEALTH_KEY, "holds", platform],
-    queryFn: async () =>
-      unwrap(
-        await getClient().GET("/data-health/anomaly-holds", {
-          params: { query: { status: "open", limit: PAGE_LIMIT, ...platformQuery(platform) } },
-        }),
-      ).items,
+    queryFn: () =>
+      fetchAllPages(async (cursor) =>
+        unwrap(
+          await getClient().GET("/data-health/anomaly-holds", {
+            params: {
+              query: { status: "open", limit: PAGE_LIMIT, ...platformQuery(platform), ...withCursor(cursor) },
+            },
+          }),
+        ),
+      ),
     ...REFRESH,
   });
 
-export const useHealthAlerts = (): UseQueryResult<Schemas["DataHealthAlert"][], ApiError> =>
-  useQuery<Schemas["DataHealthAlert"][], ApiError>({
+export const useHealthAlerts = (): UseQueryResult<ListResult<Schemas["DataHealthAlert"]>, ApiError> =>
+  useQuery<ListResult<Schemas["DataHealthAlert"]>, ApiError>({
     queryKey: [DATA_HEALTH_KEY, "alerts"],
-    queryFn: async () =>
-      unwrap(await getClient().GET("/data-health/alerts", { params: { query: { status: "open", limit: PAGE_LIMIT } } }))
-        .items,
+    queryFn: () =>
+      fetchAllPages(async (cursor) =>
+        unwrap(
+          await getClient().GET("/data-health/alerts", {
+            params: { query: { status: "open", limit: PAGE_LIMIT, ...withCursor(cursor) } },
+          }),
+        ),
+      ),
     ...REFRESH,
   });
 
-export const useTrackedAccounts = (platform: string): UseQueryResult<Schemas["AdAccount"][], ApiError> =>
-  useQuery<Schemas["AdAccount"][], ApiError>({
+export const useTrackedAccounts = (platform: string): UseQueryResult<ListResult<Schemas["AdAccount"]>, ApiError> =>
+  useQuery<ListResult<Schemas["AdAccount"]>, ApiError>({
     queryKey: [DATA_HEALTH_KEY, "ad-accounts", platform],
-    queryFn: async () =>
-      unwrap(
-        await getClient().GET("/ad-accounts", {
-          params: { query: { is_tracked: true, limit: PAGE_LIMIT, ...platformQuery(platform) } },
-        }),
-      ).items,
+    queryFn: () =>
+      fetchAllPages(async (cursor) =>
+        unwrap(
+          await getClient().GET("/ad-accounts", {
+            params: {
+              query: { is_tracked: true, limit: PAGE_LIMIT, ...platformQuery(platform), ...withCursor(cursor) },
+            },
+          }),
+        ),
+      ),
     ...REFRESH,
   });
 

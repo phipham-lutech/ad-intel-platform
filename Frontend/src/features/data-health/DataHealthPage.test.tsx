@@ -9,6 +9,7 @@ import { AppProviders } from "../../app/AppProviders";
 import { handlers } from "../../app/mocks/handlers";
 import { createAppRouter } from "../../app/router";
 
+import { MAX_PAGES } from "./api";
 import { resetDataHealthMocks } from "./mocks";
 
 const server = setupServer(...handlers);
@@ -271,5 +272,119 @@ describe("global filters", () => {
         within(screen.getByRole("table", { name: /Watermark 48 giờ/ })).getAllByTestId("heatmap-row"),
       ).toHaveLength(2);
     });
+  });
+});
+
+const META_ACCOUNT = "5a1f0000-0000-4000-8000-000000000001";
+
+const makeGapItem = (hoursAgo: number) => {
+  const shifted = new Date(Math.floor((Date.now() + 7 * 3_600_000) / 3_600_000) * 3_600_000 - hoursAgo * 3_600_000);
+  return {
+    platform: "meta",
+    ad_account_id: META_ACCOUNT,
+    ad_account_name: "LT Games VN 01",
+    reporting_date: shifted.toISOString().slice(0, 10),
+    reporting_hour: shifted.getUTCHours(),
+    kind: "delivery",
+    status: "pending",
+    last_synced_at: null,
+  };
+};
+
+const makeHoldItem = (n: number) => ({
+  ...makeGapItem(n),
+  id: `c0de0000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+  rule: "SPEND_SPIKE",
+  observed: "10.0000",
+  baseline: "1.0000",
+  status: "open",
+  resolved_by: null,
+  created_at: new Date().toISOString(),
+});
+
+describe("paging", () => {
+  it("follows next_cursor so counts and the heatmap cover every page", async () => {
+    const cursors: (string | null)[] = [];
+    server.use(
+      http.get(`${API}/data-health/gaps`, ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get("cursor");
+        cursors.push(cursor);
+        return cursor === null
+          ? HttpResponse.json({ items: [makeGapItem(1), makeGapItem(2)], next_cursor: "page-2" })
+          : HttpResponse.json({ items: [makeGapItem(3)], next_cursor: null });
+      }),
+    );
+    await mount();
+    await waitFor(() => {
+      expect(within(stripCell("gap")).getByText("3")).toBeInTheDocument();
+    });
+    expect(cursors).toContain("page-2");
+    await waitFor(() => {
+      expect(
+        screen.getByRole("table", { name: /Watermark 48 giờ/ }).querySelectorAll("[data-status='pending']"),
+      ).toHaveLength(3);
+    });
+  });
+
+  it("marks a count as partial when the page cap is reached", async () => {
+    let calls = 0;
+    server.use(
+      http.get(`${API}/data-health/gaps`, () => {
+        calls += 1;
+        return HttpResponse.json({ items: [makeGapItem(calls % 40)], next_cursor: `page-${String(calls + 1)}` });
+      }),
+    );
+    await mount();
+    await waitFor(() => {
+      expect(within(stripCell("gap")).getByText(`${String(MAX_PAGES)}+`)).toBeInTheDocument();
+    });
+    expect(calls).toBe(MAX_PAGES);
+  });
+});
+
+describe("alerts without a platform filter", () => {
+  it("filters platform-tagged alerts on the client and says which signals stay global", async () => {
+    await mount("/health?platform=meta");
+    await waitFor(() => {
+      expect(within(stripCell("orphan_campaign")).getByText("2")).toBeInTheDocument();
+    });
+    expect(within(stripCell("untracked_account")).getByText("0")).toBeInTheDocument();
+    expect(screen.getByText(/không lọc theo Ad Platform/)).toBeInTheDocument();
+  });
+
+  it("does not show the note when no Ad Platform is selected", async () => {
+    await mount();
+    await waitForRows();
+    expect(screen.queryByText(/không lọc theo Ad Platform/)).not.toBeInTheDocument();
+  });
+});
+
+describe("alert table paging", () => {
+  it("goes back to the first page when a signal is picked from the strip", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get(`${API}/data-health/gaps`, () =>
+        HttpResponse.json({ items: Array.from({ length: 20 }, (_, i) => makeGapItem(i)), next_cursor: null }),
+      ),
+      http.get(`${API}/data-health/anomaly-holds`, () =>
+        HttpResponse.json({ items: Array.from({ length: 20 }, (_, i) => makeHoldItem(i + 1)), next_cursor: null }),
+      ),
+    );
+    await mount();
+    await waitForRows();
+    await user.click(within(stripCell("gap")).getByRole("button"));
+    await user.click(screen.getByRole("button", { name: "Sau" }));
+    expect(screen.getByText("16–20 / 20")).toBeInTheDocument();
+    await user.click(within(stripCell("anomaly")).getByRole("button"));
+    expect(screen.getByText("1–15 / 20")).toBeInTheDocument();
+  });
+});
+
+describe("page meta", () => {
+  it("states the window of each panel instead of a single 48h window", async () => {
+    await mount();
+    expect(screen.getByText("Cảnh báo đang mở · Gap trong 7 ngày")).toBeInTheDocument();
+    expect(screen.getByText("Heatmap 48 giờ · UTC+7")).toBeInTheDocument();
+    expect(screen.queryByText("48 giờ gần nhất · UTC+7")).not.toBeInTheDocument();
   });
 });

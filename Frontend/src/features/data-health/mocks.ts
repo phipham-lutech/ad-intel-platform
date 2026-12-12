@@ -116,18 +116,12 @@ const matches = (value: string, wanted: string | null): boolean =>
   wanted === null || wanted === "all" || value === wanted;
 
 export const createDataHealthHandlers = (root: string): HttpHandler[] => [
+  // Only answers the tracked-account query of this screen; other /ad-accounts calls fall through to the shared mocks.
   http.get(`${root}/ad-accounts`, ({ request }) => {
     const params = new URL(request.url).searchParams;
-    const tracked = params.get("is_tracked");
-    const wantTracked = tracked === null ? null : tracked === "true";
+    if (params.get("is_tracked") !== "true") return undefined;
     return HttpResponse.json(
-      page(
-        ACCOUNTS.filter(
-          (account) =>
-            matches(account.platform, params.get("platform")) &&
-            (wantTracked === null || account.is_tracked === wantTracked),
-        ),
-      ),
+      page(ACCOUNTS.filter((account) => account.is_tracked && matches(account.platform, params.get("platform")))),
     );
   }),
   http.get(`${root}/data-health/gaps`, ({ request }) => {

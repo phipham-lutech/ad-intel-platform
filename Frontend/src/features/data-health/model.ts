@@ -172,6 +172,11 @@ const flatten = (ref: Record<string, unknown>): [string, string][] =>
       : JSON.stringify(value),
   ]);
 
+const refPlatform = (alert: Schemas["DataHealthAlert"]): string | null => {
+  const value = alert.ref["platform"];
+  return typeof value === "string" ? value : null;
+};
+
 export interface AlertRowsInput {
   accounts: readonly Schemas["AdAccount"][];
   gaps: readonly Schemas["Gap"][];
@@ -210,7 +215,7 @@ export const buildAlertRows = ({ accounts, gaps, holds, alerts }: AlertRowsInput
     rows.push({
       id: `alert:${alert.id}`,
       kind: alert.kind,
-      platform: null,
+      platform: refPlatform(alert),
       subject: null,
       time: Date.parse(alert.created_at),
       detail: { type: "ref", entries: flatten(alert.ref) },
@@ -250,7 +255,8 @@ export const countByKind = (rows: readonly AlertRow[]): Record<AlertKind, number
 export const formatDateTime = (time: number): string => {
   if (Number.isNaN(time)) return "—";
   const shifted = new Date(time + REPORTING_OFFSET_MS);
-  return `${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())} ${pad(shifted.getUTCDate())}/${pad(shifted.getUTCMonth() + 1)}`;
+  const clock = `${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}`;
+  return `${clock} ${pad(shifted.getUTCDate())}/${pad(shifted.getUTCMonth() + 1)}`;
 };
 
 export const formatSlotDate = (date: string): string => {
@@ -262,3 +268,29 @@ export const toRatio = (observed: string, baseline: string): string => {
   const base = Number(baseline);
   return base > 0 ? (Number(observed) / base).toFixed(1) : "—";
 };
+
+export const filterAlertsByPlatform = (
+  alerts: readonly Schemas["DataHealthAlert"][],
+  platform: string,
+): Schemas["DataHealthAlert"][] =>
+  platform === "all"
+    ? [...alerts]
+    : alerts.filter((alert) => {
+        const value = refPlatform(alert);
+        return value === null || value === platform;
+      });
+
+export interface TruncatedLists {
+  gaps: boolean;
+  holds: boolean;
+  alerts: boolean;
+}
+
+export const partialKinds = ({ gaps, holds, alerts }: TruncatedLists): Set<AlertKind> =>
+  new Set(
+    KIND_ORDER.filter((kind) => {
+      if (kind === "gap") return gaps;
+      if (kind === "anomaly") return holds;
+      return alerts;
+    }),
+  );
