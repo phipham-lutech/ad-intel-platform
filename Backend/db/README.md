@@ -37,9 +37,15 @@ parallel branches never collide and the foreign-key order is stable:
 
 | Task | Content | Range |
 |---|---|---|
-| CTR-001 | Catalog and identity (apps, ad_platforms, ad_accounts, credentials, campaigns, ads) | `20261201000000` to `20261201999999` |
-| CTR-002 | Fact, rollup, FX, watermark, partitions | `20261202000000` to `20261202999999` |
-| CTR-003 | Evaluation, creative, AI, IAM | `20261203000000` to `20261203999999` |
+| CTR-001 | Catalog and identity (apps, ad_platforms, ad_accounts, credentials, campaigns, ads) | `20261213000100` to `20261213000199` |
+| CTR-002 | Fact, rollup, FX, watermark, partitions | `20261213000200` to `20261213000299` |
+| CTR-003 | Evaluation, creative, AI, IAM | `20261213000300` to `20261213000399` |
 
-Later tasks use `20261204000000` and above, in the order they merge. Generate names with `dbmate new` and then rename the
+Later tasks use `20261213000400` and above, in the order they merge. Generate names with `dbmate new` and then rename the
 timestamp prefix into the task range if the current date falls outside it.
+
+## Tests
+
+`db/tests/catalog.test.sh` starts a throwaway Postgres 17 (own compose project, port `POSTGRES_HOST_PORT`, default
+55432), applies every migration, runs `db/tests/catalog.test.sql`, rolls every migration back and checks that no table
+is left, then applies and tests once more. Run from `Backend/`: `bash db/tests/catalog.test.sh`.
