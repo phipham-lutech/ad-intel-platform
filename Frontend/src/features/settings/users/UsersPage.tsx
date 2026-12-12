@@ -148,7 +148,7 @@ export function UsersPage() {
           if (!open) setSelected(null);
         }}
         title={selected === null ? "" : t("users.editTitle", { name: selected.display_name })}
-        className="w-[720px]"
+        className="w-[760px]"
       >
         {selected === null ? null : (
           <UserEditor key={selected.id} user={selected} roles={roles.data ?? []} onUserChange={setSelected} />

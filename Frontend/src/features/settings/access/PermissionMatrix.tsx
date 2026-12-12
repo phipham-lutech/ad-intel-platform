@@ -85,9 +85,9 @@ export function PermissionMatrix({ catalog, stateOf, onToggle, disabled = false 
                 <th
                   key={action}
                   scope="col"
-                  className="h-9 border-b border-border bg-surface-muted px-2 text-center text-label whitespace-nowrap text-foreground-muted"
+                  className="h-10 border-b border-border bg-surface-muted px-1 text-center align-middle text-caption leading-3.5 font-medium text-foreground-muted"
                 >
-                  {labelOf(action)}
+                  <span className="mx-auto block max-w-24">{labelOf(action)}</span>
                 </th>
               ))}
             </tr>
@@ -104,7 +104,7 @@ export function PermissionMatrix({ catalog, stateOf, onToggle, disabled = false 
                 {model.actions.map((action) => {
                   const entry = row.entries.get(action);
                   return (
-                    <td key={action} className="h-10 border-b border-border px-2 text-center">
+                    <td key={action} className="h-10 border-b border-border px-1 text-center">
                       {entry === undefined ? (
                         <Minus aria-hidden="true" className="mx-auto size-3.5 text-border-strong" />
                       ) : (

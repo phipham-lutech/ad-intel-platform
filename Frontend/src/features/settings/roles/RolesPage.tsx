@@ -70,7 +70,7 @@ export function RolesPage() {
           if (!open) setEditing(null);
         }}
         title={editing?.kind === "edit" ? editing.role.name : t("roles.newRole")}
-        className="w-[720px]"
+        className="w-[760px]"
       >
         {editing === null ? null : (
           <RoleEditor
