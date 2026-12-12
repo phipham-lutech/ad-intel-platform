@@ -199,5 +199,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Test fact tables, partitions and the Cost Export plan on Postgres 17
+        run: bash Backend/db/tests/fact.test.sh
       - name: Apply, test and roll back every migration on Postgres 17
         run: bash Backend/db/tests/catalog.test.sh
