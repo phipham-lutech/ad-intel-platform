@@ -1,0 +1,146 @@
+import { Pool } from "pg";
+
+import { PgUserRepository } from "./pg-user-repository";
+import { createAdminUser, InvalidAdminInputError } from "../cli/admin-provisioner";
+import { FAST_SCRYPT } from "../testing/test-app";
+
+const url = process.env.TEST_DATABASE_URL;
+const suite = url ? describe : describe.skip;
+
+if (!url) console.warn("TEST_DATABASE_URL not set: PgUserRepository integration tests are skipped");
+
+const PREFIX = "iam001-repo-";
+const T0 = new Date("2026-12-14T08:00:00.000Z");
+const minutes = (count: number): Date => new Date(T0.getTime() + count * 60_000);
+
+suite("PgUserRepository and admin provisioning against Postgres", () => {
+  let pool: Pool;
+  let repo: PgUserRepository;
+  let userId: string;
+
+  async function setSetting(key: string, value: number): Promise<void> {
+    await pool.query("UPDATE security_settings SET value = to_jsonb($2::int) WHERE key = $1", [key, value]);
+  }
+
+  beforeAll(async () => {
+    pool = new Pool({ connectionString: url });
+    repo = new PgUserRepository(pool);
+    const created = await createAdminUser(
+      pool,
+      { email: `${PREFIX}Admin@lutech.vn`, displayName: "Repo Admin", password: "a long enough password" },
+      FAST_SCRYPT,
+    );
+    if (created.status !== "created") throw new Error("test user already exists, clean the database");
+    userId = created.userId;
+  });
+
+  afterAll(async () => {
+    await pool.query("DELETE FROM user_permission_overrides WHERE user_id = $1", [userId]);
+    await pool.query("DELETE FROM users WHERE email LIKE $1", [`${PREFIX}%`]);
+    await pool.query(
+      "DELETE FROM role_permissions WHERE permission IN ('overview.view', 'users.manage')" +
+        " AND role_id IN (SELECT id FROM roles WHERE code = 'admin')",
+    );
+    await setSetting("max_failed_logins", 5);
+    await setSetting("lockout_minutes", 15);
+    await pool.end();
+  });
+
+  beforeEach(async () => {
+    await pool.query("UPDATE users SET failed_login_count = 0, locked_until = NULL WHERE id = $1", [userId]);
+    await setSetting("max_failed_logins", 5);
+    await setSetting("lockout_minutes", 15);
+  });
+
+  it("creates the first admin with a lower-cased email, scrypt hash and the admin role", async () => {
+    const credentials = await repo.findCredentialsByEmail(`${PREFIX}admin@lutech.vn`);
+    expect(credentials).toMatchObject({ id: userId, status: "active", lockedUntil: null, totpEnabled: false });
+    expect(credentials?.passwordHash).toMatch(/^scrypt\$1024\$8\$1\$/);
+    const profile = await repo.loadProfile(userId);
+    expect(profile).toMatchObject({
+      roleCode: "admin",
+      allApps: true,
+      displayName: "Repo Admin",
+      twoFactorRequired: false,
+    });
+  });
+
+  it("refuses a duplicate email and invalid input", async () => {
+    const again = await createAdminUser(
+      pool,
+      { email: `${PREFIX}ADMIN@lutech.vn`, displayName: "Dup", password: "another long password" },
+      FAST_SCRYPT,
+    );
+    expect(again).toEqual({ status: "exists" });
+    await expect(
+      createAdminUser(pool, { email: "bad", displayName: "x", password: "long enough password" }),
+    ).rejects.toThrow(InvalidAdminInputError);
+    await expect(
+      createAdminUser(pool, { email: `${PREFIX}b@lutech.vn`, displayName: "x", password: "short" }),
+    ).rejects.toMatchObject({ field: "password" });
+  });
+
+  it("locks for 15 minutes on the 5th failure using the stored policy", async () => {
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      expect(await repo.recordFailedLogin(userId, T0)).toEqual({ failedCount: attempt, lockedUntil: null });
+    }
+    expect(await repo.recordFailedLogin(userId, T0)).toEqual({ failedCount: 5, lockedUntil: minutes(15) });
+    expect((await repo.findCredentialsById(userId))?.lockedUntil).toEqual(minutes(15));
+  });
+
+  it("restarts the count when the lock has expired", async () => {
+    for (let attempt = 1; attempt <= 5; attempt += 1) await repo.recordFailedLogin(userId, T0);
+    expect(await repo.recordFailedLogin(userId, minutes(16))).toEqual({ failedCount: 1, lockedUntil: null });
+  });
+
+  it("honours changed security settings", async () => {
+    await setSetting("max_failed_logins", 2);
+    await setSetting("lockout_minutes", 30);
+    await repo.recordFailedLogin(userId, T0);
+    expect(await repo.recordFailedLogin(userId, T0)).toEqual({ failedCount: 2, lockedUntil: minutes(30) });
+  });
+
+  it("resets the lock on success and records the login time", async () => {
+    await repo.recordFailedLogin(userId, T0);
+    await repo.recordSuccessfulLogin(userId, minutes(1));
+    const row = await pool.query<{ failed_login_count: number; locked_until: Date | null; last_login_at: Date }>(
+      "SELECT failed_login_count, locked_until, last_login_at FROM users WHERE id = $1",
+      [userId],
+    );
+    expect(row.rows[0]).toEqual({ failed_login_count: 0, locked_until: null, last_login_at: minutes(1) });
+  });
+
+  it("updates the password hash and timestamp", async () => {
+    const before = await repo.findCredentialsById(userId);
+    await repo.updatePassword(userId, "scrypt$1024$8$1$c2FsdA==$a2V5", minutes(2));
+    const after = await repo.findCredentialsById(userId);
+    expect(after?.passwordHash).toBe("scrypt$1024$8$1$c2FsdA==$a2V5");
+    expect(after?.passwordHash).not.toBe(before?.passwordHash);
+    await repo.updatePassword(userId, before?.passwordHash ?? "", minutes(3));
+  });
+
+  it("computes permissions as role union grants minus revokes", async () => {
+    const role = await pool.query<{ id: string }>("SELECT id FROM roles WHERE code = 'admin'");
+    const roleId = role.rows[0]?.id;
+    await pool.query(
+      "INSERT INTO role_permissions (role_id, permission) VALUES ($1, 'overview.view'), ($1, 'users.manage')",
+      [roleId],
+    );
+    await pool.query(
+      "INSERT INTO user_permission_overrides (user_id, permission, effect)" +
+        " VALUES ($1, 'formulas.manage', 'grant'), ($1, 'users.manage', 'revoke')",
+      [userId],
+    );
+    expect((await repo.loadProfile(userId))?.permissions).toEqual(["formulas.manage", "overview.view"]);
+  });
+
+  it("reads the system-wide 2FA flag and hides disabled users", async () => {
+    await pool.query("UPDATE security_settings SET value = 'true'::jsonb WHERE key = 'require_2fa_all'");
+    expect((await repo.loadProfile(userId))?.twoFactorRequired).toBe(true);
+    await pool.query("UPDATE security_settings SET value = 'false'::jsonb WHERE key = 'require_2fa_all'");
+    await pool.query("UPDATE users SET status = 'disabled' WHERE id = $1", [userId]);
+    expect(await repo.loadProfile(userId)).toBeNull();
+    expect((await repo.findCredentialsById(userId))?.status).toBe("disabled");
+    await pool.query("UPDATE users SET status = 'active' WHERE id = $1", [userId]);
+  });
+});
