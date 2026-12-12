@@ -24,4 +24,5 @@
 Không có P0/P1. Quan sát còn lại:
 
 - P3: ở 390px đoạn mô tả dưới tiêu đề "Xác thực 2 bước (2FA)" xuống dòng chỉ còn một chữ ("thực"). Chấp nhận, chưa rút gọn chuỗi.
+- Chưa kiểm: toàn bộ 21 ảnh được chụp, nhưng chỉ xem trực tiếp login-2fa-error-1440, login-validation-390, stepup-validation-1440, stepup-390, twofactor-scan-1024, twofactor-recovery-390; các ảnh còn lại chỉ được xác nhận bằng phép đo scrollWidth.
 - Chưa kiểm: đọc bằng screen reader thật, độ tương phản đo bằng công cụ, màn Overview (ngoài phạm vi FE-002).
