@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 
 import { filtersToSearch, parseFilters } from "../components/filters";
+import { createSettingsRoutes } from "../features/settings/routes";
 
 import { PlaceholderPage } from "./pages/PlaceholderPage";
 import { RootLayout } from "./RootLayout";
@@ -62,7 +63,7 @@ const routeTree = rootRoute.addChildren([
   creativeDetailRoute,
   insightsRoute,
   page("/health", "nav.dataHealth"),
-  page("/settings", "nav.settings"),
+  ...createSettingsRoutes(rootRoute),
   devComponentsRoute,
 ]);
 

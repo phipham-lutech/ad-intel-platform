@@ -1,0 +1,340 @@
+import { delay, http, HttpResponse } from "msw";
+
+import { API_BASE_PATH } from "../../../api/client";
+import { APPS } from "../../../app/mocks/fixtures";
+
+import {
+  ADMIN_ID,
+  SEED_AD_ACCOUNTS,
+  SEED_CREDENTIALS,
+  SEED_FORMULAS,
+  SEED_NAMING,
+  SEED_UNMAPPED,
+  seedFxRates,
+} from "./seed";
+
+import type { Schemas } from "../../../api/client";
+import type { HttpHandler } from "msw";
+
+const ROOT = `*${API_BASE_PATH}`;
+const STEP_UP_MS = 10 * 60_000;
+const MAX_DELAY_MS = 3000;
+const SECRET_REJECTED = "invalid";
+const WRONG_PASSWORD = "wrong";
+const UNMAPPED_LIMIT = 200;
+
+const errorBody = (code: string, params: Record<string, unknown> = {}): Schemas["ErrorResponse"] => ({
+  code,
+  params,
+});
+
+const fail = (status: number, code: string, params?: Record<string, unknown>): Response =>
+  HttpResponse.json(errorBody(code, params), { status });
+
+const nextId = (() => {
+  let counter = 0;
+  return (): string => {
+    counter += 1;
+    return `9a1c4e70-2b5d-4f38-8e6a-${String(counter).padStart(12, "0")}`;
+  };
+})();
+
+const controls = async (request: Request): Promise<Response | null> => {
+  const wait = Number(request.headers.get("x-mock-delay"));
+  if (Number.isFinite(wait) && wait > 0) await delay(Math.min(wait, MAX_DELAY_MS));
+  return request.headers.has("x-mock-error") ? fail(500, "MOCK_FORCED_ERROR") : null;
+};
+
+export interface SettingsMock {
+  handlers: HttpHandler[];
+  grantStepUp: () => void;
+}
+
+export const createSettingsMock = (now: () => Date = () => new Date()): SettingsMock => {
+  let stepUpUntil = 0;
+  const credentials = SEED_CREDENTIALS.map((row) => ({ ...row }));
+  const adAccounts = SEED_AD_ACCOUNTS.map((row) => ({ ...row }));
+  const apps: Schemas["App"][] = APPS.map((row) => ({ ...row }));
+  const naming = SEED_NAMING.map((row) => ({ ...row }));
+  const formulas = SEED_FORMULAS();
+  const fx = seedFxRates(now());
+  let unmapped = SEED_UNMAPPED();
+
+  const needsStepUp = (): Response | null => (stepUpUntil > Date.now() ? null : fail(401, "STEP_UP_REQUIRED"));
+
+  const handlers: HttpHandler[] = [
+    http.post(`${ROOT}/auth/step-up`, async ({ request }) => {
+      const body = (await request.json()) as Schemas["StepUpRequest"];
+      if (body.password === WRONG_PASSWORD) return fail(401, "INVALID_CREDENTIALS");
+      stepUpUntil = Date.now() + STEP_UP_MS;
+      return HttpResponse.json({ expires_at: new Date(stepUpUntil).toISOString() });
+    }),
+
+    http.get(`${ROOT}/credentials`, async ({ request }) => {
+      const forced = await controls(request);
+      return forced ?? HttpResponse.json({ items: credentials });
+    }),
+    http.post(`${ROOT}/credentials`, async ({ request }) => {
+      const denied = needsStepUp();
+      if (denied) return denied;
+      const body = (await request.json()) as Schemas["CredentialInput"];
+      if (Object.values(body.secret).some((value) => value.includes(SECRET_REJECTED))) {
+        return fail(422, "CREDENTIAL_INVALID", { platform_code: "190" });
+      }
+      const created: Schemas["Credential"] = {
+        id: nextId(),
+        provider: body.provider,
+        kind: body.kind,
+        label: body.label,
+        status: "active",
+        last_error_code: null,
+        rotated_at: null,
+        created_at: now().toISOString(),
+      };
+      credentials.push(created);
+      return HttpResponse.json(created, { status: 201 });
+    }),
+    http.put(`${ROOT}/credentials/:id`, async ({ request, params }) => {
+      const denied = needsStepUp();
+      if (denied) return denied;
+      const body = (await request.json()) as Schemas["CredentialInput"];
+      if (Object.values(body.secret).some((value) => value.includes(SECRET_REJECTED))) {
+        return fail(422, "CREDENTIAL_INVALID", { platform_code: "190" });
+      }
+      const index = credentials.findIndex((row) => row.id === params["id"]);
+      const current = credentials[index];
+      if (current === undefined) return fail(404, "NOT_FOUND");
+      const next: Schemas["Credential"] = {
+        ...current,
+        label: body.label,
+        status: "active",
+        last_error_code: null,
+        rotated_at: now().toISOString(),
+      };
+      credentials[index] = next;
+      return HttpResponse.json(next);
+    }),
+
+    http.get(`${ROOT}/ad-accounts`, async ({ request }) => {
+      const forced = await controls(request);
+      if (forced) return forced;
+      const url = new URL(request.url);
+      const platform = url.searchParams.get("platform");
+      const tracked = url.searchParams.get("is_tracked");
+      const items = adAccounts.filter(
+        (row) =>
+          (platform === null || row.platform === platform) && (tracked === null || String(row.is_tracked) === tracked),
+      );
+      return HttpResponse.json({ items, next_cursor: null });
+    }),
+    http.patch(`${ROOT}/ad-accounts/:id`, async ({ request, params }) => {
+      const body = (await request.json()) as Schemas["AdAccountUpdate"];
+      const index = adAccounts.findIndex((row) => row.id === params["id"]);
+      const current = adAccounts[index];
+      if (current === undefined) return fail(404, "NOT_FOUND");
+      const next = { ...current, is_tracked: body.is_tracked };
+      adAccounts[index] = next;
+      return HttpResponse.json(next);
+    }),
+
+    http.get(`${ROOT}/apps`, async ({ request }) => {
+      const forced = await controls(request);
+      return forced ?? HttpResponse.json({ items: apps, next_cursor: null });
+    }),
+    http.post(`${ROOT}/apps`, async ({ request }) => {
+      const body = (await request.json()) as Schemas["AppInput"];
+      const created: Schemas["App"] = {
+        id: nextId(),
+        bundle_id: body.bundle_id,
+        os: body.os,
+        name: body.name,
+        monetization: body.monetization,
+        cohort_primary_age: body.cohort_primary_age ?? "d7",
+        adjust_app_token: null,
+      };
+      apps.push(created);
+      return HttpResponse.json(created, { status: 201 });
+    }),
+    http.put(`${ROOT}/apps/:id`, async ({ request, params }) => {
+      const body = (await request.json()) as Schemas["AppInput"];
+      const index = apps.findIndex((row) => row.id === params["id"]);
+      const current = apps[index];
+      if (current === undefined) return fail(404, "NOT_FOUND");
+      const next: Schemas["App"] = {
+        ...current,
+        bundle_id: body.bundle_id,
+        os: body.os,
+        name: body.name,
+        monetization: body.monetization,
+        cohort_primary_age: body.cohort_primary_age ?? current.cohort_primary_age,
+      };
+      apps[index] = next;
+      return HttpResponse.json(next);
+    }),
+    http.get(`${ROOT}/adjust-mappings`, () =>
+      HttpResponse.json({
+        items: apps.map((app): Schemas["AdjustMapping"] => ({
+          app_id: app.id,
+          app_name: app.name,
+          os: app.os,
+          adjust_app_token: app.adjust_app_token,
+        })),
+      }),
+    ),
+    http.put(`${ROOT}/adjust-mappings/:app_id`, async ({ request, params }) => {
+      const body = (await request.json()) as Schemas["AdjustMappingInput"];
+      const index = apps.findIndex((row) => row.id === params["app_id"]);
+      const current = apps[index];
+      if (current === undefined) return fail(404, "NOT_FOUND");
+      apps[index] = { ...current, adjust_app_token: body.adjust_app_token };
+      return HttpResponse.json({
+        app_id: current.id,
+        app_name: current.name,
+        os: current.os,
+        adjust_app_token: body.adjust_app_token,
+      });
+    }),
+    http.get(`${ROOT}/campaigns`, ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      const unmappedQuery =
+        params.get("limit") === String(UNMAPPED_LIMIT) &&
+        !params.has("cursor") &&
+        !params.has("app_id") &&
+        !params.has("os") &&
+        !params.has("label");
+      return unmappedQuery ? HttpResponse.json({ items: unmapped, next_cursor: null }) : undefined;
+    }),
+    http.put(`${ROOT}/campaigns/:id/app`, async ({ request, params }) => {
+      const body = (await request.json()) as Schemas["CampaignAppAssignment"];
+      unmapped = unmapped.filter((row) => row.id !== params["id"]);
+      return HttpResponse.json({
+        campaign_id: String(params["id"]),
+        app_id: body.app_id,
+        app_mapping_source: "manual",
+      });
+    }),
+
+    http.get(`${ROOT}/naming-conventions`, async ({ request }) => {
+      const forced = await controls(request);
+      if (forced) return forced;
+      const accountId = new URL(request.url).searchParams.get("ad_account_id");
+      return HttpResponse.json({
+        items: naming.filter((row) => accountId === null || row.ad_account_id === accountId),
+      });
+    }),
+    http.post(`${ROOT}/naming-conventions`, async ({ request }) => {
+      const denied = needsStepUp();
+      if (denied) return denied;
+      const body = (await request.json()) as Schemas["NamingConventionInput"];
+      const version =
+        Math.max(0, ...naming.filter((row) => row.ad_account_id === body.ad_account_id).map((row) => row.version)) + 1;
+      for (const row of naming) {
+        if (row.ad_account_id === body.ad_account_id && row.status === "active") row.status = "retired";
+      }
+      const created: Schemas["NamingConvention"] = {
+        id: nextId(),
+        ad_account_id: body.ad_account_id,
+        version,
+        separator: body.separator,
+        fields: body.fields,
+        status: "active",
+        created_at: now().toISOString(),
+      };
+      naming.push(created);
+      return HttpResponse.json(created, { status: 201 });
+    }),
+    http.post(`${ROOT}/naming-conventions/:id/preview`, async ({ request, params }) => {
+      const body = (await request.json()) as Schemas["NamingPreviewRequest"];
+      const convention = naming.find((row) => row.id === params["id"]);
+      if (convention === undefined) return fail(404, "NOT_FOUND");
+      const tokens = body.name.split(convention.separator);
+      const attributes: Record<string, string> = {};
+      let matched = convention.fields.length > 0;
+      for (const field of convention.fields) {
+        const token = tokens[field.position];
+        if (token === undefined || token === "") matched = false;
+        else attributes[field.attribute] = token;
+      }
+      return HttpResponse.json({ matched, attributes: matched ? attributes : {} });
+    }),
+
+    http.get(`${ROOT}/formula-versions`, async ({ request }) => {
+      const forced = await controls(request);
+      return forced ?? HttpResponse.json({ items: formulas });
+    }),
+    http.post(`${ROOT}/formula-versions`, async ({ request }) => {
+      const denied = needsStepUp();
+      if (denied) return denied;
+      const body = (await request.json()) as Schemas["FormulaVersionInput"];
+      const created: Schemas["FormulaVersion"] = {
+        id: nextId(),
+        app_id: body.app_id,
+        os: body.os,
+        weights: body.weights,
+        thresholds: body.thresholds,
+        status: "draft",
+        created_by: ADMIN_ID,
+        activated_at: null,
+      };
+      formulas.push(created);
+      return HttpResponse.json(created, { status: 201 });
+    }),
+    http.post(`${ROOT}/formula-versions/:id/activate`, ({ params }) => {
+      const denied = needsStepUp();
+      if (denied) return denied;
+      const target = formulas.find((row) => row.id === params["id"]);
+      if (target === undefined) return fail(404, "NOT_FOUND");
+      for (const row of formulas) {
+        if (row.app_id === target.app_id && row.os === target.os && row.status === "active") row.status = "retired";
+      }
+      target.status = "active";
+      target.activated_at = now().toISOString();
+      return HttpResponse.json(target);
+    }),
+
+    http.get(`${ROOT}/fx-rates`, async ({ request }) => {
+      const forced = await controls(request);
+      if (forced) return forced;
+      const params = new URL(request.url).searchParams;
+      const from = params.get("from") ?? "";
+      const to = params.get("to") ?? "9999-12-31";
+      const source = params.get("source_currency");
+      const items = fx.filter(
+        (row) => row.rate_date >= from && row.rate_date <= to && (source === null || row.source_currency === source),
+      );
+      return HttpResponse.json({ items });
+    }),
+    http.put(`${ROOT}/fx-rates/:date`, async ({ request, params }) => {
+      const denied = needsStepUp();
+      if (denied) return denied;
+      const body = (await request.json()) as Schemas["FxRateOverride"];
+      const date = String(params["date"]);
+      const next: Schemas["FxRate"] = {
+        rate_date: date,
+        source_currency: body.source_currency,
+        target_currency: body.target_currency,
+        rate: body.rate,
+        provider: "manual",
+        is_override: true,
+        provisional: false,
+        fetched_at: now().toISOString(),
+      };
+      const index = fx.findIndex(
+        (row) =>
+          row.rate_date === date &&
+          row.source_currency === body.source_currency &&
+          row.target_currency === body.target_currency,
+      );
+      if (index === -1) fx.push(next);
+      else fx[index] = next;
+      return HttpResponse.json(next);
+    }),
+  ];
+
+  return {
+    handlers,
+    grantStepUp: () => {
+      stepUpUntil = Date.now() + STEP_UP_MS;
+    },
+  };
+};

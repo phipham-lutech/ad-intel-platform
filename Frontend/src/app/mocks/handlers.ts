@@ -4,6 +4,8 @@ import { API_BASE_PATH } from "../../api/client";
 import { createMockHandlers } from "../../api/mocks/handlers";
 import { creativeHandlers } from "../../features/creatives/mocks/handlers";
 import { insightsHandlers } from "../../features/insights/mocks";
+import { createSettingsMock } from "../../features/settings/mocks/handlers";
+import { SETTINGS_PERMISSIONS } from "../../features/settings/mocks/seed";
 
 import { APPS, CAMPAIGNS } from "./fixtures";
 import { buildOverview } from "./overview";
@@ -40,6 +42,7 @@ const SESSION: Schemas["Session"] = {
       "insights.view",
       "insights.review",
       "data-health.view",
+      ...SETTINGS_PERMISSIONS,
     ],
     app_scope: { all: true, app_ids: [] },
     step_up_expires_at: null,
@@ -160,6 +163,7 @@ const handWritten: HttpHandler[] = [
 ];
 
 export const handlers: HttpHandler[] = [
+  ...createSettingsMock().handlers,
   ...handWritten,
   ...creativeHandlers,
   ...insightsHandlers,
