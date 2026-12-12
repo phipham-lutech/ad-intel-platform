@@ -9,13 +9,14 @@ import {
 
 import { filtersToSearch, parseFilters } from "../components/filters";
 import { LOGIN_PATH, TWO_FACTOR_PATH } from "../features/auth/paths";
+import { CampaignDetailPage } from "../features/campaigns/CampaignDetailPage";
+import { CampaignsPage } from "../features/campaigns/CampaignsPage";
+import { OverviewPage } from "../features/overview/OverviewPage";
 import { createSettingsRoutes } from "../features/settings/routes";
 
-import { PlaceholderPage } from "./pages/PlaceholderPage";
 import { RootLayout } from "./RootLayout";
 
 import type { FilterSearch } from "../components/filters";
-import type { AppPath } from "./nav";
 import type { RouterHistory } from "@tanstack/react-router";
 
 const FILTER_KEYS: (keyof FilterSearch)[] = ["app", "os", "platform", "range"];
@@ -26,12 +27,13 @@ const rootRoute = createRootRoute({
   search: { middlewares: [retainSearchParams<FilterSearch>(FILTER_KEYS)] },
 });
 
-const page = (path: AppPath, titleKey: string) =>
-  createRoute({
-    getParentRoute: () => rootRoute,
-    path,
-    component: () => <PlaceholderPage titleKey={titleKey} />,
-  });
+const overviewRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: OverviewPage });
+const campaignsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/campaigns", component: CampaignsPage });
+const campaignDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/campaigns/$campaignId",
+  component: CampaignDetailPage,
+});
 
 const insightsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -82,8 +84,9 @@ const dataHealthRoute = createRoute({
 });
 
 const routeTree = rootRoute.addChildren([
-  page("/", "nav.overview"),
-  page("/campaigns", "nav.campaigns"),
+  overviewRoute,
+  campaignsRoute,
+  campaignDetailRoute,
   creativesRoute,
   creativeDetailRoute,
   insightsRoute,
