@@ -1,0 +1,39 @@
+{
+  "valid": {
+    "range": {
+      "from": "2026-12-01",
+      "to": "2026-12-13"
+    }
+  },
+  "invalid": {
+    "missing_to": {
+      "base": "range",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/to"
+        }
+      ]
+    },
+    "extra_key": {
+      "base": "range",
+      "patch": [
+        {
+          "op": "add",
+          "path": "/tz",
+          "value": "UTC"
+        }
+      ]
+    },
+    "bad_from": {
+      "base": "range",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/from",
+          "value": "12/01/2026"
+        }
+      ]
+    }
+  }
+}

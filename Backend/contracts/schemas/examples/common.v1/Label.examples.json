@@ -1,0 +1,18 @@
+{
+  "valid": {
+    "winner": "winner",
+    "fatigued": "fatigued"
+  },
+  "invalid": {
+    "unknown": {
+      "base": "winner",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "loser"
+        }
+      ]
+    }
+  }
+}

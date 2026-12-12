@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.adintel.internal/schemas/common.v1.schema.json",
+  "description": "Shared building blocks referenced by every other contract. Has no root type.",
+  "$defs": {
+    "Uuid": {
+      "description": "Lowercase canonical UUID.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "CalendarDate": {
+      "description": "Calendar date YYYY-MM-DD. Reporting dates are in Asia/Ho_Chi_Minh (UTC+7).",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+    },
+    "Timestamp": {
+      "description": "RFC 3339 timestamp with an explicit offset (Z or +07:00).",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,9})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$"
+    },
+    "Decimal": {
+      "description": "Signed decimal number as a string, no exponent, no leading zeros. Used for every non-count metric.",
+      "type": "string",
+      "maxLength": 40,
+      "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+    },
+    "Money": {
+      "description": "Non-negative amount as a decimal string. Zero is \"0\"; Pending is null at the use site, never \"0\".",
+      "type": "string",
+      "maxLength": 40,
+      "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+    },
+    "Rate": {
+      "description": "Strictly positive decimal string, used for FX Rate (units of source currency per 1 USD).",
+      "type": "string",
+      "maxLength": 40,
+      "pattern": "^(0\\.[0-9]*[1-9][0-9]*|[1-9][0-9]*(\\.[0-9]+)?)$"
+    },
+    "Percent": {
+      "description": "Value in 0..100 as a decimal string (percentile, score, Data Trust, Coverage).",
+      "type": "string",
+      "pattern": "^(100(\\.0+)?|[1-9]?[0-9](\\.[0-9]+)?)$"
+    },
+    "CurrencyCode": {
+      "description": "ISO 4217 currency code.",
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "Sha256": {
+      "description": "Lowercase hex SHA-256 digest.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "ExternalId": {
+      "description": "Identifier issued by an external system (Ad Account id, ad id, media ref, Adjust token).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_.:-]+$"
+    },
+    "HttpUrl": {
+      "description": "Absolute http or https URL made of printable ASCII (percent-encode anything else).",
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^https?://[!-~]+$"
+    },
+    "Confidence": {
+      "description": "Probability in 0..1 reported by a model; the only JSON number allowed in contracts.",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "Os": {
+      "type": "string",
+      "enum": ["android", "ios"]
+    },
+    "PlatformCode": {
+      "description": "Ad Platform registry code (ad_platforms.code), for example meta, google, tiktok.",
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "CohortAge": {
+      "type": "string",
+      "enum": ["d0", "d1", "d3", "d7", "d14", "d30"]
+    },
+    "ReportingHour": {
+      "description": "Hour 0..23 in UTC+7 within a Reporting Date.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 23
+    },
+    "Count": {
+      "description": "Non-negative safe integer count (installs, impressions, clicks).",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "Level": {
+      "type": "string",
+      "enum": ["campaign", "creative"]
+    },
+    "Label": {
+      "type": "string",
+      "enum": ["learning", "candidate", "winner", "underperform", "fatigued"]
+    },
+    "GateCode": {
+      "type": "string",
+      "enum": ["G1", "G2", "G3", "G4", "G5"]
+    },
+    "EvidenceId": {
+      "description": "Evidence Pack fact id E1..En.",
+      "type": "string",
+      "pattern": "^E[1-9][0-9]{0,3}$"
+    },
+    "CreativeAttribute": {
+      "type": "string",
+      "enum": [
+        "format",
+        "concept",
+        "hook_type",
+        "hook_seconds",
+        "opening_visual",
+        "pace_bucket",
+        "cta",
+        "aspect_ratio",
+        "audience",
+        "proof"
+      ]
+    },
+    "AttributeValue": {
+      "description": "Catalog slug of a Creative Attribute value; hook_seconds uses a decimal string such as 1.5.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9_.]*$"
+    },
+    "Cursor": {
+      "description": "Opaque pagination cursor.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "SortOrder": {
+      "type": "string",
+      "enum": ["asc", "desc"]
+    },
+    "DateRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to"],
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/CalendarDate"
+        },
+        "to": {
+          "$ref": "#/$defs/CalendarDate"
+        }
+      },
+      "description": "Inclusive range of calendar dates; from <= to is checked by the consumer."
+    },
+    "Gates": {
+      "description": "Gate outcome per Gate; null when no Evaluation exists yet.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["g1_days", "g2_spend", "g3_installs", "g4_trust", "g5_stability"],
+      "properties": {
+        "g1_days": {
+          "type": ["boolean", "null"]
+        },
+        "g2_spend": {
+          "type": ["boolean", "null"]
+        },
+        "g3_installs": {
+          "type": ["boolean", "null"]
+        },
+        "g4_trust": {
+          "type": ["boolean", "null"]
+        },
+        "g5_stability": {
+          "type": ["boolean", "null"]
+        }
+      }
+    }
+  }
+}

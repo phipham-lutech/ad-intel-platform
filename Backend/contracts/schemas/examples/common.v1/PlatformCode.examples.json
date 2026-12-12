@@ -1,0 +1,38 @@
+{
+  "valid": {
+    "meta": "meta",
+    "snake": "apple_search"
+  },
+  "invalid": {
+    "caps": {
+      "base": "meta",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "META"
+        }
+      ]
+    },
+    "digit_first": {
+      "base": "meta",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "1meta"
+        }
+      ]
+    },
+    "empty": {
+      "base": "meta",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": ""
+        }
+      ]
+    }
+  }
+}

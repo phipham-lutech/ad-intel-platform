@@ -1,0 +1,37 @@
+{
+  "valid": {
+    "lower": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c6d"
+  },
+  "invalid": {
+    "upper": {
+      "base": "lower",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "0B8F6C1E-3D2A-4F5B-9C7D-1E2F3A4B5C6D"
+        }
+      ]
+    },
+    "short": {
+      "base": "lower",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "0b8f6c1e"
+        }
+      ]
+    },
+    "number": {
+      "base": "lower",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": 1
+        }
+      ]
+    }
+  }
+}

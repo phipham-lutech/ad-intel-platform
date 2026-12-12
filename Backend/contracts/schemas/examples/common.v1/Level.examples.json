@@ -1,0 +1,17 @@
+{
+  "valid": {
+    "campaign": "campaign"
+  },
+  "invalid": {
+    "ad": {
+      "base": "campaign",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "ad"
+        }
+      ]
+    }
+  }
+}

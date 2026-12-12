@@ -1,0 +1,171 @@
+{
+  "valid": {
+    "cohort_batch_completed": {
+      "schema_version": 1,
+      "type": "cohort.batch.completed",
+      "event_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c6d",
+      "occurred_at": "2026-12-13T03:10:00+07:00",
+      "batch": "cohort_maturity",
+      "install_dates": {
+        "from": "2026-10-14",
+        "to": "2026-12-05"
+      },
+      "app_ids": ["1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e", "2da08e3a-5f4c-4b7d-9e9f-3a4b5c6d7e8f"]
+    },
+    "fx_updated": {
+      "schema_version": 1,
+      "type": "fx.updated",
+      "event_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c6d",
+      "occurred_at": "2026-12-13T03:10:00+07:00",
+      "rate_date": "2026-12-12",
+      "source_currency": "VND",
+      "target_currency": "USD",
+      "rate": "25420.0000",
+      "provider": "vietcombank",
+      "provisional": false,
+      "replaced_provisional": true
+    },
+    "spend_revised": {
+      "schema_version": 1,
+      "type": "spend.revised",
+      "event_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c6d",
+      "occurred_at": "2026-12-13T03:10:00+07:00",
+      "reporting_date": "2026-12-08",
+      "ad_account_id": "3eb19f4b-6a5d-4c8e-8faa-4b5c6d7e8f90",
+      "platform_code": "meta",
+      "old_spend_usd": "1200.5000",
+      "new_spend_usd": "0",
+      "app_ids": []
+    },
+    "mapping_changed": {
+      "schema_version": 1,
+      "type": "mapping.changed",
+      "event_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c6d",
+      "occurred_at": "2026-12-13T03:10:00+07:00",
+      "campaign_id": "4fc2a05c-7b6e-4d9f-9abb-5c6d7e8f90a1",
+      "previous_app_id": null,
+      "app_id": "1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e",
+      "app_mapping_source": "manual"
+    }
+  },
+  "invalid": {
+    "unknown_type": {
+      "base": "fx_updated",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/type",
+          "value": "fx.deleted"
+        }
+      ]
+    },
+    "missing_type": {
+      "base": "fx_updated",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/type"
+        }
+      ]
+    },
+    "rate_as_number": {
+      "base": "fx_updated",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/rate",
+          "value": 25420
+        }
+      ]
+    },
+    "rate_zero": {
+      "base": "fx_updated",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/rate",
+          "value": "0"
+        }
+      ]
+    },
+    "target_not_usd": {
+      "base": "fx_updated",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/target_currency",
+          "value": "EUR"
+        }
+      ]
+    },
+    "spend_as_number": {
+      "base": "spend_revised",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/new_spend_usd",
+          "value": 0
+        }
+      ]
+    },
+    "spend_negative": {
+      "base": "spend_revised",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/old_spend_usd",
+          "value": "-5"
+        }
+      ]
+    },
+    "spend_pending_null": {
+      "base": "spend_revised",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/new_spend_usd",
+          "value": null
+        }
+      ]
+    },
+    "batch_without_apps": {
+      "base": "cohort_batch_completed",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/app_ids",
+          "value": []
+        }
+      ]
+    },
+    "mapping_missing_previous": {
+      "base": "mapping_changed",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/previous_app_id"
+        }
+      ]
+    },
+    "fields_of_other_event": {
+      "base": "mapping_changed",
+      "patch": [
+        {
+          "op": "add",
+          "path": "/rate",
+          "value": "25420"
+        }
+      ]
+    },
+    "schema_version_2": {
+      "base": "spend_revised",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/schema_version",
+          "value": 2
+        }
+      ]
+    }
+  }
+}

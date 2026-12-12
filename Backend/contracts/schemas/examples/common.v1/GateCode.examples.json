@@ -1,0 +1,27 @@
+{
+  "valid": {
+    "g1": "G1"
+  },
+  "invalid": {
+    "g6": {
+      "base": "g1",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "G6"
+        }
+      ]
+    },
+    "lower": {
+      "base": "g1",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "g1"
+        }
+      ]
+    }
+  }
+}

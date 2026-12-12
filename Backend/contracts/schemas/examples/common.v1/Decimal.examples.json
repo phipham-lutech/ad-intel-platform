@@ -1,0 +1,79 @@
+{
+  "valid": {
+    "zero": "0",
+    "negative": "-12.5",
+    "scaled": "25420.0000"
+  },
+  "invalid": {
+    "number": {
+      "base": "zero",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": 0
+        }
+      ]
+    },
+    "exponent": {
+      "base": "zero",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "1e3"
+        }
+      ]
+    },
+    "leading_zero": {
+      "base": "zero",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "012"
+        }
+      ]
+    },
+    "plus": {
+      "base": "zero",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "+1"
+        }
+      ]
+    },
+    "trailing_dot": {
+      "base": "zero",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "1."
+        }
+      ]
+    },
+    "null": {
+      "base": "zero",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": null
+        }
+      ]
+    },
+    "empty": {
+      "base": "zero",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": ""
+        }
+      ]
+    }
+  }
+}

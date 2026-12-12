@@ -1,0 +1,74 @@
+{
+  "valid": {
+    "guesses": {
+      "attributes": [
+        {
+          "attribute": "format",
+          "value": "video",
+          "confidence": 0.97
+        },
+        {
+          "attribute": "hook_seconds",
+          "value": "1.5",
+          "confidence": 0.72
+        },
+        {
+          "attribute": "cta",
+          "value": "install_now",
+          "confidence": 0
+        }
+      ]
+    }
+  },
+  "invalid": {
+    "confidence_over_one": {
+      "base": "guesses",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/attributes/0/confidence",
+          "value": 1.2
+        }
+      ]
+    },
+    "confidence_string": {
+      "base": "guesses",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/attributes/0/confidence",
+          "value": "0.97"
+        }
+      ]
+    },
+    "confidence_missing": {
+      "base": "guesses",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/attributes/1/confidence"
+        }
+      ]
+    },
+    "unknown_attribute": {
+      "base": "guesses",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/attributes/2/attribute",
+          "value": "mood"
+        }
+      ]
+    },
+    "extra_reasoning": {
+      "base": "guesses",
+      "patch": [
+        {
+          "op": "add",
+          "path": "/attributes/0/reasoning",
+          "value": "looks like UGC"
+        }
+      ]
+    }
+  }
+}

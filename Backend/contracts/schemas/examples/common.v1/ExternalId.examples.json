@@ -1,0 +1,49 @@
+{
+  "valid": {
+    "meta_act": "act_1234567890",
+    "adjust": "abc123xyz",
+    "colon": "123:456"
+  },
+  "invalid": {
+    "space": {
+      "base": "meta_act",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "act 123"
+        }
+      ]
+    },
+    "empty": {
+      "base": "meta_act",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": ""
+        }
+      ]
+    },
+    "slash": {
+      "base": "meta_act",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "a/b"
+        }
+      ]
+    },
+    "number": {
+      "base": "meta_act",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": 123
+        }
+      ]
+    }
+  }
+}

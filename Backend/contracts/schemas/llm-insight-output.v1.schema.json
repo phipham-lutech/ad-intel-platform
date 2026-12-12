@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.adintel.internal/schemas/llm-insight-output.v1.schema.json",
+  "title": "LlmInsightOutput",
+  "description": "JSON the model returns for purpose INSIGHT_DRAFT; each draft becomes an Insight in status proposed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["insights"],
+  "properties": {
+    "insights": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 10,
+      "items": {
+        "$ref": "#/$defs/InsightDraft"
+      }
+    }
+  },
+  "$defs": {
+    "InsightDraft": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["statement_code", "attribute", "value", "evidence_ids", "text_vi"],
+      "properties": {
+        "statement_code": {
+          "type": "string",
+          "enum": ["attribute_value_outperforms", "attribute_value_underperforms"]
+        },
+        "attribute": {
+          "$ref": "common.v1.schema.json#/$defs/CreativeAttribute"
+        },
+        "value": {
+          "$ref": "common.v1.schema.json#/$defs/AttributeValue"
+        },
+        "evidence_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "$ref": "common.v1.schema.json#/$defs/EvidenceId"
+          },
+          "description": "Evidence ids of the lift_results rows the draft is based on."
+        },
+        "text_vi": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        }
+      }
+    }
+  }
+}

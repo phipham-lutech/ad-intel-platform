@@ -1,0 +1,49 @@
+{
+  "valid": {
+    "high": 0.93,
+    "zero": 0,
+    "one": 1
+  },
+  "invalid": {
+    "over": {
+      "base": "high",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": 1.01
+        }
+      ]
+    },
+    "negative": {
+      "base": "high",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": -0.1
+        }
+      ]
+    },
+    "string": {
+      "base": "high",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "0.9"
+        }
+      ]
+    },
+    "null": {
+      "base": "high",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": null
+        }
+      ]
+    }
+  }
+}

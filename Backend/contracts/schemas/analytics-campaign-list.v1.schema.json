@@ -1,0 +1,271 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.adintel.internal/schemas/analytics-campaign-list.v1.schema.json",
+  "title": "AnalyticsCampaignList",
+  "description": "Page of Campaign rows with metrics and Evaluation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "rows", "next_cursor", "total"],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "rows": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 200,
+      "items": {
+        "$ref": "#/$defs/CampaignRow"
+      }
+    },
+    "next_cursor": {
+      "anyOf": [
+        {
+          "$ref": "common.v1.schema.json#/$defs/Cursor"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "total": {
+      "$ref": "common.v1.schema.json#/$defs/Count"
+    }
+  },
+  "$defs": {
+    "AnalyticsCampaignListQuery": {
+      "type": "object",
+      "description": "JSON body of POST /internal/analytics/campaign-list, sent by api after Permission and App Scope checks.",
+      "additionalProperties": false,
+      "required": [
+        "app_ids",
+        "os",
+        "platform_code",
+        "range",
+        "cohort_age",
+        "label",
+        "search",
+        "sort",
+        "cursor",
+        "limit"
+      ],
+      "properties": {
+        "app_ids": {
+          "type": "array",
+          "description": "App Scope resolved by api. Empty means the user may see no App and the response has no rows, never all Apps.",
+          "minItems": 0,
+          "maxItems": 1000,
+          "items": {
+            "$ref": "common.v1.schema.json#/$defs/Uuid"
+          }
+        },
+        "os": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Os"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "platform_code": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/PlatformCode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "range": {
+          "$ref": "common.v1.schema.json#/$defs/DateRange"
+        },
+        "cohort_age": {
+          "$ref": "common.v1.schema.json#/$defs/CohortAge"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Label"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "search": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Case-insensitive substring of the Campaign name.",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sort": {
+          "$ref": "#/$defs/CampaignSort"
+        },
+        "cursor": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Cursor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      }
+    },
+    "CampaignSort": {
+      "type": "object",
+      "description": "Rows with null in the sort field always come last.",
+      "additionalProperties": false,
+      "required": ["field", "order"],
+      "properties": {
+        "field": {
+          "type": "string",
+          "enum": ["spend_usd", "attributed_installs", "cpi", "roas", "ipm", "score", "name"]
+        },
+        "order": {
+          "$ref": "common.v1.schema.json#/$defs/SortOrder"
+        }
+      }
+    },
+    "CampaignRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "campaign_id",
+        "name",
+        "platform_code",
+        "app_id",
+        "os",
+        "spend_usd",
+        "attributed_installs",
+        "cpi",
+        "roas",
+        "ipm",
+        "score",
+        "label",
+        "gates",
+        "data_trust",
+        "mmp_pending"
+      ],
+      "properties": {
+        "campaign_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "platform_code": {
+          "$ref": "common.v1.schema.json#/$defs/PlatformCode"
+        },
+        "app_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "os": {
+          "$ref": "common.v1.schema.json#/$defs/Os"
+        },
+        "spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money"
+        },
+        "attributed_installs": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cpi": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "roas": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ipm": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "score": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Percent",
+              "description": "null when not evaluated yet or the Peer Group is under 5."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Label"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gates": {
+          "$ref": "common.v1.schema.json#/$defs/Gates"
+        },
+        "data_trust": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Percent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mmp_pending": {
+          "type": "boolean",
+          "description": "True when some Attributed Install or Cohort revenue in range is Pending."
+        }
+      }
+    }
+  }
+}

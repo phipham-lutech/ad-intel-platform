@@ -1,0 +1,124 @@
+{
+  "valid": {
+    "page": {
+      "schema_version": 1,
+      "rows": [
+        {
+          "campaign_id": "3eb19f4b-6a5d-4c8e-8faa-4b5c6d7e8f90",
+          "name": "SM | Android | VN | AEO",
+          "platform_code": "google",
+          "app_id": "1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e",
+          "os": "android",
+          "spend_usd": "812.3300",
+          "attributed_installs": 401,
+          "cpi": "2.0258",
+          "roas": "0.5102",
+          "ipm": "8.31",
+          "score": "74.2",
+          "label": "winner",
+          "gates": {
+            "g1_days": true,
+            "g2_spend": true,
+            "g3_installs": true,
+            "g4_trust": true,
+            "g5_stability": true
+          },
+          "data_trust": "93",
+          "mmp_pending": false
+        },
+        {
+          "campaign_id": "3eb19f4b-6a5d-4c8e-8faa-4b5c6d7e8f90",
+          "name": "SM | Android | VN | AEO",
+          "platform_code": "google",
+          "app_id": "1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e",
+          "os": "android",
+          "spend_usd": "812.3300",
+          "attributed_installs": null,
+          "cpi": null,
+          "roas": null,
+          "ipm": null,
+          "score": null,
+          "label": null,
+          "gates": {
+            "g1_days": null,
+            "g2_spend": null,
+            "g3_installs": null,
+            "g4_trust": null,
+            "g5_stability": null
+          },
+          "data_trust": null,
+          "mmp_pending": true
+        }
+      ],
+      "next_cursor": "eyJvIjoyfQ",
+      "total": 2
+    },
+    "empty": {
+      "schema_version": 1,
+      "rows": [],
+      "next_cursor": null,
+      "total": 0
+    }
+  },
+  "invalid": {
+    "score_101": {
+      "base": "page",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/rows/0/score",
+          "value": "101"
+        }
+      ]
+    },
+    "label_unknown": {
+      "base": "page",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/rows/0/label",
+          "value": "champion"
+        }
+      ]
+    },
+    "gate_missing": {
+      "base": "page",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/rows/0/gates/g4_trust"
+        }
+      ]
+    },
+    "cursor_empty": {
+      "base": "page",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/next_cursor",
+          "value": ""
+        }
+      ]
+    },
+    "roas_comma": {
+      "base": "page",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/rows/0/roas",
+          "value": "0,51"
+        }
+      ]
+    },
+    "extra_column": {
+      "base": "page",
+      "patch": [
+        {
+          "op": "add",
+          "path": "/rows/0/ctr",
+          "value": "1.2"
+        }
+      ]
+    }
+  }
+}

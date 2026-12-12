@@ -1,0 +1,28 @@
+{
+  "valid": {
+    "android": "android",
+    "ios": "ios"
+  },
+  "invalid": {
+    "all": {
+      "base": "android",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "all"
+        }
+      ]
+    },
+    "caps": {
+      "base": "android",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "Android"
+        }
+      ]
+    }
+  }
+}

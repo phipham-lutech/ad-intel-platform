@@ -1,0 +1,310 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.adintel.internal/schemas/analytics-creative-list.v1.schema.json",
+  "title": "AnalyticsCreativeList",
+  "description": "Page of Creative rows, one per Evaluation unit (Creative, App, OS, Ad Platform).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "rows", "next_cursor", "total"],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "rows": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 200,
+      "items": {
+        "$ref": "#/$defs/CreativeRow"
+      }
+    },
+    "next_cursor": {
+      "anyOf": [
+        {
+          "$ref": "common.v1.schema.json#/$defs/Cursor"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "total": {
+      "$ref": "common.v1.schema.json#/$defs/Count"
+    }
+  },
+  "$defs": {
+    "AnalyticsCreativeListQuery": {
+      "type": "object",
+      "description": "JSON body of POST /internal/analytics/creative-list, sent by api after Permission and App Scope checks.",
+      "additionalProperties": false,
+      "required": [
+        "app_ids",
+        "os",
+        "platform_code",
+        "range",
+        "cohort_age",
+        "label",
+        "attributes",
+        "search",
+        "sort",
+        "cursor",
+        "limit"
+      ],
+      "properties": {
+        "app_ids": {
+          "type": "array",
+          "description": "App Scope resolved by api. Empty means the user may see no App and the response has no rows, never all Apps.",
+          "minItems": 0,
+          "maxItems": 1000,
+          "items": {
+            "$ref": "common.v1.schema.json#/$defs/Uuid"
+          }
+        },
+        "os": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Os"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "platform_code": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/PlatformCode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "range": {
+          "$ref": "common.v1.schema.json#/$defs/DateRange"
+        },
+        "cohort_age": {
+          "$ref": "common.v1.schema.json#/$defs/CohortAge"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Label"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "attributes": {
+          "type": "array",
+          "description": "Every filter must match (AND).",
+          "minItems": 0,
+          "maxItems": 10,
+          "items": {
+            "$ref": "#/$defs/AttributeFilter"
+          }
+        },
+        "search": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Case-insensitive substring of the Creative display name.",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sort": {
+          "$ref": "#/$defs/CreativeSort"
+        },
+        "cursor": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Cursor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      }
+    },
+    "AttributeFilter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attribute", "value"],
+      "properties": {
+        "attribute": {
+          "$ref": "common.v1.schema.json#/$defs/CreativeAttribute"
+        },
+        "value": {
+          "$ref": "common.v1.schema.json#/$defs/AttributeValue"
+        }
+      }
+    },
+    "CreativeSort": {
+      "type": "object",
+      "description": "Rows with null in the sort field always come last.",
+      "additionalProperties": false,
+      "required": ["field", "order"],
+      "properties": {
+        "field": {
+          "type": "string",
+          "enum": ["spend_usd", "attributed_installs", "cpi", "roas", "ipm", "score", "hook_rate", "display_name"]
+        },
+        "order": {
+          "$ref": "common.v1.schema.json#/$defs/SortOrder"
+        }
+      }
+    },
+    "CreativeRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "creative_id",
+        "display_name",
+        "thumbnail_url",
+        "app_id",
+        "os",
+        "platform_code",
+        "spend_usd",
+        "attributed_installs",
+        "cpi",
+        "roas",
+        "ipm",
+        "hook_rate",
+        "score",
+        "label",
+        "platform_only",
+        "gates",
+        "mmp_pending"
+      ],
+      "properties": {
+        "creative_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "thumbnail_url": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/HttpUrl"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "app_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "os": {
+          "$ref": "common.v1.schema.json#/$defs/Os"
+        },
+        "platform_code": {
+          "$ref": "common.v1.schema.json#/$defs/PlatformCode"
+        },
+        "spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money"
+        },
+        "attributed_installs": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cpi": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "roas": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ipm": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hook_rate": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "Only set when the query filters one Ad Platform; null otherwise or when the platform has no Hook View."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "score": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Percent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Label"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "platform_only": {
+          "type": "boolean",
+          "description": "True when Adjust has no creative level data for this row."
+        },
+        "gates": {
+          "$ref": "common.v1.schema.json#/$defs/Gates"
+        },
+        "mmp_pending": {
+          "type": "boolean",
+          "description": "True when some Attributed Install or Cohort revenue in range is Pending."
+        }
+      }
+    }
+  }
+}

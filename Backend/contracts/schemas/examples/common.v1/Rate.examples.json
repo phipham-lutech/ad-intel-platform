@@ -1,0 +1,48 @@
+{
+  "valid": {
+    "vnd": "25420.0000",
+    "small": "0.00004"
+  },
+  "invalid": {
+    "zero": {
+      "base": "vnd",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "0"
+        }
+      ]
+    },
+    "zero_scaled": {
+      "base": "vnd",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "0.000"
+        }
+      ]
+    },
+    "negative": {
+      "base": "vnd",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "-25420"
+        }
+      ]
+    },
+    "number": {
+      "base": "vnd",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": 25420
+        }
+      ]
+    }
+  }
+}

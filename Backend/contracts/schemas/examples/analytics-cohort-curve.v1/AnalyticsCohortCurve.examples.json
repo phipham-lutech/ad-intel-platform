@@ -1,0 +1,164 @@
+{
+  "valid": {
+    "curve": {
+      "schema_version": 1,
+      "points": [
+        {
+          "cohort_age": "d0",
+          "spend_usd": "812.3300",
+          "attributed_installs": 401,
+          "ad_rev": "120.1000",
+          "iap_rev": "0",
+          "sub_rev": "0",
+          "total_rev": "120.1000",
+          "roas": "0.1478",
+          "ltv": "0.2995",
+          "matured": true
+        },
+        {
+          "cohort_age": "d7",
+          "spend_usd": "812.3300",
+          "attributed_installs": 401,
+          "ad_rev": null,
+          "iap_rev": null,
+          "sub_rev": null,
+          "total_rev": null,
+          "roas": null,
+          "ltv": null,
+          "matured": false
+        }
+      ]
+    },
+    "empty": {
+      "schema_version": 1,
+      "points": []
+    }
+  },
+  "invalid": {
+    "pending_as_zero_number": {
+      "base": "curve",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/points/1/ad_rev",
+          "value": 0
+        }
+      ]
+    },
+    "negative_rev": {
+      "base": "curve",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/points/0/ad_rev",
+          "value": "-1"
+        }
+      ]
+    },
+    "seven_points": {
+      "base": "curve",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/points",
+          "value": [
+            {
+              "cohort_age": "d0",
+              "spend_usd": "812.3300",
+              "attributed_installs": 401,
+              "ad_rev": "120.1000",
+              "iap_rev": "0",
+              "sub_rev": "0",
+              "total_rev": "120.1000",
+              "roas": "0.1478",
+              "ltv": "0.2995",
+              "matured": true
+            },
+            {
+              "cohort_age": "d7",
+              "spend_usd": "812.3300",
+              "attributed_installs": 401,
+              "ad_rev": null,
+              "iap_rev": null,
+              "sub_rev": null,
+              "total_rev": null,
+              "roas": null,
+              "ltv": null,
+              "matured": false
+            },
+            {
+              "cohort_age": "d0",
+              "spend_usd": "812.3300",
+              "attributed_installs": 401,
+              "ad_rev": "120.1000",
+              "iap_rev": "0",
+              "sub_rev": "0",
+              "total_rev": "120.1000",
+              "roas": "0.1478",
+              "ltv": "0.2995",
+              "matured": true
+            },
+            {
+              "cohort_age": "d7",
+              "spend_usd": "812.3300",
+              "attributed_installs": 401,
+              "ad_rev": null,
+              "iap_rev": null,
+              "sub_rev": null,
+              "total_rev": null,
+              "roas": null,
+              "ltv": null,
+              "matured": false
+            },
+            {
+              "cohort_age": "d0",
+              "spend_usd": "812.3300",
+              "attributed_installs": 401,
+              "ad_rev": "120.1000",
+              "iap_rev": "0",
+              "sub_rev": "0",
+              "total_rev": "120.1000",
+              "roas": "0.1478",
+              "ltv": "0.2995",
+              "matured": true
+            },
+            {
+              "cohort_age": "d7",
+              "spend_usd": "812.3300",
+              "attributed_installs": 401,
+              "ad_rev": null,
+              "iap_rev": null,
+              "sub_rev": null,
+              "total_rev": null,
+              "roas": null,
+              "ltv": null,
+              "matured": false
+            },
+            {
+              "cohort_age": "d0",
+              "spend_usd": "812.3300",
+              "attributed_installs": 401,
+              "ad_rev": "120.1000",
+              "iap_rev": "0",
+              "sub_rev": "0",
+              "total_rev": "120.1000",
+              "roas": "0.1478",
+              "ltv": "0.2995",
+              "matured": true
+            }
+          ]
+        }
+      ]
+    },
+    "matured_null": {
+      "base": "curve",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/points/0/matured",
+          "value": null
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,121 @@
+{
+  "valid": {
+    "meta_hot": {
+      "schema_version": 1,
+      "source": "meta",
+      "account_id": "act_1234567890",
+      "kind": "delivery",
+      "reporting_date": "2026-12-12",
+      "hours": [22, 23],
+      "hourly_unavailable": false,
+      "r2_key": "raw/meta/2026-12-12/act_1234567890_3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f.json.zst",
+      "sha256": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+      "fetched_at": "2026-12-13T00:10:00+07:00",
+      "fx_provisional": false
+    },
+    "adjust_cohort": {
+      "schema_version": 1,
+      "source": "adjust",
+      "account_id": "abc123xyz",
+      "kind": "cohort",
+      "reporting_date": "2026-12-05",
+      "hours": [],
+      "hourly_unavailable": false,
+      "r2_key": "raw/adjust/2026-12-05/abc123xyz_3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f.json.zst",
+      "sha256": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+      "fetched_at": "2026-12-13T02:05:00+07:00",
+      "fx_provisional": true
+    }
+  },
+  "invalid": {
+    "schema_version_2": {
+      "base": "meta_hot",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/schema_version",
+          "value": 2
+        }
+      ]
+    },
+    "unknown_source": {
+      "base": "meta_hot",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/source",
+          "value": "snapchat"
+        }
+      ]
+    },
+    "hour_24": {
+      "base": "meta_hot",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/hours/1",
+          "value": 24
+        }
+      ]
+    },
+    "missing_sha": {
+      "base": "meta_hot",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/sha256"
+        }
+      ]
+    },
+    "r2_key_layout": {
+      "base": "meta_hot",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/r2_key",
+          "value": "meta/act_1/payload.json"
+        }
+      ]
+    },
+    "extra_field": {
+      "base": "meta_hot",
+      "patch": [
+        {
+          "op": "add",
+          "path": "/payload",
+          "value": {}
+        }
+      ]
+    },
+    "fx_provisional_string": {
+      "base": "meta_hot",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/fx_provisional",
+          "value": "false"
+        }
+      ]
+    },
+    "fetched_at_without_offset": {
+      "base": "meta_hot",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/fetched_at",
+          "value": "2026-12-13 00:10:00"
+        }
+      ]
+    },
+    "null_account": {
+      "base": "meta_hot",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/account_id",
+          "value": null
+        }
+      ]
+    }
+  }
+}

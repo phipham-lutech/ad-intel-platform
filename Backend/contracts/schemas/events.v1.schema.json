@@ -1,0 +1,226 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.adintel.internal/schemas/events.v1.schema.json",
+  "title": "Event",
+  "description": "Message on Redis Stream events, stored as JSON in the entry field payload. Discriminated by type.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/CohortBatchCompleted"
+    },
+    {
+      "$ref": "#/$defs/FxUpdated"
+    },
+    {
+      "$ref": "#/$defs/SpendRevised"
+    },
+    {
+      "$ref": "#/$defs/MappingChanged"
+    }
+  ],
+  "$defs": {
+    "CohortBatchCompleted": {
+      "type": "object",
+      "description": "Workers finished a cohort-maturity or mmp-hot batch; data-core runs rollup, Evaluation and Lift for these apps.",
+      "additionalProperties": false,
+      "required": ["schema_version", "type", "event_id", "occurred_at", "batch", "install_dates", "app_ids"],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "cohort.batch.completed"
+        },
+        "event_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "occurred_at": {
+          "$ref": "common.v1.schema.json#/$defs/Timestamp"
+        },
+        "batch": {
+          "type": "string",
+          "enum": ["cohort_maturity", "mmp_hot", "backfill"]
+        },
+        "install_dates": {
+          "$ref": "common.v1.schema.json#/$defs/DateRange"
+        },
+        "app_ids": {
+          "type": "array",
+          "description": "Apps whose cohort rows were refreshed by the batch.",
+          "minItems": 1,
+          "maxItems": 500,
+          "items": {
+            "$ref": "common.v1.schema.json#/$defs/Uuid"
+          }
+        }
+      }
+    },
+    "FxUpdated": {
+      "type": "object",
+      "description": "A FX Rate for a date was stored or replaced; data-core recomputes spend_usd and rollups of that date.",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "event_id",
+        "occurred_at",
+        "rate_date",
+        "source_currency",
+        "target_currency",
+        "rate",
+        "provider",
+        "provisional",
+        "replaced_provisional"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "fx.updated"
+        },
+        "event_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "occurred_at": {
+          "$ref": "common.v1.schema.json#/$defs/Timestamp"
+        },
+        "rate_date": {
+          "$ref": "common.v1.schema.json#/$defs/CalendarDate"
+        },
+        "source_currency": {
+          "$ref": "common.v1.schema.json#/$defs/CurrencyCode"
+        },
+        "target_currency": {
+          "const": "USD"
+        },
+        "rate": {
+          "$ref": "common.v1.schema.json#/$defs/Rate",
+          "description": "Units of source_currency per 1 USD, for example 25420.0000."
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["vietcombank", "open_er_api", "override"]
+        },
+        "provisional": {
+          "type": "boolean",
+          "description": "True while the rate is still a Provisional FX fallback."
+        },
+        "replaced_provisional": {
+          "type": "boolean",
+          "description": "True when this rate replaces a Provisional FX rate."
+        }
+      }
+    },
+    "SpendRevised": {
+      "type": "object",
+      "description": "Spend of a Reporting Date inside the 7 day window changed; consumers invalidate Cost Export cache.",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "event_id",
+        "occurred_at",
+        "reporting_date",
+        "ad_account_id",
+        "platform_code",
+        "old_spend_usd",
+        "new_spend_usd",
+        "app_ids"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "spend.revised"
+        },
+        "event_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "occurred_at": {
+          "$ref": "common.v1.schema.json#/$defs/Timestamp"
+        },
+        "reporting_date": {
+          "$ref": "common.v1.schema.json#/$defs/CalendarDate"
+        },
+        "ad_account_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "platform_code": {
+          "$ref": "common.v1.schema.json#/$defs/PlatformCode"
+        },
+        "old_spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money"
+        },
+        "new_spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money"
+        },
+        "app_ids": {
+          "type": "array",
+          "description": "Mapped apps touched by the revision; empty when every campaign is unmapped.",
+          "minItems": 0,
+          "maxItems": 500,
+          "items": {
+            "$ref": "common.v1.schema.json#/$defs/Uuid"
+          }
+        }
+      }
+    },
+    "MappingChanged": {
+      "type": "object",
+      "description": "A Campaign was mapped to an App or moved between Apps; data-core recomputes rollups and clears cache.",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "event_id",
+        "occurred_at",
+        "campaign_id",
+        "previous_app_id",
+        "app_id",
+        "app_mapping_source"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "mapping.changed"
+        },
+        "event_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "occurred_at": {
+          "$ref": "common.v1.schema.json#/$defs/Timestamp"
+        },
+        "campaign_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "previous_app_id": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "app_id": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "app_mapping_source": {
+          "type": "string",
+          "enum": ["platform", "manual"]
+        }
+      }
+    }
+  }
+}

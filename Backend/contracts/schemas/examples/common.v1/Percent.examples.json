@@ -1,0 +1,39 @@
+{
+  "valid": {
+    "zero": "0",
+    "hundred": "100",
+    "fraction": "82.75"
+  },
+  "invalid": {
+    "over": {
+      "base": "zero",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "100.5"
+        }
+      ]
+    },
+    "negative": {
+      "base": "zero",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "-1"
+        }
+      ]
+    },
+    "number": {
+      "base": "zero",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": 50
+        }
+      ]
+    }
+  }
+}

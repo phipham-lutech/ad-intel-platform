@@ -1,0 +1,38 @@
+{
+  "valid": {
+    "slug": "ugc_selfie",
+    "seconds": "1.5"
+  },
+  "invalid": {
+    "caps": {
+      "base": "slug",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "UGC"
+        }
+      ]
+    },
+    "space": {
+      "base": "slug",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "ugc selfie"
+        }
+      ]
+    },
+    "empty": {
+      "base": "slug",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": ""
+        }
+      ]
+    }
+  }
+}

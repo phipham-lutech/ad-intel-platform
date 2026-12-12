@@ -1,0 +1,180 @@
+{
+  "valid": {
+    "page": {
+      "schema_version": 1,
+      "items": [
+        {
+          "asset_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c6d",
+          "sha256": "9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a",
+          "original_name": "BJ_PRJ_UGC_SELFIE_HOOK1_SINGLE_VN_VI_110926_916_01.mp4",
+          "mime_type": "video/mp4",
+          "updated_at": "2026-12-13T01:00:00Z",
+          "naming": {
+            "app_code": "BJ",
+            "project": "PRJ",
+            "concept": "UGC",
+            "execution": "SELFIE",
+            "hook": "HOOK1",
+            "naming_type": "SINGLE",
+            "market": "VN",
+            "language": "VI",
+            "date_raw": "110926",
+            "naming_ratio": "916",
+            "seq": "01"
+          },
+          "media": {
+            "width": 1080,
+            "height": 1920,
+            "aspect_ratio": "9:16",
+            "orientation": "PORTRAIT",
+            "duration_ms": 15000
+          },
+          "analysis": {
+            "summary": "Người dùng quay selfie giới thiệu game.",
+            "visual_style": ["UGC", "quay dọc"],
+            "detected_hooks": ["cận mặt"],
+            "language": "vi",
+            "has_text": true,
+            "confidence": 0.91
+          },
+          "platform_refs": [
+            {
+              "platform": "META",
+              "ad_account_external_id": "act_1234567890",
+              "external_ref": "120211234567890"
+            },
+            {
+              "platform": "TIKTOK",
+              "ad_account_external_id": "7012345678901234567",
+              "external_ref": "v10033g50000abc"
+            }
+          ],
+          "ad_refs": [
+            {
+              "platform": "META",
+              "ad_account_external_id": "act_1234567890",
+              "external_ad_id": "120219876543210"
+            }
+          ]
+        },
+        {
+          "asset_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c6d",
+          "sha256": "9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a",
+          "original_name": "random clip final.mov",
+          "mime_type": "video/quicktime",
+          "updated_at": "2026-12-13T01:00:00Z",
+          "naming": {
+            "app_code": null,
+            "project": null,
+            "concept": null,
+            "execution": null,
+            "hook": null,
+            "naming_type": null,
+            "market": null,
+            "language": null,
+            "date_raw": null,
+            "naming_ratio": null,
+            "seq": null
+          },
+          "media": {
+            "width": null,
+            "height": null,
+            "aspect_ratio": null,
+            "orientation": null,
+            "duration_ms": null
+          },
+          "analysis": null,
+          "platform_refs": [],
+          "ad_refs": []
+        }
+      ],
+      "next_cursor": "MjAyNi0xMi0xM1QwMTowMDowMFp8MGI4Zg"
+    },
+    "last_page": {
+      "schema_version": 1,
+      "items": [],
+      "next_cursor": null
+    }
+  },
+  "invalid": {
+    "platform_lowercase": {
+      "base": "page",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/items/0/platform_refs/0/platform",
+          "value": "meta"
+        }
+      ]
+    },
+    "secret_leak": {
+      "base": "page",
+      "patch": [
+        {
+          "op": "add",
+          "path": "/items/0/platform_refs/0/access_token",
+          "value": "EAAB..."
+        }
+      ]
+    },
+    "sha_upper": {
+      "base": "page",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/items/0/sha256",
+          "value": "9A9A9A9A9A9A9A9A9A9A9A9A9A9A9A9A9A9A9A9A9A9A9A9A9A9A9A9A9A9A9A9A"
+        }
+      ]
+    },
+    "mime_text": {
+      "base": "page",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/items/0/mime_type",
+          "value": "text/plain"
+        }
+      ]
+    },
+    "ratio_float": {
+      "base": "page",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/items/0/media/aspect_ratio",
+          "value": "0.5625"
+        }
+      ]
+    },
+    "confidence_percent": {
+      "base": "page",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/items/0/analysis/confidence",
+          "value": 91
+        }
+      ]
+    },
+    "naming_missing_token": {
+      "base": "page",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/items/0/naming/seq"
+        }
+      ]
+    },
+    "updated_at_naive": {
+      "base": "page",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/items/0/updated_at",
+          "value": "2026-12-13 01:00:00"
+        }
+      ]
+    }
+  }
+}

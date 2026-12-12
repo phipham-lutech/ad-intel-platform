@@ -1,0 +1,65 @@
+{
+  "valid": {
+    "all": {
+      "app_ids": ["1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e", "2da08e3a-5f4c-4b7d-9e9f-3a4b5c6d7e8f"],
+      "os": null,
+      "platform_code": null,
+      "range": {
+        "from": "2026-12-01",
+        "to": "2026-12-13"
+      },
+      "cohort_age": "d7"
+    },
+    "scoped_out": {
+      "app_ids": [],
+      "os": "ios",
+      "platform_code": "meta",
+      "range": {
+        "from": "2026-12-01",
+        "to": "2026-12-13"
+      },
+      "cohort_age": "d0"
+    }
+  },
+  "invalid": {
+    "missing_app_ids": {
+      "base": "all",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/app_ids"
+        }
+      ]
+    },
+    "app_ids_null": {
+      "base": "all",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/app_ids",
+          "value": null
+        }
+      ]
+    },
+    "os_all": {
+      "base": "all",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/os",
+          "value": "all"
+        }
+      ]
+    },
+    "range_reversed_format": {
+      "base": "all",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/range/from",
+          "value": "13-12-2026"
+        }
+      ]
+    }
+  }
+}

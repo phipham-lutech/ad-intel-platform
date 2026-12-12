@@ -1,0 +1,17 @@
+{
+  "valid": {
+    "asc": "asc"
+  },
+  "invalid": {
+    "up": {
+      "base": "asc",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "up"
+        }
+      ]
+    }
+  }
+}

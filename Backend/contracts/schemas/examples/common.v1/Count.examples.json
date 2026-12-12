@@ -1,0 +1,38 @@
+{
+  "valid": {
+    "zero": 0,
+    "big": 9007199254740991
+  },
+  "invalid": {
+    "negative": {
+      "base": "zero",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": -1
+        }
+      ]
+    },
+    "unsafe": {
+      "base": "zero",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": 9007199254740992
+        }
+      ]
+    },
+    "null": {
+      "base": "zero",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": null
+        }
+      ]
+    }
+  }
+}

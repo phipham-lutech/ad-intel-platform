@@ -1,0 +1,36 @@
+{
+  "valid": {
+    "creative": {
+      "app_ids": ["1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e"],
+      "level": "creative",
+      "subject_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c6d",
+      "os": null,
+      "platform_code": "tiktok",
+      "range": {
+        "from": "2026-12-01",
+        "to": "2026-12-13"
+      }
+    }
+  },
+  "invalid": {
+    "level_ad": {
+      "base": "creative",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/level",
+          "value": "ad"
+        }
+      ]
+    },
+    "missing_range": {
+      "base": "creative",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/range"
+        }
+      ]
+    }
+  }
+}

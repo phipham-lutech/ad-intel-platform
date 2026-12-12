@@ -1,0 +1,38 @@
+{
+  "valid": {
+    "utc": "2026-12-13T02:15:00Z",
+    "utc7_fraction": "2026-12-13T09:15:00.123+07:00"
+  },
+  "invalid": {
+    "no_offset": {
+      "base": "utc",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "2026-12-13T02:15:00"
+        }
+      ]
+    },
+    "date_only": {
+      "base": "utc",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "2026-12-13"
+        }
+      ]
+    },
+    "hour_24": {
+      "base": "utc",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "2026-12-13T24:00:00Z"
+        }
+      ]
+    }
+  }
+}

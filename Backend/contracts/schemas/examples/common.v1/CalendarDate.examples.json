@@ -1,0 +1,37 @@
+{
+  "valid": {
+    "date": "2026-12-13"
+  },
+  "invalid": {
+    "datetime": {
+      "base": "date",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "2026-12-13T00:00:00Z"
+        }
+      ]
+    },
+    "month_13": {
+      "base": "date",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "2026-13-01"
+        }
+      ]
+    },
+    "slashes": {
+      "base": "date",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "2026/12/13"
+        }
+      ]
+    }
+  }
+}

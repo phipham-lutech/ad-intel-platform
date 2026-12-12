@@ -1,0 +1,74 @@
+{
+  "valid": {
+    "sorted": {
+      "app_ids": ["1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e"],
+      "os": "android",
+      "platform_code": null,
+      "range": {
+        "from": "2026-12-01",
+        "to": "2026-12-13"
+      },
+      "cohort_age": "d7",
+      "label": "winner",
+      "search": "AEO",
+      "sort": {
+        "field": "roas",
+        "order": "desc"
+      },
+      "cursor": null,
+      "limit": 50
+    }
+  },
+  "invalid": {
+    "limit_zero": {
+      "base": "sorted",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/limit",
+          "value": 0
+        }
+      ]
+    },
+    "limit_over": {
+      "base": "sorted",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/limit",
+          "value": 201
+        }
+      ]
+    },
+    "sort_unknown": {
+      "base": "sorted",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/sort/field",
+          "value": "ctr"
+        }
+      ]
+    },
+    "order_up": {
+      "base": "sorted",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/sort/order",
+          "value": "up"
+        }
+      ]
+    },
+    "search_empty": {
+      "base": "sorted",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/search",
+          "value": ""
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "valid": {
+    "detail": {
+      "app_ids": ["1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e"],
+      "campaign_id": "3eb19f4b-6a5d-4c8e-8faa-4b5c6d7e8f90",
+      "range": {
+        "from": "2026-12-01",
+        "to": "2026-12-13"
+      },
+      "cohort_age": "d7"
+    }
+  },
+  "invalid": {
+    "campaign_id_not_uuid": {
+      "base": "detail",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/campaign_id",
+          "value": "123456"
+        }
+      ]
+    },
+    "os_given": {
+      "base": "detail",
+      "patch": [
+        {
+          "op": "add",
+          "path": "/os",
+          "value": "android"
+        }
+      ]
+    }
+  }
+}

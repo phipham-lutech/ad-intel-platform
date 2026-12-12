@@ -1,0 +1,105 @@
+{
+  "valid": {
+    "filtered": {
+      "app_ids": ["1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e"],
+      "os": "ios",
+      "platform_code": "tiktok",
+      "range": {
+        "from": "2026-12-01",
+        "to": "2026-12-13"
+      },
+      "cohort_age": "d7",
+      "label": null,
+      "attributes": [
+        {
+          "attribute": "hook_type",
+          "value": "ugc_selfie"
+        }
+      ],
+      "search": null,
+      "sort": {
+        "field": "hook_rate",
+        "order": "desc"
+      },
+      "cursor": "eyJvIjoyfQ",
+      "limit": 100
+    }
+  },
+  "invalid": {
+    "attribute_unknown": {
+      "base": "filtered",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/attributes/0/attribute",
+          "value": "mood"
+        }
+      ]
+    },
+    "sort_by_name": {
+      "base": "filtered",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/sort/field",
+          "value": "name"
+        }
+      ]
+    },
+    "eleven_filters": {
+      "base": "filtered",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/attributes",
+          "value": [
+            {
+              "attribute": "format",
+              "value": "video"
+            },
+            {
+              "attribute": "format",
+              "value": "video"
+            },
+            {
+              "attribute": "format",
+              "value": "video"
+            },
+            {
+              "attribute": "format",
+              "value": "video"
+            },
+            {
+              "attribute": "format",
+              "value": "video"
+            },
+            {
+              "attribute": "format",
+              "value": "video"
+            },
+            {
+              "attribute": "format",
+              "value": "video"
+            },
+            {
+              "attribute": "format",
+              "value": "video"
+            },
+            {
+              "attribute": "format",
+              "value": "video"
+            },
+            {
+              "attribute": "format",
+              "value": "video"
+            },
+            {
+              "attribute": "format",
+              "value": "video"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "valid": {
+    "opaque": "eyJpZCI6MTB9"
+  },
+  "invalid": {
+    "empty": {
+      "base": "opaque",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": ""
+        }
+      ]
+    }
+  }
+}

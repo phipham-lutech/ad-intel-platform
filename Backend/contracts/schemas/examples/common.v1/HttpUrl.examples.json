@@ -1,0 +1,37 @@
+{
+  "valid": {
+    "https": "https://cdn.example.com/t/abc.jpg?x=1"
+  },
+  "invalid": {
+    "ftp": {
+      "base": "https",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "ftp://example.com/a"
+        }
+      ]
+    },
+    "space": {
+      "base": "https",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "https://example.com/a b"
+        }
+      ]
+    },
+    "relative": {
+      "base": "https",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "/a.jpg"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.adintel.internal/schemas/analytics-cohort-curve.v1.schema.json",
+  "title": "AnalyticsCohortCurve",
+  "description": "Cumulative Cohort revenue, ROAS and LTV by Cohort Age for a Campaign or Creative.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "points"],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "points": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 6,
+      "items": {
+        "$ref": "#/$defs/CohortPoint"
+      }
+    }
+  },
+  "$defs": {
+    "AnalyticsCohortCurveQuery": {
+      "type": "object",
+      "description": "JSON body of POST /internal/analytics/cohort-curve, sent by api after Permission and App Scope checks.",
+      "additionalProperties": false,
+      "required": ["app_ids", "level", "subject_id", "os", "platform_code", "range"],
+      "properties": {
+        "app_ids": {
+          "type": "array",
+          "description": "App Scope resolved by api. Empty means the user may see no App and the response has no rows, never all Apps.",
+          "minItems": 0,
+          "maxItems": 1000,
+          "items": {
+            "$ref": "common.v1.schema.json#/$defs/Uuid"
+          }
+        },
+        "level": {
+          "$ref": "common.v1.schema.json#/$defs/Level"
+        },
+        "subject_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "os": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Os"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "platform_code": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/PlatformCode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "range": {
+          "$ref": "common.v1.schema.json#/$defs/DateRange",
+          "description": "Install dates of the Cohorts."
+        }
+      }
+    },
+    "CohortPoint": {
+      "type": "object",
+      "description": "Revenue fields are null (Pending) until Adjust reports them; \"0\" means Adjust confirmed zero.",
+      "additionalProperties": false,
+      "required": [
+        "cohort_age",
+        "spend_usd",
+        "attributed_installs",
+        "ad_rev",
+        "iap_rev",
+        "sub_rev",
+        "total_rev",
+        "roas",
+        "ltv",
+        "matured"
+      ],
+      "properties": {
+        "cohort_age": {
+          "$ref": "common.v1.schema.json#/$defs/CohortAge"
+        },
+        "spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money"
+        },
+        "attributed_installs": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ad_rev": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Money"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "iap_rev": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Money"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sub_rev": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Money"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "total_rev": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Money"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "roas": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ltv": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "matured": {
+          "type": "boolean",
+          "description": "True when every Cohort in range has reached this Cohort Age."
+        }
+      }
+    }
+  }
+}

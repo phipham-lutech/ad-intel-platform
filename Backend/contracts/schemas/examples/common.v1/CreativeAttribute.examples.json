@@ -1,0 +1,17 @@
+{
+  "valid": {
+    "hook_type": "hook_type"
+  },
+  "invalid": {
+    "unknown": {
+      "base": "hook_type",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "color"
+        }
+      ]
+    }
+  }
+}

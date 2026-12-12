@@ -1,0 +1,513 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.adintel.internal/schemas/analytics-campaign-detail.v1.schema.json",
+  "title": "AnalyticsCampaignDetail",
+  "description": "Campaign header, latest Evaluation, totals, Cohort curve, daily trend and child Creatives.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "campaign", "evaluation", "totals", "cohort_curve", "trend", "creatives"],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "campaign": {
+      "$ref": "#/$defs/CampaignInfo"
+    },
+    "evaluation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EvaluationDetail",
+          "description": "null until the first Evaluation."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "totals": {
+      "$ref": "#/$defs/Totals"
+    },
+    "cohort_curve": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 6,
+      "items": {
+        "$ref": "analytics-cohort-curve.v1.schema.json#/$defs/CohortPoint"
+      }
+    },
+    "trend": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 92,
+      "items": {
+        "$ref": "#/$defs/TrendPoint"
+      }
+    },
+    "creatives": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 200,
+      "items": {
+        "$ref": "#/$defs/ChildCreative"
+      }
+    }
+  },
+  "$defs": {
+    "AnalyticsCampaignDetailQuery": {
+      "type": "object",
+      "description": "JSON body of POST /internal/analytics/campaign-detail, sent by api after Permission and App Scope checks.",
+      "additionalProperties": false,
+      "required": ["app_ids", "campaign_id", "range", "cohort_age"],
+      "properties": {
+        "app_ids": {
+          "type": "array",
+          "description": "App Scope resolved by api. Empty means the user may see no App and the response has no rows, never all Apps.",
+          "minItems": 0,
+          "maxItems": 1000,
+          "items": {
+            "$ref": "common.v1.schema.json#/$defs/Uuid"
+          }
+        },
+        "campaign_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "range": {
+          "$ref": "common.v1.schema.json#/$defs/DateRange"
+        },
+        "cohort_age": {
+          "$ref": "common.v1.schema.json#/$defs/CohortAge"
+        }
+      }
+    },
+    "CampaignInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["campaign_id", "name", "platform_code", "app_id", "os", "status"],
+      "properties": {
+        "campaign_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "platform_code": {
+          "$ref": "common.v1.schema.json#/$defs/PlatformCode"
+        },
+        "app_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "os": {
+          "$ref": "common.v1.schema.json#/$defs/Os"
+        },
+        "status": {
+          "type": "string",
+          "description": "Delivery status as reported by the Ad Platform.",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      }
+    },
+    "EvaluationDetail": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "evaluation_id",
+        "eval_date",
+        "formula_version_id",
+        "cohort_age",
+        "score",
+        "label",
+        "peer_size",
+        "data_trust",
+        "platform_only",
+        "components",
+        "gates"
+      ],
+      "properties": {
+        "evaluation_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "eval_date": {
+          "$ref": "common.v1.schema.json#/$defs/CalendarDate"
+        },
+        "formula_version_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "cohort_age": {
+          "$ref": "common.v1.schema.json#/$defs/CohortAge"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Percent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "$ref": "common.v1.schema.json#/$defs/Label"
+        },
+        "peer_size": {
+          "$ref": "common.v1.schema.json#/$defs/Count"
+        },
+        "data_trust": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Percent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "platform_only": {
+          "type": "boolean"
+        },
+        "components": {
+          "$ref": "#/$defs/ComponentScores"
+        },
+        "gates": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "items": {
+            "$ref": "#/$defs/GateDetail"
+          }
+        }
+      }
+    },
+    "ComponentScores": {
+      "type": "object",
+      "description": "Percentile of each component inside the Peer Group; null when not computed.",
+      "additionalProperties": false,
+      "required": ["s_rev", "s_acq", "s_conv", "s_ret", "s_stab", "s_trust"],
+      "properties": {
+        "s_rev": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Percent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "s_acq": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Percent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "s_conv": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Percent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "s_ret": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Percent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "s_stab": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Percent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "s_trust": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Percent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "GateDetail": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gate", "passed", "observed", "threshold"],
+      "properties": {
+        "gate": {
+          "$ref": "common.v1.schema.json#/$defs/GateCode"
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "observed": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when the input is Pending."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "threshold": {
+          "$ref": "common.v1.schema.json#/$defs/Decimal"
+        }
+      }
+    },
+    "Totals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "spend_usd",
+        "impressions",
+        "link_clicks",
+        "attributed_installs",
+        "cpm",
+        "link_ctr",
+        "cpc",
+        "ipm",
+        "cpi",
+        "roas",
+        "mmp_pending"
+      ],
+      "properties": {
+        "spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money"
+        },
+        "impressions": {
+          "$ref": "common.v1.schema.json#/$defs/Count"
+        },
+        "link_clicks": {
+          "$ref": "common.v1.schema.json#/$defs/Count"
+        },
+        "attributed_installs": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cpm": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "link_ctr": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cpc": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ipm": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cpi": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "roas": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mmp_pending": {
+          "type": "boolean",
+          "description": "True when some Attributed Install or Cohort revenue in range is Pending."
+        }
+      }
+    },
+    "TrendPoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "date",
+        "spend_usd",
+        "roas",
+        "roas_velocity",
+        "roas_acceleration",
+        "ipm",
+        "ipm_velocity",
+        "ipm_acceleration"
+      ],
+      "properties": {
+        "date": {
+          "$ref": "common.v1.schema.json#/$defs/CalendarDate"
+        },
+        "spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money"
+        },
+        "roas": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "roas_velocity": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "roas_acceleration": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ipm": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ipm_velocity": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ipm_acceleration": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ChildCreative": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["creative_id", "display_name", "spend_usd", "score", "label"],
+      "properties": {
+        "creative_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Percent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Label"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

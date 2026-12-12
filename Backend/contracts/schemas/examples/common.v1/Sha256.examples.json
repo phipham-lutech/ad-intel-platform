@@ -1,0 +1,27 @@
+{
+  "valid": {
+    "hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "invalid": {
+    "upper": {
+      "base": "hex",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      ]
+    },
+    "short": {
+      "base": "hex",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ]
+    }
+  }
+}

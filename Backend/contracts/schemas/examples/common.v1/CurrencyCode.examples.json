@@ -1,0 +1,27 @@
+{
+  "valid": {
+    "vnd": "VND"
+  },
+  "invalid": {
+    "lower": {
+      "base": "vnd",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "vnd"
+        }
+      ]
+    },
+    "four": {
+      "base": "vnd",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "VNDX"
+        }
+      ]
+    }
+  }
+}

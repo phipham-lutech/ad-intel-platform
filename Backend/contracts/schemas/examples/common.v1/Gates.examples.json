@@ -1,0 +1,39 @@
+{
+  "valid": {
+    "evaluated": {
+      "g1_days": true,
+      "g2_spend": true,
+      "g3_installs": false,
+      "g4_trust": true,
+      "g5_stability": false
+    },
+    "not_evaluated": {
+      "g1_days": null,
+      "g2_spend": null,
+      "g3_installs": null,
+      "g4_trust": null,
+      "g5_stability": null
+    }
+  },
+  "invalid": {
+    "missing_gate": {
+      "base": "evaluated",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/g5_stability"
+        }
+      ]
+    },
+    "string_flag": {
+      "base": "evaluated",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/g1_days",
+          "value": "true"
+        }
+      ]
+    }
+  }
+}

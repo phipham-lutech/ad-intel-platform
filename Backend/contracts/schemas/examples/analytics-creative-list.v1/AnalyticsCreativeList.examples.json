@@ -1,0 +1,102 @@
+{
+  "valid": {
+    "page": {
+      "schema_version": 1,
+      "rows": [
+        {
+          "creative_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c6d",
+          "display_name": "BJ_UGC_hook01_v3",
+          "thumbnail_url": "https://p16-sign.example.com/t/abc.jpeg",
+          "app_id": "1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e",
+          "os": "ios",
+          "platform_code": "tiktok",
+          "spend_usd": "220.1000",
+          "attributed_installs": null,
+          "cpi": null,
+          "roas": null,
+          "ipm": null,
+          "hook_rate": "31.25",
+          "score": "66",
+          "label": "candidate",
+          "platform_only": true,
+          "gates": {
+            "g1_days": true,
+            "g2_spend": true,
+            "g3_installs": false,
+            "g4_trust": true,
+            "g5_stability": false
+          },
+          "mmp_pending": false
+        },
+        {
+          "creative_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c6d",
+          "display_name": "BJ_UGC_hook01_v3",
+          "thumbnail_url": null,
+          "app_id": "1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e",
+          "os": "ios",
+          "platform_code": "tiktok",
+          "spend_usd": "220.1000",
+          "attributed_installs": null,
+          "cpi": null,
+          "roas": null,
+          "ipm": null,
+          "hook_rate": null,
+          "score": "66",
+          "label": "candidate",
+          "platform_only": true,
+          "gates": {
+            "g1_days": true,
+            "g2_spend": true,
+            "g3_installs": false,
+            "g4_trust": true,
+            "g5_stability": false
+          },
+          "mmp_pending": false
+        }
+      ],
+      "next_cursor": null,
+      "total": 2
+    }
+  },
+  "invalid": {
+    "thumbnail_relative": {
+      "base": "page",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/rows/0/thumbnail_url",
+          "value": "/t/abc.jpeg"
+        }
+      ]
+    },
+    "platform_only_missing": {
+      "base": "page",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/rows/0/platform_only"
+        }
+      ]
+    },
+    "hook_rate_number": {
+      "base": "page",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/rows/0/hook_rate",
+          "value": 31.25
+        }
+      ]
+    },
+    "total_negative": {
+      "base": "page",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/total",
+          "value": -1
+        }
+      ]
+    }
+  }
+}

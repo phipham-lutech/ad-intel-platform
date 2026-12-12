@@ -1,0 +1,399 @@
+{
+  "valid": {
+    "campaign_pack": {
+      "schema_version": 1,
+      "evidence_pack_hash": "c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4",
+      "evaluation_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c6d",
+      "formula_version_id": "1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e",
+      "generated_at": "2026-12-13T03:10:00+07:00",
+      "subject": {
+        "level": "campaign",
+        "subject_id": "2da08e3a-5f4c-4b7d-9e9f-3a4b5c6d7e8f",
+        "app_id": "3eb19f4b-6a5d-4c8e-8faa-4b5c6d7e8f90",
+        "os": "android",
+        "platform_code": "meta",
+        "cohort_age": "d7",
+        "eval_date": "2026-12-12",
+        "platform_only": false
+      },
+      "facts": [
+        {
+          "id": "E1",
+          "metric": "spend_usd",
+          "stat": "value",
+          "value": "3120.4500",
+          "unit": "usd",
+          "peer_percentile": null,
+          "cohort_age": null,
+          "window": {
+            "from": "2026-11-29",
+            "to": "2026-12-12"
+          }
+        },
+        {
+          "id": "E2",
+          "metric": "roas_all",
+          "stat": "value",
+          "value": "0.4210",
+          "unit": "ratio",
+          "peer_percentile": "78.5",
+          "cohort_age": "d7",
+          "window": {
+            "from": "2026-11-29",
+            "to": "2026-12-12"
+          }
+        },
+        {
+          "id": "E3",
+          "metric": "roas_all",
+          "stat": "acceleration",
+          "value": "-0.0120",
+          "unit": "ratio",
+          "peer_percentile": null,
+          "cohort_age": "d7",
+          "window": {
+            "from": "2026-11-29",
+            "to": "2026-12-12"
+          }
+        },
+        {
+          "id": "E4",
+          "metric": "cpi",
+          "stat": "value",
+          "value": null,
+          "unit": "usd",
+          "peer_percentile": null,
+          "cohort_age": null,
+          "window": {
+            "from": "2026-11-29",
+            "to": "2026-12-12"
+          }
+        }
+      ],
+      "gates": [
+        {
+          "id": "E5",
+          "gate": "G1",
+          "passed": true,
+          "observed": "12",
+          "threshold": "7"
+        },
+        {
+          "id": "E6",
+          "gate": "G2",
+          "passed": true,
+          "observed": "3120.4500",
+          "threshold": "2500"
+        },
+        {
+          "id": "E7",
+          "gate": "G3",
+          "passed": false,
+          "observed": null,
+          "threshold": "400"
+        },
+        {
+          "id": "E8",
+          "gate": "G4",
+          "passed": false,
+          "observed": "76.25",
+          "threshold": "82"
+        },
+        {
+          "id": "E9",
+          "gate": "G5",
+          "passed": true,
+          "observed": "71",
+          "threshold": "68"
+        }
+      ],
+      "insights": [
+        {
+          "id": "E10",
+          "insight_id": "4fc2a05c-7b6e-4d9f-9abb-5c6d7e8f90a1",
+          "attribute": "hook_type",
+          "value": "ugc_selfie",
+          "basis": "mmp",
+          "lift": "1.85",
+          "ci_low": "1.21",
+          "ci_high": "2.64",
+          "with_n": 34,
+          "without_n": 120
+        }
+      ]
+    },
+    "pack_without_insights": {
+      "schema_version": 1,
+      "evidence_pack_hash": "c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4",
+      "evaluation_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c6d",
+      "formula_version_id": "1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e",
+      "generated_at": "2026-12-13T03:10:00+07:00",
+      "subject": {
+        "level": "campaign",
+        "subject_id": "2da08e3a-5f4c-4b7d-9e9f-3a4b5c6d7e8f",
+        "app_id": "3eb19f4b-6a5d-4c8e-8faa-4b5c6d7e8f90",
+        "os": "android",
+        "platform_code": "meta",
+        "cohort_age": "d7",
+        "eval_date": "2026-12-12",
+        "platform_only": false
+      },
+      "facts": [
+        {
+          "id": "E1",
+          "metric": "spend_usd",
+          "stat": "value",
+          "value": "3120.4500",
+          "unit": "usd",
+          "peer_percentile": null,
+          "cohort_age": null,
+          "window": {
+            "from": "2026-11-29",
+            "to": "2026-12-12"
+          }
+        },
+        {
+          "id": "E2",
+          "metric": "roas_all",
+          "stat": "value",
+          "value": "0.4210",
+          "unit": "ratio",
+          "peer_percentile": "78.5",
+          "cohort_age": "d7",
+          "window": {
+            "from": "2026-11-29",
+            "to": "2026-12-12"
+          }
+        },
+        {
+          "id": "E3",
+          "metric": "roas_all",
+          "stat": "acceleration",
+          "value": "-0.0120",
+          "unit": "ratio",
+          "peer_percentile": null,
+          "cohort_age": "d7",
+          "window": {
+            "from": "2026-11-29",
+            "to": "2026-12-12"
+          }
+        },
+        {
+          "id": "E4",
+          "metric": "cpi",
+          "stat": "value",
+          "value": null,
+          "unit": "usd",
+          "peer_percentile": null,
+          "cohort_age": null,
+          "window": {
+            "from": "2026-11-29",
+            "to": "2026-12-12"
+          }
+        }
+      ],
+      "gates": [
+        {
+          "id": "E5",
+          "gate": "G1",
+          "passed": true,
+          "observed": "12",
+          "threshold": "7"
+        },
+        {
+          "id": "E6",
+          "gate": "G2",
+          "passed": true,
+          "observed": "3120.4500",
+          "threshold": "2500"
+        },
+        {
+          "id": "E7",
+          "gate": "G3",
+          "passed": false,
+          "observed": null,
+          "threshold": "400"
+        },
+        {
+          "id": "E8",
+          "gate": "G4",
+          "passed": false,
+          "observed": "76.25",
+          "threshold": "82"
+        },
+        {
+          "id": "E9",
+          "gate": "G5",
+          "passed": true,
+          "observed": "71",
+          "threshold": "68"
+        }
+      ],
+      "insights": []
+    }
+  },
+  "invalid": {
+    "label_leaks_in": {
+      "base": "campaign_pack",
+      "patch": [
+        {
+          "op": "add",
+          "path": "/subject/label",
+          "value": "winner"
+        }
+      ]
+    },
+    "four_gates": {
+      "base": "campaign_pack",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/gates/4"
+        }
+      ]
+    },
+    "no_facts": {
+      "base": "campaign_pack",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/facts",
+          "value": []
+        }
+      ]
+    },
+    "value_as_number": {
+      "base": "campaign_pack",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/facts/1/value",
+          "value": 0.421
+        }
+      ]
+    },
+    "percentile_over_100": {
+      "base": "campaign_pack",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/facts/1/peer_percentile",
+          "value": "101"
+        }
+      ]
+    },
+    "bad_evidence_id": {
+      "base": "campaign_pack",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/facts/0/id",
+          "value": "F1"
+        }
+      ]
+    },
+    "six_insights": {
+      "base": "campaign_pack",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/insights",
+          "value": [
+            {
+              "id": "E10",
+              "insight_id": "4fc2a05c-7b6e-4d9f-9abb-5c6d7e8f90a1",
+              "attribute": "hook_type",
+              "value": "ugc_selfie",
+              "basis": "mmp",
+              "lift": "1.85",
+              "ci_low": "1.21",
+              "ci_high": "2.64",
+              "with_n": 34,
+              "without_n": 120
+            },
+            {
+              "id": "E10",
+              "insight_id": "4fc2a05c-7b6e-4d9f-9abb-5c6d7e8f90a1",
+              "attribute": "hook_type",
+              "value": "ugc_selfie",
+              "basis": "mmp",
+              "lift": "1.85",
+              "ci_low": "1.21",
+              "ci_high": "2.64",
+              "with_n": 34,
+              "without_n": 120
+            },
+            {
+              "id": "E10",
+              "insight_id": "4fc2a05c-7b6e-4d9f-9abb-5c6d7e8f90a1",
+              "attribute": "hook_type",
+              "value": "ugc_selfie",
+              "basis": "mmp",
+              "lift": "1.85",
+              "ci_low": "1.21",
+              "ci_high": "2.64",
+              "with_n": 34,
+              "without_n": 120
+            },
+            {
+              "id": "E10",
+              "insight_id": "4fc2a05c-7b6e-4d9f-9abb-5c6d7e8f90a1",
+              "attribute": "hook_type",
+              "value": "ugc_selfie",
+              "basis": "mmp",
+              "lift": "1.85",
+              "ci_low": "1.21",
+              "ci_high": "2.64",
+              "with_n": 34,
+              "without_n": 120
+            },
+            {
+              "id": "E10",
+              "insight_id": "4fc2a05c-7b6e-4d9f-9abb-5c6d7e8f90a1",
+              "attribute": "hook_type",
+              "value": "ugc_selfie",
+              "basis": "mmp",
+              "lift": "1.85",
+              "ci_low": "1.21",
+              "ci_high": "2.64",
+              "with_n": 34,
+              "without_n": 120
+            },
+            {
+              "id": "E10",
+              "insight_id": "4fc2a05c-7b6e-4d9f-9abb-5c6d7e8f90a1",
+              "attribute": "hook_type",
+              "value": "ugc_selfie",
+              "basis": "mmp",
+              "lift": "1.85",
+              "ci_low": "1.21",
+              "ci_high": "2.64",
+              "with_n": 34,
+              "without_n": 120
+            }
+          ]
+        }
+      ]
+    },
+    "unknown_metric": {
+      "base": "campaign_pack",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/facts/0/metric",
+          "value": "ctr_magic"
+        }
+      ]
+    },
+    "operator_note": {
+      "base": "campaign_pack",
+      "patch": [
+        {
+          "op": "add",
+          "path": "/operator_note",
+          "value": "scale it"
+        }
+      ]
+    }
+  }
+}

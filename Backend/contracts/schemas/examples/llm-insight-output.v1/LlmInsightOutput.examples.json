@@ -1,0 +1,70 @@
+{
+  "valid": {
+    "one_draft": {
+      "insights": [
+        {
+          "statement_code": "attribute_value_outperforms",
+          "attribute": "hook_type",
+          "value": "ugc_selfie",
+          "evidence_ids": ["E1", "E2"],
+          "text_vi": "Hook UGC selfie có Lift 1.85 (CI 1.21–2.64)."
+        }
+      ]
+    },
+    "none": {
+      "insights": []
+    }
+  },
+  "invalid": {
+    "unknown_attribute": {
+      "base": "one_draft",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/insights/0/attribute",
+          "value": "music"
+        }
+      ]
+    },
+    "value_with_space": {
+      "base": "one_draft",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/insights/0/value",
+          "value": "ugc selfie"
+        }
+      ]
+    },
+    "no_evidence": {
+      "base": "one_draft",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/insights/0/evidence_ids",
+          "value": []
+        }
+      ]
+    },
+    "free_statement": {
+      "base": "one_draft",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/insights/0/statement_code",
+          "value": "creative is great"
+        }
+      ]
+    },
+    "not_array": {
+      "base": "one_draft",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/insights",
+          "value": {}
+        }
+      ]
+    }
+  }
+}

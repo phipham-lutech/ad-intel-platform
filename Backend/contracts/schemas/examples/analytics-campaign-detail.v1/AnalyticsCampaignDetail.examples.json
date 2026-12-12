@@ -1,0 +1,279 @@
+{
+  "valid": {
+    "evaluated": {
+      "schema_version": 1,
+      "campaign": {
+        "campaign_id": "3eb19f4b-6a5d-4c8e-8faa-4b5c6d7e8f90",
+        "name": "SM | Android | VN | AEO",
+        "platform_code": "google",
+        "app_id": "1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e",
+        "os": "android",
+        "status": "ENABLED"
+      },
+      "evaluation": {
+        "evaluation_id": "4fc2a05c-7b6e-4d9f-9abb-5c6d7e8f90a1",
+        "eval_date": "2026-12-12",
+        "formula_version_id": "50d3b16d-8c7f-4ea0-8bcc-6d7e8f90a1b2",
+        "cohort_age": "d7",
+        "score": "74.2",
+        "label": "winner",
+        "peer_size": 23,
+        "data_trust": "93",
+        "platform_only": false,
+        "components": {
+          "s_rev": "80",
+          "s_acq": "61.5",
+          "s_conv": "70",
+          "s_ret": null,
+          "s_stab": "55",
+          "s_trust": "90"
+        },
+        "gates": [
+          {
+            "gate": "G1",
+            "passed": true,
+            "observed": "9",
+            "threshold": "7"
+          },
+          {
+            "gate": "G2",
+            "passed": true,
+            "observed": "2600",
+            "threshold": "2500"
+          },
+          {
+            "gate": "G3",
+            "passed": true,
+            "observed": "401",
+            "threshold": "400"
+          },
+          {
+            "gate": "G4",
+            "passed": true,
+            "observed": "93",
+            "threshold": "82"
+          },
+          {
+            "gate": "G5",
+            "passed": true,
+            "observed": "70",
+            "threshold": "68"
+          }
+        ]
+      },
+      "totals": {
+        "spend_usd": "812.3300",
+        "impressions": 48250,
+        "link_clicks": 1210,
+        "attributed_installs": 401,
+        "cpm": "16.8358",
+        "link_ctr": "2.5078",
+        "cpc": "0.6713",
+        "ipm": "8.3109",
+        "cpi": "2.0258",
+        "roas": "0.5102",
+        "mmp_pending": false
+      },
+      "cohort_curve": [
+        {
+          "cohort_age": "d0",
+          "spend_usd": "812.3300",
+          "attributed_installs": 401,
+          "ad_rev": "120.1000",
+          "iap_rev": "0",
+          "sub_rev": "0",
+          "total_rev": "120.1000",
+          "roas": "0.1478",
+          "ltv": "0.2995",
+          "matured": true
+        },
+        {
+          "cohort_age": "d7",
+          "spend_usd": "812.3300",
+          "attributed_installs": 401,
+          "ad_rev": null,
+          "iap_rev": null,
+          "sub_rev": null,
+          "total_rev": null,
+          "roas": null,
+          "ltv": null,
+          "matured": false
+        }
+      ],
+      "trend": [
+        {
+          "date": "2026-12-12",
+          "spend_usd": "120.0000",
+          "roas": "0.5",
+          "roas_velocity": "-0.01",
+          "roas_acceleration": "-0.002",
+          "ipm": "8.1",
+          "ipm_velocity": "0.3",
+          "ipm_acceleration": null
+        }
+      ],
+      "creatives": [
+        {
+          "creative_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c6d",
+          "display_name": "SM_UGC_hook02",
+          "spend_usd": "400",
+          "score": null,
+          "label": "learning"
+        }
+      ]
+    },
+    "unevaluated": {
+      "schema_version": 1,
+      "campaign": {
+        "campaign_id": "3eb19f4b-6a5d-4c8e-8faa-4b5c6d7e8f90",
+        "name": "SM | Android | VN | AEO",
+        "platform_code": "google",
+        "app_id": "1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e",
+        "os": "android",
+        "status": "ENABLED"
+      },
+      "evaluation": null,
+      "totals": {
+        "spend_usd": "812.3300",
+        "impressions": 48250,
+        "link_clicks": 1210,
+        "attributed_installs": 401,
+        "cpm": "16.8358",
+        "link_ctr": "2.5078",
+        "cpc": "0.6713",
+        "ipm": "8.3109",
+        "cpi": "2.0258",
+        "roas": "0.5102",
+        "mmp_pending": false
+      },
+      "cohort_curve": [
+        {
+          "cohort_age": "d0",
+          "spend_usd": "812.3300",
+          "attributed_installs": 401,
+          "ad_rev": "120.1000",
+          "iap_rev": "0",
+          "sub_rev": "0",
+          "total_rev": "120.1000",
+          "roas": "0.1478",
+          "ltv": "0.2995",
+          "matured": true
+        },
+        {
+          "cohort_age": "d7",
+          "spend_usd": "812.3300",
+          "attributed_installs": 401,
+          "ad_rev": null,
+          "iap_rev": null,
+          "sub_rev": null,
+          "total_rev": null,
+          "roas": null,
+          "ltv": null,
+          "matured": false
+        }
+      ],
+      "trend": [
+        {
+          "date": "2026-12-12",
+          "spend_usd": "120.0000",
+          "roas": "0.5",
+          "roas_velocity": "-0.01",
+          "roas_acceleration": "-0.002",
+          "ipm": "8.1",
+          "ipm_velocity": "0.3",
+          "ipm_acceleration": null
+        }
+      ],
+      "creatives": []
+    }
+  },
+  "invalid": {
+    "three_gates": {
+      "base": "evaluated",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/evaluation/gates",
+          "value": [
+            {
+              "gate": "G1",
+              "passed": true,
+              "observed": "9",
+              "threshold": "7"
+            },
+            {
+              "gate": "G2",
+              "passed": true,
+              "observed": "2600",
+              "threshold": "2500"
+            },
+            {
+              "gate": "G3",
+              "passed": true,
+              "observed": "401",
+              "threshold": "400"
+            }
+          ]
+        }
+      ]
+    },
+    "gate_observed_number": {
+      "base": "evaluated",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/evaluation/gates/1/observed",
+          "value": 2600
+        }
+      ]
+    },
+    "component_missing": {
+      "base": "evaluated",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/evaluation/components/s_ret"
+        }
+      ]
+    },
+    "curve_age_d2": {
+      "base": "evaluated",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/cohort_curve/0/cohort_age",
+          "value": "d2"
+        }
+      ]
+    },
+    "zero_rev_as_number": {
+      "base": "evaluated",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/cohort_curve/0/iap_rev",
+          "value": 0
+        }
+      ]
+    },
+    "impressions_null": {
+      "base": "evaluated",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/totals/impressions",
+          "value": null
+        }
+      ]
+    },
+    "evaluation_missing": {
+      "base": "evaluated",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/evaluation"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "valid": {
+    "e1": "E1",
+    "e42": "E42"
+  },
+  "invalid": {
+    "e0": {
+      "base": "e1",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "E0"
+        }
+      ]
+    },
+    "lower": {
+      "base": "e1",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "e1"
+        }
+      ]
+    },
+    "plain": {
+      "base": "e1",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "1"
+        }
+      ]
+    }
+  }
+}

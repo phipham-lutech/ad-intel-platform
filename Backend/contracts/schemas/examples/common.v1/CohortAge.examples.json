@@ -1,0 +1,27 @@
+{
+  "valid": {
+    "d7": "d7"
+  },
+  "invalid": {
+    "d2": {
+      "base": "d7",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "d2"
+        }
+      ]
+    },
+    "number": {
+      "base": "d7",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": 7
+        }
+      ]
+    }
+  }
+}

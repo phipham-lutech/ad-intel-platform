@@ -1,0 +1,147 @@
+{
+  "valid": {
+    "busy": {
+      "schema_version": 1,
+      "data_as_of": "2026-12-13T09:15:00+07:00",
+      "kpis": {
+        "spend_usd": "45210.7700",
+        "attributed_installs": 18234,
+        "cpi": "2.4794",
+        "roas": "0.3812",
+        "winners": 12,
+        "data_trust": "91.4",
+        "mmp_pending": true
+      },
+      "daily": [
+        {
+          "date": "2026-12-12",
+          "spend_usd": "3410.2000",
+          "attributed_installs": null,
+          "roas": null
+        },
+        {
+          "date": "2026-12-11",
+          "spend_usd": "0",
+          "attributed_installs": 0,
+          "roas": null
+        }
+      ],
+      "by_platform": [
+        {
+          "platform_code": "meta",
+          "spend_usd": "30120.0000",
+          "attributed_installs": 12001,
+          "cpi": "2.5098",
+          "roas": "0.4011"
+        }
+      ],
+      "label_changes": [
+        {
+          "level": "creative",
+          "subject_id": "1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e",
+          "subject_name": "BJ_UGC_hook01_v3",
+          "platform_code": "tiktok",
+          "from_label": "candidate",
+          "to_label": "winner",
+          "changed_on": "2026-12-12"
+        },
+        {
+          "level": "campaign",
+          "subject_id": "2da08e3a-5f4c-4b7d-9e9f-3a4b5c6d7e8f",
+          "subject_name": "SM | iOS | US | AEO",
+          "platform_code": "meta",
+          "from_label": null,
+          "to_label": "learning",
+          "changed_on": "2026-12-12"
+        }
+      ]
+    },
+    "no_scope": {
+      "schema_version": 1,
+      "data_as_of": "2026-12-13T09:15:00+07:00",
+      "kpis": {
+        "spend_usd": "0",
+        "attributed_installs": null,
+        "cpi": null,
+        "roas": null,
+        "winners": 0,
+        "data_trust": null,
+        "mmp_pending": false
+      },
+      "daily": [],
+      "by_platform": [],
+      "label_changes": []
+    }
+  },
+  "invalid": {
+    "spend_number": {
+      "base": "busy",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/kpis/spend_usd",
+          "value": 45210.77
+        }
+      ]
+    },
+    "spend_null": {
+      "base": "busy",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/kpis/spend_usd",
+          "value": null
+        }
+      ]
+    },
+    "installs_string": {
+      "base": "busy",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/kpis/attributed_installs",
+          "value": "18234"
+        }
+      ]
+    },
+    "installs_negative": {
+      "base": "busy",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/daily/1/attributed_installs",
+          "value": -1
+        }
+      ]
+    },
+    "cpi_exponent": {
+      "base": "busy",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/kpis/cpi",
+          "value": "2.4e0"
+        }
+      ]
+    },
+    "label_typo": {
+      "base": "busy",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/label_changes/0/to_label",
+          "value": "winning"
+        }
+      ]
+    },
+    "missing_mmp_pending": {
+      "base": "busy",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/kpis/mmp_pending"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,264 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.adintel.internal/schemas/analytics-overview.v1.schema.json",
+  "title": "AnalyticsOverview",
+  "description": "Overview KPI, daily series, split by Ad Platform.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "data_as_of", "kpis", "daily", "by_platform", "label_changes"],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "data_as_of": {
+      "$ref": "common.v1.schema.json#/$defs/Timestamp"
+    },
+    "kpis": {
+      "$ref": "#/$defs/Kpis"
+    },
+    "daily": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 92,
+      "items": {
+        "$ref": "#/$defs/DailyPoint"
+      }
+    },
+    "by_platform": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 20,
+      "items": {
+        "$ref": "#/$defs/PlatformSplit"
+      }
+    },
+    "label_changes": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 20,
+      "items": {
+        "$ref": "#/$defs/LabelChange"
+      }
+    }
+  },
+  "$defs": {
+    "AnalyticsOverviewQuery": {
+      "type": "object",
+      "description": "JSON body of POST /internal/analytics/overview, sent by api after Permission and App Scope checks.",
+      "additionalProperties": false,
+      "required": ["app_ids", "os", "platform_code", "range", "cohort_age"],
+      "properties": {
+        "app_ids": {
+          "type": "array",
+          "description": "App Scope resolved by api. Empty means the user may see no App and the response has no rows, never all Apps.",
+          "minItems": 0,
+          "maxItems": 1000,
+          "items": {
+            "$ref": "common.v1.schema.json#/$defs/Uuid"
+          }
+        },
+        "os": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Os"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "platform_code": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/PlatformCode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "range": {
+          "$ref": "common.v1.schema.json#/$defs/DateRange"
+        },
+        "cohort_age": {
+          "$ref": "common.v1.schema.json#/$defs/CohortAge"
+        }
+      }
+    },
+    "Kpis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["spend_usd", "attributed_installs", "cpi", "roas", "winners", "data_trust", "mmp_pending"],
+      "properties": {
+        "spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money"
+        },
+        "attributed_installs": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cpi": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "roas": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "ROAS All at the query cohort_age; null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "winners": {
+          "$ref": "common.v1.schema.json#/$defs/Count"
+        },
+        "data_trust": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Percent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mmp_pending": {
+          "type": "boolean",
+          "description": "True when some Attributed Install or Cohort revenue in range is Pending."
+        }
+      }
+    },
+    "DailyPoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["date", "spend_usd", "attributed_installs", "roas"],
+      "properties": {
+        "date": {
+          "$ref": "common.v1.schema.json#/$defs/CalendarDate"
+        },
+        "spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money"
+        },
+        "attributed_installs": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "roas": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "PlatformSplit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["platform_code", "spend_usd", "attributed_installs", "cpi", "roas"],
+      "properties": {
+        "platform_code": {
+          "$ref": "common.v1.schema.json#/$defs/PlatformCode"
+        },
+        "spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money"
+        },
+        "attributed_installs": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cpi": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "roas": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when Pending or the denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "LabelChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "subject_id", "subject_name", "platform_code", "from_label", "to_label", "changed_on"],
+      "properties": {
+        "level": {
+          "$ref": "common.v1.schema.json#/$defs/Level"
+        },
+        "subject_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "subject_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "platform_code": {
+          "$ref": "common.v1.schema.json#/$defs/PlatformCode"
+        },
+        "from_label": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Label"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "to_label": {
+          "$ref": "common.v1.schema.json#/$defs/Label"
+        },
+        "changed_on": {
+          "$ref": "common.v1.schema.json#/$defs/CalendarDate"
+        }
+      }
+    }
+  }
+}

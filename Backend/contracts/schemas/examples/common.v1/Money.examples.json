@@ -1,0 +1,59 @@
+{
+  "valid": {
+    "zero": "0",
+    "four_places": "12.3400",
+    "large": "1234567890.123456"
+  },
+  "invalid": {
+    "number_zero": {
+      "base": "zero",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": 0
+        }
+      ]
+    },
+    "negative": {
+      "base": "zero",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "-1"
+        }
+      ]
+    },
+    "comma": {
+      "base": "zero",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "1,5"
+        }
+      ]
+    },
+    "null": {
+      "base": "zero",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": null
+        }
+      ]
+    },
+    "too_long": {
+      "base": "zero",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "11111111111111111111111111111111111111111"
+        }
+      ]
+    }
+  }
+}

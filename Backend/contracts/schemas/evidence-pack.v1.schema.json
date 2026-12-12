@@ -1,0 +1,272 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.adintel.internal/schemas/evidence-pack.v1.schema.json",
+  "title": "EvidencePack",
+  "description": "Response of POST /internal/evidence-pack: the only input an LLM reads for a Recommendation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "evidence_pack_hash",
+    "evaluation_id",
+    "formula_version_id",
+    "generated_at",
+    "subject",
+    "facts",
+    "gates",
+    "insights"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "evidence_pack_hash": {
+      "$ref": "common.v1.schema.json#/$defs/Sha256",
+      "description": "SHA-256 of the canonical pack without this field."
+    },
+    "evaluation_id": {
+      "$ref": "common.v1.schema.json#/$defs/Uuid"
+    },
+    "formula_version_id": {
+      "$ref": "common.v1.schema.json#/$defs/Uuid"
+    },
+    "generated_at": {
+      "$ref": "common.v1.schema.json#/$defs/Timestamp"
+    },
+    "subject": {
+      "$ref": "#/$defs/Subject"
+    },
+    "facts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 60,
+      "items": {
+        "$ref": "#/$defs/Fact"
+      }
+    },
+    "gates": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": {
+        "$ref": "#/$defs/GateResult"
+      }
+    },
+    "insights": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 5,
+      "items": {
+        "$ref": "#/$defs/Insight"
+      }
+    }
+  },
+  "$defs": {
+    "Subject": {
+      "type": "object",
+      "description": "What was evaluated. Deliberately has no Label, operator opinion or person name.",
+      "additionalProperties": false,
+      "required": ["level", "subject_id", "app_id", "os", "platform_code", "cohort_age", "eval_date", "platform_only"],
+      "properties": {
+        "level": {
+          "$ref": "common.v1.schema.json#/$defs/Level"
+        },
+        "subject_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "app_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "os": {
+          "$ref": "common.v1.schema.json#/$defs/Os"
+        },
+        "platform_code": {
+          "$ref": "common.v1.schema.json#/$defs/PlatformCode"
+        },
+        "cohort_age": {
+          "$ref": "common.v1.schema.json#/$defs/CohortAge"
+        },
+        "eval_date": {
+          "$ref": "common.v1.schema.json#/$defs/CalendarDate"
+        },
+        "platform_only": {
+          "type": "boolean"
+        }
+      }
+    },
+    "Fact": {
+      "type": "object",
+      "description": "One pre-computed fact the model may cite by id.",
+      "additionalProperties": false,
+      "required": ["id", "metric", "stat", "value", "unit", "peer_percentile", "cohort_age", "window"],
+      "properties": {
+        "id": {
+          "$ref": "common.v1.schema.json#/$defs/EvidenceId"
+        },
+        "metric": {
+          "type": "string",
+          "enum": [
+            "spend_usd",
+            "impressions",
+            "link_clicks",
+            "attributed_installs",
+            "click_through_installs",
+            "view_through_installs",
+            "cpm",
+            "link_ctr",
+            "cpc",
+            "ct_cvr",
+            "mmp_cvr",
+            "ipm",
+            "cpi",
+            "platform_cpi",
+            "roas_all",
+            "roas_ad",
+            "roas_iap",
+            "roas_sub",
+            "ltv",
+            "hook_rate",
+            "retention",
+            "score",
+            "s_rev",
+            "s_acq",
+            "s_conv",
+            "s_ret",
+            "s_stab",
+            "s_trust",
+            "data_trust",
+            "coverage",
+            "freshness",
+            "revision_stability",
+            "good_time_ratio",
+            "active_days"
+          ]
+        },
+        "stat": {
+          "type": "string",
+          "description": "value is the metric over window; velocity and acceleration are the latest daily changes.",
+          "enum": ["value", "velocity", "acceleration"]
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when the metric is Pending or its denominator is 0."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["usd", "count", "percent", "ratio", "days", "score"]
+        },
+        "peer_percentile": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Percent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cohort_age": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/CohortAge"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "window": {
+          "$ref": "common.v1.schema.json#/$defs/DateRange"
+        }
+      }
+    },
+    "GateResult": {
+      "type": "object",
+      "description": "Gate result of the Evaluation; always present for G1..G5, never truncated.",
+      "additionalProperties": false,
+      "required": ["id", "gate", "passed", "observed", "threshold"],
+      "properties": {
+        "id": {
+          "$ref": "common.v1.schema.json#/$defs/EvidenceId"
+        },
+        "gate": {
+          "$ref": "common.v1.schema.json#/$defs/GateCode"
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "observed": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "null when the input is Pending."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "threshold": {
+          "$ref": "common.v1.schema.json#/$defs/Decimal"
+        }
+      }
+    },
+    "Insight": {
+      "type": "object",
+      "description": "Confirmed Insight related to the subject; dropped first when the pack is too large.",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "insight_id",
+        "attribute",
+        "value",
+        "basis",
+        "lift",
+        "ci_low",
+        "ci_high",
+        "with_n",
+        "without_n"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.v1.schema.json#/$defs/EvidenceId"
+        },
+        "insight_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "attribute": {
+          "$ref": "common.v1.schema.json#/$defs/CreativeAttribute"
+        },
+        "value": {
+          "$ref": "common.v1.schema.json#/$defs/AttributeValue"
+        },
+        "basis": {
+          "type": "string",
+          "enum": ["mmp", "platform_only"]
+        },
+        "lift": {
+          "$ref": "common.v1.schema.json#/$defs/Decimal"
+        },
+        "ci_low": {
+          "$ref": "common.v1.schema.json#/$defs/Decimal"
+        },
+        "ci_high": {
+          "$ref": "common.v1.schema.json#/$defs/Decimal"
+        },
+        "with_n": {
+          "$ref": "common.v1.schema.json#/$defs/Count"
+        },
+        "without_n": {
+          "$ref": "common.v1.schema.json#/$defs/Count"
+        }
+      }
+    }
+  }
+}

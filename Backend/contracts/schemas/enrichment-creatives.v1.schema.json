@@ -1,0 +1,420 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.adintel.internal/schemas/enrichment-creatives.v1.schema.json",
+  "title": "EnrichmentCreativesPage",
+  "description": "Response of Ads Management GET /internal/v1/creatives?updated_since=&cursor=&limit= (API key auth). Pages are ordered by updated_at then asset_id; never contains tokens or secrets.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "items", "next_cursor"],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "items": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 500,
+      "items": {
+        "$ref": "#/$defs/EnrichmentCreative"
+      }
+    },
+    "next_cursor": {
+      "anyOf": [
+        {
+          "$ref": "common.v1.schema.json#/$defs/Cursor",
+          "description": "null on the last page."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "MimeType": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^(image|video)/[a-z0-9.+-]+$"
+    },
+    "AspectRatio": {
+      "description": "Normalised ratio label such as 9:16.",
+      "type": "string",
+      "maxLength": 16,
+      "pattern": "^[0-9]+:[0-9]+$"
+    },
+    "LanguageTag": {
+      "description": "ISO 639 language code with optional subtags.",
+      "type": "string",
+      "maxLength": 35,
+      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+    },
+    "EnrichmentCreative": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "asset_id",
+        "sha256",
+        "original_name",
+        "mime_type",
+        "updated_at",
+        "naming",
+        "media",
+        "analysis",
+        "platform_refs",
+        "ad_refs"
+      ],
+      "properties": {
+        "asset_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid",
+          "description": "creative_assets.id in Ads Management."
+        },
+        "sha256": {
+          "$ref": "common.v1.schema.json#/$defs/Sha256"
+        },
+        "original_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "mime_type": {
+          "$ref": "#/$defs/MimeType"
+        },
+        "updated_at": {
+          "$ref": "common.v1.schema.json#/$defs/Timestamp"
+        },
+        "naming": {
+          "$ref": "#/$defs/NamingParts"
+        },
+        "media": {
+          "$ref": "#/$defs/MediaSpec"
+        },
+        "analysis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MediaAnalysis",
+              "description": "null until the asset is analysed."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "platform_refs": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/PlatformRef"
+          }
+        },
+        "ad_refs": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/AdRef"
+          }
+        }
+      }
+    },
+    "NamingParts": {
+      "type": "object",
+      "description": "Tokens parsed from the file name by the Naming Convention; all null when the name did not parse.",
+      "additionalProperties": false,
+      "required": [
+        "app_code",
+        "project",
+        "concept",
+        "execution",
+        "hook",
+        "naming_type",
+        "market",
+        "language",
+        "date_raw",
+        "naming_ratio",
+        "seq"
+      ],
+      "properties": {
+        "app_code": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "concept": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "execution": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hook": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "naming_type": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "market": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "language": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "date_raw": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "naming_ratio": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "seq": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MediaSpec": {
+      "type": "object",
+      "description": "Technical metadata measured in the browser; display only.",
+      "additionalProperties": false,
+      "required": ["width", "height", "aspect_ratio", "orientation", "duration_ms"],
+      "properties": {
+        "width": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "height": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "aspect_ratio": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AspectRatio"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "orientation": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": ["PORTRAIT", "LANDSCAPE", "SQUARE"]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MediaAnalysis": {
+      "type": "object",
+      "description": "Gemini media analysis after the Ads Management anti-corruption layer.",
+      "additionalProperties": false,
+      "required": ["summary", "visual_style", "detected_hooks", "language", "has_text", "confidence"],
+      "properties": {
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "visual_style": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "detected_hooks": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "language": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LanguageTag"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "has_text": {
+          "type": "boolean"
+        },
+        "confidence": {
+          "$ref": "common.v1.schema.json#/$defs/Confidence"
+        }
+      }
+    },
+    "PlatformRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["platform", "ad_account_external_id", "external_ref"],
+      "properties": {
+        "platform": {
+          "type": "string",
+          "description": "Ads Management platform code; maps to meta, google, tiktok.",
+          "enum": ["META", "GOOGLE_ADS", "TIKTOK"]
+        },
+        "ad_account_external_id": {
+          "$ref": "common.v1.schema.json#/$defs/ExternalId",
+          "description": "Ad Account id on the Ad Platform, for example act_123."
+        },
+        "external_ref": {
+          "$ref": "common.v1.schema.json#/$defs/ExternalId",
+          "description": "Meta image_hash or video_id, or the Google/TikTok media id."
+        }
+      }
+    },
+    "AdRef": {
+      "type": "object",
+      "description": "Ad published from this asset.",
+      "additionalProperties": false,
+      "required": ["platform", "ad_account_external_id", "external_ad_id"],
+      "properties": {
+        "platform": {
+          "type": "string",
+          "description": "Ads Management platform code; maps to meta, google, tiktok.",
+          "enum": ["META", "GOOGLE_ADS", "TIKTOK"]
+        },
+        "ad_account_external_id": {
+          "$ref": "common.v1.schema.json#/$defs/ExternalId"
+        },
+        "external_ad_id": {
+          "$ref": "common.v1.schema.json#/$defs/ExternalId"
+        }
+      }
+    }
+  }
+}

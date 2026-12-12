@@ -1,0 +1,49 @@
+{
+  "valid": {
+    "zero": 0,
+    "last": 23,
+    "float_integral": 13.0
+  },
+  "invalid": {
+    "hour_24": {
+      "base": "zero",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": 24
+        }
+      ]
+    },
+    "negative": {
+      "base": "zero",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": -1
+        }
+      ]
+    },
+    "fraction": {
+      "base": "zero",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": 1.5
+        }
+      ]
+    },
+    "string": {
+      "base": "zero",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": "1"
+        }
+      ]
+    }
+  }
+}
