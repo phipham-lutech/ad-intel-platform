@@ -12,6 +12,7 @@ export interface IngestInput {
   hourlyUnavailable: boolean;
   fxProvisional: boolean;
   payload: string | Uint8Array;
+  part?: string;
   fetchedAt?: Date;
 }
 
@@ -31,6 +32,7 @@ export class IngestPipeline {
       accountId: input.accountId,
       reportingDate: input.reportingDate,
       kind: input.kind,
+      ...(input.part === undefined ? {} : { part: input.part }),
     };
     const saved = await this.rawStore.save(ref, input.payload);
     if (!saved.changed) {

@@ -125,4 +125,14 @@ describeRedis("IngestPipeline", () => {
     });
     await redis.del(stream);
   });
+
+  it("deduplicates each part of a multi-payload pull separately", async () => {
+    const { stream, pipeline } = build();
+    await pipeline.ingest(input('{"page":1}', { part: "p1" }));
+    await pipeline.ingest(input('{"page":2}', { part: "p2" }));
+    expect((await pipeline.ingest(input('{"page":1}', { part: "p1" }))).status).toBe("unchanged");
+    expect((await pipeline.ingest(input('{"page":2}', { part: "p2" }))).status).toBe("unchanged");
+    expect(await redis.xlen(stream)).toBe(2);
+    await redis.del(stream);
+  });
 });

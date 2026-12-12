@@ -103,6 +103,21 @@ describe("RawStore", () => {
     expect(structure.changed).toBe(true);
   });
 
+  it("keeps one digest per part so several pages of one pull each stay deduplicated", async () => {
+    const objects = new MemoryObjectStore();
+    const store = new RawStore(objects, new MemoryDigestIndex());
+    const pages = ['{"page":1}', '{"page":2}', '{"page":3}'];
+    for (const [index, page] of pages.entries()) {
+      const part = { ...ref, part: `page-${String(index)}` };
+      const saved = await store.save(part, page);
+      await store.remember(part, saved.sha256);
+    }
+    for (const [index, page] of pages.entries()) {
+      expect((await store.save({ ...ref, part: `page-${String(index)}` }, page)).changed).toBe(false);
+    }
+    expect(objects.puts).toBe(3);
+  });
+
   it("does not remember a payload whose upload failed", async () => {
     const failing = {
       put: () => Promise.reject(new Error("r2 down")),
@@ -134,5 +149,15 @@ describeRedis("RedisDigestIndex", () => {
     const ttl = await redis.ttl(`ingest:sha:meta:${own.accountId}:2026-12-12:delivery`);
     expect(ttl).toBeGreaterThan(0);
     expect(ttl).toBeLessThanOrEqual(100);
+  });
+
+  it("keys the digest of a named part apart from the whole-pull digest", async () => {
+    const index = new RedisDigestIndex(redis, { ttlSeconds: 100 });
+    const own: RawPayloadRef = { ...ref, accountId: uniqueName("act") };
+    await index.set(own, "whole");
+    await index.set({ ...own, part: "h07" }, "hour-7");
+    expect(await index.get(own)).toBe("whole");
+    expect(await index.get({ ...own, part: "h07" })).toBe("hour-7");
+    expect(await redis.exists(`ingest:sha:meta:${own.accountId}:2026-12-12:delivery:h07`)).toBe(1);
   });
 });

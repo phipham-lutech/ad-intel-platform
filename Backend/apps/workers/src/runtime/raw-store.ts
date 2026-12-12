@@ -11,6 +11,7 @@ export interface RawPayloadRef {
   accountId: string;
   reportingDate: string;
   kind: string;
+  part?: string;
 }
 
 export interface EncodedPayload {
@@ -82,6 +83,9 @@ export class RedisDigestIndex implements DigestIndex {
   }
 }
 
-function digestKey(ref: RawPayloadRef): string {
-  return `ingest:sha:${ref.source}:${ref.accountId}:${ref.reportingDate}:${ref.kind}`;
+// A pull that ingests several payloads for one ref (pages, hour chunks) must give each a stable part name,
+// otherwise each payload overwrites the digest of the previous one and none of them is ever deduplicated.
+export function digestKey(ref: RawPayloadRef): string {
+  const base = `ingest:sha:${ref.source}:${ref.accountId}:${ref.reportingDate}:${ref.kind}`;
+  return ref.part === undefined ? base : `${base}:${ref.part}`;
 }

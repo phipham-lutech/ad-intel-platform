@@ -16,7 +16,7 @@ export class MemoryDigestIndex implements DigestIndex {
   readonly digests = new Map<string, string>();
 
   private static keyOf(ref: RawPayloadRef): string {
-    return [ref.source, ref.accountId, ref.reportingDate, ref.kind].join("|");
+    return [ref.source, ref.accountId, ref.reportingDate, ref.kind, ref.part ?? ""].join("|");
   }
 
   get(ref: RawPayloadRef): Promise<string | null> {
