@@ -32,7 +32,10 @@ const mount = async (url: string) => {
   return router;
 };
 
-const searchOf = (router: Awaited<ReturnType<typeof mount>>): Record<string, unknown> => router.state.location.search;
+const searchOf = (router: Awaited<ReturnType<typeof mount>>): Record<string, unknown> => {
+  const search: unknown = router.state.location.search;
+  return search as Record<string, unknown>;
+};
 
 describe("app router: pages", () => {
   it("renders the Overview route with translated navigation", async () => {

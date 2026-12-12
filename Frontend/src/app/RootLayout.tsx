@@ -12,7 +12,7 @@ import { HeaderStatus } from "./HeaderStatus";
 import { activeKeyFor, FOOTER_NAV, MAIN_NAV, toAppPath } from "./nav";
 
 import type { NavLinkRenderer, NavItem } from "../components/AppShell";
-import type { FilterState } from "../components/filters";
+import type { FilterSearch, FilterState } from "../components/filters";
 import type { NavDefinition } from "./nav";
 
 const renderRouterLink: NavLinkRenderer = ({ item, className, ariaLabel, onClick, children }) => (
@@ -44,7 +44,7 @@ function ShellLayout() {
   });
 
   const onFiltersChange = (next: FilterState): void => {
-    void navigate({ to: ".", search: (previous) => ({ ...previous, ...filtersToSearch(next) }) });
+    void navigate({ to: ".", search: (previous: FilterSearch) => ({ ...previous, ...filtersToSearch(next) }) });
   };
 
   return (
