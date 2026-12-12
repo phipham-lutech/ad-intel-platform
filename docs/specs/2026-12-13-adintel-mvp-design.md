@@ -341,7 +341,7 @@ Cost Consumer ──HTTP (API key)──> data-core /api/export/cost
 
 - `api` và `workers` là hai app NestJS chung một pnpm workspace, khác process.
 - **Đường đọc số liệu** **[Builder call]**: mọi truy vấn trả chỉ số (Overview KPI, danh sách Campaign/Creative có sort
-  theo CPI/ROAS, Cohort curve) do `data-core` phục vụ qua `GET /internal/analytics/*`. `api` lo xác thực, Permission,
+  theo CPI/ROAS, Cohort curve) do `data-core` phục vụ qua `POST /internal/analytics/*`. `api` lo xác thực, Permission,
   App Scope, rồi gọi `data-core` kèm danh sách `app_id` được phép và trả kết quả về Frontend. `api` không tự chia tử
   số/mẫu số. Nhờ vậy công thức chỉ nằm ở Rust (ADR 0001).
 - `data-core` là một binary Rust có hai vai: consumer Redis Stream và HTTP server Axum. Có thể chạy tách 2 process bằng
@@ -376,7 +376,7 @@ xong (TS phát sự kiện `cohort.batch.completed` qua Redis Stream).
 - Redis Stream `ingest.raw`: `{ schema_version, source, account_id, kind, reporting_date, hours[], r2_key, sha256,
   fetched_at, fx_provisional }`.
 - Redis Stream `events`: `cohort.batch.completed`, `fx.updated`, `spend.revised`.
-- HTTP nội bộ `data-core`: `GET /internal/analytics/*`, `POST /internal/evidence-pack`, `POST /internal/recompute`
+- HTTP nội bộ `data-core`: `POST /internal/analytics/*` (body JSON, vì danh sách `app_id` có thể dài), `POST /internal/evidence-pack`, `POST /internal/recompute`
   (bảo vệ bằng token nội bộ, chỉ nghe mạng Docker).
 - JSON Schema tại `Backend/contracts/schemas/`, sinh Zod (TS) và serde (Rust); CI kiểm tra bản sinh không lệch.
 
@@ -594,11 +594,11 @@ Catalog Permission ban đầu **[Builder call]**:
 - `LlmGateway` interface; adapter Gemini và OpenAI; cấu hình `purpose → {provider, model, fallback, temperature,
   max_tokens, prompt_version}`. Purpose: `EVALUATION_EXPLAIN`, `INSIGHT_DRAFT`, `CREATIVE_ATTRIBUTES`.
 - Evidence Pack do `data-core` dựng (`POST /internal/evidence-pack`): dữ kiện đánh mã `E1…En`, mỗi dữ kiện
-  `{id, kind, value, unit, peer_percentile?, window}`; kèm kết quả Gate; kèm tối đa 5 Insight confirmed liên quan. Không
+  `{id, metric, stat, value, unit, cohort_age?, peer_percentile?, window}` (theo `evidence-pack.v1`); kèm kết quả Gate; kèm tối đa 5 Insight confirmed liên quan. Không
   chứa Label hiện tại, ý kiến operator hay tên người.
 - Output JSON schema: `verdict ∈ {scale, hold, cut, refresh_creative, insufficient_evidence}`, `claims[{text_vi,
   evidence_ids[]}]`, `counter_evidence[{text_vi, evidence_ids[]}]` (≥ 1 khi verdict ≠ insufficient_evidence),
-  `actions[{action, evidence_ids[]}]`.
+  `actions[{action, text_vi, evidence_ids[]}]`.
 - Verifier (TS, quy tắc cố định): JSON hợp lệ; mọi `evidence_ids` tồn tại; mọi số xuất hiện trong `text_vi` khớp (sai
   số làm tròn) với một số trong dữ kiện được trích; `verdict=scale` bị cấm khi Label ∈ {learning, underperform} hoặc
   có Gate trượt ngoài G5. Sai → thử lại 1 lần kèm lỗi; vẫn sai → lưu `verifier_result=rejected`, UI hiện "Không đủ căn

@@ -67,7 +67,8 @@
       "recommendation": "Chốt POST trong architecture review của CTR-004 (query có tới 1000 app_ids, không vừa query string) rồi sửa spec §8.1, §8.3; CORE-007 và các task api dùng theo contract",
       "linked_task": "CORE-007",
       "estimated_effort": 1,
-      "status": "open"
+      "status": "resolved",
+      "resolution": "Giữ theo contract v1; spec §8.1, §8.3, §12 đã cập nhật (2026-12-13)"
     },
     {
       "id": "DEF-006",
@@ -84,7 +85,8 @@
       "recommendation": "Đưa vào architecture review của CTR-004; nếu giữ thì cập nhật spec §12 (metric/stat thay kind, actions có text_vi)",
       "linked_task": "CTR-004",
       "estimated_effort": 1,
-      "status": "open"
+      "status": "resolved",
+      "resolution": "Giữ theo contract v1; spec §8.1, §8.3, §12 đã cập nhật (2026-12-13)"
     }
   ]
 }
