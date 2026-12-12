@@ -1,0 +1,77 @@
+name: adintel
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-adintel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-adintel_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-adintel}
+    ports:
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  redis:
+    image: redis:7
+    ports:
+      - "${REDIS_HOST_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  floci:
+    image: floci/floci:2.6.0
+    ports:
+      - "${FLOCI_HOST_PORT:-4566}:4566"
+    volumes:
+      - floci-data:/app/data
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/healthcheck.sh"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  r2-init:
+    image: floci/floci:2.6.0-compat
+    depends_on:
+      floci:
+        condition: service_healthy
+    restart: "no"
+    entrypoint: ["bash", "/scripts/dev-init-r2.sh"]
+    environment:
+      R2_ENDPOINT: http://floci:4566
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-dev-access-key}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-dev-secret-key}
+      R2_BUCKET_RAW: ${R2_BUCKET_RAW:-adintel-raw-dev}
+    volumes:
+      - ./scripts/dev-init-r2.sh:/scripts/dev-init-r2.sh:ro
+
+  dbmate:
+    image: amacneil/dbmate:2.39.0
+    profiles: ["migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-adintel}:${POSTGRES_PASSWORD:-adintel_dev_password}@postgres:5432/${POSTGRES_DB:-adintel}?sslmode=disable
+      DBMATE_MIGRATIONS_DIR: /db/migrations
+      DBMATE_NO_DUMP_SCHEMA: "true"
+    volumes:
+      - ./db/migrations:/db/migrations
+
+volumes:
+  postgres-data:
+  redis-data:
+  floci-data:
