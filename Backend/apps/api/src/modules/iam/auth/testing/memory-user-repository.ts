@@ -1,4 +1,10 @@
-import type { FailedLoginResult, UserCredentials, UserProfile, UserRepository } from "../users/user-repository";
+import type {
+  FailedLoginResult,
+  LockState,
+  UserCredentials,
+  UserProfile,
+  UserRepository,
+} from "../users/user-repository";
 
 export interface MemoryUser extends UserCredentials {
   email: string;
@@ -46,26 +52,38 @@ export class MemoryUserRepository implements UserRepository {
     return Promise.resolve(this.users.get(userId) ?? null);
   }
 
+  beginPasswordAttempt(userId: string, now: Date): Promise<LockState> {
+    const user = this.users.get(userId);
+    if (!user) return Promise.reject(new Error("user not found"));
+    if (user.lockedUntil !== null && user.lockedUntil > now) {
+      return Promise.resolve({ locked: true, lockedUntil: user.lockedUntil });
+    }
+    if (user.lockedUntil !== null) {
+      Object.assign(user, { failedCount: 1, lockedUntil: null });
+      return Promise.resolve({ locked: false });
+    }
+    if (user.failedCount >= this.policy.maxFailed) {
+      user.lockedUntil = this.lockEnd(now);
+      return Promise.resolve({ locked: true, lockedUntil: user.lockedUntil });
+    }
+    user.failedCount += 1;
+    return Promise.resolve({ locked: false });
+  }
+
   recordFailedLogin(userId: string, now: Date): Promise<FailedLoginResult> {
     const user = this.users.get(userId);
     if (!user) return Promise.reject(new Error("user not found"));
-    const expired = user.lockedUntil !== null && user.lockedUntil <= now;
-    user.failedCount = expired ? 1 : user.failedCount + 1;
-    user.lockedUntil =
-      user.failedCount >= this.policy.maxFailed ? new Date(now.getTime() + this.policy.lockoutMinutes * 60_000) : null;
+    const lockActive = user.lockedUntil !== null && user.lockedUntil > now;
+    if (!lockActive && user.failedCount >= this.policy.maxFailed) user.lockedUntil = this.lockEnd(now);
     return Promise.resolve({ failedCount: user.failedCount, lockedUntil: user.lockedUntil });
   }
 
-  recordSuccessfulLogin(userId: string, now: Date): Promise<void> {
-    const user = this.users.get(userId);
-    if (user) Object.assign(user, { failedCount: 0, lockedUntil: null, lastLoginAt: now });
-    return Promise.resolve();
+  recordCorrectPassword(userId: string, now: Date, signedIn: boolean): Promise<LockState> {
+    return this.clearUnlessLocked(userId, now, { failedCount: 0, ...(signedIn ? { lastLoginAt: now } : {}) });
   }
 
-  updatePassword(userId: string, passwordHash: string, now: Date): Promise<void> {
-    const user = this.users.get(userId);
-    if (user) Object.assign(user, { passwordHash, passwordChangedAt: now, failedCount: 0, lockedUntil: null });
-    return Promise.resolve();
+  updatePassword(userId: string, passwordHash: string, now: Date): Promise<LockState> {
+    return this.clearUnlessLocked(userId, now, { passwordHash, passwordChangedAt: now, failedCount: 0 });
   }
 
   loadProfile(userId: string): Promise<UserProfile | null> {
@@ -82,5 +100,19 @@ export class MemoryUserRepository implements UserRepository {
       totpEnabled: user.totpEnabled,
       twoFactorRequired: false,
     });
+  }
+
+  private lockEnd(now: Date): Date {
+    return new Date(now.getTime() + this.policy.lockoutMinutes * 60_000);
+  }
+
+  private clearUnlessLocked(userId: string, now: Date, changes: Partial<MemoryUser>): Promise<LockState> {
+    const user = this.users.get(userId);
+    if (!user) return Promise.reject(new Error("user not found"));
+    if (user.lockedUntil !== null && user.lockedUntil > now) {
+      return Promise.resolve({ locked: true, lockedUntil: user.lockedUntil });
+    }
+    Object.assign(user, { ...changes, lockedUntil: null });
+    return Promise.resolve({ locked: false });
   }
 }

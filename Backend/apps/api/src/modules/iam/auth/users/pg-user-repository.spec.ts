@@ -2,7 +2,10 @@ import { Pool } from "pg";
 
 import { PgUserRepository } from "./pg-user-repository";
 import { createAdminUser, InvalidAdminInputError } from "../cli/admin-provisioner";
+import { acquireDatabaseTestLock } from "../testing/database-test-lock";
 import { FAST_SCRYPT } from "../testing/test-app";
+
+import type { DatabaseTestLock } from "../testing/database-test-lock";
 
 const url = process.env.TEST_DATABASE_URL;
 const suite = url ? describe : describe.skip;
@@ -17,12 +20,14 @@ suite("PgUserRepository and admin provisioning against Postgres", () => {
   let pool: Pool;
   let repo: PgUserRepository;
   let userId: string;
+  let dbLock: DatabaseTestLock;
 
   async function setSetting(key: string, value: number): Promise<void> {
     await pool.query("UPDATE security_settings SET value = to_jsonb($2::int) WHERE key = $1", [key, value]);
   }
 
   beforeAll(async () => {
+    dbLock = await acquireDatabaseTestLock(url ?? "");
     pool = new Pool({ connectionString: url });
     repo = new PgUserRepository(pool);
     const created = await createAdminUser(
@@ -44,6 +49,7 @@ suite("PgUserRepository and admin provisioning against Postgres", () => {
     await setSetting("max_failed_logins", 5);
     await setSetting("lockout_minutes", 15);
     await pool.end();
+    await dbLock.release();
   });
 
   beforeEach(async () => {
@@ -80,39 +86,69 @@ suite("PgUserRepository and admin provisioning against Postgres", () => {
     ).rejects.toMatchObject({ field: "password" });
   });
 
+  async function failAttempt(at: Date): Promise<unknown> {
+    expect(await repo.beginPasswordAttempt(userId, at)).toEqual({ locked: false });
+    return repo.recordFailedLogin(userId, at);
+  }
+
   it("locks for 15 minutes on the 5th failure using the stored policy", async () => {
     for (let attempt = 1; attempt <= 4; attempt += 1) {
-      expect(await repo.recordFailedLogin(userId, T0)).toEqual({ failedCount: attempt, lockedUntil: null });
+      expect(await failAttempt(T0)).toEqual({ failedCount: attempt, lockedUntil: null });
     }
-    expect(await repo.recordFailedLogin(userId, T0)).toEqual({ failedCount: 5, lockedUntil: minutes(15) });
+    expect(await failAttempt(T0)).toEqual({ failedCount: 5, lockedUntil: minutes(15) });
     expect((await repo.findCredentialsById(userId))?.lockedUntil).toEqual(minutes(15));
+    expect(await repo.beginPasswordAttempt(userId, minutes(1))).toEqual({ locked: true, lockedUntil: minutes(15) });
   });
 
   it("restarts the count when the lock has expired", async () => {
-    for (let attempt = 1; attempt <= 5; attempt += 1) await repo.recordFailedLogin(userId, T0);
-    expect(await repo.recordFailedLogin(userId, minutes(16))).toEqual({ failedCount: 1, lockedUntil: null });
+    for (let attempt = 1; attempt <= 5; attempt += 1) await failAttempt(T0);
+    expect(await failAttempt(minutes(16))).toEqual({ failedCount: 1, lockedUntil: null });
   });
 
   it("honours changed security settings", async () => {
     await setSetting("max_failed_logins", 2);
     await setSetting("lockout_minutes", 30);
-    await repo.recordFailedLogin(userId, T0);
-    expect(await repo.recordFailedLogin(userId, T0)).toEqual({ failedCount: 2, lockedUntil: minutes(30) });
+    await failAttempt(T0);
+    expect(await failAttempt(T0)).toEqual({ failedCount: 2, lockedUntil: minutes(30) });
   });
 
-  it("resets the lock on success and records the login time", async () => {
-    await repo.recordFailedLogin(userId, T0);
-    await repo.recordSuccessfulLogin(userId, minutes(1));
+  it("resets the counter on a correct password and records the login time only when signed in", async () => {
+    await failAttempt(T0);
+    expect(await repo.recordCorrectPassword(userId, minutes(1), false)).toEqual({ locked: false });
+    await failAttempt(T0);
+    expect(await repo.recordCorrectPassword(userId, minutes(2), true)).toEqual({ locked: false });
     const row = await pool.query<{ failed_login_count: number; locked_until: Date | null; last_login_at: Date }>(
       "SELECT failed_login_count, locked_until, last_login_at FROM users WHERE id = $1",
       [userId],
     );
-    expect(row.rows[0]).toEqual({ failed_login_count: 0, locked_until: null, last_login_at: minutes(1) });
+    expect(row.rows[0]).toEqual({ failed_login_count: 0, locked_until: null, last_login_at: minutes(2) });
+  });
+
+  it("admits at most max_failed_logins parallel attempts and locks the rest", async () => {
+    const states = await Promise.all(Array.from({ length: 30 }, () => repo.beginPasswordAttempt(userId, T0)));
+    expect(states.filter((state) => !state.locked)).toHaveLength(5);
+    expect(states.filter((state) => state.locked)).toHaveLength(25);
+    expect((await repo.findCredentialsById(userId))?.lockedUntil).toEqual(minutes(15));
+  });
+
+  it("keeps a lock set meanwhile when a correct password or password change arrives", async () => {
+    for (let attempt = 1; attempt <= 5; attempt += 1) await failAttempt(T0);
+    const before = await repo.findCredentialsById(userId);
+    expect(await repo.recordCorrectPassword(userId, minutes(1), true)).toEqual({
+      locked: true,
+      lockedUntil: minutes(15),
+    });
+    expect(await repo.updatePassword(userId, "scrypt$1024$8$1$c2FsdA==$a2V5", minutes(1))).toEqual({
+      locked: true,
+      lockedUntil: minutes(15),
+    });
+    const after = await repo.findCredentialsById(userId);
+    expect(after).toEqual(before);
   });
 
   it("updates the password hash and timestamp", async () => {
     const before = await repo.findCredentialsById(userId);
-    await repo.updatePassword(userId, "scrypt$1024$8$1$c2FsdA==$a2V5", minutes(2));
+    expect(await repo.updatePassword(userId, "scrypt$1024$8$1$c2FsdA==$a2V5", minutes(2))).toEqual({ locked: false });
     const after = await repo.findCredentialsById(userId);
     expect(after?.passwordHash).toBe("scrypt$1024$8$1$c2FsdA==$a2V5");
     expect(after?.passwordHash).not.toBe(before?.passwordHash);

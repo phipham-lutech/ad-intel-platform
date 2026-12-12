@@ -92,6 +92,32 @@ describe("auth endpoints", () => {
       expect((await login()).status).toBe(423);
     });
 
+    it("verifies at most 5 passwords in a parallel burst and keeps the lock for a late correct one", async () => {
+      const guesses = [...Array.from({ length: 29 }, () => "wrong"), PASSWORD];
+      const results = await Promise.all(guesses.map((guess) => login(guess)));
+      const verified = results.filter((result) => result.status !== 423);
+      expect(verified.length).toBeLessThanOrEqual(5);
+      expect(results.at(-1)).toMatchObject({ status: 423, sid: "" });
+      expect(t.users.users.get(userId)?.lockedUntil).not.toBeNull();
+      expect((await login()).status).toBe(423);
+    });
+
+    it("does not clear a lock set by a parallel failure when the correct password is verified", async () => {
+      for (let attempt = 1; attempt <= 3; attempt += 1) await login("wrong");
+      const [wrongA, wrongB, correct] = await Promise.all([login("wrong"), login("wrong"), login()]);
+      expect([wrongA.status, wrongB.status]).toContain(423);
+      expect(correct.status).toBe(423);
+      expect(t.users.users.get(userId)?.lockedUntil).not.toBeNull();
+    });
+
+    it("does not count a correct password of a 2FA account toward the lock", async () => {
+      const totpId = await t.addUser("totp@lutech.vn", PASSWORD, { totpEnabled: true });
+      for (let attempt = 1; attempt <= 6; attempt += 1) {
+        expect((await login(PASSWORD, "totp@lutech.vn")).body).toEqual({ code: "TWO_FACTOR_REQUIRED" });
+      }
+      expect(t.users.users.get(totpId)).toMatchObject({ failedCount: 0, lockedUntil: null });
+    });
+
     it("lets the user in again after 15 minutes and resets the counter", async () => {
       for (let attempt = 1; attempt <= 5; attempt += 1) await login("wrong");
       t.clock.advance(15 * MINUTE + 1000);

@@ -1,4 +1,4 @@
-import type { FailedLoginResult, UserCredentials, UserProfile, UserRepository } from "./user-repository";
+import type { FailedLoginResult, LockState, UserCredentials, UserProfile, UserRepository } from "./user-repository";
 import type { Pool } from "pg";
 
 interface CredentialsRow {
@@ -23,27 +23,79 @@ interface ProfileRow {
 
 const CREDENTIALS_COLUMNS = "id, password_hash, status, locked_until, totp_enabled_at";
 
-const FAILED_LOGIN_SQL = `
-WITH policy AS (
+const POLICY_CTE = `
+policy AS (
   SELECT
     COALESCE((SELECT (value #>> '{}')::int FROM security_settings WHERE key = 'max_failed_logins'), 5) AS max_failed,
     COALESCE((SELECT (value #>> '{}')::int FROM security_settings WHERE key = 'lockout_minutes'), 15) AS lockout_minutes
-),
+)`;
+
+// Row lock via FOR UPDATE serialises concurrent attempts; the CTE re-reads the latest row version after waiting.
+const BEGIN_ATTEMPT_SQL = `
+WITH ${POLICY_CTE},
 target AS (
-  SELECT id,
-    CASE WHEN locked_until IS NOT NULL AND locked_until <= $2 THEN 1 ELSE failed_login_count + 1 END AS next_count
+  SELECT id, failed_login_count AS failed, locked_until,
+    (locked_until IS NOT NULL AND locked_until > $2) AS lock_active,
+    (locked_until IS NOT NULL AND locked_until <= $2) AS lock_expired
   FROM users WHERE id = $1 FOR UPDATE
 )
 UPDATE users u SET
-  failed_login_count = t.next_count,
+  failed_login_count = CASE
+    WHEN t.lock_active THEN t.failed
+    WHEN t.lock_expired THEN 1
+    WHEN t.failed >= p.max_failed THEN t.failed
+    ELSE t.failed + 1
+  END,
   locked_until = CASE
-    WHEN t.next_count >= p.max_failed THEN $2::timestamptz + make_interval(mins => p.lockout_minutes)
+    WHEN t.lock_active THEN t.locked_until
+    WHEN NOT t.lock_expired AND t.failed >= p.max_failed THEN $2::timestamptz + make_interval(mins => p.lockout_minutes)
+    ELSE NULL
+  END,
+  updated_at = $2
+FROM target t, policy p
+WHERE u.id = t.id
+RETURNING u.locked_until`;
+
+const FAILED_LOGIN_SQL = `
+WITH ${POLICY_CTE},
+target AS (SELECT id FROM users WHERE id = $1 FOR UPDATE)
+UPDATE users u SET
+  locked_until = CASE
+    WHEN u.locked_until IS NOT NULL AND u.locked_until > $2 THEN u.locked_until
+    WHEN u.failed_login_count >= p.max_failed THEN $2::timestamptz + make_interval(mins => p.lockout_minutes)
     ELSE NULL
   END,
   updated_at = $2
 FROM target t, policy p
 WHERE u.id = t.id
 RETURNING u.failed_login_count, u.locked_until`;
+
+const CORRECT_PASSWORD_SQL = `
+WITH target AS (
+  SELECT id, (locked_until IS NOT NULL AND locked_until > $2) AS lock_active FROM users WHERE id = $1 FOR UPDATE
+)
+UPDATE users u SET
+  failed_login_count = CASE WHEN t.lock_active THEN u.failed_login_count ELSE 0 END,
+  locked_until = CASE WHEN t.lock_active THEN u.locked_until ELSE NULL END,
+  last_login_at = CASE WHEN NOT t.lock_active AND $3 THEN $2 ELSE u.last_login_at END,
+  updated_at = $2
+FROM target t
+WHERE u.id = t.id
+RETURNING u.locked_until`;
+
+const UPDATE_PASSWORD_SQL = `
+WITH target AS (
+  SELECT id, (locked_until IS NOT NULL AND locked_until > $3) AS lock_active FROM users WHERE id = $1 FOR UPDATE
+)
+UPDATE users u SET
+  password_hash = CASE WHEN t.lock_active THEN u.password_hash ELSE $2 END,
+  password_changed_at = CASE WHEN t.lock_active THEN u.password_changed_at ELSE $3 END,
+  failed_login_count = CASE WHEN t.lock_active THEN u.failed_login_count ELSE 0 END,
+  locked_until = CASE WHEN t.lock_active THEN u.locked_until ELSE NULL END,
+  updated_at = $3
+FROM target t
+WHERE u.id = t.id
+RETURNING u.locked_until`;
 
 const PROFILE_SQL = `
 SELECT
@@ -67,6 +119,11 @@ SELECT
 FROM users u
 JOIN roles r ON r.id = u.role_id
 WHERE u.id = $1 AND u.status = 'active'`;
+
+function toLockState(row: { locked_until: Date | null } | undefined, operation: string): LockState {
+  if (!row) throw new Error(`${operation}: user not found`);
+  return row.locked_until === null ? { locked: false } : { locked: true, lockedUntil: row.locked_until };
+}
 
 function toCredentials(row: CredentialsRow): UserCredentials {
   return {
@@ -97,6 +154,11 @@ export class PgUserRepository implements UserRepository {
     return row ? toCredentials(row) : null;
   }
 
+  async beginPasswordAttempt(userId: string, now: Date): Promise<LockState> {
+    const result = await this.pool.query<{ locked_until: Date | null }>(BEGIN_ATTEMPT_SQL, [userId, now]);
+    return toLockState(result.rows[0], "beginPasswordAttempt");
+  }
+
   async recordFailedLogin(userId: string, now: Date): Promise<FailedLoginResult> {
     const result = await this.pool.query<{ failed_login_count: number; locked_until: Date | null }>(FAILED_LOGIN_SQL, [
       userId,
@@ -107,19 +169,18 @@ export class PgUserRepository implements UserRepository {
     return { failedCount: row.failed_login_count, lockedUntil: row.locked_until };
   }
 
-  async recordSuccessfulLogin(userId: string, now: Date): Promise<void> {
-    await this.pool.query(
-      "UPDATE users SET failed_login_count = 0, locked_until = NULL, last_login_at = $2, updated_at = $2 WHERE id = $1",
-      [userId, now],
-    );
+  async recordCorrectPassword(userId: string, now: Date, signedIn: boolean): Promise<LockState> {
+    const result = await this.pool.query<{ locked_until: Date | null }>(CORRECT_PASSWORD_SQL, [userId, now, signedIn]);
+    return toLockState(result.rows[0], "recordCorrectPassword");
   }
 
-  async updatePassword(userId: string, passwordHash: string, now: Date): Promise<void> {
-    await this.pool.query(
-      `UPDATE users SET password_hash = $2, password_changed_at = $3, failed_login_count = 0, locked_until = NULL,
-         updated_at = $3 WHERE id = $1`,
-      [userId, passwordHash, now],
-    );
+  async updatePassword(userId: string, passwordHash: string, now: Date): Promise<LockState> {
+    const result = await this.pool.query<{ locked_until: Date | null }>(UPDATE_PASSWORD_SQL, [
+      userId,
+      passwordHash,
+      now,
+    ]);
+    return toLockState(result.rows[0], "updatePassword");
   }
 
   async loadProfile(userId: string): Promise<UserProfile | null> {

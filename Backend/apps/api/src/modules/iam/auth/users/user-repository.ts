@@ -25,11 +25,18 @@ export interface FailedLoginResult {
   lockedUntil: Date | null;
 }
 
+// Result of an atomic read-and-write on the lock; locked means nothing was changed.
+export type LockState = { locked: false } | { locked: true; lockedUntil: Date };
+
+// Password attempts are reserved before verification so that parallel requests cannot exceed the policy:
+// beginPasswordAttempt counts the attempt up front, a wrong password then calls recordFailedLogin to apply the lock,
+// a correct one calls recordCorrectPassword (or updatePassword) which clears the counter only if no lock is active.
 export interface UserRepository {
   findCredentialsByEmail(email: string): Promise<UserCredentials | null>;
   findCredentialsById(userId: string): Promise<UserCredentials | null>;
+  beginPasswordAttempt(userId: string, now: Date): Promise<LockState>;
   recordFailedLogin(userId: string, now: Date): Promise<FailedLoginResult>;
-  recordSuccessfulLogin(userId: string, now: Date): Promise<void>;
-  updatePassword(userId: string, passwordHash: string, now: Date): Promise<void>;
+  recordCorrectPassword(userId: string, now: Date, signedIn: boolean): Promise<LockState>;
+  updatePassword(userId: string, passwordHash: string, now: Date): Promise<LockState>;
   loadProfile(userId: string): Promise<UserProfile | null>;
 }

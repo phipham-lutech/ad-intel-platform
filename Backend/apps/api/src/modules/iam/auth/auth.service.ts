@@ -10,7 +10,7 @@ import { USER_REPOSITORY } from "./users/user-repository";
 import type { AuthOptions } from "./auth.config";
 import type { AuthContext } from "./http";
 import type { SessionStore } from "./session/session-store";
-import type { UserCredentials, UserProfile, UserRepository } from "./users/user-repository";
+import type { LockState, UserProfile, UserRepository } from "./users/user-repository";
 import type { Session } from "../../../openapi/contract/auth.contract";
 
 type Plain<T> = T extends (infer U)[] ? Plain<U>[] : T extends object ? { [K in keyof T]: Plain<T[K]> } : T;
@@ -58,19 +58,19 @@ export class AuthService {
       this.logger.warn("login rejected: unknown account");
       throw authErrors.invalidCredentials();
     }
-    this.assertNotLocked(credentials, now);
+    await this.reserveAttempt(credentials.id, now);
 
     const passwordOk = await verifyPassword(input.password, credentials.passwordHash);
     if (!passwordOk) throw await this.rejectFailedAttempt(credentials.id, now, authErrors.invalidCredentials());
+    const canSignIn = credentials.status === "active" && !credentials.totpEnabled;
+    const profile = canSignIn ? await this.users.loadProfile(credentials.id) : null;
+    this.assertUnlocked(await this.users.recordCorrectPassword(credentials.id, now, profile !== null));
     if (credentials.status !== "active") {
       this.logger.warn(`login rejected: disabled account ${credentials.id}`);
       throw authErrors.invalidCredentials();
     }
     if (credentials.totpEnabled) throw authErrors.twoFactorRequired();
-
-    const profile = await this.users.loadProfile(credentials.id);
     if (!profile) throw authErrors.invalidCredentials();
-    await this.users.recordSuccessfulLogin(credentials.id, now);
     if (previousSessionId !== undefined) await this.sessions.destroy(previousSessionId);
     const csrfToken = newCsrfToken();
     const sessionId = await this.sessions.create({
@@ -104,20 +104,27 @@ export class AuthService {
       await this.sessions.destroy(auth.sessionId);
       throw authErrors.unauthenticated();
     }
-    this.assertNotLocked(credentials, now);
+    await this.reserveAttempt(credentials.id, now);
 
     const currentOk = await verifyPassword(input.current_password, credentials.passwordHash);
     if (!currentOk) throw await this.rejectFailedAttempt(credentials.id, now, authErrors.currentPasswordInvalid());
 
     const passwordHash = await hashPassword(input.new_password, this.options.scryptParams);
-    await this.users.updatePassword(credentials.id, passwordHash, now);
+    this.assertUnlocked(await this.users.updatePassword(credentials.id, passwordHash, now));
     await this.sessions.destroyAllForUser(credentials.id, auth.sessionId);
     this.logger.log(`password changed: user ${credentials.id}`);
   }
 
-  private assertNotLocked(credentials: UserCredentials, now: Date): void {
-    if (credentials.lockedUntil !== null && credentials.lockedUntil > now)
-      throw authErrors.locked(credentials.lockedUntil);
+  private async reserveAttempt(userId: string, now: Date): Promise<void> {
+    const state = await this.users.beginPasswordAttempt(userId, now);
+    if (state.locked) {
+      this.logger.warn(`attempt refused while locked: user ${userId}`);
+      throw authErrors.locked(state.lockedUntil);
+    }
+  }
+
+  private assertUnlocked(state: LockState): void {
+    if (state.locked) throw authErrors.locked(state.lockedUntil);
   }
 
   private async rejectFailedAttempt(userId: string, now: Date, fallback: Error): Promise<Error> {
