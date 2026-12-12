@@ -4,6 +4,9 @@ import { z } from "zod";
 export const apiEnvSchema = z.object({
   API_HOST: z.string().default("0.0.0.0"),
   API_PORT: z.coerce.number().int().min(0).max(65535).default(3000),
+  DATABASE_URL: z.string().min(1).optional(),
+  REDIS_URL: z.string().min(1).optional(),
+  COOKIE_SECURE: z.stringbool().default(true),
 });
 
 export type ApiEnv = z.output<typeof apiEnvSchema>;
