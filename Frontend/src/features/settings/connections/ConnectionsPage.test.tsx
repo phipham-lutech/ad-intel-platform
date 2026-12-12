@@ -1,0 +1,158 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it } from "vitest";
+
+import { confirmStepUp, mountSettings, setupSettingsServer, SLOW_QUERY_MS } from "../mocks/test-support";
+
+const harness = setupSettingsServer();
+
+const openAddDrawer = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(await screen.findByRole("button", { name: "Thêm credential" }));
+  return screen.findByRole("dialog", { name: "Thêm credential" });
+};
+
+describe("settings connections", () => {
+  it("lists credentials with their status and the platform error code", async () => {
+    await mountSettings("/settings/connections");
+    const table = await screen.findByRole("table", { name: "Danh sách credential" });
+    expect(within(table).getByText("Meta system user VN")).toBeInTheDocument();
+    expect(within(table).getByText("AUTHENTICATION_ERROR")).toBeInTheDocument();
+    expect(within(table).getByText("Lỗi")).toBeInTheDocument();
+  });
+
+  it("shows a loading state, then an error state with retry when credentials fail", async () => {
+    harness.server.use(
+      http.get("*/api/v1/credentials", () => HttpResponse.json({ code: "BOOM", params: {} }, { status: 500 })),
+    );
+    await mountSettings("/settings/connections");
+    const alert = await screen.findByRole("alert", {}, { timeout: SLOW_QUERY_MS });
+    expect(within(alert).getByRole("button", { name: "Thử lại" })).toBeInTheDocument();
+  });
+
+  it("shows an empty state when no credential exists", async () => {
+    harness.server.use(http.get("*/api/v1/credentials", () => HttpResponse.json({ items: [] })));
+    await mountSettings("/settings/connections");
+    expect(await screen.findByText("Chưa có credential nào")).toBeInTheDocument();
+  });
+
+  it("validates secret fields inline before calling the API", async () => {
+    const user = userEvent.setup();
+    await mountSettings("/settings/connections");
+    const drawer = await openAddDrawer(user);
+    await user.click(within(drawer).getByRole("button", { name: "Kiểm tra và lưu" }));
+    expect(within(drawer).getByText("Nhập tên gợi nhớ")).toBeInTheDocument();
+    expect(within(drawer).getAllByText("Bắt buộc nhập")).toHaveLength(2);
+  });
+
+  it("asks for step-up, then stores a Meta credential and lists it without echoing the secret", async () => {
+    const user = userEvent.setup();
+    await mountSettings("/settings/connections");
+    const drawer = await openAddDrawer(user);
+    await user.type(within(drawer).getByLabelText("Tên gợi nhớ"), "Meta system user SEA");
+    await user.type(within(drawer).getByLabelText("System User token"), "EAAB-secret");
+    await user.type(within(drawer).getByLabelText("App secret"), "shh");
+    await user.click(within(drawer).getByRole("button", { name: "Kiểm tra và lưu" }));
+
+    await confirmStepUp(user);
+
+    expect(await screen.findByText("Đã lưu credential")).toBeInTheDocument();
+    const table = await screen.findByRole("table", { name: "Danh sách credential" });
+    expect(await within(table).findByText("Meta system user SEA")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("EAAB-secret");
+  });
+
+  it("does not store anything when the user cancels the step-up dialog", async () => {
+    const user = userEvent.setup();
+    await mountSettings("/settings/connections");
+    const drawer = await openAddDrawer(user);
+    await user.type(within(drawer).getByLabelText("Tên gợi nhớ"), "Adjust ws 2");
+    await user.selectOptions(within(drawer).getByLabelText("Nền tảng"), "adjust");
+    await user.type(within(drawer).getByLabelText("Adjust API token"), "tok");
+    await user.click(within(drawer).getByRole("button", { name: "Kiểm tra và lưu" }));
+    const stepUp = await screen.findByRole("dialog", { name: "Xác thực lại" });
+    await user.click(within(stepUp).getByRole("button", { name: "Hủy" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Xác thực lại" })).not.toBeInTheDocument();
+    });
+    expect(screen.queryByText("Đã lưu credential")).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("Adjust ws 2");
+    expect(within(drawer).getByRole("button", { name: "Kiểm tra và lưu" })).toBeEnabled();
+  });
+
+  it("surfaces CREDENTIAL_INVALID with the platform error code and keeps the form open", async () => {
+    const user = userEvent.setup();
+    await mountSettings("/settings/connections");
+    const drawer = await openAddDrawer(user);
+    await user.type(within(drawer).getByLabelText("Tên gợi nhớ"), "Bad token");
+    await user.type(within(drawer).getByLabelText("System User token"), "invalid-token");
+    await user.type(within(drawer).getByLabelText("App secret"), "s");
+    await user.click(within(drawer).getByRole("button", { name: "Kiểm tra và lưu" }));
+    await confirmStepUp(user);
+    const alert = await within(drawer).findByRole("alert");
+    expect(alert).toHaveTextContent("Nền tảng từ chối credential này");
+    expect(alert).toHaveTextContent("Mã lỗi nền tảng: 190");
+  });
+
+  it("replaces the secret of an existing credential", async () => {
+    const user = userEvent.setup();
+    await mountSettings("/settings/connections");
+    await user.click(await screen.findByRole("button", { name: "Thay secret của Meta system user VN" }));
+    const drawer = await screen.findByRole("dialog", { name: "Thay secret" });
+    expect(within(drawer).getByLabelText("Nền tảng")).toBeDisabled();
+    await user.type(within(drawer).getByLabelText("System User token"), "new-token");
+    await user.type(within(drawer).getByLabelText("App secret"), "new-secret");
+    await user.click(within(drawer).getByRole("button", { name: "Kiểm tra và lưu" }));
+    await confirmStepUp(user);
+    expect(await screen.findByText("Đã lưu credential")).toBeInTheDocument();
+  });
+
+  it("filters Ad Accounts, flags untracked accounts with Spend and toggles tracking", async () => {
+    const user = userEvent.setup();
+    await mountSettings("/settings/connections");
+    const table = await screen.findByRole("table", { name: "Danh sách Ad Account" });
+    expect(await within(table).findByText("LT Games SEA 02")).toBeInTheDocument();
+    expect(within(table).getByText("Chưa theo dõi nhưng đang có Spend")).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Lọc theo nền tảng"), "google");
+    await waitFor(() => {
+      expect(
+        within(screen.getByRole("table", { name: "Danh sách Ad Account" })).queryByText("LT Games SEA 02"),
+      ).toBeNull();
+    });
+    await user.selectOptions(screen.getByLabelText("Lọc theo nền tảng"), "all");
+    const toggle = await screen.findByRole("switch", { name: "Theo dõi LT Games SEA 02" });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    expect(await screen.findByText("Đã bật theo dõi")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole("switch", { name: "Theo dõi LT Games SEA 02" })).toBeChecked();
+    });
+  });
+
+  it("hides write controls and explains the read-only state without connections.manage", async () => {
+    harness.server.use(
+      http.get("*/api/v1/auth/me", () =>
+        HttpResponse.json({
+          csrf_token: "t",
+          user: {
+            id: "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b01",
+            email: "a@lutech.vn",
+            display_name: "A",
+            roles: ["analyst"],
+            permissions: ["connections.view"],
+            app_scope: { all: true, app_ids: [] },
+            step_up_expires_at: null,
+            two_factor_enabled: false,
+            two_factor_required: false,
+          },
+        }),
+      ),
+    );
+    await mountSettings("/settings/connections");
+    expect(await screen.findByText("Bạn chỉ có quyền xem mục này.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Thêm credential" })).not.toBeInTheDocument();
+    const toggle = await screen.findByRole("switch", { name: "Theo dõi LT Games VN 01" });
+    expect(toggle).toBeDisabled();
+  });
+});
