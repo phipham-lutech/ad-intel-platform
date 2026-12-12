@@ -8,6 +8,11 @@ ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT" || exit 2
 TARGETS="${DRIFT_TARGETS:-Backend:contracts:gen Backend:openapi:gen Frontend:api:gen}"
 
+if ! command -v node >/dev/null 2>&1; then
+  echo "FAIL: node is required to read package.json scripts" >&2
+  exit 2
+fi
+
 has_script() {
   node -e '
     const pkg = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
