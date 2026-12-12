@@ -18,14 +18,20 @@ reject=(
   "chore: thanks Anthropic"
   $'feat: ok header\n\nbody mentions claude here'
   "docs: see .claude/skills and ask Claude"
+  $'feat: x\n\n# Co-Authored-By: Claude <noreply@example.com>'
+  "feat: built with ClaudeCode"
+  "chore: GitHubCopilot hint"
+  "feat: claude_code helper"
+  "chore: anthropics sdk"
+  "fix: x via.claude bot"
 )
 accept=(
   "feat(ai): add OpenAI adapter"
   "feat(ai): add Gemini client"
   "chore: update .claude/skills/visual-qa"
   "fix(ingest): retry on 429"
-  $'feat: x\n\n# Co-Authored-By: ignored git comment'
-  "docs: describe claudette parser"
+  $'feat: x\n\n# ------------------------ >8 ------------------------\n+docs mention Claude in staged diff'
+  "chore: ignore .claude/worktrees"
 )
 
 fail=0
