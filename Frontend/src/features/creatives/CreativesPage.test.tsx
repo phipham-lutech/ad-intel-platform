@@ -139,6 +139,27 @@ describe("Creatives list", () => {
     expect(screen.queryByLabelText("Vì sao ẩn Hook Rate")).not.toBeInTheDocument();
   });
 
+  it("drops a Hook Rate sort when the column is hidden again", async () => {
+    const user = userEvent.setup();
+    const sorts: (string | null)[] = [];
+    server.events.on("request:start", ({ request }) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith("/creatives")) sorts.push(url.searchParams.get("sort"));
+    });
+    await mount("/creatives?platform=tiktok");
+    await waitForRows();
+    await user.click(screen.getByRole("button", { name: "Sắp xếp Hook Rate" }));
+    await waitFor(() => {
+      expect(sorts.at(-1)).toBe("hook_rate");
+    });
+    await user.selectOptions(screen.getByRole("combobox", { name: "Ad Platform" }), "all");
+    await waitFor(() => {
+      expect(screen.queryByRole("columnheader", { name: /Hook Rate/ })).not.toBeInTheDocument();
+      expect(sorts.at(-1)).toBe("spend");
+    });
+    server.events.removeAllListeners();
+  });
+
   it("shows an empty state with a way to clear filters", async () => {
     const user = userEvent.setup();
     await mount("/creatives");
@@ -208,6 +229,30 @@ describe("Creatives merge", () => {
     });
     await user.click(await screen.findByRole("button", { name: "Sau" }));
     expect(await screen.findByText("25–29")).toBeInTheDocument();
+  });
+
+  it("clears the merge selection when a filter changes", async () => {
+    const user = userEvent.setup();
+    await mount("/creatives");
+    const rows = await waitForRows();
+    await user.click(within(rows[0] as HTMLElement).getByRole("checkbox"));
+    await user.click(within(rows[1] as HTMLElement).getByRole("checkbox"));
+    expect(screen.getByRole("button", { name: "Gộp 2 creative" })).toBeEnabled();
+    await user.click(screen.getByRole("tab", { name: "winner" }));
+    expect(screen.getByRole("button", { name: "Gộp creative" })).toBeDisabled();
+  });
+
+  it("keeps picks from other pages when selecting all rows on the current page", async () => {
+    const user = userEvent.setup();
+    await mount("/creatives");
+    const rows = await waitForRows();
+    await user.click(within(rows[0] as HTMLElement).getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Sau" }));
+    await waitFor(() => {
+      expect(screen.getByText("25–30")).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("checkbox", { name: "Chọn tất cả" }));
+    expect(screen.getByRole("button", { name: "Gộp 7 creative" })).toBeEnabled();
   });
 
   it("hides selection and merge controls without the merge_split permission", async () => {

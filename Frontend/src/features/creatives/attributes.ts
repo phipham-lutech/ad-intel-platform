@@ -71,14 +71,19 @@ export const validateAttributeValue = (name: string, raw: string): ValidationIss
   return null;
 };
 
+export const canConfirm = (row: AttributeRow): boolean => row.current !== null && row.current.source !== "manual";
+
 export const buildAttributeUpdate = (
   rows: readonly AttributeRow[],
   drafts: Readonly<Record<string, string>>,
+  confirmed: ReadonlySet<string> = new Set(),
 ): Schemas["AttributeAssignment"][] => {
   const updates: Schemas["AttributeAssignment"][] = [];
   for (const row of rows) {
     const draft = drafts[row.name]?.trim() ?? "";
-    if (draft === "" || draft === row.current?.value) continue;
+    if (draft === "") continue;
+    const unchanged = draft === row.current?.value;
+    if (unchanged && !(confirmed.has(row.name) && canConfirm(row))) continue;
     updates.push({ attribute: row.name, value: draft });
   }
   return updates;

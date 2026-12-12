@@ -15,7 +15,7 @@ import { Skeleton } from "../../components/Skeleton";
 
 import { useCreative } from "./api";
 import { AttributePanel } from "./components/AttributePanel";
-import { formatRatio, PlatformList } from "./components/CreativeColumns";
+import { formatHookRate, PlatformList } from "./components/CreativeColumns";
 import { CreativeThumb } from "./components/CreativeThumb";
 import { EvaluationPanel } from "./components/EvaluationPanel";
 import { MediaPanel } from "./components/MediaPanel";
@@ -40,8 +40,29 @@ function PreviewPanel({ creative }: { creative: Schemas["CreativeDetail"] }) {
   return (
     <Panel title={t("detail.preview")} headingLevel={2}>
       <div className="mx-auto max-w-56">
-        <CreativeThumb src={creative.thumbnail_url} size="fill" />
+        {creative.preview_url !== null && creative.kind === "video" ? (
+          <video
+            src={creative.preview_url}
+            poster={creative.thumbnail_url ?? undefined}
+            controls
+            preload="none"
+            aria-label={t("detail.videoPreview")}
+            className="aspect-square w-full rounded-badge bg-surface-muted object-contain"
+          />
+        ) : (
+          <CreativeThumb src={creative.thumbnail_url} size="fill" />
+        )}
       </div>
+      {creative.preview_url !== null && creative.kind !== "video" ? (
+        <a
+          href={creative.preview_url}
+          target="_blank"
+          rel="noreferrer noopener"
+          className="mt-2 inline-flex text-table text-primary hover:underline"
+        >
+          {t("detail.openPreview")}
+        </a>
+      ) : null}
       <dl className="mt-3">
         <Stat label={t("columns.spend")}>{formatUsd(creative.spend)}</Stat>
         <Stat label={t("columns.ipm")}>
@@ -50,7 +71,7 @@ function PreviewPanel({ creative }: { creative: Schemas["CreativeDetail"] }) {
         <Stat label={t("columns.hookRate")}>
           <PendingValue
             value={single ? metricValue(creative.hook_rate) : null}
-            format={formatRatio}
+            format={formatHookRate}
             reason={single ? undefined : t("detail.hookRateCrossPlatform")}
           />
         </Stat>
@@ -127,7 +148,7 @@ export function CreativeDetailPage() {
                 creative.label === null ? null : (
                   <LabelBadge key="label" label={creative.label} platformOnly={creative.platform_only} />
                 ),
-                creative.kind,
+                t(`kind.${creative.kind}`),
                 <PlatformList key="platforms" platforms={creative.platforms} />,
               ]
             : undefined

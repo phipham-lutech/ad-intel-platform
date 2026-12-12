@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
 import { uuid } from "./mocks/seed";
+import { createCreativeStore } from "./mocks/store";
 import { mount, server, setupMockServer } from "./testing";
 
 setupMockServer();
@@ -64,6 +65,39 @@ describe("Creative detail: loading and errors", () => {
   });
 });
 
+describe("Creative detail: preview", () => {
+  it("shows Hook Rate as an already-scaled percent from the API", async () => {
+    const detail = { ...createCreativeStore().get(uuid(1, 2)), hook_rate: { pending: false, value: "24.5000" } };
+    server.use(http.get("*/api/v1/creatives/:id", () => HttpResponse.json(detail)));
+    await mount(`/creatives/${uuid(1, 2)}`);
+    const preview = await screen.findByRole("region", { name: "Preview" });
+    expect(await within(preview).findByText("24.5%")).toBeInTheDocument();
+  });
+
+  it("plays the video preview when the API returns a preview_url", async () => {
+    const detail = { ...createCreativeStore().get(PLAIN_ID), preview_url: "https://cdn.example.test/p.mp4" };
+    server.use(http.get("*/api/v1/creatives/:id", () => HttpResponse.json(detail)));
+    await mount(`/creatives/${PLAIN_ID}`);
+    const video = await screen.findByLabelText("Video preview");
+    expect(video).toHaveAttribute("src", "https://cdn.example.test/p.mp4");
+  });
+
+  it("links to the preview for non-video media", async () => {
+    const detail = { ...createCreativeStore().get(uuid(1, 3)), preview_url: "https://cdn.example.test/p.html" };
+    server.use(http.get("*/api/v1/creatives/:id", () => HttpResponse.json(detail)));
+    await mount(`/creatives/${uuid(1, 3)}`);
+    expect(await screen.findByRole("link", { name: "Mở preview" })).toHaveAttribute(
+      "href",
+      "https://cdn.example.test/p.html",
+    );
+  });
+
+  it("shows the media kind as a translated label", async () => {
+    await mount(`/creatives/${uuid(1, 3)}`);
+    expect(await screen.findByText("Ảnh")).toBeInTheDocument();
+  });
+});
+
 describe("Creative detail: attributes", () => {
   it("lists all 10 attributes with source and confidence, and an empty marker for missing ones", async () => {
     await mount(`/creatives/${PLAIN_ID}`);
@@ -99,6 +133,21 @@ describe("Creative detail: attributes", () => {
     expect(within(row).getByText("4")).toBeInTheDocument();
     expect(within(row).getByText("Nhập tay")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Lưu" })).not.toBeInTheDocument();
+  });
+
+  it("confirms a low-confidence value as manual without changing it", async () => {
+    const user = userEvent.setup();
+    await mount(`/creatives/${LOW_CONFIDENCE_ID}`);
+    await user.click(await screen.findByRole("button", { name: "Sửa" }));
+    const save = screen.getByRole("button", { name: "Lưu" });
+    expect(save).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: "Xác nhận Hook seconds là nhập tay" }));
+    expect(save).toBeEnabled();
+    await user.click(save);
+    expect(await screen.findByText("Đã lưu attribute")).toBeInTheDocument();
+    const row = await attributeRow("Hook seconds");
+    expect(within(row).getByText("Nhập tay")).toBeInTheDocument();
+    expect(within(row).queryByText("Confidence thấp")).not.toBeInTheDocument();
   });
 
   it("cancels editing without calling the API", async () => {

@@ -13,6 +13,7 @@ import {
   ATTRIBUTE_SUGGESTIONS,
   buildAttributeRows,
   buildAttributeUpdate,
+  canConfirm,
   isKnownAttribute,
   isTrusted,
   validateAttributeValue,
@@ -34,6 +35,13 @@ const SOURCE_STYLES: Record<Schemas["AttributeSource"], string> = {
   naming: "bg-neutral-badge text-neutral-badge-fg",
   ai: "bg-warning-soft text-warning",
 };
+
+const confirmClass = "inline-flex cursor-pointer items-center gap-1 text-caption text-foreground-muted";
+
+const headerClass = cn(
+  "h-9 border-b border-border bg-surface-muted px-3 text-left text-label whitespace-nowrap",
+  "text-foreground-muted",
+);
 
 function SourceBadge({ source }: { source: Schemas["AttributeSource"] }) {
   const { t } = useTranslation("creatives");
@@ -71,6 +79,7 @@ export function AttributePanel({ creativeId, attributes, canEdit }: AttributePan
   const update = useUpdateAttributes(creativeId);
   const [editing, setEditing] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [confirmed, setConfirmed] = useState<ReadonlySet<string>>(new Set());
   const rows = buildAttributeRows(attributes);
 
   const issues = new Map<string, string>();
@@ -78,10 +87,11 @@ export function AttributePanel({ creativeId, attributes, canEdit }: AttributePan
     const issue = validateAttributeValue(row.name, drafts[row.name] ?? "");
     if (issue !== null) issues.set(row.name, issue);
   }
-  const changes = buildAttributeUpdate(rows, drafts);
+  const changes = buildAttributeUpdate(rows, drafts, confirmed);
 
   const startEdit = (): void => {
     setDrafts(Object.fromEntries(rows.map((row) => [row.name, row.current?.value ?? ""])));
+    setConfirmed(new Set());
     update.reset();
     setEditing(true);
   };
@@ -96,6 +106,13 @@ export function AttributePanel({ creativeId, attributes, canEdit }: AttributePan
   };
 
   const nameOf = (row: AttributeRow): string => t(`attributes.names.${row.name}`, { defaultValue: row.name });
+
+  const toggleConfirm = (name: string): void => {
+    const next = new Set(confirmed);
+    if (next.has(name)) next.delete(name);
+    else next.add(name);
+    setConfirmed(next);
+  };
 
   return (
     <Panel
@@ -117,11 +134,7 @@ export function AttributePanel({ creativeId, attributes, canEdit }: AttributePan
           <thead>
             <tr>
               {(["name", "value", "source", "confidence"] as const).map((key) => (
-                <th
-                  key={key}
-                  scope="col"
-                  className="h-9 border-b border-border bg-surface-muted px-3 text-left text-label whitespace-nowrap text-foreground-muted"
-                >
+                <th key={key} scope="col" className={headerClass}>
                   {t(`attributes.${key}`)}
                 </th>
               ))}
@@ -174,7 +187,23 @@ export function AttributePanel({ creativeId, attributes, canEdit }: AttributePan
                     )}
                   </td>
                   <td className="h-10 border-b border-border px-3">
-                    {row.current === null ? null : <SourceBadge source={row.current.source} />}
+                    <span className="inline-flex items-center gap-2 whitespace-nowrap">
+                      {row.current === null ? null : <SourceBadge source={row.current.source} />}
+                      {editing && canConfirm(row) && drafts[row.name]?.trim() === row.current?.value ? (
+                        <label className={confirmClass}>
+                          <input
+                            type="checkbox"
+                            aria-label={t("attributes.confirmLabel", { name: nameOf(row) })}
+                            checked={confirmed.has(row.name)}
+                            onChange={() => {
+                              toggleConfirm(row.name);
+                            }}
+                            className="size-[15px] accent-primary"
+                          />
+                          {t("attributes.confirm")}
+                        </label>
+                      ) : null}
+                    </span>
                   </td>
                   <td className="h-10 border-b border-border px-3">
                     {row.current === null ? null : <ConfidenceCell attribute={row.current} />}

@@ -6,7 +6,10 @@ import { describe, expect, it } from "vitest";
 import { i18n } from "../../i18n";
 
 const ROOT = join(process.cwd(), "src/features/creatives");
-const VIETNAMESE = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i;
+const VIETNAMESE = new RegExp(
+  ["[àáảãạăằắẳẵặâầấẩẫậ", "èéẻẽẹêềếểễệìíỉĩị", "òóỏõọôồốổỗộơờớởỡợ", "ùúủũụưừứửữựỳýỷỹỵđ]"].join(""),
+  "i",
+);
 const STATIC_KEY = /\bt\(\s*["']([A-Za-z0-9_.]+)["']/g;
 
 const sources = (dir: string): string[] =>
@@ -43,5 +46,7 @@ describe("creatives i18n", () => {
       expect(i18n.exists(`source.${key}`, { ns: "creatives" })).toBe(true);
     for (const key of ["enrichment", "phash", "manual"])
       expect(i18n.exists(`media.linkSource.${key}`, { ns: "creatives" })).toBe(true);
+    for (const key of ["video", "image", "playable"])
+      expect(i18n.exists(`kind.${key}`, { ns: "creatives" })).toBe(true);
   });
 });

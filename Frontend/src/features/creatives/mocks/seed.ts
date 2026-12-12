@@ -60,7 +60,12 @@ export const uuid = (group: number, n: number): string =>
 
 const thumbnail = (index: number, initials: string): string => {
   const color = SWATCHES[index % SWATCHES.length] ?? "#2f5ec4";
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="320" viewBox="0 0 180 320"><rect width="180" height="320" fill="${color}"/><text x="90" y="172" font-family="sans-serif" font-size="40" font-weight="600" text-anchor="middle" fill="#ffffff">${initials}</text></svg>`;
+  const svg = [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="320" viewBox="0 0 180 320">`,
+    `<rect width="180" height="320" fill="${color}"/>`,
+    `<text x="90" y="172" font-family="sans-serif" font-size="40" font-weight="600" text-anchor="middle"`,
+    ` fill="#ffffff">${initials}</text></svg>`,
+  ].join("");
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 };
 
@@ -108,11 +113,13 @@ const buildAttributes = (index: number): Schemas["AttributeValue"][] => {
   });
 };
 
+const REF_PREFIX: Record<string, string> = { meta: "12021", google: "77310", tiktok: "73820" };
+
 const buildMedia = (index: number, platforms: readonly string[], kind: Schemas["MediaKind"], thumb: string) =>
   platforms.map((platform, position): Schemas["PlatformMedia"] => ({
     id: uuid(2, index * 10 + position),
     ad_account_id: uuid(3, position + 1),
-    external_ref: `${platform === "meta" ? "12021" : platform === "google" ? "77310" : "73820"}${String(index * 4 + position).padStart(8, "0")}`,
+    external_ref: `${REF_PREFIX[platform] ?? "73820"}${String(index * 4 + position).padStart(8, "0")}`,
     kind,
     link_confidence: position === 0 ? "1.000" : (0.97 - position * 0.04).toFixed(3),
     link_source: position === 0 ? "enrichment" : position === 1 ? "phash" : "manual",
@@ -169,6 +176,13 @@ const scoreFor = (label: Schemas["Label"] | null, index: number): number => {
 
 const APP_CODES = ["BJ", "SM", "FP"] as const;
 
+const displayNameFor = (index: number, concept: string): string => {
+  const app = APP_CODES[index % APP_CODES.length] ?? "XX";
+  const version = String((index % 3) + 1);
+  const date = `2026-1${String((index % 2) + 1)}-0${String((index % 8) + 1)}`;
+  return `${app}_${concept}_v${version}_${date}_${String(index + 1).padStart(2, "0")}`;
+};
+
 const buildRecord = (index: number): CreativeRecord => {
   const app = APPS[index % APPS.length] ?? APPS[0];
   const concept = CONCEPTS[index % CONCEPTS.length] ?? "Concept";
@@ -183,7 +197,7 @@ const buildRecord = (index: number): CreativeRecord => {
   const thumb = thumbnail(index, concept.slice(0, 2).toUpperCase());
   return {
     id: uuid(1, index + 1),
-    displayName: `${APP_CODES[index % APP_CODES.length] ?? "XX"}_${concept}_v${String((index % 3) + 1)}_2026-1${String((index % 2) + 1)}-0${String((index % 8) + 1)}_${String(index + 1).padStart(2, "0")}`,
+    displayName: displayNameFor(index, concept),
     kind,
     appId: app?.id ?? "",
     os,
@@ -191,7 +205,7 @@ const buildRecord = (index: number): CreativeRecord => {
     platformOnly,
     spend,
     ipm: learning && index % 3 === 0 ? null : (0.8 + ((index * 13) % 40) / 10).toFixed(4),
-    hookRate: kind === "video" && !learning ? (0.18 + ((index * 7) % 30) / 100).toFixed(4) : null,
+    hookRate: kind === "video" && !learning ? (18 + ((index * 7) % 30)).toFixed(4) : null,
     score,
     thumbnailUrl: thumb,
     attributes: buildAttributes(index),

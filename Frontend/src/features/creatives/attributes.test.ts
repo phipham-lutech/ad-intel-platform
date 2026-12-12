@@ -93,4 +93,21 @@ describe("buildAttributeUpdate", () => {
     const rows = buildAttributeRows([value("cta", "ai", "0.95", "install_now")]);
     expect(buildAttributeUpdate(rows, { cta: "play_now" })).toEqual([{ attribute: "cta", value: "play_now" }]);
   });
+
+  it("sends an unchanged non-manual value when the operator confirms it", () => {
+    const rows = buildAttributeRows([
+      value("cta", "ai", "0.50", "install_now"),
+      value("format", "manual", "1.000", "ugc"),
+    ]);
+    const drafts = { cta: "install_now", format: "ugc" };
+    expect(buildAttributeUpdate(rows, drafts)).toEqual([]);
+    expect(buildAttributeUpdate(rows, drafts, new Set(["cta", "format"]))).toEqual([
+      { attribute: "cta", value: "install_now" },
+    ]);
+  });
+
+  it("ignores a confirmation for an attribute without a value", () => {
+    const rows = buildAttributeRows([]);
+    expect(buildAttributeUpdate(rows, { cta: "" }, new Set(["cta"]))).toEqual([]);
+  });
 });

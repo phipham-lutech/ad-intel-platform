@@ -33,6 +33,7 @@ const PAGE_SIZE = 24;
 const MIN_MERGE = 2;
 const SEARCH_DEBOUNCE_MS = 250;
 const TAB_VALUES = ["all", ...LABELS] as const;
+const DEFAULT_SORT: DataTableSort = { columnId: "spend", direction: "desc" };
 
 type View = "table" | "grid";
 
@@ -61,10 +62,20 @@ export function CreativesPage() {
   const [attributeValue, setAttributeValue] = useState("");
   const [missing, setMissing] = useState(false);
   const [view, setView] = useState<View>("table");
-  const [sort, setSort] = useState<DataTableSort | null>({ columnId: "spend", direction: "desc" });
+  const [sort, setSort] = useState<DataTableSort | null>(DEFAULT_SORT);
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map());
   const [mergeOpen, setMergeOpen] = useState(false);
+
+  const showHookRate = filters.platform !== "all";
+  const filterKey = [filters.app, filters.os, filters.platform, filters.range].join("|");
+  const [seenFilterKey, setSeenFilterKey] = useState(filterKey);
+  if (seenFilterKey !== filterKey) {
+    setSeenFilterKey(filterKey);
+    setSelected(new Map());
+    setCursors([undefined]);
+  }
+  if (!showHookRate && sort?.columnId === "hookRate") setSort(DEFAULT_SORT);
 
   const debouncedText = useDebouncedValue(text, SEARCH_DEBOUNCE_MS);
   const page = cursors.length - 1;
@@ -82,7 +93,6 @@ export function CreativesPage() {
   const merge = useMergeCreatives();
   const data = query.data;
   const rows = data?.items ?? [];
-  const showHookRate = filters.platform !== "all";
   const columns = useCreativeColumns(showHookRate);
   const status = query.isError ? "error" : data ? "ready" : "loading";
   const hasActiveFilter = tab !== "all" || text !== "" || attribute !== "" || missing;
@@ -91,13 +101,18 @@ export function CreativesPage() {
     setCursors([undefined]);
   };
 
+  const resetFilterView = (): void => {
+    setSelected(new Map());
+    resetPaging();
+  };
+
   const clearFilters = (): void => {
     setTab("all");
     setText("");
     setAttribute("");
     setAttributeValue("");
     setMissing(false);
-    resetPaging();
+    resetFilterView();
   };
 
   const openCreative = (row: CreativeRow): void => {
@@ -117,7 +132,7 @@ export function CreativesPage() {
       const name = rows.find((row) => row.id === id)?.display_name ?? selected.get(id);
       if (name !== undefined) next.set(id, name);
     }
-    for (const [id, name] of selected) if (!rows.some((row) => row.id === id) && ids.has(id)) next.set(id, name);
+    for (const [id, name] of selected) if (!rows.some((row) => row.id === id)) next.set(id, name);
     setSelected(next);
   };
 
@@ -159,7 +174,7 @@ export function CreativesPage() {
           value={text}
           onChange={(event) => {
             setText(event.target.value);
-            resetPaging();
+            resetFilterView();
           }}
           className={cn(fieldClass, "w-48")}
         />
@@ -171,7 +186,7 @@ export function CreativesPage() {
         onChange={(next) => {
           setAttribute(next);
           setAttributeValue("");
-          resetPaging();
+          resetFilterView();
         }}
       />
       <SelectField
@@ -181,7 +196,7 @@ export function CreativesPage() {
         disabled={attribute === ""}
         onChange={(next) => {
           setAttributeValue(next);
-          resetPaging();
+          resetFilterView();
         }}
       />
       <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 text-table text-foreground-muted">
@@ -190,7 +205,7 @@ export function CreativesPage() {
           checked={missing}
           onChange={(event) => {
             setMissing(event.target.checked);
-            resetPaging();
+            resetFilterView();
           }}
           className="size-[15px] accent-primary"
         />
@@ -338,7 +353,7 @@ export function CreativesPage() {
           value={tab}
           onValueChange={(next) => {
             setTab(next);
-            resetPaging();
+            resetFilterView();
           }}
           ariaLabel={t("tabs.aria")}
           trailing={

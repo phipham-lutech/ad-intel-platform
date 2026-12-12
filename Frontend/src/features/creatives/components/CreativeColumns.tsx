@@ -24,7 +24,7 @@ export const SORT_BY_COLUMN: Record<string, Schemas["CreativeSort"]> = {
   score: "score",
 };
 
-export const formatRatio = (value: NumericInput): string => `${(Number(value) * 100).toFixed(1)}%`;
+export const formatHookRate = (percent: NumericInput): string => `${Number(percent).toFixed(1)}%`;
 
 export function CreativeLabel({ row }: { row: CreativeRow }) {
   const { t } = useTranslation("creatives");
@@ -33,6 +33,7 @@ export function CreativeLabel({ row }: { row: CreativeRow }) {
 }
 
 export function CreativeName({ row }: { row: CreativeRow }) {
+  const { t } = useTranslation("creatives");
   return (
     <div className="flex min-w-0 items-center gap-2.5">
       <CreativeThumb src={row.thumbnail_url} size="sm" />
@@ -40,7 +41,7 @@ export function CreativeName({ row }: { row: CreativeRow }) {
         <div className="max-w-[220px] truncate font-medium" title={row.display_name}>
           {row.display_name}
         </div>
-        <div className="text-caption text-foreground-muted">{row.kind}</div>
+        <div className="text-caption text-foreground-muted">{t(`kind.${row.kind}`)}</div>
       </div>
     </div>
   );
@@ -89,7 +90,7 @@ export const useCreativeColumns = (showHookRate: boolean): DataTableColumn<Creat
       header: t("columns.hookRate"),
       align: "right",
       sortable: true,
-      cell: (row) => <PendingValue value={metricValue(row.hook_rate)} format={formatRatio} />,
+      cell: (row) => <PendingValue value={metricValue(row.hook_rate)} format={formatHookRate} />,
     });
   }
   columns.push(

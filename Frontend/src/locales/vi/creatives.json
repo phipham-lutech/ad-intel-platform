@@ -64,7 +64,9 @@
     "previewFallback": "Chưa có ảnh xem trước",
     "metrics": "Chỉ số",
     "hookRateCrossPlatform": "Creative chạy nhiều Ad Platform, xem Hook Rate trong từng Evaluation",
-    "platformOnly": "Evaluation platform-only"
+    "platformOnly": "Evaluation platform-only",
+    "videoPreview": "Video preview",
+    "openPreview": "Mở preview"
   },
   "attributes": {
     "title": "Attribute",
@@ -99,7 +101,9 @@
       "aspect_ratio": "Aspect ratio",
       "audience": "Audience",
       "proof": "Proof"
-    }
+    },
+    "confirm": "Xác nhận",
+    "confirmLabel": "Xác nhận {{name}} là nhập tay"
   },
   "source": {
     "manual": "Nhập tay",
@@ -144,5 +148,10 @@
     "NOT_FOUND": "Không tìm thấy dữ liệu",
     "VALIDATION_FAILED": "Dữ liệu không hợp lệ",
     "FORBIDDEN": "Bạn chưa có quyền thực hiện thao tác này"
+  },
+  "kind": {
+    "video": "Video",
+    "image": "Ảnh",
+    "playable": "Playable"
   }
 }

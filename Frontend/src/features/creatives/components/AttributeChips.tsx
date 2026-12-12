@@ -1,9 +1,15 @@
 import { useTranslation } from "react-i18next";
 
+import { cn } from "../../../components/cn";
 import { PendingValue } from "../../../components/PendingValue";
 import { buildAttributeRows, isTrusted } from "../attributes";
 
 import type { Schemas } from "../../../api/client";
+
+const CHIP_CLASS = cn(
+  "inline-flex h-5 items-center rounded-badge bg-neutral-badge px-1.5 text-caption font-medium",
+  "text-neutral-badge-fg",
+);
 
 interface AttributeChipsProps {
   attributes: readonly Schemas["AttributeValue"][];
@@ -24,7 +30,7 @@ export function AttributeChips({ attributes, max = 2 }: AttributeChipsProps) {
         <span
           key={item.name}
           title={t(`attributes.names.${item.name}`, { defaultValue: item.name })}
-          className="inline-flex h-5 items-center rounded-badge bg-neutral-badge px-1.5 text-caption font-medium text-neutral-badge-fg"
+          className={CHIP_CLASS}
         >
           {item.value}
         </span>
