@@ -143,6 +143,7 @@
     "actorAll": "Mọi user",
     "from": "Từ ngày",
     "to": "Đến ngày",
+    "rangeError": "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc",
     "empty": "Chưa có bản ghi audit",
     "emptyFiltered": "Không có bản ghi khớp bộ lọc",
     "col": {

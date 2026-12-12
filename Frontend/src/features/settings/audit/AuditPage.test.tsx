@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -56,6 +56,17 @@ describe("AuditPage", () => {
     backend.store().audit = [];
     renderAccess(<AuditPage />);
     expect(await screen.findByText("Chưa có bản ghi audit")).toBeInTheDocument();
+  });
+
+  it("flags a reversed date range on the 'to' field and in the empty state", async () => {
+    renderAccess(<AuditPage />);
+    await waitFor(() => {
+      expect(dataRows()).toHaveLength(25);
+    });
+    fireEvent.change(screen.getByLabelText("Từ ngày"), { target: { value: "2026-12-10" } });
+    fireEvent.change(screen.getByLabelText("Đến ngày"), { target: { value: "2026-12-01" } });
+    expect(await screen.findAllByText("Ngày bắt đầu phải trước hoặc bằng ngày kết thúc")).not.toHaveLength(0);
+    expect(screen.getByLabelText("Đến ngày")).toHaveAttribute("aria-invalid", "true");
   });
 
   it("shows an error state with retry", async () => {

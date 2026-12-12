@@ -39,6 +39,8 @@ export function AuditPage() {
   const items = log.data?.items ?? [];
   const status = log.isPending ? "loading" : log.isError ? "error" : "ready";
   const filtered = Object.values(filters).some((value) => value !== "");
+  const rangeError =
+    filters.from !== "" && filters.to !== "" && filters.from > filters.to ? t("audit.rangeError") : undefined;
   const patch = (next: Partial<AuditFilters>): void => {
     setFilters({ ...filters, ...next });
   };
@@ -111,6 +113,7 @@ export function AuditPage() {
             onChange={(to) => {
               patch({ to });
             }}
+            error={rangeError}
             className="w-36"
           />
         </div>
@@ -127,7 +130,7 @@ export function AuditPage() {
         onRetry={() => {
           void log.refetch();
         }}
-        emptyState={<EmptyState title={filtered ? t("audit.emptyFiltered") : t("audit.empty")} />}
+        emptyState={<EmptyState title={rangeError ?? (filtered ? t("audit.emptyFiltered") : t("audit.empty"))} />}
         pagination={
           items.length === 0 && !pager.hasPrevious
             ? undefined
