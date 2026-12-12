@@ -47,5 +47,12 @@
     "selectAll": "Chọn tất cả",
     "selectRow": "Chọn {{name}}",
     "sort": "Sắp xếp {{column}}"
+  },
+  "overlay": {
+    "close": "Đóng",
+    "cancel": "Hủy"
+  },
+  "toast": {
+    "dismiss": "Đóng thông báo"
   }
 }

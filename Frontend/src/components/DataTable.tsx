@@ -214,8 +214,20 @@ export function DataTable<T extends RowData>({
       <tr
         key={row.id}
         tabIndex={onRowClick ? 0 : undefined}
-        onClick={onRowClick ? () => { onRowClick(row.original); } : undefined}
-        onKeyDown={onRowClick ? (event) => { onRowKeyDown(event, row.original); } : undefined}
+        onClick={
+          onRowClick
+            ? () => {
+                onRowClick(row.original);
+              }
+            : undefined
+        }
+        onKeyDown={
+          onRowClick
+            ? (event) => {
+                onRowKeyDown(event, row.original);
+              }
+            : undefined
+        }
         aria-selected={selection ? selection.selectedIds.has(row.id) : undefined}
         className={cn("group", onRowClick && "cursor-pointer")}
       >
