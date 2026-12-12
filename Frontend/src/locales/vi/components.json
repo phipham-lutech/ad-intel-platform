@@ -54,5 +54,25 @@
   },
   "toast": {
     "dismiss": "Đóng thông báo"
+  },
+  "filters": {
+    "group": "Bộ lọc",
+    "app": "App",
+    "os": "OS",
+    "platform": "Ad Platform",
+    "range": "Khoảng ngày",
+    "allApps": "Tất cả App",
+    "allOs": "Android + iOS",
+    "allPlatforms": "Mọi nền tảng",
+    "android": "Android",
+    "ios": "iOS",
+    "meta": "Meta",
+    "google": "Google",
+    "tiktok": "TikTok",
+    "range7d": "7 ngày",
+    "range14d": "14 ngày",
+    "range30d": "30 ngày",
+    "range90d": "90 ngày",
+    "window": "Từ {{from}} đến {{to}}"
   }
 }
