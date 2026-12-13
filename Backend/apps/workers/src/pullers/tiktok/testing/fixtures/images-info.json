@@ -1,0 +1,15 @@
+{
+  "code": 0,
+  "message": "OK",
+  "request_id": "202612130500000097",
+  "data": {
+    "list": [
+      {
+        "image_id": "img9900000117001",
+        "image_url": "https://cdn.example.test/img/img9900000117001.jpg",
+        "width": 1080,
+        "height": 1920
+      }
+    ]
+  }
+}

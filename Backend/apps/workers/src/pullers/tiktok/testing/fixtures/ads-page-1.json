@@ -1,0 +1,42 @@
+{
+  "code": 0,
+  "message": "OK",
+  "request_id": "202612130500000099",
+  "data": {
+    "list": [
+      {
+        "ad_id": "9900000113001",
+        "ad_name": "Hook A",
+        "adgroup_id": "9900000115001",
+        "campaign_id": "9900000112001",
+        "ad_format": "SINGLE_VIDEO",
+        "video_id": "v9900000116001",
+        "operation_status": "ENABLE"
+      },
+      {
+        "ad_id": "9900000113002",
+        "ad_name": "Hook B",
+        "adgroup_id": "9900000115002",
+        "campaign_id": "9900000112002",
+        "ad_format": "SINGLE_VIDEO",
+        "video_id": "v9900000116002",
+        "operation_status": "ENABLE"
+      },
+      {
+        "ad_id": "9900000113003",
+        "ad_name": "Still C",
+        "adgroup_id": "9900000115002",
+        "campaign_id": "9900000112002",
+        "ad_format": "SINGLE_IMAGE",
+        "image_ids": ["img9900000117001"],
+        "operation_status": "DISABLE"
+      }
+    ],
+    "page_info": {
+      "page": 1,
+      "page_size": 2,
+      "total_number": 3,
+      "total_page": 1
+    }
+  }
+}

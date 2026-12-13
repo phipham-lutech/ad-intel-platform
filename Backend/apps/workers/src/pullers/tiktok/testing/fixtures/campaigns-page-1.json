@@ -1,0 +1,33 @@
+{
+  "code": 0,
+  "message": "OK",
+  "request_id": "202612130500000099",
+  "data": {
+    "list": [
+      {
+        "advertiser_id": "9900000111001",
+        "campaign_id": "9900000112001",
+        "campaign_name": "Puzzle iOS Install",
+        "campaign_type": "IOS14_CAMPAIGN",
+        "objective_type": "APP_PROMOTION",
+        "app_promotion_type": "APP_INSTALL",
+        "app_id": "9900000114001",
+        "operation_status": "ENABLE"
+      },
+      {
+        "advertiser_id": "9900000111001",
+        "campaign_id": "9900000112002",
+        "campaign_name": "Puzzle Android Install",
+        "objective_type": "APP_PROMOTION",
+        "app_promotion_type": "APP_INSTALL",
+        "operation_status": "ENABLE"
+      }
+    ],
+    "page_info": {
+      "page": 1,
+      "page_size": 2,
+      "total_number": 3,
+      "total_page": 2
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "code": 0,
+  "message": "OK",
+  "request_id": "202612130500000099",
+  "data": {
+    "list": [
+      {
+        "advertiser_id": "9900000111001",
+        "campaign_id": "9900000112003",
+        "campaign_name": "Puzzle Paused",
+        "objective_type": "APP_PROMOTION",
+        "app_promotion_type": "APP_INSTALL",
+        "operation_status": "DISABLE"
+      }
+    ],
+    "page_info": {
+      "page": 2,
+      "page_size": 2,
+      "total_number": 3,
+      "total_page": 2
+    }
+  }
+}

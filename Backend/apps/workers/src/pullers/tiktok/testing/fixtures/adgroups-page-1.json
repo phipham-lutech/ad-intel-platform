@@ -1,0 +1,31 @@
+{
+  "code": 0,
+  "message": "OK",
+  "request_id": "202612130500000099",
+  "data": {
+    "list": [
+      {
+        "adgroup_id": "9900000115001",
+        "campaign_id": "9900000112001",
+        "adgroup_name": "iOS broad",
+        "app_id": "9900000114001",
+        "promotion_type": "APP_IOS",
+        "operation_status": "ENABLE"
+      },
+      {
+        "adgroup_id": "9900000115002",
+        "campaign_id": "9900000112002",
+        "adgroup_name": "Android broad",
+        "app_id": "9900000114002",
+        "promotion_type": "APP_ANDROID",
+        "operation_status": "ENABLE"
+      }
+    ],
+    "page_info": {
+      "page": 1,
+      "page_size": 2,
+      "total_number": 3,
+      "total_page": 1
+    }
+  }
+}

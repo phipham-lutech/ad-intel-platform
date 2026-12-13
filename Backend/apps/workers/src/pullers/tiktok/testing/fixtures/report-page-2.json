@@ -1,0 +1,45 @@
+{
+  "code": 0,
+  "message": "OK",
+  "request_id": "202612130500000002",
+  "data": {
+    "list": [
+      {
+        "dimensions": {
+          "ad_id": "9900000113001",
+          "stat_time_hour": "2026-12-12 11:00:00"
+        },
+        "metrics": {
+          "campaign_id": "9900000112001",
+          "spend": "96000.00",
+          "impressions": "1500",
+          "clicks": "40",
+          "video_play_actions": "1100",
+          "video_watched_2s": "320",
+          "currency": "VND"
+        }
+      },
+      {
+        "dimensions": {
+          "ad_id": "9900000113002",
+          "stat_time_hour": "2026-12-12 09:00:00"
+        },
+        "metrics": {
+          "campaign_id": "9900000112002",
+          "spend": "52000.00",
+          "impressions": "900",
+          "clicks": "21",
+          "video_play_actions": "600",
+          "video_watched_2s": "180",
+          "currency": "VND"
+        }
+      }
+    ],
+    "page_info": {
+      "page": 2,
+      "page_size": 2,
+      "total_number": 5,
+      "total_page": 3
+    }
+  }
+}

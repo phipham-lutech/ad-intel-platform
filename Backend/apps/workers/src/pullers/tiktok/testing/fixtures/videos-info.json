@@ -1,0 +1,21 @@
+{
+  "code": 0,
+  "message": "OK",
+  "request_id": "202612130500000098",
+  "data": {
+    "list": [
+      {
+        "video_id": "v9900000116001",
+        "video_cover_url": "https://cdn.example.test/cover/v9900000116001.jpg",
+        "preview_url": "https://cdn.example.test/preview/v9900000116001.mp4",
+        "duration": 15.0
+      },
+      {
+        "video_id": "v9900000116002",
+        "video_cover_url": "https://cdn.example.test/cover/v9900000116002.jpg",
+        "preview_url": "https://cdn.example.test/preview/v9900000116002.mp4",
+        "duration": 9.5
+      }
+    ]
+  }
+}

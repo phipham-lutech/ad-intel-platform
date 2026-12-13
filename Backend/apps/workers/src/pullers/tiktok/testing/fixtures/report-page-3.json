@@ -1,0 +1,30 @@
+{
+  "code": 0,
+  "message": "OK",
+  "request_id": "202612130500000003",
+  "data": {
+    "list": [
+      {
+        "dimensions": {
+          "ad_id": "9900000113002",
+          "stat_time_hour": "2026-12-12 10:00:00"
+        },
+        "metrics": {
+          "campaign_id": "9900000112002",
+          "spend": "61000.00",
+          "impressions": "1100",
+          "clicks": "30",
+          "video_play_actions": "700",
+          "video_watched_2s": "210",
+          "currency": "VND"
+        }
+      }
+    ],
+    "page_info": {
+      "page": 3,
+      "page_size": 2,
+      "total_number": 5,
+      "total_page": 3
+    }
+  }
+}

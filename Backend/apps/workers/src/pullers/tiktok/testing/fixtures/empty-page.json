@@ -1,0 +1,12 @@
+{
+  "code": 0,
+  "message": "OK",
+  "request_id": "1",
+  "data": {
+    "list": [],
+    "page_info": {
+      "page": 1,
+      "total_page": 1
+    }
+  }
+}

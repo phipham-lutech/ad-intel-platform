@@ -1,0 +1,140 @@
+import { createReader } from "./reader";
+import { collectStructure } from "./structure";
+import { fakeTiktok, fixture, success, type FakeRoute } from "./testing/fake-tiktok";
+
+const ADVERTISER = "9900000111001";
+const EMPTY = { list: [], page_info: { page: 1, total_page: 1 } };
+
+interface Served {
+  read: ReturnType<typeof createReader>;
+  calls: ReturnType<typeof fakeTiktok>["calls"];
+}
+
+function serve(overrides: Record<string, FakeRoute> = {}): Served {
+  const listRoute =
+    (...names: string[]): FakeRoute =>
+    (call) => ({ body: fixture(names[Number(call.query.get("page") ?? "1") - 1] ?? "empty-page.json") });
+  const { fetch, calls } = fakeTiktok({
+    "campaign/get/": listRoute("campaigns-page-1.json", "campaigns-page-2.json"),
+    "adgroup/get/": listRoute("adgroups-page-1.json"),
+    "ad/get/": listRoute("ads-page-1.json"),
+    "smart_plus/campaign/get/": () => success(EMPTY),
+    "smart_plus/adgroup/get/": () => success(EMPTY),
+    "smart_plus/ad/get/": () => success(EMPTY),
+    "file/video/ad/info/": () => ({ body: fixture("videos-info.json") }),
+    "file/image/ad/info/": () => ({ body: fixture("images-info.json") }),
+    ...overrides,
+  });
+  return { read: createReader({ fetch }, "demo_token", () => Promise.resolve()), calls };
+}
+
+type Section = Record<string, unknown>[];
+
+async function payloadOf(served: Served): Promise<Record<string, Section | string>> {
+  return JSON.parse(await collectStructure(served.read, ADVERTISER)) as Record<string, Section | string>;
+}
+
+describe("collectStructure", () => {
+  it("collects campaigns across all pages with their app id and status", async () => {
+    const payload = await payloadOf(serve());
+    const campaigns = payload.campaigns as Section;
+    expect(campaigns.map((campaign) => campaign.campaign_id)).toEqual([
+      "9900000112001",
+      "9900000112002",
+      "9900000112003",
+    ]);
+    expect(campaigns[0]).toMatchObject({ campaign_name: "Puzzle iOS Install", app_id: "9900000114001" });
+    expect(campaigns[2]).toMatchObject({ operation_status: "DISABLE" });
+  });
+
+  it("collects ad groups, which carry the app of Android campaigns, and ads", async () => {
+    const payload = await payloadOf(serve());
+    expect((payload.adgroups as Section).map((group) => group.app_id)).toEqual(["9900000114001", "9900000114002"]);
+    expect((payload.ads as Section).map((ad) => ad.ad_id)).toEqual(["9900000113001", "9900000113002", "9900000113003"]);
+  });
+
+  it("resolves the thumbnail of every video and image an ad uses", async () => {
+    const served = serve();
+    const payload = await payloadOf(served);
+    expect((payload.videos as Section).map((video) => video.video_cover_url)).toEqual([
+      "https://cdn.example.test/cover/v9900000116001.jpg",
+      "https://cdn.example.test/cover/v9900000116002.jpg",
+    ]);
+    expect((payload.images as Section).map((image) => image.image_id)).toEqual(["img9900000117001"]);
+    const videoCall = served.calls.find((call) => call.path === "file/video/ad/info/");
+    expect(JSON.parse(videoCall?.query.get("video_ids") ?? "null")).toEqual(["v9900000116001", "v9900000116002"]);
+    const imageCall = served.calls.find((call) => call.path === "file/image/ad/info/");
+    expect(JSON.parse(imageCall?.query.get("image_ids") ?? "null")).toEqual(["img9900000117001"]);
+  });
+
+  it("reads the media of Smart+ ads from their creative list", async () => {
+    const served = serve({
+      "smart_plus/ad/get/": () =>
+        success({
+          list: [
+            {
+              smart_plus_ad_id: "9900000118001",
+              ad_name: "Smart A",
+              adgroup_id: "9900000115009",
+              campaign_id: "9900000112009",
+              operation_status: "ENABLE",
+              creative_list: [
+                {
+                  creative_info: {
+                    ad_format: "SINGLE_VIDEO",
+                    video_info: { video_id: "v9900000116009" },
+                    image_info: [{ web_uri: "img9900000117009" }],
+                  },
+                },
+              ],
+            },
+          ],
+          page_info: { page: 1, total_page: 1 },
+        }),
+    });
+    const payload = await payloadOf(served);
+    expect((payload.smart_plus_ads as Section).map((ad) => ad.smart_plus_ad_id)).toEqual(["9900000118001"]);
+    const videoCall = served.calls.find((call) => call.path === "file/video/ad/info/");
+    expect(JSON.parse(videoCall?.query.get("video_ids") ?? "null")).toContain("v9900000116009");
+    const imageCall = served.calls.find((call) => call.path === "file/image/ad/info/");
+    expect(JSON.parse(imageCall?.query.get("image_ids") ?? "null")).toContain("img9900000117009");
+  });
+
+  it("asks for media in batches and skips the lookup when no ad uses any", async () => {
+    const served = serve({ "ad/get/": () => success({ list: [], page_info: { page: 1, total_page: 1 } }) });
+    const payload = await payloadOf(served);
+    expect(payload.videos).toEqual([]);
+    expect(payload.images).toEqual([]);
+    expect(served.calls.some((call) => call.path.startsWith("file/"))).toBe(false);
+  });
+
+  it("splits a long list of media ids across requests", async () => {
+    const ads = Array.from({ length: 120 }, (_, index) => ({
+      ad_id: String(9900000119000 + index),
+      ad_name: `Ad ${String(index)}`,
+      video_id: `v${String(index)}`,
+      operation_status: "ENABLE",
+    }));
+    const served = serve({ "ad/get/": () => success({ list: ads, page_info: { page: 1, total_page: 1 } }) });
+    await payloadOf(served);
+    const videoCalls = served.calls.filter((call) => call.path === "file/video/ad/info/");
+    expect(videoCalls.length).toBeGreaterThan(1);
+    const asked = videoCalls.flatMap((call) => JSON.parse(call.query.get("video_ids") ?? "[]") as string[]);
+    expect(new Set(asked).size).toBe(120);
+  });
+
+  it("returns the same payload for the same account state however the platform pages it", async () => {
+    const pages = [fixture("campaigns-page-1.json"), fixture("campaigns-page-2.json")] as {
+      data: { list: Record<string, unknown>[] };
+    }[];
+    const everything = pages.flatMap((page) => page.data.list);
+    const reordered = serve({
+      "campaign/get/": () => success({ list: [...everything].reverse(), page_info: { page: 1, total_page: 1 } }),
+    });
+    expect(await collectStructure(reordered.read, ADVERTISER)).toBe(await collectStructure(serve().read, ADVERTISER));
+  });
+
+  it("names the advertiser the payload belongs to", async () => {
+    expect((await payloadOf(serve())).advertiser_id).toBe(ADVERTISER);
+  });
+});

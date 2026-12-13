@@ -1,0 +1,127 @@
+import { listPages } from "./paging";
+
+import type { TiktokRead } from "./ports";
+
+export const STRUCTURE_PAGE_SIZE = 1_000;
+// UNVERIFIED(SPK-003): file/video/ad/info and file/image/ad/info accept at most 100 ids per request; stay below
+export const MEDIA_INFO_BATCH = 50;
+
+type Row = Record<string, unknown>;
+
+interface ListSource {
+  section: string;
+  path: string;
+  idField: string;
+}
+
+// UNVERIFIED(SPK-003): list paths, id fields and default fields. campaign/adgroup/ad are the classic objects; the
+// smart_plus paths read the Smart+ objects the publisher in ads-management creates (ad id in smart_plus_ad_id).
+const LIST_SOURCES: readonly ListSource[] = [
+  { section: "campaigns", path: "campaign/get/", idField: "campaign_id" },
+  { section: "adgroups", path: "adgroup/get/", idField: "adgroup_id" },
+  { section: "ads", path: "ad/get/", idField: "ad_id" },
+  { section: "smart_plus_campaigns", path: "smart_plus/campaign/get/", idField: "campaign_id" },
+  { section: "smart_plus_adgroups", path: "smart_plus/adgroup/get/", idField: "adgroup_id" },
+  { section: "smart_plus_ads", path: "smart_plus/ad/get/", idField: "smart_plus_ad_id" },
+];
+
+function asRow(value: unknown): Row | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Row) : null;
+}
+
+function idText(value: unknown): string | null {
+  return typeof value === "string" && value !== "" ? value : typeof value === "number" ? String(value) : null;
+}
+
+function compareIds(left: string, right: string): number {
+  return left.length - right.length || (left < right ? -1 : left > right ? 1 : 0);
+}
+
+async function collectList(read: TiktokRead, advertiserId: string, source: ListSource): Promise<Row[]> {
+  const byId = new Map<string, Row>();
+  for await (const page of listPages(read, source.path, { advertiser_id: advertiserId }, STRUCTURE_PAGE_SIZE)) {
+    for (const row of page) {
+      const id = idText(row[source.idField]);
+      if (id !== null) {
+        byId.set(id, row);
+      }
+    }
+  }
+  return [...byId.entries()].sort(([left], [right]) => compareIds(left, right)).map(([, row]) => row);
+}
+
+interface MediaRefs {
+  videos: Set<string>;
+  images: Set<string>;
+}
+
+function addStrings(target: Set<string>, values: unknown): void {
+  for (const value of Array.isArray(values) ? (values as unknown[]) : [values]) {
+    const text = idText(value);
+    if (text !== null) {
+      target.add(text);
+    }
+  }
+}
+
+// UNVERIFIED(SPK-003): where an ad names its media. Classic ads: video_id, image_ids. Smart+ ads: creative_list[]
+// .creative_info.video_info.video_id and .image_info[].web_uri (the cover image id).
+function addMediaOf(ad: Row, refs: MediaRefs): void {
+  addStrings(refs.videos, ad.video_id);
+  addStrings(refs.images, ad.image_ids);
+  const creatives = Array.isArray(ad.creative_list) ? (ad.creative_list as unknown[]) : [];
+  for (const creative of creatives) {
+    const info = asRow(asRow(creative)?.creative_info);
+    addStrings(refs.videos, asRow(info?.video_info)?.video_id);
+    const images = Array.isArray(info?.image_info) ? (info.image_info as unknown[]) : [];
+    for (const image of images) {
+      addStrings(refs.images, asRow(image)?.web_uri);
+    }
+  }
+}
+
+async function collectMedia(
+  read: TiktokRead,
+  advertiserId: string,
+  path: string,
+  param: string,
+  idField: string,
+  ids: ReadonlySet<string>,
+): Promise<Row[]> {
+  const sorted = [...ids].sort(compareIds);
+  const byId = new Map<string, Row>();
+  for (let start = 0; start < sorted.length; start += MEDIA_INFO_BATCH) {
+    const data = asRow(
+      await read(path, {
+        advertiser_id: advertiserId,
+        [param]: JSON.stringify(sorted.slice(start, start + MEDIA_INFO_BATCH)),
+      }),
+    );
+    const list = Array.isArray(data?.list) ? (data.list as unknown[]) : [];
+    for (const item of list) {
+      const row = asRow(item);
+      const id = idText(row?.[idField]);
+      if (row && id !== null) {
+        byId.set(id, row);
+      }
+    }
+  }
+  return [...byId.entries()].sort(([left], [right]) => compareIds(left, right)).map(([, row]) => row);
+}
+
+// One snapshot of the Campaign, Ad Group and Ad objects of an advertiser with the thumbnail of every video and image
+// the ads use (FR-ING-02). Ad Group rows are there because an Android campaign carries its app on the ad group. Rows
+// are sorted by id so an unchanged account hashes to the same SHA-256.
+export async function collectStructure(read: TiktokRead, advertiserId: string): Promise<string> {
+  const sections: Record<string, Row[]> = {};
+  for (const source of LIST_SOURCES) {
+    sections[source.section] = await collectList(read, advertiserId, source);
+  }
+  const refs: MediaRefs = { videos: new Set(), images: new Set() };
+  for (const ad of [...(sections.ads ?? []), ...(sections.smart_plus_ads ?? [])]) {
+    addMediaOf(ad, refs);
+  }
+  const videos = await collectMedia(read, advertiserId, "file/video/ad/info/", "video_ids", "video_id", refs.videos);
+  const images = await collectMedia(read, advertiserId, "file/image/ad/info/", "image_ids", "image_id", refs.images);
+  return JSON.stringify({ advertiser_id: advertiserId, ...sections, videos, images });
+}
