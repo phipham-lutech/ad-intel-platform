@@ -1,0 +1,47 @@
+import { loadEnv } from "@adintel/shared";
+import { z } from "zod";
+
+const DEFAULT_PAGE_SIZE = 200;
+const MAX_PAGE_SIZE = 500;
+const DEFAULT_TIMEOUT_MS = 20_000;
+const DEFAULT_MAX_PAGES_PER_RUN = 100;
+
+export const adsManagementEnvSchema = z.object({
+  ADS_MANAGEMENT_ENABLED: z.stringbool().default(false),
+  ADS_MANAGEMENT_URL: z.url().optional(),
+  ADS_MANAGEMENT_API_KEY: z.string().min(1).optional(),
+  ADS_MANAGEMENT_PAGE_SIZE: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE),
+  ADS_MANAGEMENT_TIMEOUT_MS: z.coerce.number().int().min(100).max(120_000).default(DEFAULT_TIMEOUT_MS),
+  ADS_MANAGEMENT_MAX_PAGES_PER_RUN: z.coerce.number().int().min(1).max(10_000).default(DEFAULT_MAX_PAGES_PER_RUN),
+});
+
+export interface AdsManagementSettings {
+  baseUrl: string;
+  apiKey: string;
+  pageSize: number;
+  timeoutMs: number;
+  maxPagesPerRun: number;
+}
+
+export type AdsManagementConfig = { enabled: false } | ({ enabled: true } & AdsManagementSettings);
+
+export function loadAdsManagementConfig(source?: Record<string, string | undefined>): AdsManagementConfig {
+  const env = source ? loadEnv(adsManagementEnvSchema, source) : loadEnv(adsManagementEnvSchema);
+  if (!env.ADS_MANAGEMENT_ENABLED) {
+    return { enabled: false };
+  }
+  if (env.ADS_MANAGEMENT_URL === undefined || env.ADS_MANAGEMENT_API_KEY === undefined) {
+    throw new Error(
+      "Invalid environment configuration:\nADS_MANAGEMENT_URL and ADS_MANAGEMENT_API_KEY are required when " +
+        "ADS_MANAGEMENT_ENABLED is true",
+    );
+  }
+  return {
+    enabled: true,
+    baseUrl: env.ADS_MANAGEMENT_URL,
+    apiKey: env.ADS_MANAGEMENT_API_KEY,
+    pageSize: env.ADS_MANAGEMENT_PAGE_SIZE,
+    timeoutMs: env.ADS_MANAGEMENT_TIMEOUT_MS,
+    maxPagesPerRun: env.ADS_MANAGEMENT_MAX_PAGES_PER_RUN,
+  };
+}
