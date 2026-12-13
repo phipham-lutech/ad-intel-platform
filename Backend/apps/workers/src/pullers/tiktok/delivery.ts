@@ -27,10 +27,10 @@ export interface DeliveryBatch {
 
 type ReportRow = Record<string, unknown>;
 
-function idOf(row: ReportRow): string {
+function dimensionOf(row: ReportRow, name: string): string {
   const { dimensions } = row;
-  const adId = typeof dimensions === "object" && dimensions !== null ? (dimensions as ReportRow).ad_id : undefined;
-  return typeof adId === "string" || typeof adId === "number" ? String(adId) : "";
+  const value = typeof dimensions === "object" && dimensions !== null ? (dimensions as ReportRow)[name] : undefined;
+  return typeof value === "string" || typeof value === "number" ? String(value) : "";
 }
 
 // Ids are numeric strings that can exceed 2^53, so order by length and then by digits instead of by number.
@@ -38,14 +38,20 @@ function compareIds(left: string, right: string): number {
   return left.length - right.length || (left < right ? -1 : left > right ? 1 : 0);
 }
 
+function labelOf(row: ReportRow): string {
+  return dimensionOf(row, "stat_time_hour") || dimensionOf(row, "stat_time_day");
+}
+
+// Ad first, then time (the label sorts as time). Rows that tie keep the order the platform returned them: data-core
+// gives the first of two rows with the same local hour to the first Reporting Hour when the clocks go back.
 function compareRows(left: ReportRow, right: ReportRow): number {
-  const byAd = compareIds(idOf(left), idOf(right));
+  const byAd = compareIds(dimensionOf(left, "ad_id"), dimensionOf(right, "ad_id"));
   if (byAd !== 0) {
     return byAd;
   }
-  const leftText = JSON.stringify(left);
-  const rightText = JSON.stringify(right);
-  return leftText < rightText ? -1 : leftText > rightText ? 1 : 0;
+  const leftLabel = labelOf(left);
+  const rightLabel = labelOf(right);
+  return leftLabel < rightLabel ? -1 : leftLabel > rightLabel ? 1 : 0;
 }
 
 function pad2(value: number): string {
@@ -68,7 +74,9 @@ export async function collectDelivery(read: TiktokRead, request: DeliveryRequest
     request.granularity === "daily"
       ? [request.reportingDate]
       : localDatesCovering(request.timezone, request.reportingDate);
-  const byHour = new Map<number, Map<string, ReportRow>>();
+  const byHour = new Map<number, ReportRow[]>();
+  // Reporting Hours that only exist as the second slot of a repeated local hour: they travel with the first one.
+  const partners = new Set<number>();
 
   for (const localDate of localDates) {
     const query = deliveryQuery({
@@ -76,16 +84,30 @@ export async function collectDelivery(read: TiktokRead, request: DeliveryRequest
       localDate,
       granularity: request.granularity,
     });
-    for await (const page of listPages(read, DELIVERY_REPORT_PATH, query, REPORT_PAGE_SIZE)) {
-      for (const row of page) {
-        const slot = reportRowSlots(row, request.timezone, request.granularity).find(
-          (candidate) => candidate.date === request.reportingDate && settled.has(candidate.hour),
-        );
-        if (slot) {
-          const rows = byHour.get(slot.hour) ?? new Map<string, ReportRow>();
-          rows.set(JSON.stringify(row), row);
-          byHour.set(slot.hour, rows);
+    // Rows move between pages while the platform updates the day, and data-core refuses a batch that holds an ad and
+    // hour twice. A row met again on a later page replaces the copy of the earlier page; rows of one page stay as they
+    // came, because a repeated DST hour legitimately has two rows for the same ad and label.
+    const seen = new Map<string, { page: number; rows: ReportRow[] }>();
+    let page = 0;
+    for await (const rows of listPages(read, DELIVERY_REPORT_PATH, query, REPORT_PAGE_SIZE)) {
+      page += 1;
+      for (const row of rows) {
+        const key = `${dimensionOf(row, "ad_id")}|${labelOf(row)}`;
+        const known = seen.get(key);
+        if (known?.page === page) {
+          known.rows.push(row);
+        } else {
+          seen.set(key, { page, rows: [row] });
         }
+      }
+    }
+    for (const row of [...seen.values()].flatMap((entry) => entry.rows)) {
+      const [slot, ...others] = reportRowSlots(row, request.timezone, request.granularity).filter(
+        (candidate) => candidate.date === request.reportingDate && settled.has(candidate.hour),
+      );
+      if (slot) {
+        byHour.set(slot.hour, [...(byHour.get(slot.hour) ?? []), row]);
+        others.forEach((other) => partners.add(other.hour));
       }
     }
   }
@@ -94,7 +116,11 @@ export async function collectDelivery(read: TiktokRead, request: DeliveryRequest
   const groups: { hours: number[]; rows: ReportRow[] }[] = [];
   let current: { hours: number[]; rows: ReportRow[] } = { hours: [], rows: [] };
   for (const hour of hours) {
-    const rows = [...(byHour.get(hour)?.values() ?? [])].sort(compareRows);
+    if (partners.has(hour) && current.hours.length > 0) {
+      current.hours.push(hour);
+      continue;
+    }
+    const rows = [...(byHour.get(hour) ?? [])].sort(compareRows);
     if (current.rows.length > 0 && current.rows.length + rows.length > request.maxRowsPerPayload) {
       groups.push(current);
       current = { hours: [], rows: [] };

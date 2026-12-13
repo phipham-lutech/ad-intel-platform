@@ -4,7 +4,7 @@ import { localHourSlots, parseStatTime, type ReportingSlot } from "./time";
 
 import type { Granularity } from "./tiers";
 
-// UNVERIFIED(SPK-003): report/integrated/get request shape (service_type, data_level, dimensions) and row layout
+// UNVERIFIED(SPK-003): report/integrated/get request shape and row layout, stat_time_hour in the advertiser timezone
 export const DELIVERY_REPORT_PATH = "report/integrated/get/";
 
 // Atomic counts and Spend only (spec 7.1): ratios such as ctr or cpc are derived in data-core, never read from TikTok.

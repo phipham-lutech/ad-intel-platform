@@ -27,6 +27,19 @@ function dateStartMs(date: string): number {
   return Date.parse(`${date}T00:00:00Z`);
 }
 
+export function isCalendarDate(date: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) && formatDate(dateStartMs(date)) === date;
+}
+
+export function isKnownTimezone(timezone: string): boolean {
+  try {
+    formatterOf(timezone);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function addDays(date: string, days: number): string {
   return formatDate(dateStartMs(date) + days * DAY_MS);
 }
@@ -45,16 +58,16 @@ export function reportingDateOf(now: Date): string {
   return reportingSlotOf(now.getTime()).date;
 }
 
-// Hours of a Reporting Date the pull can already hold data for: all 24 for a past date, up to the current hour for
-// today, none for a date that has not started.
-export function coveredReportingHours(reportingDate: string, now: Date): number[] {
+// Reporting Hours of a Reporting Date that have fully elapsed: all 24 for a past date, those before the current hour
+// for today, none for a date that has not started. An hour still in progress has no final data to be marked ok.
+export function completedReportingHours(reportingDate: string, now: Date): number[] {
   const today = reportingSlotOf(now.getTime());
   const elapsed = daysBetween(today.date, reportingDate);
   if (elapsed > 0) {
     return [];
   }
-  const last = elapsed === 0 ? today.hour : 23;
-  return Array.from({ length: last + 1 }, (_, hour) => hour);
+  const count = elapsed === 0 ? today.hour : 24;
+  return Array.from({ length: count }, (_, hour) => hour);
 }
 
 export function parseStatTime(label: string): LocalStamp | null {

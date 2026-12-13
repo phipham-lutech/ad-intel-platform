@@ -1,7 +1,9 @@
 import {
   addDays,
-  coveredReportingHours,
+  completedReportingHours,
   daysBetween,
+  isCalendarDate,
+  isKnownTimezone,
   localDatesCovering,
   localHourSlots,
   parseStatTime,
@@ -96,18 +98,41 @@ describe("localDatesCovering", () => {
   });
 });
 
-describe("coveredReportingHours", () => {
+describe("completedReportingHours", () => {
   const now = new Date("2026-12-13T05:30:00Z");
 
   it("covers all 24 hours of a past reporting date", () => {
-    expect(coveredReportingHours("2026-12-12", now)).toEqual(Array.from({ length: 24 }, (_, hour) => hour));
+    expect(completedReportingHours("2026-12-12", now)).toEqual(Array.from({ length: 24 }, (_, hour) => hour));
   });
 
-  it("covers the hours up to the current one for today", () => {
-    expect(coveredReportingHours("2026-12-13", now)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  it("covers the hours before the current one for today", () => {
+    expect(completedReportingHours("2026-12-13", now)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  });
+
+  it("covers no hour of today in its first hour", () => {
+    expect(completedReportingHours("2026-12-13", new Date("2026-12-12T17:20:00Z"))).toEqual([]);
   });
 
   it("covers no hour of a date that has not started", () => {
-    expect(coveredReportingHours("2026-12-14", now)).toEqual([]);
+    expect(completedReportingHours("2026-12-14", now)).toEqual([]);
+  });
+});
+
+describe("isCalendarDate", () => {
+  it("accepts real dates and rejects impossible ones", () => {
+    expect(isCalendarDate("2026-02-28")).toBe(true);
+    expect(isCalendarDate("2028-02-29")).toBe(true);
+    expect(isCalendarDate("2026-02-29")).toBe(false);
+    expect(isCalendarDate("2026-13-01")).toBe(false);
+    expect(isCalendarDate("2026-12-1")).toBe(false);
+  });
+});
+
+describe("isKnownTimezone", () => {
+  it("accepts IANA names and rejects anything else", () => {
+    expect(isKnownTimezone("Asia/Ho_Chi_Minh")).toBe(true);
+    expect(isKnownTimezone("America/Los_Angeles")).toBe(true);
+    expect(isKnownTimezone("Mars/Olympus")).toBe(false);
+    expect(isKnownTimezone("")).toBe(false);
   });
 });

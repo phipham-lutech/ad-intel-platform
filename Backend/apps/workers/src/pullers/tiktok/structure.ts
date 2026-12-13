@@ -14,8 +14,9 @@ interface ListSource {
   idField: string;
 }
 
-// UNVERIFIED(SPK-003): list paths, id fields and default fields. campaign/adgroup/ad are the classic objects; the
-// smart_plus paths read the Smart+ objects the publisher in ads-management creates (ad id in smart_plus_ad_id).
+// campaign/adgroup/ad are the classic objects; the smart_plus paths read the Smart+ objects the publisher in
+// ads-management creates (their ad id is smart_plus_ad_id).
+// UNVERIFIED(SPK-003): structure list paths, id fields and the default fields each list returns
 const LIST_SOURCES: readonly ListSource[] = [
   { section: "campaigns", path: "campaign/get/", idField: "campaign_id" },
   { section: "adgroups", path: "adgroup/get/", idField: "adgroup_id" },
@@ -64,8 +65,9 @@ function addStrings(target: Set<string>, values: unknown): void {
   }
 }
 
-// UNVERIFIED(SPK-003): where an ad names its media. Classic ads: video_id, image_ids. Smart+ ads: creative_list[]
-// .creative_info.video_info.video_id and .image_info[].web_uri (the cover image id).
+// Classic ads name their media in video_id and image_ids. Smart+ ads name it in creative_list[].creative_info:
+// video_info.video_id and image_info[].web_uri (the cover image id).
+// UNVERIFIED(SPK-003): where an ad names its media
 function addMediaOf(ad: Row, refs: MediaRefs): void {
   addStrings(refs.videos, ad.video_id);
   addStrings(refs.images, ad.image_ids);
@@ -80,6 +82,7 @@ function addMediaOf(ad: Row, refs: MediaRefs): void {
   }
 }
 
+// UNVERIFIED(SPK-003): video_cover_url and image_url stay reachable long enough to download for pHash
 async function collectMedia(
   read: TiktokRead,
   advertiserId: string,

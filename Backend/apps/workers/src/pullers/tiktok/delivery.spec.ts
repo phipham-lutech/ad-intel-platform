@@ -34,8 +34,18 @@ function row(adId: string, stamp: string, spend: string): Record<string, unknown
   };
 }
 
+function labelOf(item: Record<string, unknown>): string {
+  const { dimensions } = item as { dimensions: Record<string, string> };
+  return dimensions.stat_time_hour ?? dimensions.stat_time_day ?? "";
+}
+
+// Like the platform, answer only with the rows of the requested local date.
 function singlePage(rows: Record<string, unknown>[]): FakeRoute {
-  return () => success({ list: rows, page_info: { page: 1, total_page: 1 } });
+  return (call) =>
+    success({
+      list: rows.filter((item) => labelOf(item).startsWith(call.query.get("start_date") ?? "")),
+      page_info: { page: 1, total_page: 1 },
+    });
 }
 
 const hourly = {
@@ -85,18 +95,53 @@ describe("collectDelivery", () => {
     expect(first[0]?.payload).toBe(second[0]?.payload);
   });
 
-  it("drops a row the platform repeats across pages", async () => {
-    const same = row("1", "2026-12-12 09:00:00", "5");
+  it("keeps the latest copy of a row that shifts onto a later page while the data changes", async () => {
+    const stale = row("1", "2026-12-12 09:00:00", "5");
+    const fresh = row("1", "2026-12-12 09:00:00", "6");
     const pages = [
-      { code: 0, message: "OK", data: { list: [same], page_info: { page: 1, total_page: 2 } } },
+      { code: 0, message: "OK", data: { list: [stale], page_info: { page: 1, total_page: 2 } } },
       {
         code: 0,
         message: "OK",
-        data: { list: [same, row("2", "2026-12-12 09:00:00", "7")], page_info: { page: 2, total_page: 2 } },
+        data: { list: [fresh, row("2", "2026-12-12 09:00:00", "7")], page_info: { page: 2, total_page: 2 } },
       },
     ];
     const batches = await collectDelivery(reader(paged(pages)).read, hourly);
-    expect(batches[0]?.rowCount).toBe(2);
+    expect(batchAt(batches, 0).rowCount).toBe(2);
+    expect(listOf(batchAt(batches, 0)).map((item) => item.metrics.spend)).toEqual(["6", "7"]);
+  });
+
+  it("keeps both rows of a repeated DST hour in the order the platform returned them", async () => {
+    const earlier = row("1", "2026-11-01 01:00:00", "5");
+    const later = row("1", "2026-11-01 01:00:00", "9");
+    const rows = [row("1", "2026-11-01 00:00:00", "1"), later, earlier, row("1", "2026-11-01 02:00:00", "2")];
+    const batches = await collectDelivery(reader(singlePage(rows)).read, {
+      ...hourly,
+      timezone: "America/Los_Angeles",
+      reportingDate: "2026-11-01",
+      hours: [14, 15, 16, 17],
+    });
+    expect(batches).toHaveLength(1);
+    expect(batchAt(batches, 0).rowCount).toBe(4);
+    expect(listOf(batchAt(batches, 0)).map((item) => item.metrics.spend)).toEqual(["1", "9", "5", "2"]);
+  });
+
+  it("never splits the two reporting hours of a repeated local hour across payloads", async () => {
+    const rows = [
+      row("1", "2026-11-01 00:00:00", "1"),
+      row("1", "2026-11-01 01:00:00", "5"),
+      row("1", "2026-11-01 01:00:00", "9"),
+      row("1", "2026-11-01 02:00:00", "2"),
+    ];
+    const batches = await collectDelivery(reader(singlePage(rows)).read, {
+      ...hourly,
+      timezone: "America/Los_Angeles",
+      reportingDate: "2026-11-01",
+      hours: [14, 15, 16, 17],
+      maxRowsPerPayload: 1,
+    });
+    expect(batches.map((batch) => batch.hours)).toEqual([[14], [15, 16], [17]]);
+    expect(batches.map((batch) => batch.rowCount)).toEqual([1, 2, 1]);
   });
 
   it("holds back hours that have not completed", async () => {
