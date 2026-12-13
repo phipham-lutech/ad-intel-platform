@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
@@ -181,7 +181,14 @@ describe("compose.prod.yml", () => {
   it("keeps redis durable because the ingest stream is the hand-off to data-core", () => {
     const command = JSON.stringify(compose.services.redis.command);
     assert.match(command, /--appendonly yes/);
-    assert.match(command, /--requirepass/);
+    assert.match(command, /requirepass/);
+  });
+
+  it("keeps the redis password out of the container command line", () => {
+    const command = JSON.stringify(compose.services.redis.command);
+    assert.doesNotMatch(command, /--requirepass/);
+    assert.doesNotMatch(command, /\$\{REDIS_PASSWORD/);
+    assert.match(command, /redis-server -/);
   });
 
   it("keeps postgres and redis off the edge network that caddy shares", () => {
@@ -341,6 +348,57 @@ describe("backup scheduling", () => {
   });
 });
 
+describe("latest backup selection", () => {
+  const latest = (listing) => {
+    const result = spawnSync("bash", ["-c", `. "${join(deployDir, "backup/lib.sh")}"; latest_backup_key`], {
+      encoding: "utf8",
+      env: { PATH: process.env.PATH },
+      input: listing,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+
+  it("picks the newest dump by its timestamp, not the key that sorts last as text", () => {
+    const listing = [
+      "2026-12-01 10:00:00 1000 postgres/predeploy/adintel-20261201T030000Z-before-v1.dump",
+      "2026-12-01 10:00:01 80 postgres/predeploy/adintel-20261201T030000Z-before-v1.dump.sha256",
+      "2026-12-13 10:30:00 2000 postgres/daily/adintel-20261213T033000Z.dump",
+      "2026-12-13 10:30:01 80 postgres/daily/adintel-20261213T033000Z.dump.sha256",
+      "2026-12-12 10:30:00 2000 postgres/daily/adintel-20261212T033000Z.dump",
+    ].join("\n");
+    assert.equal(latest(listing), "postgres/daily/adintel-20261213T033000Z.dump");
+  });
+
+  it("returns a newer pre-deploy dump when it is the newest", () => {
+    const listing = [
+      "2026-12-13 10:30:00 2000 postgres/daily/adintel-20261213T033000Z.dump",
+      "2026-12-13 15:00:00 2000 postgres/predeploy/adintel-20261213T080000Z-before-v2.dump",
+    ].join("\n");
+    assert.equal(latest(listing), "postgres/predeploy/adintel-20261213T080000Z-before-v2.dump");
+  });
+
+  it("prints nothing when there is no dump", () => {
+    assert.equal(latest("2026-12-13 10:30:01 80 postgres/daily/x.dump.sha256\n"), "");
+  });
+});
+
+describe("restore.sh", () => {
+  const restore = read(join(deployDir, "backup/restore.sh"));
+
+  it("restores atomically and never cleans the live schema in place", () => {
+    assert.doesNotMatch(restore, /pg_restore[^\n]*--clean/);
+    for (const line of restore.split("\n").filter((text) => /^\s*pg_restore\s/.test(text))) {
+      assert.match(line, /--single-transaction/, `pg_restore must run in one transaction: ${line}`);
+    }
+  });
+
+  it("swaps a fully restored database in for the live one", () => {
+    assert.match(restore, /RENAME TO/);
+    assert.match(restore, /latest_backup_key/);
+  });
+});
+
 describe("backup-health.sh", () => {
   const health = (status, now, started = String(now)) => {
     const file = join(scratchDir(), "status");
@@ -403,6 +461,28 @@ describe("deploy.sh", () => {
     assert.ok(lines.every((line) => line.includes("ADINTEL_TAG=abc123") || !line.includes("compose")));
   });
 
+  it("restarts the stack and says so when a production restore fails", () => {
+    const bin = scratchDir();
+    const calls = join(bin, "calls.log");
+    writeFileSync(
+      join(bin, "docker"),
+      `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >>"${calls}"\ncase "$*" in *restore.sh*) exit 1 ;; esac\nexit 0\n`,
+    );
+    chmodSync(join(bin, "docker"), 0o755);
+    const result = run("scripts/deploy.sh", ["restore", "--key", "postgres/predeploy/x.dump", "--production"], {
+      PATH: `${bin}:${process.env.PATH}`,
+      ENV_FILE: envFile(0o600),
+      ADINTEL_RELEASE_TAG: "abc123",
+      DEPLOY_STATE_DIR: scratchDir(),
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /restore failed/);
+    const lines = read(calls).split("\n");
+    const at = (needle) => lines.findIndex((line) => line.includes(needle));
+    assert.ok(at(" stop ") >= 0, "stops the app services");
+    assert.ok(at("up -d") > at("restore.sh"), "brings the stack back up after the failed restore");
+  });
+
   it("rolls back to a named tag without building", () => {
     const result = dry(["rollback", "v1"], { ENV_FILE: envFile(0o600), DEPLOY_STATE_DIR: scratchDir() });
     assert.equal(result.status, 0, result.stderr);
@@ -430,6 +510,24 @@ describe("shell scripts", () => {
       assert.ok(existsSync(path), `${script} is missing`);
       assert.equal(spawnSync("bash", ["-n", path]).status, 0);
       if (!script.endsWith("lib.sh")) assert.match(read(path), /^set -[a-z]*e[a-z]*u|^set -euo pipefail/m);
+    });
+  }
+});
+
+describe("line length", () => {
+  const files = (dir) =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+      entry.isDirectory() ? files(join(dir, entry.name)) : [join(dir, entry.name)],
+    );
+  const extra = [join(backendDir, "crates/data-core/Dockerfile"), join(repoDir, "Frontend/Dockerfile")];
+
+  for (const file of [...files(deployDir), ...extra]) {
+    it(`${file.slice(repoDir.length + 1)} keeps lines within 120 characters`, () => {
+      const long = read(file)
+        .split("\n")
+        .map((line, index) => ({ line: index + 1, width: [...line].length }))
+        .filter(({ width }) => width > 120);
+      assert.deepEqual(long, []);
     });
   }
 });

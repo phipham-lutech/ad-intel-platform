@@ -2,7 +2,8 @@
 # Local rehearsal of the production deployment on this machine, with no VPS and no Cloudflare account involved:
 # builds every image, starts compose.prod.yml together with compose.rehearsal.yml (Floci stands in for R2), checks the
 # health endpoints through Caddy TLS, takes a backup, restores it twice (scratch database and over the live one),
-# applies the lifecycle rules, rolls back to the previous release, scans every image for secrets and tears everything down.
+# applies the lifecycle rules, deploys release B with an extra migration, rolls back to A and restores the pre-deploy
+# dump over the migrated schema (tier-2 rollback), scans every image for secrets and tears everything down.
 # Usage: bash tests/rehearsal.sh        (from anywhere; needs docker, openssl, curl)
 # Environment: REHEARSAL_PROJECT (default adintel-ops003), REHEARSAL_HTTP_PORT (18480), REHEARSAL_HTTPS_PORT (18443),
 # DEPLOY_PULL_BASE_IMAGES=1 pulls base images before building, REHEARSAL_KEEP=1 keeps the stack and the env file.
@@ -59,8 +60,9 @@ compose() {
 deploy() { bash "$DEPLOY_DIR/scripts/deploy.sh" "$@"; }
 
 psql_value() {
-  compose exec -T postgres sh -c 'psql --no-psqlrc --quiet --tuples-only --no-align -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$0"' \
-    "$1" | tr -d '[:space:]'
+  compose exec -T postgres \
+    sh -c 'psql --no-psqlrc --quiet --tuples-only --no-align -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$0"' "$1" |
+    tr -d '[:space:]'
 }
 
 edge_code() {
@@ -143,7 +145,11 @@ set_var R2_BUCKET_BACKUP adintel-backup-rehearsal
 set_var CREDENTIAL_ENCRYPTION_KEY "$(openssl rand -base64 32)"
 set_var DATA_CORE_INTERNAL_TOKEN "$(openssl rand -hex 24)"
 placeholders_left() { grep -v '^#' "$ENV_FILE" | grep -q CHANGE_ME; }
-check "env file has no CHANGE_ME value left" bash -c "$(declare -f placeholders_left); ENV_FILE='$ENV_FILE'; ! placeholders_left"
+if placeholders_left; then
+  fail "env file still has a CHANGE_ME value"
+else
+  pass "env file has no CHANGE_ME value left"
+fi
 
 step "release A: deploy.sh up on an empty host (first install)"
 ADINTEL_RELEASE_TAG="$TAG_A" deploy up
@@ -174,7 +180,8 @@ migrations="$(psql_value 'SELECT count(*) FROM schema_migrations')"
 check "schema_migrations has rows ($migrations)" test "${migrations:-0}" -gt 0
 
 step "backup, then restore into a scratch database"
-psql_value "INSERT INTO apps (bundle_id, os, name, monetization) VALUES ('com.rehearsal.app', 'android', 'Rehearsal', 'iaa')" >/dev/null
+psql_value "INSERT INTO apps (bundle_id, os, name, monetization)
+  VALUES ('com.rehearsal.app', 'android', 'Rehearsal', 'iaa')" >/dev/null
 backup_output="$(deploy backup)"
 printf '%s\n' "$backup_output" | tail -n 3
 key="$(printf '%s\n' "$backup_output" | tail -n 1 | tr -d '[:space:]')"
@@ -204,19 +211,60 @@ ADINTEL_RELEASE_TAG="$TAG_B" deploy up
 check "release B is running" running_image_has_tag api "$TAG_B"
 predeploy="$(r2_in_backup_container 'r2 s3 ls "s3://$R2_BUCKET_BACKUP/postgres/predeploy/"')"
 check "the pre-deploy backup was written" grep -q "before-$TAG_B" <<<"$predeploy"
+default_restore="$(deploy restore | tail -n 1)"
+check "restore without --key picks the newest dump, the pre-deploy one ($default_restore)" \
+  grep -q "key=postgres/predeploy/.*before-$TAG_B" <<<"$default_restore"
+predeploy_key="$(r2_in_backup_container 'r2 s3 ls "s3://$R2_BUCKET_BACKUP/postgres/" --recursive | latest_backup_key' |
+  tail -n 1 | tr -d '[:space:]')"
+check "pre-deploy key resolved ($predeploy_key)" bash -c "[[ '$predeploy_key' == postgres/predeploy/*.dump ]]"
+
+step "release B migration that the pre-deploy dump does not know about"
+psql_value "CREATE TABLE rehearsal_newer (id bigint PRIMARY KEY, app_id uuid NOT NULL REFERENCES apps (id));
+  INSERT INTO rehearsal_newer SELECT 1, id FROM apps LIMIT 1;
+  INSERT INTO schema_migrations (version) VALUES ('29991231000000')" >/dev/null
+check "the extra migration is applied" test "$(psql_value 'SELECT count(*) FROM rehearsal_newer')" = "1"
+psql_value "INSERT INTO apps (bundle_id, os, name, monetization)
+  VALUES ('com.rehearsal.after', 'android', 'After', 'iaa')" >/dev/null
+
+step "a failed production restore leaves the live database and the stack as they were"
+if deploy restore --key postgres/predeploy/missing.dump --production >/dev/null 2>&1; then
+  fail "restore of a missing dump reported success"
+else
+  pass "restore of a missing dump fails"
+fi
+check "stack is healthy again after the failed restore" edge_has /healthz '"status":"ok"'
+check "live data untouched by the failed restore" \
+  test "$(psql_value "SELECT count(*) FROM apps WHERE bundle_id = 'com.rehearsal.after'")" = "1"
+
+step "tier-2 rollback: image back to A, then the pre-deploy dump over the migrated schema"
 deploy rollback
 check "rollback runs release A again" running_image_has_tag api "$TAG_A"
 check "data survived the release switch" \
   test "$(psql_value "SELECT count(*) FROM apps WHERE bundle_id = 'com.rehearsal.app'")" = "1"
-check "api is healthy after rollback" edge_has /healthz '"status":"ok"'
+deploy restore --key "$predeploy_key" --production
+check "the table from the newer migration is gone" \
+  test "$(psql_value "SELECT count(*) FROM pg_tables WHERE tablename = 'rehearsal_newer'")" = "0"
+check "the newer migration is no longer recorded" \
+  test "$(psql_value "SELECT count(*) FROM schema_migrations WHERE version = '29991231000000'")" = "0"
+check "rows written after the pre-deploy backup are gone" \
+  test "$(psql_value "SELECT count(*) FROM apps WHERE bundle_id = 'com.rehearsal.after'")" = "0"
+check "rows from before the deploy are back" \
+  test "$(psql_value "SELECT count(*) FROM apps WHERE bundle_id = 'com.rehearsal.app'")" = "1"
+check "the replaced database is kept for inspection" \
+  test "$(psql_value "SELECT count(*) FROM pg_database WHERE datname LIKE '%_pre_restore'")" = "1"
+check "api is healthy after the tier-2 rollback" edge_has /healthz '"status":"ok"'
+ADINTEL_RELEASE_TAG="$TAG_B" deploy up
+check "release B deploys again on the restored schema (migration re-runs cleanly)" running_image_has_tag api "$TAG_B"
+deploy rollback
 
 step "secret scanner negative control: an image that leaked a secret in a deleted layer must be caught"
 leak_dir="$WORK/leak"
 mkdir -p "$leak_dir"
 printf 'DATA_CORE_INTERNAL_TOKEN=%s\n' "$(env_value DATA_CORE_INTERNAL_TOKEN)" >"$leak_dir/leak.cfg"
-printf 'FROM alpine:3.22\nCOPY leak.cfg /etc/leak.cfg\nRUN rm /etc/leak.cfg\n' >"$leak_dir/Dockerfile"
+printf 'FROM alpine:3.22.8\nCOPY leak.cfg /etc/leak.cfg\nRUN rm /etc/leak.cfg\n' >"$leak_dir/Dockerfile"
 docker build --quiet --tag "adintel/leaky:$TAG_A" "$leak_dir" >/dev/null
-if bash "$DEPLOY_DIR/scripts/check-image-secrets.sh" --env-file "$ENV_FILE" "adintel/leaky:$TAG_A" >/dev/null 2>&1; then
+if bash "$DEPLOY_DIR/scripts/check-image-secrets.sh" --env-file "$ENV_FILE" "adintel/leaky:$TAG_A" >/dev/null 2>&1
+then
   fail "scanner missed a secret that a later layer deleted"
 else
   pass "scanner catches a secret hidden in a deleted layer"

@@ -49,3 +49,21 @@ seconds_until() {
   fi
   printf '%s\n' "$delta"
 }
+
+# Newest dump in an `aws s3 ls --recursive` listing (date time size key) read from stdin, ordered by the UTC timestamp
+# backup.sh puts in every file name. Plain text order of the keys would rank every predeploy/ dump above daily/.
+latest_backup_key() {
+  local _date _time _size key stamp best="" best_stamp=""
+  local pattern='-([0-9]{8}T[0-9]{6}Z)(-[A-Za-z0-9._-]+)?\.dump$'
+  while read -r _date _time _size key || [ -n "${key:-}" ]; do
+    [[ "$key" =~ $pattern ]] || continue
+    stamp="${BASH_REMATCH[1]}"
+    if [[ "$stamp" > "$best_stamp" ]] || { [ "$stamp" = "$best_stamp" ] && [[ "$key" > "$best" ]]; }; then
+      best="$key"
+      best_stamp="$stamp"
+    fi
+  done
+  if [ -n "$best" ]; then
+    printf '%s\n' "$best"
+  fi
+}

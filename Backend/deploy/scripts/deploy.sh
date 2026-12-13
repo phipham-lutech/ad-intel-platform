@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Deploys the AdIntel stack with compose.prod.yml on one host.
-# Usage: deploy.sh up | rollback [TAG] | down | ps | logs [SERVICE] | backup | restore [--key K] [--production] | lifecycle
+# Usage: deploy.sh up | rollback [TAG] | down | ps | logs [SERVICE] | backup | lifecycle
+#        deploy.sh restore [--key K] [--production]
 # Environment: ENV_FILE (default deploy/.env.prod, mode 600), ADINTEL_RELEASE_TAG (default: short git commit),
-# COMPOSE_FILES (colon separated, default compose.prod.yml), DEPLOY_STATE_DIR, DEPLOY_PULL_BASE_IMAGES=0 (offline build),
-# DEPLOY_DRY_RUN=1 (print, do not run).
+# COMPOSE_FILES (colon separated, default compose.prod.yml), DEPLOY_STATE_DIR,
+# DEPLOY_PULL_BASE_IMAGES=0 (offline build), DEPLOY_DRY_RUN=1 (print, do not run).
 set -euo pipefail
 
 DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,7 +16,7 @@ WAIT_TIMEOUT="${DEPLOY_WAIT_TIMEOUT:-420}"
 PULL_BASE_IMAGES="${DEPLOY_PULL_BASE_IMAGES:-1}"
 
 usage() {
-  sed -n '2,6p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,7p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -63,7 +64,8 @@ release_tag() {
     printf '%s' "$ADINTEL_RELEASE_TAG"
     return
   fi
-  git -C "$DEPLOY_DIR" rev-parse --short=12 HEAD 2>/dev/null || fail "set ADINTEL_RELEASE_TAG, this is not a git checkout"
+  git -C "$DEPLOY_DIR" rev-parse --short=12 HEAD 2>/dev/null ||
+    fail "set ADINTEL_RELEASE_TAG, this is not a git checkout"
 }
 
 read_state() {
@@ -139,7 +141,12 @@ cmd_restore() {
   done
   if [ "$production" -eq 1 ]; then
     compose stop api workers data-core
-    compose run --rm --no-deps -e RESTORE_CONFIRM=overwrite-production backup /opt/backup/restore.sh "$@"
+    if ! compose run --rm --no-deps -e RESTORE_CONFIRM=overwrite-production backup /opt/backup/restore.sh "$@"; then
+      printf 'deploy: restore failed; the live database was not replaced. Restarting the stack on it.\n' >&2
+      compose up -d --no-build --wait --wait-timeout "$WAIT_TIMEOUT" ||
+        fail "restore failed and the stack did not come back; run: bash scripts/deploy.sh rollback $ADINTEL_TAG"
+      fail "restore failed; the stack runs on the unchanged database. Check the restore log above and retry."
+    fi
     compose up -d --no-build --wait --wait-timeout "$WAIT_TIMEOUT"
   else
     compose run --rm --no-deps backup /opt/backup/restore.sh "$@"
@@ -149,7 +156,8 @@ cmd_restore() {
 cmd_lifecycle() {
   ADINTEL_TAG="$(read_state current)"
   ADINTEL_TAG="${ADINTEL_TAG:-$(release_tag)}"
-  compose run --rm --no-deps -e R2_ADMIN_ACCESS_KEY_ID -e R2_ADMIN_SECRET_ACCESS_KEY backup /opt/backup/apply-lifecycle.sh
+  compose run --rm --no-deps -e R2_ADMIN_ACCESS_KEY_ID -e R2_ADMIN_SECRET_ACCESS_KEY backup \
+    /opt/backup/apply-lifecycle.sh
 }
 
 COMMAND="${1:-}"
