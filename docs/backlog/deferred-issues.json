@@ -1044,6 +1044,39 @@
       "linked_task": "ING-002",
       "estimated_effort": 2,
       "status": "open"
+    },
+    {
+      "id": "DEF-080",
+      "severity": "medium",
+      "title": "Enrichment sync 15 phút chưa được khởi động trong app workers",
+      "evidence": "Backend/apps/workers/src/pullers/ads-management/handler.ts: startEnrichmentSyncWorker và buildEnrichmentSyncTick chưa được main.ts hay workers.module.ts gọi, giống các puller khác",
+      "origin": "ING-008 review 2026-12-13",
+      "module": "ingestion",
+      "affected": [
+        "Backend/apps/workers/src/main.ts",
+        "Backend/apps/workers/src/workers.module.ts",
+        "Backend/apps/workers/src/pullers/ads-management/handler.ts"
+      ],
+      "recommendation": "Khi nối runtime cho workers, gọi loadAdsManagementConfig(); nếu enabled thì đăng ký repeatable job 15 phút và startEnrichmentSyncWorker với Postgres/Redis thật",
+      "linked_task": "ING-008",
+      "estimated_effort": 2,
+      "status": "open"
+    },
+    {
+      "id": "DEF-081",
+      "severity": "low",
+      "title": "confidence trong enrichment-creatives.v1 là JSON number duy nhất của contract",
+      "evidence": "Backend/contracts/schemas/common.v1.schema.json $defs/Confidence: type number 0..1; enrichment-creatives.v1 dùng cho ocr/language confidence, staging lưu nguyên giá trị",
+      "origin": "ING-008 review 2026-12-13",
+      "module": "contracts",
+      "affected": [
+        "Backend/contracts/schemas/common.v1.schema.json",
+        "Backend/apps/workers/src/pullers/ads-management/staging-store.ts"
+      ],
+      "recommendation": "Xác nhận với Ads Management rằng confidence trả về dạng number 0..1 (không phải string/percent); nếu khác thì thêm contract v2 tương thích ngược",
+      "linked_task": "ING-008",
+      "estimated_effort": 1,
+      "status": "open"
     }
   ]
 }
