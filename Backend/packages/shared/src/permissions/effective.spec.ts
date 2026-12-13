@@ -1,0 +1,42 @@
+import { computeEffectivePermissions } from "./effective";
+
+describe("computeEffectivePermissions", () => {
+  it("is the role permissions when there are no overrides", () => {
+    expect(computeEffectivePermissions({ role: ["overview.view", "campaigns.view"], grants: [], revokes: [] })).toEqual(
+      ["overview.view", "campaigns.view"],
+    );
+  });
+
+  it("adds grants on top of the role", () => {
+    expect(computeEffectivePermissions({ role: ["overview.view"], grants: ["formulas.manage"], revokes: [] })).toEqual([
+      "overview.view",
+      "formulas.manage",
+    ]);
+  });
+
+  it("removes revokes from the role", () => {
+    expect(
+      computeEffectivePermissions({ role: ["users.view", "users.manage"], grants: [], revokes: ["users.manage"] }),
+    ).toEqual(["users.view"]);
+  });
+
+  it("lets a revoke win over a grant of the same permission", () => {
+    expect(computeEffectivePermissions({ role: [], grants: ["fx.override"], revokes: ["fx.override"] })).toEqual([]);
+  });
+
+  it("ignores duplicates and keys that are not in the catalog", () => {
+    expect(
+      computeEffectivePermissions({
+        role: ["overview.view", "overview.view", "legacy.thing"],
+        grants: ["overview.view", "nope"],
+        revokes: ["also.unknown"],
+      }),
+    ).toEqual(["overview.view"]);
+  });
+
+  it("returns keys in catalog order regardless of input order", () => {
+    expect(
+      computeEffectivePermissions({ role: ["audit.view", "overview.view"], grants: ["fx.view"], revokes: [] }),
+    ).toEqual(["overview.view", "fx.view", "audit.view"]);
+  });
+});
