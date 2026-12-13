@@ -1,0 +1,72 @@
+import { FlowProducer, type Worker } from "bullmq";
+
+import { createBatchCompleteHandler } from "./batch-complete";
+import { BullBatchEnqueuer, BullPullEnqueuer } from "./bull-enqueuers";
+import { COHORT_BATCH_JOB_NAME } from "./plan";
+import { createAdjustPullHandler } from "./pull-handler";
+import { createCohortMaturityTick, createMmpHotTick } from "./tick";
+
+import type { AdjustAppDirectory, AdjustCredentialStore, CohortBatchEvents } from "./ports";
+import type { WorkerRuntime } from "../../runtime";
+import type { FetchLike } from "@adintel/platform-clients";
+
+export interface AdjustPullerDeps {
+  runtime: Pick<WorkerRuntime, "redis" | "queue" | "startQueueWorker">;
+  apps: AdjustAppDirectory;
+  credentials: AdjustCredentialStore;
+  events: CohortBatchEvents;
+  // Must match the prefix the runtime was created with, so the batch flow lands in the same queue keys.
+  queuePrefix?: string;
+  fetch?: FetchLike;
+  cohortMaxWindowDays?: number;
+  includeCreative?: boolean;
+  rateLimitRetryMs?: number;
+  clock?: () => Date;
+}
+
+export interface AdjustPullers {
+  mmpHot: Worker;
+  cohortMaturity: Worker;
+  close(): Promise<void>;
+}
+
+// Starts the two Adjust queues of spec 8.2: `mmp-hot` (hourly, T-0..T-7) and `cohort-maturity` (02:00, T-8..D_max).
+// Each queue gets one worker that routes the cron tick, the pulls and, on cohort-maturity, the batch completion.
+export function startAdjustPullers(deps: AdjustPullerDeps): AdjustPullers {
+  const pull = {
+    adjust: createAdjustPullHandler({
+      credentials: deps.credentials,
+      ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),
+      ...(deps.includeCreative === undefined ? {} : { includeCreative: deps.includeCreative }),
+      ...(deps.rateLimitRetryMs === undefined ? {} : { rateLimitRetryMs: deps.rateLimitRetryMs }),
+    }),
+  };
+  const clock = deps.clock === undefined ? {} : { clock: deps.clock };
+  const flow = new FlowProducer({
+    connection: deps.runtime.redis,
+    ...(deps.queuePrefix === undefined ? {} : { prefix: deps.queuePrefix }),
+  });
+  const cohortQueue = deps.runtime.queue("cohort-maturity");
+
+  const mmpHot = deps.runtime.startQueueWorker("mmp-hot", {
+    pull,
+    tick: createMmpHotTick({
+      apps: deps.apps,
+      credentials: deps.credentials,
+      pulls: new BullPullEnqueuer(deps.runtime.queue("mmp-hot")),
+      ...clock,
+    }),
+  });
+  const cohortMaturity = deps.runtime.startQueueWorker("cohort-maturity", {
+    pull,
+    tick: createCohortMaturityTick({
+      apps: deps.apps,
+      credentials: deps.credentials,
+      batches: new BullBatchEnqueuer(flow, cohortQueue),
+      ...(deps.cohortMaxWindowDays === undefined ? {} : { maxWindowDays: deps.cohortMaxWindowDays }),
+      ...clock,
+    }),
+    jobs: { [COHORT_BATCH_JOB_NAME]: createBatchCompleteHandler({ events: deps.events }) },
+  });
+  return { mmpHot, cohortMaturity, close: () => flow.close() };
+}
