@@ -897,6 +897,45 @@
       "linked_task": "FE-003",
       "estimated_effort": 1,
       "status": "open"
+    },
+    {
+      "id": "DEF-069",
+      "severity": "low",
+      "title": "Audit write is best effort and outside the data change transaction",
+      "evidence": "AuditInterceptor logs and drops a failed audit_log insert; the insert runs after the handler, not in its transaction",
+      "origin": "IAM-004 2026-12-14",
+      "module": "iam",
+      "affected": ["AuditInterceptor"],
+      "recommendation": "Write audit rows in the same transaction as the change (shared client or outbox) once modules share a unit of work",
+      "linked_task": "IAM-004",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-070",
+      "severity": "low",
+      "title": "GET /audit uses a local AuditViewGuard instead of @RequirePermission",
+      "evidence": "Backend/apps/api/src/modules/iam/audit/audit.guard.ts checks audit.view itself because IAM-003 had not landed",
+      "origin": "IAM-004 2026-12-14",
+      "module": "iam",
+      "affected": ["AuditController", "AuditViewGuard"],
+      "recommendation": "Replace AuditViewGuard with @RequirePermission('audit.view') and delete audit.guard.ts after IAM-003 merges",
+      "linked_task": "IAM-003",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-071",
+      "severity": "low",
+      "title": "AuditEntry.permission is an empty string when the route declared none",
+      "evidence": "Contract v1 types AuditEntry.permission as a non-nullable string; AuditService maps NULL to ''",
+      "origin": "IAM-004 2026-12-14",
+      "module": "iam",
+      "affected": ["AuditService", "contracts/openapi.yaml"],
+      "recommendation": "Make permission nullable in contract v2, or have every write route record its permission via @Audit",
+      "linked_task": "IAM-004",
+      "estimated_effort": 1,
+      "status": "open"
     }
   ]
 }

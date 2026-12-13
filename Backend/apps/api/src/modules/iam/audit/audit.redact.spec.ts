@@ -70,4 +70,12 @@ describe("redactSecrets", () => {
     expect(result.name).toBe("loop");
     expect(JSON.stringify(result)).toContain(MASK);
   });
+
+  it("masks a bare TOTP code but keeps compound code names readable", () => {
+    expect(redactSecrets({ code: "123456", currency_code: "USD", country_code: "VN" })).toEqual({
+      code: MASK,
+      currency_code: "USD",
+      country_code: "VN",
+    });
+  });
 });

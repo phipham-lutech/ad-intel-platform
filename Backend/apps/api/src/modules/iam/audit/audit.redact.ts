@@ -22,6 +22,9 @@ const SECRET_WORDS = new Set([
   "apikey",
 ]);
 const SECRET_PAIRS = new Set(["api_key", "private_key", "access_key", "secret_key", "signing_key"]);
+// A bare "code" is the TOTP code of /auth/2fa/verify, /auth/2fa/disable and /auth/step-up. Compound names such as
+// currency_code stay readable.
+const SECRET_EXACT = new Set(["code", "codes"]);
 const SAFE_SUFFIX = /_(id|ids|at|count)$/;
 
 function words(key: string): string[] {
@@ -34,6 +37,7 @@ function words(key: string): string[] {
 
 export function isSecretKey(key: string): boolean {
   const parts = words(key);
+  if (SECRET_EXACT.has(parts.join("_"))) return true;
   if (SAFE_SUFFIX.test(parts.join("_"))) return false;
   if (parts.some((part) => SECRET_WORDS.has(part))) return true;
   return parts.some((part, index) => {

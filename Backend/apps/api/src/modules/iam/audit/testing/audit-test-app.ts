@@ -71,6 +71,15 @@ export class SampleCredentialsController {
   }
 }
 
+@Controller("fx-rates")
+@UseGuards(SessionGuard)
+export class SampleFxRatesController {
+  @Put(":date")
+  override(@Param("date") date: string): { date: string } {
+    return { date };
+  }
+}
+
 export interface AuditTestApp {
   app: NestFastifyApplication;
   users: MemoryUserRepository;
@@ -91,7 +100,7 @@ export async function createAuditTestApp(): Promise<AuditTestApp> {
   const audit = new MemoryAuditRepository(clock.date, (userId) => users.users.get(userId)?.email ?? null);
   const moduleRef = await Test.createTestingModule({
     imports: [AuthModule, AuditModule],
-    controllers: [SampleCredentialsController],
+    controllers: [SampleCredentialsController, SampleFxRatesController],
   })
     .overrideProvider(USER_REPOSITORY)
     .useValue(users)

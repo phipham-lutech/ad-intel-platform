@@ -154,9 +154,27 @@ describe("audit log", () => {
       expect(byEditor.items).toHaveLength(2);
     });
 
-    it("filters by feature", async () => {
+    it("filters by feature using the permission catalog name or the route segment", async () => {
+      expect((await readAudit("?feature=connections")).items).toHaveLength(3);
       expect((await readAudit("?feature=credentials")).items).toHaveLength(3);
       expect((await readAudit("?feature=users")).items).toHaveLength(0);
+    });
+
+    it("records hyphenated routes under their catalog feature and keeps non-id params as target", async () => {
+      await t.call("PUT", "/fx-rates/2026-12-01", { session: editor, payload: { rate: 25_000 } });
+      const result = await t.call("GET", "/audit?feature=fx-rates", { session: reader });
+      expect(result.status).toBe(200);
+      const items = (result.body as Page).items;
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({ action: "PUT /api/v1/fx-rates/{date}", target_id: "2026-12-01" });
+      expect((await readAudit("?feature=fx")).items).toHaveLength(1);
+    });
+
+    it("rejects a range whose from is after to", async () => {
+      const result = await t.call("GET", "/audit?from=2026-12-02T00:00:00Z&to=2026-12-01T00:00:00Z", {
+        session: reader,
+      });
+      expect(result).toEqual({ status: 400, body: { code: "VALIDATION_FAILED", params: { field: "to" } } });
     });
 
     it("filters by time range", async () => {

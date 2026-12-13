@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { Pool } from "pg";
 
 import { PgAuditRepository } from "./pg-audit-repository";
@@ -12,7 +14,10 @@ const suite = url ? describe : describe.skip;
 if (!url) console.warn("TEST_DATABASE_URL not set: PgAuditRepository integration tests are skipped");
 
 const PREFIX = "iam004-audit-";
-const ENTITY = "iam004_credentials";
+// audit_log is append only and references users, so neither can be cleaned up after a run. Each run writes under its
+// own entity type and reuses the actor if an earlier run created it.
+const ENTITY = `iam004_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
+const ACTOR_EMAIL = `${PREFIX}actor@lutech.vn`;
 
 function write(overrides: Partial<AuditWrite> = {}): AuditWrite {
   return {
@@ -40,15 +45,22 @@ suite("PgAuditRepository against Postgres", () => {
     repo = new PgAuditRepository(pool);
     const created = await createAdminUser(
       pool,
-      { email: `${PREFIX}actor@lutech.vn`, displayName: "Audit Actor", password: "a long enough password" },
+      { email: ACTOR_EMAIL, displayName: "Audit Actor", password: "a long enough password" },
       FAST_SCRYPT,
     );
-    if (created.status !== "created") throw new Error("test user already exists, clean the database");
-    actorId = created.userId;
+    if (created.status === "created") {
+      actorId = created.userId;
+    } else {
+      const existing = await pool.query<{ id: string }>("SELECT id::text AS id FROM users WHERE email = $1", [
+        ACTOR_EMAIL,
+      ]);
+      const id = existing.rows[0]?.id;
+      if (id === undefined) throw new Error("test actor missing");
+      actorId = id;
+    }
   });
 
   afterAll(async () => {
-    await pool.query("DELETE FROM users WHERE email LIKE $1", [`${PREFIX}%`]).catch(() => undefined);
     await pool.end();
   });
 
@@ -59,7 +71,7 @@ suite("PgAuditRepository against Postgres", () => {
     const row = rows[0];
     expect(row).toMatchObject({
       actorId,
-      actorEmail: `${PREFIX}actor@lutech.vn`,
+      actorEmail: ACTOR_EMAIL,
       permission: "connections.manage",
       action: "PUT /api/v1/credentials/{id}",
       entityId: "c1",
