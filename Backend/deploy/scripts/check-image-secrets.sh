@@ -87,7 +87,8 @@ scan() {
   report "$image" "credential-like files:" "$hits" || status=1
   hits="$(grep -rlazE "${SYSTEM_LIBS[@]}" -e "$PRIVATE_KEY_BLOCK" "$WORK/fs" 2>/dev/null | relative || true)"
   report "$image" "PEM private key block in:" "$hits" || status=1
-  hits="$(grep -raoE "${SYSTEM_LIBS[@]}" -e "$AWS_KEY" "$WORK/fs" 2>/dev/null | grep -v 'EXAMPLE$' | cut -d: -f1 | relative || true)"
+  hits="$(grep -raoE "${SYSTEM_LIBS[@]}" -e "$AWS_KEY" "$WORK/fs" 2>/dev/null | grep -v 'EXAMPLE$' | cut -d: -f1 |
+    relative || true)"
   report "$image" "AWS access key id in:" "$hits" || status=1
   if [ -s "$VALUES" ]; then
     hits="$(grep -rlaF -f "$VALUES" "$WORK/fs" 2>/dev/null | relative || true)"

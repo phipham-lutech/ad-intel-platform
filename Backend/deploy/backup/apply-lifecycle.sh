@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Applies the R2 lifecycle rules: Raw Payload objects expire after RAW_RETENTION_DAYS (180, spec 9.4) and database
-# backups after BACKUP_RETENTION_DAYS. Idempotent. Applying needs an R2 token with bucket administration rights, given as
-# R2_ADMIN_ACCESS_KEY_ID and R2_ADMIN_SECRET_ACCESS_KEY (never stored in the env file). `--print raw|backup` only prints.
+# backups after BACKUP_RETENTION_DAYS. Idempotent. Applying needs an R2 token with bucket administration rights,
+# given as R2_ADMIN_ACCESS_KEY_ID and R2_ADMIN_SECRET_ACCESS_KEY (never stored in the env file).
+# `--print raw|backup` only prints.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

@@ -1,4 +1,4 @@
-ARG ALPINE_IMAGE=alpine:3.22
+ARG ALPINE_IMAGE=alpine:3.22.8
 
 FROM ${ALPINE_IMAGE} AS runtime
 RUN apk add --no-cache aws-cli bash coreutils postgresql17-client tzdata \
