@@ -7,6 +7,7 @@ use rust_decimal::RoundingStrategy;
 use super::account::AccountContext;
 use super::error::{ProcessError, Rejection, RowIssue, Transient, reason};
 use super::fx::{self, FxFailure, FxQuote, FxRates};
+use super::mmp::finalize_mmp;
 use super::rows::{DeliveryFact, FactRow, Os, SourceDeliveryRow, SourceRow, SourceTime, Warning};
 use super::time::{LocalHour, Mapped, ReportingSlot, map_local_hour};
 use super::validate::{code, validate_delivery};
@@ -34,7 +35,21 @@ pub async fn finalize(
     fx: &dyn FxRates,
     rows: Vec<SourceRow>,
 ) -> Result<Finalized, ProcessError> {
-    let deliveries: Vec<&SourceDeliveryRow> = rows.iter().map(|SourceRow::Delivery(row)| row).collect();
+    if rows.iter().any(|row| !matches!(row, SourceRow::Delivery(_))) {
+        let rows = finalize_mmp(rows)?;
+        return Ok(Finalized {
+            rows,
+            warnings: Vec::new(),
+            fx_provisional: false,
+        });
+    }
+    let deliveries: Vec<&SourceDeliveryRow> = rows
+        .iter()
+        .filter_map(|row| match row {
+            SourceRow::Delivery(delivery) => Some(delivery),
+            _ => None,
+        })
+        .collect();
     let hourly_unavailable = message.hourly_unavailable;
 
     let issues: Vec<RowIssue> = deliveries
@@ -78,7 +93,9 @@ pub async fn finalize(
     let fx_provisional = if facts.is_empty() {
         message.fx_provisional
     } else {
-        facts.iter().any(|FactRow::Delivery(fact)| fact.fx_provisional)
+        facts
+            .iter()
+            .any(|fact| matches!(fact, FactRow::Delivery(delivery) if delivery.fx_provisional))
     };
     Ok(Finalized {
         rows: facts,
@@ -289,7 +306,14 @@ mod tests {
     }
 
     fn deliveries(finalized: &Finalized) -> Vec<&DeliveryFact> {
-        finalized.rows.iter().map(|FactRow::Delivery(fact)| fact).collect()
+        finalized
+            .rows
+            .iter()
+            .filter_map(|row| match row {
+                FactRow::Delivery(fact) => Some(fact),
+                _ => None,
+            })
+            .collect()
     }
 
     fn rejection(result: Result<Finalized, ProcessError>) -> crate::ingest::error::Rejection {

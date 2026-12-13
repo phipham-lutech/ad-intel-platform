@@ -78,7 +78,14 @@ async fn facts_for(insights_path: &Path, context_path: &Path) -> Vec<DeliveryFac
         .collect();
     let message = sample_message("meta", &text(account, "external_id"), "2026-12-12", false);
     let finalized = finalize(&message, &resolved, &fx_from(&context), rows).await.unwrap();
-    finalized.rows.into_iter().map(|FactRow::Delivery(fact)| fact).collect()
+    finalized
+        .rows
+        .into_iter()
+        .filter_map(|row| match row {
+            FactRow::Delivery(fact) => Some(fact),
+            _ => None,
+        })
+        .collect()
 }
 
 fn decimal(value: &Value) -> Decimal {

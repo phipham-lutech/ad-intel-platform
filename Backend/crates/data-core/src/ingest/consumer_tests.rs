@@ -188,7 +188,9 @@ async fn a_valid_message_is_normalized_written_and_acknowledged() {
     assert_eq!((stats.read, stats.acked, stats.dead_lettered), (1, 1, 0));
     assert_eq!(h.bus.acked(), vec![id]);
     let batches = h.sink.batches.lock().unwrap();
-    let FactRow::Delivery(fact) = &batches[0].rows[0];
+    let FactRow::Delivery(fact) = &batches[0].rows[0] else {
+        panic!("a delivery fact is expected");
+    };
     assert_eq!(
         (fact.reporting_date.to_string(), fact.reporting_hour),
         ("2026-12-13".to_owned(), 8)

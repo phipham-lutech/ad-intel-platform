@@ -5,6 +5,7 @@ use contracts::ingest_raw_v1::IngestRaw;
 use rust_decimal::Decimal;
 
 use super::account::AccountContext;
+use super::mmp::{ActiveRevenueFact, CohortFact, SkanFact, SourceActiveRevenueRow, SourceCohortRow, SourceSkanRow};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Os {
@@ -59,6 +60,9 @@ pub struct SourceDeliveryRow {
 #[derive(Debug, Clone, PartialEq)]
 pub enum SourceRow {
     Delivery(SourceDeliveryRow),
+    Cohort(Box<SourceCohortRow>),
+    ActiveRevenue(SourceActiveRevenueRow),
+    Skan(SourceSkanRow),
 }
 
 // A delivery row ready for the writer: Reporting Date and Hour in UTC+7, Spend in USD with the FX Rate applied.
@@ -88,6 +92,9 @@ pub struct DeliveryFact {
 #[derive(Debug, Clone, PartialEq)]
 pub enum FactRow {
     Delivery(DeliveryFact),
+    Cohort(Box<CohortFact>),
+    ActiveRevenue(ActiveRevenueFact),
+    Skan(SkanFact),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

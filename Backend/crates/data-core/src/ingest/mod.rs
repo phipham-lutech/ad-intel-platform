@@ -9,6 +9,7 @@ pub mod error;
 pub mod finalize;
 pub mod fx;
 pub mod memory_bus;
+pub mod mmp;
 pub mod normalizer;
 pub mod pipeline;
 pub mod redis_bus;
