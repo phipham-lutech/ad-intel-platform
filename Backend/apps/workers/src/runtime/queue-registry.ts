@@ -3,7 +3,10 @@ import { Queue, Worker, type JobsOptions, type Processor, type WorkerOptions } f
 import type { Redis } from "ioredis";
 
 export type QueueSchedule =
-  { type: "cron"; pattern: string; tz: string } | { type: "every"; everyMs: number } | { type: "on-demand" };
+  | { type: "cron"; pattern: string; tz: string }
+  | { type: "every"; everyMs: number }
+  | { type: "after"; event: string }
+  | { type: "on-demand" };
 
 export interface QueueDefinition {
   name: string;
@@ -14,6 +17,8 @@ export interface QueueDefinition {
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const REPORTING_TZ = "Asia/Ho_Chi_Minh";
+
+export const DAILY_EVALUATION_EVENT = "evaluation.daily-completed";
 
 const PRIORITY_CRITICAL = 1;
 const PRIORITY_HOT = 2;
@@ -41,8 +46,11 @@ export const QUEUE_DEFINITIONS = [
   { name: "backfill", schedule: { type: "on-demand" }, priority: PRIORITY_BACKFILL },
   { name: "enrichment-sync", schedule: { type: "every", everyMs: 15 * MINUTE_MS }, priority: PRIORITY_BACKGROUND },
   { name: "gap-recovery", schedule: { type: "every", everyMs: 30 * MINUTE_MS }, priority: PRIORITY_REGULAR },
-  { name: "ai-attributes", schedule: { type: "on-demand" }, priority: PRIORITY_AI },
-  { name: "ai-insights", schedule: { type: "on-demand" }, priority: PRIORITY_AI },
+  // Spec 8.2 runs ai-attributes continuously under a budget: a short tick lets AI-005 pick the next creatives and stop
+  // for the day once the budget is spent.
+  { name: "ai-attributes", schedule: { type: "every", everyMs: 5 * MINUTE_MS }, priority: PRIORITY_AI },
+  // ai-insights has no clock: the daily Evaluation enqueues it when it finishes (spec 8.2, AI-004).
+  { name: "ai-insights", schedule: { type: "after", event: DAILY_EVALUATION_EVENT }, priority: PRIORITY_AI },
 ] as const satisfies readonly QueueDefinition[];
 
 export type QueueName = (typeof QUEUE_DEFINITIONS)[number]["name"];
@@ -118,7 +126,7 @@ export class QueueRegistry {
   async syncSchedulers(): Promise<void> {
     for (const definition of QUEUE_DEFINITIONS) {
       const schedule: QueueSchedule = definition.schedule;
-      if (schedule.type === "on-demand") {
+      if (schedule.type === "on-demand" || schedule.type === "after") {
         continue;
       }
       const repeat =

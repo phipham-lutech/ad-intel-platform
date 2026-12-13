@@ -43,8 +43,8 @@ describe("queue definitions (spec 8.2)", () => {
     ["enrichment-sync", { type: "every", everyMs: 15 * MINUTE }],
     ["gap-recovery", { type: "every", everyMs: 30 * MINUTE }],
     ["backfill", { type: "on-demand" }],
-    ["ai-attributes", { type: "on-demand" }],
-    ["ai-insights", { type: "on-demand" }],
+    ["ai-attributes", { type: "every", everyMs: 5 * MINUTE }],
+    ["ai-insights", { type: "after", event: "evaluation.daily-completed" }],
   ] as const)("schedules %s as in the spec", (name, schedule) => {
     expect(queueDefinition(name).schedule).toEqual(schedule);
   });
@@ -106,7 +106,7 @@ describeRedis("QueueRegistry", () => {
     expect(registry.queue("fx-daily")).toBe(registry.queue("fx-daily"));
   });
 
-  it("syncs a job scheduler for every queue that has a fixed schedule and none for on-demand queues", async () => {
+  it("syncs a scheduler for every queue with a fixed schedule and none for on-demand or triggered queues", async () => {
     await registry.syncSchedulers();
     const fx = await registry.queue("fx-daily").getJobSchedulers();
     expect(fx).toHaveLength(1);
@@ -114,6 +114,8 @@ describeRedis("QueueRegistry", () => {
     const hot = await registry.queue("delivery-hot").getJobSchedulers();
     expect(hot[0]).toMatchObject({ every: 15 * MINUTE });
     expect(await registry.queue("backfill").getJobSchedulers()).toHaveLength(0);
+    expect(await registry.queue("ai-insights").getJobSchedulers()).toHaveLength(0);
+    expect((await registry.queue("ai-attributes").getJobSchedulers())[0]).toMatchObject({ every: 5 * MINUTE });
   });
 
   it("is idempotent when synced twice", async () => {
