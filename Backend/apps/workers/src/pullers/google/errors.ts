@@ -1,0 +1,37 @@
+import { UnrecoverableError } from "bullmq";
+
+// The dead letter queue recognises a final failure by the error name "UnrecoverableError", and BullMQ gives a subclass
+// its own class name, so every stop error of the Google puller sets the name back.
+abstract class GoogleStopError extends UnrecoverableError {
+  constructor(message: string) {
+    super(message);
+    this.name = "UnrecoverableError";
+  }
+}
+
+// Stops every job of the Ad Account: the credential is unusable until an admin replaces it.
+export class GoogleCredentialError extends GoogleStopError {
+  constructor(
+    readonly code: string,
+    readonly credentialId: string | null,
+  ) {
+    super(`google credential ${credentialId ?? "(none)"} cannot be used: ${code}`);
+  }
+}
+
+// Google answered with a refusal that retrying cannot fix: no access (403) or a query it rejects (400).
+export class GoogleRequestError extends GoogleStopError {
+  constructor(
+    readonly reason: "access_denied" | "bad_request" | "bad_response",
+    readonly httpStatus: number | null,
+  ) {
+    super(`google ads request failed: ${reason}${httpStatus === null ? "" : ` (HTTP ${String(httpStatus)})`}`);
+  }
+}
+
+// A row without its keys cannot be placed on any Reporting Hour; the same answer comes back on every retry.
+export class DeliveryRowError extends GoogleStopError {
+  constructor(index: number) {
+    super(`google delivery row ${String(index)} has no campaign, ad or segment date`);
+  }
+}
