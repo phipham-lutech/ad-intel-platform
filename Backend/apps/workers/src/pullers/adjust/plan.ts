@@ -1,0 +1,109 @@
+import { addDays, reportingDay, reportingHourBucket } from "./dates";
+
+export type AdjustProfile = "mmp_hot" | "cohort_maturity";
+export type AdjustPullKind = "cohort" | "skan";
+export type AdjustOs = "android" | "ios";
+
+export interface AdjustTrackedApp {
+  appId: string;
+  appToken: string;
+  os: AdjustOs;
+}
+
+export interface AdjustPullData {
+  platform: "adjust";
+  accountId: string;
+  date: string;
+  fromDate: string;
+  kind: AdjustPullKind;
+  profile: AdjustProfile;
+}
+
+export interface PlannedPull {
+  jobId: string;
+  data: AdjustPullData;
+}
+
+export interface CohortBatchApp {
+  appId: string;
+  appToken: string;
+}
+
+export interface CohortBatchPlan {
+  batch: "cohort_maturity";
+  batchDate: string;
+  installDates: { from: string; to: string };
+  apps: CohortBatchApp[];
+  parentJobId: string;
+  pulls: PlannedPull[];
+}
+
+export const DEFAULT_COHORT_MAX_WINDOW_DAYS = 60;
+
+// Spec 7.6: MMP Hot covers T-0..T-7, Cohort Maturity covers T-8..D_max.
+const MMP_HOT_DEPTH_DAYS = 7;
+const MATURITY_START_DAYS = 8;
+
+const MMP_HOT_COHORT_DAYS: readonly number[] = [0, 1, 3, 7];
+const MATURITY_COHORT_DAYS: readonly number[] = [0, 1, 3, 7, 14, 30];
+
+export const COHORT_BATCH_JOB_NAME = "batch-complete";
+
+export function cohortDaysOf(profile: AdjustProfile): readonly number[] {
+  return profile === "mmp_hot" ? MMP_HOT_COHORT_DAYS : MATURITY_COHORT_DAYS;
+}
+
+// BullMQ rejects custom job ids that contain ":".
+function idPart(value: string): string {
+  return value.replaceAll(/[^A-Za-z0-9_.-]/g, "_");
+}
+
+function kindsOf(app: AdjustTrackedApp): AdjustPullKind[] {
+  return app.os === "ios" ? ["cohort", "skan"] : ["cohort"];
+}
+
+// One pull per app and kind over the whole T-7..T-0 window. The job id carries the UTC+7 hour, so a tick that runs
+// twice in one hour enqueues nothing new and the next hour always enqueues fresh jobs.
+export function planMmpHot(apps: readonly AdjustTrackedApp[], now: Date): PlannedPull[] {
+  const date = reportingDay(now);
+  const fromDate = addDays(date, -MMP_HOT_DEPTH_DAYS);
+  const hour = reportingHourBucket(now);
+  return apps.flatMap((app) =>
+    kindsOf(app).map((kind) => ({
+      jobId: `adjust-mmp-hot-${idPart(app.appToken)}-${kind}-${hour}`,
+      data: { platform: "adjust", accountId: app.appToken, date, fromDate, kind, profile: "mmp_hot" } as const,
+    })),
+  );
+}
+
+// The 02:00 batch: install days T-8..D_max for every app, one cohort pull per app, one batch per UTC+7 day. SKAN is not
+// part of it: postbacks are keyed by postback day and mmp-hot already re-reads the last 8 days (spec 7.5b).
+export function planCohortMaturity(
+  apps: readonly AdjustTrackedApp[],
+  now: Date,
+  maxWindowDays: number = DEFAULT_COHORT_MAX_WINDOW_DAYS,
+): CohortBatchPlan | null {
+  if (apps.length === 0 || maxWindowDays < MATURITY_START_DAYS) {
+    return null;
+  }
+  const batchDate = reportingDay(now);
+  const installDates = { from: addDays(batchDate, -maxWindowDays), to: addDays(batchDate, -MATURITY_START_DAYS) };
+  return {
+    batch: "cohort_maturity",
+    batchDate,
+    installDates,
+    apps: apps.map((app) => ({ appId: app.appId, appToken: app.appToken })),
+    parentJobId: `adjust-cohort-batch-${batchDate}`,
+    pulls: apps.map((app) => ({
+      jobId: `adjust-cohort-maturity-${idPart(app.appToken)}-${batchDate}`,
+      data: {
+        platform: "adjust",
+        accountId: app.appToken,
+        date: installDates.to,
+        fromDate: installDates.from,
+        kind: "cohort",
+        profile: "cohort_maturity",
+      } as const,
+    })),
+  };
+}
