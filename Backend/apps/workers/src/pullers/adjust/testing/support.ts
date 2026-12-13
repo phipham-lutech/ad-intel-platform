@@ -1,0 +1,178 @@
+import { zstdDecompressSync } from "node:zlib";
+
+import { IngestPipeline, RawStore, type PullContext } from "../../../runtime";
+import { IngestRaw } from "../../../runtime/contract";
+import { MemoryDigestIndex, MemoryObjectStore } from "../../../runtime/testing/memory-stores";
+
+import type { AdjustTrackedApp, CohortBatchPlan, PlannedPull } from "../plan";
+import type {
+  AdjustAppDirectory,
+  AdjustCredentialStore,
+  BatchEnqueuer,
+  CohortBatchEvents,
+  CohortBatchNotice,
+  CohortBatchPublishStatus,
+  PullEnqueuer,
+} from "../ports";
+import type { FetchLike } from "@adintel/platform-clients";
+import type { Job } from "bullmq";
+
+export interface MemoryIngest {
+  objects: MemoryObjectStore;
+  messages: IngestRaw[];
+  pipeline: IngestPipeline;
+  takeToken: jest.Mock<Promise<void>, [number?]>;
+  context(): PullContext;
+  payloadOf(message: IngestRaw): string;
+}
+
+export function memoryIngest(): MemoryIngest {
+  const objects = new MemoryObjectStore();
+  const messages: IngestRaw[] = [];
+  const publisher = {
+    publish: (message: IngestRaw): Promise<string> => {
+      messages.push(IngestRaw.parse(message));
+      return Promise.resolve(`${String(messages.length)}-0`);
+    },
+  };
+  const takeToken = jest.fn<Promise<void>, [number?]>(() => Promise.resolve());
+  const pipeline = new IngestPipeline(
+    new RawStore(objects, new MemoryDigestIndex()),
+    publisher,
+    () => new Date("2026-12-13T05:20:00Z"),
+  );
+  return {
+    objects,
+    messages,
+    pipeline,
+    takeToken,
+    context: () => ({
+      job: {} as unknown as Job,
+      signal: new AbortController().signal,
+      takeToken: (cost) => takeToken(cost),
+      ingest: (input) => pipeline.ingest(input),
+    }),
+    payloadOf: (message) => {
+      const stored = objects.objects.get(message.r2_key);
+      if (!stored) {
+        throw new Error(`no object stored under ${message.r2_key}`);
+      }
+      return Buffer.from(zstdDecompressSync(stored.body)).toString("utf8");
+    },
+  };
+}
+
+export type FetchMock = jest.Mock<Promise<Response>, [string, (RequestInit | undefined)?]>;
+
+export function jsonFetch(body: unknown, status = 200): FetchMock {
+  return jest.fn<Promise<Response>, [string, (RequestInit | undefined)?]>(() =>
+    Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })),
+  );
+}
+
+export function queryOf(fetchMock: FetchMock): URLSearchParams {
+  const call = fetchMock.mock.calls[0];
+  if (call === undefined) {
+    throw new Error("fetch was not called");
+  }
+  return new URL(call[0]).searchParams;
+}
+
+export class MemoryCredentials implements AdjustCredentialStore {
+  rejected: string[] = [];
+
+  constructor(public token: string | null = "fixture-adjust-api-token") {}
+
+  activeToken(): Promise<string | null> {
+    return Promise.resolve(this.token);
+  }
+
+  markRejected(reason: string): Promise<void> {
+    this.rejected.push(reason);
+    this.token = null;
+    return Promise.resolve();
+  }
+}
+
+export class MemoryApps implements AdjustAppDirectory {
+  constructor(public apps: AdjustTrackedApp[] = []) {}
+
+  trackedApps(): Promise<AdjustTrackedApp[]> {
+    return Promise.resolve(this.apps);
+  }
+}
+
+export class RecordingEvents implements CohortBatchEvents {
+  notices: CohortBatchNotice[] = [];
+
+  publishCompleted(notice: CohortBatchNotice): Promise<CohortBatchPublishStatus> {
+    const duplicate = this.notices.some((seen) => seen.batchDate === notice.batchDate);
+    if (duplicate) {
+      return Promise.resolve("duplicate");
+    }
+    this.notices.push(notice);
+    return Promise.resolve("published");
+  }
+}
+
+export class RecordingPullEnqueuer implements PullEnqueuer {
+  enqueued: PlannedPull[][] = [];
+
+  enqueue(pulls: readonly PlannedPull[]): Promise<void> {
+    this.enqueued.push([...pulls]);
+    return Promise.resolve();
+  }
+}
+
+export class RecordingBatchEnqueuer implements BatchEnqueuer {
+  plans: CohortBatchPlan[] = [];
+
+  enqueue(plan: CohortBatchPlan): Promise<"created" | "exists"> {
+    if (this.plans.some((seen) => seen.parentJobId === plan.parentJobId)) {
+      return Promise.resolve("exists");
+    }
+    this.plans.push(plan);
+    return Promise.resolve("created");
+  }
+}
+
+export const unusedFetch: FetchLike = () => Promise.reject(new Error("fetch must not be called"));
+
+function daysBetween(period: string): string[] {
+  const [from = "", to = ""] = period.split(":");
+  const days: string[] = [];
+  for (let at = Date.parse(`${from}T00:00:00Z`); at <= Date.parse(`${to}T00:00:00Z`); at += 86_400_000) {
+    days.push(new Date(at).toISOString().slice(0, 10));
+  }
+  return days;
+}
+
+// An Adjust that answers the query it gets: one row per requested day for each requested app token, so a pull of any
+// range sees rows inside it. Tokens listed in `statusByToken` get that HTTP status and no body instead.
+export function reportingFetch(statusByToken: Record<string, number> = {}): FetchMock {
+  return jest.fn<Promise<Response>, [string, (RequestInit | undefined)?]>((url) => {
+    const query = new URL(url).searchParams;
+    const token = query.get("app_token__in") ?? "";
+    const status = statusByToken[token];
+    if (status !== undefined) {
+      return Promise.resolve(new Response("{}", { status }));
+    }
+    const skan = (query.get("metrics") ?? "").includes("skad_installs");
+    const rows = daysBetween(query.get("date_period") ?? "").map((day) =>
+      skan
+        ? { day, app_token: token, campaign_id_network: "c1", skad_installs: "2", skad_total_installs: "3" }
+        : {
+            day,
+            app_token: token,
+            os_name: "android",
+            campaign_id_network: "c1",
+            installs: "10",
+            clicks: "50",
+            impressions: "900",
+            ad_revenue: "1.5",
+            ad_revenue_total_d0: "2.5",
+          },
+    );
+    return Promise.resolve(new Response(JSON.stringify({ rows }), { status: 200 }));
+  });
+}

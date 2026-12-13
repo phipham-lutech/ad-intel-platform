@@ -1,0 +1,243 @@
+import { UnrecoverableError } from "bullmq";
+
+import { createAdjustPullHandler } from "./pull-handler";
+import { RateLimitedError, type PullJobData } from "../../runtime";
+import { ANDROID_TOKEN, COHORT_REPORT, IOS_TOKEN, SKAN_REPORT } from "./testing/fixtures";
+import { MemoryCredentials, jsonFetch, memoryIngest, queryOf, unusedFetch } from "./testing/support";
+
+import type { AdjustPullData } from "./plan";
+
+function job(overrides: Partial<AdjustPullData> = {}): PullJobData {
+  return {
+    platform: "adjust",
+    accountId: ANDROID_TOKEN,
+    date: "2026-12-12",
+    fromDate: "2026-12-10",
+    kind: "cohort",
+    profile: "mmp_hot",
+    ...overrides,
+  };
+}
+
+async function rejection(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error("expected the pull to fail");
+}
+
+describe("createAdjustPullHandler cohort mmp_hot", () => {
+  it("turns the Adjust fixture into one ingest.raw message per day and kind that follows the contract", async () => {
+    const fetchMock = jsonFetch(COHORT_REPORT);
+    const ingest = memoryIngest();
+    const handler = createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: fetchMock });
+
+    const result = await handler(job(), ingest.context());
+
+    expect(result).toEqual({
+      appToken: ANDROID_TOKEN,
+      kind: "cohort",
+      profile: "mmp_hot",
+      days: 3,
+      published: 6,
+      unchanged: 0,
+    });
+    expect(ingest.messages.map((message) => [message.kind, message.reporting_date])).toEqual([
+      ["cohort", "2026-12-10"],
+      ["active_ad_revenue", "2026-12-10"],
+      ["cohort", "2026-12-11"],
+      ["active_ad_revenue", "2026-12-11"],
+      ["cohort", "2026-12-12"],
+      ["active_ad_revenue", "2026-12-12"],
+    ]);
+    for (const message of ingest.messages) {
+      expect(message).toMatchObject({
+        schema_version: 1,
+        source: "adjust",
+        account_id: ANDROID_TOKEN,
+        hours: [],
+        hourly_unavailable: false,
+        fx_provisional: false,
+        fetched_at: "2026-12-13T05:20:00.000Z",
+      });
+      expect(message.r2_key).toBe(`raw/adjust/${message.reporting_date}/${ANDROID_TOKEN}_${message.sha256}.json.zst`);
+    }
+  });
+
+  it("stores the rows of each day as Adjust sent them, with Pending as null and Zero as 0", async () => {
+    const ingest = memoryIngest();
+    const handler = createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: jsonFetch(COHORT_REPORT) });
+    await handler(job(), ingest.context());
+
+    const byDay = (day: string): { rows: Record<string, unknown>[] } => {
+      const message = ingest.messages.find((entry) => entry.kind === "cohort" && entry.reporting_date === day);
+      if (message === undefined) {
+        throw new Error(`no cohort message for ${day}`);
+      }
+      return JSON.parse(ingest.payloadOf(message)) as { rows: Record<string, unknown>[] };
+    };
+    expect(byDay("2026-12-12").rows).toEqual([COHORT_REPORT.rows[0]]);
+    expect(byDay("2026-12-11").rows[0]).toMatchObject({ installs: "150", ad_revenue_total_d3: null });
+    expect(byDay("2026-12-11").rows[0]).not.toHaveProperty("subscription_revenue_total_d3");
+    expect(byDay("2026-12-10").rows[0]).toMatchObject({ installs: "0", ad_revenue_total_d3: "0" });
+  });
+
+  it("shares one R2 object between the cohort and active_ad_revenue message of a day", async () => {
+    const ingest = memoryIngest();
+    const handler = createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: jsonFetch(COHORT_REPORT) });
+    await handler(job(), ingest.context());
+    const [cohort, active] = ingest.messages;
+    expect(cohort?.r2_key).toBe(active?.r2_key);
+    expect(ingest.objects.objects.size).toBe(3);
+  });
+
+  it("asks Adjust once for the whole range at UTC+7 with D0, D1, D3, D7 and the token in the header", async () => {
+    const fetchMock = jsonFetch(COHORT_REPORT);
+    const handler = createAdjustPullHandler({ credentials: new MemoryCredentials("secret-token"), fetch: fetchMock });
+    await handler(job(), memoryIngest().context());
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const query = queryOf(fetchMock);
+    expect(query.get("app_token__in")).toBe(ANDROID_TOKEN);
+    expect(query.get("date_period")).toBe("2026-12-10:2026-12-12");
+    expect(query.get("utc_offset")).toBe("+07:00");
+    expect(query.get("metrics")).toContain("ad_revenue_total_d7");
+    expect(query.get("metrics")).not.toContain("_d14");
+    expect(query.get("dimensions")).not.toContain("creative_id_network");
+    const init = fetchMock.mock.calls[0]?.[1];
+    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer secret-token");
+  });
+
+  it("takes one rate limit token before calling Adjust", async () => {
+    const ingest = memoryIngest();
+    const fetchMock = jsonFetch(COHORT_REPORT);
+    ingest.takeToken.mockImplementation(() => {
+      expect(fetchMock).not.toHaveBeenCalled();
+      return Promise.resolve();
+    });
+    await createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: fetchMock })(job(), ingest.context());
+    expect(ingest.takeToken).toHaveBeenCalledTimes(1);
+  });
+
+  it("publishes nothing the second time the same data comes back", async () => {
+    const ingest = memoryIngest();
+    const handler = createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: jsonFetch(COHORT_REPORT) });
+    await handler(job(), ingest.context());
+    const again = await handler(job(), ingest.context());
+    expect(again).toMatchObject({ published: 0, unchanged: 6 });
+    expect(ingest.messages).toHaveLength(6);
+  });
+
+  it("publishes only the day whose data changed", async () => {
+    const ingest = memoryIngest();
+    const changed = structuredClone(COHORT_REPORT);
+    const row = changed.rows[1];
+    if (row === undefined) {
+      throw new Error("fixture row missing");
+    }
+    row.ad_revenue_total_d3 = "31.00";
+    const first = createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: jsonFetch(COHORT_REPORT) });
+    const second = createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: jsonFetch(changed) });
+    await first(job(), ingest.context());
+    const result = await second(job(), ingest.context());
+    expect(result).toMatchObject({ published: 2, unchanged: 4 });
+    expect(ingest.messages.slice(6).map((message) => message.reporting_date)).toEqual(["2026-12-11", "2026-12-11"]);
+  });
+
+  it("records an empty day so the day counts as pulled", async () => {
+    const ingest = memoryIngest();
+    const handler = createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: jsonFetch({ rows: [] }) });
+    const result = await handler(job({ fromDate: "2026-12-11", date: "2026-12-11" }), ingest.context());
+    expect(result).toMatchObject({ days: 1, published: 2 });
+    const message = ingest.messages[0];
+    expect(message ? JSON.parse(ingest.payloadOf(message)) : null).toEqual({ rows: [] });
+  });
+});
+
+describe("createAdjustPullHandler cohort_maturity", () => {
+  it("pulls every Cohort Age and ingests the cohort kind only", async () => {
+    const fetchMock = jsonFetch({ rows: [] });
+    const ingest = memoryIngest();
+    const handler = createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: fetchMock });
+    const result = await handler(
+      job({ profile: "cohort_maturity", fromDate: "2026-10-14", date: "2026-10-15" }),
+      ingest.context(),
+    );
+    expect(queryOf(fetchMock).get("metrics")).toContain("ad_revenue_total_d30");
+    expect(result).toMatchObject({ days: 2, published: 2 });
+    expect(new Set(ingest.messages.map((message) => message.kind))).toEqual(new Set(["cohort"]));
+  });
+});
+
+describe("createAdjustPullHandler skan", () => {
+  it("ingests the postback days as the skan kind", async () => {
+    const fetchMock = jsonFetch(SKAN_REPORT);
+    const ingest = memoryIngest();
+    const handler = createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: fetchMock });
+    const result = await handler(job({ accountId: IOS_TOKEN, kind: "skan" }), ingest.context());
+
+    expect(result).toMatchObject({ appToken: IOS_TOKEN, kind: "skan", days: 3, published: 3 });
+    expect(new Set(ingest.messages.map((message) => message.kind))).toEqual(new Set(["skan"]));
+    expect(ingest.messages.map((message) => message.reporting_date)).toEqual([
+      "2026-12-10",
+      "2026-12-11",
+      "2026-12-12",
+    ]);
+    expect(queryOf(fetchMock).get("metrics")).toBe("skad_installs,skad_total_installs");
+    const last = ingest.messages[2];
+    expect(last ? JSON.parse(ingest.payloadOf(last)) : null).toEqual(SKAN_REPORT);
+  });
+});
+
+describe("createAdjustPullHandler failures", () => {
+  it("rate limited by Adjust becomes a RateLimitedError so the job is delayed without using an attempt", async () => {
+    const handler = createAdjustPullHandler({
+      credentials: new MemoryCredentials(),
+      fetch: jsonFetch({}, 429),
+      rateLimitRetryMs: 90_000,
+    });
+    const error = await rejection(handler(job(), memoryIngest().context()));
+    expect(error).toBeInstanceOf(RateLimitedError);
+    expect(error).toMatchObject({ retryAfterMs: 90_000, origin: "platform" });
+  });
+
+  it("a rejected token marks the credential and stops the job for good", async () => {
+    const credentials = new MemoryCredentials();
+    const handler = createAdjustPullHandler({ credentials, fetch: jsonFetch({}, 401) });
+    const ingest = memoryIngest();
+    const error = await rejection(handler(job(), ingest.context()));
+    expect(error).toBeInstanceOf(UnrecoverableError);
+    expect(credentials.rejected).toEqual(["ADJUST_TOKEN_REJECTED"]);
+    expect(ingest.messages).toEqual([]);
+  });
+
+  it("a request Adjust refuses is not retried", async () => {
+    const handler = createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: jsonFetch({}, 400) });
+    expect(await rejection(handler(job(), memoryIngest().context()))).toBeInstanceOf(UnrecoverableError);
+  });
+
+  it("a server error or a bad response is thrown as is so the job retries with backoff", async () => {
+    const serverError = createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: jsonFetch({}, 503) });
+    const badBody = createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: jsonFetch({ rows: "no" }) });
+    for (const handler of [serverError, badBody]) {
+      const error = await rejection(handler(job(), memoryIngest().context()));
+      expect(error).toBeInstanceOf(Error);
+      expect(error).not.toBeInstanceOf(UnrecoverableError);
+      expect(error).not.toBeInstanceOf(RateLimitedError);
+    }
+  });
+
+  it("stops without calling Adjust when no credential is active", async () => {
+    const handler = createAdjustPullHandler({ credentials: new MemoryCredentials(null), fetch: unusedFetch });
+    expect(await rejection(handler(job(), memoryIngest().context()))).toBeInstanceOf(UnrecoverableError);
+  });
+
+  it("rejects job data that is not an Adjust pull", async () => {
+    const handler = createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: unusedFetch });
+    for (const bad of [job({ kind: "delivery" as never }), job({ fromDate: "2026-12-13", date: "2026-12-12" })]) {
+      expect(await rejection(handler(bad, memoryIngest().context()))).toBeInstanceOf(UnrecoverableError);
+    }
+  });
+});
