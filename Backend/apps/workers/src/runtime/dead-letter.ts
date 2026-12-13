@@ -14,10 +14,15 @@ export interface DeadLetterEntry {
   failedAt: string;
 }
 
+export interface DeadLetterJobRef {
+  queue: string;
+  jobId: string;
+}
+
 export interface DeadLetterOptions {
   prefix?: string;
   clock?: () => Date;
-  onRecordError?: (error: unknown, job: Job) => void;
+  onRecordError?: (error: unknown, job: DeadLetterJobRef) => void;
 }
 
 export function isFinalFailure(job: Job, error: Error): boolean {
@@ -27,7 +32,7 @@ export function isFinalFailure(job: Job, error: Error): boolean {
 export class DeadLetterQueue {
   readonly queue: Queue<DeadLetterEntry>;
   private readonly clock: () => Date;
-  private readonly onRecordError: (error: unknown, job: Job) => void;
+  private readonly onRecordError: (error: unknown, job: DeadLetterJobRef) => void;
 
   constructor(connection: Redis, options: DeadLetterOptions = {}) {
     this.clock = options.clock ?? (() => new Date());
@@ -39,11 +44,12 @@ export class DeadLetterQueue {
     });
   }
 
+  // BullMQ also reports a job failed by the stalled checker (more stalls than maxStalledCount) through `failed`.
   attach(worker: Worker): void {
     worker.on("failed", (job, error) => {
       if (job && isFinalFailure(job, error)) {
         this.record(job, error).catch((recordError: unknown) => {
-          this.onRecordError(recordError, job);
+          this.onRecordError(recordError, { queue: job.queueName, jobId: job.id ?? "unknown" });
         });
       }
     });
@@ -62,7 +68,7 @@ export class DeadLetterQueue {
         failedReason: error.message,
         failedAt: this.clock().toISOString(),
       },
-      { jobId: `${job.queueName}-${jobId}` },
+      { jobId: `${job.queueName}-${jobId}-${String(job.finishedOn ?? job.attemptsMade)}` },
     );
   }
 
