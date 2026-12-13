@@ -15,6 +15,7 @@ chrono = { version = "0.4", default-features = false, features = ["std", "clock"
 chrono-tz = "0.10"
 contracts = { path = "crates/contracts" }
 http-body-util = "0.1"
+prometheus = { version = "0.14", default-features = false }
 redis = { version = "1", default-features = false, features = ["connection-manager", "streams", "tokio-comp"] }
 regex = "1"
 rust_decimal = "1"
@@ -26,7 +27,7 @@ sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio",
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time"] }
 tower = { version = "0.5", features = ["util"] }
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 zstd = "0.14"
 
 [workspace.lints.rust]
