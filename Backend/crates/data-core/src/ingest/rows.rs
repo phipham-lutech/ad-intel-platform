@@ -1,0 +1,139 @@
+use std::fmt;
+
+use chrono::NaiveDate;
+use contracts::ingest_raw_v1::IngestRaw;
+use rust_decimal::Decimal;
+
+use super::account::AccountContext;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Os {
+    Android,
+    Ios,
+}
+
+impl Os {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "android" => Some(Self::Android),
+            "ios" => Some(Self::Ios),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Android => "android",
+            Self::Ios => "ios",
+        }
+    }
+}
+
+// The time a source row carries: the Ad Account's own calendar, before conversion to the Reporting Date and Hour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceTime {
+    Hour { date: NaiveDate, hour: u8 },
+    Day { date: NaiveDate },
+}
+
+// What a per-source normalizer emits for delivery: one row per ad and source hour, still in the Ad Account timezone
+// and Original Currency. Every field a normalizer could not read from the payload is rejected by the validator, so
+// currency and os stay raw here.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SourceDeliveryRow {
+    pub time: SourceTime,
+    pub ad_external_id: String,
+    pub campaign_external_id: String,
+    pub os: Option<String>,
+    pub spend: Decimal,
+    pub currency: Option<String>,
+    pub impressions: i64,
+    pub link_clicks: i64,
+    pub all_clicks: i64,
+    pub click_through_installs: Option<i64>,
+    pub view_through_installs: Option<i64>,
+    pub hook_views: Option<i64>,
+    pub video_plays: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum SourceRow {
+    Delivery(SourceDeliveryRow),
+}
+
+// A delivery row ready for the writer: Reporting Date and Hour in UTC+7, Spend in USD with the FX Rate applied.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeliveryFact {
+    pub platform_code: String,
+    pub ad_external_id: String,
+    pub campaign_external_id: String,
+    pub reporting_date: NaiveDate,
+    pub reporting_hour: u8,
+    pub hourly_unavailable: bool,
+    pub os: Option<Os>,
+    pub spend_original: Decimal,
+    pub original_currency: String,
+    pub fx_rate_applied: Decimal,
+    pub fx_provisional: bool,
+    pub spend_usd: Decimal,
+    pub impressions: i64,
+    pub link_clicks: i64,
+    pub all_clicks: i64,
+    pub click_through_installs: Option<i64>,
+    pub view_through_installs: Option<i64>,
+    pub hook_views: Option<i64>,
+    pub video_plays: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum FactRow {
+    Delivery(DeliveryFact),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Warning {
+    // The Ad Account timezone is not a whole number of hours away from UTC+7, so a source hour straddles two
+    // Reporting Hours. The row is placed on the Reporting Hour its start falls in.
+    PartialHourOffset {
+        timezone: String,
+        minutes_past_hour: u8,
+    },
+    // The timezone repeats a local hour (end of DST) but the source gave a single row for it, so the repeated hour
+    // may have been merged by the platform. The row is placed on the first occurrence.
+    RepeatedHourSingleRow {
+        timezone: String,
+        local_date: NaiveDate,
+        local_hour: u8,
+    },
+}
+
+impl fmt::Display for Warning {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::PartialHourOffset {
+                timezone,
+                minutes_past_hour,
+            } => write!(
+                f,
+                "timezone {timezone} is {minutes_past_hour} minutes off the UTC+7 hour grid, rows keep the hour they start in"
+            ),
+            Self::RepeatedHourSingleRow {
+                timezone,
+                local_date,
+                local_hour,
+            } => write!(
+                f,
+                "local hour {local_hour} of {local_date} occurs twice in {timezone} but the source has one row for it"
+            ),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NormalizedBatch {
+    pub message: IngestRaw,
+    pub account: AccountContext,
+    pub rows: Vec<FactRow>,
+    pub warnings: Vec<Warning>,
+    pub fx_provisional: bool,
+}
