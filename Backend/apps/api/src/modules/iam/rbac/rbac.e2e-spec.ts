@@ -206,6 +206,16 @@ describe("access rules on the real routes", () => {
     expect((await t.request("GET", "/users", { headers: admin })).status).toBe(501);
   });
 
+  it("reads a User's overrides with users.view but changes them only with users.manage", async () => {
+    const reader = await t.addUser("reader", { roleCode: "viewer", grants: ["users.view"] });
+    const viewer = await t.addUser("viewer", { roleCode: "viewer" });
+    expect((await t.request("GET", `/users/${SOME_UUID}/overrides`, { headers: viewer })).status).toBe(403);
+    expect((await t.request("GET", `/users/${SOME_UUID}/overrides`, { headers: reader })).status).toBe(501);
+    expect((await t.request("PUT", `/users/${SOME_UUID}/overrides`, { headers: reader, payload: {} })).status).toBe(
+      403,
+    );
+  });
+
   it("keeps the health check and login reachable without a session", async () => {
     expect(await t.request("GET", "/healthz")).toEqual({ status: 200, body: { status: "ok" } });
     const login = await t.request("POST", "/auth/login", { payload: {} });
