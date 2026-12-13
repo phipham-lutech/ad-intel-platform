@@ -297,10 +297,12 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono-tz",
+ "contracts",
  "http-body-util",
  "rust_decimal",
  "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "tokio",
  "tower",

@@ -14,10 +14,12 @@ path = "src/main.rs"
 
 [dependencies]
 axum.workspace = true
+contracts.workspace = true
 chrono-tz.workspace = true
 rust_decimal.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 tracing.workspace = true
