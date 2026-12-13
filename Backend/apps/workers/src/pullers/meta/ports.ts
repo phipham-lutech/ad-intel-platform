@@ -1,0 +1,56 @@
+import type { MetaPullKind } from "./job-data";
+import type { MetaCredential, MetaErrorRef } from "@adintel/platform-clients";
+
+export interface MetaAdAccount {
+  id: string;
+  externalId: string;
+  currency: string;
+  timezone: string;
+  isTracked: boolean;
+  credentialId: string | null;
+}
+
+export interface MetaAccountDirectory {
+  find(externalId: string): Promise<MetaAdAccount | null>;
+}
+
+export type MetaCredentialLookup =
+  { status: "active"; credential: MetaCredential } | { status: "unusable"; reason: "error" | "disabled" | "missing" };
+
+export interface CredentialFailure {
+  at: Date;
+  ref: MetaErrorRef;
+  message: string;
+}
+
+export class CredentialUnreadableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CredentialUnreadableError";
+  }
+}
+
+export interface MetaCredentialSource {
+  load(credentialId: string): Promise<MetaCredentialLookup>;
+  markFailed(credentialId: string, failure: CredentialFailure): Promise<void>;
+}
+
+export interface PendingWatermark {
+  adAccountId: string;
+  reportingDate: string;
+  hours: number[];
+  kind: MetaPullKind;
+  hourlyUnavailable: boolean;
+}
+
+export interface WatermarkStore {
+  markPending(input: PendingWatermark): Promise<void>;
+}
+
+export interface FxRateLookup {
+  hasOfficialRate(currency: string, date: string): Promise<boolean>;
+}
+
+export interface SqlExecutor {
+  query(text: string, params: readonly unknown[]): Promise<{ readonly rows: readonly Record<string, unknown>[] }>;
+}
