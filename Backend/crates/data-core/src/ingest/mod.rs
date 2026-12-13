@@ -1,16 +1,35 @@
 pub mod account;
 pub mod bus;
 pub mod config;
+pub mod consumer;
+#[cfg(test)]
+mod consumer_tests;
 pub mod decode;
 pub mod error;
 pub mod finalize;
 pub mod fx;
+pub mod memory_bus;
 pub mod normalizer;
 pub mod pipeline;
 pub mod redis_bus;
 pub mod rows;
+pub mod runtime;
 pub mod sink;
 pub mod store;
 pub mod testing;
 pub mod time;
 pub mod validate;
+
+pub use account::{AccountContext, AccountDirectory, PgAccountDirectory};
+pub use bus::{BusError, DeadLetter, StreamBus, StreamEntry};
+pub use config::{IngestConfig, IngestConfigError, R2Config};
+pub use consumer::{Consumer, ConsumerSettings, TickStats};
+pub use error::{ProcessError, Rejection, RowIssue, Transient};
+pub use fx::{FxRates, PgFxRates};
+pub use normalizer::{NormalizeError, NormalizeInput, Normalizer, NormalizerRegistry};
+pub use pipeline::{Pipeline, PipelineLimits};
+pub use redis_bus::RedisStreamBus;
+pub use rows::{DeliveryFact, FactRow, NormalizedBatch, Os, SourceDeliveryRow, SourceRow, SourceTime, Warning};
+pub use runtime::IngestRuntime;
+pub use sink::{BatchSink, LogSink, SinkError};
+pub use store::{ObjectStoreError, R2ObjectStore, RawObjectStore};
