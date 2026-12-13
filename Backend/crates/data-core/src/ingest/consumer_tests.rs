@@ -13,7 +13,7 @@ use super::fx::FxRates;
 use super::memory_bus::MemoryBus;
 use super::normalizer::{NormalizeError, NormalizeInput, Normalizer, NormalizerRegistry};
 use super::pipeline::{Pipeline, PipelineLimits};
-use super::rows::{FactRow, NormalizedBatch, SourceDeliveryRow, SourceRow, SourceTime};
+use super::rows::{NormalizedBatch, SourceDeliveryRow, SourceRow, SourceTime};
 use super::sink::{BatchSink, SinkError};
 use super::store::{ObjectStoreError, RawObjectStore};
 use super::testing::{StaticAccounts, StaticFx, compress, message_for_payload};
@@ -188,9 +188,7 @@ async fn a_valid_message_is_normalized_written_and_acknowledged() {
     assert_eq!((stats.read, stats.acked, stats.dead_lettered), (1, 1, 0));
     assert_eq!(h.bus.acked(), vec![id]);
     let batches = h.sink.batches.lock().unwrap();
-    let FactRow::Delivery(fact) = &batches[0].rows[0] else {
-        panic!("a delivery fact is expected");
-    };
+    let fact = batches[0].rows[0].as_delivery().expect("a delivery row");
     assert_eq!(
         (fact.reporting_date.to_string(), fact.reporting_hour),
         ("2026-12-13".to_owned(), 8)

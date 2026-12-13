@@ -8,7 +8,8 @@ use super::account::AccountContext;
 use super::error::{ProcessError, Rejection, RowIssue, Transient, reason};
 use super::fx::{self, FxFailure, FxQuote, FxRates};
 use super::mmp::finalize_mmp;
-use super::rows::{DeliveryFact, FactRow, Os, SourceDeliveryRow, SourceRow, SourceTime, Warning};
+use super::rows::{DeliveryFact, FactRow, Os, SourceDeliveryRow, SourceRow, SourceTime, StructureFact, Warning};
+use super::structure::{SourceStructure, validate_structure};
 use super::time::{LocalHour, Mapped, ReportingSlot, map_local_hour};
 use super::validate::{code, validate_delivery};
 
@@ -35,7 +36,12 @@ pub async fn finalize(
     fx: &dyn FxRates,
     rows: Vec<SourceRow>,
 ) -> Result<Finalized, ProcessError> {
-    if rows.iter().any(|row| !matches!(row, SourceRow::Delivery(_))) {
+    if rows.iter().any(|row| {
+        matches!(
+            row,
+            SourceRow::Cohort(_) | SourceRow::ActiveRevenue(_) | SourceRow::Skan(_)
+        )
+    }) {
         let rows = finalize_mmp(rows)?;
         return Ok(Finalized {
             rows,
@@ -43,22 +49,25 @@ pub async fn finalize(
             fx_provisional: false,
         });
     }
-    let deliveries: Vec<&SourceDeliveryRow> = rows
-        .iter()
-        .filter_map(|row| match row {
-            SourceRow::Delivery(delivery) => Some(delivery),
-            _ => None,
-        })
-        .collect();
+    let mut deliveries: Vec<&SourceDeliveryRow> = Vec::new();
+    let mut structures: Vec<&SourceStructure> = Vec::new();
+    for row in &rows {
+        match row {
+            SourceRow::Delivery(delivery) => deliveries.push(delivery),
+            SourceRow::Structure(structure) => structures.push(structure),
+            SourceRow::Cohort(_) | SourceRow::ActiveRevenue(_) | SourceRow::Skan(_) => {}
+        }
+    }
     let hourly_unavailable = message.hourly_unavailable;
 
     let issues: Vec<RowIssue> = deliveries
         .iter()
         .enumerate()
         .flat_map(|(index, row)| validate_delivery(index, row, hourly_unavailable))
+        .chain(structures.iter().flat_map(|structure| validate_structure(structure)))
         .collect();
     if !issues.is_empty() {
-        let detail = format!("{} invalid delivery row problem(s)", issues.len());
+        let detail = format!("{} invalid row problem(s)", issues.len());
         return Err(Rejection::with_issues(reason::VALIDATION_FAILED, detail, issues).into());
     }
 
@@ -68,7 +77,7 @@ pub async fn finalize(
     })?;
 
     let mut quotes: HashMap<(String, NaiveDate), FxQuote> = HashMap::new();
-    let mut facts = Vec::with_capacity(placed.len());
+    let mut deliveries_out = Vec::with_capacity(placed.len());
     for item in &placed {
         let currency = item.row.currency.clone().unwrap_or_default();
         let key = (currency.clone(), item.slot.date);
@@ -80,23 +89,26 @@ pub async fn finalize(
                 quote
             }
         };
-        facts.push(FactRow::Delivery(build_fact(
-            message,
-            item,
-            currency,
-            quote,
-            hourly_unavailable,
-        )));
+        deliveries_out.push(build_fact(message, item, currency, quote, hourly_unavailable));
     }
 
     // Rows carry the truth when there are any: an official rate may have landed after the worker flagged the message.
-    let fx_provisional = if facts.is_empty() {
+    let fx_provisional = if deliveries_out.is_empty() {
         message.fx_provisional
     } else {
-        facts
-            .iter()
-            .any(|fact| matches!(fact, FactRow::Delivery(delivery) if delivery.fx_provisional))
+        deliveries_out.iter().any(|fact| fact.fx_provisional)
     };
+    // Structure goes first so a writer applying the rows in order knows every Campaign and Ad before their delivery.
+    let mut facts: Vec<FactRow> = structures
+        .into_iter()
+        .map(|structure| {
+            FactRow::Structure(StructureFact {
+                platform_code: message.source.as_str().to_owned(),
+                structure: structure.clone(),
+            })
+        })
+        .collect();
+    facts.extend(deliveries_out.into_iter().map(FactRow::Delivery));
     Ok(Finalized {
         rows: facts,
         warnings,
@@ -306,14 +318,7 @@ mod tests {
     }
 
     fn deliveries(finalized: &Finalized) -> Vec<&DeliveryFact> {
-        finalized
-            .rows
-            .iter()
-            .filter_map(|row| match row {
-                FactRow::Delivery(fact) => Some(fact),
-                _ => None,
-            })
-            .collect()
+        finalized.rows.iter().filter_map(FactRow::as_delivery).collect()
     }
 
     fn rejection(result: Result<Finalized, ProcessError>) -> crate::ingest::error::Rejection {
@@ -579,6 +584,62 @@ mod tests {
         )
         .await;
         assert!(matches!(result, Err(ProcessError::Transient(_))), "{result:?}");
+    }
+
+    fn structure_row(campaign: &str, ad: &str) -> SourceRow {
+        use crate::ingest::structure::{SourceAd, SourceCampaign, SourceStructure};
+        SourceRow::Structure(SourceStructure {
+            campaigns: vec![SourceCampaign {
+                external_id: campaign.to_owned(),
+                name: "Campaign".to_owned(),
+                status: "ACTIVE".to_owned(),
+                attribution_window: None,
+                app: None,
+            }],
+            ads: vec![SourceAd {
+                external_id: ad.to_owned(),
+                campaign_external_id: campaign.to_owned(),
+                name: "Ad".to_owned(),
+                status: "ACTIVE".to_owned(),
+                media_ref: None,
+            }],
+            media: Vec::new(),
+        })
+    }
+
+    #[tokio::test]
+    async fn structure_rows_pass_through_ahead_of_delivery_and_need_no_fx() {
+        let account = account("Asia/Ho_Chi_Minh", "VND").await;
+        let message = sample_message("meta", "act_1", "2026-12-12", false);
+        let rows = vec![
+            SourceRow::Delivery(row("ad1", "2026-12-12", 1, "5", Some("USD"))),
+            structure_row("camp-1", "ad1"),
+        ];
+        let out = finalize(&message, &account, &StaticFx::new(), rows).await.unwrap();
+        assert!(matches!(out.rows[0], FactRow::Structure(ref fact) if fact.platform_code == "meta"));
+        assert!(matches!(out.rows[1], FactRow::Delivery(_)));
+        assert_eq!(out.rows.len(), 2);
+
+        let only = finalize(
+            &message,
+            &account,
+            &StaticFx::new(),
+            vec![structure_row("camp-1", "ad1")],
+        )
+        .await
+        .unwrap();
+        assert!(matches!(only.rows.as_slice(), [FactRow::Structure(_)]));
+        assert!(!only.fx_provisional);
+    }
+
+    #[tokio::test]
+    async fn an_invalid_structure_rejects_the_whole_batch_with_its_issues() {
+        let account = account("Asia/Ho_Chi_Minh", "USD").await;
+        let message = sample_message("meta", "act_1", "2026-12-12", false);
+        let rejection = rejection(finalize(&message, &account, &StaticFx::new(), vec![structure_row("", "ad1")]).await);
+        assert_eq!(rejection.code, reason::VALIDATION_FAILED);
+        assert_eq!(rejection.issues[0].field, "campaign.external_id");
+        assert_eq!(rejection.issues[0].code, code::FIELD_MISSING);
     }
 
     #[tokio::test]

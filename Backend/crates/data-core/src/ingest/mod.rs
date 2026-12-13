@@ -17,6 +17,7 @@ pub mod rows;
 pub mod runtime;
 pub mod sink;
 pub mod store;
+pub mod structure;
 pub mod testing;
 pub mod time;
 pub mod validate;
@@ -30,7 +31,10 @@ pub use fx::{FxRates, PgFxRates};
 pub use normalizer::{NormalizeError, NormalizeInput, Normalizer, NormalizerRegistry};
 pub use pipeline::{Pipeline, PipelineLimits};
 pub use redis_bus::RedisStreamBus;
-pub use rows::{DeliveryFact, FactRow, NormalizedBatch, Os, SourceDeliveryRow, SourceRow, SourceTime, Warning};
+pub use rows::{
+    DeliveryFact, FactRow, NormalizedBatch, Os, SourceDeliveryRow, SourceRow, SourceTime, StructureFact, Warning,
+};
 pub use runtime::IngestRuntime;
 pub use sink::{BatchSink, LogSink, SinkError};
 pub use store::{ObjectStoreError, R2ObjectStore, RawObjectStore};
+pub use structure::{MediaKind, PlatformApp, SourceAd, SourceCampaign, SourceMedia, SourceStructure, StructureBuilder};

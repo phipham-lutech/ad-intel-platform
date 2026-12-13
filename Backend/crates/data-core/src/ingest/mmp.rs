@@ -348,6 +348,12 @@ pub fn finalize_mmp(rows: Vec<SourceRow>) -> Result<Vec<FactRow>, Rejection> {
                 mmp_code::MIXED_ROW_KINDS,
                 "a delivery row cannot share a batch with MMP rows",
             )),
+            SourceRow::Structure(_) => issues.push(RowIssue::new(
+                index,
+                "kind",
+                mmp_code::MIXED_ROW_KINDS,
+                "a structure row cannot share a batch with MMP rows",
+            )),
             SourceRow::Cohort(row) => facts.push(FactRow::Cohort(Box::new(cohort_fact(
                 index,
                 row,

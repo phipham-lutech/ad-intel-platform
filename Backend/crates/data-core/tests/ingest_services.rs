@@ -542,10 +542,8 @@ async fn end_to_end_consumer_normalizes_a_fixture_claims_an_orphan_and_dead_lett
         let slots: Vec<(String, u8)> = batches[0]
             .rows
             .iter()
-            .filter_map(|row| match row {
-                FactRow::Delivery(fact) => Some((fact.reporting_date.to_string(), fact.reporting_hour)),
-                _ => None,
-            })
+            .filter_map(FactRow::as_delivery)
+            .map(|fact| (fact.reporting_date.to_string(), fact.reporting_hour))
             .collect();
         (batches.len(), slots)
     };

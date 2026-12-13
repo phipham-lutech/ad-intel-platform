@@ -6,6 +6,7 @@ use rust_decimal::Decimal;
 
 use super::account::AccountContext;
 use super::mmp::{ActiveRevenueFact, CohortFact, SkanFact, SourceActiveRevenueRow, SourceCohortRow, SourceSkanRow};
+use super::structure::SourceStructure;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Os {
@@ -63,6 +64,8 @@ pub enum SourceRow {
     Cohort(Box<SourceCohortRow>),
     ActiveRevenue(SourceActiveRevenueRow),
     Skan(SourceSkanRow),
+    // The Campaign, Ad and Platform Media list of one structure payload (FR-ING-02)
+    Structure(SourceStructure),
 }
 
 // A delivery row ready for the writer: Reporting Date and Hour in UTC+7, Spend in USD with the FX Rate applied.
@@ -89,12 +92,30 @@ pub struct DeliveryFact {
     pub video_plays: Option<i64>,
 }
 
+// The structure of one Ad Account as a payload listed it, validated and ready for the writer to upsert into campaigns,
+// ads and platform_media under the Ad Account of the batch. App and OS of a Campaign are resolved by the writer.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StructureFact {
+    pub platform_code: String,
+    pub structure: SourceStructure,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum FactRow {
     Delivery(DeliveryFact),
     Cohort(Box<CohortFact>),
     ActiveRevenue(ActiveRevenueFact),
     Skan(SkanFact),
+    Structure(StructureFact),
+}
+
+impl FactRow {
+    pub fn as_delivery(&self) -> Option<&DeliveryFact> {
+        match self {
+            Self::Delivery(fact) => Some(fact),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

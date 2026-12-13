@@ -80,11 +80,9 @@ async fn facts_for(insights_path: &Path, context_path: &Path) -> Vec<DeliveryFac
     let finalized = finalize(&message, &resolved, &fx_from(&context), rows).await.unwrap();
     finalized
         .rows
-        .into_iter()
-        .filter_map(|row| match row {
-            FactRow::Delivery(fact) => Some(fact),
-            _ => None,
-        })
+        .iter()
+        .filter_map(FactRow::as_delivery)
+        .cloned()
         .collect()
 }
 

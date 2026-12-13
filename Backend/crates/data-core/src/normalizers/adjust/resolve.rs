@@ -253,8 +253,8 @@ fn unmatched_skan(fact: &SkanFact, reason: UnmatchedReason) -> Unmatched {
     }
 }
 
-// Matches every MMP fact to our Campaign, App and Creative with the lookups already read. Delivery facts are not MMP
-// rows and are ignored.
+// Matches every MMP fact to our Campaign, App and Creative with the lookups already read. Delivery and structure
+// facts are not MMP rows and are ignored.
 pub fn resolve(lookups: &Lookups, rows: &[FactRow]) -> ResolvedBatch {
     let mut cohorts = Vec::new();
     let mut active = Vec::new();
@@ -262,7 +262,7 @@ pub fn resolve(lookups: &Lookups, rows: &[FactRow]) -> ResolvedBatch {
     let mut unmatched = Vec::new();
     for row in rows {
         match row {
-            FactRow::Delivery(_) => {}
+            FactRow::Delivery(_) | FactRow::Structure(_) => {}
             FactRow::Cohort(fact) => {
                 match lookups.match_campaign(&fact.adjust_app_token, fact.os, &fact.campaign_external_id) {
                     Ok(found) => cohorts.push(CohortRecord {
@@ -344,7 +344,7 @@ pub async fn resolve_batch(directory: &dyn AdjustDirectory, rows: &[FactRow]) ->
     let mut creatives = Vec::new();
     for row in rows {
         match row {
-            FactRow::Delivery(_) => {}
+            FactRow::Delivery(_) | FactRow::Structure(_) => {}
             FactRow::Cohort(fact) => {
                 tokens.push(fact.adjust_app_token.clone());
                 campaigns.push(fact.campaign_external_id.clone());
