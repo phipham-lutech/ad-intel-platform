@@ -1,11 +1,15 @@
 pub mod account;
+pub mod bus;
 pub mod config;
 pub mod decode;
 pub mod error;
 pub mod finalize;
 pub mod fx;
 pub mod normalizer;
+pub mod pipeline;
+pub mod redis_bus;
 pub mod rows;
+pub mod sink;
 pub mod store;
 pub mod testing;
 pub mod time;
