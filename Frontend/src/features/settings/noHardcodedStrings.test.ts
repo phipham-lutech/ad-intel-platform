@@ -9,7 +9,7 @@ const ROOT = import.meta.dirname;
 const sources = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
-    if (statSync(path).isDirectory()) return sources(path);
+    if (statSync(path).isDirectory()) return name === "mocks" ? [] : sources(path);
     return /\.(ts|tsx)$/.test(name) && !/(\.test|test-support)\.tsx?$/.test(name) ? [path] : [];
   });
 

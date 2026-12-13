@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { API_BASE_PATH } from "../../../api/client";
 import { installAccessServer } from "../access/server";
-import { confirmStepUp } from "../access/stepUpFlow";
+import { confirmStepUp } from "../access/stepUpFlow.test-support";
 import { renderAccess } from "../access/test-utils";
 
 import { ApiKeysPage } from "./ApiKeysPage";

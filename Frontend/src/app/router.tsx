@@ -28,8 +28,6 @@ const rootRoute = createRootRoute({
   search: { middlewares: [retainSearchParams<FilterSearch>(FILTER_KEYS)] },
 });
 
-export type AppRootRoute = typeof rootRoute;
-
 const overviewRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: OverviewPage });
 const campaignsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/campaigns", component: CampaignsPage });
 const campaignDetailRoute = createRoute({
