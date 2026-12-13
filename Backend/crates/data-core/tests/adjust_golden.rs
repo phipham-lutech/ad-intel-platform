@@ -1,22 +1,17 @@
-// Runs the Adjust golden fixtures of Backend/contracts/fixtures through the registered Adjust normalizers and the ingest
-// framework, and compares the facts with the hand-calculated expected files. No service is needed.
+// Runs the Adjust golden fixtures of Backend/contracts/fixtures through the registered Adjust normalizers and the
+// ingest framework, and compares the facts with the hand-calculated expected files. No service is needed.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use contracts::ingest_raw_v1::IngestRawKind;
-use data_core::ingest::account::AccountContext;
-use data_core::ingest::finalize::finalize;
 use data_core::ingest::mmp::{CohortFact, SkanFact};
-use data_core::ingest::normalizer::{NormalizeInput, NormalizerRegistry};
 use data_core::ingest::rows::FactRow;
-use data_core::ingest::testing::{StaticFx, message_for_payload};
-use data_core::normalizers::adjust::{AdjustSettings, register};
+use data_core::normalizers::adjust::AdjustSettings;
+use data_core::normalizers::adjust::testing::{facts_of, registry};
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
-
-const FETCHED_AT_NOTE: &str = "message_for_payload stamps fetched_at 2026-12-13T00:10:00+07:00";
 
 fn fixture(path: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -29,31 +24,8 @@ fn read(path: &str) -> Value {
     serde_json::from_str(&fs::read_to_string(&full).unwrap_or_else(|err| panic!("{}: {err}", full.display()))).unwrap()
 }
 
-fn registry() -> NormalizerRegistry {
-    let mut registry = NormalizerRegistry::new();
-    register(&mut registry, AdjustSettings::default());
-    registry
-}
-
 async fn facts(kind: IngestRawKind, payload: &Value) -> Vec<FactRow> {
-    let token = payload["rows"]
-        .as_array()
-        .and_then(|rows| rows.first())
-        .and_then(|row| row["app_token"].as_str())
-        .unwrap_or("demo_adjust_token_puzzle_android")
-        .to_owned();
-    let bytes = serde_json::to_vec(payload).unwrap();
-    let message = message_for_payload("adjust", &token, kind.as_str(), "2026-12-13", false, &bytes);
-    let account = AccountContext::adjust(&token);
-    let normalizer = registry().get("adjust", kind).expect("adjust normalizer registered");
-    let rows = normalizer
-        .normalize(&NormalizeInput {
-            message: &message,
-            account: &account,
-            payload,
-        })
-        .unwrap();
-    finalize(&message, &account, &StaticFx::new(), rows).await.unwrap().rows
+    facts_of(kind, payload, AdjustSettings::default()).await
 }
 
 fn cohort_facts(rows: Vec<FactRow>) -> Vec<CohortFact> {
@@ -107,7 +79,7 @@ fn assert_age_map(at: &str, got: &Value, want: &Value) {
 
 fn assert_cohort_matches(case: &str, context: &Value, facts: &[CohortFact], expected: &Value) {
     let expected = expected.as_array().unwrap();
-    assert_eq!(facts.len(), expected.len(), "{case}: row count ({FETCHED_AT_NOTE})");
+    assert_eq!(facts.len(), expected.len(), "{case}: row count");
     for (index, (fact, want)) in facts.iter().zip(expected).enumerate() {
         let at = format!("{case} row {index}");
         assert_eq!(
@@ -262,7 +234,7 @@ async fn a_creative_report_without_creative_ids_yields_nothing() {
 
 #[test]
 fn every_adjust_kind_has_a_normalizer() {
-    let registry = registry();
+    let registry = registry(AdjustSettings::default());
     assert_eq!(registry.len(), 3);
     for kind in [
         IngestRawKind::Cohort,

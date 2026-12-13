@@ -9,13 +9,25 @@ use crate::ingest::time::REPORTING_TIMEZONE;
 mod active_revenue;
 mod cells;
 mod cohort;
+mod directory;
 mod fields;
+#[cfg(test)]
+mod pipeline_tests;
+mod resolve;
+#[cfg(test)]
+mod resolve_tests;
 mod skan;
+pub mod testing;
 #[cfg(test)]
 mod tests;
 
 pub use active_revenue::AdjustActiveRevenueNormalizer;
 pub use cohort::{AdjustCohortNormalizer, is_finalized};
+pub use directory::{AdjustDirectory, AppRef, CampaignRef, CreativeRef, PgAdjustDirectory, StaticAdjustDirectory};
+pub use resolve::{
+    ActiveRevenueRecord, CohortRecord, Lookups, ResolvedBatch, SkanRecord, Unmatched, UnmatchedReason, resolve,
+    resolve_batch,
+};
 pub use skan::AdjustSkanNormalizer;
 
 pub const SOURCE: &str = "adjust";

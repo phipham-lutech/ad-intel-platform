@@ -332,8 +332,8 @@ fn skan_fact(
 }
 
 // The FR-ING-06 checks for the rows of an MMP payload. There is no currency, FX Rate or hour to convert: Adjust is
-// asked for UTC+7 days (FR-ING-03), so the dates already are Reporting Dates. Like delivery, a batch is all or nothing and
-// every problem of the batch is reported together.
+// asked for UTC+7 days (FR-ING-03), so the dates already are Reporting Dates. Like delivery, a batch is all or nothing
+// and every problem of the batch is reported together.
 pub fn finalize_mmp(rows: Vec<SourceRow>) -> Result<Vec<FactRow>, Rejection> {
     let mut issues = Vec::new();
     let mut facts = Vec::with_capacity(rows.len());

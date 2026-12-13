@@ -48,7 +48,7 @@ impl Normalizer for AdjustSkanNormalizer {
                     installs: 0,
                     conversion_values: BTreeMap::new(),
                     revenue_estimated: None,
-                    // UNVERIFIED(SPK-002): SKAN installs and revenue are modelled by Adjust, so every row is flagged estimated
+                    // UNVERIFIED(SPK-002): SKAN figures are modelled by Adjust, so every row is flagged estimated
                     estimated: true,
                 }
             });
