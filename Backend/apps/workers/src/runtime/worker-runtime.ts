@@ -4,14 +4,15 @@ import { DeadLetterQueue } from "./dead-letter";
 import { loadRuntimeEnv, type RuntimeEnv } from "./env";
 import { IngestPipeline } from "./ingest-pipeline";
 import { IngestPublisher, INGEST_RAW_STREAM } from "./ingest-publisher";
+import { createJobRouter, type JobHandlers } from "./job-router";
 import { R2ObjectStore, type ObjectStore } from "./object-store";
 import { PullLock, type PullLockOptions } from "./pull-lock";
-import { createPullProcessor, type PullHandler } from "./pull-processor";
-import { QueueRegistry, pullBudget, type QueueName } from "./queue-registry";
+import { PULL_JOB_NAME, createPullProcessor, type PlatformPullHandlers, type PullHandler } from "./pull-processor";
+import { QueueRegistry, TICK_JOB_NAME, pullBudget, type QueueName } from "./queue-registry";
 import { RawStore, RedisDigestIndex } from "./raw-store";
 import { DEFAULT_RATE_LIMITS, TokenBucketLimiter, type RateLimitConfig } from "./token-bucket";
 
-import type { Queue, Worker } from "bullmq";
+import type { Processor, Queue, Worker } from "bullmq";
 
 export interface WorkerRuntimeOptions {
   source?: Record<string, string | undefined>;
@@ -24,17 +25,32 @@ export interface WorkerRuntimeOptions {
   concurrency?: number;
 }
 
+export interface QueueWorkerHandlers {
+  pull?: PullHandler<unknown> | PlatformPullHandlers<unknown>;
+  tick?: Processor;
+  jobs?: JobHandlers;
+}
+
+export interface TickOutcome {
+  status: "skipped";
+  reason: "no-tick-handler";
+}
+
 export interface WorkerRuntime {
   readonly redis: Redis;
   readonly registry: QueueRegistry;
   readonly deadLetters: DeadLetterQueue;
   readonly ingest: IngestPipeline;
   queue(name: QueueName): Queue;
-  startPullWorker<R>(name: QueueName, handler: PullHandler<R>): Worker;
+  startQueueWorker(name: QueueName, handlers: QueueWorkerHandlers): Worker;
+  startPullWorker<R>(name: QueueName, handlers: PullHandler<R> | PlatformPullHandlers<R>): Worker;
   close(): Promise<void>;
 }
 
 const DEFAULT_CONCURRENCY = 4;
+
+const skipTick: Processor = () =>
+  Promise.resolve({ status: "skipped", reason: "no-tick-handler" } satisfies TickOutcome);
 
 interface ResolvedObjectStore extends ObjectStore {
   close(): void;
@@ -64,25 +80,39 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions = {}): WorkerR
   const lock = new PullLock(redis, options.lock);
   const limiter = new TokenBucketLimiter(redis, options.rateLimits ?? DEFAULT_RATE_LIMITS);
 
+  const started = new Set<QueueName>();
+
+  // One worker per queue: BullMQ workers on a queue compete for every job, so all platform handlers and the tick
+  // handler of a queue must be routed by a single worker.
+  function startQueueWorker(name: QueueName, handlers: QueueWorkerHandlers): Worker {
+    if (started.has(name)) {
+      throw new Error(`queue ${name} already has a worker; pass every platform handler in one call`);
+    }
+    const budget = pullBudget(name);
+    const routes: JobHandlers = { ...handlers.jobs, [TICK_JOB_NAME]: handlers.tick ?? skipTick };
+    if (handlers.pull) {
+      routes[PULL_JOB_NAME] = createPullProcessor(
+        { lock, limiter, ingest, bucketReserveRatio: budget.bucketReserveRatio },
+        handlers.pull,
+      );
+    }
+    const concurrency = options.concurrency ?? DEFAULT_CONCURRENCY;
+    const worker = registry.worker(name, createJobRouter(routes), {
+      concurrency: budget.maxConcurrency === null ? concurrency : Math.min(concurrency, budget.maxConcurrency),
+    });
+    deadLetters.attach(worker);
+    started.add(name);
+    return worker;
+  }
+
   return {
     redis,
     registry,
     deadLetters,
     ingest,
     queue: (name) => registry.queue(name),
-    startPullWorker: (name, handler) => {
-      const budget = pullBudget(name);
-      const processor = createPullProcessor(
-        { lock, limiter, ingest, bucketReserveRatio: budget.bucketReserveRatio },
-        handler,
-      );
-      const concurrency = options.concurrency ?? DEFAULT_CONCURRENCY;
-      const worker = registry.worker(name, processor, {
-        concurrency: budget.maxConcurrency === null ? concurrency : Math.min(concurrency, budget.maxConcurrency),
-      });
-      deadLetters.attach(worker);
-      return worker;
-    },
+    startQueueWorker,
+    startPullWorker: (name, handlers) => startQueueWorker(name, { pull: handlers }),
     close: async () => {
       await registry.close();
       await deadLetters.close();

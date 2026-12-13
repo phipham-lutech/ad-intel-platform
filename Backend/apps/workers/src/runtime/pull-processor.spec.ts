@@ -381,4 +381,71 @@ describeRedis("pull processor on BullMQ", () => {
     expect(await redis.xlen(stream)).toBe(1);
     expect(objects.puts).toBe(1);
   });
+  it("refuses to ingest for another account or source than the job and dead-letters the job", async () => {
+    const account = uniqueName("act");
+    start((job, ctx) =>
+      ctx.ingest({
+        source: "google",
+        accountId: job.accountId,
+        kind: "delivery",
+        reportingDate: job.date,
+        hours: [1],
+        hourlyUnavailable: false,
+        fxProvisional: false,
+        payload: '{"rows":[1]}',
+      }),
+    );
+    const queue = registry.queue(QUEUE);
+    const job = await queue.add("pull", data(account));
+    await settle(1);
+    const failed = await queue.getJob(job.id ?? "");
+    expect(failed?.attemptsMade).toBe(1);
+    expect(failed?.failedReason).toMatch(/cannot ingest google/);
+    expect(objects.puts).toBe(0);
+    expect(await redis.xlen(stream)).toBe(0);
+  });
+
+  it("does not write or publish once the pull lock was lost to another owner", async () => {
+    const account = uniqueName("act");
+    const key = pullLockKey({ platform: "meta", accountId: account, date: "2026-12-12", kind: "delivery" });
+    let attempts = 0;
+    start(
+      async (job, ctx) => {
+        attempts += 1;
+        await redis.set(key, "another-owner", "PX", 5_000);
+        await sleep(250);
+        return ctx.ingest({
+          source: "meta",
+          accountId: job.accountId,
+          kind: "delivery",
+          reportingDate: job.date,
+          hours: [1],
+          hourlyUnavailable: false,
+          fxProvisional: false,
+          payload: '{"rows":[1]}',
+        });
+      },
+      { lockTtlMs: 300 },
+    );
+    const queue = registry.queue(QUEUE);
+    const job = await queue.add("pull", data(account), { attempts: 1 });
+    await settle(1);
+    expect(attempts).toBe(1);
+    expect((await queue.getJob(job.id ?? ""))?.failedReason).toMatch(/lock/);
+    expect(objects.puts).toBe(0);
+    expect(await redis.xlen(stream)).toBe(0);
+  });
+
+  it("rejects a job that is not a pull job", async () => {
+    let calls = 0;
+    start(() => {
+      calls += 1;
+      return Promise.resolve();
+    });
+    const queue = registry.queue(QUEUE);
+    await queue.add("tick", { queue: QUEUE });
+    await settle(1);
+    expect(calls).toBe(0);
+    expect((await queue.getJobs(["failed"]))[0]?.failedReason).toMatch(/cannot run job tick/);
+  });
 });

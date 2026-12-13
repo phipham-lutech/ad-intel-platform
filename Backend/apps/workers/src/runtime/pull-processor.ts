@@ -46,6 +46,26 @@ export interface PullContext {
 
 export type PullHandler<R> = (data: PullJobData, context: PullContext) => Promise<R>;
 
+export type PlatformPullHandlers<R> = Readonly<Record<string, PullHandler<R>>>;
+
+export class IngestScopeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "IngestScopeError";
+  }
+}
+
+function resolveHandler<R>(handlers: PullHandler<R> | PlatformPullHandlers<R>, platform: string): PullHandler<R> {
+  if (typeof handlers === "function") {
+    return handlers;
+  }
+  const handler = Object.hasOwn(handlers, platform) ? handlers[platform] : undefined;
+  if (!handler) {
+    throw new UnrecoverableError(`no pull handler for platform ${platform}`);
+  }
+  return handler;
+}
+
 export interface PullProcessorDeps {
   lock: PullLock;
   limiter: TokenBucketLimiter;
@@ -75,7 +95,10 @@ function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-export function createPullProcessor<R>(deps: PullProcessorDeps, handler: PullHandler<R>): Processor {
+export function createPullProcessor<R>(
+  deps: PullProcessorDeps,
+  handlers: PullHandler<R> | PlatformPullHandlers<R>,
+): Processor {
   const maxDelays = deps.maxRateLimitDelays ?? DEFAULT_MAX_RATE_LIMIT_DELAYS;
   const maxBucketWaitMs = deps.maxBucketWaitMs ?? DEFAULT_MAX_BUCKET_WAIT_MS;
   const consumeOptions = deps.bucketReserveRatio === undefined ? {} : { reserveRatio: deps.bucketReserveRatio };
@@ -83,11 +106,15 @@ export function createPullProcessor<R>(deps: PullProcessorDeps, handler: PullHan
   const sleep = deps.sleep ?? abortableSleep;
 
   return async (job, token) => {
+    if (job.name !== PULL_JOB_NAME) {
+      throw new UnrecoverableError(`pull processor cannot run job ${job.name}`);
+    }
     const parsed = pullJobDataSchema.safeParse(job.data);
     if (!parsed.success) {
       throw new UnrecoverableError(`invalid pull job data: ${parsed.error.message}`);
     }
     const data = parsed.data;
+    const handler = resolveHandler(handlers, data.platform);
     const key = pullLockKey({ platform: data.platform, accountId: data.accountId, date: data.date, kind: data.kind });
     const jobId = job.id ?? randomUUID();
 
@@ -110,7 +137,16 @@ export function createPullProcessor<R>(deps: PullProcessorDeps, handler: PullHan
         job,
         signal,
         takeToken: (cost = 1) => takeToken(signal, cost),
-        ingest: (input) => deps.ingest.ingest(input),
+        ingest: (input) => {
+          if (input.source !== data.platform || input.accountId !== data.accountId) {
+            return Promise.reject(
+              new IngestScopeError(
+                `job for ${data.platform}/${data.accountId} cannot ingest ${input.source}/${input.accountId}`,
+              ),
+            );
+          }
+          return deps.ingest.ingest(input, signal);
+        },
       });
 
     try {
@@ -124,6 +160,9 @@ export function createPullProcessor<R>(deps: PullProcessorDeps, handler: PullHan
       }
       return { status: "skipped", reason: "locked" } satisfies PullOutcome<R>;
     } catch (error) {
+      if (error instanceof IngestScopeError) {
+        throw new UnrecoverableError(error.message);
+      }
       if (!(error instanceof RateLimitedError)) {
         throw error;
       }

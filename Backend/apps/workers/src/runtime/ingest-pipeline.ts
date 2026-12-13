@@ -26,7 +26,8 @@ export class IngestPipeline {
     private readonly clock: () => Date = () => new Date(),
   ) {}
 
-  async ingest(input: IngestInput): Promise<IngestResult> {
+  async ingest(input: IngestInput, signal?: AbortSignal): Promise<IngestResult> {
+    signal?.throwIfAborted();
     const ref: RawPayloadRef = {
       source: input.source,
       accountId: input.accountId,
@@ -38,6 +39,7 @@ export class IngestPipeline {
     if (!saved.changed) {
       return { status: "unchanged", sha256: saved.sha256 };
     }
+    signal?.throwIfAborted();
     const message = IngestRaw.parse({
       schema_version: 1,
       source: input.source,
