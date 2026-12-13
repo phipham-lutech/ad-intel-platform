@@ -8,10 +8,14 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+async-trait = "0.1"
+aws-sdk-s3 = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "http-1x", "rt-tokio"] }
 axum = "0.8"
-contracts = { path = "crates/contracts" }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 chrono-tz = "0.10"
+contracts = { path = "crates/contracts" }
 http-body-util = "0.1"
+redis = { version = "1", default-features = false, features = ["connection-manager", "streams", "tokio-comp"] }
 regex = "1"
 rust_decimal = "1"
 serde = { version = "1", features = ["derive"] }
@@ -23,6 +27,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal
 tower = { version = "0.5", features = ["util"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+zstd = "0.14"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
