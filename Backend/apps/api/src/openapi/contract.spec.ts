@@ -17,6 +17,7 @@ const IMPLEMENTED = new Set([
   "POST /auth/2fa/verify",
   "POST /auth/2fa/disable",
   "POST /auth/step-up",
+  "GET /audit",
 ]);
 
 const METHODS = ["get", "post", "put", "patch", "delete"] as const;

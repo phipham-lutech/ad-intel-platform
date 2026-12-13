@@ -322,11 +322,6 @@ export class AccessContractController {
     return notImplemented({ body });
   }
 
-  @Endpoint.get("audit", { operationId: "listAuditLog", summary: "Audit log", response: AuditLogPage })
-  listAudit(@Query() query: AuditQuery): CursorPage<AuditEntry> {
-    return notImplemented({ query });
-  }
-
   @Endpoint.get("api-keys", { operationId: "listApiKeys", summary: "Cost Export API keys", response: ApiKeyList })
   listApiKeys(): ItemList<ApiKey> {
     return notImplemented();

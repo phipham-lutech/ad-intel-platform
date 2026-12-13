@@ -31,7 +31,7 @@ import type { AuthOptions } from "./auth.config";
 import type { TwoFactorOptions } from "../two-factor/two-factor.config";
 import type { OnModuleDestroy } from "@nestjs/common";
 
-const PG_POOL = Symbol("PG_POOL");
+export const PG_POOL = Symbol("PG_POOL");
 const REDIS_CLIENT = Symbol("REDIS_CLIENT");
 const DEFAULT_REDIS_URL = "redis://localhost:6379";
 
@@ -86,7 +86,7 @@ function createTwoFactorOptions(): TwoFactorOptions {
     { provide: USER_REPOSITORY, useFactory: (pool: Pool) => new PgUserRepository(pool), inject: [PG_POOL] },
     { provide: SESSION_STORE, useFactory: (redis: Redis) => new RedisSessionStore(redis), inject: [REDIS_CLIENT] },
   ],
-  exports: [AuthService, SessionGuard, StepUpService, StepUpGuard, SESSION_STORE, USER_REPOSITORY],
+  exports: [AuthService, SessionGuard, StepUpService, StepUpGuard, SESSION_STORE, USER_REPOSITORY, PG_POOL],
 })
 export class AuthModule implements OnModuleDestroy {
   constructor(
