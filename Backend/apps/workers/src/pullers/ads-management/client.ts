@@ -67,6 +67,9 @@ export class AdsManagementClient implements EnrichmentSource {
       const name = error instanceof Error && SAFE_ERROR_NAME.test(error.name) ? error.name : "unknown";
       throw new AdsManagementError("UNAVAILABLE", `network error: ${name}`);
     }
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+    }
     if (response.status === 401 || response.status === 403) {
       throw new AdsManagementError("UNAUTHORIZED", `HTTP ${String(response.status)}`);
     }

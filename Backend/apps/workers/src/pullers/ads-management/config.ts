@@ -6,10 +6,13 @@ const MAX_PAGE_SIZE = 500;
 const DEFAULT_TIMEOUT_MS = 20_000;
 const DEFAULT_MAX_PAGES_PER_RUN = 100;
 
+// An env file line like `ADS_MANAGEMENT_URL=` yields an empty string, which must count as unset.
+const blankAsUnset = (value: unknown): unknown => (value === "" ? undefined : value);
+
 export const adsManagementEnvSchema = z.object({
   ADS_MANAGEMENT_ENABLED: z.stringbool().default(false),
-  ADS_MANAGEMENT_URL: z.url().optional(),
-  ADS_MANAGEMENT_API_KEY: z.string().min(1).optional(),
+  ADS_MANAGEMENT_URL: z.preprocess(blankAsUnset, z.url().optional()),
+  ADS_MANAGEMENT_API_KEY: z.preprocess(blankAsUnset, z.string().min(1).optional()),
   ADS_MANAGEMENT_PAGE_SIZE: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE),
   ADS_MANAGEMENT_TIMEOUT_MS: z.coerce.number().int().min(100).max(120_000).default(DEFAULT_TIMEOUT_MS),
   ADS_MANAGEMENT_MAX_PAGES_PER_RUN: z.coerce.number().int().min(1).max(10_000).default(DEFAULT_MAX_PAGES_PER_RUN),

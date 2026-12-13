@@ -56,6 +56,25 @@ describe("AdsManagementClient", () => {
     }
   });
 
+  it("releases the response body of a failed request", async () => {
+    for (const status of [401, 503]) {
+      let cancelled = false;
+      const stream = new ReadableStream({
+        pull: (controller) => {
+          controller.enqueue(new Uint8Array(1));
+        },
+        cancel: () => {
+          cancelled = true;
+        },
+      });
+      const client = clientWith(() => Promise.resolve(new Response(stream, { status })));
+      await expect(client.fetchPage({ updatedSince: null, cursor: null, limit: 1 })).rejects.toBeInstanceOf(
+        AdsManagementError,
+      );
+      expect(cancelled).toBe(true);
+    }
+  });
+
   it("does not leak the URL or key from a network error", async () => {
     const client = clientWith(() =>
       Promise.reject(new TypeError("fetch failed https://ads.example.test secret-key-123")),

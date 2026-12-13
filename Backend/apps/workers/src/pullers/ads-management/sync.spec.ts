@@ -60,17 +60,18 @@ describe("runEnrichmentSync", () => {
     expect(alerts.open).toBe(false);
   });
 
-  it("follows next_cursor across pages and sends updated_since from the stored state", async () => {
-    const { deps, source, staging } = setup(
+  it("keeps the run's starting updated_since on every page and persists only the newest value", async () => {
+    const { deps, source, staging, cursors } = setup(
       [page([creative(1, "2026-12-13T01:00:00Z")], "c2"), page([creative(2, "2026-12-13T03:00:00+07:00")])],
       { updatedSince: "2026-12-12T00:00:00Z" },
     );
     await runEnrichmentSync(deps);
     expect(source.requests).toEqual([
       { updatedSince: "2026-12-12T00:00:00Z", cursor: null, limit: 2 },
-      { updatedSince: "2026-12-13T01:00:00Z", cursor: "c2", limit: 2 },
+      { updatedSince: "2026-12-12T00:00:00Z", cursor: "c2", limit: 2 },
     ]);
     expect(staging.rows.size).toBe(2);
+    expect(cursors.state.updatedSince).toBe("2026-12-13T01:00:00Z");
   });
 
   it("compares updated_at by instant, not by text, across offsets", async () => {
@@ -122,16 +123,19 @@ describe("runEnrichmentSync", () => {
     expect(alerts.resolved).toBe(1);
   });
 
-  it("alerts on a contract violation and on a staging failure", async () => {
+  it("alerts on a contract violation", async () => {
     const violation = setup([new AdsManagementError("INVALID_RESPONSE", "contract enrichment-creatives.v1 violated")]);
     expect(await runEnrichmentSync(violation.deps)).toMatchObject({ status: "failed", code: "INVALID_RESPONSE" });
     expect(violation.alerts.open).toBe(true);
+  });
 
+  it("does not report a local store failure as Ads Management being down", async () => {
     const broken = setup([page([creative(1, "2026-12-13T01:00:00Z")])]);
     broken.staging.upsertMany = () => Promise.reject(new Error("db down"));
     expect(await runEnrichmentSync(broken.deps)).toMatchObject({ status: "failed", code: "STORE_ERROR" });
-    expect(broken.alerts.open).toBe(true);
+    expect(broken.alerts.raised).toBe(0);
     expect(broken.cursors.saves).toBe(0);
+    expect(logs.join("\n")).toMatch(/local store error/);
   });
 
   it("does not throw when the alert itself cannot be written", async () => {

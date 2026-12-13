@@ -5,6 +5,12 @@ describe("loadAdsManagementConfig", () => {
     expect(loadAdsManagementConfig({})).toEqual({ enabled: false });
   });
 
+  it("treats blank URL and key from an env file as unset", () => {
+    const blank = { ADS_MANAGEMENT_ENABLED: "false", ADS_MANAGEMENT_URL: "", ADS_MANAGEMENT_API_KEY: "" };
+    expect(loadAdsManagementConfig(blank)).toEqual({ enabled: false });
+    expect(() => loadAdsManagementConfig({ ...blank, ADS_MANAGEMENT_ENABLED: "true" })).toThrow(/ADS_MANAGEMENT_URL/);
+  });
+
   it("requires URL and API key once enabled", () => {
     expect(() => loadAdsManagementConfig({ ADS_MANAGEMENT_ENABLED: "true" })).toThrow(/ADS_MANAGEMENT_URL/);
   });

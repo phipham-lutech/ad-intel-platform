@@ -36,7 +36,7 @@ function failureText(error: unknown): string {
   if (error instanceof AdsManagementError) {
     return `${error.code}: ${error.message}`;
   }
-  return error instanceof Error ? error.name : "unknown error";
+  return `local store error: ${error instanceof Error ? error.name : "unknown error"}`;
 }
 
 async function settleAlert(action: () => Promise<void>, logger: SyncLogger, what: "raise" | "resolve"): Promise<void> {
@@ -47,9 +47,11 @@ async function settleAlert(action: () => Promise<void>, logger: SyncLogger, what
   }
 }
 
-// updated_since only moves forward after a page has been staged. The window is inclusive and staging is idempotent, so
-// a crash or a failed page costs at most one re-fetched page on the next tick. A failure raises enrichment_down and
-// ends the run: the next 15 minute tick is the retry, so the queue never retries on its own.
+// Every request of a run sends the run's starting updated_since, because the opaque cursor may be bound to the query
+// it came from. The newest updated_at seen is persisted after each staged page and becomes the next run's filter, so a
+// crash or a failed page costs at most a re-fetch: the window is inclusive and staging is idempotent. An Ads Management
+// failure raises enrichment_down; a local store failure (Postgres, Redis) is only logged, since it says nothing about
+// Ads Management. Either way the run ends and the next 15 minute tick is the retry.
 export async function runEnrichmentSync(
   deps: EnrichmentSyncDeps,
   signal?: AbortSignal,
@@ -59,12 +61,13 @@ export async function runEnrichmentSync(
   let changed = 0;
   try {
     const state = await deps.cursors.load();
-    let updatedSince = state.updatedSince;
+    const since = state.updatedSince;
+    let updatedSince = since;
     let cursor: string | null = null;
     let complete = false;
     while (pages < deps.maxPagesPerRun) {
       signal?.throwIfAborted();
-      const page = await deps.source.fetchPage({ updatedSince, cursor, limit: deps.pageSize }, signal);
+      const page = await deps.source.fetchPage({ updatedSince: since, cursor, limit: deps.pageSize }, signal);
       pages += 1;
       items += page.items.length;
       changed += await deps.staging.upsertMany(page.items);
@@ -93,7 +96,9 @@ export async function runEnrichmentSync(
       return { status: "aborted" };
     }
     deps.logger.warn(`enrichment-sync failed: ${failureText(error)}`);
-    await settleAlert(() => deps.alerts.raise(), deps.logger, "raise");
+    if (error instanceof AdsManagementError) {
+      await settleAlert(() => deps.alerts.raise(), deps.logger, "raise");
+    }
     return { status: "failed", code: failureCode(error), pages, items };
   }
 }
