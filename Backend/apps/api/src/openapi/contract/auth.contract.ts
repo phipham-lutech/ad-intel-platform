@@ -1,8 +1,6 @@
-import { Body, Controller, HttpStatus } from "@nestjs/common";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 
 import { dateTimeProperty, UUID_EXAMPLE, uuidProperty } from "./common.dto";
-import { ContractTag, Endpoint, notImplemented } from "./endpoint";
 
 export class AppScope {
   @ApiProperty({ type: Boolean, example: false, description: "True when the user sees every App" })
@@ -104,43 +102,4 @@ export class ChangePasswordRequest {
 
   @ApiProperty({ type: String, format: "password", minLength: 12, example: "a much longer new password" })
   new_password!: string;
-}
-
-@ContractTag("auth")
-@Controller("auth")
-export class AuthContractController {
-  @Endpoint.post("2fa/setup", {
-    operationId: "setupTwoFactor",
-    summary: "Start TOTP enrolment",
-    response: TwoFactorSetup,
-    status: HttpStatus.OK,
-  })
-  setupTwoFactor(): TwoFactorSetup {
-    return notImplemented();
-  }
-
-  @Endpoint.post("2fa/verify", {
-    operationId: "verifyTwoFactor",
-    summary: "Confirm TOTP enrolment and receive recovery codes",
-    response: RecoveryCodes,
-    status: HttpStatus.OK,
-  })
-  verifyTwoFactor(@Body() body: TotpCodeRequest): RecoveryCodes {
-    return notImplemented({ body });
-  }
-
-  @Endpoint.post("2fa/disable", { operationId: "disableTwoFactor", summary: "Disable TOTP" })
-  disableTwoFactor(@Body() body: TotpCodeRequest): void {
-    notImplemented({ body });
-  }
-
-  @Endpoint.post("step-up", {
-    operationId: "stepUp",
-    summary: "Re-authenticate for sensitive actions (10 minutes)",
-    response: StepUpGrant,
-    status: HttpStatus.OK,
-  })
-  stepUp(@Body() body: StepUpRequest): StepUpGrant {
-    return notImplemented({ body });
-  }
 }

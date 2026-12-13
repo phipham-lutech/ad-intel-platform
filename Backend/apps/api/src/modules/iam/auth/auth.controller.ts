@@ -6,6 +6,7 @@ import { AuthService } from "./auth.service";
 import { clearSessionCookies, readSessionId, writeSessionCookies } from "./cookies";
 import { LoginRequest, ChangePasswordRequest, Session } from "../../../openapi/contract/auth.contract";
 import { ContractTag, Endpoint } from "../../../openapi/contract/endpoint";
+import { AllowPendingTwoFactor } from "../two-factor/allow-pending-two-factor";
 
 import type { AuthOptions } from "./auth.config";
 import type { AuthContext, HttpReply, HttpRequest } from "./http";
@@ -18,6 +19,7 @@ export class AuthController {
     @Inject(AUTH_OPTIONS) private readonly options: AuthOptions,
   ) {}
 
+  @AllowPendingTwoFactor()
   @Endpoint.post("login", {
     operationId: "login",
     summary: "Log in with email and password",
@@ -36,6 +38,7 @@ export class AuthController {
   }
 
   @UseGuards(SessionGuard)
+  @AllowPendingTwoFactor()
   @Endpoint.post("logout", { operationId: "logout", summary: "End the current session" })
   async logout(@CurrentAuth() auth: AuthContext, @Res({ passthrough: true }) reply: HttpReply): Promise<void> {
     await this.auth.logout(auth);
@@ -43,6 +46,7 @@ export class AuthController {
   }
 
   @UseGuards(SessionGuard)
+  @AllowPendingTwoFactor()
   @Endpoint.get("me", { operationId: "getMe", summary: "Current user and CSRF token", response: Session })
   me(@CurrentAuth() auth: AuthContext): Promise<Session> {
     return this.auth.me(auth);

@@ -8,7 +8,16 @@ import { API_PREFIX, configureApiPrefix } from "./api-prefix";
 import { buildOpenApiDocument, type OpenApiDocument } from "./document";
 import { OPENAPI_PATH, renderOpenApiYaml } from "./generate";
 
-const IMPLEMENTED = new Set(["POST /auth/login", "POST /auth/logout", "GET /auth/me", "POST /auth/password"]);
+const IMPLEMENTED = new Set([
+  "POST /auth/login",
+  "POST /auth/logout",
+  "GET /auth/me",
+  "POST /auth/password",
+  "POST /auth/2fa/setup",
+  "POST /auth/2fa/verify",
+  "POST /auth/2fa/disable",
+  "POST /auth/step-up",
+]);
 
 const METHODS = ["get", "post", "put", "patch", "delete"] as const;
 

@@ -14,6 +14,9 @@ export interface MemoryUser extends UserCredentials {
   failedCount: number;
   lastLoginAt: Date | null;
   passwordChangedAt: Date | null;
+  totpSecretEnc: string | null;
+  recoveryHashes: string[];
+  roleRequires2fa: boolean;
 }
 
 export interface MemoryPolicy {
@@ -23,6 +26,7 @@ export interface MemoryPolicy {
 
 export class MemoryUserRepository implements UserRepository {
   readonly users = new Map<string, MemoryUser>();
+  require2faAll = false;
 
   constructor(private readonly policy: MemoryPolicy = { maxFailed: 5, lockoutMinutes: 15 }) {}
 
@@ -37,6 +41,9 @@ export class MemoryUserRepository implements UserRepository {
       failedCount: 0,
       lastLoginAt: null,
       passwordChangedAt: null,
+      totpSecretEnc: null,
+      recoveryHashes: [],
+      roleRequires2fa: false,
       ...user,
     };
     this.users.set(full.id, full);
@@ -98,7 +105,7 @@ export class MemoryUserRepository implements UserRepository {
       allApps: true,
       appIds: [],
       totpEnabled: user.totpEnabled,
-      twoFactorRequired: false,
+      twoFactorRequired: user.roleRequires2fa || this.require2faAll,
     });
   }
 

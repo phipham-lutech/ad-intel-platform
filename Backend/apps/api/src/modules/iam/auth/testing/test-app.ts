@@ -2,16 +2,25 @@ import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fa
 import { Test } from "@nestjs/testing";
 
 import { API_PREFIX, configureApiPrefix } from "../../../../openapi/api-prefix";
+import { STEP_UP_STORE } from "../../step-up/step-up.store";
+import { TWO_FACTOR_STORE } from "../../two-factor/two-factor-store";
 import { AUTH_OPTIONS } from "../auth.config";
 import { AuthModule } from "../auth.module";
 import { hashPassword } from "../password";
 import { MemorySessionStore } from "./memory-session-store";
 import { MemoryUserRepository } from "./memory-user-repository";
+import {
+  MemoryStepUpStore,
+  MemoryTwoFactorRepository,
+  MemoryTwoFactorStore,
+} from "../../two-factor/testing/memory-two-factor";
+import { TWO_FACTOR_OPTIONS } from "../../two-factor/two-factor.config";
+import { TWO_FACTOR_REPOSITORY } from "../../two-factor/two-factor.repository";
 import { SESSION_STORE } from "../session/session-store";
 import { USER_REPOSITORY } from "../users/user-repository";
 
 import type { MemoryUser } from "./memory-user-repository";
-import type { LoggerService } from "@nestjs/common";
+import type { LoggerService, Type } from "@nestjs/common";
 
 export const FAST_SCRYPT = { N: 1024, r: 8, p: 1 };
 
@@ -30,6 +39,8 @@ export interface TestAuthApp {
   app: NestFastifyApplication;
   users: MemoryUserRepository;
   sessions: MemorySessionStore;
+  twoFactorStore: MemoryTwoFactorStore;
+  stepUpStore: MemoryStepUpStore;
   clock: TestClock;
   call: (method: "GET" | "POST", path: string, options?: CallOptions) => Promise<CallResult>;
   addUser: (email: string, password: string, extra?: Partial<MemoryUser>) => Promise<string>;
@@ -47,7 +58,11 @@ export interface CallResult {
   setCookies: string[];
 }
 
+export const TEST_ENCRYPTION_KEY = Buffer.alloc(32, 7);
+
 export interface TestAppOptions {
+  controllers?: Type[];
+  encryptionKey?: Buffer | null;
   logger?: LoggerService;
   fastifyLogStream?: { write(message: string): void };
 }
@@ -56,11 +71,21 @@ export async function createTestAuthApp(options: TestAppOptions = {}): Promise<T
   const clock = new TestClock();
   const users = new MemoryUserRepository();
   const sessions = new MemorySessionStore(clock.now);
-  const moduleRef = await Test.createTestingModule({ imports: [AuthModule] })
+  const twoFactorStore = new MemoryTwoFactorStore(clock.now);
+  const stepUpStore = new MemoryStepUpStore();
+  const moduleRef = await Test.createTestingModule({ imports: [AuthModule], controllers: options.controllers ?? [] })
     .overrideProvider(USER_REPOSITORY)
     .useValue(users)
     .overrideProvider(SESSION_STORE)
     .useValue(sessions)
+    .overrideProvider(TWO_FACTOR_REPOSITORY)
+    .useValue(new MemoryTwoFactorRepository(users))
+    .overrideProvider(TWO_FACTOR_STORE)
+    .useValue(twoFactorStore)
+    .overrideProvider(STEP_UP_STORE)
+    .useValue(stepUpStore)
+    .overrideProvider(TWO_FACTOR_OPTIONS)
+    .useValue({ encryptionKey: options.encryptionKey === undefined ? TEST_ENCRYPTION_KEY : options.encryptionKey })
     .overrideProvider(AUTH_OPTIONS)
     .useValue({ cookieSecure: true, scryptParams: FAST_SCRYPT, now: clock.date })
     .compile();
@@ -107,7 +132,7 @@ export async function createTestAuthApp(options: TestAppOptions = {}): Promise<T
     return id;
   };
 
-  return { app, users, sessions, clock, call, addUser };
+  return { app, users, sessions, twoFactorStore, stepUpStore, clock, call, addUser };
 }
 
 export function cookieValue(setCookies: string[], name: string): string | undefined {

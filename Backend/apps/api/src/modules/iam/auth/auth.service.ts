@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { HttpStatus, Inject, Injectable, Logger } from "@nestjs/common";
 
 import { AUTH_OPTIONS } from "./auth.config";
 import { authErrors } from "./auth.errors";
@@ -6,6 +6,8 @@ import { changePasswordSchema, loginSchema, parseBody } from "./auth.schemas";
 import { hashPassword, verifyAgainstDummy, verifyPassword } from "./password";
 import { newCsrfToken, SESSION_STORE } from "./session/session-store";
 import { USER_REPOSITORY } from "./users/user-repository";
+import { StepUpService } from "../step-up/step-up.service";
+import { TwoFactorService } from "../two-factor/two-factor.service";
 
 import type { AuthOptions } from "./auth.config";
 import type { AuthContext } from "./http";
@@ -22,7 +24,7 @@ export interface LoginResult {
   session: SessionBody;
 }
 
-function toSession(profile: UserProfile, csrfToken: string): SessionBody {
+function toSession(profile: UserProfile, csrfToken: string, stepUpExpiresAt: Date | null = null): SessionBody {
   return {
     user: {
       id: profile.id,
@@ -33,7 +35,7 @@ function toSession(profile: UserProfile, csrfToken: string): SessionBody {
       app_scope: { all: profile.allApps, app_ids: profile.appIds },
       two_factor_enabled: profile.totpEnabled,
       two_factor_required: profile.twoFactorRequired,
-      step_up_expires_at: null,
+      step_up_expires_at: stepUpExpiresAt === null ? null : stepUpExpiresAt.toISOString(),
     },
     csrf_token: csrfToken,
   };
@@ -47,6 +49,8 @@ export class AuthService {
     @Inject(USER_REPOSITORY) private readonly users: UserRepository,
     @Inject(SESSION_STORE) private readonly sessions: SessionStore,
     @Inject(AUTH_OPTIONS) private readonly options: AuthOptions,
+    private readonly twoFactor: TwoFactorService,
+    private readonly stepUp: StepUpService,
   ) {}
 
   async login(body: unknown, previousSessionId: string | undefined): Promise<LoginResult> {
@@ -62,14 +66,27 @@ export class AuthService {
 
     const passwordOk = await verifyPassword(input.password, credentials.passwordHash);
     if (!passwordOk) throw await this.rejectFailedAttempt(credentials.id, now, authErrors.invalidCredentials());
-    const canSignIn = credentials.status === "active" && !credentials.totpEnabled;
-    const profile = canSignIn ? await this.users.loadProfile(credentials.id) : null;
+    const active = credentials.status === "active";
+    const secondFactorGiven = input.totp_code !== undefined || input.recovery_code !== undefined;
+    if (active && credentials.totpEnabled && secondFactorGiven) {
+      const outcome = await this.twoFactor.verifyLoginFactor(credentials.id, {
+        totpCode: input.totp_code,
+        recoveryCode: input.recovery_code,
+      });
+      if (outcome !== "valid") {
+        const fallback =
+          outcome === "invalid_totp" ? authErrors.invalidTotp(HttpStatus.UNAUTHORIZED) : authErrors.invalidRecovery();
+        throw await this.rejectFailedAttempt(credentials.id, now, fallback);
+      }
+    }
+    const secondFactorOk = !credentials.totpEnabled || secondFactorGiven;
+    const profile = active && secondFactorOk ? await this.users.loadProfile(credentials.id) : null;
     this.assertUnlocked(await this.users.recordCorrectPassword(credentials.id, now, profile !== null));
-    if (credentials.status !== "active") {
+    if (!active) {
       this.logger.warn(`login rejected: disabled account ${credentials.id}`);
       throw authErrors.invalidCredentials();
     }
-    if (credentials.totpEnabled) throw authErrors.twoFactorRequired();
+    if (!secondFactorOk) throw authErrors.twoFactorRequired();
     if (!profile) throw authErrors.invalidCredentials();
     if (previousSessionId !== undefined) await this.sessions.destroy(previousSessionId);
     const csrfToken = newCsrfToken();
@@ -92,7 +109,7 @@ export class AuthService {
       await this.sessions.destroy(auth.sessionId);
       throw authErrors.unauthenticated();
     }
-    return toSession(profile, auth.csrfToken);
+    return toSession(profile, auth.csrfToken, await this.stepUp.activeUntil(auth.sessionId));
   }
 
   async changePassword(auth: AuthContext, body: unknown): Promise<void> {
