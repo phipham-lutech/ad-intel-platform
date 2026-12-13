@@ -16,6 +16,7 @@ import {
   uuidProperty,
 } from "./common.dto";
 import { ContractTag, Endpoint, notImplemented } from "./endpoint";
+import { RequirePermission } from "../../modules/iam/rbac/access.decorators";
 
 import type { CohortAge, CursorPage, ItemList, Os } from "./common.dto";
 
@@ -219,11 +220,13 @@ export class RecommendationDecision {
 @ContractTag("insights")
 @Controller()
 export class InsightsContractController {
+  @RequirePermission("insights.view")
   @Endpoint.get("insights", { operationId: "listInsights", summary: "Insights", response: InsightPage })
   listInsights(@Query() query: InsightListQuery): CursorPage<Insight> {
     return notImplemented({ query });
   }
 
+  @RequirePermission("insights.review")
   @Endpoint.patch("insights/:id", {
     operationId: "reviewInsight",
     summary: "Confirm or retire an Insight",
@@ -234,11 +237,13 @@ export class InsightsContractController {
     return notImplemented({ id, body });
   }
 
+  @RequirePermission("insights.view")
   @Endpoint.get("lift", { operationId: "listLift", summary: "Lift per Attribute value", response: LiftList })
   listLift(@Query() query: LiftQuery): ItemList<LiftRow> {
     return notImplemented({ query });
   }
 
+  @RequirePermission("campaigns.request_recommendation", "creatives.request_recommendation")
   @Endpoint.post("recommendations", {
     operationId: "requestRecommendation",
     summary: "Request a verified Recommendation for an Evaluation",
@@ -248,6 +253,7 @@ export class InsightsContractController {
     return notImplemented({ body });
   }
 
+  @RequirePermission("campaigns.request_recommendation", "creatives.request_recommendation")
   @Endpoint.patch("recommendations/:id", {
     operationId: "decideRecommendation",
     summary: "Accept or reject a Recommendation",

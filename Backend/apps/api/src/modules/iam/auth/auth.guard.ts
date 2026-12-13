@@ -17,6 +17,7 @@ export class SessionGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<HttpRequest>();
+    if (request.auth) return true;
     const stateChanging = isStateChanging(request.method);
     const csrfHeader = headerValue(request, CSRF_HEADER);
     if (stateChanging && !csrfHeader) throw authErrors.csrf();

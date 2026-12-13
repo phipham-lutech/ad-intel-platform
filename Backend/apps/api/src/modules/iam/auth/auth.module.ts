@@ -86,7 +86,16 @@ function createTwoFactorOptions(): TwoFactorOptions {
     { provide: USER_REPOSITORY, useFactory: (pool: Pool) => new PgUserRepository(pool), inject: [PG_POOL] },
     { provide: SESSION_STORE, useFactory: (redis: Redis) => new RedisSessionStore(redis), inject: [REDIS_CLIENT] },
   ],
-  exports: [AuthService, SessionGuard, StepUpService, StepUpGuard, SESSION_STORE, USER_REPOSITORY, PG_POOL, REDIS_CLIENT],
+  exports: [
+    AuthService,
+    SessionGuard,
+    StepUpService,
+    StepUpGuard,
+    SESSION_STORE,
+    USER_REPOSITORY,
+    PG_POOL,
+    REDIS_CLIENT,
+  ],
 })
 export class AuthModule implements OnModuleDestroy {
   constructor(

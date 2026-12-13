@@ -14,6 +14,7 @@ import {
   uuidProperty,
 } from "./common.dto";
 import { ContractTag, Endpoint, notImplemented } from "./endpoint";
+import { Authenticated, RequirePermission } from "../../modules/iam/rbac/access.decorators";
 
 import type { CohortAge, CursorPage, ItemList, Os } from "./common.dto";
 
@@ -259,21 +260,25 @@ export class CampaignAppMapping {
 @ContractTag("catalog")
 @Controller()
 export class CatalogContractController {
+  @Authenticated()
   @Endpoint.get("apps", { operationId: "listApps", summary: "Apps in the user's App Scope", response: AppPage })
   listApps(@Query() query: CursorQuery): CursorPage<App> {
     return notImplemented({ query });
   }
 
+  @RequirePermission("connections.manage")
   @Endpoint.post("apps", { operationId: "createApp", summary: "Register an App", response: App })
   createApp(@Body() body: AppInput): App {
     return notImplemented({ body });
   }
 
+  @RequirePermission("connections.manage")
   @Endpoint.put("apps/:id", { operationId: "updateApp", summary: "Update an App", response: App, params: ID_PARAM })
   updateApp(@Param("id") id: string, @Body() body: AppInput): App {
     return notImplemented({ id, body });
   }
 
+  @RequirePermission("connections.view")
   @Endpoint.get("ad-accounts", {
     operationId: "listAdAccounts",
     summary: "Ad Accounts discovered by credentials",
@@ -283,6 +288,7 @@ export class CatalogContractController {
     return notImplemented({ query });
   }
 
+  @RequirePermission("connections.manage")
   @Endpoint.patch("ad-accounts/:id", {
     operationId: "updateAdAccount",
     summary: "Track or untrack an Ad Account",
@@ -293,11 +299,13 @@ export class CatalogContractController {
     return notImplemented({ id, body });
   }
 
+  @RequirePermission("connections.view")
   @Endpoint.get("credentials", { operationId: "listCredentials", summary: "Credentials", response: CredentialList })
   listCredentials(): ItemList<Credential> {
     return notImplemented();
   }
 
+  @RequirePermission("connections.manage")
   @Endpoint.post("credentials", {
     operationId: "createCredential",
     summary: "Validate with the platform, encrypt and store (step-up)",
@@ -307,6 +315,7 @@ export class CatalogContractController {
     return notImplemented({ body });
   }
 
+  @RequirePermission("connections.manage")
   @Endpoint.put("credentials/:id", {
     operationId: "replaceCredential",
     summary: "Replace a credential secret (step-up)",
@@ -317,6 +326,7 @@ export class CatalogContractController {
     return notImplemented({ id, body });
   }
 
+  @RequirePermission("connections.view")
   @Endpoint.get("adjust-mappings", {
     operationId: "listAdjustMappings",
     summary: "App and OS to Adjust app token",
@@ -326,6 +336,7 @@ export class CatalogContractController {
     return notImplemented();
   }
 
+  @RequirePermission("connections.manage")
   @Endpoint.put("adjust-mappings/:app_id", {
     operationId: "updateAdjustMapping",
     summary: "Set the Adjust app token of an App",
@@ -336,6 +347,7 @@ export class CatalogContractController {
     return notImplemented({ appId, body });
   }
 
+  @RequirePermission("connections.manage")
   @Endpoint.put("campaigns/:id/app", {
     operationId: "assignCampaignApp",
     summary: "Assign an App to an Unmapped Campaign",
@@ -346,6 +358,7 @@ export class CatalogContractController {
     return notImplemented({ id, body });
   }
 
+  @RequirePermission("connections.view")
   @Endpoint.get("naming-conventions", {
     operationId: "listNamingConventions",
     summary: "Naming Convention versions",
@@ -355,6 +368,7 @@ export class CatalogContractController {
     return notImplemented({ query });
   }
 
+  @RequirePermission("connections.manage")
   @Endpoint.post("naming-conventions", {
     operationId: "createNamingConvention",
     summary: "Create a new Naming Convention version",
@@ -364,6 +378,7 @@ export class CatalogContractController {
     return notImplemented({ body });
   }
 
+  @RequirePermission("connections.view")
   @Endpoint.post("naming-conventions/:id/preview", {
     operationId: "previewNamingConvention",
     summary: "Parse a sample name with a convention",

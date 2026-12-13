@@ -13,6 +13,7 @@ import {
   Overview,
   OverviewQuery,
 } from "./evaluation.dto";
+import { RequirePermission } from "../../modules/iam/rbac/access.decorators";
 
 import type { CursorPage } from "./common.dto";
 import type { CampaignRow, CreativeRow } from "./evaluation.dto";
@@ -58,16 +59,19 @@ export class CreativeSplitRequest {
 @ContractTag("analytics")
 @Controller()
 export class AnalyticsContractController {
+  @RequirePermission("overview.view")
   @Endpoint.get("overview", { operationId: "getOverview", summary: "KPIs and daily series", response: Overview })
   overview(@Query() query: OverviewQuery): Overview {
     return notImplemented({ query });
   }
 
+  @RequirePermission("campaigns.view")
   @Endpoint.get("campaigns", { operationId: "listCampaigns", summary: "Campaigns", response: CampaignPage })
   listCampaigns(@Query() query: CampaignListQuery): CursorPage<CampaignRow> {
     return notImplemented({ query });
   }
 
+  @RequirePermission("campaigns.view")
   @Endpoint.get("campaigns/:id", {
     operationId: "getCampaign",
     summary: "Campaign with Gate, Score, Cohort curve and Velocity",
@@ -82,11 +86,13 @@ export class AnalyticsContractController {
 @ContractTag("creatives")
 @Controller("creatives")
 export class CreativesContractController {
+  @RequirePermission("creatives.view")
   @Endpoint.get("", { operationId: "listCreatives", summary: "Creatives", response: CreativePage })
   listCreatives(@Query() query: CreativeListQuery): CursorPage<CreativeRow> {
     return notImplemented({ query });
   }
 
+  @RequirePermission("creatives.merge_split")
   @Endpoint.post("merge", {
     operationId: "mergeCreatives",
     summary: "Merge Creatives into one Creative Identity",
@@ -97,6 +103,7 @@ export class CreativesContractController {
     return notImplemented({ body });
   }
 
+  @RequirePermission("creatives.view")
   @Endpoint.get(":id", {
     operationId: "getCreative",
     summary: "Creative with Attributes, Platform Media and Evaluations",
@@ -107,6 +114,7 @@ export class CreativesContractController {
     return notImplemented({ id });
   }
 
+  @RequirePermission("creatives.edit_attributes")
   @Endpoint.put(":id/attributes", {
     operationId: "updateCreativeAttributes",
     summary: "Set manual Creative Attributes",
@@ -117,6 +125,7 @@ export class CreativesContractController {
     return notImplemented({ id, body });
   }
 
+  @RequirePermission("creatives.merge_split")
   @Endpoint.post(":id/split", {
     operationId: "splitCreative",
     summary: "Move Platform Media to a new Creative",

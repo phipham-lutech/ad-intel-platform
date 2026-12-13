@@ -9,6 +9,8 @@ export interface MemoryAccessUser {
   allApps?: boolean;
   appIds?: string[];
   status?: "active" | "disabled";
+  // The role or the system flag forces 2FA, and the user has not enrolled.
+  mustEnrolTwoFactor?: boolean;
 }
 
 export class MemoryAccessRepository implements AccessRepository {

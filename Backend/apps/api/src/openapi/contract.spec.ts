@@ -1,12 +1,11 @@
 import { readFileSync } from "node:fs";
 
-import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
-import { Test } from "@nestjs/testing";
-
-import { AppModule } from "../app.module";
-import { API_PREFIX, configureApiPrefix } from "./api-prefix";
+import { API_PREFIX } from "./api-prefix";
 import { buildOpenApiDocument, type OpenApiDocument } from "./document";
 import { OPENAPI_PATH, renderOpenApiYaml } from "./generate";
+import { createRbacTestApp } from "../modules/iam/rbac/testing/rbac-test-app";
+
+import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 
 const IMPLEMENTED = new Set([
   "POST /auth/login",
@@ -18,6 +17,7 @@ const IMPLEMENTED = new Set([
   "POST /auth/2fa/disable",
   "POST /auth/step-up",
   "GET /audit",
+  "GET /permissions",
 ]);
 
 const METHODS = ["get", "post", "put", "patch", "delete"] as const;
@@ -29,14 +29,12 @@ function concretePath(path: string): string {
 describe("api contract", () => {
   let app: NestFastifyApplication;
   let document: OpenApiDocument;
+  let adminHeaders: Record<string, string>;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
-    app.useLogger(false);
-    configureApiPrefix(app);
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    const t = await createRbacTestApp({ fullApp: true });
+    app = t.app;
+    adminHeaders = await t.addUser("contract-admin", { roleCode: "admin" });
     document = buildOpenApiDocument(app);
   });
 
@@ -48,7 +46,7 @@ describe("api contract", () => {
     expect(readFileSync(OPENAPI_PATH, "utf8")).toBe(await renderOpenApiYaml(document));
   });
 
-  it("answers every stub with 501 NOT_IMPLEMENTED under the API prefix", async () => {
+  it("answers every stub with 501 NOT_IMPLEMENTED for a caller who holds every permission", async () => {
     const fastify = app.getHttpAdapter().getInstance();
     const failures: string[] = [];
     for (const [path, item] of Object.entries(document.paths)) {
@@ -58,11 +56,32 @@ describe("api contract", () => {
         const response = await fastify.inject({
           method: method.toUpperCase() as Uppercase<(typeof METHODS)[number]>,
           url: `${API_PREFIX}${concretePath(path)}`,
+          headers: adminHeaders,
           ...(method === "get" || method === "delete" ? {} : { payload: {} }),
         });
         const body: unknown = response.json();
         if (response.statusCode !== 501 || JSON.stringify(body) !== '{"code":"NOT_IMPLEMENTED"}') {
           failures.push(`${method} ${path} -> ${String(response.statusCode)} ${response.body}`);
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
+  it("turns an anonymous caller away from every route except login", async () => {
+    const fastify = app.getHttpAdapter().getInstance();
+    const failures: string[] = [];
+    for (const [path, item] of Object.entries(document.paths)) {
+      for (const method of METHODS) {
+        if (!(item as Record<string, unknown>)[method] || `${method.toUpperCase()} ${path}` === "POST /auth/login")
+          continue;
+        const response = await fastify.inject({
+          method: method.toUpperCase() as Uppercase<(typeof METHODS)[number]>,
+          url: `${API_PREFIX}${concretePath(path)}`,
+          ...(method === "get" || method === "delete" ? {} : { payload: {} }),
+        });
+        if (response.statusCode !== 401 && response.statusCode !== 403) {
+          failures.push(`${method} ${path} -> ${String(response.statusCode)}`);
         }
       }
     }

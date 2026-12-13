@@ -6,6 +6,7 @@ import { AuthService } from "./auth.service";
 import { clearSessionCookies, readSessionId, writeSessionCookies } from "./cookies";
 import { LoginRequest, ChangePasswordRequest, Session } from "../../../openapi/contract/auth.contract";
 import { ContractTag, Endpoint } from "../../../openapi/contract/endpoint";
+import { Authenticated, Public } from "../rbac/access.decorators";
 import { AllowPendingTwoFactor } from "../two-factor/allow-pending-two-factor";
 
 import type { AuthOptions } from "./auth.config";
@@ -20,6 +21,7 @@ export class AuthController {
   ) {}
 
   @AllowPendingTwoFactor()
+  @Public()
   @Endpoint.post("login", {
     operationId: "login",
     summary: "Log in with email and password",
@@ -39,6 +41,7 @@ export class AuthController {
 
   @UseGuards(SessionGuard)
   @AllowPendingTwoFactor()
+  @Authenticated()
   @Endpoint.post("logout", { operationId: "logout", summary: "End the current session" })
   async logout(@CurrentAuth() auth: AuthContext, @Res({ passthrough: true }) reply: HttpReply): Promise<void> {
     await this.auth.logout(auth);
@@ -47,12 +50,14 @@ export class AuthController {
 
   @UseGuards(SessionGuard)
   @AllowPendingTwoFactor()
+  @Authenticated()
   @Endpoint.get("me", { operationId: "getMe", summary: "Current user and CSRF token", response: Session })
   me(@CurrentAuth() auth: AuthContext): Promise<Session> {
     return this.auth.me(auth);
   }
 
   @UseGuards(SessionGuard)
+  @Authenticated()
   @Endpoint.post("password", { operationId: "changePassword", summary: "Change own password" })
   changePassword(@CurrentAuth() auth: AuthContext, @Body() body: ChangePasswordRequest): Promise<void> {
     return this.auth.changePassword(auth, body);
