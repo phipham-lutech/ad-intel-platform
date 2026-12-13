@@ -7,9 +7,9 @@ use async_trait::async_trait;
 use chrono::NaiveDate;
 use contracts::ingest_raw_v1::IngestRaw;
 use rust_decimal::Decimal;
-use sha2::{Digest, Sha256};
 
 use super::account::{AccountDirectory, AccountRecord};
+use super::decode::sha256_hex;
 use super::error::Transient;
 use super::fx::{DatedRate, FxRates};
 
@@ -82,10 +82,6 @@ impl AccountDirectory for StaticAccounts {
             .get(&(platform_code.to_owned(), external_id.to_owned()))
             .cloned())
     }
-}
-
-pub fn sha256_hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 // A message whose r2_key and sha256 are the real ones of `payload` (the uncompressed JSON bytes).
