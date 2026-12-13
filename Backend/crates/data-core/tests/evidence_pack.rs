@@ -44,6 +44,7 @@ fn request_json() -> Value {
             "platform_only": false
         },
         "window": {"from": "2026-11-29", "to": "2026-12-12"},
+        "monetization": "iap",
         "thresholds": {},
         "gate_inputs": {
             "active_days": 12,
@@ -360,6 +361,103 @@ fn thresholds_come_from_the_formula_version() {
         .collect();
 
     assert_eq!(gates, [(false, "14".to_owned()), (false, "5000".to_owned())]);
+}
+
+fn g1_of(pack: &EvidencePack) -> (bool, String, String) {
+    let g1 = pack.gates.iter().find(|gate| gate.gate.as_str() == "G1").unwrap();
+    (
+        g1.passed,
+        g1.observed.as_ref().unwrap().to_string(),
+        g1.threshold.to_string(),
+    )
+}
+
+#[test]
+fn a_subscription_app_on_android_needs_ten_days_by_default() {
+    let mut request = request_json();
+    request["monetization"] = json!("sub");
+    request["gate_inputs"]["active_days"] = json!(8);
+
+    assert_eq!(g1_of(&pack_of(request)), (false, "8".to_owned(), "10".to_owned()));
+}
+
+#[test]
+fn a_non_subscription_app_on_android_needs_seven_days_by_default() {
+    for monetization in ["iaa", "iap", "hybrid"] {
+        let mut request = request_json();
+        request["monetization"] = json!(monetization);
+        request["gate_inputs"]["active_days"] = json!(8);
+
+        assert_eq!(
+            g1_of(&pack_of(request)),
+            (true, "8".to_owned(), "7".to_owned()),
+            "{monetization}"
+        );
+    }
+}
+
+#[test]
+fn monetization_is_required_and_checked() {
+    let mut missing = request_json();
+    missing.as_object_mut().unwrap().remove("monetization");
+    assert!(serde_json::from_value::<EvidenceRequest>(missing).is_err());
+
+    let mut unknown = request_json();
+    unknown["monetization"] = json!("subscription");
+    assert!(serde_json::from_value::<EvidenceRequest>(unknown).is_err());
+}
+
+#[test]
+fn the_hash_ignores_trailing_zeros_in_the_peer_percentile() {
+    let mut padded = request_json();
+    padded["metrics"][1]["peer_percentile"] = json!("78.50");
+    let pack = pack_of(padded);
+
+    assert_eq!(pack.facts[1].peer_percentile.as_ref().unwrap().as_str(), "78.5");
+    assert_eq!(pack.evidence_pack_hash, pack_of(request_json()).evidence_pack_hash);
+}
+
+#[test]
+fn too_many_trend_facts_are_dropped_instead_of_failing() {
+    let names = [
+        "spend_usd",
+        "impressions",
+        "link_clicks",
+        "attributed_installs",
+        "click_through_installs",
+        "view_through_installs",
+        "cpm",
+        "link_ctr",
+        "cpc",
+        "ct_cvr",
+        "mmp_cvr",
+        "ipm",
+        "cpi",
+        "platform_cpi",
+        "roas_all",
+        "roas_ad",
+        "roas_iap",
+        "roas_sub",
+        "ltv",
+        "hook_rate",
+        "retention",
+        "score",
+        "s_rev",
+        "s_acq",
+    ];
+    let mut request = request_json();
+    request["metrics"] = Value::Array(
+        names
+            .iter()
+            .map(|name| json!({"metric": name, "unit": "ratio", "value": "1", "daily": ["1", "2", "4", "7"]}))
+            .collect(),
+    );
+    let pack = build_pack_within(&parse(request), usize::MAX).expect("pack builds");
+    let values = pack.facts.iter().filter(|fact| fact.stat == FactStat::Value).count();
+
+    assert_eq!(pack.facts.len(), 60);
+    assert_eq!(values, names.len());
+    assert!(contiguous(&pack));
 }
 
 #[test]

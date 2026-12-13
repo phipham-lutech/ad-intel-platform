@@ -11,7 +11,7 @@ use serde::Serialize;
 
 pub use build::{BuildError, MAX_INSIGHTS, MAX_PACK_TOKENS, build_pack, build_pack_within, estimate_tokens, hash_of};
 pub use canonical::{canonical_json, sha256_hex};
-pub use request::{EvidenceRequest, GateInputsRequest, InsightRequest, InsightStatus, MetricRequest};
+pub use request::{EvidenceRequest, GateInputsRequest, InsightRequest, InsightStatus, MetricRequest, Monetization};
 
 #[derive(Serialize)]
 struct ErrorBody {

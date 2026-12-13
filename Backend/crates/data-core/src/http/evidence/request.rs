@@ -17,12 +17,29 @@ pub struct EvidenceRequest {
     pub subject: Subject,
     // The Evaluation window the metric values were measured over.
     pub window: DateRange,
+    // apps.monetization of the subject's App. A subscription App waits 10 days for G1 by default, as on iOS.
+    pub monetization: Monetization,
     // formula_versions.thresholds of the Evaluation's Formula Version.
     pub thresholds: Value,
     pub gate_inputs: GateInputsRequest,
     pub metrics: Vec<MetricRequest>,
     #[serde(default)]
     pub insights: Vec<InsightRequest>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Monetization {
+    Iaa,
+    Iap,
+    Sub,
+    Hybrid,
+}
+
+impl Monetization {
+    pub fn is_subscription(self) -> bool {
+        self == Self::Sub
+    }
 }
 
 fn explicit_null<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>

@@ -18,12 +18,13 @@ use crate::metrics::{Derived, Reading, acceleration, velocity};
 pub const MAX_PACK_TOKENS: usize = 3_000;
 pub const MAX_INSIGHTS: usize = 5;
 const MAX_DAILY_POINTS: usize = 400;
+const MAX_FACTS: usize = 60;
 const PLACEHOLDER_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
 #[derive(Debug)]
 pub enum BuildError {
     NoMetrics,
-    TooManyFacts(usize),
+    TooManyMetrics(usize),
     DuplicateMetric(&'static str),
     WindowOutOfOrder,
     SeriesTooLong(&'static str),
@@ -36,7 +37,9 @@ impl fmt::Display for BuildError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NoMetrics => write!(f, "metrics must hold at least one metric"),
-            Self::TooManyFacts(count) => write!(f, "{count} facts do not fit the 60 a pack may hold"),
+            Self::TooManyMetrics(count) => {
+                write!(f, "{count} metrics do not fit the {MAX_FACTS} facts a pack may hold")
+            }
             Self::DuplicateMetric(name) => write!(f, "metric {name} is listed twice"),
             Self::WindowOutOfOrder => write!(f, "window.from must not be after window.to"),
             Self::SeriesTooLong(name) => write!(f, "daily series of {name} is longer than {MAX_DAILY_POINTS} days"),
@@ -79,6 +82,15 @@ pub fn build_pack_within(request: &EvidenceRequest, max_tokens: usize) -> Result
         return Err(BuildError::WindowOutOfOrder);
     }
     let mut facts = fact_drafts(request)?;
+    // The contract caps a pack at 60 facts: past that, trend facts go the same way the size cut takes them.
+    while facts.len() > MAX_FACTS {
+        match facts.iter().rposition(|fact| fact.stat != FactStat::Value) {
+            Some(index) => {
+                facts.remove(index);
+            }
+            None => return Err(BuildError::TooManyMetrics(facts.len())),
+        }
+    }
     let gates = gate_drafts(request)?;
     let mut insights = pick_insights(&request.insights)?;
     loop {
@@ -168,6 +180,11 @@ fn optional_decimal_text(value: Option<Decimal>) -> Result<Option<common_v1::Dec
     value.map(decimal_text).transpose()
 }
 
+fn percent_text(value: &common_v1::Percent) -> Result<common_v1::Percent, BuildError> {
+    let parsed = parse_decimal(value.as_str())?;
+    Ok(common_v1::Percent::try_from(parsed.normalize().to_string())?)
+}
+
 fn fact_drafts(request: &EvidenceRequest) -> Result<Vec<Fact>, BuildError> {
     if request.metrics.is_empty() {
         return Err(BuildError::NoMetrics);
@@ -179,9 +196,6 @@ fn fact_drafts(request: &EvidenceRequest) -> Result<Vec<Fact>, BuildError> {
             return Err(BuildError::DuplicateMetric(metric.metric.as_str()));
         }
         facts.extend(metric_facts(request, metric)?);
-    }
-    if facts.len() > 60 {
-        return Err(BuildError::TooManyFacts(facts.len()));
     }
     Ok(facts)
 }
@@ -222,14 +236,17 @@ fn fact_of(
     stat: FactStat,
     value: Option<Decimal>,
 ) -> Result<Fact, BuildError> {
-    let ranked = stat == FactStat::Value;
+    let peer_percentile = match (&metric.peer_percentile, stat) {
+        (Some(percent), FactStat::Value) => Some(percent_text(percent)?),
+        _ => None,
+    };
     Ok(Fact {
         id: EvidenceId::try_from("E1".to_owned())?,
         metric: metric.metric,
         stat,
         value: optional_decimal_text(value)?,
         unit: metric.unit,
-        peer_percentile: if ranked { metric.peer_percentile.clone() } else { None },
+        peer_percentile,
         cohort_age: metric.cohort_age,
         window: request.window.clone(),
     })
@@ -324,7 +341,7 @@ fn gate_drafts(request: &EvidenceRequest) -> Result<Vec<GateResult>, BuildError>
         ContractOs::Android => Os::Android,
         ContractOs::Ios => Os::Ios,
     };
-    let defaults = GateThresholds::spec_default(os, false);
+    let defaults = GateThresholds::spec_default(os, request.monetization.is_subscription());
     let thresholds = GateThresholds::from_json(&request.thresholds, os, &defaults)?;
     let inputs = gate_inputs(&request.gate_inputs)?;
     let results = check_gates(&thresholds, &inputs);
