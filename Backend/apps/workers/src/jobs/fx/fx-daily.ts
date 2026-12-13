@@ -1,5 +1,7 @@
 import type { FxEventPublisher, FxProvider, FxQuoteFetcher, FxRateKey, FxRateStore } from "./types";
 
+// An earlier day keeps its open fx_provisional alert and is retried through Vietcombank only while it is inside this
+// window; after that it stays Provisional until an admin sets an override.
 export const FX_FALLBACK_WINDOW_DAYS = 7;
 export const REPORTING_TZ = "Asia/Ho_Chi_Minh";
 
@@ -49,7 +51,9 @@ interface Fetched {
 }
 
 // Vietcombank sell rate is the official source. open.er-api only serves its latest table, so it can stand in for the
-// current Reporting Date and never for an earlier day being retried.
+// current Reporting Date and never for an earlier day being retried. A day stored from open.er-api is final: later runs
+// do not upgrade it to the Vietcombank rate.
+// UNVERIFIED(SPK-004): Vietcombank publishes the new day's table by the 00:05 UTC+7 run, else days fall to open.er-api
 async function fetchOfficial(deps: FxDailyDeps, key: FxRateKey, today: string): Promise<Fetched | null> {
   try {
     const quote = await deps.vietcombank(key.currency, key.rateDate);
@@ -95,22 +99,24 @@ export async function runFxDaily(deps: FxDailyDeps): Promise<FxDailyOutcome> {
       else outcome.skipped.push(key);
       continue;
     }
-    const saved = await deps.store.saveProviderRate({ ...key, ...fetched });
+    // fx.updated goes out before the row commits: a failed publish rolls the row back (and keeps the provisional alert
+    // open), so the retry inserts and announces again. A crash after publish and before commit only repeats the event,
+    // which consumers already treat idempotently. An admin override already decides the effective rate of that day, so
+    // a provider row beside it is not announced.
+    const saved = await deps.store.saveProviderRate({ ...key, ...fetched }, async (pending) => {
+      if (pending.overridden) return;
+      await deps.events.publishFxUpdated({
+        ...key,
+        rate: pending.storedRate,
+        provider: fetched.provider,
+        replacedProvisional: pending.replacedProvisional,
+      });
+    });
     if (!saved.inserted) {
       outcome.skipped.push(key);
       continue;
     }
-    // An admin override already decides the effective rate of that day, so a provider row beside it changes nothing.
-    const published = !saved.overridden;
-    if (published) {
-      await deps.events.publishFxUpdated({
-        ...key,
-        rate: saved.storedRate,
-        provider: fetched.provider,
-        replacedProvisional: saved.replacedProvisional,
-      });
-    }
-    outcome.stored.push({ ...key, provider: fetched.provider, rate: saved.storedRate, published });
+    outcome.stored.push({ ...key, provider: fetched.provider, rate: saved.storedRate, published: !saved.overridden });
   }
   return outcome;
 }

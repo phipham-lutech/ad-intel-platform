@@ -171,6 +171,48 @@ describe("fx-daily job", () => {
     expect(store.rates.has("2026-12-01|VND|false")).toBe(false);
   });
 
+  it("still announces the rate on retry when publishing fx.updated failed once", async () => {
+    const { store, events, deps } = setup();
+    let failures = 1;
+    const flaky = {
+      publishFxUpdated: async (notice: Parameters<RecordingFxEvents["publishFxUpdated"]>[0]) => {
+        if (failures > 0) {
+          failures -= 1;
+          throw new Error("XADD failed");
+        }
+        await events.publishFxUpdated(notice);
+      },
+    };
+    await expect(runFxDaily({ ...deps, events: flaky })).rejects.toThrow("XADD failed");
+    expect(store.rates.has(`${TODAY}|VND|false`)).toBe(false);
+    const retry = await runFxDaily({ ...deps, events: flaky });
+    expect(retry.stored).toHaveLength(1);
+    expect(events.notices).toEqual([
+      { rateDate: TODAY, currency: "VND", rate: "26170.00", provider: "vietcombank", replacedProvisional: false },
+    ]);
+  });
+
+  it("keeps an earlier day's provisional alert open when its fx.updated could not be published", async () => {
+    const day = "2026-12-12";
+    const { store, events, deps } = setup();
+    await store.raiseProvisional({ rateDate: day, currency: "VND" });
+    let failures = 1;
+    const flaky = {
+      publishFxUpdated: async (notice: Parameters<RecordingFxEvents["publishFxUpdated"]>[0]) => {
+        if (notice.rateDate === day && failures > 0) {
+          failures -= 1;
+          throw new Error("XADD failed");
+        }
+        await events.publishFxUpdated(notice);
+      },
+    };
+    await expect(runFxDaily({ ...deps, events: flaky })).rejects.toThrow("XADD failed");
+    expect(store.alerts.get(`${day}|VND`)?.status).toBe("open");
+    await runFxDaily({ ...deps, events: flaky });
+    expect(store.alerts.get(`${day}|VND`)?.status).toBe("resolved");
+    expect(events.notices.find((notice) => notice.rateDate === day)?.replacedProvisional).toBe(true);
+  });
+
   it("exposes the run as the tick handler of the fx-daily queue", async () => {
     const { store, deps } = setup();
     const tick = createFxDailyTick(deps);

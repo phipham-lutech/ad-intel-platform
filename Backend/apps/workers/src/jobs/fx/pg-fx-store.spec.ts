@@ -154,6 +154,27 @@ suite("PgFxRateStore against Postgres", () => {
     expect((await rows()).map((row) => row.rate_date)).toEqual([EARLIER, TODAY]);
   });
 
+  it("rolls the rate back and keeps the alert open when fx.updated fails, so the retry announces it", async () => {
+    await store.raiseProvisional({ rateDate: EARLIER, currency: CURRENCY });
+    let failures = 1;
+    const flaky: FxDailyDeps["events"] = {
+      publishFxUpdated: async (notice) => {
+        if (failures > 0) {
+          failures -= 1;
+          throw new Error("XADD failed");
+        }
+        await events.publishFxUpdated(notice);
+      },
+    };
+    await expect(runFxDaily(deps({ events: flaky }))).rejects.toThrow("XADD failed");
+    expect(await rows()).toEqual([]);
+    expect(await alerts()).toEqual([{ status: "open", rate_date: EARLIER }]);
+    await runFxDaily(deps({ events: flaky }));
+    expect(await alerts()).toEqual([{ status: "resolved", rate_date: EARLIER }]);
+    expect(events.notices.find((notice) => notice.rateDate === EARLIER)?.replacedProvisional).toBe(true);
+    expect((await rows()).map((row) => row.rate_date)).toEqual([EARLIER, TODAY]);
+  });
+
   it("does not raise an alert for a day that already has a rate", async () => {
     await runFxDaily(deps({}));
     await expect(store.raiseProvisional({ rateDate: TODAY, currency: CURRENCY })).resolves.toBe(false);

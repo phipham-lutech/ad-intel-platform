@@ -1,4 +1,4 @@
-import type { FxRateKey, FxRateStore, FxRateWrite, FxSaveOutcome } from "./types";
+import type { FxRateKey, FxRateStore, FxRateWrite, FxSaveHook, FxSaveOutcome } from "./types";
 import type { Pool, PoolClient } from "pg";
 
 const PROVISIONAL_KIND = "fx_provisional";
@@ -32,11 +32,12 @@ export class PgFxRateStore implements FxRateStore {
     return result.rows.map((row) => ({ rateDate: row.rate_date, currency: row.currency }));
   }
 
-  async saveProviderRate(write: FxRateWrite): Promise<FxSaveOutcome> {
+  async saveProviderRate(write: FxRateWrite, beforeCommit?: FxSaveHook): Promise<FxSaveOutcome> {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
       const outcome = await this.save(client, write);
+      if (outcome.inserted && beforeCommit) await beforeCommit(outcome);
       await client.query("COMMIT");
       return outcome;
     } catch (error) {

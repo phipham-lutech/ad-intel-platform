@@ -1,4 +1,12 @@
-import type { FxEventPublisher, FxRateKey, FxRateStore, FxRateWrite, FxSaveOutcome, FxUpdateNotice } from "../types";
+import type {
+  FxEventPublisher,
+  FxRateKey,
+  FxRateStore,
+  FxRateWrite,
+  FxSaveHook,
+  FxSaveOutcome,
+  FxUpdateNotice,
+} from "../types";
 
 export class MemoryFxStore implements FxRateStore {
   readonly currencies: string[] = [];
@@ -28,27 +36,24 @@ export class MemoryFxStore implements FxRateStore {
     this.rates.set(MemoryFxStore.idOf(key, true), { rate, provider: "admin", isOverride: true });
   }
 
-  saveProviderRate(write: FxRateWrite): Promise<FxSaveOutcome> {
+  async saveProviderRate(write: FxRateWrite, beforeCommit?: FxSaveHook): Promise<FxSaveOutcome> {
     const id = MemoryFxStore.idOf(write, false);
     const existing = this.rates.get(id);
     if (existing) {
-      return Promise.resolve({
-        inserted: false,
-        overridden: false,
-        replacedProvisional: false,
-        storedRate: existing.rate,
-      });
+      return { inserted: false, overridden: false, replacedProvisional: false, storedRate: existing.rate };
     }
-    this.rates.set(id, { rate: write.rate, provider: write.provider, isOverride: false });
     const alert = this.alerts.get(MemoryFxStore.alertIdOf(write));
     const replacedProvisional = alert?.status === "open";
-    if (alert && replacedProvisional) alert.status = "resolved";
-    return Promise.resolve({
+    const outcome: FxSaveOutcome = {
       inserted: true,
       overridden: this.rates.has(MemoryFxStore.idOf(write, true)),
       replacedProvisional,
       storedRate: write.rate,
-    });
+    };
+    if (beforeCommit) await beforeCommit(outcome);
+    this.rates.set(id, { rate: write.rate, provider: write.provider, isOverride: false });
+    if (alert && replacedProvisional) alert.status = "resolved";
+    return outcome;
   }
 
   raiseProvisional(key: FxRateKey): Promise<boolean> {
