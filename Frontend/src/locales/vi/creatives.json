@@ -86,6 +86,7 @@
     "saveSuccess": "Đã lưu attribute",
     "saveError": "Không lưu được attribute",
     "noChange": "Chưa có thay đổi",
+    "clearHint": "Không xóa được giá trị, ô trống sẽ giữ giá trị hiện tại",
     "errors": {
       "number": "Nhập số không âm",
       "length": "Tối đa 64 ký tự"
@@ -147,7 +148,8 @@
     "generic": "Không tải được dữ liệu",
     "NOT_FOUND": "Không tìm thấy dữ liệu",
     "VALIDATION_FAILED": "Dữ liệu không hợp lệ",
-    "FORBIDDEN": "Bạn chưa có quyền thực hiện thao tác này"
+    "FORBIDDEN": "Bạn chưa có quyền thực hiện thao tác này",
+    "PERMISSION_DENIED": "Bạn chưa có quyền thực hiện thao tác này"
   },
   "kind": {
     "video": "Video",

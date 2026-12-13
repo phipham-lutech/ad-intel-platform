@@ -167,11 +167,20 @@ describe("Creative detail: attributes", () => {
     expect(calls).toBe(0);
   });
 
+  it("explains that clearing an existing value is not saved", async () => {
+    const user = userEvent.setup();
+    await mount(`/creatives/${RICH_ID}`);
+    await user.click(await screen.findByRole("button", { name: "Sửa" }));
+    await user.clear(screen.getByRole("combobox", { name: "Giá trị CTA" }));
+    expect(screen.getByText("Không xóa được giá trị, ô trống sẽ giữ giá trị hiện tại")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Lưu" })).toBeDisabled();
+  });
+
   it("shows the server error and stays in edit mode when saving fails", async () => {
     const user = userEvent.setup();
     server.use(
       http.put("*/api/v1/creatives/:id/attributes", () =>
-        HttpResponse.json({ code: "FORBIDDEN", params: {} }, { status: 403 }),
+        HttpResponse.json({ code: "PERMISSION_DENIED", params: {} }, { status: 403 }),
       ),
     );
     await mount(`/creatives/${RICH_ID}`);

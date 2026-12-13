@@ -71,6 +71,20 @@ export const validateAttributeValue = (name: string, raw: string): ValidationIss
   return null;
 };
 
+export const valueSuggestionsFor = (
+  name: string,
+  attributeLists: readonly (readonly Schemas["AttributeValue"][])[],
+): string[] => {
+  const values = new Set<string>(isKnownAttribute(name) ? ATTRIBUTE_SUGGESTIONS[name] : []);
+  for (const list of attributeLists) {
+    for (const attribute of list) if (attribute.attribute === name) values.add(attribute.value);
+  }
+  return [...values];
+};
+
+export const isClearedValue = (row: AttributeRow, draft: string): boolean =>
+  row.current !== null && draft.trim() === "";
+
 export const canConfirm = (row: AttributeRow): boolean => row.current !== null && row.current.source !== "manual";
 
 export const buildAttributeUpdate = (

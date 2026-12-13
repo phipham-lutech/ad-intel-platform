@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { API_BASE_PATH, createApiClient, toApiError } from "../../api/client";
+import { getClient, unwrap } from "../../app/api";
 import { DEFAULT_FILTERS, resolveRange } from "../../components/filters";
 
 import type { ApiClient, ApiError, Schemas } from "../../api/client";
@@ -37,18 +37,6 @@ interface CreativeQuery {
   cursor?: string;
   limit?: number;
 }
-
-let shared: ApiClient | undefined;
-
-const getClient = (): ApiClient => {
-  shared ??= createApiClient({ baseUrl: `${globalThis.location.origin}${API_BASE_PATH}` });
-  return shared;
-};
-
-const unwrap = <T>(result: { data?: T | undefined; error?: unknown; response: Response }): T => {
-  if (result.data === undefined) throw toApiError(result.error, result.response.status);
-  return result.data;
-};
 
 export const buildCreativeQuery = (filters: FilterState, options: CreativeQueryOptions, now?: Date): CreativeQuery => {
   const text = options.q?.trim() ?? "";

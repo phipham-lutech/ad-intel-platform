@@ -88,10 +88,27 @@ describe("Creatives list", () => {
     await waitForRows();
     expect(screen.getByRole("combobox", { name: "Giá trị attribute" })).toBeDisabled();
     await user.selectOptions(screen.getByRole("combobox", { name: "Attribute" }), "cta");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Giá trị attribute" }), "play_now");
+    await user.type(screen.getByRole("combobox", { name: "Giá trị attribute" }), "play_now");
     await waitFor(() => {
       expect(rowsOf().length).toBeGreaterThan(0);
       expect(rowsOf().length).toBeLessThan(24);
+    });
+  });
+
+  it("filters by a free-text attribute value outside the suggestion list", async () => {
+    const user = userEvent.setup();
+    const seen: (string | null)[] = [];
+    server.use(
+      http.get("*/api/v1/creatives", ({ request }) => {
+        seen.push(new URL(request.url).searchParams.get("attribute_value"));
+        return HttpResponse.json({ items: [], next_cursor: null });
+      }),
+    );
+    await mount("/creatives");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Attribute" }), "aspect_ratio");
+    await user.type(screen.getByRole("combobox", { name: "Giá trị attribute" }), "9:16");
+    await waitFor(() => {
+      expect(seen).toContain("9:16");
     });
   });
 

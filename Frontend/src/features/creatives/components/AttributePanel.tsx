@@ -14,6 +14,7 @@ import {
   buildAttributeRows,
   buildAttributeUpdate,
   canConfirm,
+  isClearedValue,
   isKnownAttribute,
   isTrusted,
   validateAttributeValue,
@@ -179,6 +180,9 @@ export function AttributePanel({ creativeId, attributes, canEdit }: AttributePan
                             {t(`attributes.errors.${issue}`)}
                           </span>
                         )}
+                        {isClearedValue(row, drafts[row.name] ?? "") ? (
+                          <span className="text-caption text-foreground-muted">{t("attributes.clearHint")}</span>
+                        ) : null}
                       </div>
                     ) : row.current === null ? (
                       <PendingValue value={null} reason={t("attributes.empty")} />

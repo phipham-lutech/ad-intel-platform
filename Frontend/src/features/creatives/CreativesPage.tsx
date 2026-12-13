@@ -1,6 +1,6 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Info, LayoutGrid, Rows3, Search } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../../components/Button";
@@ -17,7 +17,7 @@ import { useToast } from "../../components/Toast";
 import { Tooltip } from "../../components/Tooltip";
 
 import { useCreatives, useMergeCreatives } from "./api";
-import { ATTRIBUTE_NAMES, ATTRIBUTE_SUGGESTIONS, isKnownAttribute } from "./attributes";
+import { ATTRIBUTE_NAMES, MAX_VALUE_LENGTH, valueSuggestionsFor } from "./attributes";
 import { SORT_BY_COLUMN, useCreativeColumns } from "./components/CreativeColumns";
 import { CreativeGrid } from "./components/CreativeGrid";
 import { MergeDialog } from "./components/MergeDialog";
@@ -78,12 +78,14 @@ export function CreativesPage() {
   if (!showHookRate && sort?.columnId === "hookRate") setSort(DEFAULT_SORT);
 
   const debouncedText = useDebouncedValue(text, SEARCH_DEBOUNCE_MS);
+  const debouncedValue = useDebouncedValue(attributeValue, SEARCH_DEBOUNCE_MS);
+  const valueListId = useId();
   const page = cursors.length - 1;
   const query = useCreatives(filters, {
     label: toLabel(tab),
     q: debouncedText,
     attribute,
-    attributeValue,
+    attributeValue: debouncedValue,
     missingAttributes: missing,
     sort: sortKeyOf(sort),
     order: sort?.direction,
@@ -155,10 +157,13 @@ export function CreativesPage() {
     { value: "", label: t("toolbar.anyAttribute") },
     ...ATTRIBUTE_NAMES.map((name) => ({ value: name, label: t(`attributes.names.${name}`) })),
   ];
-  const valueOptions = [
-    { value: "", label: t("toolbar.anyValue") },
-    ...(isKnownAttribute(attribute) ? ATTRIBUTE_SUGGESTIONS[attribute] : []).map((value) => ({ value, label: value })),
-  ];
+  const valueSuggestions =
+    attribute === ""
+      ? []
+      : valueSuggestionsFor(
+          attribute,
+          rows.map((row) => row.attributes),
+        );
 
   const toolbar = (
     <div className="flex flex-wrap items-center gap-2">
@@ -189,16 +194,29 @@ export function CreativesPage() {
           resetFilterView();
         }}
       />
-      <SelectField
-        label={t("toolbar.attributeValue")}
+      <input
+        type="text"
+        aria-label={t("toolbar.attributeValue")}
+        placeholder={t("toolbar.anyValue")}
+        list={valueListId}
+        maxLength={MAX_VALUE_LENGTH}
         value={attributeValue}
-        options={valueOptions}
         disabled={attribute === ""}
-        onChange={(next) => {
-          setAttributeValue(next);
+        onChange={(event) => {
+          setAttributeValue(event.target.value);
           resetFilterView();
         }}
+        className={cn(
+          fieldClass,
+          "w-40 pl-2.5 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:opacity-60",
+          "[&::-webkit-calendar-picker-indicator]:hidden!",
+        )}
       />
+      <datalist id={valueListId}>
+        {valueSuggestions.map((value) => (
+          <option key={value} value={value} />
+        ))}
+      </datalist>
       <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 text-table text-foreground-muted">
         <input
           type="checkbox"

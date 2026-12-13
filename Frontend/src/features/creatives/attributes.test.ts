@@ -4,8 +4,10 @@ import {
   ATTRIBUTE_NAMES,
   buildAttributeRows,
   buildAttributeUpdate,
+  isClearedValue,
   isTrusted,
   validateAttributeValue,
+  valueSuggestionsFor,
 } from "./attributes";
 
 import type { Schemas } from "../../api/client";
@@ -109,5 +111,30 @@ describe("buildAttributeUpdate", () => {
   it("ignores a confirmation for an attribute without a value", () => {
     const rows = buildAttributeRows([]);
     expect(buildAttributeUpdate(rows, { cta: "" }, new Set(["cta"]))).toEqual([]);
+  });
+});
+
+describe("valueSuggestionsFor", () => {
+  it("merges the catalog suggestions with free-form values seen in the loaded rows", () => {
+    const seen = [[value("hook_type", "manual", "1.000", "unboxing"), value("cta", "naming", "0.950", "play_now")]];
+    const out = valueSuggestionsFor("hook_type", seen);
+    expect(out).toContain("question");
+    expect(out).toContain("unboxing");
+    expect(out).not.toContain("play_now");
+  });
+
+  it("uses only loaded values for attributes outside the catalog", () => {
+    expect(valueSuggestionsFor("theme", [[value("theme", "ai", "0.500", "halloween")]])).toEqual(["halloween"]);
+  });
+});
+
+describe("isClearedValue", () => {
+  it("is true only when an existing value is emptied", () => {
+    const row = buildAttributeRows([value("cta", "naming", "0.950", "play_now")]).find((item) => item.name === "cta");
+    expect(row).toBeDefined();
+    if (row === undefined) return;
+    expect(isClearedValue(row, "  ")).toBe(true);
+    expect(isClearedValue(row, "x")).toBe(false);
+    expect(isClearedValue({ name: "proof", current: null }, "")).toBe(false);
   });
 });
