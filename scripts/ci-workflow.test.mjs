@@ -29,7 +29,16 @@ test("runs on pull requests and on pushes to development", () => {
 });
 
 test("defines the expected parallel jobs", () => {
-  for (const name of ["commits", "repo-tooling", "backend", "rust", "frontend", "generated-files", "db-migrations"]) {
+  for (const name of [
+    "commits",
+    "repo-tooling",
+    "backend",
+    "rust",
+    "frontend",
+    "frontend-e2e",
+    "generated-files",
+    "db-migrations",
+  ]) {
     assert.ok(jobs[name], `job ${name}`);
   }
 });
@@ -96,6 +105,15 @@ test("frontend job runs lint, typecheck, format check, tests and build", () => {
   }
 });
 
+test("frontend-e2e job installs Chromium, runs Playwright and keeps failure screenshots as an artifact", () => {
+  const runs = runsOf("frontend-e2e");
+  assert.match(runs, /pnpm exec playwright install --with-deps chromium/);
+  assert.match(runs, /pnpm test:e2e/);
+  const upload = stepsOf("frontend-e2e").find((step) => step.uses?.startsWith("actions/upload-artifact@"));
+  assert.equal(upload?.if, "failure()");
+  assert.match(String(upload?.with?.path), /Frontend\/test-results/);
+});
+
 test("generated-files job fails when generated output drifts from the committed files", () => {
   assert.match(runsOf("generated-files"), /scripts\/check-generated-drift\.sh/);
 });
@@ -117,7 +135,7 @@ test("repo-tooling job runs on every event and runs the hook and CI script tests
 });
 
 test("pnpm jobs cache the pnpm store through setup-node", () => {
-  for (const name of ["backend", "frontend", "commits", "repo-tooling", "generated-files"]) {
+  for (const name of ["backend", "frontend", "frontend-e2e", "commits", "repo-tooling", "generated-files"]) {
     const setupNode = stepsOf(name).find((step) => step.uses?.startsWith("actions/setup-node@"));
     assert.equal(setupNode?.with?.cache, "pnpm", `${name} pnpm cache`);
     assert.ok(setupNode?.with?.["cache-dependency-path"], `${name} cache-dependency-path`);

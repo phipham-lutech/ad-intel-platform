@@ -170,6 +170,35 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
+  frontend-e2e:
+    name: Frontend (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: Frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - name: Keep failure screenshots, videos and traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failures
+          path: |
+            Frontend/test-results
+            Frontend/playwright-report
+          if-no-files-found: ignore
+          retention-days: 14
+
   generated-files:
     name: Generated files drift
     runs-on: ubuntu-latest
