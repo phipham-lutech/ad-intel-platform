@@ -1829,6 +1829,37 @@
       "linked_task": "CORE-007",
       "estimated_effort": 2,
       "status": "open"
+    },
+    {
+      "id": "DEF-EXP001-01",
+      "severity": "low",
+      "title": "pending_hours của Cost Export có thể trễ tới 15 phút khi watermark đổi mà rollup không commit",
+      "evidence": "Backend/crates/data-core/src/http/export/store.rs count_pending_hours đọc ingestion_watermarks khi dựng response, còn cache chỉ bị bỏ qua khi rollup commit và tăng generation của bundle. Watermark chuyển trạng thái (gap_retrying, anomaly_hold) mà không kèm thay đổi rollup thì entry cũ vẫn được phục vụ tới hết TTL 15 phút",
+      "origin": "EXP-001 review 2026-12-14",
+      "module": "data-core",
+      "affected": [
+        "Backend/crates/data-core/src/http/export/store.rs",
+        "Backend/crates/data-core/src/http/export/cache.rs"
+      ],
+      "recommendation": "Chấp nhận độ trễ tối đa 15 phút vì spend trong body vẫn khớp rollup; nếu finance cần chính xác hơn thì cho writer tăng generation của bundle khi watermark đổi trạng thái gap_retrying hoặc anomaly_hold",
+      "linked_task": "EXP-001",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-EXP001-02",
+      "severity": "low",
+      "title": "Ngân sách p95 của Cost Export chỉ được ép ở bản build release",
+      "evidence": "Backend/crates/data-core/tests/export_perf.rs chỉ assert p95 khi build release; đo thực tế trên 13 tháng rollup: p95 25,6 ms khi không cache và 1,6 ms khi có cache. Bản debug chỉ ghi số đo, không fail",
+      "origin": "EXP-001 review 2026-12-14",
+      "module": "data-core",
+      "affected": [
+        "Backend/crates/data-core/tests/export_perf.rs"
+      ],
+      "recommendation": "Thêm bước cargo test --release --test export_perf vào CI (OPS) để ngân sách thực sự được ép; hoặc đặt ngưỡng nới riêng cho build debug",
+      "linked_task": "OPS-001",
+      "estimated_effort": 1,
+      "status": "open"
     }
   ]
 }
