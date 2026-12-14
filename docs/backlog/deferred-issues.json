@@ -1466,6 +1466,68 @@
       "linked_task": "CORE-007",
       "estimated_effort": 2,
       "status": "open"
+    },
+    {
+      "id": "DEF-105",
+      "severity": "medium",
+      "title": "POST /recommendations luôn trả 503 EVIDENCE_PACK_UNAVAILABLE ngoài test: API chưa nối Evidence Pack thật",
+      "evidence": "Backend/apps/api/src/modules/ai/recommendations/recommendations.module.ts gắn EVIDENCE_PACK_SOURCE vào UnavailableEvidencePackSource. data-core POST /internal/evidence-pack (AI-002) cần EvidenceRequest đầy đủ: gate_inputs (active_days, spend, installs, coverage, data_trust, has_pending, good_time_ratio), chuỗi daily từng metric, thresholds của Formula Version, monetization, Insight liên quan. Bảng evaluations chỉ lưu gates/component_scores dạng jsonb, không có các input này; data-core chưa có token nội bộ (không có DATA_CORE_INTERNAL_TOKEN hay DATA_CORE_URL trong env API)",
+      "origin": "AI-003 review 2026-12-14",
+      "module": "ai",
+      "affected": [
+        "Backend/apps/api/src/modules/ai/recommendations/evidence-pack.source.ts",
+        "Backend/apps/api/src/modules/ai/recommendations/recommendations.module.ts",
+        "Backend/crates/data-core/src/http/evidence/request.rs"
+      ],
+      "recommendation": "Task tiếp theo (sau EVA-004, nơi job Evaluation có sẵn gate input và chuỗi metric): lưu hoặc dựng lại EvidenceRequest theo evaluation_id, thêm HttpEvidencePackSource gọi data-core với DATA_CORE_URL + token nội bộ, map lỗi/timeout thành EvidencePackUnavailableError. Cần xong trước FE-009 (luồng Recommendation chạy trên docker)",
+      "linked_task": "EVA-004",
+      "estimated_effort": 3,
+      "status": "open"
+    },
+    {
+      "id": "DEF-106",
+      "severity": "low",
+      "title": "Bộ eval AI-003 mới chạy trên ca tổng hợp, cần chạy lại trên Evaluation thật",
+      "evidence": "Backend/tools/ai-eval/src/cases.ts dựng ≥30 ca synthetic từ golden fixture vì chưa có Evaluation lịch sử; báo cáo ghi synthetic=true. Acceptance của AI-003 yêu cầu ≥30 Evaluation lịch sử",
+      "origin": "AI-003 2026-12-14",
+      "module": "ai",
+      "affected": [
+        "Backend/tools/ai-eval/**"
+      ],
+      "recommendation": "Khi job Evaluation (EVA-004) đã chạy đủ ≥30 Evaluation và có Evidence Pack thật (DEF-105), thêm nguồn ca từ DB vào ai-eval, chạy live với LLM_GATEWAY_CONFIG_JSON và lưu báo cáo theo prompt_version",
+      "linked_task": "EVA-004",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-107",
+      "severity": "low",
+      "title": "Verifier bỏ dấu khi so số: câu nói ngược chiều vẫn qua",
+      "evidence": "Backend/packages/llm-gateway/src/verifier/numbers.ts so giá trị tuyệt đối, nên 'tăng 15%' khớp dữ kiện -0.15; đây là chủ ý để câu 'giảm 0,012' khớp -0.0120",
+      "origin": "AI-003 review 2026-12-14",
+      "module": "ai",
+      "affected": [
+        "Backend/packages/llm-gateway/src/verifier/numbers.ts"
+      ],
+      "recommendation": "Nếu eval trên dữ liệu thật cho thấy lỗi ngược chiều, thêm quy tắc từ chỉ hướng (tăng/giảm/cao hơn/thấp hơn) so với dấu của dữ kiện được trích dẫn",
+      "linked_task": "AI-003",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-108",
+      "severity": "low",
+      "title": "Verifier chưa đọc số dính sau cả một từ chữ cái (ví dụ 'ROAS7')",
+      "evidence": "Backend/packages/llm-gateway/src/verifier/numbers.ts đọc số sau một chữ x/X/× đứng một mình ('x3', 'X10'), nhưng bỏ qua chữ số dính sau một từ ('ROAS7', 'gpt4') để không đọc nhầm tên chiến dịch hay mã",
+      "origin": "AI-003 review 2026-12-14",
+      "module": "ai",
+      "affected": [
+        "Backend/packages/llm-gateway/src/verifier/numbers.ts"
+      ],
+      "recommendation": "Thêm danh sách tên metric (ROAS, CPI, CTR, IPM...) và đọc số dính sau các tên này; hoặc yêu cầu trong prompt luôn có khoảng trắng giữa tên metric và số",
+      "linked_task": "AI-003",
+      "estimated_effort": 1,
+      "status": "open"
     }
   ]
 }
