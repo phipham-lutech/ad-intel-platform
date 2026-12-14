@@ -42,7 +42,8 @@ chạy ở `Backend` và `Frontend`.
 
 ### Thứ tự chạy
 
-Lần đầu, và mỗi khi bật lại máy. Mỗi bước một terminal:
+Lần đầu, và mỗi khi bật lại máy, chỉ cần ba lệnh `infra`, `backend`, `web` theo thứ tự dưới đây. `data-core`, `migrate`
+và `status` không thuộc thứ tự này: chỉ chạy khi cần (xem mục Khi code thay đổi). Mỗi bước một terminal:
 
 1. `bash scripts/dev.sh infra`: dựng hạ tầng, chờ healthy, rồi dừng container `api`, `workers`, `web`, `edge`. Lệnh chạy
    xong thì thoát; chạy lại bao nhiêu lần cũng được.
@@ -51,7 +52,8 @@ Lần đầu, và mỗi khi bật lại máy. Mỗi bước một terminal:
 3. `bash scripts/dev.sh web`: Vite ở `http://localhost:5173`, tắt MSW mock (`VITE_USE_MOCKS=false`). Vite proxy
    `/api/v1` tới `127.0.0.1:3000` và `/api/export` tới `127.0.0.1:8081`, cùng cách định tuyến với Caddy, nên cookie
    phiên chạy như production.
-4. Mở `http://localhost:5173` và đăng nhập. Phiên đăng nhập ở `:8080` không dùng được ở `:5173`, nhưng tài khoản là một.
+4. Mở `http://localhost:5173` và đăng nhập. Cookie không phân biệt cổng và phiên nằm trong Redis dùng chung, nên đã
+   đăng nhập ở `:8080` thì `:5173` cũng đang đăng nhập (phiên hết hạn sau 12 giờ không dùng).
 
 Chưa có tài khoản nào thì tạo admin bằng `local.sh admin` (mục Toàn bộ stack trên Docker local); lệnh chạy được cả khi
 container `api` đang dừng.
@@ -74,7 +76,9 @@ Chỉ web tự nạp lại khi lưu file. Backend không theo dõi file: dừng 
 Lệnh sinh code: `pnpm openapi:gen` và `pnpm contracts:gen` trong `Backend`, `pnpm api:gen` trong `Frontend`.
 
 `dev.sh data-core` dừng container `data-core` rồi chạy crate bằng `cargo run` với cùng cổng 8081; lần biên dịch đầu
-mất vài phút. Xong việc với Rust thì Ctrl+C rồi `dev.sh infra` để dùng lại container.
+mất vài phút. Cần Rust toolchain (`brew install rustup && rustup default stable`). Rustup của Homebrew không đưa `cargo`
+vào PATH; script tự tìm ở `/opt/homebrew/opt/rustup/bin` và `~/.cargo/bin`, không thấy thì báo lỗi và giữ nguyên
+container. Khi lệnh kết thúc (Ctrl+C, lỗi biên dịch hay crash), script tự bật lại container `data-core`.
 
 ### Lệnh và cấu hình
 

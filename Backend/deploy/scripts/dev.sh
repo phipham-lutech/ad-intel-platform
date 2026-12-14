@@ -68,18 +68,43 @@ cmd_web() {
   run env VITE_USE_MOCKS=false pnpm dev
 }
 
+# Homebrew's rustup is keg-only, so its cargo is often missing from PATH; look there and in ~/.cargo/bin too.
+find_cargo() {
+  local dir
+  for dir in "" /opt/homebrew/opt/rustup/bin /usr/local/opt/rustup/bin "$HOME/.cargo/bin"; do
+    if [ -z "$dir" ] && command -v cargo >/dev/null 2>&1; then
+      return 0
+    fi
+    if [ -n "$dir" ] && [ -x "$dir/cargo" ]; then
+      PATH="$dir:$PATH"
+      return 0
+    fi
+  done
+  return 1
+}
+
 cmd_data_core() {
+  # Checked before the container stops, so a missing toolchain never leaves data-core down.
+  if [ "$DRY_RUN" != "1" ] && ! find_cargo; then
+    echo "cargo not found: install Rust (brew install rustup && rustup default stable) or add cargo to PATH" >&2
+    exit 1
+  fi
   compose stop data-core
   cd "$BACKEND_DIR"
   if [ "$DRY_RUN" = "1" ]; then
     printf '+ cargo run -p data-core -- --role=all (env from %s)\n' "$HOST_ENV"
     return 0
   fi
-  set -a
-  # shellcheck disable=SC1090
-  . "$HOST_ENV"
-  set +a
-  exec cargo run -p data-core -- --role=all
+  # The container comes back however cargo ends (Ctrl+C, a compile error, a crash), so the api never loses data-core.
+  trap 'echo "starting the data-core container again"; compose start data-core' EXIT
+  trap 'exit 130' INT TERM
+  (
+    set -a
+    # shellcheck disable=SC1090
+    . "$HOST_ENV"
+    set +a
+    exec cargo run -p data-core -- --role=all
+  ) || true
 }
 
 COMMAND="${1:-}"
