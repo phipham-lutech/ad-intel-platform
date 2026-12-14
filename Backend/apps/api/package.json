@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@adintel/contracts": "workspace:*",
+    "@adintel/llm-gateway": "workspace:*",
     "@adintel/platform-clients": "workspace:*",
     "@adintel/shared": "workspace:*",
     "@nestjs/common": "^11.2.12",
