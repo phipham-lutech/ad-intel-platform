@@ -84,6 +84,7 @@ export function createTiktokPullHandler(deps: TiktokPullerDeps): PullHandler<Tik
         context.signal.throwIfAborted();
         return context.takeToken();
       },
+      context.signal,
     );
 
     try {

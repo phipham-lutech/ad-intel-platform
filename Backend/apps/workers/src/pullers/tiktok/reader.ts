@@ -29,15 +29,22 @@ function retryAfterMs(header: string | null): number {
 
 // One authenticated GET per call. Every request first takes a token of the Ad Account bucket. A rate limit (HTTP 429 or
 // the TikTok code) becomes a RateLimitedError so the job is delayed without costing an attempt; any other failure
-// stays a TiktokPlatformError for the caller (rejected credential) or for BullMQ (retry, then dead letter).
-export function createReader(deps: ReaderDeps, accessToken: string, takeToken: () => Promise<void>): TiktokRead {
+// stays a TiktokPlatformError for the caller (rejected credential) or for BullMQ (retry, then dead letter). The job
+// signal also aborts a request in flight, so a job that lost its lock stops at once instead of at the client timeout.
+export function createReader(
+  deps: ReaderDeps,
+  accessToken: string,
+  takeToken: () => Promise<void>,
+  signal?: AbortSignal,
+): TiktokRead {
   const send = deps.fetch ?? fetch;
   return async (path, query) => {
     await takeToken();
     let status = 0;
     let retryAfter: string | null = null;
     const observing: FetchLike = async (url, init) => {
-      const response = await send(url, init);
+      const signals = [init?.signal, signal].filter((candidate): candidate is AbortSignal => candidate != null);
+      const response = await send(url, { ...init, signal: AbortSignal.any(signals) });
       status = response.status;
       retryAfter = response.headers.get("Retry-After");
       return response;
@@ -49,6 +56,7 @@ export function createReader(deps: ReaderDeps, accessToken: string, takeToken: (
     try {
       return await client.read(path, query, accessToken);
     } catch (error) {
+      signal?.throwIfAborted();
       if (status === 429) {
         throw new RateLimitedError(retryAfterMs(retryAfter), "platform");
       }

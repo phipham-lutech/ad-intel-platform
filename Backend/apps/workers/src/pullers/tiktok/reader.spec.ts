@@ -98,4 +98,22 @@ describe("createReader", () => {
     const read = createReader({ fetch: hung, timeoutMs: 20 }, TOKEN, () => Promise.resolve());
     await expect(read("ad/get/", {})).rejects.toMatchObject({ reason: "TIKTOK_UNAVAILABLE" });
   });
+
+  it("aborts the in-flight request when the job signal fires and rethrows the job's reason", async () => {
+    const controller = new AbortController();
+    let started = false;
+    const hung: FetchLike = (_url, init) =>
+      new Promise((_resolve, reject) => {
+        started = true;
+        init?.signal?.addEventListener("abort", () => {
+          reject(new Error("aborted"));
+        });
+      });
+    const read = createReader({ fetch: hung, timeoutMs: 60_000 }, TOKEN, () => Promise.resolve(), controller.signal);
+    const pending = read("ad/get/", {});
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(started).toBe(true);
+    controller.abort(new Error("lock lost"));
+    await expect(pending).rejects.toThrow("lock lost");
+  });
 });
