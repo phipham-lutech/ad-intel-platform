@@ -19,6 +19,14 @@ const IDENTITY_LOCK_KEY = 7_210_001;
 const FK_VIOLATION = "23503";
 const MANUAL_CONFIDENCE = "1.000";
 
+// Same rule as the workers' Creative Identity: the oldest Ad that shows the media and has a name of its own, else the
+// platform's media id. Ad ids are numeric, so the shorter id is the older one.
+const MEDIA_DISPLAY_NAME_SQL = `COALESCE(
+  (SELECT a.name FROM ads a
+    WHERE a.platform_media_id = pm.id AND a.name <> '' AND a.name <> a.external_id
+    ORDER BY length(a.external_id), a.external_id LIMIT 1),
+  pm.external_ref)`;
+
 interface MediaRow {
   id: string;
   platform_code: string;
@@ -84,8 +92,9 @@ export class PgCreativeIdentityRepository implements CreativeIdentityRepository 
     return this.inTransaction(async (client): Promise<SplitResult> => {
       if ((await this.visible(client, scope, [input.creativeId])).length !== 1) return { status: "not_found" };
 
-      const owned = await client.query<{ id: string; external_ref: string }>(
-        "SELECT id, external_ref FROM platform_media WHERE creative_id = $1 ORDER BY created_at, id",
+      const owned = await client.query<{ id: string; display_name: string }>(
+        `SELECT pm.id, ${MEDIA_DISPLAY_NAME_SQL} AS display_name
+           FROM platform_media pm WHERE pm.creative_id = $1 ORDER BY pm.created_at, pm.id`,
         [input.creativeId],
       );
       const ownedIds = new Set(owned.rows.map((row) => row.id));
@@ -97,7 +106,7 @@ export class PgCreativeIdentityRepository implements CreativeIdentityRepository 
       const first = owned.rows.find((row) => moving.has(row.id));
       const created = await client.query<{ id: string }>(
         "INSERT INTO creatives (display_name) VALUES ($1) RETURNING id",
-        [first?.external_ref ?? "split creative"],
+        [first?.display_name ?? "split creative"],
       );
       const newId = created.rows[0]?.id;
       if (newId === undefined) throw new Error("creative insert returned no row");

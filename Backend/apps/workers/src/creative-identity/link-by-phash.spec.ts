@@ -19,6 +19,16 @@ describe("linkByPHash", () => {
     expect(store.media.get(media)?.phash).toBe(BASE);
   });
 
+  it("names a new Creative after the Ad that shows the media, else after the platform's media id", async () => {
+    const store = new MemoryIdentityStore();
+    const named = store.addMedia({ externalRef: "vid-1", adName: "BS_UGC_question_9x16" });
+    const bare = store.addMedia({ externalRef: "vid-2" });
+    await linkByPHash(store, named, BASE, THRESHOLD);
+    await linkByPHash(store, bare, FAR, THRESHOLD);
+    expect(store.creatives.get(store.creativeOf(named) ?? "")).toBe("BS_UGC_question_9x16");
+    expect(store.creatives.get(store.creativeOf(bare) ?? "")).toBe("vid-2");
+  });
+
   it("puts two compressions of the same picture into one Creative", async () => {
     const store = new MemoryIdentityStore();
     const first = store.addMedia({ externalRef: "meta-1" });

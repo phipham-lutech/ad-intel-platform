@@ -36,7 +36,7 @@ suite("PgCreativeIdentityRepository against Postgres", () => {
   async function media(
     creativeId: string,
     ref: string,
-    options: { source?: string; platform?: string; campaign?: string } = {},
+    options: { source?: string; platform?: string; campaign?: string; adName?: string } = {},
   ): Promise<string> {
     counter += 1;
     const id = await scalar(
@@ -52,8 +52,8 @@ suite("PgCreativeIdentityRepository against Postgres", () => {
     if (options.campaign !== undefined) {
       await pool.query(
         `INSERT INTO ads (campaign_id, external_id, name, platform_media_id, status)
-         VALUES ($1, $2, 'ad', $3, 'ACTIVE')`,
-        [options.campaign, `${tag}-ad-${String(counter)}`, id],
+         VALUES ($1, $2, $3, $4, 'ACTIVE')`,
+        [options.campaign, `${tag}-ad-${String(counter)}`, options.adName ?? "ad", id],
       );
     }
     return id;
@@ -220,7 +220,11 @@ suite("PgCreativeIdentityRepository against Postgres", () => {
     it("moves the chosen Platform Media to a new Creative that the Evaluation join then uses", async () => {
       const original = await creative("split-original");
       const keep = await media(original, "p-keep", { campaign: campaignA });
-      const moving = await media(original, "p-move", { platform: "tiktok", campaign: campaignA });
+      const moving = await media(original, "p-move", {
+        platform: "tiktok",
+        campaign: campaignA,
+        adName: `${tag} Hook moved`,
+      });
 
       const result = await repo.split(everything, { creativeId: original, platformMediaIds: [moving], actorId: actor });
 
@@ -228,7 +232,7 @@ suite("PgCreativeIdentityRepository against Postgres", () => {
       if (result.status !== "ok") return;
       expect(result.fromCreativeId).toBe(original);
       expect(result.creative.id).not.toBe(original);
-      expect(result.creative.displayName).toBe(`${tag}-p-move`);
+      expect(result.creative.displayName).toBe(`${tag} Hook moved`);
       expect(await row(moving)).toEqual({ creative_id: result.creative.id, source: "manual", decided_by: actor });
       expect(await row(keep)).toMatchObject({ creative_id: original, source: "phash" });
 

@@ -13,9 +13,18 @@ export const IDENTITY_LOCK_KEY = 7_210_001;
 
 const PHASH_SHAPE = "^[0-9a-f]{16}$";
 
+// The oldest Ad that shows the media and has a name of its own (data-core stores the Ad id as the name of an unnamed
+// Ad); Ad ids are numeric, so the shorter id is the older one. The media id is the name when no Ad has one.
+const MEDIA_DISPLAY_NAME_SQL = `COALESCE(
+  (SELECT a.name FROM ads a
+    WHERE a.platform_media_id = pm.id AND a.name <> '' AND a.name <> a.external_id
+    ORDER BY length(a.external_id), a.external_id LIMIT 1),
+  pm.external_ref)`;
+
 interface MediaRow {
   id: string;
   external_ref: string;
+  display_name: string;
   phash: string | null;
   creative_id: string | null;
   link_source: LinkSource | null;
@@ -33,7 +42,7 @@ class PgIdentityTransaction implements IdentityTransaction {
   async getMedia(mediaId: string): ReturnType<IdentityTransaction["getMedia"]> {
     // An operator's decision beats enrichment, which beats pHash, so the strongest link source on the media wins.
     const result = await this.client.query<MediaRow>(
-      `SELECT pm.id, pm.external_ref, pm.phash, pm.creative_id,
+      `SELECT pm.id, pm.external_ref, pm.phash, pm.creative_id, ${MEDIA_DISPLAY_NAME_SQL} AS display_name,
               (SELECT cl.source FROM creative_links cl
                 WHERE cl.platform_media_id = pm.id
                 ORDER BY CASE cl.source WHEN 'manual' THEN 0 WHEN 'enrichment' THEN 1 ELSE 2 END
@@ -46,6 +55,7 @@ class PgIdentityTransaction implements IdentityTransaction {
     return {
       id: row.id,
       externalRef: row.external_ref,
+      displayName: row.display_name,
       phash: row.phash,
       creativeId: row.creative_id,
       linkSource: row.link_source,

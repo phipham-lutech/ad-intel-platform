@@ -16,6 +16,7 @@ import type {
 export interface MemoryMedia {
   id: string;
   externalRef: string;
+  adName: string | null;
   thumbnailUrl: string | null;
   phash: string | null;
   creativeId: string | null;
@@ -38,12 +39,19 @@ export class MemoryIdentityStore implements CreativeIdentityStore {
   readonly links = new Map<string, MemoryLink>();
   private clock = 0;
 
-  addMedia(input: { id?: string; externalRef: string; thumbnailUrl?: string | null; phash?: string | null }): string {
+  addMedia(input: {
+    id?: string;
+    externalRef: string;
+    adName?: string;
+    thumbnailUrl?: string | null;
+    phash?: string | null;
+  }): string {
     const id = input.id ?? randomUUID();
     this.clock += 1;
     this.media.set(id, {
       id,
       externalRef: input.externalRef,
+      adName: input.adName ?? null,
       thumbnailUrl: input.thumbnailUrl ?? null,
       phash: input.phash ?? null,
       creativeId: null,
@@ -109,6 +117,7 @@ export class MemoryIdentityStore implements CreativeIdentityStore {
         const identity: MediaIdentity = {
           id: row.id,
           externalRef: row.externalRef,
+          displayName: row.adName ?? row.externalRef,
           phash: row.phash,
           creativeId: row.creativeId,
           linkSource: link?.source ?? null,

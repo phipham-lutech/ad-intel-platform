@@ -106,6 +106,42 @@ suite("PgCreativeIdentityStore against Postgres", () => {
     );
   });
 
+  it("names a new Creative after the oldest named Ad that shows the media", async () => {
+    const media = await addMedia("named");
+    const bare = await addMedia("bare");
+    const campaign = await pool.query<{ id: string }>(
+      `INSERT INTO campaigns (platform_code, ad_account_id, external_id, name, status)
+       VALUES ('meta', $1, $2, 'Campaign', 'ACTIVE') RETURNING id`,
+      [accountId, `${tag}-campaign`],
+    );
+    const campaignId = campaign.rows[0]?.id ?? "";
+    for (const [externalId, name] of [
+      ["120000000000000010", "Hook B (2)"],
+      ["120000000000000002", "Hook A"],
+      ["120000000000000001", "120000000000000001"],
+    ]) {
+      await pool.query(
+        `INSERT INTO ads (campaign_id, external_id, name, platform_media_id, status) VALUES ($1, $2, $3, $4, 'ACTIVE')`,
+        [campaignId, externalId, name, media],
+      );
+    }
+    try {
+      await linkByPHash(store, media, "1234123412341234", 0);
+      await linkByPHash(store, bare, "4321432143214321", 0);
+      const names = await pool.query<{ id: string; display_name: string }>(
+        `SELECT pm.id, c.display_name FROM platform_media pm
+           JOIN creatives c ON c.id = pm.creative_id WHERE pm.id = ANY($1)`,
+        [[media, bare]],
+      );
+      const byMedia = new Map(names.rows.map((row) => [row.id, row.display_name]));
+      expect(byMedia.get(media)).toBe("Hook A");
+      expect(byMedia.get(bare)).toBe(`${tag}-bare`);
+    } finally {
+      await pool.query("DELETE FROM ads WHERE campaign_id = $1", [campaignId]);
+      await pool.query("DELETE FROM campaigns WHERE id = $1", [campaignId]);
+    }
+  });
+
   it("links a second compression to the first one's Creative and records source and confidence", async () => {
     const first = await addMedia("first");
     const second = await addMedia("second");
