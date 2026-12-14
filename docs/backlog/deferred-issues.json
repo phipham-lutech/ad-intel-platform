@@ -1240,6 +1240,19 @@
       "linked_task": "ING-007",
       "estimated_effort": 2,
       "status": "open"
+    },
+    {
+      "id": "DEF-097",
+      "severity": "low",
+      "title": "Job backend của CI không áp migration nên các spec Postgres của scheduler tự bỏ qua",
+      "evidence": ".github/workflows/ci.yml: job backend có service postgres nhưng không chạy dbmate và không đặt TEST_DATABASE_URL; Backend/apps/workers/src/scheduler/testing/postgres-test-kit.ts bỏ qua pg-store.integration.spec.ts và scheduler.integration.spec.ts khi biến này vắng",
+      "origin": "ING-007 2026-12-14",
+      "module": "ingestion",
+      "affected": [".github/workflows/ci.yml"],
+      "recommendation": "Thêm bước áp migration (dbmate up) vào job backend và đặt TEST_DATABASE_URL để hai spec này chạy trên CI",
+      "linked_task": "ING-007",
+      "estimated_effort": 1,
+      "status": "open"
     }
   ]
 }
