@@ -86,6 +86,13 @@ describe("verifyRecommendation", () => {
     it("rejects a text that names an evidence id the pack does not have", () => {
       expect(codesOf(withClaim("Theo E55, ROAS D7 đạt 0,42."))).toEqual(["UNKNOWN_EVIDENCE_MENTION"]);
     });
+
+    it("rejects a text that names an evidence id its statement does not cite", () => {
+      const issues = issuesOf(withClaim("Theo E7, ROAS D7 đạt 0,42.", ["E2"]));
+      expect(issues.map((issue) => issue.code)).toEqual(["UNCITED_EVIDENCE_MENTION"]);
+      expect(issues[0]?.message).toContain("E7");
+      expect(verify(withClaim("Theo E2, ROAS D7 đạt 0,42.", ["E2"])).ok).toBe(true);
+    });
   });
 
   describe("numbers", () => {
@@ -135,7 +142,28 @@ describe("verifyRecommendation", () => {
 
     it("rejects a cohort age or a date the pack does not have", () => {
       expect(codesOf(withClaim("ROAS D30 đạt 0,42."))).toEqual(["NUMBER_NOT_IN_EVIDENCE"]);
-      expect(codesOf(withClaim("Tính đến 05/12, ROAS D7 đạt 0,42."))).toEqual(["NUMBER_NOT_IN_EVIDENCE"]);
+      expect(new Set(codesOf(withClaim("Tính đến 05/12, ROAS D7 đạt 0,42.")))).toEqual(
+        new Set(["NUMBER_NOT_IN_EVIDENCE"]),
+      );
+      expect(codesOf(withClaim("Tính đến 2026-12-05, ROAS D7 đạt 0,42."))).toEqual(["NUMBER_NOT_IN_EVIDENCE"]);
+      expect(codesOf(withClaim("Tính đến 2026-12-12, ROAS D7 đạt 0,42."))).toEqual([]);
+    });
+
+    it("does not let a day and a month from two different pack dates pass as a date", () => {
+      const issues = issuesOf(withClaim("Tính đến 29/12, ROAS D7 đạt 0,42."));
+      expect(issues.map((issue) => issue.code)).toContain("NUMBER_NOT_IN_EVIDENCE");
+      expect(issues.some((issue) => issue.message.includes('"29"'))).toBe(true);
+    });
+
+    it("checks each end of a range, a ratio and a multiplier against the cited evidence", () => {
+      for (const text of [
+        "ROAS D7 đạt 0,42, tăng 12-14%.",
+        "ROAS D7 gấp 11/12 lần.",
+        "ROAS D7 tăng 3-5 lần.",
+        "CPI giảm x3 lần.",
+      ]) {
+        expect(codesOf(withClaim(text))).toContain("NUMBER_NOT_IN_EVIDENCE");
+      }
     });
 
     it("checks the numbers in counter evidence and actions as well", () => {

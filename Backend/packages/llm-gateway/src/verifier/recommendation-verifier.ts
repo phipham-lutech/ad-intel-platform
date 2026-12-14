@@ -15,6 +15,7 @@ export const VERIFIER_ISSUE_CODES = [
   "COUNTER_EVIDENCE_REQUIRED",
   "UNKNOWN_EVIDENCE_ID",
   "UNKNOWN_EVIDENCE_MENTION",
+  "UNCITED_EVIDENCE_MENTION",
   "NUMBER_NOT_IN_EVIDENCE",
   "SCALE_FORBIDDEN",
 ] as const;
@@ -74,14 +75,21 @@ function matchesAny(stated: StatedNumber, allowed: EvidenceIndex["commonFigures"
 
 function checkStatement(statement: Statement, index: EvidenceIndex, issues: VerifierIssue[]): void {
   const textPath = `${statement.path}.text_vi`;
-  const extracted = extractStatedNumbers(statement.text);
+  const extracted = extractStatedNumbers(statement.text, index.dayMonths);
   for (const mention of extracted.evidenceMentions) {
-    if (index.knownIds.has(mention)) continue;
-    issues.push({
-      code: "UNKNOWN_EVIDENCE_MENTION",
-      path: textPath,
-      message: `The text names ${mention}, which is not an evidence id of the pack.`,
-    });
+    if (!index.knownIds.has(mention)) {
+      issues.push({
+        code: "UNKNOWN_EVIDENCE_MENTION",
+        path: textPath,
+        message: `The text names ${mention}, which is not an evidence id of the pack.`,
+      });
+    } else if (!statement.evidenceIds.includes(mention)) {
+      issues.push({
+        code: "UNCITED_EVIDENCE_MENTION",
+        path: textPath,
+        message: `The text names ${mention}, which is not in the evidence_ids of this item.`,
+      });
+    }
   }
   for (const day of extracted.cohortDays) {
     if (index.cohortDays.has(day)) continue;
@@ -91,12 +99,12 @@ function checkStatement(statement: Statement, index: EvidenceIndex, issues: Veri
       message: `Cohort age D${String(day)} does not appear in the evidence pack.`,
     });
   }
-  for (const part of extracted.dateParts) {
-    if (index.dateParts.has(part)) continue;
+  for (const date of extracted.dates) {
+    if (index.dates.has(date.iso)) continue;
     issues.push({
       code: "NUMBER_NOT_IN_EVIDENCE",
       path: textPath,
-      message: `The date part ${String(part)} does not appear in the dates of the evidence pack.`,
+      message: `The date ${date.raw} does not appear in the dates of the evidence pack.`,
     });
   }
   const cited = statement.evidenceIds.filter((id) => index.knownIds.has(id));

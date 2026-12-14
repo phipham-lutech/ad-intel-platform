@@ -82,10 +82,42 @@ describe("numbers in Vietnamese text", () => {
     expect(parsed.cohortDays).toEqual([7, 30]);
   });
 
-  it("collects date parts for the caller to check", () => {
-    const parsed = extractStatedNumbers("từ 29/11 đến 2026-12-12");
+  it("reads a day and month as a date only when the pack has that date", () => {
+    const parsed = extractStatedNumbers("từ 29/11 đến 12/12", new Set(["29/11", "12/12"]));
     expect(parsed.numbers).toEqual([]);
-    expect(parsed.dateParts).toEqual([29, 11, 2026, 12, 12]);
+    expect(parsed.dates).toEqual([]);
+    expect(readings("từ 29/12 đến 12/12")).toHaveLength(4);
+  });
+
+  it("does not build a date out of parts taken from different pack dates", () => {
+    const parsed = extractStatedNumbers("ngày 29/12", new Set(["29/11", "12/12"]));
+    expect(parsed.numbers.map((stated) => stated.raw)).toEqual(["29", "12"]);
+  });
+
+  it("always reads a date with a four digit year as a date for the caller to check", () => {
+    const parsed = extractStatedNumbers("từ 2026-11-29 đến 12/12/2026");
+    expect(parsed.numbers).toEqual([]);
+    expect(parsed.dates).toEqual([
+      { raw: "2026-11-29", iso: "2026-11-29" },
+      { raw: "12/12/2026", iso: "2026-12-12" },
+    ]);
+  });
+
+  it("reads ranges and ratios as numbers, not as dates", () => {
+    const known = new Set(["12/12", "29/11"]);
+    const range = extractStatedNumbers("CTR 12-14%", known);
+    expect(range.dates).toEqual([]);
+    expect(range.numbers.map((stated) => [stated.raw, stated.percent])).toEqual([
+      ["12", false],
+      ["14%", true],
+    ]);
+    expect(extractStatedNumbers("gấp 11/12 lần", known).numbers.map((stated) => stated.raw)).toEqual(["11", "12"]);
+    expect(extractStatedNumbers("tăng 3-5 lần", known).numbers.map((stated) => stated.raw)).toEqual(["3", "5"]);
+  });
+
+  it("reads a multiplier written with an x prefix", () => {
+    expect(extractStatedNumbers("CPI giảm x3 lần").numbers.map((stated) => stated.raw)).toEqual(["3"]);
+    expect(extractStatedNumbers("gấp X10, gấp ×2,5").numbers.map((stated) => stated.raw)).toEqual(["10", "2,5"]);
   });
 
   it("still sees a number glued to a unit and a number after a range dash", () => {

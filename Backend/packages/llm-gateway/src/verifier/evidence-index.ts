@@ -1,4 +1,4 @@
-import { decimalFromCount, decimalFromString } from "./numbers";
+import { dayMonthKey, decimalFromCount, decimalFromString } from "./numbers";
 
 import type { Decimal } from "./numbers";
 import type { evidencePackV1 } from "@adintel/contracts";
@@ -18,7 +18,9 @@ export interface EvidenceIndex {
   // Figures every statement may quote: cohort age, window length, calendar parts.
   readonly commonFigures: readonly Decimal[];
   readonly cohortDays: ReadonlySet<number>;
-  readonly dateParts: ReadonlySet<number>;
+  // Ngày trong pack dạng YYYY-MM-DD, và cùng các ngày đó dạng khoá ngày/tháng của dayMonthKey.
+  readonly dates: ReadonlySet<string>;
+  readonly dayMonths: ReadonlySet<string>;
   // Gates other than G5 that did not pass.
   readonly failedGates: readonly FailedGate[];
 }
@@ -37,8 +39,9 @@ function cohortDay(age: string | null): number | null {
   return age === null ? null : Number(age.slice(1));
 }
 
-function dayParts(date: string): number[] {
-  return date.split("-").map(Number);
+function dayMonthOf(date: string): string {
+  const [, month = 0, day = 0] = date.split("-").map(Number);
+  return dayMonthKey(day, month);
 }
 
 function windowDays(window: { readonly from: string; readonly to: string }): number {
@@ -48,7 +51,7 @@ function windowDays(window: { readonly from: string; readonly to: string }): num
 export function indexPack(pack: evidencePackV1.EvidencePack): EvidenceIndex {
   const figures = new Map<string, Decimal[]>();
   const cohortDays = new Set<number>();
-  const dateParts = new Set<number>(dayParts(pack.subject.eval_date));
+  const dates = new Set<string>([pack.subject.eval_date]);
   const common: number[] = [];
 
   const subjectDay = cohortDay(pack.subject.cohort_age);
@@ -58,7 +61,8 @@ export function indexPack(pack: evidencePackV1.EvidencePack): EvidenceIndex {
     figures.set(fact.id, collect([fact.value, fact.peer_percentile]));
     const day = cohortDay(fact.cohort_age);
     if (day !== null) cohortDays.add(day);
-    for (const part of [...dayParts(fact.window.from), ...dayParts(fact.window.to)]) dateParts.add(part);
+    dates.add(fact.window.from);
+    dates.add(fact.window.to);
     common.push(windowDays(fact.window));
   }
   for (const gate of pack.gates) figures.set(gate.id, collect([gate.observed, gate.threshold]));
@@ -74,7 +78,8 @@ export function indexPack(pack: evidencePackV1.EvidencePack): EvidenceIndex {
     figuresOf: (id) => figures.get(id) ?? [],
     commonFigures: collect([...cohortDays, ...common]),
     cohortDays,
-    dateParts,
+    dates,
+    dayMonths: new Set([...dates].map(dayMonthOf)),
     failedGates: pack.gates
       .filter((gate) => gate.gate !== "G5" && !gate.passed)
       .map((gate) => ({ gate: gate.gate, evidenceId: gate.id })),
