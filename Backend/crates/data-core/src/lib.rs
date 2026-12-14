@@ -1,6 +1,7 @@
 pub mod anomaly;
 pub mod config;
 pub mod eval;
+pub mod health;
 pub mod http;
 pub mod ingest;
 pub mod metrics;
