@@ -158,7 +158,8 @@ suite("rbac against real Postgres and Redis", () => {
 
     await access.invalidateUser(userId);
     expect(await access.effectivePermissions(userId)).toContain("formulas.manage");
-    expect((await call("POST", "/formula-versions", headers)).status).toBe(501);
+    // Past the permission guard the empty body is refused as a validation error.
+    expect((await call("POST", "/formula-versions", headers)).status).toBe(400);
 
     await pool.query("DELETE FROM user_permission_overrides WHERE user_id = $1", [userId]);
     await access.invalidateUser(userId);
