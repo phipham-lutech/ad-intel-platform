@@ -8,4 +8,5 @@ export * from "./memory-ledger";
 export * from "./redact";
 export * from "./sql-store";
 export * from "./types";
+export * from "./verifier";
 export * from "./zod-schema";
