@@ -176,6 +176,9 @@ importers:
 
   packages/llm-gateway:
     dependencies:
+      '@adintel/contracts':
+        specifier: workspace:*
+        version: link:../contracts-ts
       zod:
         specifier: ^4.6.7
         version: 4.6.7
