@@ -1,13 +1,14 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
+import { Lock, Mail } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../../components/Button";
 
 import { useLogin } from "./api";
-import { AuthLayout } from "./components/AuthLayout";
 import { CodeField, isCompleteCode } from "./components/CodeField";
 import { FormAlert } from "./components/FormAlert";
+import { LoginLayout } from "./components/LoginLayout";
 import { TextField } from "./components/TextField";
 import { isTotpNeededAtLogin, isTwoFactorEnrolmentRequired, translateError } from "./errors";
 import { postLoginTarget, TWO_FACTOR_PATH } from "./paths";
@@ -16,6 +17,12 @@ import type { SubmitEvent } from "react";
 
 type Stage = "credentials" | "code";
 type CodeMode = "totp" | "recovery";
+
+const SUBMIT_STYLES =
+  "mt-2 h-11 w-full rounded-full border-accent-light bg-accent-light text-body font-semibold text-brand-deep " +
+  "hover:border-on-brand-accent-hover hover:bg-on-brand-accent-hover disabled:opacity-70";
+
+const LINK_STYLES = "text-white/70 hover:bg-white/10 hover:text-white";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -114,9 +121,9 @@ export function LoginPage() {
     : t("login.subtitle");
 
   return (
-    <AuthLayout title={inCode ? t("login.codeTitle") : t("login.title")} subtitle={subtitle}>
+    <LoginLayout title={inCode ? t("login.codeTitle") : t("login.title")} subtitle={subtitle}>
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4" aria-busy={login.isPending || undefined}>
-        {formError ? <FormAlert message={formError} /> : null}
+        {formError ? <FormAlert message={formError} tone="inverse" /> : null}
         {inCode ? (
           mode === "totp" ? (
             <CodeField
@@ -127,6 +134,7 @@ export function LoginPage() {
               error={fieldErrors.code}
               disabled={login.isPending}
               inputRef={codeRef}
+              tone="inverse"
               autoFocus
             />
           ) : (
@@ -140,6 +148,7 @@ export function LoginPage() {
               error={fieldErrors.code}
               disabled={login.isPending}
               inputRef={codeRef}
+              tone="inverse"
               autoFocus
               mono
               autoComplete="off"
@@ -159,6 +168,8 @@ export function LoginPage() {
               error={fieldErrors.email}
               disabled={login.isPending}
               autoComplete="username"
+              tone="inverse"
+              icon={Mail}
               placeholder={t("login.emailPlaceholder")}
               autoFocus
             />
@@ -172,17 +183,21 @@ export function LoginPage() {
               error={fieldErrors.password}
               disabled={login.isPending}
               autoComplete="current-password"
+              tone="inverse"
+              icon={Lock}
+              placeholder={t("login.passwordPlaceholder")}
               revealable
             />
           </>
         )}
-        <Button type="submit" loading={login.isPending} className="h-9 w-full">
+        <Button type="submit" loading={login.isPending} className={SUBMIT_STYLES}>
           {inCode ? t("login.verify") : t("login.submit")}
         </Button>
         {inCode ? (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Button
               variant="ghost"
+              className={LINK_STYLES}
               onClick={() => {
                 switchMode(mode === "totp" ? "recovery" : "totp");
               }}
@@ -190,12 +205,12 @@ export function LoginPage() {
             >
               {mode === "totp" ? t("login.useRecovery") : t("login.useTotp")}
             </Button>
-            <Button variant="ghost" onClick={goBack} disabled={login.isPending}>
+            <Button variant="ghost" className={LINK_STYLES} onClick={goBack} disabled={login.isPending}>
               {t("login.back")}
             </Button>
           </div>
         ) : null}
       </form>
-    </AuthLayout>
+    </LoginLayout>
   );
 }

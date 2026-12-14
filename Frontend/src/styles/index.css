@@ -17,6 +17,9 @@
   --color-primary-soft-fg: var(--primary-soft-fg);
   --color-accent: var(--accent);
   --color-accent-light: var(--accent-light);
+  --color-brand-deep: var(--brand-deep);
+  --color-on-brand-accent-hover: var(--on-brand-accent-hover);
+  --color-on-brand-danger: var(--on-brand-danger);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);

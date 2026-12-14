@@ -17,6 +17,10 @@
   --accent: #4d8bf3;
   --accent-light: #77c3fc;
 
+  --brand-deep: #1e3f86;
+  --on-brand-accent-hover: #9ad4fd;
+  --on-brand-danger: #fda29b;
+
   --success: #11743a;
   --success-soft: #e7f6ec;
   --warning: #a14a07;

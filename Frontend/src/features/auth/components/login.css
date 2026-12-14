@@ -1,0 +1,103 @@
+.login-panel {
+  background-color: var(--brand-deep);
+  background-image:
+    linear-gradient(rgb(255 255 255 / 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.045) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+@media (min-width: 1024px) {
+  .login-panel {
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M100 0H16C4 17 24 33 11 52C0 69 21 83 9 100H100Z'/%3E%3C/svg%3E");
+    mask-size: 100% 100%;
+    mask-repeat: no-repeat;
+  }
+}
+
+.login-form-region :focus-visible {
+  outline-color: var(--accent-light);
+}
+
+.login-scene .scene-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: scene-draw 0.7s ease-out forwards;
+  animation-delay: var(--d, 0s);
+}
+
+.login-scene .scene-pop {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: scene-pop 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+  animation-delay: var(--d, 0s);
+}
+
+.login-scene .scene-fill {
+  transform-box: fill-box;
+  transform-origin: left center;
+  transform: scaleX(0);
+  animation: scene-grow 0.8s ease-out forwards;
+  animation-delay: var(--d, 0s);
+}
+
+.login-scene .scene-rise {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  transform: scaleY(0);
+  animation: scene-grow 0.6s ease-out forwards;
+  animation-delay: var(--d, 0s);
+}
+
+.login-scene .scene-snap {
+  opacity: 0;
+  animation: scene-snap 0.6s cubic-bezier(0.2, 0.9, 0.25, 1.15) forwards;
+  animation-delay: var(--d, 0s);
+}
+
+@keyframes scene-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes scene-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes scene-grow {
+  to {
+    transform: none;
+  }
+}
+
+@keyframes scene-snap {
+  from {
+    opacity: 0;
+    transform: translate(var(--dx, 0), var(--dy, 0));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-scene .scene-draw,
+  .login-scene .scene-pop,
+  .login-scene .scene-fill,
+  .login-scene .scene-rise,
+  .login-scene .scene-snap {
+    animation: none;
+    opacity: 1;
+    transform: none;
+    stroke-dashoffset: 0;
+  }
+}
