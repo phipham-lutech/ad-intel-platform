@@ -20,7 +20,7 @@ use sqlx::PgPool;
 
 pub use auth::{API_KEY_HEADER, ApiKeyScope, hash_api_key};
 pub use build::{CostExport, CostRow, money};
-pub use cache::{CACHE_TTL_SECONDS, DEFAULT_KEY_PREFIX, ExportCache, MemoryCache, NoCache, RedisCache};
+pub use cache::{CACHE_TTL_SECONDS, DEFAULT_KEY_PREFIX, ExportCache, MemoryCache, NoCache, RedisCache, fx_identity};
 pub use error::ExportError;
 pub use params::{Currency, ExportParams, Granularity, MAX_RANGE_DAYS, OsFilter};
 pub use runtime::{ExportConfig, start};
@@ -73,7 +73,14 @@ async fn serve(
             app_id: params.app_id.clone(),
         });
     }
-    let identity = params.cache_identity();
+    let rates = match params.currency {
+        Currency::Usd => Default::default(),
+        Currency::Vnd => store::read_vnd_rates(&state.pool, params.from, params.to).await?,
+    };
+    let identity = match params.currency {
+        Currency::Usd => params.cache_identity(),
+        Currency::Vnd => format!("{}|fx={}", params.cache_identity(), fx_identity(&rates)),
+    };
     let bundle_id = params.app_id.as_str();
     let generation = state.cache.generation(bundle_id).await;
     if let Some(generation) = generation
@@ -83,10 +90,6 @@ async fn serve(
     }
     let app_ids: Vec<_> = apps.clone();
     let spend = store::read_spend(&state.pool, &app_ids, params.from, params.to, params.granularity).await?;
-    let rates = match params.currency {
-        Currency::Usd => Default::default(),
-        Currency::Vnd => store::read_vnd_rates(&state.pool, params.from, params.to).await?,
-    };
     let pending = store::count_pending_hours(&state.pool, &app_ids, params.from, params.to).await?;
     let export = build::assemble(&params, &spend, &rates, pending, Utc::now())?;
     let body = serde_json::to_string(&export).map_err(ExportError::internal)?;

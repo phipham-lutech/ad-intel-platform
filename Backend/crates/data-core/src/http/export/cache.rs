@@ -1,9 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
 use async_trait::async_trait;
+use chrono::NaiveDate;
 use redis::AsyncCommands;
 use redis::aio::ConnectionManager;
+use rust_decimal::Decimal;
 use sha2::{Digest, Sha256};
 
 use crate::rollup::cache::{CacheError, CostExportCache, generation_key};
@@ -29,6 +31,18 @@ fn digest(identity: &str) -> String {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
+}
+
+// A VND export converts every row at request time with the day rates of its range, whatever the currency the spend was
+// delivered in, so the rollup's invalidation never sees a rate that lands for an App with only USD spend. The rates the
+// body was built from, keyed by day (a day without a rate of its own takes the nearest earlier one and is provisional),
+// are folded into the identity: any new, changed or overridden rate gives another key.
+pub fn fx_identity(rates: &BTreeMap<NaiveDate, Decimal>) -> String {
+    let mut parts = String::new();
+    for (date, rate) in rates {
+        parts.push_str(&format!("{date}={};", rate.normalize()));
+    }
+    digest(&parts)
 }
 
 pub struct NoCache;
@@ -151,7 +165,33 @@ impl ExportCache for RedisCache {
 
 #[cfg(test)]
 mod tests {
+    use std::str::FromStr;
+
     use super::*;
+
+    fn rates(entries: &[(&str, &str)]) -> BTreeMap<NaiveDate, Decimal> {
+        entries
+            .iter()
+            .map(|(date, rate)| {
+                (
+                    NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap(),
+                    Decimal::from_str(rate).unwrap(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_fx_identity_follows_every_rate_and_the_day_it_belongs_to() {
+        let base = fx_identity(&rates(&[("2026-12-11", "25000")]));
+        assert_eq!(base, fx_identity(&rates(&[("2026-12-11", "25000.0000")])));
+        assert_ne!(base, fx_identity(&rates(&[("2026-12-11", "25100")])));
+        assert_ne!(
+            base,
+            fx_identity(&rates(&[("2026-12-11", "25000"), ("2026-12-12", "25000")]))
+        );
+        assert_ne!(base, fx_identity(&rates(&[("2026-12-12", "25000")])));
+    }
 
     #[tokio::test]
     async fn a_rollup_invalidation_hides_the_entries_of_that_bundle_only() {

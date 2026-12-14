@@ -8,7 +8,7 @@ mod writer_support;
 
 use std::sync::Arc;
 
-use data_core::http::export::{self, RedisCache};
+use data_core::http::export::{self, MemoryCache, RedisCache};
 use data_core::rollup::Rollup;
 use data_core::rollup::cache::{CostExportCache, RedisCostExportCache, generation_key};
 use export_support::*;
@@ -119,5 +119,61 @@ async fn entries_live_fifteen_minutes_and_drop_only_after_the_rollup_commits_a_c
     for name in leftovers {
         let _: () = connection.del(name).await.unwrap();
     }
+    seed.db.drop_database().await;
+}
+
+#[tokio::test]
+async fn a_vnd_entry_of_a_usd_only_app_is_dropped_when_an_official_rate_or_an_override_lands() {
+    let Some(url) = database_url() else { return };
+    let seed = seed(&url).await;
+    let db = &seed.db;
+    spend(db, seed.android, "android", "2026-12-12", 10, "meta", "100").await;
+    rate(db, "2026-12-11", "25000", "USD", "VND", false).await;
+    let router = export::router(state(db, Arc::new(MemoryCache::default())));
+    let key = Some(seed.key.as_str());
+    let query = format!("{QUERY}&currency=VND");
+    let shown = |reply: &Reply| {
+        let row = &reply.body["rows"][0];
+        (
+            reply.cache.clone(),
+            reply.body["total"].as_str().unwrap().to_owned(),
+            row["fx_rate"].as_str().unwrap().to_owned(),
+            row["fx_provisional"].as_bool().unwrap(),
+        )
+    };
+    let row = |cache: &str, total: &str, fx_rate: &str, provisional: bool| {
+        (
+            Some(cache.to_owned()),
+            total.to_owned(),
+            fx_rate.to_owned(),
+            provisional,
+        )
+    };
+
+    let borrowed = get(&router, &query, key).await;
+    assert_eq!(shown(&borrowed), row("MISS", "2500000.0000", "25000.0000", true));
+    assert_eq!(
+        shown(&get(&router, &query, key).await),
+        row("HIT", "2500000.0000", "25000.0000", true)
+    );
+
+    rate(db, "2026-12-12", "25400", "USD", "VND", false).await;
+    let official = get(&router, &query, key).await;
+    assert_eq!(shown(&official), row("MISS", "2540000.0000", "25400.0000", false));
+    assert_eq!(get(&router, &query, key).await.cache.as_deref(), Some("HIT"));
+
+    rate(db, "2026-12-12", "25500", "USD", "VND", true).await;
+    let overridden = get(&router, &query, key).await;
+    assert_eq!(shown(&overridden), row("MISS", "2550000.0000", "25500.0000", false));
+    assert_eq!(get(&router, &query, key).await.cache.as_deref(), Some("HIT"));
+
+    let usd = get(&router, QUERY, key).await;
+    assert_eq!(usd.cache.as_deref(), Some("MISS"));
+    rate(db, "2026-12-12", "25600", "USD", "VND", true).await;
+    assert_eq!(
+        get(&router, QUERY, key).await.cache.as_deref(),
+        Some("HIT"),
+        "a USD export does not depend on the VND rates"
+    );
     seed.db.drop_database().await;
 }
