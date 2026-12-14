@@ -18,7 +18,7 @@ previous step, and `expected/step-N` is the state after step N. Input and expect
 
 ## Conventions
 
-- **Natural keys only.** No uuid. Campaigns and ads use the platform external id, apps use `app_bundle_id` plus `os`.
+- **Natural keys only.** No uuid. Campaigns and ads use the platform external id, apps use `app_store_id` plus `os`.
 - **Money is a decimal string.** Compare numerically: `"0"`, `"0.0000"` and `"1"`, `"1.000000"` are equal. Counts are
   JSON integers. No fractional JSON number appears anywhere.
 - **`null` is Pending, `"0"` or `0` is Zero.** They are never interchangeable. A derived metric carries a `state`:
@@ -35,7 +35,7 @@ previous step, and `expected/step-N` is the state after step N. Input and expect
   numerators and denominators first and divide once.
 - **Reporting time.** `reporting_date` and `reporting_hour` are Asia/Ho_Chi_Minh (UTC+7). Source rows keep the Ad
   Account local date and hour.
-- **Synthetic data only.** Every numeric id starts with `9900000`, bundle ids are `com.example.*`, tokens are `demo_*`.
+- **Synthetic data only.** Every numeric id starts with `9900000`, Store IDs are `com.example.*`, tokens are `demo_*`.
   There are no URLs, e-mail addresses or credentials. `fixtures.test.mjs` enforces this.
 - **Shapes are provisional.** Platform payloads follow the public API documentation. SPK-001, SPK-002 and SPK-003 may
   change field names; then adjust the `input` files and keep the expected numbers. See the open questions at the end.
@@ -310,7 +310,7 @@ take the app, the rollup is rebuilt and the cache is cleared (spec 7.5b).
 
 **Hand calculation.**
 
-- Step 1: rate 1 (USD), so 25.60 gives `25.6000` and 18.40 gives `18.4000`; `app_bundle_id` and `os` are `null`.
+- Step 1: rate 1 (USD), so 25.60 gives `25.6000` and 18.40 gives `18.4000`; `app_store_id` and `os` are `null`.
   TikTok `video_watched_2s` is `hook_views` (900, 500) and `video_play_actions` is `video_plays` (3000, 1800); `clicks`
   is both `link_clicks` and `all_clicks` (120, 70); Click-through and View-through installs are `null`.
   `agg_app_hourly_spend` is empty. `data_health_alerts` has one `unmapped_campaign` alert for `tiktok:<campaign id>`.

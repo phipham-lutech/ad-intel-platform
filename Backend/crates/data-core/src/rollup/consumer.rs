@@ -114,7 +114,7 @@ impl EventConsumer {
                     id = %entry.id,
                     facts_updated = report.facts_updated,
                     rows_changed = report.rows_changed(),
-                    bundles_cleared = report.invalidated_bundles.len(),
+                    store_ids_cleared = report.invalidated_store_ids.len(),
                     "event applied to the rollup"
                 );
                 self.ack(&entry, stats).await;

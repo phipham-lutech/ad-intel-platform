@@ -63,7 +63,7 @@ suite("PgRecommendationRepository against Postgres", () => {
     ]);
     actorId = created.status === "created" ? created.userId : (existing.rows[0]?.id ?? "");
     const app = await pool.query<{ id: string }>(
-      `INSERT INTO apps (bundle_id, os, name, monetization)
+      `INSERT INTO apps (store_id, os, name, monetization)
        VALUES ($1, 'android', 'AI-003 test', 'iap')
        RETURNING id::text AS id`,
       [`com.example.${TAG}`],

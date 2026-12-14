@@ -3,7 +3,7 @@
     "eval_date": "2026-12-10",
     "level": "campaign",
     "subject_external_id": "9900000082001",
-    "app_bundle_id": "com.example.puzzle",
+    "app_store_id": "com.example.puzzle",
     "os": "android",
     "platform_code": "meta",
     "cohort_age": "d7",

@@ -41,7 +41,7 @@ suite("PgAnalyticsReadRepository against Postgres", () => {
     await pool.query("DELETE FROM platform_media WHERE external_ref LIKE $1", [`${TAG}%`]);
     await pool.query("DELETE FROM creatives WHERE display_name LIKE $1", [`${TAG}%`]);
     await pool.query("DELETE FROM campaigns WHERE external_id LIKE $1", [`${TAG}%`]);
-    await pool.query("DELETE FROM formula_versions WHERE app_id IN (SELECT id FROM apps WHERE bundle_id LIKE $1)", [
+    await pool.query("DELETE FROM formula_versions WHERE app_id IN (SELECT id FROM apps WHERE store_id LIKE $1)", [
       `${TAG}%`,
     ]);
     await pool.query("ALTER TABLE naming_conventions DISABLE TRIGGER naming_conventions_freeze");
@@ -51,7 +51,7 @@ suite("PgAnalyticsReadRepository against Postgres", () => {
     );
     await pool.query("ALTER TABLE naming_conventions ENABLE TRIGGER naming_conventions_freeze");
     await pool.query("DELETE FROM ad_accounts WHERE external_id LIKE $1", [`${TAG}%`]);
-    await pool.query("DELETE FROM apps WHERE bundle_id LIKE $1", [`${TAG}%`]);
+    await pool.query("DELETE FROM apps WHERE store_id LIKE $1", [`${TAG}%`]);
   }
 
   beforeAll(async () => {
@@ -59,12 +59,12 @@ suite("PgAnalyticsReadRepository against Postgres", () => {
     repo = new PgAnalyticsReadRepository(pool);
     await cleanup();
     appBj = await scalar(
-      "INSERT INTO apps (bundle_id, os, name, monetization)" +
+      "INSERT INTO apps (store_id, os, name, monetization)" +
         " VALUES ($1, 'android', 'Bubble Jam', 'hybrid') RETURNING id",
       [`${TAG}bj`],
     );
     appSm = await scalar(
-      "INSERT INTO apps (bundle_id, os, name, monetization) VALUES ($1, 'android', 'Sky Merge', 'iaa') RETURNING id",
+      "INSERT INTO apps (store_id, os, name, monetization) VALUES ($1, 'android', 'Sky Merge', 'iaa') RETURNING id",
       [`${TAG}sm`],
     );
     const account = await scalar(

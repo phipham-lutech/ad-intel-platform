@@ -1030,23 +1030,22 @@ export interface components {
     App: {
       // @example a1b2c3d4e5f6
       adjust_app_token: string | null;
-      // @example com.lutech.bubbleshooter
-      bundle_id: string;
       // @example d7
       cohort_primary_age: components["schemas"]["CohortAge"];
       // Format: uuid
       // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
       id: string;
       // @example iaa
-      monetization: components["schemas"]["Monetization"];
+      monetization: components["schemas"]["Monetization"] | null;
       // @example Bubble Shooter
       name: string;
       // @example android
       os: components["schemas"]["Os"];
+      // @description Store ID: the Google Play package on Android, the App Store number on iOS
+      // @example com.lutech.bubbleshooter
+      store_id: string;
     };
     AppInput: {
-      // @example com.lutech.bubbleshooter
-      bundle_id: string;
       // @example d7
       cohort_primary_age?: components["schemas"]["CohortAge"];
       // @example iaa
@@ -1055,6 +1054,9 @@ export interface components {
       name: string;
       // @example android
       os: components["schemas"]["Os"];
+      // @description Store ID: the Google Play package on Android, the App Store number on iOS
+      // @example com.lutech.bubbleshooter
+      store_id: string;
     };
     // @enum {string}
     AppMappingSource: "platform" | "manual";
@@ -2501,7 +2503,7 @@ export interface operations {
           //       "items": [
           //         {
           //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
-          //           "bundle_id": "com.lutech.bubbleshooter",
+          //           "store_id": "com.lutech.bubbleshooter",
           //           "os": "android",
           //           "name": "Bubble Shooter",
           //           "monetization": "iaa",
@@ -2552,7 +2554,7 @@ export interface operations {
         content: {
           // @example {
           //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
-          //       "bundle_id": "com.lutech.bubbleshooter",
+          //       "store_id": "com.lutech.bubbleshooter",
           //       "os": "android",
           //       "name": "Bubble Shooter",
           //       "monetization": "iaa",
@@ -2602,7 +2604,7 @@ export interface operations {
         content: {
           // @example {
           //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
-          //       "bundle_id": "com.lutech.bubbleshooter",
+          //       "store_id": "com.lutech.bubbleshooter",
           //       "os": "android",
           //       "name": "Bubble Shooter",
           //       "monetization": "iaa",

@@ -112,7 +112,7 @@ impl Rollup {
             let changed = applied.changed_apps.clone();
             let mut chunk_report = applied.into_report(0);
             match self.clear_cache(&changed).await {
-                Ok(bundles) => chunk_report.invalidated_bundles = bundles,
+                Ok(store_ids) => chunk_report.invalidated_store_ids = store_ids,
                 Err(err) => tracing::warn!(%err, "rollup could not clear the Cost Export cache"),
             }
             report.merge(chunk_report);
@@ -169,7 +169,7 @@ impl Rollup {
         tx.commit().await?;
         extra_apps.extend(applied.changed_apps.iter().copied());
         let mut report = applied.into_report(facts_updated);
-        report.invalidated_bundles = self.clear_cache(&extra_apps).await?;
+        report.invalidated_store_ids = self.clear_cache(&extra_apps).await?;
         Ok(report)
     }
 
@@ -178,12 +178,12 @@ impl Rollup {
             return Ok(BTreeSet::new());
         }
         let ids: Vec<Uuid> = apps.iter().copied().collect();
-        let bundles: Vec<String> = sqlx::query_scalar("SELECT DISTINCT bundle_id FROM apps WHERE id = ANY($1)")
+        let store_ids: Vec<String> = sqlx::query_scalar("SELECT DISTINCT store_id FROM apps WHERE id = ANY($1)")
             .bind(&ids)
             .fetch_all(&self.pool)
             .await?;
-        self.cache.invalidate(&bundles).await?;
-        Ok(bundles.into_iter().collect())
+        self.cache.invalidate(&store_ids).await?;
+        Ok(store_ids.into_iter().collect())
     }
 }
 

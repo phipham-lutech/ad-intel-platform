@@ -417,8 +417,8 @@ Tên cột chi tiết để task migration quyết; dưới đây là khóa và 
 
 **Danh mục & định danh**
 
-- `apps(id, bundle_id, os, name, monetization[iaa|iap|sub|hybrid], cohort_primary_age, created_at)` — unique
-  `(bundle_id, os)`.
+- `apps(id, store_id, os, name, monetization[iaa|iap|sub|hybrid], cohort_primary_age, created_at)` — unique
+  `(store_id, os)`.
 - `ad_platforms(code, display_name, is_active, field_mapping jsonb, timezone_cfg)` — registry.
 - `ad_accounts(id, platform_code, external_id, name, currency, timezone, is_tracked, credential_id, last_seen_spend_at)`.
 - `credentials(id, platform_code, kind, secret_enc, meta jsonb, status, rotated_at)` — mã hóa AES-256-GCM.

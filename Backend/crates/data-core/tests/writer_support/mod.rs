@@ -152,11 +152,11 @@ impl TestDb {
         }
     }
 
-    pub async fn seed_app(&self, bundle_id: &str, os: &str) -> Uuid {
+    pub async fn seed_app(&self, store_id: &str, os: &str) -> Uuid {
         sqlx::query_scalar(
-            "INSERT INTO apps (bundle_id, os, name, monetization) VALUES ($1, $2, 'Test app', 'iaa') RETURNING id",
+            "INSERT INTO apps (store_id, os, name, monetization) VALUES ($1, $2, 'Test app', 'iaa') RETURNING id",
         )
-        .bind(bundle_id)
+        .bind(store_id)
         .bind(os)
         .fetch_one(&self.pool)
         .await

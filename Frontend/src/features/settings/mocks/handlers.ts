@@ -171,7 +171,7 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
       const body = (await request.json()) as Schemas["AppInput"];
       const created: Schemas["App"] = {
         id: nextId(),
-        bundle_id: body.bundle_id,
+        store_id: body.store_id,
         os: body.os,
         name: body.name,
         monetization: body.monetization,
@@ -188,7 +188,7 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
       if (current === undefined) return fail(404, "NOT_FOUND");
       const next: Schemas["App"] = {
         ...current,
-        bundle_id: body.bundle_id,
+        store_id: body.store_id,
         os: body.os,
         name: body.name,
         monetization: body.monetization,

@@ -86,11 +86,11 @@ suite("PgCreativeIdentityRepository against Postgres", () => {
       [`cre001-api-${tag}`],
     );
     appA = await scalar(
-      "INSERT INTO apps (bundle_id, os, name, monetization) VALUES ($1, 'android', 'A', 'iaa') RETURNING id",
+      "INSERT INTO apps (store_id, os, name, monetization) VALUES ($1, 'android', 'A', 'iaa') RETURNING id",
       [`cre001.a.${tag}`],
     );
     appB = await scalar(
-      "INSERT INTO apps (bundle_id, os, name, monetization) VALUES ($1, 'android', 'B', 'iaa') RETURNING id",
+      "INSERT INTO apps (store_id, os, name, monetization) VALUES ($1, 'android', 'B', 'iaa') RETURNING id",
       [`cre001.b.${tag}`],
     );
     campaignA = await scalar(

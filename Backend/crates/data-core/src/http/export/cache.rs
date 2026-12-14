@@ -13,17 +13,17 @@ use crate::rollup::cache::{CacheError, CostExportCache, generation_key};
 pub const CACHE_TTL_SECONDS: u64 = 15 * 60;
 pub const DEFAULT_KEY_PREFIX: &str = "export:cost";
 
-// Cost Export responses are cached per request under the generation of their bundle id (FR-EXP-01, spec 7.5b). The
-// rollup owns the counter `cost_export:gen:<bundle>` and bumps it after it commits a change to agg_app_hourly_spend
+// Cost Export responses are cached per request under the generation of their Store ID (FR-EXP-01, spec 7.5b). The
+// rollup owns the counter `cost_export:gen:<store_id>` and bumps it after it commits a change to agg_app_hourly_spend
 // (spend.revised, fx.updated, mapping.changed, held rows written after anomaly.released), so the export never reads
 // the event stream itself. The generation is read before the rollup rows: a request that races a commit stores its
 // entry under the old generation, which nobody reads any more, and the entry ages out through its TTL.
 #[async_trait]
 pub trait ExportCache: Send + Sync {
     // None when the cache cannot be reached; the caller then serves without it.
-    async fn generation(&self, bundle_id: &str) -> Option<u64>;
-    async fn get(&self, bundle_id: &str, generation: u64, identity: &str) -> Option<String>;
-    async fn put(&self, bundle_id: &str, generation: u64, identity: &str, body: &str);
+    async fn generation(&self, store_id: &str) -> Option<u64>;
+    async fn get(&self, store_id: &str, generation: u64, identity: &str) -> Option<String>;
+    async fn put(&self, store_id: &str, generation: u64, identity: &str, body: &str);
 }
 
 fn digest(identity: &str) -> String {
@@ -49,15 +49,15 @@ pub struct NoCache;
 
 #[async_trait]
 impl ExportCache for NoCache {
-    async fn generation(&self, _bundle_id: &str) -> Option<u64> {
+    async fn generation(&self, _store_id: &str) -> Option<u64> {
         None
     }
 
-    async fn get(&self, _bundle_id: &str, _generation: u64, _identity: &str) -> Option<String> {
+    async fn get(&self, _store_id: &str, _generation: u64, _identity: &str) -> Option<String> {
         None
     }
 
-    async fn put(&self, _bundle_id: &str, _generation: u64, _identity: &str, _body: &str) {}
+    async fn put(&self, _store_id: &str, _generation: u64, _identity: &str, _body: &str) {}
 }
 
 type EntryKey = (String, u64, String);
@@ -76,20 +76,20 @@ pub struct MemoryCache {
 
 #[async_trait]
 impl ExportCache for MemoryCache {
-    async fn generation(&self, bundle_id: &str) -> Option<u64> {
+    async fn generation(&self, store_id: &str) -> Option<u64> {
         let state = self.state.lock().ok()?;
-        Some(state.generations.get(bundle_id).copied().unwrap_or_default())
+        Some(state.generations.get(store_id).copied().unwrap_or_default())
     }
 
-    async fn get(&self, bundle_id: &str, generation: u64, identity: &str) -> Option<String> {
+    async fn get(&self, store_id: &str, generation: u64, identity: &str) -> Option<String> {
         let state = self.state.lock().ok()?;
-        let key = (bundle_id.to_owned(), generation, identity.to_owned());
+        let key = (store_id.to_owned(), generation, identity.to_owned());
         state.entries.get(&key).cloned()
     }
 
-    async fn put(&self, bundle_id: &str, generation: u64, identity: &str, body: &str) {
+    async fn put(&self, store_id: &str, generation: u64, identity: &str, body: &str) {
         if let Ok(mut state) = self.state.lock() {
-            let key = (bundle_id.to_owned(), generation, identity.to_owned());
+            let key = (store_id.to_owned(), generation, identity.to_owned());
             state.entries.insert(key, body.to_owned());
         }
     }
@@ -97,13 +97,13 @@ impl ExportCache for MemoryCache {
 
 #[async_trait]
 impl CostExportCache for MemoryCache {
-    async fn invalidate(&self, bundle_ids: &[String]) -> Result<(), CacheError> {
+    async fn invalidate(&self, store_ids: &[String]) -> Result<(), CacheError> {
         let mut state = self
             .state
             .lock()
             .map_err(|_| CacheError("cache state is poisoned".to_owned()))?;
-        for bundle_id in bundle_ids {
-            *state.generations.entry(bundle_id.clone()).or_default() += 1;
+        for store_id in store_ids {
+            *state.generations.entry(store_id.clone()).or_default() += 1;
         }
         Ok(())
     }
@@ -123,16 +123,16 @@ impl RedisCache {
         }
     }
 
-    pub fn entry_key(&self, bundle_id: &str, generation: u64, identity: &str) -> String {
-        format!("{}:{bundle_id}:{generation}:{}", self.prefix, digest(identity))
+    pub fn entry_key(&self, store_id: &str, generation: u64, identity: &str) -> String {
+        format!("{}:{store_id}:{generation}:{}", self.prefix, digest(identity))
     }
 }
 
 #[async_trait]
 impl ExportCache for RedisCache {
-    async fn generation(&self, bundle_id: &str) -> Option<u64> {
+    async fn generation(&self, store_id: &str) -> Option<u64> {
         let mut connection = self.connection.clone();
-        match connection.get::<_, Option<u64>>(generation_key(bundle_id)).await {
+        match connection.get::<_, Option<u64>>(generation_key(store_id)).await {
             Ok(generation) => Some(generation.unwrap_or(0)),
             Err(error) => {
                 tracing::warn!(%error, "export cache unavailable");
@@ -141,9 +141,9 @@ impl ExportCache for RedisCache {
         }
     }
 
-    async fn get(&self, bundle_id: &str, generation: u64, identity: &str) -> Option<String> {
+    async fn get(&self, store_id: &str, generation: u64, identity: &str) -> Option<String> {
         let mut connection = self.connection.clone();
-        let key = self.entry_key(bundle_id, generation, identity);
+        let key = self.entry_key(store_id, generation, identity);
         match connection.get::<_, Option<String>>(key).await {
             Ok(body) => body,
             Err(error) => {
@@ -153,9 +153,9 @@ impl ExportCache for RedisCache {
         }
     }
 
-    async fn put(&self, bundle_id: &str, generation: u64, identity: &str, body: &str) {
+    async fn put(&self, store_id: &str, generation: u64, identity: &str, body: &str) {
         let mut connection = self.connection.clone();
-        let key = self.entry_key(bundle_id, generation, identity);
+        let key = self.entry_key(store_id, generation, identity);
         let stored: redis::RedisResult<()> = connection.set_ex(key, body, CACHE_TTL_SECONDS).await;
         if let Err(error) = stored {
             tracing::warn!(%error, "export cache write failed");
@@ -194,7 +194,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_rollup_invalidation_hides_the_entries_of_that_bundle_only() {
+    async fn a_rollup_invalidation_hides_the_entries_of_that_store_id_only() {
         let cache = MemoryCache::default();
         let a = cache.generation("com.a").await.unwrap();
         let b = cache.generation("com.b").await.unwrap();

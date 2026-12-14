@@ -14,14 +14,14 @@ use data_core::rollup::EventConsumer;
 use rollup_support::*;
 use writer_support::*;
 
-const BUNDLE: &str = "com.example.puzzle";
+const STORE_ID: &str = "com.example.puzzle";
 
 #[tokio::test]
 async fn a_revised_spend_is_rolled_up_at_once_and_clears_the_cache_of_its_app() {
     let Some(url) = database_url() else { return };
     let db = TestDb::create(&url, 4).await;
     let account = db.seed_account("meta", "act_1", "USD", "Asia/Ho_Chi_Minh").await;
-    let app = db.seed_app(BUNDLE, "android").await;
+    let app = db.seed_app(STORE_ID, "android").await;
     db.seed_campaign(&account, "camp-1", Some(app)).await;
     let writer = writer_at(&db, NOW);
     writer
@@ -38,7 +38,7 @@ async fn a_revised_spend_is_rolled_up_at_once_and_clears_the_cache_of_its_app() 
         .unwrap();
     let (rollup, cache) = rollup(&db);
     rollup.refresh_changed().await.unwrap();
-    let before = cache.generation(BUNDLE);
+    let before = cache.generation(STORE_ID);
 
     writer
         .write_batch(
@@ -69,8 +69,8 @@ async fn a_revised_spend_is_rolled_up_at_once_and_clears_the_cache_of_its_app() 
     assert_eq!(campaign_days(&db).await[0].spend_usd, dec("75"));
     assert_eq!(report.app_hourly.written, 1);
     assert_eq!(revised.app_ids.len(), 1);
-    assert_eq!(cache.generation(BUNDLE), before + 1);
-    assert!(report.invalidated_bundles.contains(BUNDLE));
+    assert_eq!(cache.generation(STORE_ID), before + 1);
+    assert!(report.invalidated_store_ids.contains(STORE_ID));
     db.drop_database().await;
 }
 
@@ -92,7 +92,7 @@ async fn the_consumer_applies_events_acknowledges_them_and_sorts_out_the_ones_it
     let Some(url) = database_url() else { return };
     let db = TestDb::create(&url, 4).await;
     let account = db.seed_account("meta", "act_vnd", "VND", "Asia/Ho_Chi_Minh").await;
-    let app = db.seed_app(BUNDLE, "android").await;
+    let app = db.seed_app(STORE_ID, "android").await;
     db.seed_campaign(&account, "camp-1", Some(app)).await;
     writer_at(&db, NOW)
         .write_batch(
@@ -132,7 +132,7 @@ async fn the_consumer_applies_events_acknowledges_them_and_sorts_out_the_ones_it
         (4, 2, 2, 0)
     );
     assert_eq!(hourly_spend(&db).await[0].3, dec("49.9607"));
-    assert_eq!(cache.generation(BUNDLE), 2, "the first refresh and the FX event");
+    assert_eq!(cache.generation(STORE_ID), 2, "the first refresh and the FX event");
     let dead = bus.dead_letters();
     assert_eq!(
         dead.iter().map(|(_, letter)| letter.code).collect::<Vec<_>>(),
@@ -146,7 +146,7 @@ async fn an_event_the_cache_could_not_take_stays_pending_and_is_applied_on_the_n
     let Some(url) = database_url() else { return };
     let db = TestDb::create(&url, 4).await;
     let account = db.seed_account("meta", "act_1", "USD", "Asia/Ho_Chi_Minh").await;
-    let app = db.seed_app(BUNDLE, "android").await;
+    let app = db.seed_app(STORE_ID, "android").await;
     db.seed_campaign(&account, "camp-1", None).await;
     writer_at(&db, NOW)
         .write_batch(
@@ -178,14 +178,14 @@ async fn an_event_the_cache_could_not_take_stays_pending_and_is_applied_on_the_n
         1,
         "the rows were written before the cache failed"
     );
-    assert_eq!(cache.generation(BUNDLE), 0);
+    assert_eq!(cache.generation(STORE_ID), 0);
 
     cache.set_failing(false);
     bus.make_pending_idle();
     let second = consumer.tick().await.unwrap();
 
     assert_eq!((second.claimed, second.acked, second.left_pending), (1, 1, 0));
-    assert_eq!(cache.generation(BUNDLE), 1, "the redelivery cleared the cache");
+    assert_eq!(cache.generation(STORE_ID), 1, "the redelivery cleared the cache");
     assert_eq!(hourly_spend(&db).await.len(), 1);
     db.drop_database().await;
 }
@@ -194,7 +194,7 @@ async fn an_event_the_cache_could_not_take_stays_pending_and_is_applied_on_the_n
 async fn an_event_that_keeps_failing_is_dead_lettered_after_the_delivery_limit() {
     let Some(url) = database_url() else { return };
     let db = TestDb::create(&url, 4).await;
-    let app = db.seed_app(BUNDLE, "android").await;
+    let app = db.seed_app(STORE_ID, "android").await;
     let (rollup, cache) = rollup(&db);
     let rollup = Arc::new(rollup);
     let bus = Arc::new(MemoryBus::new());

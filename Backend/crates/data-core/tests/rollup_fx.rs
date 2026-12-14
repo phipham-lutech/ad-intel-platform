@@ -7,11 +7,11 @@ mod writer_support;
 use rollup_support::*;
 use writer_support::*;
 
-const BUNDLE: &str = "com.example.puzzle";
+const STORE_ID: &str = "com.example.puzzle";
 
 async fn vnd_account(db: &TestDb) -> (data_core::ingest::account::AccountContext, sqlx::types::Uuid) {
     let account = db.seed_account("meta", "act_vnd", "VND", "Asia/Ho_Chi_Minh").await;
-    let app = db.seed_app(BUNDLE, "android").await;
+    let app = db.seed_app(STORE_ID, "android").await;
     db.seed_campaign(&account, "camp-1", Some(app)).await;
     (account, app)
 }
@@ -42,7 +42,7 @@ async fn an_official_rate_reprices_the_day_and_the_rollup_shows_the_new_spend() 
     );
     assert!(before[1].provisional);
     seed_fx(&db, "2026-12-12", "VND", "25420", false).await;
-    let clears = cache.generation(BUNDLE);
+    let clears = cache.generation(STORE_ID);
 
     let report = rollup
         .handle_event(&fx_updated("2026-12-12", "VND", "25420", "vietcombank"))
@@ -81,11 +81,11 @@ async fn an_official_rate_reprices_the_day_and_the_rollup_shows_the_new_spend() 
         ]
     );
     assert_eq!(
-        cache.generation(BUNDLE),
+        cache.generation(STORE_ID),
         clears + 1,
         "the Cost Export cache of the app was cleared"
     );
-    assert!(report.invalidated_bundles.contains(BUNDLE));
+    assert!(report.invalidated_store_ids.contains(STORE_ID));
     db.drop_database().await;
 }
 
@@ -114,14 +114,14 @@ async fn handling_the_same_event_again_changes_no_row_but_clears_the_cache_again
     let event = fx_updated("2026-12-12", "VND", "25420", "vietcombank");
     rollup.handle_event(&event).await.unwrap();
     let stamp = updated_at_of_hour(&db, "2026-12-12", 10).await;
-    let clears = cache.generation(BUNDLE);
+    let clears = cache.generation(STORE_ID);
 
     let again = rollup.handle_event(&event).await.unwrap();
 
     assert_eq!((again.facts_updated, again.rows_changed()), (0, 0));
     assert_eq!(updated_at_of_hour(&db, "2026-12-12", 10).await, stamp);
     assert_eq!(
-        cache.generation(BUNDLE),
+        cache.generation(STORE_ID),
         clears + 1,
         "a retry of a failed clear must still clear"
     );
@@ -273,10 +273,10 @@ async fn a_batch_priced_before_the_rate_arrived_and_committed_after_its_event_is
         hourly(&db).await.iter().map(|row| row.spend_usd).collect::<Vec<_>>(),
         vec![dec("50"), dec("49.8031")]
     );
-    let clears = cache.generation(BUNDLE);
+    let clears = cache.generation(STORE_ID);
     rollup.refresh_changed().await.unwrap();
     assert_eq!(
-        cache.generation(BUNDLE),
+        cache.generation(STORE_ID),
         clears,
         "a pass with nothing to reprice clears nothing"
     );

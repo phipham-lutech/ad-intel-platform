@@ -104,7 +104,7 @@
       "items": [
         {
           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
-          "bundle_id": "com.lutech.bubbleshooter",
+          "store_id": "com.lutech.bubbleshooter",
           "os": "android",
           "name": "Bubble Shooter",
           "monetization": "iaa",
@@ -121,7 +121,7 @@
     "status": 201,
     "body": {
       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
-      "bundle_id": "com.lutech.bubbleshooter",
+      "store_id": "com.lutech.bubbleshooter",
       "os": "android",
       "name": "Bubble Shooter",
       "monetization": "iaa",
@@ -135,7 +135,7 @@
     "status": 200,
     "body": {
       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
-      "bundle_id": "com.lutech.bubbleshooter",
+      "store_id": "com.lutech.bubbleshooter",
       "os": "android",
       "name": "Bubble Shooter",
       "monetization": "iaa",

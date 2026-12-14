@@ -68,7 +68,7 @@ export interface OverviewQuery {
 }
 
 const isPendingScenario = (query: OverviewQuery): boolean =>
-  query.os === "ios" && APPS.some((app) => app.id === query.app && app.bundle_id === PENDING_APP);
+  query.os === "ios" && APPS.some((app) => app.id === query.app && app.store_id === PENDING_APP);
 
 const jitter = (index: number): number => {
   const x = Math.sin(index * 12.9898 + 78.233) * 43758.5453;

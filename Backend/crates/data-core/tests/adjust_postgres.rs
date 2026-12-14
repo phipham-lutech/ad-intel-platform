@@ -103,6 +103,8 @@ impl TestSchema {
             "20261213000130_create_campaigns_ad_sets_and_ads.sql",
             "20261213000140_create_adjust_maps.sql",
             "20261213000210_create_fact_cohort_and_revenue_tables.sql",
+            "20261214170001_cat_004_allow_apps_without_monetization.sql",
+            "20261214170002_cat_005_rename_apps_bundle_id_to_store_id.sql",
         ] {
             sqlx::raw_sql(&migration_up(file))
                 .execute(&pool)
@@ -128,11 +130,11 @@ impl TestSchema {
             .unwrap();
     }
 
-    async fn insert_app(&self, bundle: &str, os: &str, token: &str) -> Uuid {
+    async fn insert_app(&self, store_id: &str, os: &str, token: &str) -> Uuid {
         let app: Uuid = sqlx::query_scalar(
-            "INSERT INTO apps (bundle_id, os, name, monetization) VALUES ($1, $2, 'Puzzle', 'hybrid') RETURNING id",
+            "INSERT INTO apps (store_id, os, name, monetization) VALUES ($1, $2, 'Puzzle', 'hybrid') RETURNING id",
         )
-        .bind(bundle)
+        .bind(store_id)
         .bind(os)
         .fetch_one(&self.pool)
         .await

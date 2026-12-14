@@ -1,8 +1,8 @@
 // Cost Export cache invalidation (FR-EXP-01, spec 7.5b). The Cost Export endpoint caches a response for 15 minutes per
 // request; the rollup clears everything cached for an App the moment its numbers change.
 //
-// The cache is cleared by generation, not by deleting keys: every bundle id has a counter at
-// `cost_export:gen:<bundle>`.
+// The cache is cleared by generation, not by deleting keys: every Store ID has a counter at
+// `cost_export:gen:<store_id>`.
 // A reader reads the counter (0 when the key is missing), puts it into the key of the response it stores, and so can
 // never be served an entry that was stored before a change. Bumping the counter is one atomic command, needs no SCAN,
 // and a reader that raced the change writes under a generation nobody reads any more; its entry expires by TTL.
@@ -19,9 +19,9 @@ use redis::aio::ConnectionManager;
 pub const GENERATION_PREFIX: &str = "cost_export:gen:";
 const GENERATION_TTL_SECONDS: u64 = 24 * 60 * 60;
 
-// Redis key of the generation counter of one bundle id (the `app_id` of the Cost Export request).
-pub fn generation_key(bundle_id: &str) -> String {
-    format!("{GENERATION_PREFIX}{bundle_id}")
+// Redis key of the generation counter of one Store ID (the `app_id` of the Cost Export request).
+pub fn generation_key(store_id: &str) -> String {
+    format!("{GENERATION_PREFIX}{store_id}")
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,8 +37,8 @@ impl std::error::Error for CacheError {}
 
 #[async_trait]
 pub trait CostExportCache: Send + Sync {
-    // Makes every response cached for these bundle ids unreadable.
-    async fn invalidate(&self, bundle_ids: &[String]) -> Result<(), CacheError>;
+    // Makes every response cached for these Store IDs unreadable.
+    async fn invalidate(&self, store_ids: &[String]) -> Result<(), CacheError>;
 }
 
 pub struct RedisCostExportCache {
@@ -58,14 +58,14 @@ impl RedisCostExportCache {
 
 #[async_trait]
 impl CostExportCache for RedisCostExportCache {
-    async fn invalidate(&self, bundle_ids: &[String]) -> Result<(), CacheError> {
-        if bundle_ids.is_empty() {
+    async fn invalidate(&self, store_ids: &[String]) -> Result<(), CacheError> {
+        if store_ids.is_empty() {
             return Ok(());
         }
         let mut pipeline = redis::pipe();
         pipeline.atomic();
-        for bundle_id in bundle_ids {
-            let key = generation_key(bundle_id);
+        for store_id in store_ids {
+            let key = generation_key(store_id);
             pipeline.cmd("INCR").arg(&key).ignore();
             pipeline.cmd("EXPIRE").arg(&key).arg(GENERATION_TTL_SECONDS).ignore();
         }
@@ -82,7 +82,7 @@ pub struct NoCostExportCache;
 
 #[async_trait]
 impl CostExportCache for NoCostExportCache {
-    async fn invalidate(&self, _bundle_ids: &[String]) -> Result<(), CacheError> {
+    async fn invalidate(&self, _store_ids: &[String]) -> Result<(), CacheError> {
         Ok(())
     }
 }
@@ -111,14 +111,14 @@ impl MemoryCostExportCache {
         }
     }
 
-    pub fn generation(&self, bundle_id: &str) -> u64 {
+    pub fn generation(&self, store_id: &str) -> u64 {
         self.state
             .lock()
-            .map(|state| state.generations.get(bundle_id).copied().unwrap_or_default())
+            .map(|state| state.generations.get(store_id).copied().unwrap_or_default())
             .unwrap_or_default()
     }
 
-    // How many times `invalidate` succeeded with at least one bundle id.
+    // How many times `invalidate` succeeded with at least one Store ID.
     pub fn calls(&self) -> usize {
         self.state.lock().map(|state| state.calls).unwrap_or_default()
     }
@@ -126,7 +126,7 @@ impl MemoryCostExportCache {
 
 #[async_trait]
 impl CostExportCache for MemoryCostExportCache {
-    async fn invalidate(&self, bundle_ids: &[String]) -> Result<(), CacheError> {
+    async fn invalidate(&self, store_ids: &[String]) -> Result<(), CacheError> {
         let mut state = self
             .state
             .lock()
@@ -134,12 +134,12 @@ impl CostExportCache for MemoryCostExportCache {
         if state.failing {
             return Err(CacheError("the cache is down".to_owned()));
         }
-        if bundle_ids.is_empty() {
+        if store_ids.is_empty() {
             return Ok(());
         }
         state.calls += 1;
-        for bundle_id in bundle_ids {
-            *state.generations.entry(bundle_id.clone()).or_default() += 1;
+        for store_id in store_ids {
+            *state.generations.entry(store_id.clone()).or_default() += 1;
         }
         Ok(())
     }
@@ -150,7 +150,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_generation_key_is_namespaced_by_bundle_id() {
+    fn the_generation_key_is_namespaced_by_store_id() {
         assert_eq!(
             generation_key("com.example.puzzle"),
             "cost_export:gen:com.example.puzzle"
@@ -158,7 +158,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn each_invalidation_moves_the_generation_of_the_named_bundles_only() {
+    async fn each_invalidation_moves_the_generation_of_the_named_store_ids_only() {
         let cache = MemoryCostExportCache::new();
         cache
             .invalidate(&["com.a".to_owned(), "com.b".to_owned()])

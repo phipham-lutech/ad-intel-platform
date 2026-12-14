@@ -15,6 +15,35 @@ describe("settings apps and mapping", () => {
     expect(within(table).getAllByText("Chưa có token")).toHaveLength(3);
   });
 
+  it("marks an App discovered from a Campaign until its monetization is set", async () => {
+    const user = userEvent.setup();
+    harness.server.use(
+      http.get("*/api/v1/apps", () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "00000000-0000-4000-8000-0000000000d1",
+              store_id: "com.ts.movies.xdrama",
+              os: "android",
+              name: "com.ts.movies.xdrama",
+              monetization: null,
+              cohort_primary_age: "d7",
+              adjust_app_token: null,
+            },
+          ],
+          next_cursor: null,
+        }),
+      ),
+    );
+    await mountSettings("/settings/apps");
+    const table = await screen.findByRole("table", { name: "Danh sách App" });
+    expect(await within(table).findByText("Chưa đặt")).toBeInTheDocument();
+
+    await user.click(within(table).getByRole("button", { name: "Sửa com.ts.movies.xdrama" }));
+    const drawer = await screen.findByRole("dialog", { name: "Sửa App" });
+    expect(within(drawer).getByText(/Chọn Monetization đúng để bắt đầu Evaluation/)).toBeInTheDocument();
+  });
+
   it("shows an error state with retry when apps fail to load", async () => {
     harness.server.use(
       http.get("*/api/v1/apps", () => HttpResponse.json({ code: "BOOM", params: {} }, { status: 500 })),
@@ -31,10 +60,10 @@ describe("settings apps and mapping", () => {
     const drawer = await screen.findByRole("dialog", { name: "Thêm App" });
     await user.click(within(drawer).getByRole("button", { name: "Lưu App" }));
     expect(within(drawer).getByText("Nhập tên App")).toBeInTheDocument();
-    expect(within(drawer).getByText(/Bundle ID gồm chữ/)).toBeInTheDocument();
+    expect(within(drawer).getByText(/Store ID gồm chữ/)).toBeInTheDocument();
 
     await user.type(within(drawer).getByLabelText("Tên App"), "Tile Match");
-    await user.type(within(drawer).getByLabelText("Bundle ID"), "com.lutech.tilematch");
+    await user.type(within(drawer).getByLabelText("Store ID"), "com.lutech.tilematch");
     await user.selectOptions(within(drawer).getByLabelText("OS"), "ios");
     await user.click(within(drawer).getByRole("button", { name: "Lưu App" }));
     expect(await screen.findByText("Đã lưu App")).toBeInTheDocument();

@@ -6,7 +6,7 @@ import { Button } from "../../../components/Button";
 import { DataTable } from "../../../components/DataTable";
 import { EmptyState } from "../../../components/EmptyState";
 import { Panel } from "../../../components/Panel";
-import { tableStatus } from "../connections/form-kit";
+import { StatusPill, tableStatus } from "../connections/form-kit";
 
 import { AdjustTokenDialog } from "./AdjustTokenDialog";
 import { useAdjustMappings, useAllApps } from "./api";
@@ -33,15 +33,23 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
     () => [
       { id: "name", header: t("apps.columns.name"), cell: (row) => <span className="font-medium">{row.name}</span> },
       {
-        id: "bundle",
-        header: t("apps.columns.bundle"),
-        cell: (row) => <span className="font-mono text-caption">{row.bundle_id}</span>,
+        id: "storeId",
+        header: t("apps.columns.storeId"),
+        cell: (row) => <span className="font-mono text-caption">{row.store_id}</span>,
       },
       { id: "os", header: t("apps.columns.os"), cell: (row) => tc(`os.${row.os}`) },
       {
         id: "monetization",
         header: t("apps.columns.monetization"),
-        cell: (row) => t(`monetization.${row.monetization}`),
+        cell: (row) =>
+          row.monetization === null ? (
+            <span className="inline-flex items-center gap-2" title={t("apps.monetizationUnsetHint")}>
+              <StatusPill tone="warning">{t("apps.monetizationUnset")}</StatusPill>
+              <span className="sr-only">{t("apps.monetizationUnsetHint")}</span>
+            </span>
+          ) : (
+            t(`monetization.${row.monetization}`)
+          ),
       },
       { id: "cohortAge", header: t("apps.columns.cohortAge"), cell: (row) => row.cohort_primary_age.toUpperCase() },
       {

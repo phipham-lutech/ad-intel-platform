@@ -23,9 +23,9 @@ pub struct SpendRead {
     pub updated_at: Option<DateTime<Utc>>,
 }
 
-pub async fn find_apps(pool: &PgPool, bundle_id: &str, os: OsFilter) -> Result<Vec<Uuid>, ExportError> {
-    let rows: Vec<(Uuid, String)> = sqlx::query_as("SELECT id, os FROM apps WHERE bundle_id = $1 ORDER BY os")
-        .bind(bundle_id)
+pub async fn find_apps(pool: &PgPool, store_id: &str, os: OsFilter) -> Result<Vec<Uuid>, ExportError> {
+    let rows: Vec<(Uuid, String)> = sqlx::query_as("SELECT id, os FROM apps WHERE store_id = $1 ORDER BY os")
+        .bind(store_id)
         .fetch_all(pool)
         .await?;
     Ok(rows

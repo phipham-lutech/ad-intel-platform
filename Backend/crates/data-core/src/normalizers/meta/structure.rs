@@ -97,18 +97,18 @@ fn promoted_app(row: &Row<'_>) -> Result<Option<PlatformApp>, NormalizeError> {
     let Some(platform_app_id) = row.opt_text(&["promoted_object.application_id"])? else {
         return Ok(None);
     };
-    let (bundle_id, os) = row
+    let (store_id, os) = row
         .opt_text(&["promoted_object.object_store_url"])?
         .map_or((None, None), |url| store_app(&url));
     Ok(Some(PlatformApp {
         platform_app_id,
-        bundle_id,
+        store_id,
         os,
     }))
 }
 
-// A Google Play link names the package (`details?id=`) and the OS. An App Store link names the OS only: its number is
-// the store id, not the bundle id the `apps` table keeps.
+// The Store ID and OS a store link names: the package of a Google Play link (`details?id=`), the number of an App Store
+// link (`/app/<name>/id6450000001`).
 fn store_app(url: &str) -> (Option<String>, Option<Os>) {
     let without_scheme = url.split_once("://").map_or(url, |parts| parts.1);
     let (host_and_path, query) = without_scheme.split_once('?').unwrap_or((without_scheme, ""));
@@ -122,7 +122,12 @@ fn store_app(url: &str) -> (Option<String>, Option<Os>) {
         return (package, Some(Os::Android));
     }
     if APP_STORE_HOSTS.contains(&host.as_str()) {
-        return (None, Some(Os::Ios));
+        let number = host_and_path
+            .rsplit('/')
+            .find_map(|segment| segment.strip_prefix("id"))
+            .filter(|digits| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))
+            .map(str::to_owned);
+        return (number, Some(Os::Ios));
     }
     (None, None)
 }

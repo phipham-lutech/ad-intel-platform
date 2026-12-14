@@ -13,7 +13,7 @@ use redis::AsyncCommands;
 use rollup_support::*;
 use writer_support::*;
 
-const BUNDLE: &str = "com.example.puzzle";
+const STORE_ID: &str = "com.example.puzzle";
 
 async fn redis_connection(url: &str) -> redis::aio::ConnectionManager {
     redis::Client::open(url)
@@ -27,15 +27,15 @@ async fn redis_connection(url: &str) -> redis::aio::ConnectionManager {
 async fn invalidation_moves_the_generation_counter_and_gives_it_a_ttl() {
     let Some(url) = redis_url() else { return };
     let cache = RedisCostExportCache::connect(&url).await.unwrap();
-    let bundle = unique("com.test.cache");
+    let store_id = unique("com.test.cache");
     let other = unique("com.test.other");
     let mut connection = redis_connection(&url).await;
 
     cache.invalidate(&[]).await.unwrap();
-    cache.invalidate(std::slice::from_ref(&bundle)).await.unwrap();
-    cache.invalidate(&[bundle.clone(), other.clone()]).await.unwrap();
+    cache.invalidate(std::slice::from_ref(&store_id)).await.unwrap();
+    cache.invalidate(&[store_id.clone(), other.clone()]).await.unwrap();
 
-    let key = generation_key(&bundle);
+    let key = generation_key(&store_id);
     assert_eq!(
         connection.get::<_, Option<String>>(&key).await.unwrap().as_deref(),
         Some("2")
@@ -90,7 +90,7 @@ async fn the_runtime_applies_events_from_the_stream_and_rolls_up_new_facts_by_it
     };
     let db = TestDb::create(&database, 4).await;
     let account = db.seed_account("meta", "act_vnd", "VND", "Asia/Ho_Chi_Minh").await;
-    let app = db.seed_app(BUNDLE, "android").await;
+    let app = db.seed_app(STORE_ID, "android").await;
     db.seed_campaign(&account, "camp-1", Some(app)).await;
     let writer = writer_at(&db, NOW);
     writer
@@ -169,7 +169,7 @@ async fn the_runtime_applies_events_from_the_stream_and_rolls_up_new_facts_by_it
         .unwrap();
     eventually("the next incremental pass", || async { hourly(&db).await.len() == 2 }).await;
 
-    let generation: Option<String> = connection.get(generation_key(BUNDLE)).await.unwrap();
+    let generation: Option<String> = connection.get(generation_key(STORE_ID)).await.unwrap();
     assert!(
         generation.is_some(),
         "the Cost Export cache of the app was cleared in Redis"
@@ -179,6 +179,9 @@ async fn the_runtime_applies_events_from_the_stream_and_rolls_up_new_facts_by_it
         .await
         .unwrap()
         .unwrap();
-    let _: () = connection.del(&[generation_key(BUNDLE), stream.clone()]).await.unwrap();
+    let _: () = connection
+        .del(&[generation_key(STORE_ID), stream.clone()])
+        .await
+        .unwrap();
     db.drop_database().await;
 }

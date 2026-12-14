@@ -14,8 +14,14 @@ Một tài khoản quảng cáo trên một Ad Platform, có tiền tệ và mú
 _Avoid_: Account (đứng một mình), advertiser, customer
 
 **App**:
-Một ứng dụng được quảng bá, định danh bằng bundle ID và tách theo OS (android | ios).
+Một ứng dụng được quảng bá, định danh bằng Store ID và tách theo OS (android | ios). App được tự thêm khi một Campaign
+quảng cáo cho nó qua link store, và chưa được đánh giá cho tới khi admin đặt monetization.
 _Avoid_: Product, game
+
+**Store ID**:
+Mã của App trên store: package name trên Google Play (com.lutech.game), số App Store ID trên iOS (6450000001). Là cột
+`apps.store_id` và trường `store_id` của API.
+_Avoid_: Bundle ID, bundle_id, platform app ID
 
 **Campaign**:
 Campaign trên Ad Platform, định danh bằng ID gốc của nền tảng; tên chỉ để hiển thị.

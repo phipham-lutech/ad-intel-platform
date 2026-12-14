@@ -7,7 +7,7 @@ use sqlx::types::Uuid;
 use crate::ingest::error::Transient;
 use crate::ingest::rows::Os;
 
-// The App an Adjust app token belongs to. An App is one bundle on one OS, so the token also tells the OS.
+// The App an Adjust app token belongs to. An App is one Store ID on one OS, so the token also tells the OS.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AppRef {
     pub app_id: Uuid,

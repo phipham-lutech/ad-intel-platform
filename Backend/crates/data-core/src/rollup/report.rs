@@ -32,8 +32,8 @@ pub struct RollupReport {
     pub app_hourly: RowChanges,
     pub campaign_daily: RowChanges,
     pub creative_daily: RowChanges,
-    // Bundle ids whose Cost Export cache was cleared.
-    pub invalidated_bundles: BTreeSet<String>,
+    // Store IDs whose Cost Export cache was cleared.
+    pub invalidated_store_ids: BTreeSet<String>,
 }
 
 impl RollupReport {
@@ -46,7 +46,7 @@ impl RollupReport {
         self.app_hourly.add(other.app_hourly);
         self.campaign_daily.add(other.campaign_daily);
         self.creative_daily.add(other.creative_daily);
-        self.invalidated_bundles.extend(other.invalidated_bundles);
+        self.invalidated_store_ids.extend(other.invalidated_store_ids);
     }
 }
 
@@ -66,7 +66,7 @@ impl Applied {
             app_hourly: self.app_hourly,
             campaign_daily: self.campaign_daily,
             creative_daily: self.creative_daily,
-            invalidated_bundles: BTreeSet::new(),
+            invalidated_store_ids: BTreeSet::new(),
         }
     }
 }
@@ -111,11 +111,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn merging_adds_every_counter_and_unions_the_bundles() {
+    fn merging_adds_every_counter_and_unions_the_store_ids() {
         let mut total = RollupReport {
             facts_updated: 2,
             app_hourly: RowChanges { written: 1, removed: 1 },
-            invalidated_bundles: BTreeSet::from(["com.a".to_owned()]),
+            invalidated_store_ids: BTreeSet::from(["com.a".to_owned()]),
             ..RollupReport::default()
         };
         total.merge(RollupReport {
@@ -123,11 +123,11 @@ mod tests {
             app_hourly: RowChanges { written: 4, removed: 0 },
             campaign_daily: RowChanges { written: 5, removed: 6 },
             creative_daily: RowChanges { written: 7, removed: 8 },
-            invalidated_bundles: BTreeSet::from(["com.a".to_owned(), "com.b".to_owned()]),
+            invalidated_store_ids: BTreeSet::from(["com.a".to_owned(), "com.b".to_owned()]),
         });
         assert_eq!(total.facts_updated, 5);
         assert_eq!(total.app_hourly, RowChanges { written: 5, removed: 1 });
         assert_eq!(total.rows_changed(), 6 + 11 + 15);
-        assert_eq!(total.invalidated_bundles.len(), 2);
+        assert_eq!(total.invalidated_store_ids.len(), 2);
     }
 }

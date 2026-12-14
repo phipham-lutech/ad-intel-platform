@@ -137,7 +137,7 @@ async fn catalog(pool: &PgPool) {
         pool,
         &format!(
             "SELECT ensure_fact_partitions('2026-11-01', '2026-12-31'); \
-             INSERT INTO apps (id, bundle_id, os, name, monetization) VALUES \
+             INSERT INTO apps (id, store_id, os, name, monetization) VALUES \
                ('{APP_A}', 'com.example.puzzle', 'android', 'Puzzle', 'iaa'), \
                ('{APP_B}', 'com.example.racer', 'ios', 'Racer', 'sub'), \
                ('{APP_X}', 'com.example.foreign', 'android', 'Foreign', 'iaa'); \

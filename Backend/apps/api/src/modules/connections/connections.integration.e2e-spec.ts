@@ -52,12 +52,12 @@ suite("connections against real Postgres and Redis", () => {
     await pool.query("DELETE FROM ad_accounts WHERE external_id LIKE $1", [`${TAG}%`]);
     await pool.query("DELETE FROM credentials WHERE meta ->> 'label' LIKE $1", [`${TAG}%`]);
     await pool.query("DELETE FROM adjust_app_map WHERE adjust_app_token LIKE $1", [`${TAG}%`]);
-    await pool.query("DELETE FROM apps WHERE bundle_id LIKE $1", [`${TAG}%`]);
+    await pool.query("DELETE FROM apps WHERE store_id LIKE $1", [`${TAG}%`]);
   }
 
   async function addApp(name: string): Promise<string> {
     const result = await pool.query<{ id: string }>(
-      "INSERT INTO apps (bundle_id, os, name, monetization) VALUES ($1, 'android', $2, 'iaa') RETURNING id",
+      "INSERT INTO apps (store_id, os, name, monetization) VALUES ($1, 'android', $2, 'iaa') RETURNING id",
       [`${TAG}${randomUUID()}`, name],
     );
     return result.rows[0]?.id ?? "";

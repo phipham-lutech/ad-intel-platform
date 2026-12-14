@@ -7,7 +7,7 @@ use super::structure::PlatformApp;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KnownApp {
     pub id: Uuid,
-    pub bundle_id: String,
+    pub store_id: String,
     pub os: Os,
 }
 
@@ -53,20 +53,20 @@ pub struct MappingPlan {
 }
 
 // The App of the catalog an Ad Platform's own app reference points to (spec 7.5b: automatic by the app ID the platform
-// records in the Campaign). The platform app id is a bundle id for Google Play; for Meta and TikTok it is their own id
-// and only a store link, when the payload has one, names the bundle. A reference matches when exactly one App has that
-// bundle id and, if the payload tells the OS, that OS. Anything else (no App, two Apps, an unknown id) leaves the
+// records in the Campaign). The platform app id is a Store ID for Google Play; for Meta and TikTok it is their own id
+// and only a store link, when the payload has one, names the Store ID. A reference matches when exactly one App has that
+// Store ID and, if the payload tells the OS, that OS. Anything else (no App, two Apps, an unknown id) leaves the
 // Campaign unmapped for an admin to assign.
 pub fn resolve_app(platform: &PlatformApp, apps: &[KnownApp]) -> Option<Uuid> {
     let candidates = platform
-        .bundle_id
+        .store_id
         .iter()
         .map(String::as_str)
         .chain(std::iter::once(platform.platform_app_id.as_str()));
     for candidate in candidates {
         let mut matching = apps
             .iter()
-            .filter(|app| app.bundle_id == candidate && platform.os.is_none_or(|os| os == app.os));
+            .filter(|app| app.store_id == candidate && platform.os.is_none_or(|os| os == app.os));
         if let (Some(app), None) = (matching.next(), matching.next()) {
             return Some(app.id);
         }
@@ -102,22 +102,56 @@ pub fn plan_mapping(stored: Option<StoredMapping>, resolved: Option<Uuid>) -> Ma
     }
 }
 
+// The Apps a payload names well enough to add to the catalog: a store id (the Google Play package or the App Store
+// number) and the OS, both read from the store link. A bare platform app id names no store, so it adds nothing. Each
+// App comes once, in the order the payload first names it.
+pub fn discoverable_apps<'a>(apps: impl IntoIterator<Item = &'a PlatformApp>) -> Vec<(String, Os)> {
+    let mut found: Vec<(String, Os)> = Vec::new();
+    for app in apps {
+        if let (Some(store_id), Some(os)) = (app.store_id.as_ref(), app.os)
+            && !found.iter().any(|(id, known)| id == store_id && *known == os)
+        {
+            found.push((store_id.clone(), os));
+        }
+    }
+    found
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn app(id: u128, bundle: &str, os: Os) -> KnownApp {
+    #[test]
+    fn only_an_app_with_a_store_id_and_an_os_is_discoverable_and_each_comes_once() {
+        let named = [
+            platform("1", Some("com.example.puzzle"), Some(Os::Android)),
+            platform("2", Some("com.example.puzzle"), Some(Os::Android)),
+            platform("3", Some("6450000001"), Some(Os::Ios)),
+            platform("4", None, Some(Os::Ios)),
+            platform("5", Some("com.example.racer"), None),
+        ];
+
+        assert_eq!(
+            discoverable_apps(&named),
+            vec![
+                ("com.example.puzzle".to_owned(), Os::Android),
+                ("6450000001".to_owned(), Os::Ios),
+            ]
+        );
+    }
+
+    fn app(id: u128, store_id: &str, os: Os) -> KnownApp {
         KnownApp {
             id: Uuid::from_u128(id),
-            bundle_id: bundle.to_owned(),
+            store_id: store_id.to_owned(),
             os,
         }
     }
 
-    fn platform(app_id: &str, bundle: Option<&str>, os: Option<Os>) -> PlatformApp {
+    fn platform(app_id: &str, store_id: Option<&str>, os: Option<Os>) -> PlatformApp {
         PlatformApp {
             platform_app_id: app_id.to_owned(),
-            bundle_id: bundle.map(str::to_owned),
+            store_id: store_id.map(str::to_owned),
             os,
         }
     }
@@ -140,7 +174,7 @@ mod tests {
     }
 
     #[test]
-    fn the_os_tells_two_apps_of_one_bundle_apart() {
+    fn the_os_tells_two_apps_of_one_store_id_apart() {
         let ios = resolve_app(
             &platform("9900000017", Some("com.example.puzzle"), Some(Os::Ios)),
             &catalog(),
@@ -149,7 +183,7 @@ mod tests {
     }
 
     #[test]
-    fn a_bundle_shared_by_two_apps_without_an_os_stays_unmapped() {
+    fn a_store_id_shared_by_two_apps_without_an_os_stays_unmapped() {
         assert_eq!(
             resolve_app(&platform("com.example.puzzle", None, None), &catalog()),
             None
@@ -157,7 +191,7 @@ mod tests {
     }
 
     #[test]
-    fn a_bundle_of_one_app_matches_without_an_os() {
+    fn a_store_id_of_one_app_matches_without_an_os() {
         assert_eq!(
             resolve_app(&platform("com.example.racer", None, None), &catalog()),
             Some(Uuid::from_u128(3))
@@ -177,7 +211,7 @@ mod tests {
     }
 
     #[test]
-    fn an_os_that_contradicts_the_bundle_matches_nothing() {
+    fn an_os_that_contradicts_the_store_id_matches_nothing() {
         assert_eq!(
             resolve_app(
                 &platform("com.example.racer", Some("com.example.racer"), Some(Os::Ios)),

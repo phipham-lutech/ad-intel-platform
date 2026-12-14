@@ -56,21 +56,21 @@ BEGIN
   END IF;
 END $$;
 
--- apps: unique (bundle_id, os), os and monetization domains
+-- apps: unique (store_id, os), os and monetization domains
 SELECT pg_temp.expect_ok(
-  $q$INSERT INTO apps (bundle_id, os, name, monetization) VALUES ('com.acme.game', 'android', 'Acme', 'hybrid')$q$,
+  $q$INSERT INTO apps (store_id, os, name, monetization) VALUES ('com.acme.game', 'android', 'Acme', 'hybrid')$q$,
   'apps insert android');
 SELECT pg_temp.expect_ok(
-  $q$INSERT INTO apps (bundle_id, os, name, monetization) VALUES ('com.acme.game', 'ios', 'Acme', 'iap')$q$,
-  'apps same bundle other os');
+  $q$INSERT INTO apps (store_id, os, name, monetization) VALUES ('com.acme.game', 'ios', 'Acme', 'iap')$q$,
+  'apps same store id other os');
 SELECT pg_temp.expect_error(
-  $q$INSERT INTO apps (bundle_id, os, name, monetization) VALUES ('com.acme.game', 'android', 'Dup', 'iaa')$q$,
-  '23505', 'apps unique (bundle_id, os)');
+  $q$INSERT INTO apps (store_id, os, name, monetization) VALUES ('com.acme.game', 'android', 'Dup', 'iaa')$q$,
+  '23505', 'apps unique (store_id, os)');
 SELECT pg_temp.expect_error(
-  $q$INSERT INTO apps (bundle_id, os, name, monetization) VALUES ('com.acme.x', 'windows', 'X', 'iaa')$q$,
+  $q$INSERT INTO apps (store_id, os, name, monetization) VALUES ('com.acme.x', 'windows', 'X', 'iaa')$q$,
   '23514', 'apps os domain');
 SELECT pg_temp.expect_error(
-  $q$INSERT INTO apps (bundle_id, os, name, monetization) VALUES ('com.acme.y', 'ios', 'Y', 'free')$q$,
+  $q$INSERT INTO apps (store_id, os, name, monetization) VALUES ('com.acme.y', 'ios', 'Y', 'free')$q$,
   '23514', 'apps monetization domain');
 
 -- credentials and ad_accounts

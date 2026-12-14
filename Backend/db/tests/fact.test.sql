@@ -242,7 +242,7 @@ BEGIN
 END $$;
 
 -- Catalog fixtures: one ad on a mapped campaign, one on an unmapped campaign
-INSERT INTO apps (id, bundle_id, os, name, monetization)
+INSERT INTO apps (id, store_id, os, name, monetization)
 VALUES ('00000000-0000-0000-0000-0000000000a0', 'com.fact.game', 'android', 'Fact Game', 'hybrid'),
        ('00000000-0000-0000-0000-0000000000a1', 'com.fact.game', 'ios', 'Fact Game', 'iap');
 INSERT INTO ad_accounts (id, platform_code, external_id, name, currency, timezone)

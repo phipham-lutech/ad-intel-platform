@@ -96,6 +96,8 @@ impl TestSchema {
             "20261213000100_create_apps_and_ad_platforms.sql",
             "20261213000110_create_credentials_and_ad_accounts.sql",
             "20261213000230_create_fx_daily_rates.sql",
+            "20261214170001_cat_004_allow_apps_without_monetization.sql",
+            "20261214170002_cat_005_rename_apps_bundle_id_to_store_id.sql",
         ] {
             sqlx::raw_sql(&migration_up(file))
                 .execute(&pool)

@@ -27,7 +27,7 @@ export class AdjustMappingService {
     return { items: (await this.mappings.listAdjustMappings(scope)).map(toView) };
   }
 
-  // App + OS is one App row (apps is unique on bundle_id + os), so the token belongs to the App.
+  // App + OS is one App row (apps is unique on store_id + os), so the token belongs to the App.
   async set(appId: string, body: unknown, scope: AppScope): Promise<AdjustMappingView> {
     const id = parseId(appId, "app_id");
     const input = parseBody(adjustMappingSchema, body);

@@ -90,7 +90,7 @@ fn uuids(ids: &[String]) -> Result<Vec<Uuid>, LoadError> {
         .collect()
 }
 
-// One row of `apps`: an App is one bundle on one OS, so the OS of the Evaluation scope is the App's own.
+// One row of `apps`: an App is one Store ID on one OS, so the OS of the Evaluation scope is the App's own.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppRow {
     pub app_id: String,
@@ -99,10 +99,12 @@ pub struct AppRow {
     pub cohort_age: CohortAge,
 }
 
+// An App without monetization (one discovered from a Campaign and not set up yet) is not evaluated: its ROAS streams
+// and Gate thresholds depend on it.
 pub async fn load_apps(connection: &mut PgConnection, only: Option<&[Uuid]>) -> Result<Vec<AppRow>, LoadError> {
     let rows: Vec<(String, String, String, String)> = sqlx::query_as(
         "SELECT id::text, os, monetization, cohort_primary_age FROM apps \
-         WHERE $1::uuid[] IS NULL OR id = ANY($1) ORDER BY id",
+         WHERE monetization IS NOT NULL AND ($1::uuid[] IS NULL OR id = ANY($1)) ORDER BY id",
     )
     .bind(only)
     .fetch_all(connection)

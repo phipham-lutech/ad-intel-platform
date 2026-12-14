@@ -44,8 +44,8 @@ const getCampaigns = async (query = "", init?: RequestInit): Promise<Reply<Schem
   return { status: reply.status, body: reply.body as Schemas["CampaignPage"] };
 };
 
-const fitplan = APPS.find((app) => app.bundle_id === "com.lutech.fitplan");
-const sortmaster = APPS.find((app) => app.bundle_id === "com.lutech.sortmaster");
+const fitplan = APPS.find((app) => app.store_id === "com.lutech.fitplan");
+const sortmaster = APPS.find((app) => app.store_id === "com.lutech.sortmaster");
 
 describe("GET /api/v1/auth/me", () => {
   it("returns a Session with the CSRF token and a CurrentUser", async () => {

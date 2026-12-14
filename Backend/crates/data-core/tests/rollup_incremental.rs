@@ -38,7 +38,7 @@ async fn facts_are_rolled_up_and_an_unmapped_campaign_stays_out_of_the_app_table
             HourlyRow {
                 day: "2026-12-12".to_owned(),
                 hour: 10,
-                bundle: "com.example.puzzle".to_owned(),
+                store_id: "com.example.puzzle".to_owned(),
                 os: "android".to_owned(),
                 platform: "meta".to_owned(),
                 spend_usd: dec("65"),
@@ -50,7 +50,7 @@ async fn facts_are_rolled_up_and_an_unmapped_campaign_stays_out_of_the_app_table
             HourlyRow {
                 day: "2026-12-12".to_owned(),
                 hour: 11,
-                bundle: "com.example.puzzle".to_owned(),
+                store_id: "com.example.puzzle".to_owned(),
                 os: "android".to_owned(),
                 platform: "meta".to_owned(),
                 spend_usd: dec("40"),
@@ -65,14 +65,22 @@ async fn facts_are_rolled_up_and_an_unmapped_campaign_stays_out_of_the_app_table
     let days = campaign_days(&db).await;
     assert_eq!(days.len(), 2);
     assert_eq!(
-        (days[0].campaign.as_str(), days[0].bundle.as_deref(), days[0].spend_usd),
+        (
+            days[0].campaign.as_str(),
+            days[0].store_id.as_deref(),
+            days[0].spend_usd
+        ),
         ("camp-1", Some("com.example.puzzle"), dec("105"))
     );
     assert_eq!(days[0].os.as_deref(), Some("android"));
     assert_eq!(days[0].impressions, 3000);
     assert_eq!(days[0].click_through_installs, Some(24));
     assert_eq!(
-        (days[1].campaign.as_str(), days[1].bundle.as_deref(), days[1].spend_usd),
+        (
+            days[1].campaign.as_str(),
+            days[1].store_id.as_deref(),
+            days[1].spend_usd
+        ),
         ("camp-unmapped", None, dec("7")),
         "Data Health still sees the unmapped Spend per campaign"
     );

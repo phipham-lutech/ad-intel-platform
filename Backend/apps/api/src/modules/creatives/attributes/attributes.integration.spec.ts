@@ -72,14 +72,14 @@ suite("Creative Attributes on real Postgres (needs ATTRIBUTES_TEST_DATABASE_URL 
     appId =
       (
         await pool.query<{ id: string }>(
-          "INSERT INTO apps (bundle_id, os, name, monetization) VALUES ($1, 'android', 'A', 'iaa') RETURNING id",
+          "INSERT INTO apps (store_id, os, name, monetization) VALUES ($1, 'android', 'A', 'iaa') RETURNING id",
           [`${tag}.a`],
         )
       ).rows[0]?.id ?? "";
     otherAppId =
       (
         await pool.query<{ id: string }>(
-          "INSERT INTO apps (bundle_id, os, name, monetization) VALUES ($1, 'android', 'B', 'iaa') RETURNING id",
+          "INSERT INTO apps (store_id, os, name, monetization) VALUES ($1, 'android', 'B', 'iaa') RETURNING id",
           [`${tag}.b`],
         )
       ).rows[0]?.id ?? "";

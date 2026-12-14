@@ -7,6 +7,7 @@ export const CONNECTION_CODES = {
   credentialNotFound: "CREDENTIAL_NOT_FOUND",
   adAccountNotFound: "AD_ACCOUNT_NOT_FOUND",
   appNotFound: "APP_NOT_FOUND",
+  appExists: "APP_EXISTS",
   campaignNotFound: "CAMPAIGN_NOT_FOUND",
   campaignMappedByPlatform: "CAMPAIGN_MAPPED_BY_PLATFORM",
   adjustTokenInUse: "ADJUST_TOKEN_IN_USE",
@@ -54,6 +55,7 @@ export const connectionErrors = {
   adAccountNotFound: (): ConnectionError =>
     new ConnectionError(CONNECTION_CODES.adAccountNotFound, HttpStatus.NOT_FOUND),
   appNotFound: (): ConnectionError => new ConnectionError(CONNECTION_CODES.appNotFound, HttpStatus.NOT_FOUND),
+  appExists: (): ConnectionError => new ConnectionError(CONNECTION_CODES.appExists, HttpStatus.CONFLICT),
   campaignNotFound: (): ConnectionError => new ConnectionError(CONNECTION_CODES.campaignNotFound, HttpStatus.NOT_FOUND),
   campaignMappedByPlatform: (): ConnectionError =>
     new ConnectionError(CONNECTION_CODES.campaignMappedByPlatform, HttpStatus.CONFLICT),

@@ -111,7 +111,7 @@ async fn assigning_an_app_to_an_unmapped_campaign_puts_its_spend_into_that_apps_
         .find(|row| row.campaign == "camp-unmapped" && row.day == "2026-12-12")
         .unwrap();
     assert_eq!(
-        (unmapped.bundle.as_deref(), unmapped.spend_usd),
+        (unmapped.store_id.as_deref(), unmapped.spend_usd),
         (Some(RACER), dec("16"))
     );
     assert_eq!(
@@ -237,7 +237,7 @@ async fn removing_the_app_keeps_the_spend_visible_per_campaign_but_out_of_every_
 
     assert!(hourly_spend(db).await.is_empty());
     let days = campaign_days(db).await;
-    assert_eq!((days[0].bundle.clone(), days[0].spend_usd), (None, dec("60")));
+    assert_eq!((days[0].store_id.clone(), days[0].spend_usd), (None, dec("60")));
     assert_eq!(cache.generation(PUZZLE), 2);
     world.db.drop_database().await;
 }

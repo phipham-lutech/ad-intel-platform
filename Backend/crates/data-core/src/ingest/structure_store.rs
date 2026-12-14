@@ -9,7 +9,9 @@ use super::events::{EventPublisher, platform_mapping_changed};
 use super::rows::{FactRow, NormalizedBatch, Os, StructureFact};
 use super::sink::{BatchSink, SinkError};
 use super::structure::{SourceAd, SourceCampaign, SourceMedia};
-use super::structure_plan::{KnownApp, MappingPlan, MappingSource, StoredMapping, plan_mapping, resolve_app};
+use super::structure_plan::{
+    KnownApp, MappingPlan, MappingSource, StoredMapping, discoverable_apps, plan_mapping, resolve_app,
+};
 
 // Rows per statement: large enough that a 4,500 Campaign Ad Account is a handful of round trips, small enough to keep
 // each statement and its bind arrays modest.
@@ -175,17 +177,18 @@ async fn plan_campaigns(
     if campaigns.is_empty() {
         return Ok(Vec::new());
     }
-    let bundles: Vec<String> = campaigns
+    let store_ids: Vec<String> = campaigns
         .iter()
         .filter_map(|campaign| campaign.app.as_ref())
         .flat_map(|app| {
-            app.bundle_id
+            app.store_id
                 .iter()
                 .cloned()
                 .chain(std::iter::once(app.platform_app_id.clone()))
         })
         .collect();
-    let apps = load_apps(tx, &bundles).await?;
+    discover_apps(tx, campaigns).await?;
+    let apps = load_apps(tx, &store_ids).await?;
 
     let mut stored: HashMap<String, (Uuid, StoredMapping)> = HashMap::new();
     for chunk in campaigns.chunks(CHUNK) {
@@ -227,17 +230,39 @@ async fn plan_campaigns(
         .collect())
 }
 
-async fn load_apps(tx: &mut Transaction<'_, Postgres>, bundles: &[String]) -> Result<Vec<KnownApp>, SinkError> {
-    if bundles.is_empty() {
+// An App the payload names by store link and the catalog lacks is added, named by its store id and without
+// monetization, so its Campaigns are mapped in this same payload instead of waiting for an admin to register it. The
+// admin renames it and sets its monetization; until then Evaluation skips it. An App already there is left untouched.
+async fn discover_apps(tx: &mut Transaction<'_, Postgres>, campaigns: &[SourceCampaign]) -> Result<(), SinkError> {
+    let found = discoverable_apps(campaigns.iter().filter_map(|campaign| campaign.app.as_ref()));
+    if found.is_empty() {
+        return Ok(());
+    }
+    let store_ids: Vec<&str> = found.iter().map(|(id, _)| id.as_str()).collect();
+    let oses: Vec<&str> = found.iter().map(|(_, os)| os.as_str()).collect();
+    sqlx::query(
+        "INSERT INTO apps (store_id, os, name) SELECT id, os, id FROM UNNEST($1::text[], $2::text[]) AS f(id, os) \
+         ON CONFLICT (store_id, os) DO NOTHING",
+    )
+    .bind(&store_ids)
+    .bind(&oses)
+    .execute(&mut **tx)
+    .await
+    .map_err(classify)?;
+    Ok(())
+}
+
+async fn load_apps(tx: &mut Transaction<'_, Postgres>, store_ids: &[String]) -> Result<Vec<KnownApp>, SinkError> {
+    if store_ids.is_empty() {
         return Ok(Vec::new());
     }
-    let unique: Vec<&str> = bundles
+    let unique: Vec<&str> = store_ids
         .iter()
         .map(String::as_str)
         .collect::<HashSet<_>>()
         .into_iter()
         .collect();
-    let rows = sqlx::query("SELECT id, bundle_id, os FROM apps WHERE bundle_id = ANY($1)")
+    let rows = sqlx::query("SELECT id, store_id, os FROM apps WHERE store_id = ANY($1)")
         .bind(&unique)
         .fetch_all(&mut **tx)
         .await
@@ -248,7 +273,7 @@ async fn load_apps(tx: &mut Transaction<'_, Postgres>, bundles: &[String]) -> Re
             let os: String = row.get("os");
             Some(KnownApp {
                 id: row.get("id"),
-                bundle_id: row.get("bundle_id"),
+                store_id: row.get("store_id"),
                 os: Os::parse(&os)?,
             })
         })

@@ -1,4 +1,3 @@
-import { Body, Controller, Param, Query } from "@nestjs/common";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 
 import {
@@ -13,23 +12,23 @@ import {
   UUID_EXAMPLE,
   uuidProperty,
 } from "./common.dto";
-import { ContractTag, Endpoint, notImplemented } from "./endpoint";
-import { Authenticated, RequirePermission } from "../../modules/iam/rbac/access.decorators";
 
-import type { CohortAge, CursorPage, Os } from "./common.dto";
+import type { CohortAge, Os } from "./common.dto";
 
-const MONETIZATION_VALUES = ["iaa", "iap", "sub", "hybrid"] as const;
+export const MONETIZATION_VALUES = ["iaa", "iap", "sub", "hybrid"] as const;
+export type Monetization = (typeof MONETIZATION_VALUES)[number];
 const CREDENTIAL_STATUS_VALUES = ["active", "error", "disabled"] as const;
 const CREDENTIAL_PROVIDER_VALUES = ["meta", "google", "tiktok", "adjust", "ads_management"] as const;
 const NAMING_STATUS_VALUES = ["draft", "active", "retired"] as const;
-const ID_PARAM = { id: { format: "uuid" as const } };
+
+const STORE_ID_DESCRIPTION = "Store ID: the Google Play package on Android, the App Store number on iOS";
 
 export class App {
   @uuidProperty()
   id!: string;
 
-  @ApiProperty({ type: String, example: "com.lutech.bubbleshooter" })
-  bundle_id!: string;
+  @ApiProperty({ type: String, description: STORE_ID_DESCRIPTION, example: "com.lutech.bubbleshooter" })
+  store_id!: string;
 
   @osProperty()
   os!: Os;
@@ -37,8 +36,15 @@ export class App {
   @ApiProperty({ type: String, example: "Bubble Shooter" })
   name!: string;
 
-  @ApiProperty({ enum: MONETIZATION_VALUES, enumName: "Monetization", example: "iaa" })
-  monetization!: (typeof MONETIZATION_VALUES)[number];
+  // null for an App discovered from a Campaign until an admin sets it; Evaluation skips it until then. Not a schema
+  // description: swagger would copy it onto the shared Monetization enum.
+  @ApiProperty({
+    enum: MONETIZATION_VALUES,
+    enumName: "Monetization",
+    nullable: true,
+    example: "iaa",
+  })
+  monetization!: Monetization | null;
 
   @ApiProperty({ enum: COHORT_AGE_VALUES, enumName: "CohortAge", example: "d7" })
   cohort_primary_age!: CohortAge;
@@ -50,8 +56,8 @@ export class App {
 export const AppPage = cursorPage(App, "AppPage");
 
 export class AppInput {
-  @ApiProperty({ type: String, example: "com.lutech.bubbleshooter" })
-  bundle_id!: string;
+  @ApiProperty({ type: String, description: STORE_ID_DESCRIPTION, example: "com.lutech.bubbleshooter" })
+  store_id!: string;
 
   @osProperty()
   os!: Os;
@@ -60,7 +66,7 @@ export class AppInput {
   name!: string;
 
   @ApiProperty({ enum: MONETIZATION_VALUES, enumName: "Monetization", example: "iaa" })
-  monetization!: (typeof MONETIZATION_VALUES)[number];
+  monetization!: Monetization;
 
   @ApiPropertyOptional({ enum: COHORT_AGE_VALUES, enumName: "CohortAge", example: "d7" })
   cohort_primary_age?: CohortAge;
@@ -255,26 +261,4 @@ export class CampaignAppMapping {
 
   @ApiProperty({ enum: ["platform", "manual"], enumName: "AppMappingSource", example: "manual" })
   app_mapping_source!: "platform" | "manual";
-}
-
-@ContractTag("catalog")
-@Controller()
-export class CatalogContractController {
-  @Authenticated()
-  @Endpoint.get("apps", { operationId: "listApps", summary: "Apps in the user's App Scope", response: AppPage })
-  listApps(@Query() query: CursorQuery): CursorPage<App> {
-    return notImplemented({ query });
-  }
-
-  @RequirePermission("connections.manage")
-  @Endpoint.post("apps", { operationId: "createApp", summary: "Register an App", response: App })
-  createApp(@Body() body: AppInput): App {
-    return notImplemented({ body });
-  }
-
-  @RequirePermission("connections.manage")
-  @Endpoint.put("apps/:id", { operationId: "updateApp", summary: "Update an App", response: App, params: ID_PARAM })
-  updateApp(@Param("id") id: string, @Body() body: AppInput): App {
-    return notImplemented({ id, body });
-  }
 }

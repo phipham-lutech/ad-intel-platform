@@ -334,14 +334,14 @@ fn a_campaign_names_its_app_through_the_promoted_object_and_the_store_link() {
     .unwrap();
     let app = found.campaigns[0].app.as_ref().unwrap();
     assert_eq!(app.platform_app_id, "9900000016001");
-    assert_eq!(app.bundle_id.as_deref(), Some("com.example.puzzle"));
+    assert_eq!(app.store_id.as_deref(), Some("com.example.puzzle"));
     assert_eq!(app.os, Some(Os::Android));
     assert_eq!(found.campaigns[0].status, "ACTIVE");
     assert_eq!(found.campaigns[0].name, "Puzzle Android Install");
 }
 
 #[test]
-fn an_app_store_link_gives_the_os_but_not_a_bundle_id() {
+fn an_app_store_link_gives_the_os_and_the_app_store_number_as_store_id() {
     let found = structure_of(json!({"campaigns": [campaign(json!({
         "promoted_object": {
             "application_id": "9900000016002",
@@ -350,7 +350,20 @@ fn an_app_store_link_gives_the_os_but_not_a_bundle_id() {
     }))]}))
     .unwrap();
     let app = found.campaigns[0].app.as_ref().unwrap();
-    assert_eq!((app.bundle_id.as_deref(), app.os), (None, Some(Os::Ios)));
+    assert_eq!((app.store_id.as_deref(), app.os), (Some("9900000017"), Some(Os::Ios)));
+}
+
+#[test]
+fn an_app_store_link_without_a_number_gives_the_os_only() {
+    let found = structure_of(json!({"campaigns": [campaign(json!({
+        "promoted_object": {
+            "application_id": "9900000016003",
+            "object_store_url": "https://apps.apple.com/us/app/example-puzzle/idfoo?mt=8"
+        }
+    }))]}))
+    .unwrap();
+    let app = found.campaigns[0].app.as_ref().unwrap();
+    assert_eq!((app.store_id.as_deref(), app.os), (None, Some(Os::Ios)));
 }
 
 #[test]
@@ -383,7 +396,7 @@ fn an_app_promotion_campaign_takes_its_app_from_its_ad_sets() {
     let app = found.campaigns[0].app.as_ref().unwrap();
     assert_eq!(app.platform_app_id, "9900000016004");
     assert_eq!(
-        (app.bundle_id.as_deref(), app.os),
+        (app.store_id.as_deref(), app.os),
         (Some("com.example.drama"), Some(Os::Android))
     );
 }
@@ -408,7 +421,7 @@ fn an_unknown_store_link_keeps_the_platform_app_id_only() {
     }))]}))
     .unwrap();
     let app = found.campaigns[0].app.as_ref().unwrap();
-    assert_eq!((app.bundle_id.as_deref(), app.os), (None, None));
+    assert_eq!((app.store_id.as_deref(), app.os), (None, None));
 }
 
 #[test]

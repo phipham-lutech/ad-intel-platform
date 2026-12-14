@@ -6,23 +6,23 @@ type GateStatusValue = "pass" | "fail" | "na";
 
 const APP_DEFINITIONS: Record<
   AppKey,
-  { id: string; bundle: string; name: string; monetization: Schemas["App"]["monetization"] }
+  { id: string; storeId: string; name: string; monetization: Schemas["App"]["monetization"] }
 > = {
   blockjewel: {
     id: "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b11",
-    bundle: "com.lutech.blockjewel",
+    storeId: "com.lutech.blockjewel",
     name: "Block Jewel Puzzle",
     monetization: "hybrid",
   },
   sortmaster: {
     id: "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b12",
-    bundle: "com.lutech.sortmaster",
+    storeId: "com.lutech.sortmaster",
     name: "Sort Master 3D",
     monetization: "iaa",
   },
   fitplan: {
     id: "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b13",
-    bundle: "com.lutech.fitplan",
+    storeId: "com.lutech.fitplan",
     name: "FitPlan: Home Workout",
     monetization: "sub",
   },
@@ -30,7 +30,7 @@ const APP_DEFINITIONS: Record<
 
 export const APPS: Schemas["App"][] = Object.values(APP_DEFINITIONS).map((app) => ({
   id: app.id,
-  bundle_id: app.bundle,
+  store_id: app.storeId,
   name: app.name,
   os: "android",
   monetization: app.monetization,

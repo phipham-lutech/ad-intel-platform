@@ -50,7 +50,7 @@ fn list<'a>(payload: &'a Value, key: &str) -> Result<Vec<&'a Value>, NormalizeEr
 }
 
 // The App is the platform's `app_id` only: TikTok gives no store link or package here, so a Campaign maps itself only
-// when that id is also the bundle id of a known App, else an admin assigns it (spec 7.5b).
+// when that id is also the Store ID of a known App, else an admin assigns it (spec 7.5b).
 fn read_campaign(row: &Row<'_>) -> Result<SourceCampaign, NormalizeError> {
     let external_id = row.text(&["campaign_id"])?;
     Ok(SourceCampaign {
@@ -64,7 +64,7 @@ fn read_campaign(row: &Row<'_>) -> Result<SourceCampaign, NormalizeError> {
             .filter(|app_id| !app_id.is_empty())
             .map(|platform_app_id| PlatformApp {
                 platform_app_id,
-                bundle_id: None,
+                store_id: None,
                 os: None,
             }),
         external_id,

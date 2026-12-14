@@ -1,5 +1,5 @@
 // The Cost Export cache against real Redis and Postgres, wired to the real rollup: a 15 minute entry per request, keyed
-// by the per-bundle generation the rollup bumps after it commits, so an entry is dropped only once the new numbers can
+// by the per-Store ID generation the rollup bumps after it commits, so an entry is dropped only once the new numbers can
 // be read, and a change to another App leaves it alone.
 
 mod export_support;
@@ -16,7 +16,7 @@ use redis::AsyncCommands;
 use rollup_support::*;
 use writer_support::*;
 
-const BUNDLE: &str = "com.lutech.export";
+const STORE_ID: &str = "com.lutech.export";
 const QUERY: &str = "app_id=com.lutech.export&from=2026-12-01&to=2026-12-12";
 const FETCHED: &str = "2026-12-13T09:50:00+07:00";
 
@@ -25,7 +25,7 @@ fn vnd(ad: &str, hour: u8, spend: &str) -> data_core::ingest::rows::DeliveryFact
 }
 
 #[tokio::test]
-async fn entries_live_fifteen_minutes_and_drop_only_after_the_rollup_commits_a_change_of_their_bundle() {
+async fn entries_live_fifteen_minutes_and_drop_only_after_the_rollup_commits_a_change_of_their_store_id() {
     let (Some(url), Some(redis_url)) = (database_url(), redis_url()) else {
         return;
     };
@@ -50,7 +50,7 @@ async fn entries_live_fifteen_minutes_and_drop_only_after_the_rollup_commits_a_c
     let key = Some(seed.key.as_str());
     let generation = || async {
         let mut connection = client.get_connection_manager().await.unwrap();
-        let value: Option<u64> = connection.get(generation_key(BUNDLE)).await.unwrap();
+        let value: Option<u64> = connection.get(generation_key(STORE_ID)).await.unwrap();
         value.unwrap_or(0)
     };
 
@@ -66,7 +66,7 @@ async fn entries_live_fifteen_minutes_and_drop_only_after_the_rollup_commits_a_c
     let other_range = get(&router, "app_id=com.lutech.export&from=2026-12-01&to=2026-12-11", key).await;
     assert_eq!(other_range.cache.as_deref(), Some("MISS"));
     let stored: Vec<String> = connection
-        .keys(format!("{prefix}:{BUNDLE}:{}:*", generation().await))
+        .keys(format!("{prefix}:{STORE_ID}:{}:*", generation().await))
         .await
         .unwrap();
     assert_eq!(stored.len(), 2);
