@@ -52,7 +52,8 @@
       "api_key": "API key"
     },
     "fieldHints": {
-      "login_customer_id": "Tùy chọn, 10 chữ số",
+      "app_id": "Lấy trong phần cài đặt app của nền tảng",
+      "login_customer_id": "10 chữ số, có thể có dấu gạch",
       "auth_code": "Đổi lấy token dài hạn khi lưu",
       "base_url": "Ví dụ: https://ads.example.com"
     },
@@ -61,6 +62,7 @@
       "invalidJson": "JSON không hợp lệ hoặc không phải object",
       "invalidCustomerId": "MCC gồm 10 chữ số",
       "invalidUrl": "Nhập URL bắt đầu bằng http:// hoặc https://",
+      "rejected": "Hệ thống không chấp nhận giá trị này",
       "label": "Nhập tên gợi nhớ"
     }
   },

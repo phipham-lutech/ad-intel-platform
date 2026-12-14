@@ -42,7 +42,7 @@ describe("settings connections", () => {
     const drawer = await openAddDrawer(user);
     await user.click(within(drawer).getByRole("button", { name: "Kiểm tra và lưu" }));
     expect(within(drawer).getByText("Nhập tên gợi nhớ")).toBeInTheDocument();
-    expect(within(drawer).getAllByText("Bắt buộc nhập")).toHaveLength(2);
+    expect(within(drawer).getAllByText("Bắt buộc nhập")).toHaveLength(3);
   });
 
   it("asks for step-up, then stores a Meta credential and lists it without echoing the secret", async () => {
@@ -51,6 +51,7 @@ describe("settings connections", () => {
     const drawer = await openAddDrawer(user);
     await user.type(within(drawer).getByLabelText("Tên gợi nhớ"), "Meta system user SEA");
     await user.type(within(drawer).getByLabelText("System User token"), "EAAB-secret");
+    await user.type(within(drawer).getByLabelText("App ID"), "1234567890");
     await user.type(within(drawer).getByLabelText("App secret"), "shh");
     await user.click(within(drawer).getByRole("button", { name: "Kiểm tra và lưu" }));
 
@@ -86,12 +87,32 @@ describe("settings connections", () => {
     const drawer = await openAddDrawer(user);
     await user.type(within(drawer).getByLabelText("Tên gợi nhớ"), "Bad token");
     await user.type(within(drawer).getByLabelText("System User token"), "invalid-token");
+    await user.type(within(drawer).getByLabelText("App ID"), "1234567890");
     await user.type(within(drawer).getByLabelText("App secret"), "s");
     await user.click(within(drawer).getByRole("button", { name: "Kiểm tra và lưu" }));
     await confirmStepUp(user);
     const alert = await within(drawer).findByRole("alert");
     expect(alert).toHaveTextContent("Nền tảng từ chối credential này");
     expect(alert).toHaveTextContent("Mã lỗi nền tảng: 190");
+  });
+
+  it("marks the field the API rejects instead of only showing a generic banner", async () => {
+    harness.server.use(
+      http.post("*/api/v1/credentials", () =>
+        HttpResponse.json({ code: "VALIDATION_FAILED", params: { field: "secret.app_id" } }, { status: 400 }),
+      ),
+    );
+    const user = userEvent.setup();
+    await mountSettings("/settings/connections");
+    const drawer = await openAddDrawer(user);
+    await user.type(within(drawer).getByLabelText("Tên gợi nhớ"), "Meta VN");
+    await user.type(within(drawer).getByLabelText("System User token"), "EAAB-secret");
+    await user.type(within(drawer).getByLabelText("App ID"), "123");
+    await user.type(within(drawer).getByLabelText("App secret"), "shh");
+    await user.click(within(drawer).getByRole("button", { name: "Kiểm tra và lưu" }));
+    await confirmStepUp(user);
+    expect(await within(drawer).findByRole("alert")).toHaveTextContent("Dữ liệu chưa hợp lệ");
+    expect(within(drawer).getByLabelText("App ID")).toHaveAccessibleDescription(/Hệ thống không chấp nhận giá trị này/);
   });
 
   it("replaces the secret of an existing credential", async () => {
@@ -101,6 +122,7 @@ describe("settings connections", () => {
     const drawer = await screen.findByRole("dialog", { name: "Thay secret" });
     expect(within(drawer).getByLabelText("Nền tảng")).toBeDisabled();
     await user.type(within(drawer).getByLabelText("System User token"), "new-token");
+    await user.type(within(drawer).getByLabelText("App ID"), "1234567890");
     await user.type(within(drawer).getByLabelText("App secret"), "new-secret");
     await user.click(within(drawer).getByRole("button", { name: "Kiểm tra và lưu" }));
     await confirmStepUp(user);

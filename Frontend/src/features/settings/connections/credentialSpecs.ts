@@ -1,3 +1,5 @@
+import { ApiError } from "../../../api/client";
+
 import type { Schemas } from "../../../api/client";
 
 export type CredentialProvider = Schemas["CredentialProvider"];
@@ -17,12 +19,14 @@ export interface ProviderSpec {
 }
 
 // UNVERIFIED(SPK-003): Meta and TikTok secret field names follow official docs, not a real response
+// Kinds and keys must match SECRET_SHAPES in the API (connections.schemas.ts): it refuses any other shape.
 export const PROVIDER_SPECS: readonly ProviderSpec[] = [
   {
     provider: "meta",
     kind: "system_user_token",
     fields: [
       { key: "access_token", mono: true },
+      { key: "app_id", plain: true },
       { key: "app_secret", mono: true },
     ],
   },
@@ -32,12 +36,12 @@ export const PROVIDER_SPECS: readonly ProviderSpec[] = [
     kind: "service_account",
     fields: [
       { key: "service_account_json", multiline: true, mono: true },
-      { key: "login_customer_id", optional: true, plain: true },
+      { key: "login_customer_id", plain: true },
     ],
   },
   {
     provider: "tiktok",
-    kind: "oauth_auth_code",
+    kind: "auth_code",
     fields: [
       { key: "app_id", plain: true },
       { key: "app_secret", mono: true },
@@ -108,4 +112,15 @@ export const buildSecret = (spec: ProviderSpec, values: Readonly<Record<string, 
     secret[field.key] = field.key === "login_customer_id" ? raw.replaceAll("-", "") : raw;
   }
   return secret;
+};
+
+const SECRET_FIELD_PREFIX = "secret.";
+
+// The API names the rejected input in VALIDATION_FAILED params.field: "label" or "secret.<key>".
+export const serverFieldError = (error: unknown): string | null => {
+  if (!(error instanceof ApiError) || error.code !== "VALIDATION_FAILED") return null;
+  const field = error.params["field"];
+  if (typeof field !== "string") return null;
+  if (field === "label") return field;
+  return field.startsWith(SECRET_FIELD_PREFIX) ? field.slice(SECRET_FIELD_PREFIX.length) : null;
 };

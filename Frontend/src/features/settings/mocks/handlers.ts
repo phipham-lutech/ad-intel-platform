@@ -31,6 +31,28 @@ const errorBody = (code: string, params: Record<string, unknown> = {}): Schemas[
 const fail = (status: number, code: string, params?: Record<string, unknown>): Response =>
   HttpResponse.json(errorBody(code, params), { status });
 
+// Mirrors SECRET_SHAPES in the API (connections.schemas.ts) so a form that drifts from it fails here too.
+const SECRET_SHAPES: Readonly<Record<string, Readonly<Record<string, { required: string[]; optional: string[] }>>>> = {
+  meta: { system_user_token: { required: ["access_token", "app_id", "app_secret"], optional: [] } },
+  google: {
+    service_account: { required: ["service_account_json", "login_customer_id"], optional: ["developer_token"] },
+  },
+  tiktok: { auth_code: { required: ["app_id", "app_secret", "auth_code"], optional: [] } },
+  adjust: { api_token: { required: ["api_token"], optional: ["app_token"] } },
+  ads_management: { api_key: { required: ["base_url", "api_key"], optional: [] } },
+};
+
+const invalidCredentialField = (body: Schemas["CredentialInput"]): string | null => {
+  const shape = SECRET_SHAPES[body.provider]?.[body.kind];
+  if (shape === undefined) return "kind";
+  if (body.label.trim() === "") return "label";
+  for (const name of Object.keys(body.secret)) {
+    if (!shape.required.includes(name) && !shape.optional.includes(name)) return `secret.${name}`;
+  }
+  const missing = shape.required.find((name) => (body.secret[name] ?? "").trim() === "");
+  return missing === undefined ? null : `secret.${missing}`;
+};
+
 const nextId = (() => {
   let counter = 0;
   return (): string => {
@@ -78,6 +100,8 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
       const denied = needsStepUp();
       if (denied) return denied;
       const body = (await request.json()) as Schemas["CredentialInput"];
+      const invalidField = invalidCredentialField(body);
+      if (invalidField !== null) return fail(400, "VALIDATION_FAILED", { field: invalidField });
       if (Object.values(body.secret).some((value) => value.includes(SECRET_REJECTED))) {
         return fail(422, "CREDENTIAL_INVALID", { platform_code: "190" });
       }
@@ -98,6 +122,8 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
       const denied = needsStepUp();
       if (denied) return denied;
       const body = (await request.json()) as Schemas["CredentialInput"];
+      const invalidField = invalidCredentialField(body);
+      if (invalidField !== null) return fail(400, "VALIDATION_FAILED", { field: invalidField });
       if (Object.values(body.secret).some((value) => value.includes(SECRET_REJECTED))) {
         return fail(422, "CREDENTIAL_INVALID", { platform_code: "190" });
       }
