@@ -1200,7 +1200,8 @@
       "recommendation": "Khi tích hợp wave ING: tạo createWorkerRuntime, gọi host.start(), và với delivery-hot, delivery-stabilize, structure-sync, backfill gọi runtime.startQueueWorker(queue, scheduler.queueHandlers(queue, pullHandlers)) vì mỗi queue chỉ có một worker",
       "linked_task": "ING-003",
       "estimated_effort": 2,
-      "status": "open"
+      "status": "resolved",
+      "resolution": "Backend/apps/workers/src/ingestion-host.ts nối createWorkerRuntime, createSchedulerHost(...).start() (repeat tick, worker gap-recovery và account-discovery) và một worker cho mỗi queue delivery-hot, delivery-stabilize, structure-sync, backfill với scheduler.queueHandlers(queue, { meta: buildMetaPullHandler(...) }); WorkersModule khởi động ở onApplicationBootstrap, đóng ở onModuleDestroy, tắt kèm cảnh báo khi thiếu REDIS_URL hoặc DATABASE_URL. Đã chạy trên compose.local.yml: delivery-hot pull Meta hoàn tất, message vào ingest.raw (2026-12-14)"
     },
     {
       "id": "DEF-094",
@@ -1375,7 +1376,8 @@
       "recommendation": "Khi nối runtime cho workers, tạo createWorkerRuntime với observability lấy từ WorkersObservability của WorkersModule để mọi queue worker được instrument",
       "linked_task": "ING-001",
       "estimated_effort": 1,
-      "status": "open"
+      "status": "resolved",
+      "resolution": "createWorkerRuntime nhận observability là WorkersObservability của WorkersModule (ingestion-host.ts), nên instrumentWorker gắn vào mọi queue worker (2026-12-14)"
     },
     {
       "id": "DEF-099",
@@ -1406,7 +1408,8 @@
       "recommendation": "Khi khởi động consumer trong server.rs, truyền cùng Arc<Metrics> qua with_metrics; với role consumer, mở một listener /metrics nhỏ hoặc chỉ deploy role all",
       "linked_task": "OPS-002",
       "estimated_effort": 1,
-      "status": "open"
+      "status": "resolved",
+      "resolution": "Backend/crates/data-core/src/consumer/mod.rs khởi động ingest consumer với IngestRuntime.with_metrics(cùng Arc<Metrics> của /metrics), rollup runtime và outbox relay; server.rs spawn nó khi role chạy consumer và chờ nó dừng sau tín hiệu tắt. compose.local/prod và Dockerfile đều chạy --role=all nên /metrics phục vụ cả metric consumer; role consumer đơn lẻ vẫn không mở /metrics (theo khuyến nghị: chỉ deploy role all) (2026-12-14)"
     },
     {
       "id": "DEF-101",
@@ -1859,6 +1862,55 @@
       "recommendation": "Thêm bước cargo test --release --test export_perf vào CI (OPS) để ngân sách thực sự được ép; hoặc đặt ngưỡng nới riêng cho build debug",
       "linked_task": "OPS-001",
       "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-106",
+      "severity": "medium",
+      "title": "POST /api/v1/apps (createApp) vẫn là contract stub trả 501, không đăng ký được App từ Settings",
+      "evidence": "Settings → Apps & mapping → Thêm App báo 'Không lưu được'; log api: POST /api/v1/apps status 501. Dashboard và analytics lọc theo app_id, nên khi bảng apps trống mọi Campaign chưa gán App và Tổng quan hiện Spend $0 dù fact và agg_campaign_daily đã có số (kiểm trên compose.local.yml 2026-12-14)",
+      "origin": "ING wiring 2026-12-14",
+      "module": "api",
+      "affected": [
+        "Backend/apps/api/src/openapi/contract/catalog.contract.ts",
+        "Frontend/src/features/settings/apps/AppsPanel.tsx"
+      ],
+      "recommendation": "Hiện thực createApp (và updateApp) ghi bảng apps; structure-sync kế tiếp tự gán Campaign theo bundle_id của promoted_object và rollup đi theo mapping.changed",
+      "linked_task": "CON-002",
+      "estimated_effort": 2,
+      "status": "open"
+    },
+    {
+      "id": "DEF-107",
+      "severity": "medium",
+      "title": "Cả batch structure Meta của một Ad Account bị dead-letter khi một Ad trỏ tới Campaign không có trong /campaigns",
+      "evidence": "ingest.raw.dead trên compose.local.yml: 'ad 52539413715398 names meta campaign 52539413716398 which is not stored' (act_1000766939705218), lặp ở mọi lượt structure-sync, nên không Campaign nào của account đó được lưu. Có thể do bộ lọc trạng thái mặc định của /campaigns ẩn Campaign đã archive/xoá trong khi /ads vẫn trả Ad của nó (UNVERIFIED(SPK-003) ở pullers/meta/structure.ts)",
+      "origin": "ING wiring 2026-12-14",
+      "module": "ingestion",
+      "affected": [
+        "Backend/apps/workers/src/pullers/meta/structure.ts",
+        "Backend/crates/data-core/src/ingest/structure_store.rs"
+      ],
+      "recommendation": "Kiểm effective_status của Campaign đó trên Graph; hoặc puller đọc thêm Campaign còn thiếu theo id, hoặc structure store bỏ qua Ad mồ côi kèm cảnh báo thay vì từ chối cả batch",
+      "linked_task": "ING-003",
+      "estimated_effort": 2,
+      "status": "open"
+    },
+    {
+      "id": "DEF-108",
+      "severity": "medium",
+      "title": "Chỉ puller Meta được nối vào ingestion host; Google, TikTok chưa chạy và data-core chưa có writer cho kind Adjust",
+      "evidence": "Backend/apps/workers/src/ingestion-host.ts chỉ truyền { meta } cho scheduler.queueHandlers; createGooglePuller và factory TikTok đã có nhưng chưa được gọi. data-core consumer chỉ đăng ký normalizer Meta/Google/TikTok, KindRouter (src/consumer/sink.rs) từ chối cohort, active_ad_revenue, skan để chúng vào dead letter",
+      "origin": "ING wiring 2026-12-14",
+      "module": "ingestion",
+      "affected": [
+        "Backend/apps/workers/src/ingestion-host.ts",
+        "Backend/crates/data-core/src/consumer/mod.rs",
+        "Backend/crates/data-core/src/consumer/sink.rs"
+      ],
+      "recommendation": "Thêm google và tiktok vào map pull handler của ingestion host khi kiểm xong với tài khoản thật; khi có writer MMP thì đăng ký normalizer Adjust và route các kind đó trong KindRouter (xem DEF-086)",
+      "linked_task": "ING-004",
+      "estimated_effort": 3,
       "status": "open"
     }
   ]
