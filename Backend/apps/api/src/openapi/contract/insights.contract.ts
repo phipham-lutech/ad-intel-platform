@@ -242,25 +242,4 @@ export class InsightsContractController {
   listLift(@Query() query: LiftQuery): ItemList<LiftRow> {
     return notImplemented({ query });
   }
-
-  @RequirePermission("campaigns.request_recommendation", "creatives.request_recommendation")
-  @Endpoint.post("recommendations", {
-    operationId: "requestRecommendation",
-    summary: "Request a verified Recommendation for an Evaluation",
-    response: Recommendation,
-  })
-  requestRecommendation(@Body() body: RecommendationRequest): Recommendation {
-    return notImplemented({ body });
-  }
-
-  @RequirePermission("campaigns.request_recommendation", "creatives.request_recommendation")
-  @Endpoint.patch("recommendations/:id", {
-    operationId: "decideRecommendation",
-    summary: "Accept or reject a Recommendation",
-    response: Recommendation,
-    params: ID_PARAM,
-  })
-  decideRecommendation(@Param("id") id: string, @Body() body: RecommendationDecision): Recommendation {
-    return notImplemented({ id, body });
-  }
 }

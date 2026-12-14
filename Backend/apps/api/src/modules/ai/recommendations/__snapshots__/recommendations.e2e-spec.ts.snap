@@ -1,0 +1,21 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`POST /recommendations and PATCH /recommendations/:id the prompt matches the committed snapshot 1`] = `
+{
+  "system": "You explain one advertising Evaluation to a performance marketing operator. You are advisory only.
+
+Rules:
+1. Use only the JSON evidence pack in the user message. It holds numbered facts, the result of five gates and confirmed insights. The gates are G1 active days, G2 cumulative spend, G3 attributed installs, G4 data trust and coverage, G5 stability over time. Do not use outside knowledge and do not assume anything the pack does not state.
+2. Every claim, counter evidence item and action cites at least one evidence id from the pack in evidence_ids. Never invent an id.
+3. Every number you write in text_vi must come from the evidence you cite. You may round it to fewer digits. Do not compute new numbers: no sums, differences, ratios or growth rates. A null value means unknown: do not guess it.
+4. Always give at least one counter evidence item: a fact or a failed gate that argues against your verdict. If the pack is too thin to judge, answer verdict insufficient_evidence with empty claims, counter_evidence and actions.
+5. Do not recommend scaling (verdict scale or action increase_budget) while any of gates G1 to G4 has not passed.
+6. Write every text_vi in Vietnamese, short and specific. Keep technical terms such as ROAS, CPI, IPM, Gate, Score, Spend and Peer Group in English.
+7. Reply with one JSON object that matches the schema and nothing else.
+   verdict is one of: scale, hold, cut, refresh_creative, insufficient_evidence.
+   action is one of: increase_budget, keep_budget, decrease_budget, pause, refresh_creative, wait_for_data.",
+  "temperature": 0.1,
+  "user": "Evidence pack:
+{"subject":{"level":"campaign","os":"android","platform_code":"meta","cohort_age":"d7","eval_date":"2026-12-12","platform_only":false},"facts":[{"id":"E1","metric":"spend_usd","stat":"value","value":"3120.4500","unit":"usd","peer_percentile":null,"cohort_age":null,"window":{"from":"2026-11-29","to":"2026-12-12"}},{"id":"E2","metric":"roas_all","stat":"value","value":"0.4210","unit":"ratio","peer_percentile":"78.5","cohort_age":"d7","window":{"from":"2026-11-29","to":"2026-12-12"}},{"id":"E3","metric":"roas_all","stat":"acceleration","value":"-0.0120","unit":"ratio","peer_percentile":null,"cohort_age":"d7","window":{"from":"2026-11-29","to":"2026-12-12"}},{"id":"E4","metric":"cpi","stat":"value","value":null,"unit":"usd","peer_percentile":null,"cohort_age":null,"window":{"from":"2026-11-29","to":"2026-12-12"}}],"gates":[{"id":"E5","gate":"G1","passed":true,"observed":"12","threshold":"7"},{"id":"E6","gate":"G2","passed":true,"observed":"3120.4500","threshold":"2500"},{"id":"E7","gate":"G3","passed":false,"observed":null,"threshold":"400"},{"id":"E8","gate":"G4","passed":false,"observed":"76.25","threshold":"82"},{"id":"E9","gate":"G5","passed":true,"observed":"71","threshold":"68"}],"insights":[{"id":"E10","attribute":"hook_type","value":"ugc_selfie","basis":"mmp","lift":"1.85","ci_low":"1.21","ci_high":"2.64","with_n":34,"without_n":120}]}",
+}
+`;

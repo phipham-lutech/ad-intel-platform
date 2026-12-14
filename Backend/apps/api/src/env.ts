@@ -12,6 +12,10 @@ export const apiEnvSchema = z.object({
   DATA_CORE_URL: z.url().optional(),
   DATA_CORE_INTERNAL_TOKEN: z.string().min(1).optional(),
   DATA_CORE_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(10_000),
+  GEMINI_API_KEY: z.string().min(1).optional(),
+  OPENAI_API_KEY: z.string().min(1).optional(),
+  // Full LlmGatewayConfig as JSON (purposes and pricing); the built-in defaults apply when it is absent.
+  LLM_GATEWAY_CONFIG_JSON: z.string().min(1).optional(),
 });
 
 export type ApiEnv = z.output<typeof apiEnvSchema>;

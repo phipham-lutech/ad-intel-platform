@@ -50,6 +50,8 @@ const IMPLEMENTED = new Set([
   "PUT /creatives/{id}/attributes",
   "POST /creatives/merge",
   "POST /creatives/{id}/split",
+  "POST /recommendations",
+  "PATCH /recommendations/{id}",
 ]);
 
 const METHODS = ["get", "post", "put", "patch", "delete"] as const;
