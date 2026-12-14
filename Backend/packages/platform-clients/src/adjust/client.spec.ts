@@ -146,6 +146,38 @@ describe("AdjustClient.verifyToken", () => {
   });
 });
 
+describe("AdjustClient.listApps", () => {
+  it("đọc danh sách app từ filters_data, token ở header", async () => {
+    const fetchMock = respond(() =>
+      json({
+        apps: [
+          {
+            id: "tok1",
+            name: "Game",
+            stores: { google_play: { configured: true, platform: "android", store_id: "com.g", bundle_id: "com.g" } },
+          },
+        ],
+      }),
+    );
+    const apps = await new AdjustClient({ fetch: fetchMock }).listApps(TOKEN);
+
+    const { url, init } = firstCall(fetchMock);
+    expect(url.origin + url.pathname).toBe("https://automate.adjust.com/reports-service/filters_data");
+    expect(url.searchParams.get("required_filters")).toBe("apps");
+    expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${TOKEN}`);
+    expect(apps).toEqual([
+      { appToken: "tok1", name: "Game", stores: [{ os: "android", storeId: "com.g", bundleId: "com.g" }] },
+    ]);
+  });
+
+  it("body không phải JSON ⇒ ADJUST_RESPONSE_INVALID", async () => {
+    const error = await rejection(
+      new AdjustClient({ fetch: respond(() => new Response("<html>", { status: 200 })) }).listApps(TOKEN),
+    );
+    expect(error).toMatchObject({ reason: "ADJUST_RESPONSE_INVALID" });
+  });
+});
+
 describe("AdjustClient.fetchSkan", () => {
   it("gọi cùng Report Service với dimension/metric SKAN và parse", async () => {
     const fetchMock = respond(() =>

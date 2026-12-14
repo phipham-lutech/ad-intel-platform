@@ -19,6 +19,7 @@ export interface AppView {
   monetization: AppRecord["monetization"];
   cohort_primary_age: AppRecord["cohortPrimaryAge"];
   adjust_app_token: string | null;
+  adjust_token_source: AppRecord["adjustTokenSource"];
 }
 
 const MAX_LIMIT = 200;
@@ -49,6 +50,7 @@ function toView(record: AppRecord): AppView {
     monetization: record.monetization,
     cohort_primary_age: record.cohortPrimaryAge,
     adjust_app_token: record.adjustAppToken,
+    adjust_token_source: record.adjustTokenSource,
   };
 }
 

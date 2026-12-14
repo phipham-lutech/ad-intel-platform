@@ -17,7 +17,10 @@
       "adjust": "Adjust app token",
       "actions": "Thao tác"
     },
-    "noToken": "Chưa có token",
+    "noToken": "Chưa khớp",
+    "noTokenHint": "Hệ thống tự khớp mỗi giờ theo Store ID và OS từ danh sách app trên Adjust. Chưa khớp nghĩa là Adjust chưa có app này, hoặc có nhiều app cùng Store ID.",
+    "autoToken": "Tự khớp",
+    "autoTokenHint": "Khớp tự động từ Adjust theo Store ID và OS",
     "monetizationUnset": "Chưa đặt",
     "monetizationUnsetHint": "App tự phát hiện từ Campaign: chọn Monetization để bắt đầu Evaluation"
   },
@@ -47,10 +50,10 @@
   "adjust": {
     "title": "Adjust app token",
     "dialogTitle": "Adjust app token của {{name}}",
-    "dialogDescription": "Mỗi App + OS ánh xạ tới một Adjust app token.",
+    "dialogDescription": "Token được tự khớp theo Store ID và OS từ Adjust. Chỉ đặt tay khi App không khớp hoặc khớp sai; token đặt tay không bị ghi đè.",
     "token": "Adjust app token",
-    "set": "Đặt token",
-    "change": "Đổi token",
+    "set": "Đặt tay",
+    "change": "Đổi",
     "tokenError": "Token chỉ gồm chữ và số",
     "saved": "Đã lưu Adjust token"
   },

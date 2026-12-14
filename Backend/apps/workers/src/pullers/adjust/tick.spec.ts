@@ -36,6 +36,37 @@ describe("createMmpHotTick", () => {
     expect(pulls.enqueued).toEqual([]);
   });
 
+  it("lets Apps without a token match theirs before it reads the tracked Apps", async () => {
+    const pulls = new RecordingPullEnqueuer();
+    const apps = new MemoryApps([]);
+    const synced: string[] = [];
+    const tick = createMmpHotTick({
+      apps,
+      credentials: new MemoryCredentials("api-token"),
+      pulls,
+      syncApps: (apiToken) => {
+        synced.push(apiToken);
+        apps.apps = APPS;
+        return Promise.resolve();
+      },
+      clock: () => NOW,
+    });
+    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 3 });
+    expect(synced).toEqual(["api-token"]);
+  });
+
+  it("does not match tokens without an Adjust credential", async () => {
+    const syncApps = jest.fn(() => Promise.resolve());
+    const tick = createMmpHotTick({
+      apps: new MemoryApps(APPS),
+      credentials: new MemoryCredentials(null),
+      pulls: new RecordingPullEnqueuer(),
+      syncApps,
+    });
+    expect(await tick()).toEqual({ status: "skipped", reason: "no-credential" });
+    expect(syncApps).not.toHaveBeenCalled();
+  });
+
   it("does nothing while the Adjust credential is missing or marked as failed", async () => {
     const pulls = new RecordingPullEnqueuer();
     const tick = createMmpHotTick({ apps: new MemoryApps(APPS), credentials: new MemoryCredentials(null), pulls });

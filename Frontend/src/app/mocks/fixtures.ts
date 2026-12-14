@@ -36,6 +36,7 @@ export const APPS: Schemas["App"][] = Object.values(APP_DEFINITIONS).map((app) =
   monetization: app.monetization,
   cohort_primary_age: "d7",
   adjust_app_token: null,
+  adjust_token_source: null,
 }));
 
 type GateTuple = [GateStatusValue, GateStatusValue, GateStatusValue, GateStatusValue, GateStatusValue];

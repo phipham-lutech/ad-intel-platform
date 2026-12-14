@@ -13,10 +13,17 @@ export interface AdjustMappingView {
   app_name: string;
   os: "android" | "ios";
   adjust_app_token: string | null;
+  adjust_token_source: AdjustMappingRecord["adjustTokenSource"];
 }
 
 function toView(record: AdjustMappingRecord): AdjustMappingView {
-  return { app_id: record.appId, app_name: record.appName, os: record.os, adjust_app_token: record.adjustAppToken };
+  return {
+    app_id: record.appId,
+    app_name: record.appName,
+    os: record.os,
+    adjust_app_token: record.adjustAppToken,
+    adjust_token_source: record.adjustTokenSource,
+  };
 }
 
 @Injectable()

@@ -4,8 +4,10 @@ import { Pool } from "pg";
 import { CREATIVE_IDENTITY_JOB, createCreativeIdentityHandler, liveCreativeIdentityDeps } from "./creative-identity";
 import { createFxDailyTick, liveFxFetchers, PgFxRateStore, RedisFxEventPublisher } from "./jobs/fx";
 import {
+  createAdjustAppSync,
   PgAdjustAppDirectory,
   PgAdjustCredentialStore,
+  PgAdjustTokenStore,
   RedisCohortBatchEvents,
   startAdjustPullers,
 } from "./pullers/adjust";
@@ -124,11 +126,17 @@ export function createIngestionHost(observability: WorkersObservability, source:
         { "structure-sync": { [CREATIVE_IDENTITY_JOB]: creativeIdentity } },
       );
       await scheduleCreativeIdentity(runtime);
+      const matchTokens = createAdjustAppSync({ store: new PgAdjustTokenStore(pool) });
       const adjust = startAdjustPullers({
         runtime,
         apps: new PgAdjustAppDirectory(pool),
         credentials: new PgAdjustCredentialStore(pool, decrypt),
         events: new RedisCohortBatchEvents(runtime.redis),
+        syncApps: async (apiToken) => {
+          const outcome = await matchTokens(apiToken);
+          if (outcome.status === "failed") jobLogger.warn({ outcome }, "adjust app token matching failed");
+          else if (outcome.status === "synced") jobLogger.info({ outcome }, "adjust app tokens matched");
+        },
       });
       closeAdjust = () => adjust.close();
       workers.push(adjust.mmpHot, adjust.cohortMaturity);

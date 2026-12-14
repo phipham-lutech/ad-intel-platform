@@ -1,5 +1,6 @@
 import { planCohortMaturity, planMmpHot, DEFAULT_COHORT_MAX_WINDOW_DAYS } from "./plan";
 
+import type { AdjustTrackedApp } from "./plan";
 import type { AdjustAppDirectory, AdjustCredentialStore, BatchEnqueuer, PullEnqueuer } from "./ports";
 
 export type TickOutcome =
@@ -9,7 +10,21 @@ export type TickOutcome =
 interface TickDeps {
   apps: AdjustAppDirectory;
   credentials: AdjustCredentialStore;
+  // Gives Apps without an Adjust app token theirs before the tick reads the tracked Apps (see app-sync.ts).
+  syncApps?: (apiToken: string) => Promise<unknown>;
   clock?: () => Date;
+}
+
+type TrackedOrSkipped = { apps: AdjustTrackedApp[] } | { skipped: TickOutcome };
+
+async function trackedAppsOf(deps: TickDeps): Promise<TrackedOrSkipped> {
+  const apiToken = await deps.credentials.activeToken();
+  if (apiToken === null) {
+    return { skipped: { status: "skipped", reason: "no-credential" } };
+  }
+  await deps.syncApps?.(apiToken);
+  const apps = await deps.apps.trackedApps();
+  return apps.length === 0 ? { skipped: { status: "skipped", reason: "no-apps" } } : { apps };
 }
 
 export interface MmpHotTickDeps extends TickDeps {
@@ -26,13 +41,11 @@ export interface CohortMaturityTickDeps extends TickDeps {
 export function createMmpHotTick(deps: MmpHotTickDeps): () => Promise<TickOutcome> {
   const clock = deps.clock ?? (() => new Date());
   return async () => {
-    const apps = await deps.apps.trackedApps();
-    if (apps.length === 0) {
-      return { status: "skipped", reason: "no-apps" };
+    const tracked = await trackedAppsOf(deps);
+    if ("skipped" in tracked) {
+      return tracked.skipped;
     }
-    if ((await deps.credentials.activeToken()) === null) {
-      return { status: "skipped", reason: "no-credential" };
-    }
+    const { apps } = tracked;
     const pulls = planMmpHot(apps, clock());
     await deps.pulls.enqueue(pulls);
     return { status: "planned", apps: apps.length, jobs: pulls.length };
@@ -44,13 +57,11 @@ export function createMmpHotTick(deps: MmpHotTickDeps): () => Promise<TickOutcom
 export function createCohortMaturityTick(deps: CohortMaturityTickDeps): () => Promise<TickOutcome> {
   const clock = deps.clock ?? (() => new Date());
   return async () => {
-    const apps = await deps.apps.trackedApps();
-    if (apps.length === 0) {
-      return { status: "skipped", reason: "no-apps" };
+    const tracked = await trackedAppsOf(deps);
+    if ("skipped" in tracked) {
+      return tracked.skipped;
     }
-    if ((await deps.credentials.activeToken()) === null) {
-      return { status: "skipped", reason: "no-credential" };
-    }
+    const { apps } = tracked;
     const plan = planCohortMaturity(apps, clock(), deps.maxWindowDays ?? DEFAULT_COHORT_MAX_WINDOW_DAYS);
     if (plan === null) {
       return { status: "skipped", reason: "empty-window" };

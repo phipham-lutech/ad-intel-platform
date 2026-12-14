@@ -7,6 +7,7 @@ import type {
   MappingTransaction,
   SetAdjustTokenResult,
 } from "./mapping.repository";
+import type { AdjustTokenSource } from "../../../openapi/contract/catalog.contract";
 import type { AppScope } from "../../iam/rbac/app-scope";
 import type { Pool, PoolClient } from "pg";
 
@@ -18,10 +19,17 @@ interface AdjustRow {
   app_name: string;
   os: "android" | "ios";
   adjust_app_token: string | null;
+  adjust_token_source: AdjustTokenSource | null;
 }
 
 function toMapping(row: AdjustRow): AdjustMappingRecord {
-  return { appId: row.app_id, appName: row.app_name, os: row.os, adjustAppToken: row.adjust_app_token };
+  return {
+    appId: row.app_id,
+    appName: row.app_name,
+    os: row.os,
+    adjustAppToken: row.adjust_app_token,
+    adjustTokenSource: row.adjust_token_source,
+  };
 }
 
 function errorCodeOf(error: unknown): string | undefined {
@@ -80,7 +88,7 @@ export class PgMappingRepository implements MappingRepository {
   async listAdjustMappings(scope: AppScope): Promise<AdjustMappingRecord[]> {
     const filter = scope.toSql("a.id");
     const result = await this.pool.query<AdjustRow>(
-      `SELECT a.id AS app_id, a.name AS app_name, a.os, m.adjust_app_token
+      `SELECT a.id AS app_id, a.name AS app_name, a.os, m.adjust_app_token, m.source AS adjust_token_source
        FROM apps a LEFT JOIN adjust_app_map m ON m.app_id = a.id
        WHERE ${filter.clause}
        ORDER BY a.name, a.os, a.id`,
@@ -92,8 +100,8 @@ export class PgMappingRepository implements MappingRepository {
   async setAdjustToken(appId: string, token: string): Promise<SetAdjustTokenResult> {
     try {
       await this.pool.query(
-        `INSERT INTO adjust_app_map (app_id, adjust_app_token) VALUES ($1, $2)
-         ON CONFLICT (app_id) DO UPDATE SET adjust_app_token = EXCLUDED.adjust_app_token`,
+        `INSERT INTO adjust_app_map (app_id, adjust_app_token, source) VALUES ($1, $2, 'manual')
+         ON CONFLICT (app_id) DO UPDATE SET adjust_app_token = EXCLUDED.adjust_app_token, source = 'manual'`,
         [appId, token],
       );
     } catch (error) {
@@ -103,7 +111,7 @@ export class PgMappingRepository implements MappingRepository {
       throw error;
     }
     const result = await this.pool.query<AdjustRow>(
-      `SELECT a.id AS app_id, a.name AS app_name, a.os, m.adjust_app_token
+      `SELECT a.id AS app_id, a.name AS app_name, a.os, m.adjust_app_token, m.source AS adjust_token_source
        FROM apps a JOIN adjust_app_map m ON m.app_id = a.id WHERE a.id = $1`,
       [appId],
     );

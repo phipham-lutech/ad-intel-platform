@@ -136,6 +136,7 @@ paths:
                     app_name: Bubble Shooter
                     os: android
                     adjust_app_token: a1b2c3d4e5f6
+                    adjust_token_source: auto
         default:
           description: "Error: { code, params }"
           content:
@@ -179,6 +180,7 @@ paths:
                 app_name: Bubble Shooter
                 os: android
                 adjust_app_token: a1b2c3d4e5f6
+                adjust_token_source: auto
         default:
           description: "Error: { code, params }"
           content:
@@ -336,6 +338,7 @@ paths:
                     monetization: iaa
                     cohort_primary_age: d7
                     adjust_app_token: a1b2c3d4e5f6
+                    adjust_token_source: auto
                 next_cursor: null
         default:
           description: "Error: { code, params }"
@@ -376,6 +379,7 @@ paths:
                 monetization: iaa
                 cohort_primary_age: d7
                 adjust_app_token: a1b2c3d4e5f6
+                adjust_token_source: auto
         default:
           description: "Error: { code, params }"
           content:
@@ -423,6 +427,7 @@ paths:
                 monetization: iaa
                 cohort_primary_age: d7
                 adjust_app_token: a1b2c3d4e5f6
+                adjust_token_source: auto
         default:
           description: "Error: { code, params }"
           content:
@@ -3443,11 +3448,17 @@ components:
             - string
             - "null"
           example: a1b2c3d4e5f6
+        adjust_token_source:
+          anyOf:
+            - $ref: "#/components/schemas/AdjustTokenSource"
+            - type: "null"
+          example: auto
       required:
         - app_id
         - app_name
         - os
         - adjust_app_token
+        - adjust_token_source
     AdjustMappingInput:
       type: object
       properties:
@@ -3465,6 +3476,11 @@ components:
             $ref: "#/components/schemas/AdjustMapping"
       required:
         - items
+    AdjustTokenSource:
+      type: string
+      enum:
+        - auto
+        - manual
     AnomalyHold:
       type: object
       properties:
@@ -3697,6 +3713,11 @@ components:
             - string
             - "null"
           example: a1b2c3d4e5f6
+        adjust_token_source:
+          anyOf:
+            - $ref: "#/components/schemas/AdjustTokenSource"
+            - type: "null"
+          example: auto
       required:
         - id
         - store_id
@@ -3705,6 +3726,7 @@ components:
         - monetization
         - cohort_primary_age
         - adjust_app_token
+        - adjust_token_source
     AppInput:
       type: object
       properties:

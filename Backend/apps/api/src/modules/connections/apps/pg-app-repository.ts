@@ -1,4 +1,5 @@
 import type { AppRecord, AppRepository, AppWrite, AppWriteResult, Monetization } from "./app.repository";
+import type { AdjustTokenSource } from "../../../openapi/contract/catalog.contract";
 import type { CohortAge, Os } from "../../../openapi/contract/common.dto";
 import type { AppScope } from "../../iam/rbac/app-scope";
 import type { Pool } from "pg";
@@ -13,9 +14,12 @@ interface AppRow {
   monetization: Monetization | null;
   cohort_primary_age: CohortAge;
   adjust_app_token: string | null;
+  adjust_token_source: AdjustTokenSource | null;
 }
 
-const COLUMNS = "a.id, a.store_id, a.os, a.name, a.monetization, a.cohort_primary_age, m.adjust_app_token";
+const COLUMNS =
+  "a.id, a.store_id, a.os, a.name, a.monetization, a.cohort_primary_age, m.adjust_app_token, " +
+  "m.source AS adjust_token_source";
 
 function toRecord(row: AppRow): AppRecord {
   return {
@@ -26,6 +30,7 @@ function toRecord(row: AppRow): AppRecord {
     monetization: row.monetization,
     cohortPrimaryAge: row.cohort_primary_age,
     adjustAppToken: row.adjust_app_token,
+    adjustTokenSource: row.adjust_token_source,
   };
 }
 

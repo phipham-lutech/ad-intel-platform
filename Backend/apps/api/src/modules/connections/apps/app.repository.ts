@@ -1,3 +1,4 @@
+import type { AdjustTokenSource } from "../../../openapi/contract/catalog.contract";
 import type { CohortAge, Os } from "../../../openapi/contract/common.dto";
 import type { AppScope } from "../../iam/rbac/app-scope";
 
@@ -14,6 +15,7 @@ export interface AppRecord {
   readonly monetization: Monetization | null;
   readonly cohortPrimaryAge: CohortAge;
   readonly adjustAppToken: string | null;
+  readonly adjustTokenSource: AdjustTokenSource | null;
 }
 
 export interface AppWrite {

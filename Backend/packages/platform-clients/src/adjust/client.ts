@@ -1,3 +1,4 @@
+import { type AdjustAppListing, parseAdjustApps } from "./apps";
 import {
   ADJUST_DEFAULT_COHORT_DAYS,
   ADJUST_DIMENSIONS,
@@ -103,10 +104,16 @@ export class AdjustClient {
     this.filtersUrl = options.filtersUrl ?? ADJUST_FILTERS_URL;
   }
 
-  // UNVERIFIED(SPK-002): the apps payload of filters_data is not documented, so only the status decides.
+  // Only the status decides: proving a token must not depend on the shape of the apps list.
   async verifyToken(apiToken: string): Promise<void> {
     const response = await this.request(this.filtersUrl, apiToken, { required_filters: "apps" });
     await response.body?.cancel();
+  }
+
+  // Every app the API token can see, with its token and the stores it is set up for.
+  async listApps(apiToken: string): Promise<AdjustAppListing[]> {
+    const response = await this.request(this.filtersUrl, apiToken, { required_filters: "apps" });
+    return parseAdjustApps(await this.json(response));
   }
 
   async fetchReport(apiToken: string, query: AdjustReportQuery): Promise<AdjustReportRow[]> {
@@ -119,7 +126,10 @@ export class AdjustClient {
   }
 
   private async get(apiToken: string, params: Record<string, string>): Promise<unknown> {
-    const response = await this.request(this.baseUrl, apiToken, params);
+    return this.json(await this.request(this.baseUrl, apiToken, params));
+  }
+
+  private async json(response: Response): Promise<unknown> {
     try {
       return await response.json();
     } catch {

@@ -916,6 +916,8 @@ export interface components {
     AdjustMapping: {
       // @example a1b2c3d4e5f6
       adjust_app_token: string | null;
+      // @example auto
+      adjust_token_source: components["schemas"]["AdjustTokenSource"] | null;
       // Format: uuid
       // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
       app_id: string;
@@ -931,6 +933,8 @@ export interface components {
     AdjustMappingList: {
       items: components["schemas"]["AdjustMapping"][];
     };
+    // @enum {string}
+    AdjustTokenSource: "auto" | "manual";
     AnomalyHold: {
       // Format: uuid
       // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
@@ -1030,6 +1034,8 @@ export interface components {
     App: {
       // @example a1b2c3d4e5f6
       adjust_app_token: string | null;
+      // @example auto
+      adjust_token_source: components["schemas"]["AdjustTokenSource"] | null;
       // @example d7
       cohort_primary_age: components["schemas"]["CohortAge"];
       // Format: uuid
@@ -2274,7 +2280,8 @@ export interface operations {
           //           "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //           "app_name": "Bubble Shooter",
           //           "os": "android",
-          //           "adjust_app_token": "a1b2c3d4e5f6"
+          //           "adjust_app_token": "a1b2c3d4e5f6",
+          //           "adjust_token_source": "auto"
           //         }
           //       ]
           //     }
@@ -2323,7 +2330,8 @@ export interface operations {
           //       "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //       "app_name": "Bubble Shooter",
           //       "os": "android",
-          //       "adjust_app_token": "a1b2c3d4e5f6"
+          //       "adjust_app_token": "a1b2c3d4e5f6",
+          //       "adjust_token_source": "auto"
           //     }
           "application/json": components["schemas"]["AdjustMapping"];
         };
@@ -2509,7 +2517,8 @@ export interface operations {
           //           "name": "Bubble Shooter",
           //           "monetization": "iaa",
           //           "cohort_primary_age": "d7",
-          //           "adjust_app_token": "a1b2c3d4e5f6"
+          //           "adjust_app_token": "a1b2c3d4e5f6",
+          //           "adjust_token_source": "auto"
           //         }
           //       ],
           //       "next_cursor": null
@@ -2560,7 +2569,8 @@ export interface operations {
           //       "name": "Bubble Shooter",
           //       "monetization": "iaa",
           //       "cohort_primary_age": "d7",
-          //       "adjust_app_token": "a1b2c3d4e5f6"
+          //       "adjust_app_token": "a1b2c3d4e5f6",
+          //       "adjust_token_source": "auto"
           //     }
           "application/json": components["schemas"]["App"];
         };
@@ -2610,7 +2620,8 @@ export interface operations {
           //       "name": "Bubble Shooter",
           //       "monetization": "iaa",
           //       "cohort_primary_age": "d7",
-          //       "adjust_app_token": "a1b2c3d4e5f6"
+          //       "adjust_app_token": "a1b2c3d4e5f6",
+          //       "adjust_token_source": "auto"
           //     }
           "application/json": components["schemas"]["App"];
         };

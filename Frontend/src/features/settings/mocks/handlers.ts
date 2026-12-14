@@ -177,6 +177,7 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
         monetization: body.monetization,
         cohort_primary_age: body.cohort_primary_age ?? "d7",
         adjust_app_token: null,
+        adjust_token_source: null,
       };
       apps.push(created);
       return HttpResponse.json(created, { status: 201 });
@@ -204,6 +205,7 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
           app_name: app.name,
           os: app.os,
           adjust_app_token: app.adjust_app_token,
+          adjust_token_source: app.adjust_token_source,
         })),
       }),
     ),
@@ -212,12 +214,13 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
       const index = apps.findIndex((row) => row.id === params["app_id"]);
       const current = apps[index];
       if (current === undefined) return fail(404, "NOT_FOUND");
-      apps[index] = { ...current, adjust_app_token: body.adjust_app_token };
+      apps[index] = { ...current, adjust_app_token: body.adjust_app_token, adjust_token_source: "manual" };
       return HttpResponse.json({
         app_id: current.id,
         app_name: current.name,
         os: current.os,
         adjust_app_token: body.adjust_app_token,
+        adjust_token_source: "manual",
       });
     }),
     http.get(`${ROOT}/campaigns`, ({ request }) => {

@@ -12,7 +12,49 @@ describe("settings apps and mapping", () => {
     await mountSettings("/settings/apps");
     const table = await screen.findByRole("table", { name: "Danh sách App" });
     expect(await within(table).findByText("Block Jewel Puzzle")).toBeInTheDocument();
-    expect(within(table).getAllByText("Chưa có token")).toHaveLength(3);
+    expect(within(table).getAllByText("Chưa khớp")).toHaveLength(3);
+  });
+
+  it("labels a token the system matched from Adjust", async () => {
+    harness.server.use(
+      http.get("*/api/v1/adjust-mappings", () =>
+        HttpResponse.json({
+          items: [
+            {
+              app_id: "00000000-0000-4000-8000-0000000000d1",
+              app_name: "XDrama",
+              os: "android",
+              adjust_app_token: "27om3ac3widc",
+              adjust_token_source: "auto",
+            },
+          ],
+        }),
+      ),
+      http.get("*/api/v1/apps", () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "00000000-0000-4000-8000-0000000000d1",
+              store_id: "com.ts.movies.xdrama",
+              os: "android",
+              name: "XDrama",
+              monetization: "iaa",
+              cohort_primary_age: "d7",
+              adjust_app_token: "27om3ac3widc",
+              adjust_token_source: "auto",
+            },
+          ],
+          next_cursor: null,
+        }),
+      ),
+    );
+    await mountSettings("/settings/apps");
+    const table = await screen.findByRole("table", { name: "Danh sách App" });
+    expect(await within(table).findByText("27om3ac3widc")).toBeInTheDocument();
+    expect(within(table).getByText("Tự khớp")).toBeInTheDocument();
+    expect(within(table).getByRole("button", { name: "Adjust app token của XDrama (Android)" })).toHaveTextContent(
+      "Đổi",
+    );
   });
 
   it("marks an App discovered from a Campaign until its monetization is set", async () => {
@@ -29,6 +71,7 @@ describe("settings apps and mapping", () => {
               monetization: null,
               cohort_primary_age: "d7",
               adjust_app_token: null,
+              adjust_token_source: null,
             },
           ],
           next_cursor: null,
@@ -87,6 +130,7 @@ describe("settings apps and mapping", () => {
     expect(await screen.findByText("Đã lưu Adjust token")).toBeInTheDocument();
     const table = screen.getByRole("table", { name: "Danh sách App" });
     expect(await within(table).findByText("a1b2c3d4e5f6")).toBeInTheDocument();
+    expect(within(table).queryByText("Tự khớp")).not.toBeInTheDocument();
   });
 
   it("assigns an App to an unmapped campaign and removes it from the list", async () => {

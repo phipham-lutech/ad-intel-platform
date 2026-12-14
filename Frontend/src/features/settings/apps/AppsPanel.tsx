@@ -15,6 +15,11 @@ import { AppDrawer } from "./AppDrawer";
 import type { Schemas } from "../../../api/client";
 import type { DataTableColumn } from "../../../components/DataTable";
 
+interface AdjustToken {
+  token: string | null;
+  source: Schemas["AdjustTokenSource"] | null;
+}
+
 type Overlay = { kind: "app"; app: Schemas["App"] | null } | { kind: "token"; app: Schemas["App"] };
 
 export function AppsPanel({ canManage }: { canManage: boolean }) {
@@ -25,8 +30,13 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
   const [overlay, setOverlay] = useState<Overlay | null>(null);
 
   const tokenOf = useMemo(() => {
-    const byApp = new Map((mappings.data ?? []).map((mapping) => [mapping.app_id, mapping.adjust_app_token]));
-    return (app: Schemas["App"]): string | null => byApp.get(app.id) ?? app.adjust_app_token;
+    const byApp = new Map((mappings.data ?? []).map((mapping) => [mapping.app_id, mapping]));
+    return (app: Schemas["App"]): AdjustToken => {
+      const mapping = byApp.get(app.id);
+      return mapping === undefined
+        ? { token: app.adjust_app_token, source: app.adjust_token_source }
+        : { token: mapping.adjust_app_token, source: mapping.adjust_token_source };
+    };
   }, [mappings.data]);
 
   const columns = useMemo<DataTableColumn<Schemas["App"]>[]>(
@@ -56,13 +66,24 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
         id: "adjust",
         header: t("apps.columns.adjust"),
         cell: (row) => {
-          const token = tokenOf(row);
+          const { token, source } = tokenOf(row);
           return (
             <span className="inline-flex items-center gap-2">
               {token === null ? (
-                <span className="text-foreground-muted">{t("apps.noToken")}</span>
+                <span className="text-foreground-muted" title={t("apps.noTokenHint")}>
+                  {t("apps.noToken")}
+                  <span className="sr-only">. {t("apps.noTokenHint")}</span>
+                </span>
               ) : (
-                <span className="font-mono text-caption">{token}</span>
+                <>
+                  <span className="font-mono text-caption">{token}</span>
+                  {source === "auto" ? (
+                    <span title={t("apps.autoTokenHint")}>
+                      <StatusPill tone="neutral">{t("apps.autoToken")}</StatusPill>
+                      <span className="sr-only">. {t("apps.autoTokenHint")}</span>
+                    </span>
+                  ) : null}
+                </>
               )}
               {canManage ? (
                 <Button

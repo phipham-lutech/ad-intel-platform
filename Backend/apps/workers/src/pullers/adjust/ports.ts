@@ -1,7 +1,15 @@
+import type { AdjustTokenMatch, UnmappedApp } from "./app-match";
 import type { AdjustTrackedApp, CohortBatchPlan, PlannedPull } from "./plan";
 
 export interface AdjustAppDirectory {
   trackedApps(): Promise<AdjustTrackedApp[]>;
+}
+
+// Where matched Adjust app tokens land: only Apps without a token are offered, so a manual token is never replaced.
+export interface AdjustTokenStore {
+  unmappedApps(): Promise<UnmappedApp[]>;
+  heldTokens(): Promise<Set<string>>;
+  saveMatches(matches: readonly AdjustTokenMatch[]): Promise<number>;
 }
 
 export interface AdjustCredentialStore {

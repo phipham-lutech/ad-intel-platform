@@ -15,6 +15,7 @@ export interface AdjustPullerDeps {
   apps: AdjustAppDirectory;
   credentials: AdjustCredentialStore;
   events: CohortBatchEvents;
+  syncApps?: (apiToken: string) => Promise<unknown>;
   // Must match the prefix the runtime was created with, so the batch flow lands in the same queue keys.
   queuePrefix?: string;
   fetch?: FetchLike;
@@ -42,6 +43,7 @@ export function startAdjustPullers(deps: AdjustPullerDeps): AdjustPullers {
     }),
   };
   const clock = deps.clock === undefined ? {} : { clock: deps.clock };
+  const syncApps = deps.syncApps === undefined ? {} : { syncApps: deps.syncApps };
   const flow = new FlowProducer({
     connection: deps.runtime.redis,
     ...(deps.queuePrefix === undefined ? {} : { prefix: deps.queuePrefix }),
@@ -54,6 +56,7 @@ export function startAdjustPullers(deps: AdjustPullerDeps): AdjustPullers {
       apps: deps.apps,
       credentials: deps.credentials,
       pulls: new BullPullEnqueuer(deps.runtime.queue("mmp-hot")),
+      ...syncApps,
       ...clock,
     }),
   });
@@ -63,6 +66,7 @@ export function startAdjustPullers(deps: AdjustPullerDeps): AdjustPullers {
       apps: deps.apps,
       credentials: deps.credentials,
       batches: new BullBatchEnqueuer(flow, cohortQueue),
+      ...syncApps,
       ...(deps.cohortMaxWindowDays === undefined ? {} : { maxWindowDays: deps.cohortMaxWindowDays }),
       ...clock,
     }),

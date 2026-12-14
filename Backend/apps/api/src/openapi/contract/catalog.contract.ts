@@ -17,6 +17,8 @@ import type { CohortAge, Os } from "./common.dto";
 
 export const MONETIZATION_VALUES = ["iaa", "iap", "sub", "hybrid"] as const;
 export type Monetization = (typeof MONETIZATION_VALUES)[number];
+export const ADJUST_TOKEN_SOURCE_VALUES = ["auto", "manual"] as const;
+export type AdjustTokenSource = (typeof ADJUST_TOKEN_SOURCE_VALUES)[number];
 const CREDENTIAL_STATUS_VALUES = ["active", "error", "disabled"] as const;
 const CREDENTIAL_PROVIDER_VALUES = ["meta", "google", "tiktok", "adjust", "ads_management"] as const;
 const NAMING_STATUS_VALUES = ["draft", "active", "retired"] as const;
@@ -51,6 +53,10 @@ export class App {
 
   @ApiProperty({ type: String, nullable: true, example: "a1b2c3d4e5f6" })
   adjust_app_token!: string | null;
+
+  // auto: matched from the Adjust app list by Store ID and OS; manual: set by an admin. null without a token.
+  @ApiProperty({ enum: ADJUST_TOKEN_SOURCE_VALUES, enumName: "AdjustTokenSource", nullable: true, example: "auto" })
+  adjust_token_source!: AdjustTokenSource | null;
 }
 
 export const AppPage = cursorPage(App, "AppPage");
@@ -176,6 +182,10 @@ export class AdjustMapping {
 
   @ApiProperty({ type: String, nullable: true, example: "a1b2c3d4e5f6" })
   adjust_app_token!: string | null;
+
+  // auto: matched from the Adjust app list by Store ID and OS; manual: set by an admin. null without a token.
+  @ApiProperty({ enum: ADJUST_TOKEN_SOURCE_VALUES, enumName: "AdjustTokenSource", nullable: true, example: "auto" })
+  adjust_token_source!: AdjustTokenSource | null;
 }
 
 export const AdjustMappingList = itemList(AdjustMapping, "AdjustMappingList");

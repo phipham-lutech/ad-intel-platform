@@ -24,6 +24,7 @@ export interface StoredApp {
   name: string;
   os: "android" | "ios";
   adjustToken: string | null;
+  adjustTokenSource: "auto" | "manual" | null;
 }
 
 export interface StoredAlert {
@@ -46,7 +47,7 @@ export class MemoryConnectionsStore {
   alerts: StoredAlert[] = [];
 
   addApp(name: string, os: "android" | "ios" = "android"): StoredApp {
-    const app: StoredApp = { id: randomUUID(), name, os, adjustToken: null };
+    const app: StoredApp = { id: randomUUID(), name, os, adjustToken: null, adjustTokenSource: null };
     this.apps.set(app.id, app);
     return app;
   }
@@ -169,7 +170,13 @@ export class MemoryConnectionsStore {
     return Promise.resolve(
       [...this.apps.values()]
         .filter((app) => scope.allows(app.id))
-        .map((app) => ({ appId: app.id, appName: app.name, os: app.os, adjustAppToken: app.adjustToken })),
+        .map((app) => ({
+          appId: app.id,
+          appName: app.name,
+          os: app.os,
+          adjustAppToken: app.adjustToken,
+          adjustTokenSource: app.adjustTokenSource,
+        })),
     );
   }
 
@@ -180,9 +187,10 @@ export class MemoryConnectionsStore {
       return Promise.resolve({ status: "token_in_use" });
     }
     app.adjustToken = token;
+    app.adjustTokenSource = "manual";
     return Promise.resolve({
       status: "ok",
-      mapping: { appId, appName: app.name, os: app.os, adjustAppToken: token },
+      mapping: { appId, appName: app.name, os: app.os, adjustAppToken: token, adjustTokenSource: "manual" },
     });
   }
 

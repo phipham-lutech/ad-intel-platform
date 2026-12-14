@@ -17,6 +17,7 @@ function record(id: string, name: string, overrides: Partial<AppRecord> = {}): A
     monetization: "iaa",
     cohortPrimaryAge: "d7",
     adjustAppToken: null,
+    adjustTokenSource: null,
     ...overrides,
   };
 }
@@ -82,6 +83,7 @@ describe("AppService.list", () => {
         monetization: null,
         cohort_primary_age: "d7",
         adjust_app_token: null,
+        adjust_token_source: null,
       },
     ]);
   });

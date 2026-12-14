@@ -31,11 +31,12 @@ describe("adjust mappings and campaign app assignment", () => {
         app_name: "Bubble Shooter",
         os: "android",
         adjust_app_token: "abc123def456",
+        adjust_token_source: "manual",
       });
       expect((list.body as { items: unknown[] }).items).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ app_id: android.id, adjust_app_token: "abc123def456" }),
-          expect.objectContaining({ app_id: ios.id, os: "ios", adjust_app_token: null }),
+          expect.objectContaining({ app_id: ios.id, os: "ios", adjust_app_token: null, adjust_token_source: null }),
         ]),
       );
     });
