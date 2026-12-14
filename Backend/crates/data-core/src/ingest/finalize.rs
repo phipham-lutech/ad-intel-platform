@@ -605,6 +605,7 @@ mod tests {
                 name: "Ad".to_owned(),
                 status: "ACTIVE".to_owned(),
                 media_ref: None,
+                preview_url: None,
             }],
             media: Vec::new(),
         })

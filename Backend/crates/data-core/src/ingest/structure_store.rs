@@ -459,6 +459,7 @@ async fn write_ads(
         let ids: Vec<&str> = chunk.iter().map(|ad| ad.external_id.as_str()).collect();
         let names: Vec<&str> = chunk.iter().map(|ad| ad.name.as_str()).collect();
         let statuses: Vec<&str> = chunk.iter().map(|ad| ad.status.as_str()).collect();
+        let previews: Vec<Option<&str>> = chunk.iter().map(|ad| ad.preview_url.as_deref()).collect();
         let media: Vec<Option<Uuid>> = chunk
             .iter()
             .map(|ad| {
@@ -468,22 +469,25 @@ async fn write_ads(
             })
             .collect();
         let result = sqlx::query(
-            "INSERT INTO ads (campaign_id, external_id, name, platform_media_id, status) \
-             SELECT t.campaign_id, t.external_id, t.name, t.media_id, t.status \
-             FROM UNNEST($1::uuid[], $2::text[], $3::text[], $4::uuid[], $5::text[]) \
-                  AS t(campaign_id, external_id, name, media_id, status) \
+            "INSERT INTO ads (campaign_id, external_id, name, platform_media_id, status, preview_url) \
+             SELECT t.campaign_id, t.external_id, t.name, t.media_id, t.status, t.preview_url \
+             FROM UNNEST($1::uuid[], $2::text[], $3::text[], $4::uuid[], $5::text[], $6::text[]) \
+                  AS t(campaign_id, external_id, name, media_id, status, preview_url) \
              ON CONFLICT (campaign_id, external_id) DO UPDATE SET \
                  name = EXCLUDED.name, status = EXCLUDED.status, \
-                 platform_media_id = COALESCE(EXCLUDED.platform_media_id, ads.platform_media_id) \
-             WHERE (ads.name, ads.status, ads.platform_media_id) \
+                 platform_media_id = COALESCE(EXCLUDED.platform_media_id, ads.platform_media_id), \
+                 preview_url = COALESCE(EXCLUDED.preview_url, ads.preview_url) \
+             WHERE (ads.name, ads.status, ads.platform_media_id, ads.preview_url) \
                    IS DISTINCT FROM (EXCLUDED.name, EXCLUDED.status, \
-                                     COALESCE(EXCLUDED.platform_media_id, ads.platform_media_id))",
+                                     COALESCE(EXCLUDED.platform_media_id, ads.platform_media_id), \
+                                     COALESCE(EXCLUDED.preview_url, ads.preview_url))",
         )
         .bind(&campaign_uuids)
         .bind(&ids)
         .bind(&names)
         .bind(&media)
         .bind(&statuses)
+        .bind(&previews)
         .execute(&mut **tx)
         .await
         .map_err(classify)?;

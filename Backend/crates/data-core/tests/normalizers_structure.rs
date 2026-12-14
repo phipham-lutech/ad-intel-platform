@@ -90,6 +90,7 @@ impl TestSchema {
             "20261213000240_create_ingestion_operations_tables.sql",
             "20261214170001_cat_004_allow_apps_without_monetization.sql",
             "20261214170002_cat_005_rename_apps_bundle_id_to_store_id.sql",
+            "20261214180001_cre_007_add_ads_preview_url.sql",
         ] {
             sqlx::raw_sql(&migration_up(file))
                 .execute(&pool)
@@ -391,6 +392,29 @@ async fn storing_the_same_payload_again_changes_no_row() {
     assert_eq!(before, after, "no row version was written");
     assert_eq!(harness.schema.count("campaigns").await, 2);
     assert_eq!(harness.schema.count("ads").await, 3);
+    harness.schema.drop_schema().await;
+}
+
+#[tokio::test]
+async fn an_ad_stores_its_preview_link_and_a_later_payload_without_one_keeps_it() {
+    let Some(url) = database_url() else { return };
+    let harness = Harness::new(&url).await;
+    let mut payload = meta_payload("Puzzle Install", None);
+    payload["ads"]["data"][0]["preview_shareable_link"] = json!("https://fb.me/preview01");
+    harness.ingest("meta", "act_9900000011001", &payload).await.unwrap();
+    let preview = || async {
+        sqlx::query_scalar::<_, Option<String>>("SELECT preview_url FROM ads WHERE external_id = '9900000013001'")
+            .fetch_one(&harness.schema.pool)
+            .await
+            .unwrap()
+    };
+    assert_eq!(preview().await.as_deref(), Some("https://fb.me/preview01"));
+
+    harness
+        .ingest("meta", "act_9900000011001", &meta_payload("Puzzle Install", None))
+        .await
+        .unwrap();
+    assert_eq!(preview().await.as_deref(), Some("https://fb.me/preview01"));
     harness.schema.drop_schema().await;
 }
 

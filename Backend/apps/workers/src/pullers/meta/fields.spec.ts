@@ -66,6 +66,16 @@ describe("structure fields", () => {
   it("reads the app id of a campaign and the media of an ad", () => {
     expect(CAMPAIGN_FIELDS).toContain("id");
     expect(AD_SET_FIELDS.join(",")).toContain("promoted_object{application_id");
-    expect(AD_FIELDS.join(",")).toMatch(/creative\{[^}]*video_id[^}]*image_hash[^}]*thumbnail_url/);
+    expect(AD_FIELDS.join(",")).toMatch(/creative[^{]*\{[^}]*video_id[^}]*image_hash[^}]*thumbnail_url/);
+  });
+
+  it("asks for a 480 px thumbnail: Meta renders 64 px by default, too small to show or to read", () => {
+    expect(AD_FIELDS).toContain(
+      "creative.thumbnail_width(480).thumbnail_height(480){id,video_id,image_hash,thumbnail_url}",
+    );
+  });
+
+  it("reads the shareable preview link of an ad, since the video file itself is not readable", () => {
+    expect(AD_FIELDS).toContain("preview_shareable_link");
   });
 });

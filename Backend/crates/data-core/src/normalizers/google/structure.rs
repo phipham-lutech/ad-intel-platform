@@ -36,6 +36,7 @@ pub(super) fn structure_rows(input: &NormalizeInput<'_>) -> Result<Vec<SourceRow
                 .unwrap_or_else(|| external_id.clone()),
             status: row.opt_text(&["adGroupAd.status"])?.unwrap_or_default(),
             media_ref: media.as_ref().map(|media| media.external_ref.clone()),
+            preview_url: None,
             external_id,
         });
         if let Some(media) = media {

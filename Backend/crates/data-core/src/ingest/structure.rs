@@ -48,6 +48,8 @@ pub struct SourceAd {
     pub name: String,
     pub status: String,
     pub media_ref: Option<String>,
+    // A page on the Ad Platform that previews the Ad, when the platform gives one.
+    pub preview_url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,6 +115,7 @@ impl StructureBuilder {
             Some(&at) => {
                 let known = &mut self.structure.ads[at];
                 known.media_ref = known.media_ref.take().or(ad.media_ref);
+                known.preview_url = known.preview_url.take().or(ad.preview_url);
             }
             None => {
                 self.ads.insert(ad.external_id.clone(), self.structure.ads.len());
@@ -230,6 +233,7 @@ mod tests {
             name: format!("Ad {id}"),
             status: "ACTIVE".to_owned(),
             media_ref: None,
+            preview_url: None,
         }
     }
 

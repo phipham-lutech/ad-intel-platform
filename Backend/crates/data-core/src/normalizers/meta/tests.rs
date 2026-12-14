@@ -446,6 +446,21 @@ fn the_attribution_spec_becomes_the_window_notation_of_the_install_split() {
 }
 
 #[test]
+fn an_ad_keeps_its_shareable_preview_link() {
+    let found = structure_of(json!({
+        "campaigns": [campaign(json!({}))],
+        "ads": {"data": [
+            ad(json!({"preview_shareable_link": "https://fb.me/preview01"})),
+            ad(json!({"id": "9900000013002", "preview_shareable_link": ""})),
+            ad(json!({"id": "9900000013003"}))
+        ]}
+    }))
+    .unwrap();
+    let links: Vec<_> = found.ads.iter().map(|ad| ad.preview_url.as_deref()).collect();
+    assert_eq!(links, vec![Some("https://fb.me/preview01"), None, None]);
+}
+
+#[test]
 fn an_ad_takes_its_video_id_image_hash_or_playable_asset_as_platform_media() {
     let found = structure_of(json!({
         "campaigns": [campaign(json!({}))],

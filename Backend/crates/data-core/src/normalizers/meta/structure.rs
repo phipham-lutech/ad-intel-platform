@@ -140,6 +140,9 @@ fn read_ad(row: &Row<'_>) -> Result<(SourceAd, Option<SourceMedia>), NormalizeEr
         name: row.opt_text(&["name"])?.unwrap_or_else(|| external_id.clone()),
         status: row.opt_text(&["effective_status", "status"])?.unwrap_or_default(),
         media_ref: media.as_ref().map(|media| media.external_ref.clone()),
+        preview_url: row
+            .opt_text(&["preview_shareable_link"])?
+            .filter(|link| !link.is_empty()),
         external_id,
     };
     Ok((ad, media))

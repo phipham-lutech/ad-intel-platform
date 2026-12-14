@@ -28,6 +28,7 @@ pub(super) fn structure_rows(input: &NormalizeInput<'_>) -> Result<Vec<SourceRow
                 .opt_text(&["operation_status", "secondary_status"])?
                 .unwrap_or_default(),
             media_ref: media.as_ref().map(|media| media.external_ref.clone()),
+            preview_url: None,
             external_id,
         });
         if let Some(media) = media {

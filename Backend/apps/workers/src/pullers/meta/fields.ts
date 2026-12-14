@@ -56,9 +56,13 @@ export const AD_SET_FIELDS: readonly string[] = [
   "promoted_object{application_id,object_store_url,custom_event_type}",
 ];
 
-// The media of an ad is video_id or image_hash on its creative, with the thumbnail Meta renders for it.
+// The media of an ad is video_id or image_hash on its creative, with the thumbnail Meta renders for it. Meta renders
+// thumbnail_url at 64 px unless thumbnail_width and thumbnail_height are set on the creative; a v26 response
+// (2026-12-14) confirms the field expansion modifiers below return a 480 px rendering.
 // UNVERIFIED(SPK-003): video_id and image_hash on AdCreative, dynamic creative ads carry neither
-// UNVERIFIED(SPK-003): the default thumbnail_url size and how long the URL stays valid for pHash
+// UNVERIFIED(SPK-003): how long the thumbnail URL stays valid for pHash
+// The video file itself is not readable with the ads token (v26 leaves `source` out of a video), so the Creative
+// preview is the ad's preview_shareable_link, a page on Meta.
 export const AD_FIELDS: readonly string[] = [
   "id",
   "campaign_id",
@@ -67,5 +71,6 @@ export const AD_FIELDS: readonly string[] = [
   "status",
   "effective_status",
   "updated_time",
-  "creative{id,video_id,image_hash,thumbnail_url}",
+  "preview_shareable_link",
+  "creative.thumbnail_width(480).thumbnail_height(480){id,video_id,image_hash,thumbnail_url}",
 ];
