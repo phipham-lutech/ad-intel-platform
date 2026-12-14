@@ -1,0 +1,203 @@
+name: adintel-local
+
+# The whole product on one machine: Postgres, Redis, Floci (stands in for R2), migrations, api, workers, data-core, the
+# web image and a plain-http edge on http://localhost:8080. Every value has a local default, so it starts with no env
+# file: `bash scripts/local.sh up`. These defaults are for this machine only; production uses compose.prod.yml.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-app: &app
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp"]
+  logging: *logging
+
+x-database-url: &database-url >-
+  postgres://adintel:${POSTGRES_PASSWORD:-adintel_local}@postgres:5432/adintel?sslmode=disable
+x-redis-url: &redis-url redis://redis:6379
+
+x-r2: &r2
+  R2_ENDPOINT: http://floci:4566
+  R2_ACCOUNT_ID: local-account
+  R2_REGION: us-east-1
+  R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-local-access-key}
+  R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-local-secret-key}
+  R2_BUCKET_RAW: ${R2_BUCKET_RAW:-adintel-raw-local}
+
+x-llm: &llm
+  METRICS_TOKEN: ${METRICS_TOKEN:-}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  LLM_GATEWAY_CONFIG_JSON: ${LLM_GATEWAY_CONFIG_JSON:-}
+
+x-app-deps: &app-deps
+  migrate: { condition: service_completed_successfully }
+  postgres: { condition: service_healthy }
+  redis: { condition: service_healthy }
+
+services:
+  edge:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${LOCAL_HTTP_PORT:-8080}:80"
+    volumes:
+      - ./caddy/Caddyfile.local:/etc/caddy/Caddyfile:ro
+    depends_on:
+      api: { condition: service_healthy }
+      web: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging: *logging
+
+  web:
+    <<: *app
+    image: adintel-local/web:latest
+    build:
+      context: ../../Frontend
+      dockerfile: Dockerfile
+
+  api:
+    <<: *app
+    image: adintel-local/api:latest
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    environment:
+      <<: *llm
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: *database-url
+      REDIS_URL: *redis-url
+      COOKIE_SECURE: "false"
+      DATA_CORE_URL: http://data-core:8081
+      DATA_CORE_INTERNAL_TOKEN: ${DATA_CORE_INTERNAL_TOKEN:-local-data-core-internal-token}
+      CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:-bG9jYWwtb25seS1jcmVkZW50aWFsLWtleS0zMmJ5dGU=}
+      TWO_FACTOR_ENCRYPTION_KEY: ${TWO_FACTOR_ENCRYPTION_KEY:-bG9jYWwtb25seS10d28tZmFjdG9yLWtleS0zMmJ5dGU=}
+    depends_on: *app-deps
+
+  workers:
+    <<: *app
+    image: adintel-local/workers:latest
+    build:
+      context: ..
+      dockerfile: apps/workers/Dockerfile
+    environment:
+      <<: [*r2, *llm]
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: *database-url
+      REDIS_URL: *redis-url
+      DATA_CORE_URL: http://data-core:8081
+      DATA_CORE_INTERNAL_TOKEN: ${DATA_CORE_INTERNAL_TOKEN:-local-data-core-internal-token}
+      CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:-bG9jYWwtb25seS1jcmVkZW50aWFsLWtleS0zMmJ5dGU=}
+      ADS_MANAGEMENT_ENABLED: ${ADS_MANAGEMENT_ENABLED:-false}
+      ADS_MANAGEMENT_URL: ${ADS_MANAGEMENT_URL:-}
+      ADS_MANAGEMENT_API_KEY: ${ADS_MANAGEMENT_API_KEY:-}
+    depends_on:
+      <<: *app-deps
+      r2-init: { condition: service_completed_successfully }
+
+  data-core:
+    <<: *app
+    image: adintel-local/data-core:latest
+    build:
+      context: ..
+      dockerfile: crates/data-core/Dockerfile
+    command: ["--role=all"]
+    environment:
+      <<: *r2
+      RUST_LOG: ${RUST_LOG:-info}
+      DATA_CORE_HTTP_ADDR: 0.0.0.0:8081
+      DATABASE_URL: *database-url
+      REDIS_URL: *redis-url
+      DATA_CORE_INTERNAL_TOKEN: ${DATA_CORE_INTERNAL_TOKEN:-local-data-core-internal-token}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+    depends_on:
+      <<: *app-deps
+      r2-init: { condition: service_completed_successfully }
+
+  migrate:
+    image: adintel-local/migrate:latest
+    build:
+      context: ..
+      dockerfile: db/Dockerfile
+    restart: "no"
+    environment:
+      DATABASE_URL: *database-url
+    depends_on:
+      postgres: { condition: service_healthy }
+    logging: *logging
+
+  postgres:
+    image: postgres:17.12
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: adintel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-adintel_local}
+      POSTGRES_DB: adintel
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${LOCAL_POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *logging
+
+  redis:
+    image: redis:7.4.7
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "127.0.0.1:${LOCAL_REDIS_PORT:-56379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *logging
+
+  floci:
+    image: floci/floci:2.6.0
+    restart: unless-stopped
+    volumes:
+      - floci-data:/app/data
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/healthcheck.sh"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    logging: *logging
+
+  r2-init:
+    image: floci/floci:2.6.0-compat
+    restart: "no"
+    depends_on:
+      floci: { condition: service_healthy }
+    entrypoint: ["bash", "/scripts/dev-init-r2.sh"]
+    environment:
+      <<: *r2
+    volumes:
+      - ../scripts/dev-init-r2.sh:/scripts/dev-init-r2.sh:ro
+    logging: *logging
+
+volumes:
+  postgres-data:
+  redis-data:
+  floci-data:

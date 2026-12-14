@@ -10,7 +10,7 @@
     "build": "pnpm -r build",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "pnpm -r typecheck",
-    "test": "node --test eslint-rules/ contracts/fixtures/ deploy/tests/deploy-config.test.mjs && pnpm -r test",
+    "test": "node --test eslint-rules/ contracts/fixtures/ deploy/tests/deploy-config.test.mjs deploy/tests/local-stack.test.mjs && pnpm -r test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "openapi:gen": "bash scripts/openapi-generate.sh",
