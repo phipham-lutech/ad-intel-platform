@@ -1,0 +1,95 @@
+// The read side of data-core (ADR 0001, spec 8.1): every number the dashboard shows is worked out here, from the
+// rollup and the Cohort facts, and served to api as POST /internal/analytics/*. api checks the user and the App Scope
+// and sends the Apps the user may see; this module never widens that list, and an empty list answers no rows.
+//
+// Every call needs the internal token (Authorization: Bearer). The routes serve only when DATA_CORE_INTERNAL_TOKEN and
+// DATABASE_URL are both set; without them they answer 503, so a data-core without a token never serves a number.
+
+use std::time::Duration;
+
+use axum::http::StatusCode;
+use axum::middleware;
+use axum::routing::{any, post};
+use axum::{Json, Router};
+use sqlx::PgPool;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+
+use crate::writer::{Clock, system_clock};
+
+pub mod auth;
+mod campaign_detail;
+mod campaign_list;
+mod cohort;
+mod cohort_curve;
+pub mod config;
+mod creative_list;
+mod delivery;
+mod error;
+mod evaluation;
+mod figures;
+mod input;
+mod output;
+mod overview;
+mod paging;
+
+pub use auth::InternalToken;
+pub use config::{AnalyticsConfig, Availability, ConfigError, Missing};
+pub use error::ApiError;
+
+#[derive(Clone)]
+pub struct AnalyticsState {
+    pub pool: PgPool,
+    pub clock: Clock,
+}
+
+pub fn router(state: AnalyticsState, token: &str) -> Router {
+    Router::new()
+        .route("/internal/analytics/overview", post(overview::handle))
+        .route("/internal/analytics/campaign-list", post(campaign_list::handle))
+        .route("/internal/analytics/campaign-detail", post(campaign_detail::handle))
+        .route("/internal/analytics/creative-list", post(creative_list::handle))
+        .route("/internal/analytics/cohort-curve", post(cohort_curve::handle))
+        .with_state(state)
+        .layer(middleware::from_fn_with_state(
+            InternalToken::new(token),
+            auth::require_token,
+        ))
+}
+
+// A lazily connected pool: data-core starts even when Postgres is a moment late, and a call made while it is down
+// answers 503 instead of keeping the process from booting. This side only reads: a read-only session makes sure no
+// statement of it can ever write, and the statement timeout stops a runaway query from holding a connection.
+pub fn connect_pool(config: &AnalyticsConfig) -> Result<PgPool, sqlx::Error> {
+    let options: PgConnectOptions = config.database_url.parse()?;
+    let options = options.options([
+        ("statement_timeout", config.statement_timeout_ms.to_string()),
+        ("default_transaction_read_only", "on".to_owned()),
+    ]);
+    Ok(PgPoolOptions::new()
+        .max_connections(config.max_connections)
+        .acquire_timeout(Duration::from_millis(config.acquire_timeout_ms))
+        .connect_lazy_with(options))
+}
+
+pub fn router_for(config: &AnalyticsConfig) -> Result<Router, sqlx::Error> {
+    let state = AnalyticsState {
+        pool: connect_pool(config)?,
+        clock: system_clock(),
+    };
+    Ok(router(state, &config.token))
+}
+
+// What /internal/analytics/* answers while the routes are off for lack of a token or a database: 503, so api reports
+// the analytics as unavailable instead of reading a 404 as "no such Campaign".
+pub fn unavailable_router() -> Router {
+    async fn unavailable() -> (StatusCode, Json<serde_json::Value>) {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(serde_json::json!({
+                "error": "unavailable",
+                "message": "internal analytics needs DATA_CORE_INTERNAL_TOKEN and DATABASE_URL",
+            })),
+        )
+    }
+    Router::new().route("/internal/analytics/{*path}", any(unavailable))
+}

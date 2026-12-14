@@ -11,6 +11,7 @@ use serde::Serialize;
 use crate::observability::Metrics;
 use crate::observability::metrics::{CONTENT_TYPE, COST_EXPORT_PATH};
 
+pub mod analytics;
 pub mod evidence;
 
 #[derive(Serialize)]
