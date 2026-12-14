@@ -1,4 +1,9 @@
-import type { z } from "zod";
+import { z } from "zod";
+
+// Compose passes `${KEY:-}` as an empty string when the env file leaves KEY blank; that has to mean "not configured".
+export function optionalEnv<T extends z.ZodType>(schema: T) {
+  return z.preprocess((value) => (value === "" ? undefined : value), schema.optional());
+}
 
 export function loadEnv<T extends z.ZodType>(
   schema: T,

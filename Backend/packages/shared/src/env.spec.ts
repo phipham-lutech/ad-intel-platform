@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { loadEnv } from "./env";
+import { loadEnv, optionalEnv } from "./env";
 
 describe("loadEnv", () => {
   it("lists every missing variable", () => {
@@ -28,5 +28,18 @@ describe("loadEnv", () => {
     } finally {
       delete process.env.ADINTEL_ENV_PROBE;
     }
+  });
+});
+
+describe("optionalEnv", () => {
+  const schema = z.object({ KEY: optionalEnv(z.string().min(16)) });
+
+  it("treats a blank value from an env file as unset", () => {
+    expect(loadEnv(schema, { KEY: "" })).toEqual({});
+  });
+
+  it("still validates a value that is set", () => {
+    expect(() => loadEnv(schema, { KEY: "short" })).toThrow(/KEY/);
+    expect(loadEnv(schema, { KEY: "0123456789abcdef" })).toEqual({ KEY: "0123456789abcdef" });
   });
 });

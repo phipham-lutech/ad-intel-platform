@@ -2,6 +2,7 @@ import {
   createMetricsRegistry,
   HttpMetrics,
   loadEnv,
+  optionalEnv,
   registerDataHealthMetrics,
   type Logger,
   type QueryExecutor,
@@ -17,7 +18,7 @@ import { MetricsController } from "./metrics.controller";
 import { APP_LOGGER, METRICS_DB, METRICS_REGISTRY, METRICS_TOKEN } from "./observability.tokens";
 import { AuthModule, PG_POOL } from "../modules/iam/auth/auth.module";
 
-const tokenEnv = z.object({ METRICS_TOKEN: z.string().min(16).optional() });
+const tokenEnv = z.object({ METRICS_TOKEN: optionalEnv(z.string().min(16)) });
 
 @Module({
   imports: [AuthModule],

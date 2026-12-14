@@ -1,4 +1,4 @@
-export { loadEnv } from "./env";
+export { loadEnv, optionalEnv } from "./env";
 export * from "./permissions";
 export * from "./observability";
 

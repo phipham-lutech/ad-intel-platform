@@ -1,4 +1,4 @@
-import { loadEnv } from "@adintel/shared";
+import { loadEnv, optionalEnv } from "@adintel/shared";
 import { z } from "zod";
 
 import { DEFAULT_MAX_CALLS_PER_RUN, DEFAULT_MAX_CANDIDATES_PER_CALL } from "./ai-insights-job";
@@ -7,10 +7,10 @@ import { DEFAULT_MAX_CALLS_PER_RUN, DEFAULT_MAX_CANDIDATES_PER_CALL } from "./ai
 const MAX_CANDIDATES_LIMIT = 10;
 
 export const aiInsightsEnvSchema = z.object({
-  GEMINI_API_KEY: z.string().min(1).optional(),
-  OPENAI_API_KEY: z.string().min(1).optional(),
+  GEMINI_API_KEY: optionalEnv(z.string().min(1)),
+  OPENAI_API_KEY: optionalEnv(z.string().min(1)),
   // Full LlmGatewayConfig as JSON (purposes and pricing); the built-in defaults apply when it is absent.
-  LLM_GATEWAY_CONFIG_JSON: z.string().min(1).optional(),
+  LLM_GATEWAY_CONFIG_JSON: optionalEnv(z.string().min(1)),
   AI_INSIGHTS_MAX_CANDIDATES_PER_CALL: z.coerce
     .number()
     .int()
