@@ -10,7 +10,11 @@ import { buildOpenApiDocument } from "../../src/openapi/document";
 import type { RbacTestApp } from "../../src/modules/iam/rbac/testing/rbac-test-app";
 
 // The only routes that may be reached without a session. Adding a route here is a security decision: do it on purpose.
-const PUBLIC_ROUTES = ["AuthController.login", "HealthController.healthz"];
+// MetricsController.metrics is the Prometheus scrape; it guards itself with the optional METRICS_TOKEN bearer token.
+const PUBLIC_ROUTES = ["AuthController.login", "HealthController.healthz", "MetricsController.metrics"];
+
+// Routes served outside the API prefix, so they are not operations of the OpenAPI document.
+const ROUTES_OUTSIDE_API_PREFIX = ["HealthController.healthz", "MetricsController.metrics"];
 
 describe("every route declares who may call it", () => {
   let t: RbacTestApp;
@@ -25,15 +29,16 @@ describe("every route declares who may call it", () => {
     await t.app.close();
   });
 
-  it("finds every route of the application: the API operations plus the health check", () => {
+  it("finds every route of the application: the API operations plus health check and metrics", () => {
     const operations = Object.values(buildOpenApiDocument(t.app).paths).flatMap((item) =>
       Object.keys(item as object).filter((key) => ["get", "post", "put", "patch", "delete"].includes(key)),
     );
-    expect(routes).toHaveLength(operations.length + 1);
+    expect(routes).toHaveLength(operations.length + ROUTES_OUTSIDE_API_PREFIX.length);
     expect(routes.map((route) => route.controller)).toEqual(
       expect.arrayContaining([
         "AuthController",
         "HealthController",
+        "MetricsController",
         "PermissionsController",
         "UsersController",
         "RolesController",
@@ -47,7 +52,7 @@ describe("every route declares who may call it", () => {
     expect(undeclaredRoutes(routes)).toEqual([]);
   });
 
-  it("keeps the list of public routes to login and the health check", () => {
+  it("keeps the list of public routes to login, the health check and the metrics scrape", () => {
     expect(routesWithAccess(routes, "public").sort()).toEqual(PUBLIC_ROUTES);
   });
 

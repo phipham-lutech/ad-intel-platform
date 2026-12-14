@@ -1,5 +1,5 @@
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
-import { Test } from "@nestjs/testing";
+import { Test, type TestingModuleBuilder } from "@nestjs/testing";
 
 import { MemoryAccessCache } from "./memory-access-cache";
 import { MemoryAccessRepository } from "./memory-access-repository";
@@ -37,6 +37,8 @@ export interface RbacTestAppOptions {
   // Extra providers to replace, for modules that bring their own repositories.
   overrides?: { token: symbol; value: unknown }[];
   repository?: MemoryAccessRepository;
+  // Extra provider overrides applied after the in-memory IAM stores, e.g. for modules outside IAM.
+  configure?: (builder: TestingModuleBuilder) => TestingModuleBuilder;
 }
 
 export interface RequestOptions {
@@ -73,7 +75,7 @@ export async function createRbacTestApp(options: RbacTestAppOptions = {}): Promi
     ? Test.createTestingModule({ imports: [AppModule] })
     : Test.createTestingModule({ imports: [AuthModule, RbacModule], controllers: options.controllers ?? [] });
   for (const override of options.overrides ?? []) builder.overrideProvider(override.token).useValue(override.value);
-  const moduleRef = await builder
+  const overridden = builder
     .overrideProvider(USER_REPOSITORY)
     .useValue(users)
     .overrideProvider(SESSION_STORE)
@@ -98,8 +100,8 @@ export async function createRbacTestApp(options: RbacTestAppOptions = {}): Promi
     .overrideProvider(ACCESS_CACHE)
     .useValue(cache)
     .overrideProvider(DefaultRolesSeeder)
-    .useValue({})
-    .compile();
+    .useValue({});
+  const moduleRef = await (options.configure?.(overridden) ?? overridden).compile();
   const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
   app.useLogger(false);
   configureApiPrefix(app);

@@ -1,12 +1,10 @@
 import { createLogger, METRIC_NAMES, type LogSink } from "@adintel/shared";
-import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
-import { Test } from "@nestjs/testing";
 
-import { AppModule } from "../app.module";
 import { APP_LOGGER, METRICS_DB, METRICS_TOKEN } from "./observability.tokens";
-import { configureApiPrefix } from "../openapi/api-prefix";
+import { createRbacTestApp } from "../modules/iam/rbac/testing/rbac-test-app";
 
 import type { QueryExecutor } from "@adintel/shared";
+import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 
 const LEAKED_TOKEN = "EAABsbCS1iHgBO-leaked-token-value";
 
@@ -26,18 +24,17 @@ const database: QueryExecutor = {
 };
 
 async function createApp(options: { token?: string; lines: Lines }): Promise<NestFastifyApplication> {
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-    .overrideProvider(METRICS_DB)
-    .useValue(database)
-    .overrideProvider(METRICS_TOKEN)
-    .useValue(options.token ?? null)
-    .overrideProvider(APP_LOGGER)
-    .useValue(createLogger({ service: "api", destination: options.lines, level: "info" }))
-    .compile();
-  const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
-  configureApiPrefix(app);
-  await app.init();
-  await app.getHttpAdapter().getInstance().ready();
+  const { app } = await createRbacTestApp({
+    fullApp: true,
+    configure: (builder) =>
+      builder
+        .overrideProvider(METRICS_DB)
+        .useValue(database)
+        .overrideProvider(METRICS_TOKEN)
+        .useValue(options.token ?? null)
+        .overrideProvider(APP_LOGGER)
+        .useValue(createLogger({ service: "api", destination: options.lines, level: "info" })),
+  });
   return app;
 }
 

@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { Controller, Get, Header, Headers, Inject, UnauthorizedException } from "@nestjs/common";
 
 import { METRICS_REGISTRY, METRICS_TOKEN } from "./observability.tokens";
+import { Public } from "../modules/iam/rbac/access.decorators";
 
 import type { Registry } from "@adintel/shared";
 
@@ -14,6 +15,9 @@ function sameToken(presented: string, expected: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+// Public to the session guard on purpose: a Prometheus scraper has no session. The optional METRICS_TOKEN
+// bearer token below is the access control for this route.
+@Public()
 @Controller()
 export class MetricsController {
   constructor(
