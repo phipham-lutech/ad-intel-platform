@@ -1528,6 +1528,83 @@
       "linked_task": "AI-003",
       "estimated_effort": 1,
       "status": "open"
+    },
+    {
+      "id": "DEF-AI005-01",
+      "severity": "low",
+      "title": "ai-attributes chỉ gửi thumbnail, chưa gửi 3 giây đầu của video",
+      "evidence": "Spec mục 12: input là thumbnail và 3 giây đầu video khi có; prompt.ts buildAttributesInput chỉ gửi một ảnh thumbnail",
+      "origin": "AI-005 review fixes 2026-12-14",
+      "module": "workers",
+      "affected": [
+        "Backend/apps/workers/src/jobs/ai-attributes/prompt.ts",
+        "Backend/apps/workers/src/jobs/ai-attributes/thumbnail.ts"
+      ],
+      "recommendation": "Khi có video_url trong platform_media, cắt 3 giây đầu (hoặc vài frame) và gửi kèm thumbnail; tăng promptVersion",
+      "linked_task": "AI-005",
+      "estimated_effort": 3,
+      "status": "open"
+    },
+    {
+      "id": "DEF-AI005-02",
+      "severity": "medium",
+      "title": "Job ai-attributes chưa được nối vào main.ts của workers",
+      "evidence": "index.ts export createAiAttributesTick nhưng main.ts chưa gọi startQueueWorker cho queue ai-attributes nên job chưa chạy theo lịch 5 phút",
+      "origin": "AI-005 review fixes 2026-12-14",
+      "module": "workers",
+      "affected": [
+        "Backend/apps/workers/src/main.ts",
+        "Backend/apps/workers/src/jobs/ai-attributes/index.ts"
+      ],
+      "recommendation": "Đăng ký queue ai-attributes (tick 5 phút) trong main.ts với PgAiAttributeStore, LlmGateway và createThumbnailFetcher",
+      "linked_task": "AI-005",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-AI005-03",
+      "severity": "low",
+      "title": "Thumbnail fetcher chưa chặn host nội bộ",
+      "evidence": "thumbnail.ts chỉ bắt https cho mọi hop redirect và cắt body ở 4MB; một URL https trỏ tới IP private hoặc hostname phân giải ra IP private vẫn được gọi",
+      "origin": "AI-005 review fixes 2026-12-14",
+      "module": "workers",
+      "affected": [
+        "Backend/apps/workers/src/jobs/ai-attributes/thumbnail.ts"
+      ],
+      "recommendation": "Phân giải DNS trước khi gọi và từ chối địa chỉ loopback, private, link-local (hoặc chỉ cho phép allowlist CDN của Ad Platform)",
+      "linked_task": "AI-005",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-AI005-04",
+      "severity": "low",
+      "title": "Query candidate của ai-attributes quét toàn bộ lịch sử spend mỗi tick",
+      "evidence": "CANDIDATES_SQL cộng agg_creative_daily trọn đời và chạy lateral evaluations, creative_attributes_effective cho mọi Creative trước LIMIT",
+      "origin": "AI-005 review fixes 2026-12-14",
+      "module": "workers",
+      "affected": [
+        "Backend/apps/workers/src/jobs/ai-attributes/pg-ai-attribute-store.ts"
+      ],
+      "recommendation": "Lọc Creative đã analyzed trước khi tính spend, hoặc giữ bảng rollup spend trọn đời theo Creative",
+      "linked_task": "AI-005",
+      "estimated_effort": 2,
+      "status": "open"
+    },
+    {
+      "id": "DEF-AI005-05",
+      "severity": "low",
+      "title": "Dòng COMMENT trong migration creative_ai_analyses dài 123 ký tự",
+      "evidence": "Backend/db/migrations/20261214140505_ai_005_create_creative_ai_analyses.sql dòng 19 vượt 120 cột; không sửa migration đã có, COMMENT ON TABLE được viết lại trong 20261214151205_ai_005_claim_creative_ai_analyses.sql",
+      "origin": "AI-005 review fixes 2026-12-14",
+      "module": "workers",
+      "affected": [
+        "Backend/db/migrations/20261214140505_ai_005_create_creative_ai_analyses.sql"
+      ],
+      "recommendation": "Nếu migration chưa chạy ở môi trường nào ngoài dev, có thể ngắt dòng trước khi merge; nếu không thì giữ nguyên",
+      "linked_task": "AI-005",
+      "estimated_effort": 1,
+      "status": "open"
     }
   ]
 }
