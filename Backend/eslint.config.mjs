@@ -21,7 +21,10 @@ export default tseslint.config(
     plugins: { import: importPlugin },
     settings: {
       "import/resolver": {
-        typescript: { project: ["apps/*/tsconfig.json", "packages/*/tsconfig.json"], noWarnOnMultipleProjects: true },
+        typescript: {
+          project: ["apps/*/tsconfig.json", "packages/*/tsconfig.json", "tools/*/tsconfig.json"],
+          noWarnOnMultipleProjects: true,
+        },
       },
     },
     rules: {

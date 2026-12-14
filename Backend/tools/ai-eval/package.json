@@ -1,0 +1,16 @@
+{
+  "name": "@adintel/ai-eval",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "jest",
+    "eval": "pnpm run build && node dist/cli.js"
+  },
+  "dependencies": {
+    "@adintel/contracts": "workspace:*",
+    "@adintel/llm-gateway": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}
