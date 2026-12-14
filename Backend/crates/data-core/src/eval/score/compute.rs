@@ -9,8 +9,10 @@ const PERCENT: Decimal = Decimal::from_parts(100, 0, 0, false, 0);
 const SCORE_DECIMALS: u32 = 2;
 
 // The metrics of one subject over its evaluation window, taken at the Cohort Age of its Peer Group. Pass every metric
-// that is known: Peer Group members of either mode are ranked together on the metrics they share. Derived::None and
-// Derived::Pending both mean "no value"; platforms without Hook Rate leave `hook_rate` empty.
+// that is known: Peer Group members of either mode are ranked together on the metrics they share, and every metric,
+// stability and Data Trust included, becomes a Component Score by its percentile rank (ADR-0004). Derived::None means
+// "not available" and Derived::Pending means "not known yet"; neither is ranked, but only an unavailable optional
+// component has its weight shared out. Platforms without Hook Rate leave `hook_rate` empty.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SubjectMetrics {
     pub roas: Derived,
@@ -21,9 +23,9 @@ pub struct SubjectMetrics {
     pub link_ctr: Derived,
     pub hook_rate: Derived,
     pub ct_cvr: Derived,
-    // Already on the 0-100 scale: see stability_score.
+    // See stability_score; ranked like the other metrics.
     pub stability: Derived,
-    // Data Trust, 0-100.
+    // Data Trust; ranked like the other metrics.
     pub data_trust: Derived,
 }
 
@@ -107,9 +109,14 @@ pub struct ScoreOutcome {
 }
 
 // Scores every subject in its own Peer Group and returns the outcomes in input order. `weights` is the Formula Version
-// of the App and OS the subjects belong to. A Peer Group is App x OS x Ad Platform x Cohort Age x level, so subjects
-// of different Ad Platforms are never ranked against each other.
+// of the App and OS the subjects belong to, so every subject must share one App and OS; call once per App and OS. A
+// Peer Group is App x OS x Ad Platform x Cohort Age x level, so subjects of different Ad Platforms are never ranked
+// against each other.
 pub fn score_subjects(weights: &Weights, subjects: &[SubjectInputs]) -> Vec<ScoreOutcome> {
+    debug_assert!(
+        one_formula_scope(subjects),
+        "score_subjects takes the subjects of one App and OS"
+    );
     let groups = partition(subjects.iter().enumerate(), |(_, subject)| &subject.key);
     let mut outcomes: Vec<Option<ScoreOutcome>> = vec![None; subjects.len()];
     for members in groups.values() {
@@ -124,6 +131,14 @@ pub fn score_subjects(weights: &Weights, subjects: &[SubjectInputs]) -> Vec<Scor
     outcomes.into_iter().flatten().collect()
 }
 
+fn one_formula_scope(subjects: &[SubjectInputs]) -> bool {
+    let mut keys = subjects.iter().map(|subject| (&subject.key.app_id, subject.key.os));
+    let Some(first) = keys.next() else {
+        return true;
+    };
+    keys.all(|other| other == first)
+}
+
 // Percentile of each ranked metric for every member of one group, in member order.
 struct Ranks {
     roas: Vec<Option<Decimal>>,
@@ -134,6 +149,8 @@ struct Ranks {
     link_ctr: Vec<Option<Decimal>>,
     hook_rate: Vec<Option<Decimal>>,
     ct_cvr: Vec<Option<Decimal>>,
+    stability: Vec<Option<Decimal>>,
+    data_trust: Vec<Option<Decimal>>,
 }
 
 impl Ranks {
@@ -154,6 +171,8 @@ impl Ranks {
             link_ctr: column(|metrics| metrics.link_ctr, Direction::HigherIsBetter),
             hook_rate: column(|metrics| metrics.hook_rate, Direction::HigherIsBetter),
             ct_cvr: column(|metrics| metrics.ct_cvr, Direction::HigherIsBetter),
+            stability: column(|metrics| metrics.stability, Direction::HigherIsBetter),
+            data_trust: column(|metrics| metrics.data_trust, Direction::HigherIsBetter),
         }
     }
 
@@ -178,14 +197,16 @@ impl Ranks {
 const MMP_COMPONENTS: [Component; 6] = Component::ALL;
 const PLATFORM_ONLY_COMPONENTS: [Component; 4] = [Component::Acq, Component::Conv, Component::Stab, Component::Trust];
 
-// The one component whose absence is tolerated by sharing its weight out: retention is not always available from
-// Adjust, and a platform-only creative has no ROAS series to measure stability on.
-fn optional_component(platform_only: bool) -> Component {
-    if platform_only { Component::Stab } else { Component::Ret }
-}
-
-fn clamp_scale(value: Derived) -> Option<Decimal> {
-    value.value().map(|number| number.clamp(Decimal::ZERO, PERCENT))
+// The one component whose absence is tolerated by sharing its weight out (spec 7.3 builder call): retention is not
+// always available from Adjust, and a platform-only creative may have no ROAS series to measure stability on. A Pending
+// input is not an absence: the Score stays NULL until the value arrives, so it never changes silently later.
+fn optional_component(subject: &SubjectInputs) -> Option<Component> {
+    let (component, input) = if subject.platform_only {
+        (Component::Stab, subject.metrics.stability)
+    } else {
+        (Component::Ret, subject.metrics.retention)
+    };
+    (!input.is_pending()).then_some(component)
 }
 
 fn score_member(
@@ -195,11 +216,7 @@ fn score_member(
     ranks: Option<&Ranks>,
     position: usize,
 ) -> ScoreOutcome {
-    let mut components = ComponentScores {
-        stab: clamp_scale(subject.metrics.stability),
-        trust: clamp_scale(subject.metrics.data_trust),
-        ..ComponentScores::default()
-    };
+    let mut components = ComponentScores::default();
     let without_score = |components: ComponentScores, gap: ScoreGap| ScoreOutcome {
         subject_id: subject.subject_id.clone(),
         peer_group_key: subject.key.clone(),
@@ -224,18 +241,20 @@ fn score_member(
         components.set(Component::Conv, at(&ranks.ipm, position));
         components.set(Component::Ret, at(&ranks.retention, position));
     }
+    components.set(Component::Stab, at(&ranks.stability, position));
+    components.set(Component::Trust, at(&ranks.data_trust, position));
 
     let applicable: &[Component] = if subject.platform_only {
         &PLATFORM_ONLY_COMPONENTS
     } else {
         &MMP_COMPONENTS
     };
-    let optional = optional_component(subject.platform_only);
+    let optional = optional_component(subject);
     let weighted = |component: &Component| !weights.get(*component).is_zero();
     let missing: Vec<Component> = applicable
         .iter()
         .copied()
-        .filter(|component| *component != optional && weighted(component) && components.get(*component).is_none())
+        .filter(|component| Some(*component) != optional && weighted(component) && components.get(*component).is_none())
         .collect();
     if !missing.is_empty() {
         return without_score(components, ScoreGap::MissingComponents(missing));

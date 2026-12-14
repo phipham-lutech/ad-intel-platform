@@ -56,7 +56,7 @@ fn mmp_group(platform: &str, retention: bool) -> Vec<SubjectInputs> {
             let kept = if retention {
                 v(retention_values[index])
             } else {
-                Derived::Pending
+                Derived::None
             };
             mmp_subject(
                 &format!("{platform}-{index}"),
@@ -124,7 +124,7 @@ fn some(values: &[&str]) -> Vec<Option<Decimal>> {
 fn golden_mmp_score_with_full_default_weights() {
     let outcomes = score_subjects(&Weights::spec_default(), &mmp_group("meta", true));
 
-    assert_eq!(scores(&outcomes), some(&["17", "37", "57", "77", "97"]));
+    assert_eq!(scores(&outcomes), some(&["10", "30", "50", "70", "90"]));
     let middle = &outcomes[2];
     assert_eq!(middle.peer_size, 5);
     assert_eq!(middle.gap, None);
@@ -136,8 +136,8 @@ fn golden_mmp_score_with_full_default_weights() {
             acq: Some(d("50")),
             conv: Some(d("50")),
             ret: Some(d("50")),
-            stab: Some(d("80")),
-            trust: Some(d("90")),
+            stab: Some(d("50")),
+            trust: Some(d("50")),
         }
     );
 }
@@ -146,7 +146,7 @@ fn golden_mmp_score_with_full_default_weights() {
 fn golden_missing_retention_shares_its_weight_equally() {
     let outcomes = score_subjects(&Weights::spec_default(), &mmp_group("meta", false));
 
-    assert_eq!(scores(&outcomes), some(&["20.4", "39.4", "58.4", "77.4", "96.4"]));
+    assert_eq!(scores(&outcomes), some(&["12", "31", "50", "69", "88"]));
     let used = outcomes[2].weights.as_ref().unwrap();
     assert_eq!(used.get(Component::Rev), d("0.37"));
     assert_eq!(used.get(Component::Acq), d("0.22"));
@@ -156,6 +156,60 @@ fn golden_missing_retention_shares_its_weight_equally() {
     assert_eq!(used.get(Component::Trust), d("0.12"));
     assert_eq!(used.total(), Decimal::ONE);
     assert_eq!(outcomes[2].components.ret, None);
+}
+
+#[test]
+fn pending_retention_is_not_shared_out_and_leaves_the_score_null() {
+    let mut subjects = mmp_group("meta", true);
+    for subject in &mut subjects {
+        subject.metrics.retention = Derived::Pending;
+    }
+
+    let outcomes = score_subjects(&Weights::spec_default(), &subjects);
+
+    for outcome in &outcomes {
+        assert_eq!(outcome.score, None);
+        assert_eq!(outcome.weights, None);
+        assert_eq!(outcome.gap, Some(ScoreGap::MissingComponents(vec![Component::Ret])));
+    }
+}
+
+#[test]
+fn one_pending_retention_only_blocks_that_member() {
+    let mut subjects = mmp_group("meta", true);
+    subjects.push(mmp_subject("sixth", "meta", "0.5", "2.5", "25", Derived::Pending));
+
+    let outcomes = score_subjects(&Weights::spec_default(), &subjects);
+
+    assert_eq!(outcomes[5].score, None);
+    assert_eq!(outcomes[5].gap, Some(ScoreGap::MissingComponents(vec![Component::Ret])));
+    assert!(outcomes[..5].iter().all(|outcome| outcome.score.is_some()));
+}
+
+#[test]
+fn stability_and_data_trust_are_ranked_within_the_peer_group() {
+    let mut subjects = mmp_group("meta", true);
+    let stability = ["60", "95", "70", "80", "90"];
+    let trust = ["99", "85", "70", "70", "40"];
+    for (index, subject) in subjects.iter_mut().enumerate() {
+        subject.metrics.stability = v(stability[index]);
+        subject.metrics.data_trust = v(trust[index]);
+    }
+
+    let outcomes = score_subjects(&Weights::spec_default(), &subjects);
+
+    let stab: Vec<Option<Decimal>> = outcomes.iter().map(|outcome| outcome.components.stab).collect();
+    let trust: Vec<Option<Decimal>> = outcomes.iter().map(|outcome| outcome.components.trust).collect();
+    assert_eq!(stab, some(&["0", "100", "25", "50", "75"]));
+    assert_eq!(trust, some(&["100", "75", "37.5", "37.5", "0"]));
+}
+
+#[test]
+fn identical_stability_and_data_trust_rank_the_midpoint_not_their_raw_value() {
+    let outcomes = score_subjects(&Weights::spec_default(), &mmp_group("meta", true));
+
+    assert!(outcomes.iter().all(|outcome| outcome.components.stab == Some(d("50"))));
+    assert!(outcomes.iter().all(|outcome| outcome.components.trust == Some(d("50"))));
 }
 
 #[test]
@@ -237,26 +291,45 @@ fn scores_in_one_ad_platform_do_not_move_when_another_platform_changes() {
 }
 
 #[test]
-fn level_and_cohort_age_and_os_also_split_peer_groups() {
+fn level_and_cohort_age_also_split_peer_groups() {
     let mut subjects = mmp_group("meta", true);
     subjects[0].key.level = Level::Creative;
     subjects[1].key.cohort_age = CohortAge::D3;
-    subjects[2].key.os = Os::Ios;
 
     let outcomes = score_subjects(&Weights::spec_default(), &subjects);
 
     assert_eq!(outcomes[0].peer_size, 1);
     assert_eq!(outcomes[1].peer_size, 1);
-    assert_eq!(outcomes[2].peer_size, 1);
-    assert_eq!(outcomes[3].peer_size, 2);
-    assert_eq!(outcomes[4].peer_size, 2);
+    assert_eq!(outcomes[2].peer_size, 3);
+    assert_eq!(outcomes[3].peer_size, 3);
+    assert_eq!(outcomes[4].peer_size, 3);
+}
+
+#[test]
+#[cfg(debug_assertions)]
+#[should_panic(expected = "one App and OS")]
+fn subjects_of_several_oses_cannot_share_one_formula_version() {
+    let mut subjects = mmp_group("meta", true);
+    subjects[2].key.os = Os::Ios;
+
+    score_subjects(&Weights::spec_default(), &subjects);
+}
+
+#[test]
+#[cfg(debug_assertions)]
+#[should_panic(expected = "one App and OS")]
+fn subjects_of_several_apps_cannot_share_one_formula_version() {
+    let mut subjects = mmp_group("meta", true);
+    subjects[2].key.app_id = "app-2".to_string();
+
+    score_subjects(&Weights::spec_default(), &subjects);
 }
 
 #[test]
 fn golden_platform_only_redistributes_revenue_and_retention_weights() {
     let outcomes = score_subjects(&Weights::spec_default(), &platform_only_group(None));
 
-    assert_eq!(scores(&outcomes), some(&["36.13", "53.78", "61.59", "82.53", "90.34"]));
+    assert_eq!(scores(&outcomes), some(&["21.25", "38.91", "46.72", "67.66", "75.47"]));
     let fourth = &outcomes[3];
     assert!(fourth.platform_only);
     assert_eq!(fourth.components.rev, None);
@@ -310,7 +383,7 @@ fn platform_only_ignores_mmp_metrics() {
 
     let outcomes = score_subjects(&Weights::spec_default(), &subjects);
 
-    assert_eq!(scores(&outcomes), some(&["36.13", "53.78", "61.59", "82.53", "90.34"]));
+    assert_eq!(scores(&outcomes), some(&["21.25", "38.91", "46.72", "67.66", "75.47"]));
 }
 
 #[test]
@@ -327,6 +400,22 @@ fn platform_only_without_a_stability_series_shares_that_weight_too() {
     assert_eq!(used.total(), Decimal::ONE);
     assert!(outcomes[3].score.is_some());
     assert_eq!(outcomes[3].gap, None);
+}
+
+#[test]
+fn platform_only_with_a_pending_stability_has_no_score() {
+    let mut subjects = platform_only_group(None);
+    subjects.push(platform_only_subject("creative-5", "3", "3", Derived::Pending, "3"));
+    subjects[5].metrics.stability = Derived::Pending;
+
+    let outcomes = score_subjects(&Weights::spec_default(), &subjects);
+
+    assert_eq!(outcomes[5].score, None);
+    assert_eq!(
+        outcomes[5].gap,
+        Some(ScoreGap::MissingComponents(vec![Component::Stab]))
+    );
+    assert!(outcomes[..5].iter().all(|outcome| outcome.score.is_some()));
 }
 
 #[test]
@@ -386,6 +475,7 @@ fn a_component_with_fewer_than_five_ranked_values_cannot_be_scored_for_anyone() 
 #[test]
 fn mmp_without_stability_or_trust_has_no_score() {
     let mut subjects = mmp_group("meta", true);
+    subjects.push(mmp_subject("sixth", "meta", "0.5", "2.5", "25", v("12")));
     subjects[0].metrics.stability = Derived::Pending;
     subjects[1].metrics.data_trust = Derived::None;
 
@@ -418,7 +508,7 @@ fn a_zero_weighted_component_is_not_required_and_receives_nothing() {
 }
 
 #[test]
-fn data_trust_and_stability_are_clamped_to_the_score_scale() {
+fn out_of_scale_stability_and_data_trust_still_rank_inside_zero_to_one_hundred() {
     let mut subjects = mmp_group("meta", true);
     subjects[0].metrics.stability = v("140");
     subjects[0].metrics.data_trust = v("-20");
@@ -444,14 +534,14 @@ fn outcomes_follow_the_input_order_across_interleaved_groups() {
     let ids: Vec<&str> = outcomes.iter().map(|outcome| outcome.subject_id.as_str()).collect();
     let expected: Vec<&str> = interleaved.iter().map(|subject| subject.subject_id.as_str()).collect();
     assert_eq!(ids, expected);
-    assert_eq!(outcomes[1].score, Some(d("17")));
-    assert_eq!(outcomes[0].score, Some(d("17")));
+    assert_eq!(outcomes[1].score, Some(d("10")));
+    assert_eq!(outcomes[0].score, Some(d("10")));
 }
 
 #[test]
 fn identical_peers_score_the_midpoint_rank() {
     let subjects: Vec<SubjectInputs> = (0..5)
-        .map(|index| mmp_subject(&format!("same-{index}"), "meta", "1", "2", "3", Derived::Pending))
+        .map(|index| mmp_subject(&format!("same-{index}"), "meta", "1", "2", "3", Derived::None))
         .collect();
 
     let outcomes = score_subjects(&Weights::spec_default(), &subjects);

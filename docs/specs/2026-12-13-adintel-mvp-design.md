@@ -236,6 +236,15 @@ chỉ số nguồn:
 
 Peer Group < 5 thành viên → không tính percentile, Score = NULL, Label tối đa `learning`. **[Builder call]**
 
+Cách tính percentile **[Builder call]** (cả S_stab và S_trust cũng xếp hạng, không lấy giá trị thô):
+
+- Percent rank = 100 × (số giá trị kém hơn + (số giá trị bằng − 1) / 2) / (n − 1), với n là số thành viên có giá trị
+  của chỉ số đó. Tốt nhất 100, kém nhất 0; giá trị bằng nhau nhận trung bình hạng (Peer Group đồng nhất → 50).
+- Thành viên không có giá trị (Pending hoặc không có) không được xếp hạng và không tính vào n; n < 5 → chỉ số đó không
+  có percentile cho ai trong Peer Group.
+- Chỉ S_ret (chế độ mmp) và S_stab (chế độ platform-only, khi Creative không có chuỗi ROAS theo ngày) được chia trọng
+  số khi **không có**. Đầu vào Pending không được coi là "không có": Score = NULL cho tới khi có giá trị.
+
 Trọng số mặc định **[Builder call]**: rev 0.35, acq 0.20, conv 0.15, ret 0.10, stab 0.10, trust 0.10.
 
 ### 7.4 Data Trust

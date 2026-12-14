@@ -395,7 +395,8 @@ has 8.00 and goes to hour 16. Five source rows give five fact rows with distinct
 5. **SKAN flag.** Spec 7.5b requires an `estimated` flag; the column list in 9.1 does not show it, CTR-002 decides.
 6. **App assignment.** The fixture assumes that assigning an app rewrites `app_id` and `os` of existing fact rows, so
    the rollup can be rebuilt from facts.
-7. **Percentile method** is not fixed by the spec, so evaluation inputs carry ready-made percentiles.
+7. **Percentile method** is now fixed by spec 7.3 (percent rank with ties averaged, every component ranked). The
+   evaluation inputs still carry ready-made percentiles; the method is covered by the data-core golden tests.
 
 ## Running the checks
 

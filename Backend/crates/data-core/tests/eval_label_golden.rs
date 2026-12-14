@@ -519,12 +519,12 @@ fn score_trust_and_label_compose_for_a_peer_group() {
         })
         .collect();
 
-    // percentiles 0, 25, 50, 75, 100 on rev, acq, conv and ret; stability 90 and Data Trust 100 are not ranked:
-    // Score = 0.8 x percentile + 0.1 x 90 + 0.1 x 100
+    // percentiles 0, 25, 50, 75, 100 on rev, acq, conv and ret; every peer has stability 90 and the same Data Trust,
+    // so both rank 50: Score = 0.8 x percentile + 0.1 x 50 + 0.1 x 50
     let scores: Vec<Option<Decimal>> = decisions.iter().map(|(score, _)| *score).collect();
     assert_eq!(
         scores,
-        ["19", "39", "59", "79", "99"].map(|score| Some(d(score))).to_vec()
+        ["10", "30", "50", "70", "90"].map(|score| Some(d(score))).to_vec()
     );
     // the two best subjects have only Good Days and pass every gate; the others never reach a Good Day
     let labels: Vec<Label> = decisions.iter().map(|(_, label)| *label).collect();

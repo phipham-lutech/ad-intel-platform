@@ -160,11 +160,15 @@
       "evidence": "Percentile calculation method for Component Scores is not defined in the spec, so evaluation fixtures carry ready-made percentiles; EVA-002 should define it and add a percentile golden case.",
       "origin": "CTR-005 2026-12-13",
       "module": "ctr",
-      "affected": [],
+      "affected": [
+        "docs/specs/2026-12-13-adintel-mvp-design.md",
+        "Backend/crates/data-core/src/eval/score/percentile.rs"
+      ],
       "recommendation": "Xem lại khi làm task chạm cùng module",
       "linked_task": "CTR-005",
       "estimated_effort": 1,
-      "status": "open"
+      "status": "resolved",
+      "resolution": "EVA-002 chốt percent rank (ties lấy trung bình hạng, n < 5 không xếp hạng; S_stab và S_trust cũng xếp hạng) trong spec 7.3; golden case ở Backend/crates/data-core/tests/eval_score_golden.rs và src/eval/score/percentile.rs (2026-12-14)"
     },
     {
       "id": "DEF-013",
