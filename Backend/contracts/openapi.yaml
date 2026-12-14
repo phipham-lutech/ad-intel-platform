@@ -1267,7 +1267,7 @@ paths:
                     value: question
                     source: naming
                     confidence: "0.950"
-                preview_url: https://cdn.example.com/previews/ugc-q.mp4
+                preview_url: https://fb.me/example-preview
                 platform_media:
                   - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                     platform: meta
@@ -1374,7 +1374,7 @@ paths:
                     value: question
                     source: naming
                     confidence: "0.950"
-                preview_url: https://cdn.example.com/previews/ugc-q.mp4
+                preview_url: https://fb.me/example-preview
                 platform_media:
                   - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                     platform: meta
@@ -1486,7 +1486,7 @@ paths:
                     value: question
                     source: naming
                     confidence: "0.950"
-                preview_url: https://cdn.example.com/previews/ugc-q.mp4
+                preview_url: https://fb.me/example-preview
                 platform_media:
                   - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                     platform: meta
@@ -1599,7 +1599,7 @@ paths:
                     value: question
                     source: naming
                     confidence: "0.950"
-                preview_url: https://cdn.example.com/previews/ugc-q.mp4
+                preview_url: https://fb.me/example-preview
                 platform_media:
                   - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                     platform: meta
@@ -4217,7 +4217,8 @@ components:
             - string
             - "null"
           format: uri
-          example: https://cdn.example.com/previews/ugc-q.mp4
+          example: https://fb.me/example-preview
+          description: "The Ad Platform's preview page of an Ad that shows this Creative: a page to open, not a media file"
         platform_media:
           type: array
           items:

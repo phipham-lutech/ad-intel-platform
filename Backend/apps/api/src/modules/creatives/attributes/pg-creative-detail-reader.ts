@@ -21,6 +21,16 @@ const MEDIA_SQL = `
   WHERE cl.creative_id = $1::uuid
   ORDER BY pm.created_at, pm.id`;
 
+// The platform's own preview page of the newest Ad that shows the Creative and has one; Ad ids are numeric, so the
+// longer id is the newer one. A page to open, not a media file: the ads token cannot read the video itself.
+const PREVIEW_SQL = `
+  SELECT a.preview_url
+  FROM creative_links cl
+  JOIN ads a ON a.platform_media_id = cl.platform_media_id
+  WHERE cl.creative_id = $1::uuid AND a.preview_url IS NOT NULL
+  ORDER BY length(a.external_id) DESC, a.external_id DESC
+  LIMIT 1`;
+
 const PENDING = { value: null, pending: true } as const;
 
 // Identity and Attribute part of a Creative detail. The analytics part (Evaluations, Score, Label, Cohort curve,
@@ -36,7 +46,7 @@ export class PgCreativeDetailReader implements CreativeDetailReader {
     );
     const found = creative.rows[0];
     if (found === undefined) return null;
-    const [media, spend, attributes] = await Promise.all([
+    const [media, spend, attributes, preview] = await Promise.all([
       this.pool.query<MediaRow>(MEDIA_SQL, [creativeId]),
       this.pool.query<{ spend: string }>(
         "SELECT COALESCE(SUM(spend_usd), 0)::text AS spend FROM agg_creative_daily WHERE creative_id = $1::uuid",
@@ -47,6 +57,7 @@ export class PgCreativeDetailReader implements CreativeDetailReader {
          FROM creative_attributes_effective WHERE creative_id = $1::uuid ORDER BY attribute`,
         [creativeId],
       ),
+      this.pool.query<{ preview_url: string }>(PREVIEW_SQL, [creativeId]),
     ]);
     const first = media.rows[0];
     return {
@@ -67,7 +78,7 @@ export class PgCreativeDetailReader implements CreativeDetailReader {
         source: row.source,
         confidence: row.confidence,
       })),
-      preview_url: null,
+      preview_url: preview.rows[0]?.preview_url ?? null,
       platform_media: media.rows.map((row) => ({
         id: row.id,
         platform: row.platform_code,

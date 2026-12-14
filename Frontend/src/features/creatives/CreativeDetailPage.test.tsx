@@ -74,22 +74,33 @@ describe("Creative detail: preview", () => {
     expect(await within(preview).findByText("24.5%")).toBeInTheDocument();
   });
 
-  it("plays the video preview when the API returns a preview_url", async () => {
-    const detail = { ...createCreativeStore().get(PLAIN_ID), preview_url: "https://cdn.example.test/p.mp4" };
+  it("opens the Ad Platform preview page of a video in a new tab instead of playing a file", async () => {
+    const detail = { ...createCreativeStore().get(PLAIN_ID), kind: "video", preview_url: "https://fb.me/preview01" };
     server.use(http.get("*/api/v1/creatives/:id", () => HttpResponse.json(detail)));
     await mount(`/creatives/${PLAIN_ID}`);
-    const video = await screen.findByLabelText("Video preview");
-    expect(video).toHaveAttribute("src", "https://cdn.example.test/p.mp4");
+    const link = await screen.findByRole("link", { name: "Xem preview quảng cáo (mở tab mới)" });
+    expect(link).toHaveAttribute("href", "https://fb.me/preview01");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noreferrer noopener");
+    expect(document.querySelector("video")).toBeNull();
   });
 
-  it("links to the preview for non-video media", async () => {
-    const detail = { ...createCreativeStore().get(uuid(1, 3)), preview_url: "https://cdn.example.test/p.html" };
+  it("links to the preview page for image media too", async () => {
+    const detail = { ...createCreativeStore().get(uuid(1, 3)), preview_url: "https://fb.me/preview02" };
     server.use(http.get("*/api/v1/creatives/:id", () => HttpResponse.json(detail)));
     await mount(`/creatives/${uuid(1, 3)}`);
-    expect(await screen.findByRole("link", { name: "Mở preview" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "Xem preview quảng cáo (mở tab mới)" })).toHaveAttribute(
       "href",
-      "https://cdn.example.test/p.html",
+      "https://fb.me/preview02",
     );
+  });
+
+  it("shows no preview link when the API has no preview page", async () => {
+    const detail = { ...createCreativeStore().get(uuid(1, 3)), preview_url: null };
+    server.use(http.get("*/api/v1/creatives/:id", () => HttpResponse.json(detail)));
+    await mount(`/creatives/${uuid(1, 3)}`);
+    await screen.findByRole("region", { name: "Preview" });
+    expect(screen.queryByRole("link", { name: /Xem preview quảng cáo/ })).toBeNull();
   });
 
   it("shows the media kind as a translated label", async () => {

@@ -331,7 +331,13 @@ export class CampaignDetail extends CampaignRow {
 }
 
 export class CreativeDetail extends CreativeRow {
-  @ApiProperty({ type: String, format: "uri", nullable: true, example: "https://cdn.example.com/previews/ugc-q.mp4" })
+  @ApiProperty({
+    type: String,
+    format: "uri",
+    nullable: true,
+    example: "https://fb.me/example-preview",
+    description: "The Ad Platform's preview page of an Ad that shows this Creative: a page to open, not a media file",
+  })
   preview_url!: string | null;
 
   @ApiProperty({ type: () => PlatformMedia, isArray: true })

@@ -65,8 +65,8 @@
     "metrics": "Chỉ số",
     "hookRateCrossPlatform": "Creative chạy nhiều Ad Platform, xem Hook Rate trong từng Evaluation",
     "platformOnly": "Evaluation platform-only",
-    "videoPreview": "Video preview",
-    "openPreview": "Mở preview"
+    "openPreview": "Xem preview quảng cáo",
+    "openPreviewAria": "Xem preview quảng cáo (mở tab mới)"
   },
   "attributes": {
     "title": "Attribute",

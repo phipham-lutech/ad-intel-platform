@@ -361,4 +361,23 @@ suite("Creative Attributes on real Postgres (needs ATTRIBUTES_TEST_DATABASE_URL 
     ]);
     expect(await new PgCreativeDetailReader(pool).read("00000000-0000-4000-8000-000000000000")).toBeNull();
   });
+
+  it("previews a creative through the platform preview page of its newest Ad that has one", async () => {
+    const id = await newCreative("FF_preview", stableAccountId);
+    const reader = new PgCreativeDetailReader(pool);
+    expect((await reader.read(id))?.preview_url).toBeNull();
+
+    const ad = await pool.query<{ campaign_id: string; platform_media_id: string }>(
+      "SELECT a.campaign_id, a.platform_media_id FROM ads a WHERE a.external_id = $1",
+      [`${tag}-ad-${id}`],
+    );
+    const { campaign_id: campaignId, platform_media_id: mediaId } = ad.rows[0] ?? {};
+    await pool.query("UPDATE ads SET preview_url = 'https://fb.me/older' WHERE external_id = $1", [`${tag}-ad-${id}`]);
+    await pool.query(
+      `INSERT INTO ads (campaign_id, external_id, name, platform_media_id, status, preview_url)
+       VALUES ($1, $2, 'ad 2', $3, 'ACTIVE', 'https://fb.me/newer'), ($1, $4, 'ad 3', $3, 'ACTIVE', NULL)`,
+      [campaignId, `${tag}-ad-${id}-2`, mediaId, `${tag}-ad-${id}-3`],
+    );
+    expect((await reader.read(id))?.preview_url).toBe("https://fb.me/newer");
+  });
 });

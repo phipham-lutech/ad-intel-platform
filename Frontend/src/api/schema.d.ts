@@ -1264,7 +1264,8 @@ export interface components {
       //     ]
       platforms: string[];
       // Format: uri
-      // @example https://cdn.example.com/previews/ugc-q.mp4
+      // @description The Ad Platform's preview page of an Ad that shows this Creative: a page to open, not a media file
+      // @example https://fb.me/example-preview
       preview_url: string | null;
       // @example 68.00
       score: string | null;
@@ -3478,7 +3479,7 @@ export interface operations {
           //           "confidence": "0.950"
           //         }
           //       ],
-          //       "preview_url": "https://cdn.example.com/previews/ugc-q.mp4",
+          //       "preview_url": "https://fb.me/example-preview",
           //       "platform_media": [
           //         {
           //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
@@ -3622,7 +3623,7 @@ export interface operations {
           //           "confidence": "0.950"
           //         }
           //       ],
-          //       "preview_url": "https://cdn.example.com/previews/ugc-q.mp4",
+          //       "preview_url": "https://fb.me/example-preview",
           //       "platform_media": [
           //         {
           //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
@@ -3766,7 +3767,7 @@ export interface operations {
           //           "confidence": "0.950"
           //         }
           //       ],
-          //       "preview_url": "https://cdn.example.com/previews/ugc-q.mp4",
+          //       "preview_url": "https://fb.me/example-preview",
           //       "platform_media": [
           //         {
           //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
@@ -3908,7 +3909,7 @@ export interface operations {
           //           "confidence": "0.950"
           //         }
           //       ],
-          //       "preview_url": "https://cdn.example.com/previews/ugc-q.mp4",
+          //       "preview_url": "https://fb.me/example-preview",
           //       "platform_media": [
           //         {
           //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",

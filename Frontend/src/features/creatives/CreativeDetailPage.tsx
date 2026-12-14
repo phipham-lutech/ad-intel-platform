@@ -1,8 +1,9 @@
 import { Link, useParams } from "@tanstack/react-router";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, ExternalLink } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { metricValue } from "../../app/adapters";
+import { cn } from "../../components/cn";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
 import { formatUsd } from "../../components/format";
@@ -40,29 +41,23 @@ function PreviewPanel({ creative }: { creative: Schemas["CreativeDetail"] }) {
   return (
     <Panel title={t("detail.preview")} headingLevel={2}>
       <div className="mx-auto max-w-56">
-        {creative.preview_url !== null && creative.kind === "video" ? (
-          <video
-            src={creative.preview_url}
-            poster={creative.thumbnail_url ?? undefined}
-            controls
-            preload="none"
-            aria-label={t("detail.videoPreview")}
-            className="aspect-square w-full rounded-badge bg-surface-muted object-contain"
-          />
-        ) : (
-          <CreativeThumb src={creative.thumbnail_url} size="fill" />
+        <CreativeThumb src={creative.thumbnail_url} size="fill" />
+        {creative.preview_url === null ? null : (
+          <a
+            href={creative.preview_url}
+            target="_blank"
+            rel="noreferrer noopener"
+            aria-label={t("detail.openPreviewAria")}
+            className={cn(
+              "mt-2 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-control border border-border-strong",
+              "bg-surface px-3 text-table font-medium text-foreground hover:border-foreground-subtle",
+            )}
+          >
+            {t("detail.openPreview")}
+            <ExternalLink aria-hidden="true" className="size-3.5" />
+          </a>
         )}
       </div>
-      {creative.preview_url !== null && creative.kind !== "video" ? (
-        <a
-          href={creative.preview_url}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="mt-2 inline-flex text-table text-primary hover:underline"
-        >
-          {t("detail.openPreview")}
-        </a>
-      ) : null}
       <dl className="mt-3">
         <Stat label={t("columns.spend")}>{formatUsd(creative.spend)}</Stat>
         <Stat label={t("columns.ipm")}>
