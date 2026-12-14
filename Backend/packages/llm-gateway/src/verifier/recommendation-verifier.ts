@@ -18,6 +18,8 @@ export const VERIFIER_ISSUE_CODES = [
   "UNCITED_EVIDENCE_MENTION",
   "NUMBER_NOT_IN_EVIDENCE",
   "SCALE_FORBIDDEN",
+  "EVIDENCE_MISMATCH",
+  "DIRECTION_MISMATCH",
 ] as const;
 export type VerifierIssueCode = (typeof VERIFIER_ISSUE_CODES)[number];
 
