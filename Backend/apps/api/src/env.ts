@@ -9,6 +9,9 @@ export const apiEnvSchema = z.object({
   COOKIE_SECURE: z.stringbool().default(true),
   TWO_FACTOR_ENCRYPTION_KEY: z.string().min(1).optional(),
   CREDENTIAL_ENCRYPTION_KEY: z.string().min(1).optional(),
+  DATA_CORE_URL: z.url().optional(),
+  DATA_CORE_INTERNAL_TOKEN: z.string().min(1).optional(),
+  DATA_CORE_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(10_000),
 });
 
 export type ApiEnv = z.output<typeof apiEnvSchema>;

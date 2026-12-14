@@ -1,0 +1,145 @@
+import { Logger } from "@nestjs/common";
+
+import { AnalyticsUnavailableError } from "./analytics.errors";
+import {
+  AnalyticsCampaignDetail,
+  AnalyticsCampaignDetailQuery,
+  AnalyticsCampaignList,
+  AnalyticsCampaignListQuery,
+  AnalyticsCohortCurve,
+  AnalyticsCohortCurveQuery,
+  AnalyticsCreativeList,
+  AnalyticsCreativeListQuery,
+  AnalyticsOverview,
+  AnalyticsOverviewQuery,
+} from "./analytics.types";
+
+import type { z } from "zod";
+
+export const DATA_CORE_ANALYTICS = Symbol("DATA_CORE_ANALYTICS");
+
+export interface DataCoreOptions {
+  // null when DATA_CORE_URL is not set: every call then answers ANALYTICS_UNAVAILABLE instead of crashing the boot.
+  baseUrl: string | null;
+  token: string | null;
+  timeoutMs: number;
+}
+
+// The read side of data-core (ADR 0001): every number the dashboard shows comes from these calls. The api sends the
+// App Scope it resolved and relays the answer; it never combines or divides what comes back.
+export interface DataCoreAnalytics {
+  overview(query: AnalyticsOverviewQuery): Promise<AnalyticsOverview>;
+  campaignList(query: AnalyticsCampaignListQuery): Promise<AnalyticsCampaignList>;
+  // null when data-core has no such Campaign inside the given App Scope.
+  campaignDetail(query: AnalyticsCampaignDetailQuery): Promise<AnalyticsCampaignDetail | null>;
+  creativeList(query: AnalyticsCreativeListQuery): Promise<AnalyticsCreativeList>;
+  cohortCurve(query: AnalyticsCohortCurveQuery): Promise<AnalyticsCohortCurve>;
+}
+
+type Fetch = typeof fetch;
+
+interface Endpoint<Q extends z.ZodType, R extends z.ZodType> {
+  path: string;
+  query: Q;
+  response: R;
+}
+
+const ENDPOINTS = {
+  overview: { path: "overview", query: AnalyticsOverviewQuery, response: AnalyticsOverview },
+  campaignList: { path: "campaign-list", query: AnalyticsCampaignListQuery, response: AnalyticsCampaignList },
+  campaignDetail: { path: "campaign-detail", query: AnalyticsCampaignDetailQuery, response: AnalyticsCampaignDetail },
+  creativeList: { path: "creative-list", query: AnalyticsCreativeListQuery, response: AnalyticsCreativeList },
+  cohortCurve: { path: "cohort-curve", query: AnalyticsCohortCurveQuery, response: AnalyticsCohortCurve },
+} as const;
+
+type Outcome<R> = { kind: "ok"; value: R } | { kind: "not-found" };
+
+export class HttpDataCoreAnalytics implements DataCoreAnalytics {
+  private readonly logger = new Logger("DataCoreAnalytics");
+
+  constructor(
+    private readonly options: DataCoreOptions,
+    private readonly fetchFn: Fetch = fetch,
+  ) {}
+
+  overview(query: AnalyticsOverviewQuery): Promise<AnalyticsOverview> {
+    return this.callOrFail(ENDPOINTS.overview, query);
+  }
+
+  campaignList(query: AnalyticsCampaignListQuery): Promise<AnalyticsCampaignList> {
+    return this.callOrFail(ENDPOINTS.campaignList, query);
+  }
+
+  async campaignDetail(query: AnalyticsCampaignDetailQuery): Promise<AnalyticsCampaignDetail | null> {
+    const outcome = await this.call(ENDPOINTS.campaignDetail, query, true);
+    return outcome.kind === "ok" ? outcome.value : null;
+  }
+
+  creativeList(query: AnalyticsCreativeListQuery): Promise<AnalyticsCreativeList> {
+    return this.callOrFail(ENDPOINTS.creativeList, query);
+  }
+
+  cohortCurve(query: AnalyticsCohortCurveQuery): Promise<AnalyticsCohortCurve> {
+    return this.callOrFail(ENDPOINTS.cohortCurve, query);
+  }
+
+  private async callOrFail<Q extends z.ZodType, R extends z.ZodType>(
+    endpoint: Endpoint<Q, R>,
+    query: z.input<Q>,
+  ): Promise<z.output<R>> {
+    const outcome = await this.call(endpoint, query, false);
+    if (outcome.kind === "ok") return outcome.value;
+    return this.fail(endpoint.path, "unexpected 404");
+  }
+
+  private async call<Q extends z.ZodType, R extends z.ZodType>(
+    endpoint: Endpoint<Q, R>,
+    query: z.input<Q>,
+    notFoundIsAnswer: boolean,
+  ): Promise<Outcome<z.output<R>>> {
+    const { baseUrl, token, timeoutMs } = this.options;
+    if (baseUrl === null) return this.fail(endpoint.path, "DATA_CORE_URL is not set");
+    const body = endpoint.query.safeParse(query);
+    if (!body.success) return this.fail(endpoint.path, `query breaks the contract at ${describePath(body.error)}`);
+
+    let response: Response;
+    try {
+      response = await this.fetchFn(`${baseUrl}/internal/analytics/${endpoint.path}`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json",
+          ...(token === null ? {} : { authorization: `Bearer ${token}` }),
+        },
+        body: JSON.stringify(body.data),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (error) {
+      return this.fail(endpoint.path, error instanceof Error ? `${error.name}: ${error.message}` : "request failed");
+    }
+
+    if (response.status === 404 && notFoundIsAnswer) return { kind: "not-found" };
+    if (!response.ok) return this.fail(endpoint.path, `data-core answered ${String(response.status)}`);
+
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      return this.fail(endpoint.path, "response is not JSON");
+    }
+    const parsed = endpoint.response.safeParse(payload);
+    if (!parsed.success)
+      return this.fail(endpoint.path, `response breaks the contract at ${describePath(parsed.error)}`);
+    return { kind: "ok", value: parsed.data };
+  }
+
+  private fail(path: string, reason: string): never {
+    this.logger.error(`analytics/${path}: ${reason}`);
+    throw new AnalyticsUnavailableError();
+  }
+}
+
+function describePath(error: z.ZodError): string {
+  const path = error.issues[0]?.path.map(String).join(".");
+  return path === undefined || path === "" ? "body" : path;
+}

@@ -2,7 +2,12 @@ import { loadApiEnv } from "./env";
 
 describe("loadApiEnv", () => {
   it("applies defaults", () => {
-    expect(loadApiEnv({})).toEqual({ API_HOST: "0.0.0.0", API_PORT: 3000, COOKIE_SECURE: true });
+    expect(loadApiEnv({})).toEqual({
+      API_HOST: "0.0.0.0",
+      API_PORT: 3000,
+      COOKIE_SECURE: true,
+      DATA_CORE_TIMEOUT_MS: 10_000,
+    });
   });
 
   it("rejects an out-of-range port", () => {
