@@ -483,6 +483,17 @@ describe("deploy.sh", () => {
     assert.ok(at("up -d") > at("restore.sh"), "brings the stack back up after the failed restore");
   });
 
+  it("creates the first admin through the api image without echoing the password", () => {
+    const result = dry(["create-admin", "ops@lutech.vn", "Ops"], {
+      ENV_FILE: envFile(0o600),
+      DEPLOY_STATE_DIR: scratchDir(),
+      ADMIN_PASSWORD: "a-long-production-password",
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /run --rm --no-deps -e ADMIN_PASSWORD api node dist\/.*create-admin\.cli\.js/);
+    assert.doesNotMatch(result.stdout, /a-long-production-password/);
+  });
+
   it("rolls back to a named tag without building", () => {
     const result = dry(["rollback", "v1"], { ENV_FILE: envFile(0o600), DEPLOY_STATE_DIR: scratchDir() });
     assert.equal(result.status, 0, result.stderr);
@@ -501,6 +512,7 @@ describe("shell scripts", () => {
     "backup/backup-health.sh",
     "backup/apply-lifecycle.sh",
     "scripts/deploy.sh",
+    "scripts/local.sh",
     "scripts/check-image-secrets.sh",
     "tests/rehearsal.sh",
   ];

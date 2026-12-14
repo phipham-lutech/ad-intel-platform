@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploys the AdIntel stack with compose.prod.yml on one host.
 # Usage: deploy.sh up | rollback [TAG] | down | ps | logs [SERVICE] | backup | lifecycle
-#        deploy.sh restore [--key K] [--production]
+#        deploy.sh restore [--key K] [--production] | create-admin EMAIL NAME (password from ADMIN_PASSWORD or prompt)
 # Environment: ENV_FILE (default deploy/.env.prod, mode 600), ADINTEL_RELEASE_TAG (default: short git commit),
 # COMPOSE_FILES (colon separated, default compose.prod.yml), DEPLOY_STATE_DIR,
 # DEPLOY_PULL_BASE_IMAGES=0 (offline build), DEPLOY_DRY_RUN=1 (print, do not run).
@@ -160,12 +160,24 @@ cmd_lifecycle() {
     /opt/backup/apply-lifecycle.sh
 }
 
+cmd_create_admin() {
+  [ "$#" -eq 2 ] || usage
+  ADINTEL_TAG="$(read_state current)"
+  ADINTEL_TAG="${ADINTEL_TAG:-$(release_tag)}"
+  local env_args=()
+  if [ -n "${ADMIN_PASSWORD:-}" ]; then
+    env_args=(-e ADMIN_PASSWORD)
+  fi
+  compose run --rm --no-deps ${env_args[@]+"${env_args[@]}"} api \
+    node dist/modules/iam/auth/cli/create-admin.cli.js --email "$1" --name "$2"
+}
+
 COMMAND="${1:-}"
 if [ "$#" -gt 0 ]; then
   shift
 fi
 case "$COMMAND" in
-  up | rollback | down | ps | logs | backup | restore | lifecycle) ;;
+  up | rollback | down | ps | logs | backup | restore | lifecycle | create-admin) ;;
   *) usage ;;
 esac
 preflight
@@ -176,6 +188,7 @@ case "$COMMAND" in
   backup) cmd_backup ;;
   restore) cmd_restore "$@" ;;
   lifecycle) cmd_lifecycle ;;
+  create-admin) cmd_create_admin "$@" ;;
   down | ps | logs)
     ADINTEL_TAG="$(read_state current)"
     ADINTEL_TAG="${ADINTEL_TAG:-$(release_tag)}"

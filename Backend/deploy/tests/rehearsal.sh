@@ -144,6 +144,7 @@ set_var R2_BUCKET_RAW adintel-raw-rehearsal
 set_var R2_BUCKET_BACKUP adintel-backup-rehearsal
 set_var CREDENTIAL_ENCRYPTION_KEY "$(openssl rand -base64 32)"
 set_var DATA_CORE_INTERNAL_TOKEN "$(openssl rand -hex 24)"
+set_var TWO_FACTOR_ENCRYPTION_KEY "$(openssl rand -base64 32)"
 placeholders_left() { grep -v '^#' "$ENV_FILE" | grep -q CHANGE_ME; }
 if placeholders_left; then
   fail "env file still has a CHANGE_ME value"

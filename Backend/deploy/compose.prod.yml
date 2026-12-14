@@ -18,6 +18,11 @@ x-database-url: &database-url >-
   postgres://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:?}?sslmode=disable
 x-redis-url: &redis-url redis://:${REDIS_PASSWORD:?}@redis:6379
 
+x-llm: &llm
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  LLM_GATEWAY_CONFIG_JSON: ${LLM_GATEWAY_CONFIG_JSON:-}
+
 x-r2: &r2
   R2_ENDPOINT: ${R2_ENDPOINT:?}
   R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?}
@@ -68,12 +73,16 @@ services:
       context: ..
       dockerfile: apps/api/Dockerfile
     environment:
+      <<: *llm
       NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
       DATABASE_URL: *database-url
       REDIS_URL: *redis-url
       DATA_CORE_URL: http://data-core:8081
       DATA_CORE_INTERNAL_TOKEN: ${DATA_CORE_INTERNAL_TOKEN:?}
       CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:?}
+      TWO_FACTOR_ENCRYPTION_KEY: ${TWO_FACTOR_ENCRYPTION_KEY:?}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
     depends_on:
       migrate: { condition: service_completed_successfully }
       postgres: { condition: service_healthy }
@@ -87,13 +96,18 @@ services:
       context: ..
       dockerfile: apps/workers/Dockerfile
     environment:
-      <<: *r2
+      <<: [*r2, *llm]
       NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
       DATABASE_URL: *database-url
       REDIS_URL: *redis-url
       DATA_CORE_URL: http://data-core:8081
       DATA_CORE_INTERNAL_TOKEN: ${DATA_CORE_INTERNAL_TOKEN:?}
       CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:?}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      ADS_MANAGEMENT_ENABLED: ${ADS_MANAGEMENT_ENABLED:-false}
+      ADS_MANAGEMENT_URL: ${ADS_MANAGEMENT_URL:-}
+      ADS_MANAGEMENT_API_KEY: ${ADS_MANAGEMENT_API_KEY:-}
     depends_on:
       migrate: { condition: service_completed_successfully }
       postgres: { condition: service_healthy }
@@ -114,6 +128,7 @@ services:
       DATABASE_URL: *database-url
       REDIS_URL: *redis-url
       DATA_CORE_INTERNAL_TOKEN: ${DATA_CORE_INTERNAL_TOKEN:?}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
     depends_on:
       migrate: { condition: service_completed_successfully }
       postgres: { condition: service_healthy }
