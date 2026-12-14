@@ -169,7 +169,7 @@ async fn a_vnd_entry_of_a_usd_only_app_is_dropped_when_an_official_rate_or_an_ov
 
     let usd = get(&router, QUERY, key).await;
     assert_eq!(usd.cache.as_deref(), Some("MISS"));
-    rate(db, "2026-12-12", "25600", "USD", "VND", true).await;
+    rate(db, "2026-12-11", "25600", "USD", "VND", true).await;
     assert_eq!(
         get(&router, QUERY, key).await.cache.as_deref(),
         Some("HIT"),
