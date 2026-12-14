@@ -4,6 +4,7 @@ import { hammingDistance } from "../phash";
 
 import type {
   CreativeIdentityStore,
+  HashFailure,
   IdentityTransaction,
   LinkSource,
   MediaIdentity,
@@ -19,6 +20,9 @@ export interface MemoryMedia {
   phash: string | null;
   creativeId: string | null;
   createdAt: number;
+  failedUrl: string | null;
+  attempts: number;
+  retryAt: Date | null;
 }
 
 export interface MemoryLink {
@@ -34,8 +38,8 @@ export class MemoryIdentityStore implements CreativeIdentityStore {
   readonly links = new Map<string, MemoryLink>();
   private clock = 0;
 
-  addMedia(input: { externalRef: string; thumbnailUrl?: string | null; phash?: string | null }): string {
-    const id = randomUUID();
+  addMedia(input: { id?: string; externalRef: string; thumbnailUrl?: string | null; phash?: string | null }): string {
+    const id = input.id ?? randomUUID();
     this.clock += 1;
     this.media.set(id, {
       id,
@@ -44,6 +48,9 @@ export class MemoryIdentityStore implements CreativeIdentityStore {
       phash: input.phash ?? null,
       creativeId: null,
       createdAt: this.clock,
+      failedUrl: null,
+      attempts: 0,
+      retryAt: null,
     });
     return id;
   }
@@ -59,14 +66,25 @@ export class MemoryIdentityStore implements CreativeIdentityStore {
     return this.media.get(mediaId)?.creativeId ?? null;
   }
 
-  listPending(afterId: string | null, limit: number): Promise<PendingMedia[]> {
-    const rows = [...this.media.values()]
-      .filter((row) => row.thumbnailUrl !== null && row.phash === null && (afterId === null || row.id > afterId))
-      .sort((a, b) => (a.id < b.id ? -1 : 1))
-      .slice(0, limit);
-    return Promise.resolve(
-      rows.flatMap((row) => (row.thumbnailUrl === null ? [] : [{ id: row.id, thumbnailUrl: row.thumbnailUrl }])),
-    );
+  listPending(afterId: string | null, limit: number, now: Date): Promise<PendingMedia[]> {
+    const pending: PendingMedia[] = [];
+    for (const row of [...this.media.values()].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+      if (row.thumbnailUrl === null || row.phash !== null || (afterId !== null && row.id <= afterId)) continue;
+      const sameUrl = row.failedUrl === row.thumbnailUrl;
+      if (sameUrl && (row.retryAt === null || row.retryAt > now)) continue;
+      pending.push({ id: row.id, thumbnailUrl: row.thumbnailUrl, attempts: sameUrl ? row.attempts : 0 });
+    }
+    return Promise.resolve(pending.slice(0, limit));
+  }
+
+  recordFailure(failure: HashFailure): Promise<void> {
+    const row = this.media.get(failure.mediaId);
+    if (row?.phash === null) {
+      row.failedUrl = failure.thumbnailUrl;
+      row.attempts = failure.attempts;
+      row.retryAt = failure.retryAt;
+    }
+    return Promise.resolve();
   }
 
   async transaction<T>(work: (tx: IdentityTransaction) => Promise<T>): Promise<T> {
@@ -99,7 +117,12 @@ export class MemoryIdentityStore implements CreativeIdentityStore {
       },
       setPHash: (mediaId, phash) => {
         const row = this.media.get(mediaId);
-        if (row) row.phash = phash;
+        if (row) {
+          row.phash = phash;
+          row.failedUrl = null;
+          row.attempts = 0;
+          row.retryAt = null;
+        }
         return Promise.resolve();
       },
       findNearest: (phash, maxDistance, excludeMediaId) => {

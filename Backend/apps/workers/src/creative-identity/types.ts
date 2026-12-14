@@ -3,6 +3,17 @@ export type LinkSource = "enrichment" | "phash" | "manual";
 export interface PendingMedia {
   id: string;
   thumbnailUrl: string;
+  // Failures already recorded for this thumbnail URL; 0 once structure sync stores a different URL.
+  attempts: number;
+}
+
+export interface HashFailure {
+  mediaId: string;
+  thumbnailUrl: string;
+  attempts: number;
+  // When the media is pending again; null keeps it out until its thumbnail URL changes.
+  retryAt: Date | null;
+  error: string;
 }
 
 export interface MediaIdentity {
@@ -39,8 +50,10 @@ export interface IdentityTransaction {
 }
 
 export interface CreativeIdentityStore {
-  // Platform Media that have a thumbnail URL and no pHash yet, in id order after `afterId`.
-  listPending(afterId: string | null, limit: number): Promise<PendingMedia[]>;
+  // Platform Media that have a thumbnail URL and no pHash yet, in id order after `afterId`, leaving out those whose
+  // recorded failure for the current thumbnail URL is permanent or not due for a retry at `now`.
+  listPending(afterId: string | null, limit: number, now: Date): Promise<PendingMedia[]>;
+  recordFailure(failure: HashFailure): Promise<void>;
   transaction<T>(work: (tx: IdentityTransaction) => Promise<T>): Promise<T>;
 }
 

@@ -1,4 +1,11 @@
-import type { CreativeIdentityStore, IdentityTransaction, LinkSource, NearestMedia, PendingMedia } from "./types";
+import type {
+  CreativeIdentityStore,
+  HashFailure,
+  IdentityTransaction,
+  LinkSource,
+  NearestMedia,
+  PendingMedia,
+} from "./types";
 import type { Pool, PoolClient } from "pg";
 
 // Held for the length of every link decision so concurrent workers see each other's new Creatives.
@@ -46,7 +53,12 @@ class PgIdentityTransaction implements IdentityTransaction {
   }
 
   async setPHash(mediaId: string, phash: string): Promise<void> {
-    await this.client.query("UPDATE platform_media SET phash = $2 WHERE id = $1", [mediaId, phash]);
+    await this.client.query(
+      `UPDATE platform_media
+          SET phash = $2, phash_failed_url = NULL, phash_attempts = 0, phash_retry_at = NULL, phash_error = NULL
+        WHERE id = $1`,
+      [mediaId, phash],
+    );
   }
 
   async findNearest(phash: string, maxDistance: number, excludeMediaId: string): Promise<NearestMedia | null> {
@@ -102,16 +114,28 @@ class PgIdentityTransaction implements IdentityTransaction {
 export class PgCreativeIdentityStore implements CreativeIdentityStore {
   constructor(private readonly pool: Pool) {}
 
-  async listPending(afterId: string | null, limit: number): Promise<PendingMedia[]> {
-    const result = await this.pool.query<{ id: string; thumbnail_url: string }>(
-      `SELECT id, thumbnail_url FROM platform_media
+  async listPending(afterId: string | null, limit: number, now: Date): Promise<PendingMedia[]> {
+    const result = await this.pool.query<{ id: string; thumbnail_url: string; attempts: number }>(
+      `SELECT id, thumbnail_url,
+              CASE WHEN phash_failed_url = thumbnail_url THEN phash_attempts ELSE 0 END AS attempts
+         FROM platform_media
         WHERE thumbnail_url IS NOT NULL AND thumbnail_url <> '' AND phash IS NULL
+          AND (phash_failed_url IS DISTINCT FROM thumbnail_url OR phash_retry_at <= $3::timestamptz)
           AND ($1::uuid IS NULL OR id > $1::uuid)
         ORDER BY id
         LIMIT $2`,
-      [afterId, limit],
+      [afterId, limit, now],
     );
-    return result.rows.map((row) => ({ id: row.id, thumbnailUrl: row.thumbnail_url }));
+    return result.rows.map((row) => ({ id: row.id, thumbnailUrl: row.thumbnail_url, attempts: row.attempts }));
+  }
+
+  async recordFailure(failure: HashFailure): Promise<void> {
+    await this.pool.query(
+      `UPDATE platform_media
+          SET phash_failed_url = $2, phash_attempts = $3, phash_retry_at = $4, phash_error = left($5, 1000)
+        WHERE id = $1 AND phash IS NULL`,
+      [failure.mediaId, failure.thumbnailUrl, failure.attempts, failure.retryAt, failure.error],
+    );
   }
 
   async transaction<T>(work: (tx: IdentityTransaction) => Promise<T>): Promise<T> {

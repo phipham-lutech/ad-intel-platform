@@ -98,10 +98,12 @@ suite("PgCreativeIdentityStore against Postgres", () => {
     const pending = await addMedia("pending", "https://cdn.example.com/p.png");
     await addMedia("no-thumb");
     await addMedia("hashed", "https://cdn.example.com/h.png", "0000000000000000");
-    const all = await store.listPending(null, 1000);
+    const all = await store.listPending(null, 1000, new Date());
     const mine = all.filter((row) => row.id === pending);
-    expect(mine).toEqual([{ id: pending, thumbnailUrl: "https://cdn.example.com/p.png" }]);
-    expect(await store.listPending(pending, 1000)).not.toContainEqual(expect.objectContaining({ id: pending }));
+    expect(mine).toEqual([{ id: pending, thumbnailUrl: "https://cdn.example.com/p.png", attempts: 0 }]);
+    expect(await store.listPending(pending, 1000, new Date())).not.toContainEqual(
+      expect.objectContaining({ id: pending }),
+    );
   });
 
   it("links a second compression to the first one's Creative and records source and confidence", async () => {
@@ -151,7 +153,7 @@ suite("PgCreativeIdentityStore against Postgres", () => {
     expect(await creativeOf(left)).toBe(await creativeOf(right));
   });
 
-  it("groups real thumbnails that differ only in compression and leaves a failed download pending", async () => {
+  it("groups real thumbnails that differ only in compression and records a failed download", async () => {
     const original = await picture(2);
     const files = new Map<string, Buffer>([
       [`https://cdn.example.com/${tag}/meta.png`, original],
@@ -181,8 +183,51 @@ suite("PgCreativeIdentityStore against Postgres", () => {
     expect(await creativeOf(meta)).not.toBeNull();
     expect(await creativeOf(other)).not.toBe(await creativeOf(meta));
     expect(await creativeOf(dead)).toBeNull();
-    const again = await store.listPending(null, 100_000);
-    expect(again.map((row) => row.id)).toContain(dead);
+    const again = await store.listPending(null, 100_000, new Date());
+    expect(again.map((row) => row.id)).not.toContain(dead);
     expect(again.map((row) => row.id)).not.toContain(meta);
+    const failure = await pool.query<{ phash_failed_url: string; phash_attempts: number; phash_retry_at: Date | null }>(
+      "SELECT phash_failed_url, phash_attempts, phash_retry_at FROM platform_media WHERE id = $1",
+      [dead],
+    );
+    expect(failure.rows[0]).toEqual({
+      phash_failed_url: `https://cdn.example.com/${tag}/dead.png`,
+      phash_attempts: 1,
+      phash_retry_at: null,
+    });
+
+    await pool.query("UPDATE platform_media SET thumbnail_url = $2 WHERE id = $1", [
+      dead,
+      `https://cdn.example.com/${tag}/fresh.png`,
+    ]);
+    const refreshed = await store.listPending(null, 100_000, new Date());
+    expect(refreshed).toContainEqual({
+      id: dead,
+      thumbnailUrl: `https://cdn.example.com/${tag}/fresh.png`,
+      attempts: 0,
+    });
+  });
+
+  it("lists a retryable failure again only once its retry is due", async () => {
+    const flaky = await addMedia("flaky", `https://cdn.example.com/${tag}/flaky.png`);
+    const due = new Date("2026-12-14T00:15:00Z");
+    await store.recordFailure({
+      mediaId: flaky,
+      thumbnailUrl: `https://cdn.example.com/${tag}/flaky.png`,
+      attempts: 2,
+      retryAt: due,
+      error: "thumbnail host answered 503",
+    });
+    const before = await store.listPending(null, 100_000, new Date("2026-12-14T00:14:59Z"));
+    expect(before.map((row) => row.id)).not.toContain(flaky);
+    const after = await store.listPending(null, 100_000, due);
+    expect(after).toContainEqual({ id: flaky, thumbnailUrl: `https://cdn.example.com/${tag}/flaky.png`, attempts: 2 });
+
+    await linkByPHash(store, flaky, "abcdefabcdefabcd", 6);
+    const cleared = await pool.query<{ phash_failed_url: string | null; phash_attempts: number }>(
+      "SELECT phash_failed_url, phash_attempts FROM platform_media WHERE id = $1",
+      [flaky],
+    );
+    expect(cleared.rows[0]).toEqual({ phash_failed_url: null, phash_attempts: 0 });
   });
 });

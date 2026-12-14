@@ -1,6 +1,6 @@
 import sharp from "sharp";
 
-import { runCreativeIdentity } from "./creative-identity-job";
+import { MAX_RETRYABLE_ATTEMPTS, runCreativeIdentity } from "./creative-identity-job";
 import { MemoryIdentityStore } from "./testing/memory-identity-store";
 import { ThumbnailFetchError } from "./thumbnail-fetcher";
 
@@ -92,7 +92,7 @@ describe("runCreativeIdentity", () => {
     expect(store.media.get(done)?.phash).toBe("0000000000000001");
   });
 
-  it("goes on after a download or decode failure and leaves that media pending for the next run", async () => {
+  it("goes on after a download or decode failure and records it against the thumbnail URL", async () => {
     const store = new MemoryIdentityStore();
     const broken = store.addMedia({ externalRef: "broken", thumbnailUrl: "https://cdn.example.com/missing.png" });
     const garbage = store.addMedia({ externalRef: "garbage", thumbnailUrl: "https://cdn.example.com/garbage.png" });
@@ -114,6 +114,9 @@ describe("runCreativeIdentity", () => {
     expect(store.creativeOf(broken)).toBeNull();
     expect(store.media.get(broken)?.phash).toBeNull();
     expect(store.media.get(garbage)?.phash).toBeNull();
+    expect(store.media.get(broken)).toMatchObject({ failedUrl: "https://cdn.example.com/missing.png", retryAt: null });
+    expect(store.media.get(garbage)).toMatchObject({ failedUrl: "https://cdn.example.com/garbage.png", retryAt: null });
+    expect(await store.listPending(null, 10, new Date())).toEqual([]);
     expect(warn).toHaveBeenCalledTimes(2);
   });
 
@@ -138,6 +141,85 @@ describe("runCreativeIdentity", () => {
       logger: silent,
     });
     expect(result.processed).toBe(3);
-    expect((await store.listPending(null, 10)).length).toBe(2);
+    expect((await store.listPending(null, 10, new Date())).length).toBe(2);
+  });
+
+  it("reaches a good media in the next run when maxPerRun permanently failing media sort before it", async () => {
+    const store = new MemoryIdentityStore();
+    const dead = [1, 2, 3].map((index) =>
+      store.addMedia({
+        id: `00000000-0000-4000-8000-00000000000${String(index)}`,
+        externalRef: `dead-${String(index)}`,
+        thumbnailUrl: `https://cdn.example.com/expired-${String(index)}.png`,
+      }),
+    );
+    const good = store.addMedia({
+      id: "ffffffff-0000-4000-8000-000000000000",
+      externalRef: "good",
+      thumbnailUrl: "https://cdn.example.com/good.png",
+    });
+    const fetchThumbnail = jest.fn(fetcherFor({ "https://cdn.example.com/good.png": await picture(1) }));
+    const deps = { store, fetchThumbnail, maxDistance: 6, batchSize: 2, maxPerRun: 3, logger: silent };
+
+    const first = await runCreativeIdentity(deps);
+    expect(first).toMatchObject({ processed: 3, failed: 3, created: 0 });
+    expect(store.creativeOf(good)).toBeNull();
+
+    fetchThumbnail.mockClear();
+    const second = await runCreativeIdentity(deps);
+    expect(second).toMatchObject({ processed: 1, failed: 0, created: 1 });
+    expect(store.creativeOf(good)).not.toBeNull();
+    expect(fetchThumbnail).toHaveBeenCalledTimes(1);
+    expect(fetchThumbnail).toHaveBeenCalledWith("https://cdn.example.com/good.png");
+    for (const id of dead) expect(store.creativeOf(id)).toBeNull();
+  });
+
+  it("retries a retryable failure with backoff and gives up after the last attempt", async () => {
+    const store = new MemoryIdentityStore();
+    const flaky = store.addMedia({ externalRef: "flaky", thumbnailUrl: "https://cdn.example.com/flaky.png" });
+    const fetchThumbnail = jest.fn(() => Promise.reject(new ThumbnailFetchError("http_status", "503", true)));
+    let clock = new Date("2026-12-14T00:00:00Z");
+    const deps = {
+      store,
+      fetchThumbnail,
+      maxDistance: 6,
+      batchSize: 10,
+      maxPerRun: 100,
+      logger: silent,
+      now: () => clock,
+    };
+
+    await runCreativeIdentity(deps);
+    expect(store.media.get(flaky)).toMatchObject({ attempts: 1, retryAt: new Date("2026-12-14T00:15:00Z") });
+    expect((await runCreativeIdentity(deps)).processed).toBe(0);
+
+    for (let attempt = 2; attempt <= MAX_RETRYABLE_ATTEMPTS; attempt += 1) {
+      const due = store.media.get(flaky)?.retryAt;
+      if (!due) throw new Error("expected a retry time");
+      clock = due;
+      expect((await runCreativeIdentity(deps)).failed).toBe(1);
+    }
+    expect(store.media.get(flaky)).toMatchObject({ attempts: MAX_RETRYABLE_ATTEMPTS, retryAt: null });
+    clock = new Date("2027-12-14T00:00:00Z");
+    expect((await runCreativeIdentity(deps)).processed).toBe(0);
+    expect(fetchThumbnail).toHaveBeenCalledTimes(MAX_RETRYABLE_ATTEMPTS);
+  });
+
+  it("tries a failed media again once structure sync stores a new thumbnail URL", async () => {
+    const store = new MemoryIdentityStore();
+    const media = store.addMedia({ externalRef: "refreshed", thumbnailUrl: "https://cdn.example.com/old.png" });
+    const files = { "https://cdn.example.com/new.png": await picture(2) };
+    const deps = { store, fetchThumbnail: fetcherFor(files), maxDistance: 6, batchSize: 10, maxPerRun: 100 };
+
+    expect((await runCreativeIdentity({ ...deps, logger: silent })).failed).toBe(1);
+    const row = store.media.get(media);
+    if (!row) throw new Error("media missing");
+    row.thumbnailUrl = "https://cdn.example.com/new.png";
+
+    expect(await store.listPending(null, 10, new Date())).toEqual([
+      { id: media, thumbnailUrl: "https://cdn.example.com/new.png", attempts: 0 },
+    ]);
+    expect((await runCreativeIdentity({ ...deps, logger: silent })).created).toBe(1);
+    expect(store.media.get(media)).toMatchObject({ failedUrl: null, attempts: 0 });
   });
 });
