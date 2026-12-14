@@ -1702,6 +1702,38 @@
       "linked_task": "CRE-003",
       "estimated_effort": 1,
       "status": "open"
+    },
+    {
+      "id": "DEF-CORE005-01",
+      "severity": "medium",
+      "title": "Writer không suy ra os của fact_delivery_hourly từ App của Campaign",
+      "evidence": "Không nguồn delivery nào trả OS, normalizer đặt DeliveryFact.os = None và writer ghi NULL kể cả khi Campaign đã có App. Rollup (CORE-005) không ghi os (chỉ chuyển app_id) vì writer ghi đè os mỗi lần pull và đếm hàng phải ghi lại là updated, làm payload y hệt bị coi là thay đổi (spec 9.3). Các bảng agg_* lấy coalesce(f.os, apps.os) nên số liệu đúng, nhưng fixture campaign-without-app-id kỳ vọng fact_delivery_hourly.os = 'ios' sau khi gán App; test golden đang so os hiệu lực coalesce(f.os, a.os)",
+      "origin": "CORE-005 review 2026-12-14",
+      "module": "data-core",
+      "affected": [
+        "Backend/crates/data-core/src/writer/facts.rs",
+        "Backend/crates/data-core/src/rollup/mapping.rs",
+        "Backend/crates/data-core/tests/rollup_golden.rs"
+      ],
+      "recommendation": "Quyết định một nơi duy nhất sở hữu os: hoặc writer suy os từ apps.os của Campaign khi ghi (và mapping.changed cập nhật cả os cùng app_id, writer so sánh cùng cách), hoặc bỏ cột fact_delivery_hourly.os và sửa fixture. Chưa đóng DEF-011 cho đến khi chốt",
+      "linked_task": "CORE-005",
+      "estimated_effort": 2,
+      "status": "open"
+    },
+    {
+      "id": "DEF-CORE005-02",
+      "severity": "low",
+      "title": "Watermark rollup bị giữ lại bởi mọi transaction đang mở trên database, kể cả của session khác",
+      "evidence": "rollup/watermark.rs OLDEST_OPEN lấy min(xact_start) của mọi client backend trong database (trừ chính backend rollup) để không vượt qua hàng của transaction writer chạy lâu. Một session idle in transaction hoặc một job dài khác giữ watermark ở mốc cũ: mỗi lượt refresh_changed đọc lại từ mốc đó, chỉ tốn đọc (tính lại khóa là idempotent) chứ không sai số liệu. Session của role khác không thấy xact_start nếu thiếu pg_read_all_stats",
+      "origin": "CORE-005 review 2026-12-14",
+      "module": "data-core",
+      "affected": [
+        "Backend/crates/data-core/src/rollup/watermark.rs"
+      ],
+      "recommendation": "Theo dõi độ trễ watermark (now() - observed_through) bằng metric và cảnh báo khi vượt ngưỡng; nếu cần, giới hạn cửa sổ ở một trần cố định hoặc lọc theo application_name của writer",
+      "linked_task": "CORE-005",
+      "estimated_effort": 1,
+      "status": "open"
     }
   ]
 }

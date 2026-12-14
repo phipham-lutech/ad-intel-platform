@@ -19,6 +19,10 @@ pub(super) async fn read(pool: &PgPool) -> Result<Option<DateTime<Utc>>, sqlx::E
 // time its transaction started, so rows of a transaction that runs longer than the overlap (a large backfill) are
 // still found once it commits. Sessions of other roles show no start time without pg_read_all_stats; the writer and
 // the rollup share one role.
+//
+// The window this opens is every transaction of any client session on the database, not only the writer's: a session
+// left idle in a transaction, or a long job, holds the watermark at its start, and each pass then reads back from
+// there (plus the overlap). That costs reads only, because recomputing a key twice changes nothing.
 const OLDEST_OPEN: &str = "(SELECT min(xact_start) - interval '1 microsecond' FROM pg_stat_activity \
                             WHERE datname = current_database() AND pid <> pg_backend_pid() \
                               AND backend_type = 'client backend' AND xact_start IS NOT NULL)";
