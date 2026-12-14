@@ -1,0 +1,95 @@
+use serde_json::Value;
+
+use crate::ingest::normalizer::{NormalizeError, NormalizeInput};
+use crate::ingest::rows::{SourceDeliveryRow, SourceRow, SourceTime};
+use crate::normalizers::read::{Row, parse_hour, rows};
+
+const WHAT: &str = "meta delivery row";
+
+const INSTALL_ACTION: &str = "mobile_app_install";
+const CLICK_WINDOW: &str = "7d_click";
+const VIEW_WINDOW: &str = "1d_view";
+const HOUR_LABEL: &str = "hourly_stats_aggregated_by_advertiser_time_zone";
+
+// UNVERIFIED(SPK-003): the hour label and the install windows follow the golden fixture shape, not a real response
+// Meta ad-level insights with the hourly breakdown. Atomic counts only, never a ratio the API computed (spec 7.1).
+// Spend stays in the account currency of the row; the hour label is the Ad Account's own clock.
+pub(super) fn delivery_rows(input: &NormalizeInput<'_>) -> Result<Vec<SourceRow>, NormalizeError> {
+    rows(input.payload, &super::PAGE, "insights")?
+        .into_iter()
+        .enumerate()
+        .map(|(index, value)| {
+            Row::new(value, index, WHAT)
+                .and_then(|row| read_row(&row))
+                .map(SourceRow::Delivery)
+        })
+        .collect()
+}
+
+fn read_row(row: &Row<'_>) -> Result<SourceDeliveryRow, NormalizeError> {
+    let date = row.date(&["date_start"])?;
+    let time = match row.opt_text(&[HOUR_LABEL])? {
+        Some(label) => SourceTime::Hour {
+            date,
+            hour: parse_hour(&label)
+                .ok_or_else(|| row.error(format!("has hour label {label:?}, expected HH:MM:SS - HH:MM:SS")))?,
+        },
+        None => SourceTime::Day { date },
+    };
+    let (click_through_installs, view_through_installs) = install_split(row)?;
+    Ok(SourceDeliveryRow {
+        time,
+        ad_external_id: row.text(&["ad_id"])?,
+        campaign_external_id: row.text(&["campaign_id"])?,
+        os: None,
+        spend: row.decimal(&["spend"])?,
+        currency: row.opt_text(&["account_currency"])?,
+        impressions: row.count(&["impressions"])?,
+        // UNVERIFIED(SPK-003): Meta leaves a click field out when it is zero; an absent one is read as 0
+        link_clicks: row.opt_count(&["inline_link_clicks"])?.unwrap_or(0),
+        all_clicks: row.opt_count(&["clicks"])?.unwrap_or(0),
+        click_through_installs,
+        view_through_installs,
+        hook_views: first_value(row, "video_3_sec_watched_actions")?,
+        video_plays: first_value(row, "video_play_actions")?,
+    })
+}
+
+// Click-through and View-through installs are the two attribution windows of the install action. Meta leaves an action
+// out when it has no events, so a row without the install action has zero installs, and a window the action does not
+// list has none. An install action with no window at all was not asked to split: both stay unreported (NULL).
+// UNVERIFIED(SPK-003): the windows are 7d_click and 1d_view, an absent install action means 0
+fn install_split(row: &Row<'_>) -> Result<(Option<i64>, Option<i64>), NormalizeError> {
+    let Some(actions) = row.get(&["actions"]) else {
+        return Ok((Some(0), Some(0)));
+    };
+    let list = actions
+        .as_array()
+        .ok_or_else(|| row.error("has actions that are not a list"))?;
+    let Some(install) = list
+        .iter()
+        .find(|action| action.get("action_type").and_then(Value::as_str) == Some(INSTALL_ACTION))
+    else {
+        return Ok((Some(0), Some(0)));
+    };
+    let window = |name: &str| install.get(name).map(|value| row.count_of(value, name)).transpose();
+    match (window(CLICK_WINDOW)?, window(VIEW_WINDOW)?) {
+        (None, None) => Ok((None, None)),
+        (click, view) => Ok((Some(click.unwrap_or(0)), Some(view.unwrap_or(0)))),
+    }
+}
+
+// Video metrics come as a list of one action with the count in `value`; a payload without the list has no video.
+fn first_value(row: &Row<'_>, field: &str) -> Result<Option<i64>, NormalizeError> {
+    let Some(list) = row.get(&[field]) else {
+        return Ok(None);
+    };
+    let first = list
+        .as_array()
+        .ok_or_else(|| row.error(format!("has {field} that is not a list")))?
+        .first();
+    first
+        .and_then(|item| item.get("value"))
+        .map(|value| row.count_of(value, field))
+        .transpose()
+}
