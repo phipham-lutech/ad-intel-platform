@@ -24,6 +24,8 @@ export function liveEnrichmentApplyDeps(pool: Pool, source?: Record<string, stri
     batchSize: env.ENRICHMENT_APPLY_BATCH_SIZE,
     maxPerRun: env.ENRICHMENT_APPLY_MAX_PER_RUN,
     giveUpDays: env.ENRICHMENT_APPLY_GIVE_UP_DAYS,
+    retryMinutes: env.ENRICHMENT_APPLY_RETRY_MINUTES,
+    staleRetryHours: env.ENRICHMENT_APPLY_STALE_RETRY_HOURS,
     logger: { warn },
   };
 }

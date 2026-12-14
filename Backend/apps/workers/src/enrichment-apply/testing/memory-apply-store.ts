@@ -44,6 +44,29 @@ interface StagedRow {
   version: number;
   fetchedAt: Date;
   appliedAt: Date | null;
+  creativeId: string | null;
+  attemptedVersion: number | null;
+  retryAt: Date | null;
+}
+
+function isRetry(row: StagedRow): boolean {
+  return row.attemptedVersion === row.version;
+}
+
+function compareRows(a: StagedRow, b: StagedRow): number {
+  return (
+    Number(isRetry(a)) - Number(isRetry(b)) ||
+    a.version - b.version ||
+    a.creative.asset_id.localeCompare(b.creative.asset_id)
+  );
+}
+
+function isAfter(row: StagedRow, cursor: StagingCursor): boolean {
+  const retry = isRetry(row);
+  if (retry !== cursor.retry) return retry;
+  const version = Number(cursor.version);
+  if (row.version !== version) return row.version > version;
+  return row.creative.asset_id > cursor.assetId;
 }
 
 export class MemoryApplyStore implements EnrichmentApplyStore {
@@ -80,13 +103,22 @@ export class MemoryApplyStore implements EnrichmentApplyStore {
     if (media) media.creativeId = creativeId;
   }
 
+  // Like the puller: a newer copy resets applied_at and fetched_at but keeps the owned Creative and retry state.
   stage(creative: EnrichmentCreative, fetchedAt = new Date()): void {
+    const known = this.staged.get(creative.asset_id);
     this.staged.set(creative.asset_id, {
       creative,
       version: Date.parse(creative.updated_at),
       fetchedAt,
       appliedAt: null,
+      creativeId: known?.creativeId ?? null,
+      attemptedVersion: known?.attemptedVersion ?? null,
+      retryAt: known?.retryAt ?? null,
     });
+  }
+
+  ownerOf(creativeId: string): string | null {
+    return [...this.staged.values()].find((row) => row.creativeId === creativeId)?.creative.asset_id ?? null;
   }
 
   isApplied(assetId: string): boolean {
@@ -104,19 +136,21 @@ export class MemoryApplyStore implements EnrichmentApplyStore {
       .sort((a, b) => order.indexOf(a.source) - order.indexOf(b.source))[0];
   }
 
-  listUnapplied(after: StagingCursor | null, limit: number): Promise<StagedEnrichment[]> {
+  listDue(after: StagingCursor | null, limit: number, now: Date): Promise<StagedEnrichment[]> {
     const rows = [...this.staged.values()]
       .filter((row) => row.appliedAt === null)
-      .sort((a, b) => a.version - b.version || a.creative.asset_id.localeCompare(b.creative.asset_id))
-      .filter(
-        (row) =>
-          after === null ||
-          row.version > Number(after.version) ||
-          (row.version === Number(after.version) && row.creative.asset_id > after.assetId),
-      )
+      .filter((row) => !isRetry(row) || row.retryAt === null || row.retryAt.getTime() <= now.getTime())
+      .sort(compareRows)
+      .filter((row) => after === null || isAfter(row, after))
       .slice(0, limit);
     return Promise.resolve(
-      rows.map((row) => ({ creative: row.creative, version: String(row.version), fetchedAt: row.fetchedAt })),
+      rows.map((row) => ({
+        creative: row.creative,
+        version: String(row.version),
+        fetchedAt: row.fetchedAt,
+        creativeId: row.creativeId,
+        retry: isRetry(row),
+      })),
     );
   }
 
@@ -131,7 +165,7 @@ export class MemoryApplyStore implements EnrichmentApplyStore {
       creatives: new Map(this.creatives),
       links: this.links.map((item) => ({ ...item })),
       attributes: this.attributes.map((item) => ({ ...item })),
-      applied: [...this.staged.values()].map((row) => row.appliedAt),
+      staged: [...this.staged.values()].map((row) => ({ ...row })),
     };
     try {
       return await work(new MemoryApplyTransaction(this));
@@ -142,9 +176,8 @@ export class MemoryApplyStore implements EnrichmentApplyStore {
       for (const [id, value] of snapshot.creatives) this.creatives.set(id, value);
       this.links.splice(0, this.links.length, ...snapshot.links);
       this.attributes.splice(0, this.attributes.length, ...snapshot.attributes);
-      [...this.staged.values()].forEach((row, index) => {
-        row.appliedAt = snapshot.applied[index] ?? null;
-      });
+      this.staged.clear();
+      for (const row of snapshot.staged) this.staged.set(row.creative.asset_id, row);
       throw error;
     }
   }
@@ -164,6 +197,7 @@ class MemoryApplyTransaction implements ApplyTransaction {
       creativeId: media.creativeId,
       linkSource: own[0]?.source ?? null,
       creativeCreatedAt: creative ? new Date(creative.createdAt) : null,
+      creativeOwner: media.creativeId === null ? null : this.store.ownerOf(media.creativeId),
     };
   }
 
@@ -213,7 +247,14 @@ class MemoryApplyTransaction implements ApplyTransaction {
     return Promise.resolve();
   }
 
-  writeAttributes(creativeId: string, entries: readonly AttributeEntry[]): Promise<void> {
+  replaceAttributes(creativeId: string, entries: readonly AttributeEntry[]): Promise<void> {
+    const kept = this.store.attributes.filter(
+      (row) =>
+        row.creativeId !== creativeId ||
+        row.source !== "enrichment" ||
+        entries.some((entry) => entry.attribute === row.attribute),
+    );
+    this.store.attributes.splice(0, this.store.attributes.length, ...kept);
     for (const entry of entries) {
       const row = this.store.attributes.find(
         (item) => item.creativeId === creativeId && item.attribute === entry.attribute && item.source === "enrichment",
@@ -229,7 +270,26 @@ class MemoryApplyTransaction implements ApplyTransaction {
       [...this.store.media.values()].some((item) => item.creativeId === creativeId) ||
       this.store.links.some((link) => link.creativeId === creativeId) ||
       this.store.attributes.some((row) => row.creativeId === creativeId);
-    if (!used) this.store.creatives.delete(creativeId);
+    if (used) return Promise.resolve();
+    this.store.creatives.delete(creativeId);
+    for (const row of this.store.staged.values()) if (row.creativeId === creativeId) row.creativeId = null;
+    return Promise.resolve();
+  }
+
+  claimCreative(assetId: string, creativeId: string): Promise<void> {
+    const owner = this.store.ownerOf(creativeId);
+    if (owner !== null && owner !== assetId) return Promise.reject(new Error("creative already owned"));
+    const row = this.store.staged.get(assetId);
+    if (row) row.creativeId = creativeId;
+    return Promise.resolve();
+  }
+
+  deferRetry(assetId: string, version: string, retryAt: Date): Promise<void> {
+    const row = this.store.staged.get(assetId);
+    if (row?.appliedAt === null && String(row.version) === version) {
+      row.attemptedVersion = row.version;
+      row.retryAt = retryAt;
+    }
     return Promise.resolve();
   }
 

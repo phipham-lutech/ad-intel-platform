@@ -10,8 +10,12 @@ export const ENRICHMENT_LINK_CONFIDENCE = "1.000";
 export interface ApplyOptions {
   catalog: AttributeCatalog;
   now: Date;
-  // A row whose references still match nothing this long after it was fetched is closed instead of retried forever.
+  // A row whose references still match nothing this long after it was fetched turns stale.
   giveUpAfterMs: number;
+  // Delay before a pending row is tried again.
+  retryAfterMs: number;
+  // Delay before a stale row is tried again, so Platform Media that arrive late are still linked.
+  staleRetryAfterMs: number;
 }
 
 const SOURCE_RANK = { enrichment: 0, manual: 1, phash: 2 } as const;
@@ -28,11 +32,18 @@ function rankOf(media: MediaState): number {
   return media.linkSource === null ? 3 : SOURCE_RANK[media.linkSource];
 }
 
-// The Creative the asset belongs to: the one an earlier enrichment already chose, else the one an operator chose for a
-// Platform Media of the asset, else the oldest Creative that pHash gave one of its Platform Media. Null when none of
-// them has a Creative yet.
-export function pickAnchor(media: readonly MediaState[]): string | null {
-  const candidates = media.filter((item) => item.creativeId !== null).sort(creativeOrder);
+function ownedByOther(media: MediaState, assetId: string): boolean {
+  return media.creativeOwner !== null && media.creativeOwner !== assetId;
+}
+
+// The Creative the asset belongs to: the one it already owns, else among Creatives no other asset owns, the one an
+// earlier enrichment chose, else the one an operator chose for a Platform Media of the asset, else the oldest Creative
+// that pHash gave one of its Platform Media. Null when a new Creative is needed.
+export function pickAnchor(assetId: string, owned: string | null, media: readonly MediaState[]): string | null {
+  if (owned !== null) return owned;
+  const candidates = media
+    .filter((item) => item.creativeId !== null && !ownedByOther(item, assetId))
+    .sort(creativeOrder);
   return candidates[0]?.creativeId ?? null;
 }
 
@@ -42,23 +53,29 @@ function uniqueMedia(resolved: readonly ResolvedRef[]): MediaState[] {
   return [...byId.values()];
 }
 
-function emptyOutcome(): AssetOutcome {
-  return { status: "empty" };
+// A manual link is the operator's decision, and an enrichment link to a Creative another asset owns means Ads
+// Management maps the media to two assets; both stay where they are.
+function linkDecision(item: MediaState, creativeId: string, assetId: string): "skip" | "contested" | "move" {
+  if (item.linkSource === "manual") return "skip";
+  if (item.linkSource === "enrichment" && item.creativeId === creativeId) return "skip";
+  if (item.linkSource === "enrichment" && ownedByOther(item, assetId)) return "contested";
+  return "move";
 }
 
-// Applies one staged asset: link its Platform Media to one Creative with source enrichment and attach the enrichment
-// Attributes. A Platform Media with a manual link is left alone, and Attributes are written as source enrichment rows,
-// so a manual row on the same Attribute keeps winning in creative_attributes_effective.
+// Applies one staged asset: link its Platform Media to the Creative it owns with source enrichment and make the
+// enrichment Attributes of that Creative match the asset. Attributes are written as source enrichment rows, so a
+// manual row on the same Attribute keeps winning in creative_attributes_effective.
 export async function applyAsset(
   tx: ApplyTransaction,
   staged: StagedEnrichment,
   options: ApplyOptions,
 ): Promise<AssetOutcome> {
   const { creative } = staged;
+  const assetId = creative.asset_id;
   const referenced = creative.platform_refs.length + creative.ad_refs.length;
   if (referenced === 0) {
-    await tx.markApplied(creative.asset_id, staged.version);
-    return emptyOutcome();
+    await tx.markApplied(assetId, staged.version);
+    return { status: "empty" };
   }
   const byPlatform = await tx.findMediaByPlatformRefs(creative.platform_refs);
   const byAd = await tx.findMediaByAdRefs(creative.ad_refs);
@@ -67,25 +84,27 @@ export async function applyAsset(
     creative.platform_refs.every((ref) => found.has(platformRefKey(ref))) &&
     creative.ad_refs.every((ref) => found.has(adRefKey(ref)));
   const media = uniqueMedia([...byPlatform, ...byAd]);
-  const giveUp = options.now.getTime() - staged.fetchedAt.getTime() >= options.giveUpAfterMs;
+  const stale = options.now.getTime() - staged.fetchedAt.getTime() >= options.giveUpAfterMs;
+  const unresolved = stale ? "stale" : "pending";
+  const retryAt = new Date(options.now.getTime() + (stale ? options.staleRetryAfterMs : options.retryAfterMs));
 
   if (media.length === 0) {
-    if (giveUp) {
-      await tx.markApplied(creative.asset_id, staged.version);
-      return { status: "abandoned", creativeId: null, created: false, relinked: 0, attributes: 0 };
-    }
-    return { status: "pending", creativeId: null, created: false, relinked: 0, attributes: 0 };
+    await tx.deferRetry(assetId, staged.version, retryAt);
+    return { status: unresolved, creativeId: null, created: false, relinked: 0, contested: 0, attributes: 0 };
   }
 
-  const existing = pickAnchor(media);
+  const existing = pickAnchor(assetId, staged.creativeId, media);
   const created = existing === null;
   const creativeId = existing ?? (await tx.createCreative(creative.original_name));
+  if (staged.creativeId !== creativeId) await tx.claimCreative(assetId, creativeId);
 
   let relinked = 0;
+  let contested = 0;
   const left = new Set<string>();
   for (const item of media) {
-    if (item.linkSource === "manual") continue;
-    if (item.linkSource === "enrichment" && item.creativeId === creativeId) continue;
+    const decision = linkDecision(item, creativeId, assetId);
+    if (decision === "contested") contested += 1;
+    if (decision !== "move") continue;
     await tx.linkMedia(item.mediaId, creativeId, ENRICHMENT_LINK_CONFIDENCE);
     if (item.creativeId !== null && item.creativeId !== creativeId) left.add(item.creativeId);
     relinked += 1;
@@ -93,15 +112,13 @@ export async function applyAsset(
   for (const previous of left) await tx.releaseIfEmpty(previous);
 
   const entries = deriveAttributes(creative, options.catalog);
-  await tx.writeAttributes(creativeId, entries);
+  await tx.replaceAttributes(creativeId, entries);
 
+  const outcome = { creativeId, created, relinked, contested, attributes: entries.length };
   if (complete) {
-    await tx.markApplied(creative.asset_id, staged.version);
-    return { status: "applied", creativeId, created, relinked, attributes: entries.length };
+    await tx.markApplied(assetId, staged.version);
+    return { status: "applied", ...outcome };
   }
-  if (giveUp) {
-    await tx.markApplied(creative.asset_id, staged.version);
-    return { status: "abandoned", creativeId, created, relinked, attributes: entries.length };
-  }
-  return { status: "pending", creativeId, created, relinked, attributes: entries.length };
+  await tx.deferRetry(assetId, staged.version, retryAt);
+  return { status: unresolved, ...outcome };
 }

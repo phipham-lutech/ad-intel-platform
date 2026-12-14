@@ -22,7 +22,9 @@ const MEDIA_STATE_COLUMNS = `
   (SELECT cl.source FROM creative_links cl
     WHERE cl.platform_media_id = pm.id
     ORDER BY CASE cl.source WHEN 'manual' THEN 0 WHEN 'enrichment' THEN 1 ELSE 2 END
-    LIMIT 1) AS link_source`;
+    LIMIT 1) AS link_source,
+  (SELECT ces.asset_id::text FROM creative_enrichment_staging ces
+    WHERE ces.creative_id = pm.creative_id) AS creative_owner`;
 
 const BY_PLATFORM_REFS_SQL = `
   SELECT ref.platform_code, ref.account_external_id, ref.external_ref, ${MEDIA_STATE_COLUMNS}
@@ -41,17 +43,26 @@ const BY_AD_REFS_SQL = `
     JOIN platform_media pm ON pm.id = a.platform_media_id
     LEFT JOIN creatives c ON c.id = pm.creative_id`;
 
-const LIST_UNAPPLIED_SQL = `
-  SELECT asset_id::text AS asset_id, sha256, original_name, mime_type, source_updated_at,
-         source_updated_at::text AS version, naming, media, analysis, platform_refs, ad_refs, fetched_at
-    FROM creative_enrichment_staging
-   WHERE applied_at IS NULL
-     AND ($1::timestamptz IS NULL OR (source_updated_at, asset_id) > ($1::timestamptz, $2::uuid))
-   ORDER BY source_updated_at, asset_id
+// A row is fresh while the version it carries was never attempted; fresh rows sort before due retries.
+const LIST_DUE_SQL = `
+  SELECT s.asset_id::text AS asset_id, s.sha256, s.original_name, s.mime_type, s.source_updated_at,
+         s.source_updated_at::text AS version, s.naming, s.media, s.analysis, s.platform_refs, s.ad_refs,
+         s.fetched_at, s.creative_id::text AS creative_id, s.retry
+    FROM (SELECT staging.*, attempted_version IS NOT DISTINCT FROM source_updated_at AS retry
+            FROM creative_enrichment_staging staging
+           WHERE applied_at IS NULL) s
+   WHERE (NOT s.retry OR s.retry_at IS NULL OR s.retry_at <= $4)
+     AND ($1::timestamptz IS NULL
+          OR (s.retry, s.source_updated_at, s.asset_id) > ($5::boolean, $1::timestamptz, $2::uuid))
+   ORDER BY s.retry, s.source_updated_at, s.asset_id
    LIMIT $3`;
 
 const CATALOG_SQL =
   "SELECT attribute, value FROM creative_attribute_values WHERE status = 'active' ORDER BY attribute, value";
+
+const DROP_OTHER_ATTRIBUTES_SQL = `
+  DELETE FROM creative_attributes
+   WHERE creative_id = $1 AND source = 'enrichment' AND attribute <> ALL($2::text[])`;
 
 const WRITE_ATTRIBUTES_SQL = `
   INSERT INTO creative_attributes (creative_id, attribute, source, value, confidence)
@@ -68,6 +79,7 @@ interface MediaStateRow {
   creative_id: string | null;
   creative_created_at: Date | null;
   link_source: LinkSource | null;
+  creative_owner: string | null;
 }
 
 interface StagingRow {
@@ -83,6 +95,8 @@ interface StagingRow {
   platform_refs: unknown;
   ad_refs: unknown;
   fetched_at: Date;
+  creative_id: string | null;
+  retry: boolean;
 }
 
 function toResolved(rows: readonly MediaStateRow[]): ResolvedRef[] {
@@ -92,6 +106,7 @@ function toResolved(rows: readonly MediaStateRow[]): ResolvedRef[] {
       creativeId: row.creative_id,
       linkSource: row.link_source,
       creativeCreatedAt: row.creative_created_at,
+      creativeOwner: row.creative_owner,
     };
     return { key: refKey(row.platform_code, row.account_external_id, row.external_ref), media };
   });
@@ -149,7 +164,8 @@ class PgApplyTransaction implements ApplyTransaction {
     await this.client.query("UPDATE platform_media SET creative_id = $2 WHERE id = $1", [mediaId, creativeId]);
   }
 
-  async writeAttributes(creativeId: string, entries: readonly AttributeEntry[]): Promise<void> {
+  async replaceAttributes(creativeId: string, entries: readonly AttributeEntry[]): Promise<void> {
+    await this.client.query(DROP_OTHER_ATTRIBUTES_SQL, [creativeId, entries.map((entry) => entry.attribute)]);
     if (entries.length === 0) return;
     await this.client.query(WRITE_ATTRIBUTES_SQL, [
       creativeId,
@@ -185,6 +201,21 @@ class PgApplyTransaction implements ApplyTransaction {
     );
     return (result.rowCount ?? 0) > 0;
   }
+
+  async claimCreative(assetId: string, creativeId: string): Promise<void> {
+    await this.client.query("UPDATE creative_enrichment_staging SET creative_id = $2 WHERE asset_id = $1::uuid", [
+      assetId,
+      creativeId,
+    ]);
+  }
+
+  async deferRetry(assetId: string, version: string, retryAt: Date): Promise<void> {
+    await this.client.query(
+      `UPDATE creative_enrichment_staging SET attempted_version = source_updated_at, retry_at = $3
+        WHERE asset_id = $1::uuid AND source_updated_at = $2::timestamptz AND applied_at IS NULL`,
+      [assetId, version, retryAt],
+    );
+  }
 }
 
 function toStaged(row: StagingRow): StagedEnrichment | null {
@@ -200,7 +231,14 @@ function toStaged(row: StagingRow): StagedEnrichment | null {
     platform_refs: row.platform_refs,
     ad_refs: row.ad_refs,
   });
-  return parsed.success ? { creative: parsed.data, version: row.version, fetchedAt: row.fetched_at } : null;
+  if (!parsed.success) return null;
+  return {
+    creative: parsed.data,
+    version: row.version,
+    fetchedAt: row.fetched_at,
+    creativeId: row.creative_id,
+    retry: row.retry,
+  };
 }
 
 export class PgEnrichmentApplyStore implements EnrichmentApplyStore {
@@ -210,13 +248,15 @@ export class PgEnrichmentApplyStore implements EnrichmentApplyStore {
   ) {}
 
   // Rows that fail contract validation are reported and passed over, so they never end a run early.
-  async listUnapplied(after: StagingCursor | null, limit: number): Promise<StagedEnrichment[]> {
+  async listDue(after: StagingCursor | null, limit: number, now: Date): Promise<StagedEnrichment[]> {
     let cursor = after;
     for (;;) {
-      const result = await this.pool.query<StagingRow>(LIST_UNAPPLIED_SQL, [
+      const result = await this.pool.query<StagingRow>(LIST_DUE_SQL, [
         cursor?.version ?? null,
         cursor?.assetId ?? null,
         limit,
+        now,
+        cursor?.retry ?? false,
       ]);
       const last = result.rows.at(-1);
       if (!last) return [];
@@ -227,7 +267,7 @@ export class PgEnrichmentApplyStore implements EnrichmentApplyStore {
         else this.onInvalid(row.asset_id);
       }
       if (staged.length > 0 || result.rows.length < limit) return staged;
-      cursor = { version: last.version, assetId: last.asset_id };
+      cursor = { retry: last.retry, version: last.version, assetId: last.asset_id };
     }
   }
 

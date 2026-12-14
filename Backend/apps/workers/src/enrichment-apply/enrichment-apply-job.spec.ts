@@ -5,7 +5,18 @@ import { creative } from "../pullers/ads-management/testing/fixture";
 import type { EnrichmentApplyDeps } from "./enrichment-apply-job";
 
 const META = "act_123";
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+function clock(start: string) {
+  let current = new Date(start).getTime();
+  return {
+    now: (): Date => new Date(current),
+    advance: (ms: number): void => {
+      current += ms;
+    },
+  };
+}
 
 function refs(...externalRefs: string[]) {
   return externalRefs.map((external_ref) => ({
@@ -24,6 +35,8 @@ function setup(overrides: Partial<EnrichmentApplyDeps> = {}) {
     batchSize: 10,
     maxPerRun: 100,
     giveUpDays: 7,
+    retryMinutes: 30,
+    staleRetryHours: 24,
     logger: { warn: (message) => warnings.push(message) },
     ...overrides,
   };
@@ -167,37 +180,154 @@ describe("runEnrichmentApply", () => {
     expect(store.attributes.find((row) => row.attribute === "concept")).toMatchObject({ value: "tutorial" });
   });
 
-  it("keeps an asset pending until its Platform Media exist, then gives up after the window", async () => {
+  it("keeps an asset pending until its Platform Media exist and retries it after the retry delay", async () => {
     const { store, deps } = setup();
+    const time = clock("2026-12-15T00:00:00Z");
     const item = creative(1, "2026-12-14T00:00:00Z", { platform_refs: refs("video_77"), ad_refs: [] });
     store.stage(item, new Date("2026-12-14T00:00:00Z"));
-    const now = (): Date => new Date("2026-12-15T00:00:00Z");
 
-    expect(await runEnrichmentApply({ ...deps, now })).toMatchObject({ pending: 1, applied: 0 });
+    expect(await runEnrichmentApply({ ...deps, now: time.now })).toMatchObject({ pending: 1, applied: 0 });
     expect(store.isApplied(item.asset_id)).toBe(false);
 
     const mediaId = store.addMedia("META", META, "video_77");
-    expect(await runEnrichmentApply({ ...deps, now })).toMatchObject({ applied: 1 });
+    expect(await runEnrichmentApply({ ...deps, now: time.now })).toMatchObject({ processed: 0 });
+    time.advance(30 * 60 * 1000);
+    expect(await runEnrichmentApply({ ...deps, now: time.now })).toMatchObject({ applied: 1 });
     expect(store.linksOf(mediaId)).toHaveLength(1);
+  });
 
-    const stale = creative(2, "2026-12-01T00:00:00Z", { platform_refs: refs("missing"), ad_refs: [] });
-    store.stage(stale, new Date(now().getTime() - 8 * DAY_MS));
-    expect(await runEnrichmentApply({ ...deps, now })).toMatchObject({ abandoned: 1 });
+  it("keeps retrying a stale asset on the slow interval and links Platform Media that arrive late", async () => {
+    const { store, deps } = setup();
+    const time = clock("2026-12-15T00:00:00Z");
+    const stale = creative(2, "2026-12-01T00:00:00Z", { platform_refs: refs("late_media"), ad_refs: [] });
+    store.stage(stale, new Date(time.now().getTime() - 8 * DAY_MS));
+
+    expect(await runEnrichmentApply({ ...deps, now: time.now })).toMatchObject({ stale: 1 });
+    expect(store.isApplied(stale.asset_id)).toBe(false);
+    time.advance(HOUR_MS);
+    expect(await runEnrichmentApply({ ...deps, now: time.now })).toMatchObject({ processed: 0 });
+
+    const mediaId = store.addMedia("META", META, "late_media");
+    time.advance(DAY_MS);
+    expect(await runEnrichmentApply({ ...deps, now: time.now })).toMatchObject({ applied: 1, relinkedMedia: 1 });
+    expect(store.linksOf(mediaId)).toEqual([expect.objectContaining({ source: "enrichment", confidence: "1.000" })]);
     expect(store.isApplied(stale.asset_id)).toBe(true);
+  });
+
+  it("handles new and changed assets before pending retries, so pending rows never starve them", async () => {
+    const { store, deps } = setup({ batchSize: 2, maxPerRun: 3 });
+    const time = clock("2026-12-15T00:00:00Z");
+    for (let index = 1; index <= 3; index += 1) {
+      store.stage(
+        creative(index, `2026-12-14T00:0${String(index)}:00Z`, {
+          platform_refs: refs(`gone_${String(index)}`),
+          ad_refs: [],
+        }),
+      );
+    }
+    expect(await runEnrichmentApply({ ...deps, now: time.now })).toMatchObject({ processed: 3, pending: 3 });
+
+    time.advance(HOUR_MS);
+    const mediaId = store.addMedia("META", META, "video_new");
+    const fresh = creative(9, "2026-12-14T23:00:00Z", { platform_refs: refs("video_new"), ad_refs: [] });
+    store.stage(fresh);
+    const result = await runEnrichmentApply({ ...deps, now: time.now, maxPerRun: 1 });
+
+    expect(result).toMatchObject({ processed: 1, applied: 1, pending: 0 });
+    expect(store.isApplied(fresh.asset_id)).toBe(true);
+    expect(store.media.get(mediaId)?.creativeId).not.toBeNull();
+  });
+
+  it("does not merge a second asset into a Creative that pHash grouped with another asset", async () => {
+    const { store, deps } = setup();
+    const time = clock("2026-12-15T00:00:00Z");
+    const first = store.addMedia("META", META, "cut_a");
+    const second = store.addMedia("META", META, "cut_b");
+    const assetA = creative(1, "2026-12-14T00:00:00Z", {
+      platform_refs: refs("cut_a"),
+      ad_refs: [],
+      naming: { ...creative(1, "2026-12-14T00:00:00Z").naming, concept: "tutorial" },
+    });
+    store.stage(assetA);
+    await runEnrichmentApply({ ...deps, now: time.now });
+    const creativeA = store.media.get(first)?.creativeId ?? "";
+    store.link(second, creativeA, "phash");
+
+    const assetB = creative(2, "2026-12-14T01:00:00Z", {
+      platform_refs: refs("cut_b"),
+      ad_refs: [],
+      naming: { ...creative(2, "2026-12-14T01:00:00Z").naming, concept: "before_after" },
+    });
+    store.stage(assetB);
+    const result = await runEnrichmentApply({ ...deps, now: time.now });
+
+    expect(result).toMatchObject({ applied: 1, createdCreatives: 1, relinkedMedia: 1 });
+    const creativeB = store.media.get(second)?.creativeId ?? "";
+    expect(creativeB).not.toBe(creativeA);
+    expect(store.linksOf(second)).toEqual([expect.objectContaining({ source: "enrichment", creativeId: creativeB })]);
+    expect(store.linksOf(first)).toEqual([expect.objectContaining({ source: "enrichment", creativeId: creativeA })]);
+    expect(store.ownerOf(creativeA)).toBe(assetA.asset_id);
+    expect(store.ownerOf(creativeB)).toBe(assetB.asset_id);
+    expect(store.effective(creativeA, "concept")).toMatchObject({ value: "tutorial" });
+    expect(store.effective(creativeB, "concept")).toMatchObject({ value: "before_after" });
+  });
+
+  it("leaves a Platform Media that another asset already owns in place and reports it", async () => {
+    const { store, deps, warnings } = setup();
+    const shared = store.addMedia("META", META, "shared");
+    const own = store.addMedia("META", META, "own");
+    const assetA = creative(1, "2026-12-14T00:00:00Z", { platform_refs: refs("shared"), ad_refs: [] });
+    store.stage(assetA);
+    await runEnrichmentApply(deps);
+    const creativeA = store.media.get(shared)?.creativeId;
+
+    store.stage(creative(2, "2026-12-14T01:00:00Z", { platform_refs: refs("shared", "own"), ad_refs: [] }));
+    const result = await runEnrichmentApply(deps);
+
+    expect(result).toMatchObject({ applied: 1, contestedMedia: 1, relinkedMedia: 1, createdCreatives: 1 });
+    expect(store.media.get(shared)?.creativeId).toBe(creativeA);
+    expect(store.media.get(own)?.creativeId).not.toBe(creativeA);
+    expect(warnings).toEqual([expect.stringContaining("shares 1 Platform Media")]);
+  });
+
+  it("removes enrichment attributes that a newer version of the asset no longer yields", async () => {
+    const { store, deps } = setup();
+    const mediaId = store.addMedia("META", META, "video_77");
+    const base = creative(1, "2026-12-14T00:00:00Z", { platform_refs: refs("video_77"), ad_refs: [] });
+    store.stage({ ...base, naming: { ...base.naming, concept: "tutorial" } });
+    await runEnrichmentApply(deps);
+    const creativeId = store.media.get(mediaId)?.creativeId ?? "";
+    expect(store.effective(creativeId, "concept")).toMatchObject({ source: "enrichment", value: "tutorial" });
+
+    store.stage({ ...base, updated_at: "2026-12-14T02:00:00Z", naming: { ...base.naming, concept: null } });
+    await runEnrichmentApply(deps);
+
+    expect(store.effective(creativeId, "concept")).toBeUndefined();
+    expect(store.effective(creativeId, "aspect_ratio")).toMatchObject({ source: "enrichment", value: "9x16" });
   });
 
   it("applies the matched part right away and keeps the row pending for the unmatched reference", async () => {
     const { store, deps } = setup();
+    const time = clock("2026-12-15T00:00:00Z");
     const mediaId = store.addMedia("META", META, "video_77");
     const item = creative(1, "2026-12-14T00:00:00Z", { platform_refs: refs("video_77", "video_late"), ad_refs: [] });
     store.stage(item);
 
-    expect(await runEnrichmentApply(deps)).toMatchObject({ pending: 1, applied: 0, relinkedMedia: 1 });
+    expect(await runEnrichmentApply({ ...deps, now: time.now })).toMatchObject({
+      pending: 1,
+      applied: 0,
+      relinkedMedia: 1,
+    });
     expect(store.linksOf(mediaId)).toHaveLength(1);
     expect(store.isApplied(item.asset_id)).toBe(false);
 
     const late = store.addMedia("META", META, "video_late");
-    expect(await runEnrichmentApply(deps)).toMatchObject({ applied: 1, relinkedMedia: 1, createdCreatives: 0 });
+    time.advance(HOUR_MS);
+    expect(await runEnrichmentApply({ ...deps, now: time.now })).toMatchObject({
+      applied: 1,
+      relinkedMedia: 1,
+      createdCreatives: 0,
+    });
     expect(store.media.get(late)?.creativeId).toBe(store.media.get(mediaId)?.creativeId);
     expect(store.creatives.size).toBe(1);
   });
