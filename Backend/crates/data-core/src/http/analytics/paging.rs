@@ -22,31 +22,51 @@ impl SortValue {
     }
 }
 
-// A row ready for ordering: its sort value (None when the metric is Pending or undefined), its id for ties, and the
-// row itself.
+// A row ready for ordering: its sort value (None when the metric is Pending or undefined), its id and the rest of its
+// row key for ties, and the row itself. `unit` tells apart rows of one id, such as the Evaluation units of one Creative
+// (Ad Platform, App, OS); it is empty where the id alone is the row key.
 #[derive(Debug, Clone)]
 pub struct Keyed<T> {
     pub id: Uuid,
+    pub unit: String,
     pub key: Option<SortValue>,
     pub item: T,
 }
 
-fn compare(left: (&Option<SortValue>, &Uuid), right: (&Option<SortValue>, &Uuid), order: SortOrder) -> Ordering {
-    match (left.0, right.0) {
+struct Rank<'a> {
+    key: &'a Option<SortValue>,
+    id: &'a Uuid,
+    unit: &'a str,
+}
+
+impl<T> Keyed<T> {
+    fn rank(&self) -> Rank<'_> {
+        Rank {
+            key: &self.key,
+            id: &self.id,
+            unit: &self.unit,
+        }
+    }
+}
+
+fn compare(left: &Rank<'_>, right: &Rank<'_>, order: SortOrder) -> Ordering {
+    let ranked = match (left.key, right.key) {
         // A row with no value comes last whichever way the sort runs.
-        (None, None) => left.1.cmp(right.1),
+        (None, None) => Ordering::Equal,
         (None, Some(_)) => Ordering::Greater,
         (Some(_), None) => Ordering::Less,
         (Some(a), Some(b)) => {
             let ranked = a.cmp_value(b);
-            let ranked = if order == SortOrder::Desc {
+            if order == SortOrder::Desc {
                 ranked.reverse()
             } else {
                 ranked
-            };
-            ranked.then_with(|| left.1.cmp(right.1))
+            }
         }
-    }
+    };
+    ranked
+        .then_with(|| left.id.cmp(right.id))
+        .then_with(|| left.unit.cmp(right.unit))
 }
 
 impl SortValue {
@@ -61,20 +81,31 @@ impl SortValue {
 }
 
 pub fn sort<T>(items: &mut [Keyed<T>], order: SortOrder) {
-    items.sort_by(|a, b| compare((&a.key, &a.id), (&b.key, &b.id), order));
+    items.sort_by(|a, b| compare(&a.rank(), &b.rank(), order));
 }
 
-// The position a page stopped at: the last row's sort value and id, plus the sort it belongs to so a cursor cannot be
-// replayed against another ordering.
+// The position a page stopped at: the last row's sort value, id and unit, plus the sort it belongs to so a cursor
+// cannot be replayed against another ordering.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Position {
     pub field: String,
     pub order: SortOrder,
     pub key: Option<SortValue>,
     pub id: Uuid,
+    pub unit: String,
 }
 
-const VERSION: &str = "1";
+const VERSION: &str = "2";
+
+impl Position {
+    fn rank(&self) -> Rank<'_> {
+        Rank {
+            key: &self.key,
+            id: &self.id,
+            unit: &self.unit,
+        }
+    }
+}
 
 impl Position {
     pub fn encode(&self) -> String {
@@ -84,15 +115,21 @@ impl Position {
             Some(SortValue::Number(number)) => format!("n{number}"),
             Some(SortValue::Text(text)) => format!("t{text}"),
         };
-        let plain = format!("{VERSION}|{}|{order}|{}|{key}", self.field, self.id.simple());
-        plain.bytes().map(|byte| format!("{byte:02x}")).collect()
+        let plain = format!(
+            "{VERSION}|{}|{order}|{}|{}|{key}",
+            self.field,
+            self.id.simple(),
+            self.unit
+        );
+        base64url(plain.as_bytes())
     }
 
     pub fn decode(cursor: &str, field: &str, order: SortOrder) -> Result<Self, ApiError> {
         let invalid = || ApiError::invalid("cursor is not valid for this query");
-        let plain = unhex(cursor).ok_or_else(invalid)?;
-        let mut parts = plain.splitn(5, '|');
-        let (version, cursor_field, cursor_order, id, key) = (
+        let plain = unbase64url(cursor).ok_or_else(invalid)?;
+        let mut parts = plain.splitn(6, '|');
+        let (version, cursor_field, cursor_order, id, unit, key) = (
+            parts.next().ok_or_else(invalid)?,
             parts.next().ok_or_else(invalid)?,
             parts.next().ok_or_else(invalid)?,
             parts.next().ok_or_else(invalid)?,
@@ -114,26 +151,59 @@ impl Position {
             order,
             key,
             id: Uuid::parse_str(id).map_err(|_| invalid())?,
+            unit: unit.to_owned(),
         })
     }
 }
 
-fn unhex(text: &str) -> Option<String> {
-    if !text.len().is_multiple_of(2) || !text.is_ascii() {
+// The cursor travels as unpadded base64url: opaque, URL safe, and compact enough for a 48 character name and a unit key
+// to stay inside the 512 character bound.
+const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+fn base64url(bytes: &[u8]) -> String {
+    let mut text = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let group = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |group, (at, byte)| group | (u32::from(*byte) << (16 - 8 * at)));
+        for at in 0..=chunk.len() {
+            let index = (group >> (18 - 6 * at)) & 0x3f;
+            if let Some(symbol) = usize::try_from(index).ok().and_then(|index| ALPHABET.get(index)) {
+                text.push(char::from(*symbol));
+            }
+        }
+    }
+    text
+}
+
+fn unbase64url(text: &str) -> Option<String> {
+    if text.len() % 4 == 1 {
         return None;
     }
-    let bytes: Option<Vec<u8>> = (0..text.len())
-        .step_by(2)
-        .map(|at| text.get(at..at + 2).and_then(|pair| u8::from_str_radix(pair, 16).ok()))
-        .collect();
-    String::from_utf8(bytes?).ok()
+    let mut bytes = Vec::with_capacity(text.len() / 4 * 3 + 2);
+    for chunk in text.as_bytes().chunks(4) {
+        let mut group = 0u32;
+        for (at, symbol) in chunk.iter().enumerate() {
+            let index = ALPHABET.iter().position(|candidate| candidate == symbol)?;
+            group |= u32::try_from(index).ok()? << (18 - 6 * at);
+        }
+        let whole = chunk.len() - 1;
+        // Bits past the last whole byte must be zero, so each cursor has exactly one spelling.
+        if whole < 3 && group & (0xff_ffff >> (8 * whole)) != 0 {
+            return None;
+        }
+        for at in 0..whole {
+            bytes.push(u8::try_from((group >> (16 - 8 * at)) & 0xff).ok()?);
+        }
+    }
+    String::from_utf8(bytes).ok()
 }
 
 // Rows that come after the cursor in the order the slice is sorted in. The slice must already be sorted.
 pub fn after<'a, T>(items: &'a [Keyed<T>], position: &Position) -> &'a [Keyed<T>] {
-    let start = items.partition_point(|item| {
-        compare((&item.key, &item.id), (&position.key, &position.id), position.order) != Ordering::Greater
-    });
+    let start =
+        items.partition_point(|item| compare(&item.rank(), &position.rank(), position.order) != Ordering::Greater);
     items.get(start..).unwrap_or(&[])
 }
 
@@ -159,6 +229,7 @@ pub fn page<'a, T>(
             order,
             key: last.key.clone(),
             id: last.id,
+            unit: last.unit.clone(),
         }),
         _ => None,
     };
@@ -182,6 +253,7 @@ mod tests {
             .iter()
             .map(|(n, value)| Keyed {
                 id: id(*n),
+                unit: String::new(),
                 key: value.and_then(num),
                 item: *n,
             })
@@ -214,6 +286,7 @@ mod tests {
                 order: SortOrder::Desc,
                 key: last.key.clone(),
                 id: last.id,
+                unit: String::new(),
             };
             assert_eq!(order_of(after(&data, &position)), expected, "after row {stop}");
         }
@@ -263,6 +336,7 @@ mod tests {
             order: SortOrder::Desc,
             key: num("8"),
             id: id(99),
+            unit: String::new(),
         };
         assert_eq!(order_of(after(&data, &gone)), vec![2, 3]);
     }
@@ -280,6 +354,7 @@ mod tests {
                 order: SortOrder::Asc,
                 key,
                 id: id(7),
+                unit: String::new(),
             };
             let decoded = Position::decode(&position.encode(), "cpi", SortOrder::Asc).unwrap();
             assert_eq!(decoded, position);
@@ -293,6 +368,7 @@ mod tests {
             order: SortOrder::Asc,
             key: num("1"),
             id: id(7),
+            unit: String::new(),
         };
         let cursor = position.encode();
         assert!(Position::decode(&cursor, "roas", SortOrder::Asc).is_err());
@@ -311,6 +387,7 @@ mod tests {
             order: SortOrder::Desc,
             key: Some(SortValue::name(&name)),
             id: id(u128::MAX),
+            unit: format!("google_ads:android:{}", id(u128::MAX).simple()),
         };
         assert!(position.encode().len() <= 512, "{}", position.encode().len());
     }
@@ -322,5 +399,66 @@ mod tests {
             panic!("a name is text");
         };
         assert_eq!(text.chars().count(), NAME_KEY_CHARS);
+    }
+
+    #[test]
+    fn rows_of_one_id_and_one_value_are_told_apart_by_their_unit_and_each_is_paged_once() {
+        let unit_rows = |units: &[(&str, Option<&str>)]| -> Vec<Keyed<String>> {
+            units
+                .iter()
+                .map(|(unit, value)| Keyed {
+                    id: id(1),
+                    unit: (*unit).to_owned(),
+                    key: value.and_then(num),
+                    item: (*unit).to_owned(),
+                })
+                .collect()
+        };
+        for order in [SortOrder::Asc, SortOrder::Desc] {
+            let mut data = unit_rows(&[
+                ("tiktok:ios", Some("5")),
+                ("meta:android", Some("5")),
+                ("meta:ios", None),
+                ("tiktok:android", None),
+            ]);
+            sort(&mut data, order);
+            let mut seen = Vec::new();
+            let mut position: Option<Position> = None;
+            loop {
+                let page = page(&data, position.as_ref(), 1, "cpi", order);
+                seen.extend(page.items.iter().map(|row| row.item.clone()));
+                match page.next {
+                    Some(next) => position = Some(Position::decode(&next.encode(), "cpi", order).unwrap()),
+                    None => break,
+                }
+            }
+            assert_eq!(seen, ["meta:android", "tiktok:ios", "meta:ios", "tiktok:android"]);
+        }
+    }
+
+    #[test]
+    fn a_cursor_keeps_its_unit_and_refuses_a_spelling_with_stray_bits() {
+        let position = Position {
+            field: "display_name".to_owned(),
+            order: SortOrder::Asc,
+            key: Some(SortValue::name("Twin")),
+            id: id(4),
+            unit: "meta:android:00000000000040008000000000000a1".to_owned(),
+        };
+        let cursor = position.encode();
+        assert!(
+            cursor
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+        );
+        assert_eq!(
+            Position::decode(&cursor, "display_name", SortOrder::Asc).unwrap(),
+            position
+        );
+        assert_eq!(base64url(b"ab"), "YWI");
+        assert_eq!(unbase64url("YWI").as_deref(), Some("ab"));
+        assert!(unbase64url("YWJ").is_none());
+        assert!(unbase64url("Y").is_none());
+        assert!(unbase64url("YW=").is_none());
     }
 }

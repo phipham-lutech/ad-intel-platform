@@ -115,8 +115,10 @@ pub async fn handle(
             .map_or(!cohort_cell.has_rows(), |found| found.platform_only);
         let thumbnail = thumbnails.get(&(row.creative_id, row.platform_code.clone())).cloned();
         let sort = sort_key(field, &display_name, &figures, hook_rate, evaluation.as_ref());
+        // One Creative has a row per Evaluation unit, so ties are broken on the whole unit, not on the Creative alone.
         items.push(Keyed {
             id: row.creative_id,
+            unit: format!("{}:{}:{}", row.platform_code, row.os, row.app_id.simple()),
             key: sort,
             item: Item {
                 row,

@@ -77,6 +77,7 @@ pub async fn handle(
         let key = sort_key(field, &row, &figures, evaluation.as_ref());
         items.push(Keyed {
             id: row.campaign_id,
+            unit: String::new(),
             key,
             item: Item {
                 row,

@@ -383,3 +383,70 @@ async fn creative_filters_sort_and_cursor() {
     }
     db.drop_database().await;
 }
+
+// One Creative running as several Evaluation units (two Ad Platforms, two OSes) gives rows that share its name and, for
+// a platform-only unit, its empty CPI: paging must still return every one of them exactly once.
+#[tokio::test]
+async fn the_cursor_returns_every_unit_of_a_creative_that_runs_on_several_platforms_and_oses() {
+    let Some((db, router)) = scenario().await else { return };
+    let twin = "00000000-0000-4000-8000-0000000000d4";
+    run(
+        &db.pool,
+        &format!("INSERT INTO creatives (id, display_name) VALUES ('{twin}', 'Twin D')"),
+    )
+    .await;
+    for (platform, os) in [
+        ("meta", "android"),
+        ("tiktok", "android"),
+        ("meta", "ios"),
+        ("tiktok", "ios"),
+    ] {
+        seed_creative_daily(
+            &db.pool,
+            &CreativeDaily {
+                creative: twin,
+                app: APP_A,
+                os,
+                platform,
+                spend: "10",
+                impressions: 1_000,
+                clicks: 10,
+                ct: None,
+                hooks: None,
+            },
+        )
+        .await;
+    }
+    for (field, order) in [
+        ("display_name", "asc"),
+        ("display_name", "desc"),
+        ("cpi", "asc"),
+        ("spend_usd", "desc"),
+    ] {
+        let whole = call(&router, "creative-list", creative_query(&[APP_A], field, order, 50)).await;
+        let total = whole.body["total"].as_u64().unwrap();
+        assert_eq!(creatives(&whole).iter().filter(|id| id.as_str() == twin).count(), 4);
+        let mut seen: Vec<(String, String, String)> = Vec::new();
+        let mut cursor = Value::Null;
+        for _ in 0..20 {
+            let mut query = creative_query(&[APP_A], field, order, 1);
+            query["cursor"] = cursor.clone();
+            let page = call(&router, "creative-list", query).await;
+            let _: AnalyticsCreativeList = page.contract();
+            for row in page.body["rows"].as_array().unwrap() {
+                let text = |key: &str| row[key].as_str().unwrap().to_owned();
+                seen.push((text("creative_id"), text("platform_code"), text("os")));
+            }
+            cursor = page.body["next_cursor"].clone();
+            if cursor.is_null() {
+                break;
+            }
+        }
+        assert_eq!(seen.len() as u64, total, "sort {field} {order}: {seen:?}");
+        let mut distinct = seen.clone();
+        distinct.sort();
+        distinct.dedup();
+        assert_eq!(distinct.len(), seen.len(), "sort {field} {order}: a row came twice");
+    }
+    db.drop_database().await;
+}
