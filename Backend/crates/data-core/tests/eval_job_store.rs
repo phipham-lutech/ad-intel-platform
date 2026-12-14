@@ -17,7 +17,7 @@ const APP_ID: &str = "00000000-0000-0000-0000-0000000000a1";
 const ACCOUNT_ID: &str = "00000000-0000-0000-0000-0000000000b1";
 const FORMULA_A: &str = "00000000-0000-0000-0000-0000000000f1";
 const FORMULA_B: &str = "00000000-0000-0000-0000-0000000000f2";
-const MIGRATIONS: [&str; 10] = [
+const MIGRATIONS: [&str; 11] = [
     "20261213000100_create_apps_and_ad_platforms.sql",
     "20261213000110_create_credentials_and_ad_accounts.sql",
     "20261213000120_create_creatives_and_platform_media.sql",
@@ -28,6 +28,7 @@ const MIGRATIONS: [&str; 10] = [
     "20261213000300_create_iam_core.sql",
     "20261213000320_create_formula_versions.sql",
     "20261213000330_create_evaluations_and_label_history.sql",
+    "20261213000370_create_ai_and_insights.sql",
 ];
 const WEIGHTS: &str = r#"{"rev": 0.35, "acq": 0.20, "conv": 0.15, "ret": 0.10, "stab": 0.10, "trust": 0.10}"#;
 
@@ -88,9 +89,12 @@ impl Isolated {
                 .await
                 .unwrap_or_else(|error| panic!("{file}: {error}"));
         }
-        pool.execute("CREATE TABLE fact_cohort_daily_test PARTITION OF fact_cohort_daily FOR VALUES FROM ('2026-01-01') TO ('2027-01-01')")
-            .await
-            .unwrap();
+        pool.execute(
+            "CREATE TABLE fact_cohort_daily_test PARTITION OF fact_cohort_daily \
+             FOR VALUES FROM ('2026-01-01') TO ('2027-01-01')",
+        )
+        .await
+        .unwrap();
         Self { pool, admin, schema }
     }
 
@@ -214,7 +218,8 @@ async fn seed_platform_only_creatives(pool: &PgPool) {
     // The Campaign's own delivery is not Mapped to the App here, so it shows up as Ad Account Spend only.
     sqlx::query(
         "INSERT INTO agg_campaign_daily (reporting_date, campaign_id, platform_code, spend_usd) \
-         SELECT d::date, $1::uuid, 'meta', 1500 FROM generate_series('2026-11-01'::date, '2026-12-15'::date, interval '1 day') d",
+         SELECT d::date, $1::uuid, 'meta', 1500 \
+         FROM generate_series('2026-11-01'::date, '2026-12-15'::date, interval '1 day') d",
     )
     .bind(campaign_id(99))
     .execute(pool)
@@ -347,6 +352,66 @@ async fn running_a_day_again_does_not_add_records() {
 }
 
 #[tokio::test]
+async fn a_subject_missing_from_a_re_run_loses_its_rows_of_that_day() {
+    let Some(url) = database_url("re-run convergence") else {
+        return;
+    };
+    let db = Isolated::open(&url, "converge").await;
+    seed_base(&db.pool, "iaa").await;
+    seed_formula(&db.pool, FORMULA_A, r#"{"winner_min_days": 7}"#).await;
+    seed_campaigns(&db.pool).await;
+
+    run(&db.pool, "2026-12-13").await;
+    run(&db.pool, "2026-12-14").await;
+    // A Recommendation was shown for one Campaign's Evaluation of the day; it keeps pointing at that row.
+    sqlx::query(
+        "WITH run AS (INSERT INTO ai_runs (purpose, provider, model, prompt_version) \
+             VALUES ('EVALUATION_EXPLAIN', 'test', 'test', 'v1') RETURNING id) \
+         INSERT INTO recommendations (evaluation_id, ai_run_id, verdict) \
+         SELECT e.id, run.id, 'hold' FROM evaluations e, run \
+         WHERE e.eval_date = '2026-12-14' AND e.subject_id = $1::uuid",
+    )
+    .bind(campaign_id(4))
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    // The Spend of two Campaigns is revised away, so a re-run of the day no longer finds them.
+    sqlx::query("DELETE FROM agg_campaign_daily WHERE campaign_id = ANY($1::uuid[])")
+        .bind(vec![campaign_id(4), campaign_id(5)])
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let again = run(&db.pool, "2026-12-14").await;
+
+    assert_eq!(again.evaluations, 3);
+    let day_rows = "SELECT count(*) FROM evaluations WHERE eval_date = '2026-12-14'";
+    assert_eq!(
+        count(&db.pool, day_rows).await,
+        4,
+        "the row a Recommendation points at is kept"
+    );
+    let gone = format!(
+        "SELECT count(*) FROM evaluations WHERE eval_date = '2026-12-14' AND subject_id = '{}'",
+        campaign_id(5)
+    );
+    assert_eq!(count(&db.pool, &gone).await, 0);
+    let history = format!(
+        "SELECT count(*) FROM label_history WHERE subject_id = '{}'",
+        campaign_id(5)
+    );
+    assert_eq!(count(&db.pool, &history).await, 1, "the earlier day keeps its rows");
+    assert_eq!(
+        count(
+            &db.pool,
+            "SELECT count(*) FROM evaluations WHERE eval_date = '2026-12-13'"
+        )
+        .await,
+        5
+    );
+    db.close().await;
+}
+
+#[tokio::test]
 async fn a_new_formula_version_applies_from_the_next_evaluation_day() {
     let Some(url) = database_url("formula change") else {
         return;
@@ -404,8 +469,8 @@ async fn evaluations_record_scores_gates_trust_and_the_label_history_reason() {
     run(&db.pool, "2026-12-14").await;
 
     let best: (String, String, String, String, i32, String, String, bool) = sqlx::query_as(
-        "SELECT label, score::text, data_trust::text, cohort_age, peer_size, peer_group_key, gates::text, platform_only \
-         FROM evaluations WHERE subject_id = $1::uuid",
+        "SELECT label, score::text, data_trust::text, cohort_age, peer_size, peer_group_key, gates::text, \
+             platform_only FROM evaluations WHERE subject_id = $1::uuid",
     )
     .bind(campaign_id(5))
     .fetch_one(&db.pool)
@@ -499,16 +564,20 @@ async fn a_label_change_on_a_later_day_adds_one_history_row_and_keeps_the_earlie
 
     run(&db.pool, "2026-12-14").await;
     // The weakest Campaign now brings more installs and revenue than all the others, so it leads the Peer Group.
-    sqlx::query("UPDATE fact_cohort_daily SET ad_rev = jsonb_build_object('d7', '900'), attributed_installs = 200 WHERE campaign_id = $1::uuid")
-        .bind(campaign_id(1))
-        .execute(&db.pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE fact_cohort_daily SET ad_rev = jsonb_build_object('d7', '900'), attributed_installs = 200 \
+         WHERE campaign_id = $1::uuid",
+    )
+    .bind(campaign_id(1))
+    .execute(&db.pool)
+    .await
+    .unwrap();
     run(&db.pool, "2026-12-15").await;
     run(&db.pool, "2026-12-15").await;
 
     let history: Vec<(String, Option<String>, String)> = sqlx::query_as(
-        "SELECT changed_on::text, from_label, to_label FROM label_history WHERE subject_id = $1::uuid ORDER BY changed_on",
+        "SELECT changed_on::text, from_label, to_label FROM label_history \
+         WHERE subject_id = $1::uuid ORDER BY changed_on",
     )
     .bind(campaign_id(1))
     .fetch_all(&db.pool)

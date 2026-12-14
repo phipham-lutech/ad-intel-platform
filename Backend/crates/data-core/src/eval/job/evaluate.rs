@@ -139,6 +139,7 @@ pub fn evaluate_scope(input: &ScopeInput<'_>) -> Result<Vec<EvaluationRecord>, E
                 measured: &item.measured,
                 trust: &item.basis,
                 past_scores,
+                previous_label: previous,
             });
             EvaluationRecord {
                 eval_date: input.window.eval_date,
@@ -397,6 +398,30 @@ mod tests {
         assert_eq!(again[0].inputs_hash, repeated[0].inputs_hash);
         assert_ne!(again[0].inputs_hash, changed[0].inputs_hash);
         assert_ne!(again[0].inputs_hash, again[1].inputs_hash);
+    }
+
+    #[test]
+    fn the_hash_covers_the_previous_label_and_the_instant_of_the_run() {
+        let scope = scope("formula-1");
+        let base = evaluate_scope(&input(&scope, five(&[]))).unwrap();
+        let mut labelled = input(&scope, five(&[]));
+        labelled.previous_labels.insert(
+            SubjectKey {
+                level: Level::Campaign,
+                subject_id: "campaign-0".to_owned(),
+                platform_code: "meta".to_owned(),
+            },
+            Label::Winner,
+        );
+        let mut later = input(&scope, five(&[]));
+        later.as_of = Utc.with_ymd_and_hms(2026, 12, 14, 9, 30, 0).unwrap();
+
+        let with_label = evaluate_scope(&labelled).unwrap();
+        let run_later = evaluate_scope(&later).unwrap();
+
+        assert_ne!(base[0].inputs_hash, with_label[0].inputs_hash);
+        assert_eq!(base[1].inputs_hash, with_label[1].inputs_hash);
+        assert_ne!(base[0].inputs_hash, run_later[0].inputs_hash);
     }
 
     #[test]

@@ -17,8 +17,8 @@ pub struct DeliveryDay {
     pub hook_views: Option<i64>,
 }
 
-// One install day of Adjust Cohort figures of one subject, at the Cohort Age of the Evaluation. None is Pending (NULL in
-// fact_cohort_daily or a missing key of the age map): the MMP has not delivered it.
+// One install day of Adjust Cohort figures of one subject, at the Cohort Age of the Evaluation. None is Pending (NULL
+// in fact_cohort_daily or a missing key of the age map): the MMP has not delivered it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CohortDay {
     pub install_date: NaiveDate,

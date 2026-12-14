@@ -5,7 +5,7 @@ use std::time::Duration;
 use sqlx::postgres::PgPoolOptions;
 use tokio::sync::watch;
 
-use super::listener::{EvaluationListener, EvaluationRunner, PgEvaluationRunner};
+use super::listener::{EvaluationListener, EvaluationRunner, PgEvaluationRunner, backoff};
 use super::run::RunSettings;
 use super::window::{DEFAULT_LOOKBACK_DAYS, DEFAULT_WINDOW_DAYS};
 use crate::ingest::bus::{BusError, StreamBus};
@@ -170,8 +170,39 @@ impl EvaluationRuntime {
     }
 }
 
+// Calls `connect` until it succeeds, waiting a growing delay between failures, so a Postgres or Redis that is not up
+// yet at boot (compose start order, a network blip) only delays the job. Returns None when `shutdown` turns true first.
+async fn connect_with_retry<T, E, F, Fut>(mut shutdown: watch::Receiver<bool>, mut connect: F) -> Option<T>
+where
+    E: fmt::Display,
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<T, E>>,
+{
+    let mut failures: u32 = 0;
+    while !*shutdown.borrow() {
+        match connect().await {
+            Ok(connected) => return Some(connected),
+            Err(error) => {
+                failures = failures.saturating_add(1);
+                let delay = backoff(failures);
+                tracing::error!(%error, ?delay, attempt = failures, "daily evaluation job could not start, retrying");
+                tokio::select! {
+                    () = tokio::time::sleep(delay) => {}
+                    changed = shutdown.changed() => {
+                        if changed.is_err() {
+                            return None;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 // Starts the evaluation listener for the consumer role. Without DATABASE_URL and REDIS_URL the job is left off and says
-// so: a deployment that has not configured them is not an error of the other roles. Returns when `shutdown` turns true.
+// so: a deployment that has not configured them is not an error of the other roles. An unreachable Postgres or Redis is
+// retried until it answers. Returns when `shutdown` turns true.
 pub async fn run_evaluation_job(shutdown: watch::Receiver<bool>) {
     let config = match EvalJobConfig::from_env() {
         Ok(config) => config,
@@ -180,13 +211,12 @@ pub async fn run_evaluation_job(shutdown: watch::Receiver<bool>) {
             return;
         }
     };
-    match EvaluationRuntime::connect(&config).await {
-        Ok(runtime) => {
-            tracing::info!(group = %config.group, stream = %config.stream, "daily evaluation job started");
-            runtime.run(shutdown).await;
-        }
-        Err(error) => tracing::error!(%error, "daily evaluation job could not start"),
-    }
+    let Some(runtime) = connect_with_retry(shutdown.clone(), || EvaluationRuntime::connect(&config)).await else {
+        tracing::info!("daily evaluation job stopped before it could start");
+        return;
+    };
+    tracing::info!(group = %config.group, stream = %config.stream, "daily evaluation job started");
+    runtime.run(shutdown).await;
 }
 
 #[cfg(test)]
@@ -204,6 +234,35 @@ mod tests {
 
     fn load(values: &HashMap<&'static str, &'static str>) -> Result<EvalJobConfig, EvalConfigError> {
         EvalJobConfig::from_lookup(|name| values.get(name).map(|value| (*value).to_owned()))
+    }
+
+    #[tokio::test]
+    async fn a_failed_connect_is_retried_until_it_succeeds() {
+        let (_stop, stopped) = watch::channel(false);
+        let attempts = std::sync::atomic::AtomicU32::new(0);
+
+        let connected = connect_with_retry(stopped, || async {
+            let attempt = attempts.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            if attempt < 4 { Err(attempt) } else { Ok(attempt) }
+        })
+        .await;
+
+        assert_eq!(connected, Some(4));
+    }
+
+    #[tokio::test]
+    async fn shutdown_ends_the_connect_retries() {
+        let (stop, stopped) = watch::channel(false);
+        let attempts = std::sync::atomic::AtomicU32::new(0);
+        let retrying = connect_with_retry(stopped, || async {
+            if attempts.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 2 {
+                let _ = stop.send(true);
+            }
+            Err::<(), _>("down")
+        });
+
+        assert_eq!(retrying.await, None);
+        assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 3);
     }
 
     #[test]

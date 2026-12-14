@@ -209,7 +209,7 @@ impl EvaluationListener {
     }
 }
 
-fn backoff(failures: u32) -> Duration {
+pub(super) fn backoff(failures: u32) -> Duration {
     let factor = 2u32.saturating_pow(failures.saturating_sub(1).min(8));
     MIN_BACKOFF.saturating_mul(factor).min(MAX_BACKOFF)
 }

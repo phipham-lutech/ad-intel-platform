@@ -1,5 +1,5 @@
 use chrono::{DateTime, NaiveDate, Utc};
-use contracts::events_v1::{CohortBatchCompleted, Event};
+use contracts::events_v1::{CohortBatchCompleted, CohortBatchCompletedBatch, Event};
 use sqlx::types::Uuid;
 
 use crate::ingest::time::REPORTING_TIMEZONE;
@@ -30,12 +30,15 @@ impl std::fmt::Display for TriggerError {
 
 impl std::error::Error for TriggerError {}
 
-// Only a Cohort batch can change what an Evaluation reads, so only `cohort.batch.completed` triggers one; every other
-// event of the stream is None. Every batch kind triggers: the Evaluation of a day is written by upsert, so running it
-// again for the same day converges on the same rows.
+// The Evaluation of a day follows the Cohort Maturity batch (spec 8.2, FR-EVA-02), so only a `cohort.batch.completed`
+// of that kind triggers one. An hourly `mmp_hot` or a `backfill` batch would rewrite the day on partial data before the
+// day's Cohort pull; every other event of the stream is None too. A redelivered event converges on the same rows,
+// because the Evaluation of a day is written by upsert.
 pub fn trigger_of(event: &Event) -> Result<Option<EvalTrigger>, TriggerError> {
     match event {
-        Event::CohortBatchCompleted(batch) => read(batch).map(Some),
+        Event::CohortBatchCompleted(batch) if batch.batch == CohortBatchCompletedBatch::CohortMaturity => {
+            read(batch).map(Some)
+        }
         _ => Ok(None),
     }
 }
@@ -110,13 +113,9 @@ mod tests {
     }
 
     #[test]
-    fn every_batch_kind_triggers_an_evaluation() {
-        for batch in ["cohort_maturity", "mmp_hot", "backfill"] {
-            assert!(
-                trigger_of(&cohort_batch("2026-12-14T20:00:00.000Z", batch))
-                    .unwrap()
-                    .is_some()
-            );
+    fn only_the_cohort_maturity_batch_triggers_an_evaluation() {
+        for batch in ["mmp_hot", "backfill"] {
+            assert_eq!(trigger_of(&cohort_batch("2026-12-14T20:00:00.000Z", batch)), Ok(None));
         }
     }
 

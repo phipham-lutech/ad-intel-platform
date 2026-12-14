@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 use super::measure::Measured;
 use super::trust::TrustBasis;
 use super::window::EvalWindow;
-use crate::eval::label::DailyPoint;
+use crate::eval::label::{DailyPoint, Label};
 use crate::eval::score::{PeerGroupKey, SubjectMetrics};
 use crate::metrics::{Derived, Reading};
 use rust_decimal::Decimal;
@@ -64,6 +64,7 @@ fn trust(basis: &TrustBasis) -> Value {
         "expected_hours": inputs.expected_hours,
         "tier": format!("{:?}", inputs.tier),
         "last_synced_at": basis.last_synced_at.map(|at| at.to_rfc3339()),
+        "last_sync_age_seconds": inputs.last_sync_age.as_secs(),
         "spend_7d_usd": number(inputs.spend_7d_usd),
         "revisions": inputs.revisions.iter().map(|revision| json!({
             "old": number(revision.old_spend_usd),
@@ -81,12 +82,14 @@ pub struct HashParts<'a> {
     pub measured: &'a Measured,
     pub trust: &'a TrustBasis,
     pub past_scores: &'a [Option<Decimal>],
+    pub previous_label: Option<Label>,
 }
 
-// SHA-256 over everything the Evaluation of one subject was computed from: the Formula Version with its weights and
-// thresholds, the Peer Group key, the window, the measured figures, the Data Trust inputs and the earlier Scores of the
-// Good Time Ratio. The same inputs give the same hash, so a changed hash on a re-run means the data under the
-// Evaluation moved. serde_json writes object keys in sorted order, which fixes the byte layout.
+// SHA-256 over everything the Evaluation of one subject was computed from: the Formula Version with its weights
+// and thresholds, the Peer Group key, the window, the measured figures, the Data Trust inputs (with the age of the last
+// sync at the instant of the run, which sets Freshness), the earlier Scores of the Good Time Ratio and the previous
+// Label. The same inputs give the same hash, so a changed hash on a re-run means the data under the Evaluation moved.
+// serde_json writes object keys in sorted order, which fixes the byte layout.
 pub fn inputs_hash(parts: &HashParts<'_>) -> String {
     let mut root = Map::new();
     root.insert("formula_version_id".to_owned(), json!(parts.formula_version_id));
@@ -123,6 +126,10 @@ pub fn inputs_hash(parts: &HashParts<'_>) -> String {
                 .map(|score| score.map_or(Value::Null, number))
                 .collect(),
         ),
+    );
+    root.insert(
+        "previous_label".to_owned(),
+        json!(parts.previous_label.map(Label::as_str)),
     );
     let text = Value::Object(root).to_string();
     let digest = Sha256::digest(text.as_bytes());

@@ -19,7 +19,8 @@ use crate::eval::trust::SpendRevision;
 #[derive(Debug)]
 pub enum LoadError {
     Database(sqlx::Error),
-    // A stored text the schema does not allow; the check constraints make this unreachable unless schema and code drift.
+    // A stored text the schema does not allow; the check constraints make this unreachable unless schema and code
+    // drift.
     UnknownValue { column: &'static str, value: String },
     BadLabel(UnknownLabel),
     BadId(String),

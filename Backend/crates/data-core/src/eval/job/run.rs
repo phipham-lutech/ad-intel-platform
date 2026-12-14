@@ -10,7 +10,7 @@ use super::facts::{RevenueStreams, ScopeContext};
 use super::load::{
     AppRow, LoadError, load_account_trust, load_active_formula, load_apps, load_previous_labels, load_subjects,
 };
-use super::store::{StoreError, store_evaluation};
+use super::store::{StoreError, remove_unwritten, store_evaluation};
 use super::window::EvalWindow;
 use crate::eval::trust::SlaConfig;
 
@@ -175,6 +175,7 @@ async fn run_scope(
             summary.label_changes += 1;
         }
     }
+    let removed = remove_unwritten(&mut tx, &app.app_id, app.os, eval_date, &records).await?;
     tx.commit().await?;
     summary.scopes_evaluated += 1;
     summary.evaluations += records.len();
@@ -183,6 +184,7 @@ async fn run_scope(
         os = app.os.as_str(),
         %eval_date,
         evaluations = records.len(),
+        removed,
         "daily evaluation stored"
     );
     Ok(())

@@ -28,7 +28,8 @@ pub struct Measured {
 }
 
 // A Creative without any Adjust Cohort row cannot be matched to its Adjust data (spec 7.5, creative level): it is
-// scored on Ad Platform metrics only. A Campaign always has Adjust rows or none by its own, never a "platform only" mode.
+// scored on Ad Platform metrics only. A Campaign always has Adjust rows or none by its own, never a "platform only"
+// mode.
 pub fn is_platform_only(facts: &SubjectFacts) -> bool {
     facts.level == Level::Creative && facts.cohort.is_empty()
 }
