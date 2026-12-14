@@ -23,6 +23,9 @@ const baseUser: Schemas["CurrentUser"] = {
   two_factor_required: false,
 };
 
+const OPERATOR_EMAIL_PREFIX = "operator";
+const OPERATOR_PERMISSIONS = [...baseUser.permissions, "campaigns.request_recommendation", "insights.review"];
+
 interface MockState {
   signedIn: boolean;
   user: Schemas["CurrentUser"];
@@ -72,6 +75,7 @@ const login = async (request: Request): Promise<Response> => {
     signedIn: true,
     user: {
       ...baseUser,
+      ...(email.startsWith(OPERATOR_EMAIL_PREFIX) ? { roles: ["operator"], permissions: OPERATOR_PERMISSIONS } : {}),
       email,
       two_factor_enabled: twoFactor,
       two_factor_required: email.startsWith("forced"),

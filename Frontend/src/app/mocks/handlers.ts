@@ -2,11 +2,12 @@ import { delay, http, HttpResponse } from "msw";
 
 import { API_BASE_PATH } from "../../api/client";
 import { createMockHandlers } from "../../api/mocks/handlers";
+import { MOCK_PASSWORD, MOCK_TOTP } from "../../features/auth/mocks/handlers";
 import { campaignHandlers } from "../../features/campaigns/mocks/handlers";
 import { creativeHandlers } from "../../features/creatives/mocks/handlers";
 import { createDataHealthHandlers } from "../../features/data-health/mocks";
 import { insightsHandlers } from "../../features/insights/mocks";
-import { createAccessMockHandlers } from "../../features/settings/access/mocks/handlers";
+import { createAccessMockHandlers, createAccessStore } from "../../features/settings/access/mocks/handlers";
 import { createSettingsMock } from "../../features/settings/mocks/handlers";
 import { SETTINGS_PERMISSIONS } from "../../features/settings/mocks/seed";
 
@@ -167,18 +168,24 @@ const handWritten: HttpHandler[] = [
 ];
 
 const settingsMock = createSettingsMock();
+const accessStore = createAccessStore();
+const STEP_UP_WINDOW_MS = 10 * 60_000;
 
-// Access and connection settings keep separate step-up windows; one step-up in dev unlocks both.
-const stepUpBridge = http.post(`${ROOT}/auth/step-up`, async ({ request }) => {
+// Access and connection settings keep separate step-up windows; one step-up in dev unlocks both. The bridge is
+// registered ahead of the auth handlers because they answer /auth/step-up first.
+export const stepUpBridge = http.post(`${ROOT}/auth/step-up`, async ({ request }) => {
   const body = (await request.clone().json()) as Schemas["StepUpRequest"];
-  if (body.password !== "wrong" && body.totp_code !== "000000") settingsMock.grantStepUp();
+  if (body.password === MOCK_PASSWORD || body.totp_code === MOCK_TOTP) {
+    settingsMock.grantStepUp();
+    accessStore.stepUpUntil = Date.now() + STEP_UP_WINDOW_MS;
+  }
   return undefined;
 });
 
 export const handlers: HttpHandler[] = [
   stepUpBridge,
   ...createDataHealthHandlers(ROOT),
-  ...createAccessMockHandlers(ROOT),
+  ...createAccessMockHandlers(ROOT, accessStore),
   ...settingsMock.handlers,
   ...handWritten,
   ...campaignHandlers,
