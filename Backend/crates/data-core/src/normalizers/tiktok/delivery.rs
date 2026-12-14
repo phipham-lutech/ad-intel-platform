@@ -14,13 +14,14 @@ pub(super) fn delivery_rows(input: &NormalizeInput<'_>) -> Result<Vec<SourceRow>
         .enumerate()
         .map(|(index, value)| {
             Row::new(value, index, WHAT)
-                .and_then(|row| read_row(&row))
+                .and_then(|row| read_row(&row, input.account.currency.as_deref()))
                 .map(SourceRow::Delivery)
         })
         .collect()
 }
 
-fn read_row(row: &Row<'_>) -> Result<SourceDeliveryRow, NormalizeError> {
+// The currency of the row, else the one of the Ad Account the payload belongs to (TikTok bills one per advertiser).
+fn read_row(row: &Row<'_>, account_currency: Option<&str>) -> Result<SourceDeliveryRow, NormalizeError> {
     let link_clicks = row.count(&["metrics.clicks"])?;
     Ok(SourceDeliveryRow {
         time: time_of(row)?,
@@ -28,7 +29,9 @@ fn read_row(row: &Row<'_>) -> Result<SourceDeliveryRow, NormalizeError> {
         campaign_external_id: row.text(&["metrics.campaign_id", "dimensions.campaign_id"])?,
         os: None,
         spend: row.decimal(&["metrics.spend"])?,
-        currency: row.opt_text(&["metrics.currency", "dimensions.currency"])?,
+        currency: row
+            .opt_text(&["metrics.currency", "dimensions.currency"])?
+            .or_else(|| account_currency.map(str::to_owned)),
         impressions: row.count(&["metrics.impressions"])?,
         link_clicks,
         all_clicks: link_clicks,

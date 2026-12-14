@@ -130,8 +130,19 @@ fn the_campaign_id_may_sit_in_the_dimensions() {
 }
 
 #[test]
-fn a_missing_currency_is_left_for_the_validator_to_reject() {
-    assert_eq!(one(json!({}), json!({"currency": null})).currency, None);
+fn a_row_without_its_currency_takes_the_one_of_the_ad_account() {
+    assert_eq!(
+        one(json!({}), json!({"currency": null})).currency.as_deref(),
+        Some("USD")
+    );
+}
+
+#[test]
+fn the_currency_of_the_row_wins_over_the_one_of_the_account() {
+    assert_eq!(
+        one(json!({}), json!({"currency": "VND"})).currency.as_deref(),
+        Some("VND")
+    );
 }
 
 #[test]

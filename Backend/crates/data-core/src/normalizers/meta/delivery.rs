@@ -13,20 +13,21 @@ const HOUR_LABEL: &str = "hourly_stats_aggregated_by_advertiser_time_zone";
 
 // UNVERIFIED(SPK-003): the hour label and the install windows follow the golden fixture shape, not a real response
 // Meta ad-level insights with the hourly breakdown. Atomic counts only, never a ratio the API computed (spec 7.1).
-// Spend stays in the account currency of the row; the hour label is the Ad Account's own clock.
+// Spend stays in the account currency of the row, else the currency of the Ad Account the payload belongs to (Meta
+// bills one currency per ad account); the hour label is the Ad Account's own clock.
 pub(super) fn delivery_rows(input: &NormalizeInput<'_>) -> Result<Vec<SourceRow>, NormalizeError> {
     rows(input.payload, &super::PAGE, "insights")?
         .into_iter()
         .enumerate()
         .map(|(index, value)| {
             Row::new(value, index, WHAT)
-                .and_then(|row| read_row(&row))
+                .and_then(|row| read_row(&row, input.account.currency.as_deref()))
                 .map(SourceRow::Delivery)
         })
         .collect()
 }
 
-fn read_row(row: &Row<'_>) -> Result<SourceDeliveryRow, NormalizeError> {
+fn read_row(row: &Row<'_>, account_currency: Option<&str>) -> Result<SourceDeliveryRow, NormalizeError> {
     let date = row.date(&["date_start"])?;
     let time = match row.opt_text(&[HOUR_LABEL])? {
         Some(label) => SourceTime::Hour {
@@ -43,7 +44,9 @@ fn read_row(row: &Row<'_>) -> Result<SourceDeliveryRow, NormalizeError> {
         campaign_external_id: row.text(&["campaign_id"])?,
         os: None,
         spend: row.decimal(&["spend"])?,
-        currency: row.opt_text(&["account_currency"])?,
+        currency: row
+            .opt_text(&["account_currency"])?
+            .or_else(|| account_currency.map(str::to_owned)),
         impressions: row.count(&["impressions"])?,
         // UNVERIFIED(SPK-003): Meta leaves a click field out when it is zero; an absent one is read as 0
         link_clicks: row.opt_count(&["inline_link_clicks"])?.unwrap_or(0),
@@ -57,8 +60,9 @@ fn read_row(row: &Row<'_>) -> Result<SourceDeliveryRow, NormalizeError> {
 
 // Click-through and View-through installs are the two attribution windows of the install action. Meta leaves an action
 // out when it has no events, so a row without the install action has zero installs, and a window the action does not
-// list has none. An install action with no window at all was not asked to split: both stay unreported (NULL).
-// UNVERIFIED(SPK-003): the windows are 7d_click and 1d_view, an absent install action means 0
+// list has none. An install action with no window at all was not asked to split: both stay unreported (NULL). When the
+// windows were not requested, one batch mixes 0/0 (rows without installs) and NULL/NULL (rows with installs).
+// UNVERIFIED(SPK-003): the windows are 7d_click and 1d_view, an absent install action means 0, mixed 0 and NULL
 fn install_split(row: &Row<'_>) -> Result<(Option<i64>, Option<i64>), NormalizeError> {
     let Some(actions) = row.get(&["actions"]) else {
         return Ok((Some(0), Some(0)));
