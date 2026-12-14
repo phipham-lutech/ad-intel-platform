@@ -6,3 +6,4 @@ pub mod ingest;
 pub mod metrics;
 pub mod normalizers;
 pub mod server;
+pub mod writer;
