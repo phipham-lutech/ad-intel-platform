@@ -114,6 +114,9 @@ importers:
       '@adintel/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts-ts
+      '@adintel/llm-gateway':
+        specifier: workspace:*
+        version: link:../../packages/llm-gateway
       '@adintel/platform-clients':
         specifier: workspace:*
         version: link:../../packages/platform-clients

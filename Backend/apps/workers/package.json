@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@adintel/contracts": "workspace:*",
+    "@adintel/llm-gateway": "workspace:*",
     "@adintel/platform-clients": "workspace:*",
     "@adintel/shared": "workspace:*",
     "@aws-sdk/client-s3": "^3.1189.0",
