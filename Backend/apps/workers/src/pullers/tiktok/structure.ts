@@ -2,6 +2,7 @@ import { listPages } from "./paging";
 
 import type { TiktokRead } from "./ports";
 
+// UNVERIFIED(SPK-003): page_size 1000 accepted by every list path below, smart_plus/* included (a lower cap fails all)
 export const STRUCTURE_PAGE_SIZE = 1_000;
 // UNVERIFIED(SPK-003): file/video/ad/info and file/image/ad/info accept at most 100 ids per request; stay below
 export const MEDIA_INFO_BATCH = 50;

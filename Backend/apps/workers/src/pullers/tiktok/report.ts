@@ -8,7 +8,10 @@ import type { Granularity } from "./tiers";
 export const DELIVERY_REPORT_PATH = "report/integrated/get/";
 
 // Atomic counts and Spend only (spec 7.1): ratios such as ctr or cpc are derived in data-core, never read from TikTok.
-// UNVERIFIED(SPK-003): names of the video play metrics and of any click-through vs view-through install metric
+// UNVERIFIED(SPK-003): names of the video play metrics
+// Install metrics are deliberately not requested: TikTok's click-through vs view-through install names are unconfirmed
+// and one unknown metric fails the whole report. click_through_installs / view_through_installs (spec 7.1) stay empty
+// until SPK-003 confirms them; the days pulled before that must be pulled again (tracked as a deferred issue).
 export const DELIVERY_METRICS = [
   "campaign_id",
   "spend",
