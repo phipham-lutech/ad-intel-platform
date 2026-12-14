@@ -43,3 +43,18 @@ export function validateConvention(spec: {
   });
   return issues;
 }
+
+export type ConventionCheck = { ok: true; spec: NamingConventionSpec } | { ok: false; issues: ConventionIssue[] };
+
+// Validates an untyped convention and returns it typed, so callers never cast attribute names.
+export function checkConvention(input: {
+  separator: string;
+  fields: readonly { attribute: string; position: number }[];
+}): ConventionCheck {
+  const issues = validateConvention(input);
+  if (issues.length > 0) return { ok: false, issues };
+  const fields = input.fields.flatMap((field) =>
+    isCreativeAttribute(field.attribute) ? [{ attribute: field.attribute, position: field.position }] : [],
+  );
+  return { ok: true, spec: { separator: input.separator, fields } };
+}

@@ -13,9 +13,14 @@ export type ParseResult =
 
 const NUMBER_PATTERN = /^\d+(\.\d+)?$/;
 
-type TokenResult = { ok: true; value: string } | { ok: false; reason: ParseFailureReason };
+export type ValueResult = { ok: true; value: string } | { ok: false; reason: ParseFailureReason };
 
-function resolveToken(attribute: CreativeAttribute, token: string, catalog: AttributeCatalog | undefined): TokenResult {
+// Checks one raw value for an Attribute: shape first, then the catalog (when given). The catalog spelling is returned.
+export function resolveAttributeValue(
+  attribute: CreativeAttribute,
+  token: string,
+  catalog: AttributeCatalog | undefined,
+): ValueResult {
   if (token === "") return { ok: false, reason: "EMPTY_TOKEN" };
   if (token.length > MAX_ATTRIBUTE_VALUE_LENGTH) return { ok: false, reason: "VALUE_TOO_LONG" };
   if (attribute === NUMERIC_ATTRIBUTE) {
@@ -41,7 +46,7 @@ export function parseCreativeName(spec: NamingConventionSpec, name: string, cata
   if (tokens.length < needed) return { matched: false, reason: "TOKEN_COUNT" };
   const attributes: Partial<Record<CreativeAttribute, string>> = {};
   for (const field of spec.fields) {
-    const result = resolveToken(field.attribute, tokens[field.position] ?? "", catalog);
+    const result = resolveAttributeValue(field.attribute, tokens[field.position] ?? "", catalog);
     if (!result.ok) return { matched: false, reason: result.reason, attribute: field.attribute };
     attributes[field.attribute] = result.value;
   }

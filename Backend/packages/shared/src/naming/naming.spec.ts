@@ -5,6 +5,7 @@ import {
   parseCreativeName,
   sourcePriority,
   validateConvention,
+  checkConvention,
 } from "./index";
 
 import type { AttributeCatalog, NamingConventionSpec } from "./index";
@@ -157,6 +158,19 @@ describe("validateConvention", () => {
     ],
   ] as [NamingConventionSpec, string][])("rejects %j with %s", (spec, code) => {
     expect(validateConvention(spec).map((issue) => issue.code)).toContain(code);
+  });
+});
+
+describe("checkConvention", () => {
+  it("returns the typed spec for a valid convention", () => {
+    expect(checkConvention(CONVENTION)).toEqual({ ok: true, spec: CONVENTION });
+  });
+
+  it("returns the issues for an invalid one", () => {
+    expect(checkConvention({ separator: "_", fields: [{ attribute: "color", position: 0 }] })).toEqual({
+      ok: false,
+      issues: [{ code: "UNKNOWN_ATTRIBUTE", field: 0 }],
+    });
   });
 });
 

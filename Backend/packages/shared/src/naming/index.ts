@@ -7,8 +7,14 @@ export {
   sourcePriority,
 } from "./attributes";
 export type { AttributeCatalog, AttributeSource, CreativeAttribute } from "./attributes";
-export { validateConvention } from "./convention";
-export type { ConventionIssue, ConventionIssueCode, NamingConventionSpec, NamingField } from "./convention";
+export { checkConvention, validateConvention } from "./convention";
+export type {
+  ConventionCheck,
+  ConventionIssue,
+  ConventionIssueCode,
+  NamingConventionSpec,
+  NamingField,
+} from "./convention";
 export { normalizeName, valueKey } from "./normalize";
-export { parseCreativeName } from "./parse";
-export type { ParseFailureReason, ParseResult } from "./parse";
+export { parseCreativeName, resolveAttributeValue } from "./parse";
+export type { ParseFailureReason, ParseResult, ValueResult } from "./parse";
