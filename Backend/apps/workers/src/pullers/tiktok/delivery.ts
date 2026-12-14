@@ -85,23 +85,17 @@ export async function collectDelivery(read: TiktokRead, request: DeliveryRequest
       granularity: request.granularity,
     });
     // Rows move between pages while the platform updates the day, and data-core refuses a batch that holds an ad and
-    // hour twice. A row met again on a later page replaces the copy of the earlier page; rows of one page stay as they
-    // came, because a repeated DST hour legitimately has two rows for the same ad and label.
-    const seen = new Map<string, { page: number; rows: ReportRow[] }>();
-    let page = 0;
+    // hour twice. An ad and label keeps as many rows as Reporting Hours its local hour stands for (two for the hour
+    // repeated when the clocks go back, wherever the pages split them, else one), and the latest rows win.
+    const seen = new Map<string, ReportRow[]>();
     for await (const rows of listPages(read, DELIVERY_REPORT_PATH, query, REPORT_PAGE_SIZE)) {
-      page += 1;
       for (const row of rows) {
         const key = `${dimensionOf(row, "ad_id")}|${labelOf(row)}`;
-        const known = seen.get(key);
-        if (known?.page === page) {
-          known.rows.push(row);
-        } else {
-          seen.set(key, { page, rows: [row] });
-        }
+        const capacity = Math.max(1, reportRowSlots(row, request.timezone, request.granularity).length);
+        seen.set(key, [...(seen.get(key) ?? []), row].slice(-capacity));
       }
     }
-    for (const row of [...seen.values()].flatMap((entry) => entry.rows)) {
+    for (const row of [...seen.values()].flat()) {
       const [slot, ...others] = reportRowSlots(row, request.timezone, request.granularity).filter(
         (candidate) => candidate.date === request.reportingDate && settled.has(candidate.hour),
       );

@@ -126,6 +126,33 @@ describe("collectDelivery", () => {
     expect(listOf(batchAt(batches, 0)).map((item) => item.metrics.spend)).toEqual(["1", "9", "5", "2"]);
   });
 
+  it("keeps both rows of a repeated DST hour when the platform puts them on different pages", async () => {
+    const dst = { ...hourly, timezone: "America/Los_Angeles", reportingDate: "2026-11-01", hours: [14, 15, 16, 17] };
+    const pageOf = (list: Record<string, unknown>[], page: number, total: number) => ({
+      code: 0,
+      message: "OK",
+      data: { list, page_info: { page, total_page: total } },
+    });
+    // Only the local date that holds the repeated hour answers; the other local date the pull reads is empty.
+    const onDstDay = (pages: unknown[]): FakeRoute => {
+      const route = paged(pages);
+      return (call) => (call.query.get("start_date") === "2026-11-01" ? route(call) : success({ list: [] }));
+    };
+    const split = [
+      pageOf([row("1", "2026-11-01 00:00:00", "1"), row("1", "2026-11-01 01:00:00", "5")], 1, 2),
+      pageOf([row("1", "2026-11-01 01:00:00", "9"), row("1", "2026-11-01 02:00:00", "2")], 2, 2),
+    ];
+    const kept = listOf(batchAt(await collectDelivery(reader(onDstDay(split)).read, dst), 0));
+    expect(kept.map((item) => item.metrics.spend)).toEqual(["1", "5", "9", "2"]);
+
+    const moved = [
+      pageOf([row("1", "2026-11-01 01:00:00", "5"), row("1", "2026-11-01 01:00:00", "9")], 1, 2),
+      pageOf([row("1", "2026-11-01 01:00:00", "6")], 2, 2),
+    ];
+    const latest = listOf(batchAt(await collectDelivery(reader(onDstDay(moved)).read, dst), 0));
+    expect(latest.map((item) => item.metrics.spend)).toEqual(["9", "6"]);
+  });
+
   it("never splits the two reporting hours of a repeated local hour across payloads", async () => {
     const rows = [
       row("1", "2026-11-01 00:00:00", "1"),
