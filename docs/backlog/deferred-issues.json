@@ -1360,6 +1360,69 @@
       "linked_task": "FE-009",
       "estimated_effort": 2,
       "status": "open"
+    },
+    {
+      "id": "DEF-098",
+      "severity": "medium",
+      "title": "Ingestion latency và job outcome metrics của workers luôn bằng 0",
+      "evidence": "Backend/apps/workers/src/runtime/worker-runtime.ts: instrumentWorker chỉ được gọi trong createWorkerRuntime, mà createWorkerRuntime chưa được main.ts hay workers.module.ts gọi (khoảng trống từ ING-001); adintel_ingestion_latency_seconds xuất 0 cho mọi tier",
+      "origin": "OPS-002 review 2026-12-14",
+      "module": "observability",
+      "affected": [
+        "Backend/apps/workers/src/runtime/worker-runtime.ts",
+        "Backend/apps/workers/src/workers.module.ts"
+      ],
+      "recommendation": "Khi nối runtime cho workers, tạo createWorkerRuntime với observability lấy từ WorkersObservability của WorkersModule để mọi queue worker được instrument",
+      "linked_task": "ING-001",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-099",
+      "severity": "low",
+      "title": "Timing middleware của Cost Export mới chỉ test với route stub",
+      "evidence": "Backend/crates/data-core/src/http/mod.rs: with_cost_export_tracking bọc router hiện có; route Cost Export thật chưa tồn tại nên metric duration chỉ được kiểm với stub",
+      "origin": "OPS-002 review 2026-12-14",
+      "module": "data-core",
+      "affected": [
+        "Backend/crates/data-core/src/http/mod.rs"
+      ],
+      "recommendation": "Ở CORE-007, thêm route Cost Export vào router trước khi gọi with_cost_export_tracking và thêm test đo duration trên route thật",
+      "linked_task": "CORE-007",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-100",
+      "severity": "low",
+      "title": "data-core chạy role consumer không có /metrics và IngestRuntime.with_metrics chưa được nối",
+      "evidence": "Backend/crates/data-core/src/server.rs: /metrics chỉ phục vụ khi role có HTTP; IngestRuntime.with_metrics (Backend/crates/data-core/src/ingest/runtime.rs) chưa được server.rs gọi nên metric của consumer không được ghi",
+      "origin": "OPS-002 review 2026-12-14",
+      "module": "data-core",
+      "affected": [
+        "Backend/crates/data-core/src/server.rs",
+        "Backend/crates/data-core/src/ingest/runtime.rs"
+      ],
+      "recommendation": "Khi khởi động consumer trong server.rs, truyền cùng Arc<Metrics> qua with_metrics; với role consumer, mở một listener /metrics nhỏ hoặc chỉ deploy role all",
+      "linked_task": "OPS-002",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-101",
+      "severity": "low",
+      "title": "Mọi biến *_URL bị coi là secret trong log",
+      "evidence": "Backend/packages/shared/src/observability/redact.ts secretsFromEnv và Backend/crates/data-core/src/observability/redact.rs secrets_from_env che mọi giá trị *_URL (ví dụ http://localhost:3000) ở mọi chỗ trong log; giữ chủ ý vì webhook URL và connection string có credential",
+      "origin": "OPS-002 review 2026-12-14",
+      "module": "observability",
+      "affected": [
+        "Backend/packages/shared/src/observability/redact.ts",
+        "Backend/crates/data-core/src/observability/redact.rs"
+      ],
+      "recommendation": "Nếu che quá tay gây khó debug, chỉ che *_URL có userinfo, query hoặc nằm trong danh sách webhook; sửa đồng thời cả TS và Rust",
+      "linked_task": "OPS-002",
+      "estimated_effort": 1,
+      "status": "open"
     }
   ]
 }
