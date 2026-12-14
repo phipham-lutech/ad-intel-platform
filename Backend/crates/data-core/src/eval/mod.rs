@@ -1,3 +1,4 @@
 pub mod label;
+pub mod lift;
 pub mod score;
 pub mod trust;
