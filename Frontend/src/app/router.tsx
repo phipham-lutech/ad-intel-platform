@@ -17,6 +17,7 @@ import { createAccessRoutes } from "../features/settings/access/routes";
 import { createSettingsRoutes } from "../features/settings/routes";
 
 import { RootLayout } from "./RootLayout";
+import { RouteError } from "./RouteError";
 
 import type { FilterSearch } from "../components/filters";
 import type { RouterHistory } from "@tanstack/react-router";
@@ -116,7 +117,8 @@ export const createAppRouter = (options: RouterOptions = {}) => {
   const history: RouterHistory | undefined = options.initialEntries
     ? createMemoryHistory({ initialEntries: options.initialEntries })
     : undefined;
-  return createRouter(history ? { routeTree, history } : { routeTree });
+  const config = { routeTree, defaultErrorComponent: RouteError };
+  return createRouter(history ? { ...config, history } : config);
 };
 
 declare module "@tanstack/react-router" {
