@@ -1,4 +1,4 @@
-import { createMetricsRegistry, INGESTION_TIERS, IngestionMetrics, METRIC_NAMES } from "./metrics";
+import { createMetricsRegistry, HttpMetrics, INGESTION_TIERS, IngestionMetrics, METRIC_NAMES } from "./metrics";
 import { registerDataHealthMetrics, type QueryExecutor } from "./metrics-db";
 import { registerStreamLagMetrics, type StreamSource } from "./metrics-stream";
 
@@ -116,5 +116,17 @@ describe("registerStreamLagMetrics", () => {
     const text = await registry.metrics();
     expect(sampleOf(text, METRIC_NAMES.streamLag)).toBe(undefined);
     expect(text).toContain(`# TYPE ${METRIC_NAMES.streamLag} gauge`);
+  });
+});
+
+describe("HttpMetrics", () => {
+  it("observes request duration by method, route pattern and status class", async () => {
+    const registry = createMetricsRegistry("api");
+    const metrics = new HttpMetrics(registry);
+    metrics.observe("GET", "/api/v1/users/:id", 200, 0.02);
+    metrics.observe("GET", "/api/v1/users/:id", 404, 0.01);
+    const text = await registry.metrics();
+    expect(sampleOf(text, `${METRIC_NAMES.httpDuration}_count`, 'route="/api/v1/users/:id"', 'status="2xx"')).toBe(1);
+    expect(sampleOf(text, `${METRIC_NAMES.httpDuration}_count`, 'status="4xx"')).toBe(1);
   });
 });

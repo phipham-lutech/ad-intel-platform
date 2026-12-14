@@ -20,7 +20,7 @@ describe("createLogger", () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]?.endsWith("\n")).toBe(true);
     expect(last()).toMatchObject({ service: "test-service", level: "info", account: "act_1", msg: "pulled" });
-    expect(String(last()["time"])).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(String(last().time)).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
   it("never writes a token passed as a field, header, message or error", () => {

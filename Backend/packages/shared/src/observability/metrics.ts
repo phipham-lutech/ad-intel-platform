@@ -33,7 +33,7 @@ export function createMetricsRegistry(service: string): Registry {
 
 export function collectErrorCounter(registry: Registry): Counter<"collector"> {
   const existing = registry.getSingleMetric(METRIC_NAMES.collectErrors);
-  if (existing instanceof Counter) return existing as Counter<"collector">;
+  if (existing instanceof Counter) return existing;
   return new Counter({
     name: METRIC_NAMES.collectErrors,
     help: "Scrape-time collectors that failed, by collector",
@@ -71,6 +71,28 @@ export class IngestionMetrics {
   observe(tier: IngestionTier, seconds: number, outcome: JobOutcome): void {
     this.jobs.inc({ tier, outcome });
     if (outcome === "completed") this.latency.observe({ tier }, seconds);
+  }
+}
+
+const HTTP_BUCKETS_SECONDS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
+
+// The route label is the route pattern, never the raw URL, so ids and query strings cannot blow up the series count.
+export class HttpMetrics {
+  private readonly duration: Histogram<"method" | "route" | "status">;
+
+  constructor(registry: Registry) {
+    this.duration = new Histogram({
+      name: METRIC_NAMES.httpDuration,
+      help: "HTTP request duration in seconds, by method, route pattern and status class",
+      labelNames: ["method", "route", "status"],
+      buckets: HTTP_BUCKETS_SECONDS,
+      registers: [registry],
+    });
+  }
+
+  observe(method: string, route: string, statusCode: number, seconds: number): void {
+    const status = `${String(Math.trunc(statusCode / 100))}xx`;
+    this.duration.observe({ method, route, status }, seconds);
   }
 }
 

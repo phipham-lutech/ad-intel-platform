@@ -1,4 +1,4 @@
-import { REDACTED, redactValue, scrubString } from "./redact";
+import { REDACTED, redactValue, scrubString, secretsFromEnv } from "./redact";
 
 const BEARER = "Bearer abcdef1234567890SECRET";
 const JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dBjftJeZ4CVPmB92K27uhbUJU1p1r_wW1gFWFOEjXk";
@@ -68,10 +68,32 @@ describe("redactValue", () => {
 
   it("survives cycles and very deep values", () => {
     const loop: Record<string, unknown> = { name: "a" };
-    loop["self"] = loop;
+    loop.self = loop;
     expect(() => redactValue(loop)).not.toThrow();
     let deep: Record<string, unknown> = { token: "deep-token-123456" };
     for (let i = 0; i < 40; i += 1) deep = { next: deep };
     expect(JSON.stringify(redactValue(deep))).not.toContain("deep-token-123456");
+  });
+});
+
+describe("secretsFromEnv", () => {
+  it("collects values of credential-like and connection variables only", () => {
+    const secrets = secretsFromEnv({
+      API_PORT: "3000",
+      R2_SECRET_ACCESS_KEY: "r2-secret-value",
+      DATABASE_URL: "postgres://u:p@h/db",
+      REDIS_URL: "redis://:pw@h:6379",
+      META_ACCESS_TOKEN: "tok-123456789",
+      EMPTY_TOKEN: "",
+      UNSET_SECRET: undefined,
+    });
+    expect([...secrets].sort()).toEqual(
+      ["postgres://u:p@h/db", "r2-secret-value", "redis://:pw@h:6379", "tok-123456789"].sort(),
+    );
+  });
+
+  it("makes the logger-level scrub hide those values wherever they appear", () => {
+    const secrets = secretsFromEnv({ SESSION_SECRET: "super-secret-value" });
+    expect(scrubString("failed using super-secret-value on retry", secrets)).toBe(`failed using ${REDACTED} on retry`);
   });
 });

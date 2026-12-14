@@ -63,3 +63,13 @@ function redactInner(value: unknown, secrets: readonly string[], depth: number, 
 export function redactValue(value: unknown, secrets: readonly string[] = []): unknown {
   return redactInner(value, secrets, 0, new WeakSet());
 }
+
+const SECRET_ENV_NAME = /(SECRET|TOKEN|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|CREDENTIAL|ENCRYPTION_?KEY)|_URL$/i;
+
+export function secretsFromEnv(source: Readonly<Record<string, string | undefined>>): string[] {
+  const found = new Set<string>();
+  for (const [name, value] of Object.entries(source)) {
+    if (value && SECRET_ENV_NAME.test(name)) found.add(value);
+  }
+  return [...found];
+}

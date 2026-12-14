@@ -38,7 +38,7 @@ export function createLogger(options: LoggerOptions): Logger {
   );
   return pino(
     {
-      level: options.level ?? process.env["LOG_LEVEL"] ?? DEFAULT_LEVEL,
+      level: options.level ?? process.env.LOG_LEVEL ?? DEFAULT_LEVEL,
       base: { service: options.service },
       timestamp: pino.stdTimeFunctions.isoTime,
       formatters: { level: (label) => ({ level: label }) },
@@ -63,7 +63,7 @@ export class NestLoggerAdapter {
   error(message: unknown, ...params: unknown[]): void {
     const [stack, context] = params.length >= 2 ? params : [undefined, params[0]];
     const fields: Record<string, unknown> = this.fields([context]);
-    if (typeof stack === "string") fields["stack"] = stack;
+    if (typeof stack === "string") fields.stack = stack;
     this.logger.error(fields, describe(message));
   }
 
