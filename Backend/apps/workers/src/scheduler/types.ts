@@ -1,0 +1,91 @@
+export type WatermarkStatus = "pending" | "ok" | "gap_retrying" | "anomaly_hold";
+
+export type CredentialStatus = "active" | "error" | "disabled";
+
+export interface TrackedAccount {
+  id: string;
+  platform: string;
+  externalId: string;
+  credentialId: string;
+}
+
+export interface AccountState {
+  tracked: boolean;
+  credentialStatus: CredentialStatus | null;
+}
+
+export interface DeliveryWatermark {
+  adAccountId: string;
+  reportingDate: string;
+  reportingHour: number;
+  status: WatermarkStatus;
+  hourlyUnavailable: boolean;
+}
+
+export interface GapHour {
+  account: TrackedAccount;
+  reportingDate: string;
+  reportingHour: number;
+}
+
+export interface SeedRow {
+  reportingDate: string;
+  reportingHour: number;
+  hourlyUnavailable: boolean;
+}
+
+export interface BackfillPlan {
+  account: TrackedAccount;
+  windowFrom: string;
+  windowTo: string;
+  seeds: readonly SeedRow[];
+}
+
+export interface BackfillDay {
+  account: TrackedAccount;
+  reportingDate: string;
+  hours: number[];
+  hourlyUnavailable: boolean;
+}
+
+export interface DiscoveryCredential {
+  id: string;
+  platform: string;
+  kind: string;
+  secretEnc: string;
+  meta: Record<string, unknown>;
+}
+
+export interface DiscoveredAccount {
+  externalId: string;
+  name: string;
+  currency: string;
+  timezone: string;
+  recentSpend: string | null;
+}
+
+export interface SavedAccount {
+  id: string;
+  isTracked: boolean;
+}
+
+export interface SchedulerStore {
+  trackedAccounts(): Promise<TrackedAccount[]>;
+  trackedAccount(adAccountId: string): Promise<TrackedAccount | null>;
+  accountState(platform: string, externalId: string): Promise<AccountState | null>;
+  deliveryWatermarks(from: string, to: string): Promise<DeliveryWatermark[]>;
+  markGapHours(gaps: readonly GapHour[]): Promise<void>;
+  plannedAccountIds(): Promise<ReadonlySet<string>>;
+  createBackfillPlan(plan: BackfillPlan): Promise<void>;
+  openBackfillDays(adAccountId?: string): Promise<BackfillDay[]>;
+  completeFinishedPlans(): Promise<number>;
+  activeCredentials(): Promise<DiscoveryCredential[]>;
+  upsertDiscoveredAccount(
+    credential: DiscoveryCredential,
+    account: DiscoveredAccount,
+    seenSpendAt: Date | null,
+  ): Promise<SavedAccount>;
+  openUntrackedAlert(adAccountId: string, platform: string): Promise<boolean>;
+  resolveUntrackedAlerts(adAccountIds: readonly string[]): Promise<number>;
+  resolveTrackedAccountAlerts(): Promise<number>;
+}

@@ -1,0 +1,68 @@
+import type { TrackedAccount } from "./types";
+import type { QueueName } from "../runtime/queue-registry";
+
+export type SchedulerTier = "hot" | "stabilization" | "backfill";
+
+export type PullGranularity = "hourly" | "daily";
+
+export type PullKind = "delivery" | "structure";
+
+// The job data the scheduler hands to the pullers. platform, accountId, date and kind are the base of every pull job
+// (runtime pull-processor); the rest is the contract between the scheduler and ING-003..005:
+//  - tier: the Lookback Tier the job runs for.
+//  - granularity: "daily" asks for day totals that land on reporting_hour 0 with hourly_unavailable (spec 7.5b).
+//  - hours: only these Reporting Hours of the date are missing; absent means the whole date. A puller reports every
+//    requested hour in the hours of its ingest.raw message, also an hour the platform returned no row for, otherwise
+//    that hour keeps no ok Watermark and the Gap scan asks for it again.
+export interface ScheduledPullData {
+  platform: string;
+  accountId: string;
+  date: string;
+  kind: PullKind;
+  tier?: SchedulerTier;
+  granularity?: PullGranularity;
+  hours?: number[];
+}
+
+export interface PullJobSpec {
+  queue: QueueName;
+  data: ScheduledPullData;
+  dedupeId: string;
+}
+
+export interface JobSink {
+  enqueue(jobs: readonly PullJobSpec[]): Promise<void>;
+}
+
+export function dedupeIdOf(scope: string, data: ScheduledPullData): string {
+  return [scope, data.platform, data.accountId, data.kind, data.date].join("|");
+}
+
+export function deliveryJob(
+  queue: QueueName,
+  tier: SchedulerTier,
+  account: TrackedAccount,
+  date: string,
+  extra: { granularity?: PullGranularity; hours?: readonly number[]; scope?: string } = {},
+): PullJobSpec {
+  const data: ScheduledPullData = {
+    platform: account.platform,
+    accountId: account.externalId,
+    date,
+    kind: "delivery",
+    tier,
+    granularity: extra.granularity ?? "hourly",
+    ...(extra.hours === undefined ? {} : { hours: [...extra.hours] }),
+  };
+  return { queue, data, dedupeId: dedupeIdOf(extra.scope ?? tier, data) };
+}
+
+export function structureJob(account: TrackedAccount, date: string): PullJobSpec {
+  const data: ScheduledPullData = {
+    platform: account.platform,
+    accountId: account.externalId,
+    date,
+    kind: "structure",
+  };
+  return { queue: "structure-sync", data, dedupeId: dedupeIdOf("structure", data) };
+}
