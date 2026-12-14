@@ -40,6 +40,10 @@ const IMPLEMENTED = new Set([
   "GET /api-keys",
   "POST /api-keys",
   "DELETE /api-keys/{id}",
+  "GET /naming-conventions",
+  "POST /naming-conventions",
+  "POST /naming-conventions/{id}/preview",
+  "PUT /creatives/{id}/attributes",
 ]);
 
 const METHODS = ["get", "post", "put", "patch", "delete"] as const;

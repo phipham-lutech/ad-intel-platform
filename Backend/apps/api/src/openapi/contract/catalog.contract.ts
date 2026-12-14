@@ -1,4 +1,4 @@
-import { Body, Controller, HttpStatus, Param, Query } from "@nestjs/common";
+import { Body, Controller, Param, Query } from "@nestjs/common";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 
 import {
@@ -16,7 +16,7 @@ import {
 import { ContractTag, Endpoint, notImplemented } from "./endpoint";
 import { Authenticated, RequirePermission } from "../../modules/iam/rbac/access.decorators";
 
-import type { CohortAge, CursorPage, ItemList, Os } from "./common.dto";
+import type { CohortAge, CursorPage, Os } from "./common.dto";
 
 const MONETIZATION_VALUES = ["iaa", "iap", "sub", "hybrid"] as const;
 const CREDENTIAL_STATUS_VALUES = ["active", "error", "disabled"] as const;
@@ -275,38 +275,6 @@ export class CatalogContractController {
   @RequirePermission("connections.manage")
   @Endpoint.put("apps/:id", { operationId: "updateApp", summary: "Update an App", response: App, params: ID_PARAM })
   updateApp(@Param("id") id: string, @Body() body: AppInput): App {
-    return notImplemented({ id, body });
-  }
-
-  @RequirePermission("connections.view")
-  @Endpoint.get("naming-conventions", {
-    operationId: "listNamingConventions",
-    summary: "Naming Convention versions",
-    response: NamingConventionList,
-  })
-  listNamingConventions(@Query() query: NamingConventionQuery): ItemList<NamingConvention> {
-    return notImplemented({ query });
-  }
-
-  @RequirePermission("connections.manage")
-  @Endpoint.post("naming-conventions", {
-    operationId: "createNamingConvention",
-    summary: "Create a new Naming Convention version",
-    response: NamingConvention,
-  })
-  createNamingConvention(@Body() body: NamingConventionInput): NamingConvention {
-    return notImplemented({ body });
-  }
-
-  @RequirePermission("connections.view")
-  @Endpoint.post("naming-conventions/:id/preview", {
-    operationId: "previewNamingConvention",
-    summary: "Parse a sample name with a convention",
-    response: NamingPreview,
-    status: HttpStatus.OK,
-    params: ID_PARAM,
-  })
-  previewNamingConvention(@Param("id") id: string, @Body() body: NamingPreviewRequest): NamingPreview {
     return notImplemented({ id, body });
   }
 }

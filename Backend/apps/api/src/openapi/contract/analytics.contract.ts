@@ -114,17 +114,6 @@ export class CreativesContractController {
     return notImplemented({ id });
   }
 
-  @RequirePermission("creatives.edit_attributes")
-  @Endpoint.put(":id/attributes", {
-    operationId: "updateCreativeAttributes",
-    summary: "Set manual Creative Attributes",
-    response: CreativeDetail,
-    params: ID_PARAM,
-  })
-  updateAttributes(@Param("id") id: string, @Body() body: CreativeAttributesUpdate): CreativeDetail {
-    return notImplemented({ id, body });
-  }
-
   @RequirePermission("creatives.merge_split")
   @Endpoint.post(":id/split", {
     operationId: "splitCreative",
