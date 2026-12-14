@@ -18,8 +18,9 @@ export const DELIVERY_FIELDS: readonly string[] = [
   "impressions",
   "clicks",
   "inline_link_clicks",
+  // 3-second video plays (Hook Views) are the video_view action of `actions`: Graph v26 answers 400 to the
+  // video_3_sec_watched_actions field.
   "actions",
-  "video_3_sec_watched_actions",
   "video_play_actions",
 ];
 
@@ -45,8 +46,8 @@ export const CAMPAIGN_FIELDS: readonly string[] = [
   "updated_time",
 ];
 
-// The app a Campaign promotes is on its ad sets, so the structure pull reads them next to the Campaigns.
-// UNVERIFIED(SPK-003): whether application_id sits on the campaign or only on the ad set promoted_object
+// The app a Campaign promotes is on its ad sets, so the structure pull reads them next to the Campaigns. A v26 response
+// (2026-12-14) confirms it: OUTCOME_APP_PROMOTION Campaigns carry no promoted_object, their ad sets do.
 export const AD_SET_FIELDS: readonly string[] = [
   "id",
   "campaign_id",

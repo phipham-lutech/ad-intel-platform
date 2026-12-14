@@ -52,10 +52,13 @@ describe("insight fields", () => {
         "clicks",
         "inline_link_clicks",
         "actions",
-        "video_3_sec_watched_actions",
         "video_play_actions",
       ]),
     );
+  });
+
+  it("leaves out video_3_sec_watched_actions: Graph v26 rejects it, Hook Views are the video_view action", () => {
+    expect(DELIVERY_FIELDS).not.toContain("video_3_sec_watched_actions");
   });
 });
 

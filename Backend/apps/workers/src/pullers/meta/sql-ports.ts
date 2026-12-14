@@ -64,10 +64,10 @@ const credentialRowSchema = z.object({
   meta: z.record(z.string(), z.unknown()),
 });
 
-// What the credential holds once decrypted. The System User token and the app secret are one secret (they must never
-// be paired with another app), the Meta app id is not secret and sits in the meta column.
-// Assumed layout until CON-002 writes credentials: secret_enc decrypts to {token, app_secret}, meta holds app_id.
-const secretSchema = z.object({ token: z.string().min(1), app_secret: z.string().min(1) });
+// What the credential holds once decrypted, as the api's Meta connector (CON-002) stores it: secret_enc decrypts to
+// {access_token, app_id, app_secret}; the app id is not secret and is also copied to the meta column, read from there.
+// The System User token and the app secret are one secret: they must never be paired with another app.
+const secretSchema = z.object({ access_token: z.string().min(1), app_secret: z.string().min(1) });
 const metaSchema = z.object({ app_id: z.string().min(1) });
 
 export class SqlCredentialSource implements MetaCredentialSource {
@@ -121,7 +121,7 @@ export class SqlCredentialSource implements MetaCredentialSource {
     if (!appId.success) {
       throw new CredentialUnreadableError("the credential has no Meta app id");
     }
-    return { token: secret.token, appId: appId.data.app_id, appSecret: secret.app_secret };
+    return { token: secret.access_token, appId: appId.data.app_id, appSecret: secret.app_secret };
   }
 }
 

@@ -175,6 +175,32 @@ fn an_ad_without_video_metrics_has_null_hook_views_and_video_plays() {
 }
 
 #[test]
+fn hook_views_are_the_video_view_action_now_that_graph_dropped_the_3_second_field() {
+    let actions = json!([
+        {"action_type": "mobile_app_install", "value": "14", "7d_click": "11", "1d_view": "3"},
+        {"action_type": "video_view", "value": "2750", "7d_click": "2000", "1d_view": "750"}
+    ]);
+    let row = one(json!({"video_3_sec_watched_actions": null, "actions": actions}));
+    assert_eq!(row.hook_views, Some(2750));
+    assert_eq!(
+        (row.click_through_installs, row.view_through_installs),
+        (Some(11), Some(3))
+    );
+}
+
+#[test]
+fn the_3_second_field_of_an_older_payload_still_wins_over_the_video_view_action() {
+    let actions = json!([{"action_type": "video_view", "value": "1"}]);
+    assert_eq!(one(json!({"actions": actions})).hook_views, Some(2800));
+}
+
+#[test]
+fn an_ad_whose_actions_hold_no_video_view_has_null_hook_views() {
+    let row = one(json!({"video_3_sec_watched_actions": null}));
+    assert_eq!(row.hook_views, None);
+}
+
+#[test]
 fn an_absent_click_field_is_zero_clicks() {
     let row = one(json!({"inline_link_clicks": null, "clicks": null}));
     assert_eq!((row.link_clicks, row.all_clicks), (0, 0));
@@ -333,6 +359,46 @@ fn a_campaign_without_a_promoted_app_stays_without_one() {
         let found = structure_of(json!({"campaigns": [campaign(promoted)]})).unwrap();
         assert_eq!(found.campaigns[0].app, None);
     }
+}
+
+fn ad_set(id: &str, campaign_id: &str, promoted: Value) -> Value {
+    json!({"id": id, "campaign_id": campaign_id, "effective_status": "ACTIVE", "promoted_object": promoted})
+}
+
+#[test]
+fn an_app_promotion_campaign_takes_its_app_from_its_ad_sets() {
+    let found = structure_of(json!({
+        "campaigns": [campaign(json!({"objective": "OUTCOME_APP_PROMOTION"}))],
+        "adsets": [
+            ad_set("9900000018001", "9900000012001", json!({"custom_event_type": "AD_IMPRESSION"})),
+            ad_set("9900000018002", "9900000012001", json!({
+                "application_id": "9900000016004",
+                "object_store_url": "http://play.google.com/store/apps/details?id=com.example.drama",
+                "custom_event_type": "AD_IMPRESSION"
+            })),
+            ad_set("9900000018003", "9900000012999", json!({"application_id": "9900000016999"}))
+        ]
+    }))
+    .unwrap();
+    let app = found.campaigns[0].app.as_ref().unwrap();
+    assert_eq!(app.platform_app_id, "9900000016004");
+    assert_eq!(
+        (app.bundle_id.as_deref(), app.os),
+        (Some("com.example.drama"), Some(Os::Android))
+    );
+}
+
+#[test]
+fn the_promoted_object_of_the_campaign_wins_over_the_one_of_its_ad_sets() {
+    let found = structure_of(json!({
+        "campaigns": [campaign(json!({"promoted_object": {"application_id": "9900000016001"}}))],
+        "adsets": {"data": [ad_set("9900000018001", "9900000012001", json!({"application_id": "9900000016005"}))]}
+    }))
+    .unwrap();
+    assert_eq!(
+        found.campaigns[0].app.as_ref().unwrap().platform_app_id,
+        "9900000016001"
+    );
 }
 
 #[test]

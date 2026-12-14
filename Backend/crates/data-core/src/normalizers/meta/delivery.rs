@@ -7,6 +7,9 @@ use crate::normalizers::read::{Row, parse_hour, rows};
 const WHAT: &str = "meta delivery row";
 
 const INSTALL_ACTION: &str = "mobile_app_install";
+// 3-second video plays. Graph v26 rejects the video_3_sec_watched_actions field, the count is this action instead.
+const HOOK_VIEW_ACTION: &str = "video_view";
+const LEGACY_HOOK_VIEW_FIELD: &str = "video_3_sec_watched_actions";
 const CLICK_WINDOW: &str = "7d_click";
 const VIEW_WINDOW: &str = "1d_view";
 const HOUR_LABEL: &str = "hourly_stats_aggregated_by_advertiser_time_zone";
@@ -53,7 +56,7 @@ fn read_row(row: &Row<'_>, account_currency: Option<&str>) -> Result<SourceDeliv
         all_clicks: row.opt_count(&["clicks"])?.unwrap_or(0),
         click_through_installs,
         view_through_installs,
-        hook_views: first_value(row, "video_3_sec_watched_actions")?,
+        hook_views: hook_views(row)?,
         video_plays: first_value(row, "video_play_actions")?,
     })
 }
@@ -81,6 +84,25 @@ fn install_split(row: &Row<'_>) -> Result<(Option<i64>, Option<i64>), NormalizeE
         (None, None) => Ok((None, None)),
         (click, view) => Ok((Some(click.unwrap_or(0)), Some(view.unwrap_or(0)))),
     }
+}
+
+// A payload stored before Graph dropped the 3-second field keeps reading it; a newer one has the video_view action. An ad
+// without video has neither, so its Hook Views stay unreported (NULL).
+fn hook_views(row: &Row<'_>) -> Result<Option<i64>, NormalizeError> {
+    if row.get(&[LEGACY_HOOK_VIEW_FIELD]).is_some() {
+        return first_value(row, LEGACY_HOOK_VIEW_FIELD);
+    }
+    let Some(actions) = row.get(&["actions"]) else {
+        return Ok(None);
+    };
+    let list = actions
+        .as_array()
+        .ok_or_else(|| row.error("has actions that are not a list"))?;
+    list.iter()
+        .find(|action| action.get("action_type").and_then(Value::as_str) == Some(HOOK_VIEW_ACTION))
+        .and_then(|action| action.get("value"))
+        .map(|value| row.count_of(value, HOOK_VIEW_ACTION))
+        .transpose()
 }
 
 // Video metrics come as a list of one action with the count in `value`; a payload without the list has no video.

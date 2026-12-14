@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde_json::Value;
 
 use crate::ingest::normalizer::{NormalizeError, NormalizeInput};
@@ -6,18 +8,24 @@ use crate::ingest::structure::{MediaKind, PlatformApp, SourceAd, SourceCampaign,
 use crate::normalizers::read::{Row, rows};
 
 const CAMPAIGN: &str = "meta campaign";
+const AD_SET: &str = "meta ad set";
 const AD: &str = "meta ad";
 const PLAY_STORE: &str = "play.google.com";
 const APP_STORE_HOSTS: [&str; 2] = ["apps.apple.com", "itunes.apple.com"];
 
-// The payload holds the two lists a Meta puller reads from the Graph API under `campaigns` and `ads`, each a page, a
-// list of pages or a bare list. A Campaign names its App in `promoted_object`; an Ad names its Campaign and carries the
-// creative whose video id or image hash is the Platform Media.
-// UNVERIFIED(SPK-003): Campaign and Ad field names follow the Graph API reference, not a recorded response
+// The payload holds the lists a Meta puller reads from the Graph API under `campaigns`, `adsets` and `ads`, each a
+// page, a list of pages or a bare list. A Campaign names its App in `promoted_object`, or, as an app promotion Campaign
+// (OUTCOME_APP_PROMOTION) does in a recorded v26 response, leaves it to the `promoted_object` of its ad sets. An Ad
+// names its Campaign and carries the creative whose video id or image hash is the Platform Media.
 pub(super) fn structure_rows(input: &NormalizeInput<'_>) -> Result<Vec<SourceRow>, NormalizeError> {
+    let ad_set_apps = ad_set_apps(input.payload)?;
     let mut builder = StructureBuilder::new();
     for (index, value) in list(input.payload, "campaigns")?.into_iter().enumerate() {
-        builder.campaign(read_campaign(&Row::new(value, index, CAMPAIGN)?)?);
+        let mut campaign = read_campaign(&Row::new(value, index, CAMPAIGN)?)?;
+        if campaign.app.is_none() {
+            campaign.app = ad_set_apps.get(&campaign.external_id).cloned();
+        }
+        builder.campaign(campaign);
     }
     for (index, value) in list(input.payload, "ads")?.into_iter().enumerate() {
         let row = Row::new(value, index, AD)?;
@@ -33,6 +41,18 @@ pub(super) fn structure_rows(input: &NormalizeInput<'_>) -> Result<Vec<SourceRow
     } else {
         vec![SourceRow::Structure(structure)]
     })
+}
+
+// The App of each Campaign as its first ad set with an application id names it.
+fn ad_set_apps(payload: &Value) -> Result<HashMap<String, PlatformApp>, NormalizeError> {
+    let mut apps = HashMap::new();
+    for (index, value) in list(payload, "adsets")?.into_iter().enumerate() {
+        let row = Row::new(value, index, AD_SET)?;
+        if let Some(app) = promoted_app(&row)? {
+            apps.entry(row.text(&["campaign_id"])?).or_insert(app);
+        }
+    }
+    Ok(apps)
 }
 
 fn list<'a>(payload: &'a Value, key: &str) -> Result<Vec<&'a Value>, NormalizeError> {

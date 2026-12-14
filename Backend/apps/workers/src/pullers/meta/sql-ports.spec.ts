@@ -61,7 +61,9 @@ describe("SqlAccountDirectory", () => {
 });
 
 describe("SqlCredentialSource", () => {
-  const secret = cipher.encrypt(JSON.stringify({ token: "tok_live", app_secret: "app_secret_live" }));
+  const secret = cipher.encrypt(
+    JSON.stringify({ access_token: "tok_live", app_id: "9900000001", app_secret: "app_secret_live" }),
+  );
 
   function source(rows: Record<string, unknown>[]) {
     const run = executor(rows);
@@ -95,7 +97,7 @@ describe("SqlCredentialSource", () => {
       { status: "active", secret_enc: cipher.encrypt("not json"), meta: { app_id: "1" } },
       {
         status: "active",
-        secret_enc: cipher.encrypt(JSON.stringify({ token: "only a token" })),
+        secret_enc: cipher.encrypt(JSON.stringify({ access_token: "only a token" })),
         meta: { app_id: "1" },
       },
       { status: "active", secret_enc: secret, meta: {} },
