@@ -46,7 +46,21 @@ describe("sliceReportByDay", () => {
     expect(reversed[0]?.payload).toBe(forward[0]?.payload);
   });
 
-  it("keeps the other top-level keys of the response, such as warnings", () => {
+  it("drops the range totals so a change on one day does not change the bytes of the other days", () => {
+    const rows = [
+      { day: "2026-12-10", installs: "5" },
+      { day: "2026-12-11", installs: "7" },
+    ];
+    const keys = [key("2026-12-10", "a"), key("2026-12-11", "a")];
+    const before = sliceReportByDay(JSON.stringify({ rows, totals: { installs: "12" } }), keys, RANGE);
+    const changedRows = [rows[0], { day: "2026-12-11", installs: "9" }];
+    const after = sliceReportByDay(JSON.stringify({ rows: changedRows, totals: { installs: "14" } }), keys, RANGE);
+    expect(after[0]?.payload).toBe(before[0]?.payload);
+    expect(after[1]?.payload).not.toBe(before[1]?.payload);
+    expect(parsed(before[0]?.payload ?? "")).not.toHaveProperty("totals");
+  });
+
+  it("keeps only range-independent top-level keys of the response, such as warnings", () => {
     const body = JSON.stringify({ rows: [], warnings: ["partial data"] });
     const [slice] = sliceReportByDay(body, [], RANGE);
     expect(parsed(slice?.payload ?? "").warnings).toEqual(["partial data"]);

@@ -6,7 +6,7 @@ export const IOS_APP_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
 // Values follow the golden case adjust-null-vs-zero; column names follow the Adjust client (CON-003): cohort revenue is
 // `<kind>_total_dN`. Cohort A (12-12) has no installs yet, B (12-11) has 150 installs and a D3 value Adjust has not
-// delivered, C (12-10) is a confirmed Zero.
+// delivered, C (12-10) is a confirmed Zero. golden-fixtures.spec.ts reads the golden input files themselves.
 export const COHORT_REPORT = {
   rows: [
     {
@@ -55,6 +55,8 @@ export const COHORT_REPORT = {
       subscription_revenue_total_d3: "0",
     },
   ],
+  // Adjust sums the whole requested range here, so it moves whenever any day of the range moves.
+  totals: { installs: "150", clicks: "375", impressions: "12200", ad_revenue: "4.25" },
   warnings: [],
 };
 
@@ -68,5 +70,6 @@ export const SKAN_REPORT = {
       skad_total_installs: "7",
     },
   ],
+  totals: { skad_installs: "7", skad_total_installs: "7" },
   warnings: [],
 };

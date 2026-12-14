@@ -138,6 +138,7 @@ describe("createAdjustPullHandler cohort mmp_hot", () => {
       throw new Error("fixture row missing");
     }
     row.ad_revenue_total_d3 = "31.00";
+    changed.totals.ad_revenue = "35.25";
     const first = createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: jsonFetch(COHORT_REPORT) });
     const second = createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: jsonFetch(changed) });
     await first(job(), ingest.context());
@@ -187,7 +188,10 @@ describe("createAdjustPullHandler skan", () => {
     ]);
     expect(queryOf(fetchMock).get("metrics")).toBe("skad_installs,skad_total_installs");
     const last = ingest.messages[2];
-    expect(last ? JSON.parse(ingest.payloadOf(last)) : null).toEqual(SKAN_REPORT);
+    expect(last ? JSON.parse(ingest.payloadOf(last)) : null).toEqual({
+      rows: SKAN_REPORT.rows,
+      warnings: SKAN_REPORT.warnings,
+    });
   });
 });
 

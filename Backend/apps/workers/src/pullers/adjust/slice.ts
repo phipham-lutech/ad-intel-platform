@@ -15,6 +15,10 @@ export interface DaySlice {
 
 const bodySchema = z.looseObject({ rows: z.array(z.unknown()) });
 
+// Top-level keys copied into every day. Anything else, `totals` above all, sums the whole requested range: it moves
+// whenever any day of the range moves and would change the sha of days whose own rows did not change.
+const DAY_INDEPENDENT_KEYS = ["warnings"] as const;
+
 function invalid(note: string): AdjustPlatformError {
   return new AdjustPlatformError("ADJUST_RESPONSE_INVALID", { note });
 }
@@ -41,7 +45,14 @@ export function sliceReportByDay(
   keys: readonly SliceRowKey[],
   range: { from: string; to: string },
 ): DaySlice[] {
-  const { rows, ...rest } = parseBody(rawBody);
+  const body = parseBody(rawBody);
+  const rows = body.rows;
+  const kept: Record<string, unknown> = {};
+  for (const name of DAY_INDEPENDENT_KEYS) {
+    if (name in body) {
+      kept[name] = body[name];
+    }
+  }
   if (rows.length !== keys.length) {
     throw invalid("số dòng không khớp bản đã parse");
   }
@@ -59,6 +70,6 @@ export function sliceReportByDay(
     const entries = [...(byDay.get(day) ?? [])].sort((a, b) =>
       a.sortKey < b.sortKey ? -1 : a.sortKey > b.sortKey ? 1 : 0,
     );
-    return { day, payload: JSON.stringify({ ...rest, rows: entries.map((entry) => entry.row) }) };
+    return { day, payload: JSON.stringify({ ...kept, rows: entries.map((entry) => entry.row) }) };
   });
 }
