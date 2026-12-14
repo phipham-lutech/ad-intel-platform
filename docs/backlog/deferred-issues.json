@@ -1638,6 +1638,70 @@
       "linked_task": "EVA-004",
       "estimated_effort": 1,
       "status": "open"
+    },
+    {
+      "id": "DEF-CRE003-01",
+      "severity": "medium",
+      "title": "Job enrichment-apply chưa được nối vào workers nên chưa chạy",
+      "evidence": "Backend/apps/workers/src/enrichment-apply/index.ts xuất createEnrichmentApplyHandler và liveEnrichmentApplyDeps nhưng main.ts, workers.module.ts và scheduler chưa đăng ký job enrichment-apply",
+      "origin": "CRE-003 review 2026-12-14",
+      "module": "workers",
+      "affected": [
+        "Backend/apps/workers/src/enrichment-apply/index.ts",
+        "Backend/apps/workers/src/main.ts"
+      ],
+      "recommendation": "Khi nối WorkerRuntime (ING-001), đăng ký job enrichment-apply trong queue chạy sau enrichment-sync và lên lịch định kỳ (ví dụ mỗi 15 phút) để các hàng pending/stale tới hạn retry được xử lý",
+      "linked_task": "ING-001",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-CRE003-02",
+      "severity": "low",
+      "title": "Mức confidence của enrichment là lựa chọn thiết kế chưa ghi vào spec",
+      "evidence": "apply-asset.ts: creative_links enrichment luôn 1.000 (khớp id chính xác); attributes.ts: giá trị đo từ file 1.0, token từ tên file 0.95, giá trị từ analysis dùng analysis.confidence của Ads Management",
+      "origin": "CRE-003 review 2026-12-14",
+      "module": "creative",
+      "affected": [
+        "Backend/apps/workers/src/enrichment-apply/apply-asset.ts",
+        "Backend/apps/workers/src/enrichment-apply/attributes.ts"
+      ],
+      "recommendation": "Ghi bảng confidence này vào spec mục FR-CRE-01/FR-CRE-02 (hoặc ADR) và xác nhận với product trước khi UI hiển thị confidence",
+      "linked_task": "CRE-003",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-CRE003-03",
+      "severity": "low",
+      "title": "Platform Media về muộn sau cửa sổ give-up chỉ được nối ở lần retry chậm kế tiếp",
+      "evidence": "Hàng staging quá ENRICHMENT_APPLY_GIVE_UP_DAYS chuyển sang stale và chỉ được thử lại mỗi ENRICHMENT_APPLY_STALE_RETRY_HOURS (mặc định 24h); trong khoảng đó pHash có thể gán media vào Creative khác trước, rồi enrichment mới chuyển nó về",
+      "origin": "CRE-003 review 2026-12-14",
+      "module": "workers",
+      "affected": [
+        "Backend/apps/workers/src/enrichment-apply/apply-asset.ts",
+        "Backend/apps/workers/src/enrichment-apply/pg-apply-store.ts"
+      ],
+      "recommendation": "Khi structure sync thêm platform_media hoặc ads mới, đặt retry_at = now() cho các hàng staging có platform_refs/ad_refs khớp (cần index trên jsonb refs) để nối ngay thay vì chờ chu kỳ chậm",
+      "linked_task": "CRE-003",
+      "estimated_effort": 2,
+      "status": "open"
+    },
+    {
+      "id": "DEF-CRE003-04",
+      "severity": "low",
+      "title": "Platform Media được hai asset Ads Management cùng tham chiếu chỉ được ghi log",
+      "evidence": "apply-asset.ts: media đã có link enrichment tới Creative của asset khác được giữ nguyên (contested) và job chỉ ghi warn, không có alert hay màn hình để vận hành xử lý",
+      "origin": "CRE-003 review 2026-12-14",
+      "module": "creative",
+      "affected": [
+        "Backend/apps/workers/src/enrichment-apply/apply-asset.ts",
+        "Backend/apps/workers/src/enrichment-apply/enrichment-apply-job.ts"
+      ],
+      "recommendation": "Ghi data_health_alerts cho media bị tranh chấp và cho vận hành chọn Creative bằng link manual",
+      "linked_task": "CRE-003",
+      "estimated_effort": 1,
+      "status": "open"
     }
   ]
 }
