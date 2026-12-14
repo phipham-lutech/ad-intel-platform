@@ -1,0 +1,64 @@
+import { LlmConfigError } from "@adintel/llm-gateway";
+
+import { loadAiInsightsEnv } from "./config";
+import { createInsightLlm, gatewayConfigFor } from "./llm";
+import { INSIGHT_DRAFT_PROMPT_VERSION } from "./prompt";
+import { TEST_LLM_CONFIG } from "./testing/fixtures";
+
+import type { AiBudgetStore, AiRunStore } from "@adintel/llm-gateway";
+
+const store = {} as AiRunStore & AiBudgetStore;
+
+describe("loadAiInsightsEnv", () => {
+  it("has defaults and keeps the batch inside what the output contract allows", () => {
+    expect(loadAiInsightsEnv({})).toMatchObject({
+      AI_INSIGHTS_MAX_CANDIDATES_PER_CALL: 10,
+      AI_INSIGHTS_MAX_CALLS_PER_RUN: 20,
+    });
+    expect(() => loadAiInsightsEnv({ AI_INSIGHTS_MAX_CANDIDATES_PER_CALL: "11" })).toThrow();
+    expect(() => loadAiInsightsEnv({ AI_INSIGHTS_MAX_CALLS_PER_RUN: "0" })).toThrow();
+  });
+});
+
+describe("gatewayConfigFor", () => {
+  it("routes INSIGHT_DRAFT to the first provider with the other as fallback and the version of the prompt", () => {
+    const config = gatewayConfigFor({}, ["gemini", "openai"]);
+    expect(config.purposes.INSIGHT_DRAFT).toMatchObject({
+      provider: "gemini",
+      fallback: { provider: "openai" },
+      promptVersion: INSIGHT_DRAFT_PROMPT_VERSION,
+    });
+    expect(config.purposes.INSIGHT_DRAFT.temperature).toBeLessThanOrEqual(0.2);
+  });
+
+  it("pins the prompt version over an explicit config, and says so", () => {
+    const explicit = {
+      ...TEST_LLM_CONFIG,
+      purposes: {
+        ...TEST_LLM_CONFIG.purposes,
+        INSIGHT_DRAFT: { ...TEST_LLM_CONFIG.purposes.INSIGHT_DRAFT, promptVersion: "stale-v0" },
+      },
+    };
+    const warnings: string[] = [];
+    const config = gatewayConfigFor({ LLM_GATEWAY_CONFIG_JSON: JSON.stringify(explicit) }, ["gemini"], {
+      info: () => undefined,
+      warn: (message) => warnings.push(message),
+    });
+    expect(config.purposes.INSIGHT_DRAFT.promptVersion).toBe(INSIGHT_DRAFT_PROMPT_VERSION);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("stale-v0");
+  });
+});
+
+describe("createInsightLlm", () => {
+  it("fails a generate call, not the worker start, when no provider key is configured", () => {
+    const llm = createInsightLlm(store, {});
+    expect(() => llm.gateway.generate({} as never)).toThrow(LlmConfigError);
+  });
+
+  it("builds a gateway when a key exists", () => {
+    const llm = createInsightLlm(store, { GEMINI_API_KEY: "AIzaSyTEST-key-0123456789" });
+    expect(typeof llm.gateway.generate).toBe("function");
+    expect(typeof llm.runLog.recordVerifierResult).toBe("function");
+  });
+});
