@@ -98,11 +98,11 @@ export function AppShellSection() {
       note="This page is rendered inside the shell. Resize the window to see each state."
     >
       <Described label="Expanded">
-        Sidebar 232px with labels at 1280px and wider.
+        Floating sidebar 248px with grouped, tone-coloured items at 1280px and wider.
         <ActiveBadge active={wide} />
       </Described>
       <Described label="Collapsed (manual)">
-        Icon rail 64px from the toggle at the bottom of the sidebar, at 1280px and wider.
+        Icon rail 64px from the toggle at the left of the header, at 1280px and wider.
       </Described>
       <Described label="Auto-collapsed 1024-1279">
         Icon rail with tooltips, no toggle.

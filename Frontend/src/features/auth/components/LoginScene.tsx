@@ -19,10 +19,10 @@ const MERGE_TO = { x: 268, y: 230 };
 const SPLIT_FROM = { x: 412, y: 230 };
 
 const MARK_BLOCKS = [
-  { x: 9, y: 1, w: 8, h: 8, fill: "var(--accent-light)", dx: 0, dy: -60 },
-  { x: 0, y: 10, w: 8, h: 8, fill: "var(--primary)", dx: -60, dy: 0 },
-  { x: 9, y: 10, w: 16, h: 8, fill: "var(--accent)", dx: 60, dy: 0 },
-  { x: 9, y: 19, w: 16, h: 7, fill: "var(--primary)", dx: 0, dy: 60 },
+  { x: 9, y: 1, w: 8, h: 8, fill: "var(--logo-light)", dx: 0, dy: -60 },
+  { x: 0, y: 10, w: 8, h: 8, fill: "var(--logo-deep)", dx: -60, dy: 0 },
+  { x: 9, y: 10, w: 16, h: 8, fill: "var(--logo-mid)", dx: 60, dy: 0 },
+  { x: 9, y: 19, w: 16, h: 7, fill: "var(--logo-deep)", dx: 0, dy: 60 },
 ];
 
 const BARS = [38, 52, 46, 64, 78, 92];
@@ -136,7 +136,7 @@ export function LoginScene({ className }: { className?: string }) {
       />
       <g className="scene-pop" style={delay(1.75)}>
         <text x="349" y="324" textAnchor="middle" fontSize="13.5" fontWeight="700" fill="var(--foreground)">
-          AdIntel
+          Ads Analytics
         </text>
       </g>
 

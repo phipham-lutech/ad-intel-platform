@@ -17,7 +17,16 @@
   --color-primary-soft-fg: var(--primary-soft-fg);
   --color-accent: var(--accent);
   --color-accent-light: var(--accent-light);
+  --color-logo-light: var(--logo-light);
+  --color-logo-mid: var(--logo-mid);
+  --color-logo-deep: var(--logo-deep);
   --color-brand-deep: var(--brand-deep);
+  --color-menu-violet: var(--menu-violet);
+  --color-menu-sky: var(--menu-sky);
+  --color-menu-pink: var(--menu-pink);
+  --color-menu-emerald: var(--menu-emerald);
+  --color-menu-amber: var(--menu-amber);
+  --color-menu-slate: var(--menu-slate);
   --color-on-brand-accent-hover: var(--on-brand-accent-hover);
   --color-on-brand-danger: var(--on-brand-danger);
   --color-success: var(--success);
@@ -43,6 +52,8 @@
   --shadow-menu: var(--shadow-menu);
   --shadow-dialog: var(--shadow-dialog);
 
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 768px;
   --breakpoint-lg: 1024px;
   --breakpoint-xl: 1280px;
   --breakpoint-2xl: 1440px;

@@ -1,7 +1,7 @@
-# AdIntel
+# Ads Analytics
 
-AdIntel gom Spend, Attributed Install và doanh thu Cohort từ Ad Platform và MMP, chấm Score cho Campaign và Creative,
-rồi đưa ra gợi ý có căn cứ. Thuật ngữ theo [GLOSSARY.md](GLOSSARY.md).
+Ads Analytics (tên mã `adintel`) gom Spend, Attributed Install và doanh thu Cohort từ Ad Platform và MMP, chấm Score
+cho Campaign và Creative, rồi đưa ra gợi ý có căn cứ. Thuật ngữ theo [GLOSSARY.md](GLOSSARY.md).
 
 ## Cấu trúc repo
 

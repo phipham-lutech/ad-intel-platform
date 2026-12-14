@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 
 import { filtersToSearch, parseFilters } from "../components/filters";
+import { PROFILE_PATH } from "../features/account/paths";
 import { LOGIN_PATH, TWO_FACTOR_PATH } from "../features/auth/paths";
 import { CampaignDetailPage } from "../features/campaigns/CampaignDetailPage";
 import { CampaignsPage } from "../features/campaigns/CampaignsPage";
@@ -78,6 +79,12 @@ const stepUpDemoRoute = createRoute({
   component: lazyRouteComponent(() => import("../features/auth/dev/StepUpDemoPage"), "StepUpDemoPage"),
 });
 
+const profileRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: PROFILE_PATH,
+  component: lazyRouteComponent(() => import("../features/account/ProfilePage"), "ProfilePage"),
+});
+
 const dataHealthRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/health",
@@ -92,6 +99,7 @@ const routeTree = rootRoute.addChildren([
   creativeDetailRoute,
   insightsRoute,
   dataHealthRoute,
+  profileRoute,
   ...createSettingsRoutes(rootRoute),
   createAccessRoutes(rootRoute),
   devComponentsRoute,

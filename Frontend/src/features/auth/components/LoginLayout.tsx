@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import { BrandMark } from "../../../components/BrandMark";
-import { cn } from "../../../components/cn";
+import { Brand } from "../../../components/Brand";
 
 import { LoginScene } from "./LoginScene";
 import "./login.css";
@@ -22,7 +21,7 @@ export function LoginLayout({ title, subtitle, children }: LoginLayoutProps) {
 
       <div className="relative grid min-h-screen lg:grid-cols-[minmax(0,1fr)_42%]">
         <aside className="relative hidden flex-col px-10 py-9 lg:flex xl:px-14">
-          <Brand />
+          <Brand className="relative" />
           <div className="relative flex flex-1 items-center py-8 pr-16 xl:pr-20">
             <div
               aria-hidden="true"
@@ -52,19 +51,6 @@ export function LoginLayout({ title, subtitle, children }: LoginLayoutProps) {
           <p className="text-center text-label font-normal text-white/55">{t("login.footer")}</p>
         </main>
       </div>
-    </div>
-  );
-}
-
-function Brand({ inverted = false }: { inverted?: boolean }) {
-  return (
-    <div className="relative flex items-center gap-3">
-      <span className={cn("flex items-center justify-center", inverted && "size-10 rounded-panel bg-white")}>
-        <BrandMark size={inverted ? 24 : 32} />
-      </span>
-      <span className={cn("text-[17px] font-bold tracking-tight", inverted ? "text-white" : "text-foreground")}>
-        AdIntel
-      </span>
     </div>
   );
 }

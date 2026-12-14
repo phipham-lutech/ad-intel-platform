@@ -1,10 +1,10 @@
 export function BrandMark({ size = 26 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 26 26" aria-hidden="true" className="shrink-0">
-      <rect x="9" y="1" width="8" height="8" fill="var(--accent-light)" />
-      <rect x="0" y="10" width="8" height="8" fill="var(--primary)" />
-      <rect x="9" y="10" width="16" height="8" fill="var(--accent)" />
-      <rect x="9" y="19" width="16" height="7" fill="var(--primary)" />
+    <svg width={size} height={size} viewBox="0 -5 132 132" aria-hidden="true" className="shrink-0">
+      <rect x="36" y="0" width="32" height="38" fill="var(--logo-light)" />
+      <rect x="0" y="42" width="32" height="38" fill="var(--logo-deep)" />
+      <rect x="36" y="42" width="64" height="38" fill="var(--logo-mid)" />
+      <rect x="36" y="84" width="96" height="38" fill="var(--logo-deep)" />
     </svg>
   );
 }

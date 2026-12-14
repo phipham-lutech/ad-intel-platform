@@ -4,16 +4,17 @@ import { useTranslation } from "react-i18next";
 import { AppShell } from "../components/AppShell";
 import { FilterBar } from "../components/FilterBar";
 import { filtersToSearch, parseFilters } from "../components/filters";
+import { AccountMenu } from "../features/account/AccountMenu";
 import { AuthGate } from "../features/auth/AuthGate";
 import { LOGIN_PATH, TWO_FACTOR_PATH } from "../features/auth/paths";
 
-import { useApps, useMe } from "./api";
+import { useApps } from "./api";
 import { HeaderStatus } from "./HeaderStatus";
-import { activeKeyFor, FOOTER_NAV, MAIN_NAV, toAppPath } from "./nav";
+import { activeKeyFor, NAV_GROUPS, toAppPath } from "./nav";
 
-import type { NavLinkRenderer, NavItem } from "../components/AppShell";
+import type { NavGroup, NavLinkRenderer } from "../components/AppShell";
 import type { FilterSearch, FilterState } from "../components/filters";
-import type { NavDefinition } from "./nav";
+import type { NavGroupDefinition } from "./nav";
 
 const renderRouterLink: NavLinkRenderer = ({ item, className, ariaLabel, onClick, children }) => (
   <Link
@@ -34,13 +35,17 @@ function ShellLayout() {
   const search: Record<string, unknown> = useSearch({ strict: false });
   const filters = parseFilters(search);
   const apps = useApps();
-  const me = useMe();
 
-  const toItem = (definition: NavDefinition): NavItem => ({
-    key: definition.key,
-    to: definition.to,
-    icon: definition.icon,
-    label: t(definition.labelKey),
+  const toGroup = (group: NavGroupDefinition): NavGroup => ({
+    key: group.key,
+    label: t(group.labelKey),
+    items: group.items.map((item) => ({
+      key: item.key,
+      to: item.to,
+      icon: item.icon,
+      tone: item.tone,
+      label: t(item.labelKey),
+    })),
   });
 
   const onFiltersChange = (next: FilterState): void => {
@@ -49,13 +54,12 @@ function ShellLayout() {
 
   return (
     <AppShell
-      navItems={MAIN_NAV.map(toItem)}
-      footerItems={FOOTER_NAV.map(toItem)}
+      navGroups={NAV_GROUPS.map(toGroup)}
       activeKey={activeKeyFor(pathname)}
       renderLink={renderRouterLink}
-      user={me.data ? { name: me.data.display_name, role: me.data.roles[0] ?? "" } : undefined}
       filters={<FilterBar value={filters} onChange={onFiltersChange} apps={apps.data ?? []} />}
       headerRight={<HeaderStatus filters={filters} />}
+      account={<AccountMenu />}
     >
       <Outlet />
     </AppShell>

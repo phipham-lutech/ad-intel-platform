@@ -138,7 +138,7 @@ describe("insight review queue", () => {
     );
     await mount();
     await within(queuePanel()).findByRole("list");
-    await screen.findByText("Viewer");
+    await screen.findByRole("button", { name: "Menu tài khoản" });
     expect(screen.queryByRole("button", { name: /^Duyệt Insight/ })).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /^Xem bằng chứng/ }).length).toBeGreaterThan(0);
   });

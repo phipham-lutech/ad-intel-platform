@@ -14,5 +14,8 @@ Record decisions that should remain consistent across future screens.
 | 2026-12-13 | Layout | Tham chiếu bố cục: sidebar trái, filter bar, hàng KPI, chart + bảng (ảnh tham chiếu analytics dashboard) | Phù hợp dashboard dữ liệu dày | Product-wide | Proposed |
 | 2026-12-13 | Charts | Chart chuỗi thời gian (cột + đường, 2 trục, vùng tô Pending) dùng `SeriesChart` SVG theo token; ECharts dành cho chart phức tạp (Lift CI, heatmap) | Theo theme token, có bảng thay thế, test được trong jsdom; xem ADR 0010 | Overview, Campaign detail | Proposed |
 | 2026-12-14 | Login | Màn đăng nhập chia đôi theo feature-intake-portal: trái minh hoạ luồng Meta/Google/TikTok → AdIntel → Tổng quan, phải mảng `--brand-deep` có lưới, form tone inverse, nút pill | Đồng bộ trải nghiệm đăng nhập giữa các sản phẩm Lutech, theo yêu cầu chủ dự án | `/login` (kể cả bước 2FA); màn cài 2FA giữ `AuthLayout` | Accepted |
+| 2026-12-14 | Brand | Tên sản phẩm hiển thị là "Ads Analytics" (wordmark LUTECH + dòng phụ ADS ANALYTICS); định danh kỹ thuật `adintel` giữ nguyên | Chủ dự án đổi tên; đổi định danh hạ tầng cần kế hoạch migrate riêng | Product-wide | Accepted |
+| 2026-12-14 | Color, Layout | Đồng bộ giao diện với ads-management: bảng màu sáng, bo góc 12/8px, sidebar nổi chia nhóm có icon màu, nút thu gọn trên header, menu tài khoản ở góc phải, ô icon + nhóm ở đầu trang. Thay mục Color và Surface ngày 2026-12-13 | Hai sản phẩm LUTECH cùng một hệ nhìn | Product-wide | Accepted |
+| 2026-12-14 | Account | Hồ sơ của tôi (`/profile`) chỉ gồm phần có API: thông tin tài khoản, 2FA, đổi mật khẩu; chưa có avatar, phiên đăng nhập, lịch sử đăng nhập | Không làm chức năng giả | `/profile` | Accepted |
 
 When a decision changes, add a new entry rather than silently rewriting history.

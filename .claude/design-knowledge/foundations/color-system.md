@@ -24,6 +24,26 @@ Define colors by purpose rather than scattering raw hex values:
 - Keep neutral surfaces calm; reserve strong color for actions, status, and meaningful emphasis.
 - Support light/dark themes only when required, and verify both independently.
 
+## Project decisions (2026-12-14) — đồng bộ với ads-management
+
+Bảng màu sáng và bo góc theo `ads-management` (`Frontend/src/styles/globals.css`) để hai sản phẩm LUTECH nhìn là một
+hệ. Logo giữ màu gốc qua `--logo-light/mid/deep` (`#74C4FC`, `#4A8CF3`, `#2F5DC4`), không theo token theme. Mục dưới
+đây thay giá trị của bảng 2026-12-13; token không nhắc lại giữ nguyên.
+
+| Token | Giá trị | Contrast |
+|---|---|---|
+| `--background` | `#F7F8FB` | — |
+| `--surface-muted` | `#EEF1F8` | — |
+| `--border` / `--border-strong` | `#DFE3EE` / `#C9D0E0` | — |
+| `--foreground` | `#0F172A` | 16.8:1 trên background |
+| `--foreground-muted` | `#55607A` | 6.3:1 trên surface, 5.6:1 trên surface-muted |
+| `--primary` / `--primary-hover` | `#2547E8` / `#1D3BC7` | 6.7:1 / 8.4:1 chữ trắng |
+| `--primary-soft` / `--primary-soft-fg` | `#E8EDFC` / `#1B338F` | 9.4:1 |
+| `--focus-ring` | `#2547E8` | — |
+| `--platform-meta` / `--platform-tiktok` | `#2563EB` / `#C026D3` | 5.2:1 / 4.7:1 trên surface |
+| `--menu-*` (icon menu) | violet `#7C3AED`, sky `#0284C7`, pink `#DB2777`, emerald `#059669`, amber `#D97706`, slate `#64748B` | ≥ 3:1 trên surface (icon, không làm chữ) |
+| `--radius-panel` / `--radius-control` | `12px` / `8px` | — |
+
 ## Project decisions (2026-12-13)
 
 Màu gốc từ logo: `#2F5EC4` (đậm), `#4D8BF3` (vừa), `#77C3FC` (nhạt), nền logo `#F6F8FC`.

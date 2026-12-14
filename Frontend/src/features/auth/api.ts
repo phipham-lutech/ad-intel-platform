@@ -95,6 +95,23 @@ export const useSignOut = (): { signOut: () => void; pending: boolean } => {
   return { signOut, pending: logout.isPending };
 };
 
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export const useChangePassword = (): UseMutationResult<undefined, ApiError, ChangePasswordInput> =>
+  useMutation<undefined, ApiError, ChangePasswordInput>({
+    mutationFn: async (input) => {
+      ensureOk(
+        await getClient().POST("/auth/password", {
+          body: { current_password: input.currentPassword, new_password: input.newPassword },
+        }),
+      );
+      return undefined;
+    },
+  });
+
 export const useSetupTwoFactor = (): UseMutationResult<Schemas["TwoFactorSetup"], ApiError, undefined> =>
   useMutation<Schemas["TwoFactorSetup"], ApiError, undefined>({
     meta: AUTH_FLOW,

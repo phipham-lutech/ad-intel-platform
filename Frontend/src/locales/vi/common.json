@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "AdIntel",
+    "name": "Ads Analytics",
     "lastUpdated": "Cập nhật {{time}}",
     "lastUpdatedTip": "Lần tải số liệu gần nhất · UTC+7"
   },
@@ -10,7 +10,12 @@
     "creatives": "Creative",
     "insights": "Insight",
     "dataHealth": "Sức khỏe dữ liệu",
-    "settings": "Cài đặt"
+    "settings": "Cài đặt",
+    "groups": {
+      "analyze": "Phân tích",
+      "data": "Dữ liệu",
+      "system": "Hệ thống"
+    }
   },
   "metric": {
     "spend": "Spend",

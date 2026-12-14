@@ -110,10 +110,16 @@ export const authHandlers: HttpHandler[] = [
     return new HttpResponse(null, { status: 204 });
   }),
   http.post(`${ROOT}/auth/step-up`, ({ request }) => stepUp(request)),
+  http.post(`${ROOT}/auth/password`, async ({ request }) => {
+    const body = (await request.json()) as { current_password?: string; new_password?: string };
+    if (body.current_password !== MOCK_PASSWORD) return error("CURRENT_PASSWORD_INVALID", 400);
+    if (body.new_password === body.current_password) return error("PASSWORD_UNCHANGED", 400);
+    return new HttpResponse(null, { status: 204 });
+  }),
   http.post(`${ROOT}/auth/2fa/setup`, () =>
     HttpResponse.json({
       secret: "JBSWY3DPEHPK3PXP",
-      otpauth_url: `otpauth://totp/AdIntel:${encodeURIComponent(state.user.email)}?secret=JBSWY3DPEHPK3PXP`,
+      otpauth_url: `otpauth://totp/Ads%20Analytics:${encodeURIComponent(state.user.email)}?secret=JBSWY3DPEHPK3PXP`,
     }),
   ),
   http.post(`${ROOT}/auth/2fa/verify`, async ({ request }) => {

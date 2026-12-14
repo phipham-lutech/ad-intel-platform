@@ -14,24 +14,27 @@ const tokenValue = (name: string): string | undefined => {
 
 describe("design tokens", () => {
   it("defines the brand primary and page background", () => {
-    expect(tokenValue("primary")).toBe("#2F5EC4");
-    expect(tokenValue("background")).toBe("#F6F8FC");
+    expect(tokenValue("primary")).toBe("#2547E8");
+    expect(tokenValue("background")).toBe("#F7F8FB");
   });
 
   it.each([
-    ["primary-hover", "#244BA0"],
-    ["foreground", "#111A2E"],
+    ["primary-hover", "#1D3BC7"],
+    ["foreground", "#0F172A"],
     ["surface", "#FFFFFF"],
-    ["surface-muted", "#EEF1F5"],
-    ["border", "#E4E7EC"],
-    ["foreground-muted", "#5B6678"],
+    ["surface-muted", "#EEF1F8"],
+    ["border", "#DFE3EE"],
+    ["foreground-muted", "#55607A"],
     ["success", "#11743A"],
     ["warning", "#A14A07"],
     ["destructive", "#B42318"],
-    ["focus-ring", "#2F5EC4"],
-    ["platform-meta", "#2F5EC4"],
+    ["focus-ring", "#2547E8"],
+    ["platform-meta", "#2563EB"],
     ["platform-google", "#0E9384"],
-    ["platform-tiktok", "#7A5AF8"],
+    ["platform-tiktok", "#C026D3"],
+    ["logo-light", "#74C4FC"],
+    ["logo-mid", "#4A8CF3"],
+    ["logo-deep", "#2F5DC4"],
   ])("defines --%s as %s", (name, value) => {
     expect(tokenValue(name)).toBe(value);
   });
