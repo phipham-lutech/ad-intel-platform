@@ -109,28 +109,31 @@ export class MemoryAttributeStore implements AttributeRepository, NamingReposito
     return Promise.resolve({ displayName: creative.displayName, conventions });
   }
 
-  writeNaming(creativeId: string, versionId: string, entries: readonly AttributeEntry[]): Promise<void> {
-    for (const entry of entries) {
-      const exists = this.attributes.some(
-        (row) => row.creativeId === creativeId && row.attribute === entry.attribute && row.source === "naming",
-      );
-      if (!exists) {
-        this.attributes.push({
-          creativeId,
-          ...entry,
-          source: "naming",
-          confidence: "1.000",
-          namingVersionId: versionId,
-          decidedBy: null,
-        });
-      }
+  writeNaming(creativeId: string, versionId: string, entries: readonly AttributeEntry[]): Promise<boolean> {
+    if (this.attributes.some((row) => row.creativeId === creativeId && row.source === "naming")) {
+      return Promise.resolve(false);
     }
-    return Promise.resolve();
+    for (const entry of entries) {
+      this.attributes.push({
+        creativeId,
+        ...entry,
+        source: "naming",
+        confidence: "1.000",
+        namingVersionId: versionId,
+        decidedBy: null,
+      });
+    }
+    return Promise.resolve(true);
   }
 
   listUnattributed(filter: QueueFilter): Promise<QueueItem[]> {
     const items = [...this.creatives.values()]
-      .filter((creative) => !this.attributes.some((row) => row.creativeId === creative.id))
+      .filter(
+        (creative) =>
+          !this.attributes.some(
+            (row) => row.creativeId === creative.id && (filter.withoutNaming !== true || row.source === "naming"),
+          ),
+      )
       .filter((creative) => filter.adAccountId === undefined || creative.adAccountIds.includes(filter.adAccountId))
       .filter((creative) => filter.afterId === undefined || creative.id > filter.afterId)
       .sort((left, right) => (left.id < right.id ? -1 : 1))

@@ -44,6 +44,8 @@ export interface QueueFilter {
   adAccountId?: string;
   afterId?: string;
   limit: number;
+  // Queue run of a new convention version: creatives without naming rows, even if they carry AI or other rows.
+  withoutNaming?: boolean;
 }
 
 export interface AttributeRepository {
@@ -52,8 +54,9 @@ export interface AttributeRepository {
   upsertManual(creativeId: string, entries: readonly AttributeEntry[], userId: string): Promise<void>;
   hasNamingAttributes(creativeId: string): Promise<boolean>;
   namingContext(creativeId: string): Promise<NamingContext | null>;
-  // Inserts the naming rows that do not exist yet; rows written by an earlier version are never touched.
-  writeNaming(creativeId: string, versionId: string, entries: readonly AttributeEntry[]): Promise<void>;
+  // Atomically: writes the rows only when the creative has no naming row yet, so concurrent runs never mix two
+  // versions on one creative. False when another version got there first and nothing was written.
+  writeNaming(creativeId: string, versionId: string, entries: readonly AttributeEntry[]): Promise<boolean>;
   listUnattributed(filter: QueueFilter): Promise<QueueItem[]>;
 }
 

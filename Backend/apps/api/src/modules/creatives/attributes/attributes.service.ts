@@ -17,6 +17,7 @@ import type {
   QueueItem,
 } from "./attributes.types";
 import type { AppScope } from "../../iam/rbac/app-scope";
+import type { AttributeCatalog } from "@adintel/shared";
 
 export interface ManualActor {
   userId: string;
@@ -83,19 +84,19 @@ export class AttributesService {
   // matches wins and its version is recorded. A creative that already carries naming Attributes is left alone, so a
   // new convention version never rewrites what an older version produced. A name that matches nothing writes nothing:
   // the creative stays in the "no Attribute yet" queue.
-  async applyNaming(creativeId: string): Promise<NamingOutcome> {
+  async applyNaming(creativeId: string, activeCatalog?: AttributeCatalog): Promise<NamingOutcome> {
     if (!uuidSchema.safeParse(creativeId).success) return { status: "not_found" };
     const context = await this.repository.namingContext(creativeId);
     if (context === null) return { status: "not_found" };
     if (await this.repository.hasNamingAttributes(creativeId)) return { status: "already_parsed" };
-    const catalog = await this.catalog.activeCatalog();
+    const catalog = activeCatalog ?? (await this.catalog.activeCatalog());
     for (const convention of context.conventions) {
       const result = parseCreativeName(convention.spec, context.displayName, catalog);
       if (!result.matched) continue;
       const entries = Object.entries(result.attributes).flatMap(([attribute, value]) =>
         isCreativeAttribute(attribute) ? [{ attribute, value }] : [],
       );
-      await this.repository.writeNaming(creativeId, convention.id, entries);
+      if (!(await this.repository.writeNaming(creativeId, convention.id, entries))) return { status: "already_parsed" };
       return { status: "assigned", versionId: convention.id, attributes: entries };
     }
     return { status: "queued" };
@@ -110,8 +111,9 @@ export class AttributesService {
     const limit = options.limit ?? QUEUE_DEFAULT_LIMIT;
     const run: QueueRun = { scanned: 0, assigned: 0, queued: 0 };
     let afterId: string | undefined;
+    const catalog = await this.catalog.activeCatalog();
     while (run.scanned < limit) {
-      const filter: QueueFilter = { limit: Math.min(QUEUE_PAGE, limit - run.scanned) };
+      const filter: QueueFilter = { limit: Math.min(QUEUE_PAGE, limit - run.scanned), withoutNaming: true };
       if (options.adAccountId !== undefined) filter.adAccountId = options.adAccountId;
       if (afterId !== undefined) filter.afterId = afterId;
       const page = await this.repository.listUnattributed(filter);
@@ -119,7 +121,7 @@ export class AttributesService {
       for (const item of page) {
         run.scanned += 1;
         try {
-          const outcome = await this.applyNaming(item.creativeId);
+          const outcome = await this.applyNaming(item.creativeId, catalog);
           if (outcome.status === "assigned") run.assigned += 1;
           else run.queued += 1;
         } catch (error) {

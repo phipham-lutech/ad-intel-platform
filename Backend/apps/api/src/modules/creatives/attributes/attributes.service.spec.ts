@@ -139,6 +139,28 @@ describe("applyNaming", () => {
     expect(await attributes.applyNaming(C1)).toEqual({ status: "not_found" });
   });
 
+  it("never mixes two versions when another run wrote naming rows after the first check", async () => {
+    const { store, attributes } = fixture();
+    const v1 = store.addConvention(ACCOUNT, V1);
+    creative(store, C1, "BS_UGC_question_9x16");
+    const v2 = store.addConvention(ACCOUNT, {
+      separator: "_",
+      fields: [
+        { attribute: "format", position: 1 },
+        { attribute: "aspect_ratio", position: 3 },
+      ],
+    });
+    const check = store.hasNamingAttributes.bind(store);
+    store.hasNamingAttributes = async (id: string): Promise<boolean> => {
+      const seen = await check(id);
+      await store.writeNaming(id, v1.id, [{ attribute: "format", value: "ugc" }]);
+      return seen;
+    };
+    expect(await attributes.applyNaming(C1)).toEqual({ status: "already_parsed" });
+    expect(store.attributes.map((row) => [row.attribute, row.namingVersionId])).toEqual([["format", v1.id]]);
+    expect(v2.id).not.toBe(v1.id);
+  });
+
   it("tries the conventions of each linked Ad Account", async () => {
     const { store, attributes } = fixture();
     store.addConvention(ACCOUNT, { separator: "-", fields: [{ attribute: "format", position: 0 }] });
@@ -281,6 +303,37 @@ describe("naming conventions", () => {
     await expect(naming.create({ ad_account_id: ACCOUNT, ...input }, USER)).rejects.toMatchObject({
       response: { code: "NAMING_CONVENTION_INVALID", params: expect.objectContaining({ issue }) as unknown },
     });
+  });
+
+  it("parses with a new version a creative that only has AI Attributes, since naming ranks above ai", async () => {
+    const { store, naming } = fixture();
+    creative(store, C1, "BS_UGC_question_9x16");
+    store.attributes.push({
+      creativeId: C1,
+      attribute: "format",
+      source: "ai",
+      value: "motion",
+      confidence: "0.900",
+      namingVersionId: null,
+      decidedBy: null,
+    });
+    const v1 = await naming.create({ ad_account_id: ACCOUNT, ...V1, fields: V1.fields.map((f) => ({ ...f })) }, USER);
+    expect(
+      store.attributes.filter((row) => row.source === "naming").map((row) => [row.attribute, row.namingVersionId]),
+    ).toEqual([
+      ["format", v1.id],
+      ["hook_type", v1.id],
+    ]);
+  });
+
+  it("loads the catalog once per queue run, not once per creative", async () => {
+    const { store, naming } = fixture();
+    creative(store, C1, "BS_UGC_question_9x16");
+    creative(store, C2, "BS_motion_shock_9x16");
+    const listValues = jest.spyOn(store, "listValues");
+    await naming.create({ ad_account_id: ACCOUNT, ...V1, fields: V1.fields.map((f) => ({ ...f })) }, USER);
+    expect(store.attributes.filter((row) => row.source === "naming")).toHaveLength(4);
+    expect(listValues).toHaveBeenCalledTimes(1);
   });
 
   it("rejects an unknown Ad Account", async () => {

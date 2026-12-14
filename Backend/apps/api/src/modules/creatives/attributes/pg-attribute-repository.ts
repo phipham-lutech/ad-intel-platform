@@ -42,6 +42,8 @@ const UPSERT_MANUAL_SQL = `
   ON CONFLICT (creative_id, attribute, source)
   DO UPDATE SET value = EXCLUDED.value, confidence = 1, decided_by = EXCLUDED.decided_by, updated_at = now()`;
 
+const HAS_NAMING_SQL = "SELECT 1 FROM creative_attributes WHERE creative_id = $1::uuid AND source = 'naming' LIMIT 1";
+
 const WRITE_NAMING_SQL = `
   INSERT INTO creative_attributes (creative_id, attribute, source, value, confidence, naming_version_id)
   SELECT $1::uuid, entry.attribute, 'naming', entry.value, 1, $2::uuid
@@ -64,7 +66,9 @@ const CONVENTIONS_SQL = `
 const QUEUE_SQL = `
   SELECT c.id::text AS creative_id, c.display_name
   FROM creatives c
-  WHERE NOT EXISTS (SELECT 1 FROM creative_attributes ca WHERE ca.creative_id = c.id)
+  WHERE NOT EXISTS (
+      SELECT 1 FROM creative_attributes ca WHERE ca.creative_id = c.id AND (NOT $4::boolean OR ca.source = 'naming')
+    )
     AND ($1::uuid IS NULL OR c.id > $1::uuid)
     AND ($2::uuid IS NULL OR EXISTS (
       SELECT 1 FROM platform_media pm WHERE pm.ad_account_id = $2::uuid AND ${LINKED_MEDIA}
@@ -123,10 +127,7 @@ export class PgAttributeRepository implements AttributeRepository {
   }
 
   async hasNamingAttributes(creativeId: string): Promise<boolean> {
-    const result = await this.pool.query(
-      "SELECT 1 FROM creative_attributes WHERE creative_id = $1::uuid AND source = 'naming' LIMIT 1",
-      [creativeId],
-    );
+    const result = await this.pool.query(HAS_NAMING_SQL, [creativeId]);
     return result.rows.length > 0;
   }
 
@@ -147,14 +148,33 @@ export class PgAttributeRepository implements AttributeRepository {
     return { displayName: found.display_name, conventions };
   }
 
-  async writeNaming(creativeId: string, versionId: string, entries: readonly AttributeEntry[]): Promise<void> {
-    if (entries.length === 0) return;
-    await this.pool.query(WRITE_NAMING_SQL, [
-      creativeId,
-      versionId,
-      entries.map((entry) => entry.attribute),
-      entries.map((entry) => entry.value),
-    ]);
+  // The creatives row lock serializes naming writes per creative; the check after the lock sees rows committed by
+  // a run that held it before, so two versions never land on one creative.
+  async writeNaming(creativeId: string, versionId: string, entries: readonly AttributeEntry[]): Promise<boolean> {
+    if (entries.length === 0) return false;
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT 1 FROM creatives WHERE id = $1::uuid FOR UPDATE", [creativeId]);
+      const existing = await client.query(HAS_NAMING_SQL, [creativeId]);
+      if (existing.rows.length > 0) {
+        await client.query("ROLLBACK");
+        return false;
+      }
+      await client.query(WRITE_NAMING_SQL, [
+        creativeId,
+        versionId,
+        entries.map((entry) => entry.attribute),
+        entries.map((entry) => entry.value),
+      ]);
+      await client.query("COMMIT");
+      return true;
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async listUnattributed(filter: QueueFilter): Promise<QueueItem[]> {
@@ -162,6 +182,7 @@ export class PgAttributeRepository implements AttributeRepository {
       filter.afterId ?? null,
       filter.adAccountId ?? null,
       filter.limit,
+      filter.withoutNaming === true,
     ]);
     return result.rows.map((row) => ({ creativeId: row.creative_id, displayName: row.display_name }));
   }

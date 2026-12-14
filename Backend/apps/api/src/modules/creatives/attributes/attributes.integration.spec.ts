@@ -295,6 +295,54 @@ suite("Creative Attributes on real Postgres (needs ATTRIBUTES_TEST_DATABASE_URL 
     ]);
   });
 
+  it("lets only one of two concurrent naming writes land, so one creative never carries two versions", async () => {
+    const id = await newCreative("GG_ugc_shock", stableAccountId);
+    const repository = new PgAttributeRepository(pool);
+    const [stable] = await naming.list(stableAccountId);
+    const [current] = await naming.list(accountId);
+    const results = await Promise.all([
+      repository.writeNaming(id, stable?.id ?? "", [{ attribute: "format", value: "ugc" }]),
+      repository.writeNaming(id, current?.id ?? "", [{ attribute: "hook_type", value: "shock" }]),
+    ]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    const versions = await pool.query(
+      "SELECT DISTINCT naming_version_id FROM creative_attributes WHERE creative_id = $1 AND source = 'naming'",
+      [id],
+    );
+    expect(versions.rows).toHaveLength(1);
+  });
+
+  it("re-parses on a new version a creative that only carries AI Attributes", async () => {
+    const id = await newCreative("HH_motion_question");
+    await pool.query(
+      `INSERT INTO creative_attributes (creative_id, attribute, source, value, confidence)
+       VALUES ($1, 'format', 'ai', 'static', 0.9)`,
+      [id],
+    );
+    const queue = await attributes.listQueue({ adAccountId: accountId, limit: 50 });
+    expect(queue.map((item) => item.creativeId)).not.toContain(id);
+    const v3 = await naming.create(
+      {
+        ad_account_id: accountId,
+        separator: "_",
+        fields: [
+          { attribute: "format", position: 1 },
+          { attribute: "hook_type", position: 2 },
+        ],
+      },
+      userId,
+    );
+    const rows = await pool.query<{ attribute: string; naming_version_id: string }>(
+      `SELECT attribute, naming_version_id::text FROM creative_attributes
+       WHERE creative_id = $1 AND source = 'naming' ORDER BY attribute`,
+      [id],
+    );
+    expect(rows.rows).toEqual([
+      { attribute: "format", naming_version_id: v3.id },
+      { attribute: "hook_type", naming_version_id: v3.id },
+    ]);
+  });
+
   it("reads the detail of a creative with its effective attributes and linked media", async () => {
     const id = await newCreative("FF_ugc_shock", stableAccountId);
     await attributes.applyNaming(id);
