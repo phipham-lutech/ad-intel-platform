@@ -14,8 +14,9 @@ pub fn system_clock() -> Clock {
 #[derive(Debug, Clone, PartialEq)]
 pub struct WriterConfig {
     pub anomaly: AnomalyConfig,
-    // A Reporting Date from this many days back up to yesterday counts as inside the Spend revision window (spec 9.3 and
-    // the Stabilization tier of 7.6). Today is left out: its Spend is still accumulating, which is not an adjustment.
+    // A Reporting Date from this many days back up to yesterday counts as inside the Spend revision window (spec 9.3
+    // and the Stabilization tier of 7.6). Today is left out: its Spend is still accumulating, which is not an
+    // adjustment.
     pub revision_window_days: u32,
     // Bytes of COPY data sent per message while a batch is staged.
     pub copy_chunk_bytes: usize,

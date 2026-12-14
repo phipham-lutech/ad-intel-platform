@@ -83,8 +83,8 @@ impl HeldPayload {
 
 impl PgWriter {
     // FR-ING-08, manual release. An operator releasing a hold only changes anomaly_holds; the batch it held is still
-    // unwritten. This finds the Reporting Hours whose watermark is anomaly_hold although every hold on them is released,
-    // reads each stored payload again and writes those hours (and only those). Run it on a timer.
+    // unwritten. This finds the Reporting Hours whose watermark is anomaly_hold although every hold on them is
+    // released, reads each stored payload again and writes those hours (and only those). Run it on a timer.
     pub async fn apply_released_holds(&self, loader: &dyn HeldBatchLoader) -> Result<ReleaseReport, SinkError> {
         let rows: Vec<HeldRow> = sqlx::query_as(
             "SELECT m.source, a.external_id, m.ad_account_id, m.reporting_date, m.reporting_hour, m.payload_sha256, \
@@ -92,7 +92,8 @@ impl PgWriter {
              FROM ingestion_watermarks m JOIN ad_accounts a ON a.id = m.ad_account_id \
              WHERE m.kind = 'delivery' AND m.status = 'anomaly_hold' AND m.payload_sha256 IS NOT NULL \
                AND m.r2_key IS NOT NULL AND m.last_synced_at IS NOT NULL \
-               AND EXISTS (SELECT 1 FROM anomaly_holds h WHERE h.source = m.source AND h.ad_account_id = m.ad_account_id \
+               AND EXISTS (SELECT 1 FROM anomaly_holds h \
+                 WHERE h.source = m.source AND h.ad_account_id = m.ad_account_id \
                  AND h.reporting_date = m.reporting_date AND h.reporting_hour = m.reporting_hour \
                  AND h.kind = m.kind AND h.status = 'released') \
                AND NOT EXISTS (SELECT 1 FROM anomaly_holds h WHERE h.source = m.source \
@@ -129,7 +130,8 @@ impl PgWriter {
             match self.apply_payload(loader, payload).await {
                 Ok(()) => report.applied += 1,
                 Err(err) => {
-                    tracing::warn!(r2_key = %payload.r2_key, %err, "a released hold could not be applied, it is retried");
+                    let r2_key = &payload.r2_key;
+                    tracing::warn!(%r2_key, %err, "a released hold could not be applied, it is retried");
                     report.failed += 1;
                 }
             }

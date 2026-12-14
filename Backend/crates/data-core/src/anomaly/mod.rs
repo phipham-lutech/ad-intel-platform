@@ -1,5 +1,5 @@
-// Anomaly Hold (FR-ING-08): judges every Reporting Hour of a batch against the 7 day same-hour average of the Ad Account
-// before the writer stores it, and keeps track of the holds it opens and releases.
+// Anomaly Hold (FR-ING-08): judges every Reporting Hour of a batch against the 7 day same-hour average of the Ad
+// Account before the writer stores it, and keeps track of the holds it opens and releases.
 
 use std::collections::HashMap;
 
@@ -42,8 +42,8 @@ pub struct Assessment<'a> {
 }
 
 // What to do with the slots of a staged batch. A slot missing from the result has nothing to decide: no finding and no
-// earlier hold, so its rows are written as usual. The staged rows of the batch (table stg_fact_delivery_hourly) are what
-// gets judged, merged with the rows of the same hour that the batch does not carry.
+// earlier hold, so its rows are written as usual. The staged rows of the batch (table stg_fact_delivery_hourly) are
+// what gets judged, merged with the rows of the same hour that the batch does not carry.
 pub async fn assess(
     conn: &mut PgConnection,
     assessment: &Assessment<'_>,

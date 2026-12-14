@@ -14,9 +14,9 @@ impl From<sqlx::Error> for Failure {
     }
 }
 
-// SQLSTATE of a batch that can never be stored: data exceptions (class 22) and a violated NOT NULL, foreign key or check
-// constraint. Unique violations, deadlocks, serialization failures, a lost connection or a full pool may pass, so those
-// leave the message pending.
+// SQLSTATE of a batch that can never be stored: data exceptions (class 22) and a violated NOT NULL, foreign key or
+// check constraint. Unique violations, deadlocks, serialization failures, a lost connection or a full pool may pass, so
+// those leave the message pending.
 const REJECTING_STATES: [&str; 3] = ["23502", "23503", "23514"];
 
 fn rejects(err: &sqlx::Error) -> bool {

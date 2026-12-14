@@ -5,10 +5,10 @@ use sqlx::types::Uuid;
 
 use crate::ingest::rows::DeliveryFact;
 
-const COPY_STATEMENT: &str = "COPY stg_fact_delivery_hourly (batch_id, reporting_date, reporting_hour, ad_id, campaign_id, \
-     app_id, os, platform_code, spend_original, original_currency, fx_rate_applied, fx_provisional, spend_usd, \
-     hourly_unavailable, impressions, link_clicks, all_clicks, click_through_installs, view_through_installs, \
-     hook_views, video_plays) FROM STDIN";
+const COPY_STATEMENT: &str = "COPY stg_fact_delivery_hourly (batch_id, reporting_date, reporting_hour, ad_id, \
+     campaign_id, app_id, os, platform_code, spend_original, original_currency, fx_rate_applied, fx_provisional, \
+     spend_usd, hourly_unavailable, impressions, link_clicks, all_clicks, click_through_installs, \
+     view_through_installs, hook_views, video_plays) FROM STDIN";
 
 // A delivery row together with the rows of the catalog it points at.
 pub(super) struct StagedRow<'a> {

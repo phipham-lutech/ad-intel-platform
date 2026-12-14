@@ -42,8 +42,8 @@ impl Resolved {
     }
 }
 
-// Finds the campaigns and ads of `facts`, creating placeholders for the unknown ones. A campaign created here has no App,
-// so its Spend stays out of Cost Export (spec 7.5b) and an unmapped_campaign alert tells Data Health about it.
+// Finds the campaigns and ads of `facts`, creating placeholders for the unknown ones. A campaign created here has no
+// App, so its Spend stays out of Cost Export (spec 7.5b) and an unmapped_campaign alert tells Data Health about it.
 pub(super) async fn resolve(
     conn: &mut PgConnection,
     platform: &str,
@@ -100,7 +100,8 @@ pub(super) async fn resolve(
     let (ad_campaigns, ad_externals): (Vec<Uuid>, Vec<String>) = wanted.into_iter().unzip();
     sqlx::query(
         "INSERT INTO ads (campaign_id, external_id, name, status) \
-         SELECT t.campaign_id, t.external_id, t.external_id, $3 FROM unnest($1::uuid[], $2::text[]) AS t(campaign_id, external_id) \
+         SELECT t.campaign_id, t.external_id, t.external_id, $3 \
+         FROM unnest($1::uuid[], $2::text[]) AS t(campaign_id, external_id) \
          ON CONFLICT (campaign_id, external_id) DO NOTHING",
     )
     .bind(&ad_campaigns)

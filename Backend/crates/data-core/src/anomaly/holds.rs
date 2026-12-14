@@ -74,7 +74,8 @@ pub async fn create_hold(
     finding: &Finding,
 ) -> Result<Uuid, sqlx::Error> {
     let id: Uuid = sqlx::query_scalar(
-        "INSERT INTO anomaly_holds (source, ad_account_id, reporting_date, reporting_hour, kind, rule, observed, baseline) \
+        "INSERT INTO anomaly_holds \
+           (source, ad_account_id, reporting_date, reporting_hour, kind, rule, observed, baseline) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
     )
     .bind(scope.source)
@@ -88,7 +89,8 @@ pub async fn create_hold(
     .fetch_one(&mut *conn)
     .await?;
     sqlx::query(
-        "INSERT INTO data_health_alerts (kind, ref) VALUES ('anomaly', jsonb_build_object('anomaly_hold_id', $1::text)) \
+        "INSERT INTO data_health_alerts (kind, ref) \
+         VALUES ('anomaly', jsonb_build_object('anomaly_hold_id', $1::text)) \
          ON CONFLICT (kind, ref) WHERE status = 'open' DO NOTHING",
     )
     .bind(id.to_string())

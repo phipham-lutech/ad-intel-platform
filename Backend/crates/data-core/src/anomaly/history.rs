@@ -52,11 +52,13 @@ pub async fn load_history(
          agg AS ( \
            SELECT f.reporting_date, f.reporting_hour, sum(f.spend_usd) AS spend, \
                   sum(f.link_clicks)::bigint AS clicks, \
-                  sum(coalesce(f.click_through_installs, 0) + coalesce(f.view_through_installs, 0))::bigint AS installs, \
+                  sum(coalesce(f.click_through_installs, 0) + coalesce(f.view_through_installs, 0))::bigint \
+                    AS installs, \
                   bool_or(f.click_through_installs IS NOT NULL OR f.view_through_installs IS NOT NULL) AS has_installs \
            FROM fact_delivery_hourly f \
            JOIN campaigns c ON c.id = f.campaign_id \
-           WHERE c.ad_account_id = $6 AND f.reporting_date BETWEEN $7 AND $8 AND f.reporting_hour = ANY($9::smallint[]) \
+           WHERE c.ad_account_id = $6 AND f.reporting_date BETWEEN $7 AND $8 \
+             AND f.reporting_hour = ANY($9::smallint[]) \
            GROUP BY f.reporting_date, f.reporting_hour \
          ) \
          SELECT synced.slot_date, synced.slot_hour, coalesce(agg.spend, 0), coalesce(agg.clicks, 0)::bigint, \
@@ -112,7 +114,8 @@ pub async fn load_applied_totals(
            WHERE c.ad_account_id = $2 \
              AND NOT EXISTS ( \
                SELECT 1 FROM batch b \
-               WHERE b.reporting_date = f.reporting_date AND b.reporting_hour = f.reporting_hour AND b.ad_id = f.ad_id) \
+               WHERE b.reporting_date = f.reporting_date AND b.reporting_hour = f.reporting_hour \
+                 AND b.ad_id = f.ad_id) \
          ), \
          merged AS ( \
            SELECT reporting_date, reporting_hour, spend_usd, link_clicks, ct, vt FROM batch \

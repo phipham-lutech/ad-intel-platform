@@ -1,8 +1,8 @@
 #![allow(dead_code)]
 
-// Shared setup of the writer integration tests. Every test gets its own database, built from the real migrations, so the
-// pg_stat counters and the tables it reads are its own. Tests need DATABASE_URL (a role that may CREATE DATABASE) and are
-// skipped, with a note on stderr, when it is missing; set REQUIRE_INTEGRATION=1 to turn that into a failure.
+// Shared setup of the writer integration tests. Every test gets its own database, built from the real migrations, so
+// the pg_stat counters and the tables it reads are its own. Tests need DATABASE_URL (a role that may CREATE DATABASE)
+// and are skipped, with a note on stderr, when it is missing; set REQUIRE_INTEGRATION=1 to turn that into a failure.
 
 use std::path::Path;
 use std::str::FromStr;

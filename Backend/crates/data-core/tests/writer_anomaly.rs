@@ -107,7 +107,8 @@ async fn spend_above_three_times_the_seven_day_average_holds_the_batch_and_leave
     assert_eq!(stored[0].4, None);
     assert_eq!(open_alerts(db).await, 1);
     let (r2_key, sha): (String, String) = sqlx::query_as(
-        "SELECT r2_key, payload_sha256 FROM ingestion_watermarks WHERE reporting_date = '2026-12-12' AND reporting_hour = 10",
+        "SELECT r2_key, payload_sha256 FROM ingestion_watermarks \
+         WHERE reporting_date = '2026-12-12' AND reporting_hour = 10",
     )
     .fetch_one(&db.pool)
     .await

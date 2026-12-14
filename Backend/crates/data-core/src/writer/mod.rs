@@ -1,7 +1,7 @@
 // The writer (spec 9.3): turns a normalized delivery batch into fact rows. The rows are COPYed into an UNLOGGED staging
 // table and merged with INSERT ... ON CONFLICT DO UPDATE ... WHERE IS DISTINCT FROM, so an unchanged payload updates
-// nothing. The same transaction judges the batch against the Anomaly Hold rules (FR-ING-08), keeps the held hours out of
-// the fact table, stamps the watermarks, and logs a Spend revision together with its `spend.revised` event.
+// nothing. The same transaction judges the batch against the Anomaly Hold rules (FR-ING-08), keeps the held hours out
+// of the fact table, stamps the watermarks, and logs a Spend revision together with its `spend.revised` event.
 
 use std::collections::{HashMap, HashSet};
 
@@ -241,7 +241,12 @@ impl<'a> Plan<'a> {
         let allowed = |slot: &ReportingSlot| only.is_none_or(|only| only.contains(slot));
 
         let mut rows = Vec::with_capacity(batch.rows.len());
-        for FactRow::Delivery(fact) in &batch.rows {
+        for row in &batch.rows {
+            let FactRow::Delivery(fact) = row else {
+                return Err(SinkError::Rejected(
+                    "a delivery batch carried a row that is not delivery".to_owned(),
+                ));
+            };
             if fact.platform_code != message.source.as_str() {
                 return Err(SinkError::Rejected(format!(
                     "a {} row came in a {} batch",
@@ -312,6 +317,7 @@ impl<'a> Plan<'a> {
 mod tests {
     use super::*;
     use crate::ingest::account::AccountContext;
+    use crate::ingest::mmp::ActiveRevenueFact;
     use crate::ingest::rows::Os;
     use crate::ingest::testing::message_for_payload;
 
@@ -421,5 +427,18 @@ mod tests {
         foreign.platform_code = "google".to_owned();
         let mixed = batch_with("delivery", &[], false, vec![foreign]);
         assert!(matches!(Plan::new(&mixed, None), Err(SinkError::Rejected(_))));
+    }
+
+    #[test]
+    fn a_delivery_batch_carrying_a_non_delivery_row_is_rejected() {
+        let mut batch = batch_with("delivery", &[1], false, vec![fact("2026-12-12", 1)]);
+        batch.rows.push(FactRow::ActiveRevenue(ActiveRevenueFact {
+            revenue_date: date("2026-12-12"),
+            adjust_app_token: "token".to_owned(),
+            os: None,
+            campaign_external_id: "camp-1".to_owned(),
+            ad_rev: "1".parse().unwrap(),
+        }));
+        assert!(matches!(Plan::new(&batch, None), Err(SinkError::Rejected(_))));
     }
 }

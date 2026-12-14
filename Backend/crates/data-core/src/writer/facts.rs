@@ -85,8 +85,8 @@ pub(super) async fn revisions_before(
         .collect())
 }
 
-// How many staged rows have no stored row yet. Read before the upsert, while the Ad Account lock keeps other writers away
-// from these ads, because a partitioned table cannot tell an inserted row from an updated one in RETURNING.
+// How many staged rows have no stored row yet. Read before the upsert, while the Ad Account lock keeps other writers
+// away from these ads, because a partitioned table cannot tell an inserted row from an updated one in RETURNING.
 pub(super) async fn count_new(conn: &mut PgConnection, batch_id: Uuid) -> Result<u64, sqlx::Error> {
     let count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM stg_fact_delivery_hourly s WHERE s.batch_id = $1 AND NOT EXISTS ( \
@@ -99,8 +99,8 @@ pub(super) async fn count_new(conn: &mut PgConnection, batch_id: Uuid) -> Result
     Ok(u64::try_from(count).unwrap_or_default())
 }
 
-// INSERT ... ON CONFLICT DO UPDATE ... WHERE IS DISTINCT FROM (spec 9.3): a row that already holds the very same values is
-// neither rewritten nor counted, so a payload that repeats itself costs reads only and leaves no dead tuples behind.
+// INSERT ... ON CONFLICT DO UPDATE ... WHERE IS DISTINCT FROM (spec 9.3): a row that already holds the very same values
+// is neither rewritten nor counted, so a payload that repeats itself costs reads only and leaves no dead tuples behind.
 // Returns the number of rows that were inserted or updated.
 pub(super) async fn upsert(conn: &mut PgConnection, batch_id: Uuid) -> Result<u64, sqlx::Error> {
     let written: i64 = sqlx::query_scalar(
