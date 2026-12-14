@@ -184,7 +184,8 @@ fn hook_of(delivery: &DeliveryTotals) -> Derived {
     }
 }
 
-// Retained users over installs of the window, in percent. Adjust may not return retention at all (UNVERIFIED(SPK-002)):
+// UNVERIFIED(SPK-002): Adjust may not return retention at all, and the figure is read as retained users per Cohort Age.
+// Retained users over installs of the window, in percent. Adjust may not return retention at all:
 // a window where no Cohort day has a figure has no retention, and the weight is shared out; a window where some days
 // have one and others do not is Pending.
 fn retention(facts: &SubjectFacts, dates: &[NaiveDate], days: &[WindowDay], cohort: &CohortTotals) -> Derived {

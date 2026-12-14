@@ -24,7 +24,16 @@ async fn main() -> ExitCode {
         }
     };
     tracing::info!(?role, "data-core starting");
-    match server::run_with(role, config.http_addr, Arc::new(Metrics::new(config.metrics_token))).await {
+    let (stop, stopped) = tokio::sync::watch::channel(false);
+    let evaluation = role
+        .runs_consumer()
+        .then(|| tokio::spawn(data_core::eval::job::run_evaluation_job(stopped)));
+    let outcome = server::run_with(role, config.http_addr, Arc::new(Metrics::new(config.metrics_token))).await;
+    let _ = stop.send(true);
+    if let Some(task) = evaluation {
+        let _ = task.await;
+    }
+    match outcome {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             tracing::error!(%err, "data-core stopped with error");

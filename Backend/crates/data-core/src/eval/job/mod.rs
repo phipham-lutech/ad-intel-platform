@@ -1,9 +1,11 @@
 mod evaluate;
 mod facts;
 mod hash;
+mod listener;
 mod load;
 mod measure;
 mod run;
+mod runtime;
 mod store;
 mod trigger;
 mod trust;
@@ -11,9 +13,11 @@ mod window;
 
 pub use evaluate::{EvaluateError, EvaluationRecord, ScopeInput, SubjectKey, evaluate_scope};
 pub use facts::{AccountTrustFacts, CohortDay, DeliveryDay, RevenueStreams, ScopeContext, SubjectFacts};
+pub use listener::{EvaluationListener, EvaluationRunner, INVALID_EVENT, PgEvaluationRunner};
 pub use load::LoadError;
 pub use measure::{Measured, is_platform_only, measure};
 pub use run::{RunError, RunSettings, RunSummary, SkipReason, SkippedScope, run_evaluation};
+pub use runtime::{EvalConfigError, EvalJobConfig, EvalRuntimeError, EvaluationRuntime, run_evaluation_job};
 pub use store::{StoreError, store_evaluation};
 pub use trigger::{EvalTrigger, TriggerError, trigger_of};
 pub use trust::{TrustBasis, WatermarkDay, account_facts, expected_hours, trust_basis};

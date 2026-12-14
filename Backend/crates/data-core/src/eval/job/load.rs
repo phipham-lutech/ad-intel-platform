@@ -201,6 +201,7 @@ fn cohort_day(row: &CohortRow) -> Result<CohortDay, LoadError> {
     })
 }
 
+// UNVERIFIED(SPK-002): retention is read as retained users per Cohort Age, summed over a day's rows.
 // A figure summed over the rows of a day is only known when every row has it.
 const COHORT_SUMS: &str = "\
   CASE WHEN bool_or(f.attributed_installs IS NULL) THEN NULL ELSE sum(f.attributed_installs) END::bigint, \

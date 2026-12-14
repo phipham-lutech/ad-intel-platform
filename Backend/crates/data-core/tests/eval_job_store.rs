@@ -1,8 +1,14 @@
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
 use chrono::{DateTime, TimeZone, Utc};
-use data_core::eval::job::{RunSettings, RunSummary, SkipReason, run_evaluation};
+use data_core::eval::job::{
+    EvaluationListener, EvaluationRunner, PgEvaluationRunner, RunSettings, RunSummary, SkipReason, run_evaluation,
+};
+use data_core::ingest::bus::StreamBus;
+use data_core::ingest::consumer::ConsumerSettings;
+use data_core::ingest::memory_bus::MemoryBus;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::types::chrono::NaiveDate;
 use sqlx::{Executor, PgPool};
@@ -520,5 +526,55 @@ async fn a_label_change_on_a_later_day_adds_one_history_row_and_keeps_the_earlie
         ]
     );
     assert_eq!(count(&db.pool, "SELECT count(*) FROM evaluations").await, 10);
+    db.close().await;
+}
+
+#[tokio::test]
+async fn a_cohort_batch_event_writes_the_evaluations_once_even_when_it_arrives_twice() {
+    let Some(url) = database_url("evaluation listener") else {
+        return;
+    };
+    let db = Isolated::open(&url, "listener").await;
+    seed_base(&db.pool, "iaa").await;
+    seed_formula(&db.pool, FORMULA_A, r#"{"winner_min_days": 7}"#).await;
+    seed_campaigns(&db.pool).await;
+    let bus = Arc::new(MemoryBus::new());
+    let runner: Arc<dyn EvaluationRunner> = Arc::new(PgEvaluationRunner::new(db.pool.clone(), RunSettings::default()));
+    let listener = EvaluationListener::new(
+        Arc::clone(&bus) as Arc<dyn StreamBus>,
+        runner,
+        ConsumerSettings {
+            batch_size: 10,
+            block: std::time::Duration::from_millis(1),
+            claim_min_idle: std::time::Duration::from_millis(1),
+            max_deliveries: 3,
+        },
+    );
+    // 20:00 UTC on 14 Dec is 03:00 on 15 Dec in the Reporting timezone.
+    let event = serde_json::json!({
+        "schema_version": 1,
+        "type": "cohort.batch.completed",
+        "event_id": "00000000-0000-0000-0000-0000000000e1",
+        "occurred_at": "2026-12-14T20:00:00.000Z",
+        "batch": "cohort_maturity",
+        "install_dates": {"from": "2026-12-01", "to": "2026-12-14"},
+        "app_ids": [APP_ID],
+    })
+    .to_string();
+    bus.push(&event);
+    bus.push(&event);
+
+    let stats = listener.tick().await.unwrap();
+
+    assert_eq!(stats.acked, 2);
+    assert_eq!(count(&db.pool, "SELECT count(*) FROM evaluations").await, 5);
+    assert_eq!(
+        count(
+            &db.pool,
+            "SELECT count(*) FROM evaluations WHERE eval_date = '2026-12-15'"
+        )
+        .await,
+        5
+    );
     db.close().await;
 }
