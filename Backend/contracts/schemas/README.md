@@ -14,7 +14,7 @@ pnpm contracts:check   # CI: thất bại nếu file sinh lệch schema hoặc R
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `common.v1`                         | Kiểu dùng chung: Uuid, CalendarDate, Timestamp, Money, Decimal, Percent, …                                        |
 | `ingest-raw.v1`                     | Message Redis Stream `ingest.raw` (workers → data-core)                                                           |
-| `events.v1`                         | Redis Stream `events`: cohort.batch.completed, fx.updated, spend.revised, mapping.changed                         |
+| `events.v1`                         | Redis Stream `events`: cohort.batch.completed, fx.updated, spend.revised, mapping.changed, anomaly.released       |
 | `evidence-pack.v1`                  | `POST /internal/evidence-pack` (data-core → api, đầu vào LLM)                                                     |
 | `llm-recommendation-output.v1`      | Output LLM purpose `EVALUATION_EXPLAIN`                                                                           |
 | `llm-insight-output.v1`             | Output LLM purpose `INSIGHT_DRAFT`                                                                                |

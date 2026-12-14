@@ -15,6 +15,9 @@
     },
     {
       "$ref": "#/$defs/MappingChanged"
+    },
+    {
+      "$ref": "#/$defs/AnomalyReleased"
     }
   ],
   "$defs": {
@@ -219,6 +222,66 @@
         "app_mapping_source": {
           "type": "string",
           "enum": ["platform", "manual"]
+        }
+      }
+    },
+    "AnomalyReleased": {
+      "type": "object",
+      "description": "An operator released an Anomaly Hold; data-core writes the held batch from its Raw Payload and clears the Cost Export cache.",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "event_id",
+        "occurred_at",
+        "hold_id",
+        "platform_code",
+        "ad_account_id",
+        "reporting_date",
+        "reporting_hour",
+        "kind",
+        "rule",
+        "released_by"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "anomaly.released"
+        },
+        "event_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "occurred_at": {
+          "$ref": "common.v1.schema.json#/$defs/Timestamp"
+        },
+        "hold_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "platform_code": {
+          "$ref": "common.v1.schema.json#/$defs/PlatformCode"
+        },
+        "ad_account_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "reporting_date": {
+          "$ref": "common.v1.schema.json#/$defs/CalendarDate"
+        },
+        "reporting_hour": {
+          "$ref": "common.v1.schema.json#/$defs/ReportingHour"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["delivery", "structure"]
+        },
+        "rule": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "released_by": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
         }
       }
     }

@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 
+import { text } from "../runtime";
 import * as commonV1 from "./common.v1";
 
 export const CohortBatchCompletedType = z.literal("cohort.batch.completed");
@@ -89,6 +90,36 @@ export const MappingChanged = z.strictObject({
 });
 export type MappingChanged = z.infer<typeof MappingChanged>;
 
+export const AnomalyReleasedType = z.literal("anomaly.released");
+export type AnomalyReleasedType = z.infer<typeof AnomalyReleasedType>;
+
+export const AnomalyReleasedKind = z.enum(["delivery", "structure"]);
+export type AnomalyReleasedKind = z.infer<typeof AnomalyReleasedKind>;
+
+// An operator released an Anomaly Hold; data-core writes the held batch from its Raw Payload and clears the Cost Export
+// cache.
+export const AnomalyReleased = z.strictObject({
+  schema_version: z.literal(1),
+  type: AnomalyReleasedType,
+  event_id: commonV1.Uuid,
+  occurred_at: commonV1.Timestamp,
+  hold_id: commonV1.Uuid,
+  platform_code: commonV1.PlatformCode,
+  ad_account_id: commonV1.Uuid,
+  reporting_date: commonV1.CalendarDate,
+  reporting_hour: commonV1.ReportingHour,
+  kind: AnomalyReleasedKind,
+  rule: text(1, 64),
+  released_by: commonV1.Uuid,
+});
+export type AnomalyReleased = z.infer<typeof AnomalyReleased>;
+
 // Message on Redis Stream events, stored as JSON in the entry field payload. Discriminated by type.
-export const Event = z.discriminatedUnion("type", [CohortBatchCompleted, FxUpdated, SpendRevised, MappingChanged]);
+export const Event = z.discriminatedUnion("type", [
+  CohortBatchCompleted,
+  FxUpdated,
+  SpendRevised,
+  MappingChanged,
+  AnomalyReleased,
+]);
 export type Event = z.infer<typeof Event>;

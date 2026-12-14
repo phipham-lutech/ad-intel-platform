@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::runtime::{Int, List};
+use crate::runtime::{Int, List, Text};
 
 use super::common_v1;
 
@@ -134,6 +134,40 @@ pub struct MappingChanged {
 
 crate::runtime::object_only!(MappingChanged);
 
+crate::runtime::string_enum! {
+    AnomalyReleasedType {
+        "anomaly.released" => AnomalyReleased,
+    }
+}
+
+crate::runtime::string_enum! {
+    AnomalyReleasedKind {
+        "delivery" => Delivery,
+        "structure" => Structure,
+    }
+}
+
+/// An operator released an Anomaly Hold; data-core writes the held batch from its Raw Payload and clears the Cost
+/// Export cache.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self", deny_unknown_fields)]
+pub struct AnomalyReleased {
+    pub schema_version: Int<1, 1>,
+    pub r#type: AnomalyReleasedType,
+    pub event_id: common_v1::Uuid,
+    pub occurred_at: common_v1::Timestamp,
+    pub hold_id: common_v1::Uuid,
+    pub platform_code: common_v1::PlatformCode,
+    pub ad_account_id: common_v1::Uuid,
+    pub reporting_date: common_v1::CalendarDate,
+    pub reporting_hour: common_v1::ReportingHour,
+    pub kind: AnomalyReleasedKind,
+    pub rule: Text<1, 64>,
+    pub released_by: common_v1::Uuid,
+}
+
+crate::runtime::object_only!(AnomalyReleased);
+
 crate::runtime::tagged_union! {
     /// Message on Redis Stream events, stored as JSON in the entry field payload. Discriminated by type.
     Event, "type", {
@@ -141,5 +175,6 @@ crate::runtime::tagged_union! {
         "fx.updated" => FxUpdated,
         "spend.revised" => SpendRevised,
         "mapping.changed" => MappingChanged,
+        "anomaly.released" => AnomalyReleased,
     }
 }

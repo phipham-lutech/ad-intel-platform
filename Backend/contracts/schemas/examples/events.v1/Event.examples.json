@@ -46,6 +46,20 @@
       "previous_app_id": null,
       "app_id": "1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e",
       "app_mapping_source": "manual"
+    },
+    "anomaly_released": {
+      "schema_version": 1,
+      "type": "anomaly.released",
+      "event_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c6d",
+      "occurred_at": "2026-12-13T03:10:00+07:00",
+      "hold_id": "5ad3b16d-8c7f-4eaa-8bcc-6d7e8f90a1b2",
+      "platform_code": "meta",
+      "ad_account_id": "3eb19f4b-6a5d-4c8e-8faa-4b5c6d7e8f90",
+      "reporting_date": "2026-12-12",
+      "reporting_hour": 9,
+      "kind": "delivery",
+      "rule": "SPEND_SPIKE",
+      "released_by": "6be4c27e-9d80-4fbb-9cdd-7e8f90a1b2c3"
     }
   },
   "invalid": {
@@ -184,6 +198,25 @@
           "op": "replace",
           "path": "",
           "value": [1, "fx.updated"]
+        }
+      ]
+    },
+    "anomaly_hour_24": {
+      "base": "anomaly_released",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/reporting_hour",
+          "value": 24
+        }
+      ]
+    },
+    "anomaly_missing_released_by": {
+      "base": "anomaly_released",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/released_by"
         }
       ]
     }
