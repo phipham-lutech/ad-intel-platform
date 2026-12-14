@@ -1,0 +1,524 @@
+use std::fs;
+use std::path::Path;
+
+use chrono::{DateTime, TimeZone, Utc};
+use data_core::eval::job::{RunSettings, RunSummary, SkipReason, run_evaluation};
+use sqlx::postgres::PgPoolOptions;
+use sqlx::types::chrono::NaiveDate;
+use sqlx::{Executor, PgPool};
+
+const APP_ID: &str = "00000000-0000-0000-0000-0000000000a1";
+const ACCOUNT_ID: &str = "00000000-0000-0000-0000-0000000000b1";
+const FORMULA_A: &str = "00000000-0000-0000-0000-0000000000f1";
+const FORMULA_B: &str = "00000000-0000-0000-0000-0000000000f2";
+const MIGRATIONS: [&str; 10] = [
+    "20261213000100_create_apps_and_ad_platforms.sql",
+    "20261213000110_create_credentials_and_ad_accounts.sql",
+    "20261213000120_create_creatives_and_platform_media.sql",
+    "20261213000130_create_campaigns_ad_sets_and_ads.sql",
+    "20261213000210_create_fact_cohort_and_revenue_tables.sql",
+    "20261213000220_create_rollup_tables.sql",
+    "20261213000240_create_ingestion_operations_tables.sql",
+    "20261213000300_create_iam_core.sql",
+    "20261213000320_create_formula_versions.sql",
+    "20261213000330_create_evaluations_and_label_history.sql",
+];
+const WEIGHTS: &str = r#"{"rev": 0.35, "acq": 0.20, "conv": 0.15, "ret": 0.10, "stab": 0.10, "trust": 0.10}"#;
+
+fn day(text: &str) -> NaiveDate {
+    NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap()
+}
+
+fn as_of() -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 12, 14, 0, 30, 0).unwrap()
+}
+
+fn up_section(file: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../db/migrations")
+        .join(file);
+    let text = fs::read_to_string(&path).unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+    let after_up = text.split("-- migrate:up").nth(1).expect("migration has an up section");
+    after_up
+        .split("-- migrate:down")
+        .next()
+        .expect("migration has a down section")
+        .to_owned()
+}
+
+// A private schema holding just the tables this test needs, built from the real migration files, so the test cannot
+// touch the data of whoever owns the database.
+struct Isolated {
+    pool: PgPool,
+    admin: PgPool,
+    schema: String,
+}
+
+impl Isolated {
+    async fn open(url: &str, tag: &str) -> Self {
+        let schema = format!("eva004_{tag}_{}", std::process::id());
+        let admin = PgPoolOptions::new().max_connections(1).connect(url).await.unwrap();
+        admin
+            .execute(format!("DROP SCHEMA IF EXISTS {schema} CASCADE").as_str())
+            .await
+            .unwrap();
+        admin.execute(format!("CREATE SCHEMA {schema}").as_str()).await.unwrap();
+        let search_path = format!("SET search_path TO {schema}, public");
+        let pool = PgPoolOptions::new()
+            .max_connections(2)
+            .after_connect(move |connection, _| {
+                let statement = search_path.clone();
+                Box::pin(async move {
+                    connection.execute(statement.as_str()).await?;
+                    Ok(())
+                })
+            })
+            .connect(url)
+            .await
+            .unwrap();
+        for file in MIGRATIONS {
+            sqlx::raw_sql(&up_section(file))
+                .execute(&pool)
+                .await
+                .unwrap_or_else(|error| panic!("{file}: {error}"));
+        }
+        pool.execute("CREATE TABLE fact_cohort_daily_test PARTITION OF fact_cohort_daily FOR VALUES FROM ('2026-01-01') TO ('2027-01-01')")
+            .await
+            .unwrap();
+        Self { pool, admin, schema }
+    }
+
+    async fn close(self) {
+        self.pool.close().await;
+        self.admin
+            .execute(format!("DROP SCHEMA {} CASCADE", self.schema).as_str())
+            .await
+            .unwrap();
+    }
+}
+
+fn campaign_id(index: usize) -> String {
+    format!("00000000-0000-0000-0001-{index:012}")
+}
+
+fn creative_id(index: usize) -> String {
+    format!("00000000-0000-0000-0002-{index:012}")
+}
+
+async fn seed_base(pool: &PgPool, monetization: &str) {
+    sqlx::query(
+        "INSERT INTO apps (id, bundle_id, os, name, monetization) VALUES ($1::uuid, 'vn.demo', 'android', 'Demo', $2)",
+    )
+    .bind(APP_ID)
+    .bind(monetization)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO ad_accounts (id, platform_code, external_id, name, currency, timezone, is_tracked) \
+         VALUES ($1::uuid, 'meta', 'act_1', 'Account', 'USD', 'Asia/Ho_Chi_Minh', true)",
+    )
+    .bind(ACCOUNT_ID)
+    .execute(pool)
+    .await
+    .unwrap();
+    // Every hour of every day the run reads is synced a few minutes before the event.
+    sqlx::query(
+        "INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind, status, \
+             last_synced_at) \
+         SELECT 'meta', $1::uuid, d::date, h, 'delivery', 'ok', $2 \
+         FROM generate_series('2026-11-01'::date, '2026-12-15'::date, interval '1 day') d, generate_series(0, 23) h",
+    )
+    .bind(ACCOUNT_ID)
+    .bind(as_of() - chrono::Duration::minutes(10))
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn seed_formula(pool: &PgPool, id: &str, thresholds: &str) {
+    sqlx::query(
+        "INSERT INTO formula_versions (id, app_id, os, weights, thresholds, status) \
+         VALUES ($1::uuid, $2::uuid, 'android', $3::jsonb, $4::jsonb, 'active')",
+    )
+    .bind(id)
+    .bind(APP_ID)
+    .bind(WEIGHTS)
+    .bind(thresholds)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+// Five Campaigns on Meta from 1 Nov to 15 Dec: daily Spend 300, 50 installs, revenue per day 100 x rank, so rank 5 has
+// the best ROAS.
+async fn seed_campaigns(pool: &PgPool) {
+    for rank in 1..=5_usize {
+        let id = campaign_id(rank);
+        sqlx::query(
+            "INSERT INTO campaigns (id, platform_code, ad_account_id, external_id, app_id, name, status) \
+             VALUES ($1::uuid, 'meta', $2::uuid, $3, $4::uuid, $3, 'ACTIVE')",
+        )
+        .bind(&id)
+        .bind(ACCOUNT_ID)
+        .bind(format!("ext-{rank}"))
+        .bind(APP_ID)
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO agg_campaign_daily (reporting_date, campaign_id, app_id, os, platform_code, spend_usd, \
+                 impressions, link_clicks, all_clicks, click_through_installs, view_through_installs, hook_views) \
+             SELECT d::date, $1::uuid, $2::uuid, 'android', 'meta', 300, 100000, 2000, 2000, 60, 5, 20000 \
+             FROM generate_series('2026-11-01'::date, '2026-12-15'::date, interval '1 day') d",
+        )
+        .bind(&id)
+        .bind(APP_ID)
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO fact_cohort_daily (install_date, campaign_id, app_id, os, attributed_installs, ad_rev, \
+                 iap_rev, sub_rev, retention) \
+             SELECT d::date, $1::uuid, $2::uuid, 'android', 45 + $3::int * 5, \
+                    jsonb_build_object('d7', ($3::int * 100)::text), '{}', '{}', '{}' \
+             FROM generate_series('2026-11-01'::date, '2026-12-15'::date, interval '1 day') d",
+        )
+        .bind(&id)
+        .bind(APP_ID)
+        .bind(i32::try_from(rank).unwrap())
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+}
+
+// Five Creatives on Meta with Ad Platform delivery only: no Adjust Cohort rows, so they are platform-only.
+async fn seed_platform_only_creatives(pool: &PgPool) {
+    sqlx::query(
+        "INSERT INTO campaigns (id, platform_code, ad_account_id, external_id, app_id, name, status) \
+         VALUES ($1::uuid, 'meta', $2::uuid, 'ext-creatives', $3::uuid, 'creatives', 'ACTIVE')",
+    )
+    .bind(campaign_id(99))
+    .bind(ACCOUNT_ID)
+    .bind(APP_ID)
+    .execute(pool)
+    .await
+    .unwrap();
+    // The Campaign's own delivery is not Mapped to the App here, so it shows up as Ad Account Spend only.
+    sqlx::query(
+        "INSERT INTO agg_campaign_daily (reporting_date, campaign_id, platform_code, spend_usd) \
+         SELECT d::date, $1::uuid, 'meta', 1500 FROM generate_series('2026-11-01'::date, '2026-12-15'::date, interval '1 day') d",
+    )
+    .bind(campaign_id(99))
+    .execute(pool)
+    .await
+    .unwrap();
+    for rank in 1..=5_usize {
+        let creative = creative_id(rank);
+        let media = format!("00000000-0000-0000-0003-{rank:012}");
+        sqlx::query("INSERT INTO creatives (id, display_name) VALUES ($1::uuid, $2)")
+            .bind(&creative)
+            .bind(format!("creative {rank}"))
+            .execute(pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO platform_media (id, platform_code, ad_account_id, external_ref, kind, creative_id) \
+             VALUES ($1::uuid, 'meta', $2::uuid, $3, 'video', $4::uuid)",
+        )
+        .bind(&media)
+        .bind(ACCOUNT_ID)
+        .bind(format!("media-{rank}"))
+        .bind(&creative)
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO ads (campaign_id, external_id, name, platform_media_id, status) \
+             VALUES ($1::uuid, $2, $2, $3::uuid, 'ACTIVE')",
+        )
+        .bind(campaign_id(99))
+        .bind(format!("ad-{rank}"))
+        .bind(&media)
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO agg_creative_daily (reporting_date, creative_id, platform_code, app_id, os, spend_usd, \
+                 impressions, link_clicks, all_clicks, click_through_installs, view_through_installs, hook_views) \
+             SELECT d::date, $1::uuid, 'meta', $2::uuid, 'android', 300, 100000, 2000, 2000, $3::bigint, 5, 20000 \
+             FROM generate_series('2026-11-01'::date, '2026-12-15'::date, interval '1 day') d",
+        )
+        .bind(&creative)
+        .bind(APP_ID)
+        .bind(40 + i64::try_from(rank).unwrap() * 10)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+}
+
+async fn run(pool: &PgPool, date: &str) -> RunSummary {
+    run_evaluation(pool, day(date), as_of(), None, &RunSettings::default())
+        .await
+        .unwrap()
+}
+
+async fn count(pool: &PgPool, sql: &str) -> i64 {
+    sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+}
+
+fn database_url(test: &str) -> Option<String> {
+    match std::env::var("DATABASE_URL") {
+        Ok(url) => Some(url),
+        Err(_) => {
+            eprintln!("DATABASE_URL is not set: skipping the Postgres {test} test");
+            None
+        }
+    }
+}
+
+#[tokio::test]
+async fn running_a_day_again_does_not_add_records() {
+    let Some(url) = database_url("daily evaluation") else {
+        return;
+    };
+    let db = Isolated::open(&url, "rerun").await;
+    seed_base(&db.pool, "iaa").await;
+    seed_formula(&db.pool, FORMULA_A, r#"{"winner_min_days": 7}"#).await;
+    seed_campaigns(&db.pool).await;
+
+    let first = run(&db.pool, "2026-12-14").await;
+    let rows: Vec<(String, String, Option<String>, String)> =
+        sqlx::query_as("SELECT subject_id::text, label, score::text, inputs_hash FROM evaluations ORDER BY subject_id")
+            .fetch_all(&db.pool)
+            .await
+            .unwrap();
+    let created_at: Vec<chrono::DateTime<Utc>> =
+        sqlx::query_scalar("SELECT created_at FROM evaluations ORDER BY subject_id")
+            .fetch_all(&db.pool)
+            .await
+            .unwrap();
+    let second = run(&db.pool, "2026-12-14").await;
+    let third = run(&db.pool, "2026-12-14").await;
+
+    assert_eq!(first.scopes_evaluated, 1);
+    assert_eq!(first.evaluations, 5);
+    assert_eq!((second.evaluations, third.evaluations), (5, 5));
+    assert_eq!(count(&db.pool, "SELECT count(*) FROM evaluations").await, 5);
+    assert_eq!(
+        count(&db.pool, "SELECT count(DISTINCT subject_id) FROM evaluations").await,
+        5
+    );
+    let after: Vec<(String, String, Option<String>, String)> =
+        sqlx::query_as("SELECT subject_id::text, label, score::text, inputs_hash FROM evaluations ORDER BY subject_id")
+            .fetch_all(&db.pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        rows, after,
+        "a re-run of the same day converges on the same rows and hashes"
+    );
+    let created_after: Vec<chrono::DateTime<Utc>> =
+        sqlx::query_scalar("SELECT created_at FROM evaluations ORDER BY subject_id")
+            .fetch_all(&db.pool)
+            .await
+            .unwrap();
+    assert_eq!(created_at, created_after);
+    // Every subject got its first label once: a re-run does not add label_history rows either.
+    assert_eq!(count(&db.pool, "SELECT count(*) FROM label_history").await, 5);
+    assert!(
+        rows.iter().all(|row| row.2.is_some()),
+        "a Peer Group of five is scored: {rows:?}"
+    );
+    let best: String = sqlx::query_scalar("SELECT subject_id::text FROM evaluations ORDER BY score DESC LIMIT 1")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(best, campaign_id(5));
+    db.close().await;
+}
+
+#[tokio::test]
+async fn a_new_formula_version_applies_from_the_next_evaluation_day() {
+    let Some(url) = database_url("formula change") else {
+        return;
+    };
+    let db = Isolated::open(&url, "formula").await;
+    seed_base(&db.pool, "iaa").await;
+    seed_formula(&db.pool, FORMULA_A, r#"{"winner_min_days": 7}"#).await;
+    seed_campaigns(&db.pool).await;
+
+    run(&db.pool, "2026-12-14").await;
+    sqlx::query("UPDATE formula_versions SET status = 'retired' WHERE id = $1::uuid")
+        .bind(FORMULA_A)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    seed_formula(&db.pool, FORMULA_B, r#"{"winner_min_days": 7, "good_score": 60}"#).await;
+    let next = run(&db.pool, "2026-12-15").await;
+
+    assert_eq!(next.evaluations, 5);
+    let versions: Vec<(String, String)> =
+        sqlx::query_as("SELECT eval_date::text, formula_version_id::text FROM evaluations GROUP BY 1, 2 ORDER BY 1")
+            .fetch_all(&db.pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        versions,
+        vec![
+            ("2026-12-14".to_owned(), FORMULA_A.to_owned()),
+            ("2026-12-15".to_owned(), FORMULA_B.to_owned()),
+        ]
+    );
+    assert_eq!(count(&db.pool, "SELECT count(*) FROM evaluations").await, 10);
+    // The earlier day is left as it was computed: the old version is never rewritten.
+    let earlier: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM evaluations WHERE eval_date = '2026-12-14' AND formula_version_id = $1::uuid",
+    )
+    .bind(FORMULA_A)
+    .fetch_one(&db.pool)
+    .await
+    .unwrap();
+    assert_eq!(earlier, 5);
+    db.close().await;
+}
+
+#[tokio::test]
+async fn evaluations_record_scores_gates_trust_and_the_label_history_reason() {
+    let Some(url) = database_url("evaluation content") else {
+        return;
+    };
+    let db = Isolated::open(&url, "content").await;
+    seed_base(&db.pool, "iaa").await;
+    seed_formula(&db.pool, FORMULA_A, r#"{"winner_min_days": 7}"#).await;
+    seed_campaigns(&db.pool).await;
+
+    run(&db.pool, "2026-12-14").await;
+
+    let best: (String, String, String, String, i32, String, String, bool) = sqlx::query_as(
+        "SELECT label, score::text, data_trust::text, cohort_age, peer_size, peer_group_key, gates::text, platform_only \
+         FROM evaluations WHERE subject_id = $1::uuid",
+    )
+    .bind(campaign_id(5))
+    .fetch_one(&db.pool)
+    .await
+    .unwrap();
+    assert_eq!(best.2, "100.00");
+    assert_eq!(best.3, "d7");
+    assert_eq!(best.4, 5);
+    assert_eq!(best.5, format!("{APP_ID}|android|meta|d7|campaign"));
+    assert!(!best.7);
+    // Spend 4,500 of 15 days and 750 installs pass G1 to G3; one day of history leaves the Good Time Ratio to one day.
+    assert!(best.6.contains("\"g1_days\": true"), "{}", best.6);
+    assert!(best.6.contains("\"g2_spend\": true"), "{}", best.6);
+    assert!(best.6.contains("\"g3_installs\": true"), "{}", best.6);
+    assert!(best.6.contains("\"g4_trust\": true"), "{}", best.6);
+    assert_eq!(best.0, "winner", "{best:?}");
+
+    let worst: (String, String) =
+        sqlx::query_as("SELECT label, score::text FROM evaluations WHERE subject_id = $1::uuid")
+            .bind(campaign_id(1))
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+    assert_eq!(worst.0, "underperform", "{worst:?}");
+
+    let reason: (String, Option<String>, String) =
+        sqlx::query_as("SELECT to_label, from_label, reason->>'rule' FROM label_history WHERE subject_id = $1::uuid")
+            .bind(campaign_id(1))
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+    assert_eq!(reason, ("underperform".to_owned(), None, "low_score".to_owned()));
+    db.close().await;
+}
+
+#[tokio::test]
+async fn creatives_without_adjust_rows_are_platform_only_and_never_winners() {
+    let Some(url) = database_url("platform-only evaluation") else {
+        return;
+    };
+    let db = Isolated::open(&url, "platform").await;
+    seed_base(&db.pool, "iaa").await;
+    seed_formula(&db.pool, FORMULA_A, r#"{"winner_min_days": 7}"#).await;
+    seed_platform_only_creatives(&db.pool).await;
+
+    let summary = run(&db.pool, "2026-12-14").await;
+
+    assert_eq!(summary.evaluations, 5);
+    let rows: Vec<(String, bool, String, Option<String>)> =
+        sqlx::query_as("SELECT level, platform_only, label, score::text FROM evaluations ORDER BY subject_id")
+            .fetch_all(&db.pool)
+            .await
+            .unwrap();
+    assert!(rows.iter().all(|row| row.0 == "creative" && row.1), "{rows:?}");
+    assert!(
+        rows.iter().all(|row| row.2 != "winner" && row.2 != "fatigued"),
+        "{rows:?}"
+    );
+    assert!(rows.iter().all(|row| row.3.is_some()), "{rows:?}");
+    db.close().await;
+}
+
+#[tokio::test]
+async fn an_app_without_an_active_formula_version_is_skipped_and_reported() {
+    let Some(url) = database_url("missing formula") else {
+        return;
+    };
+    let db = Isolated::open(&url, "noformula").await;
+    seed_base(&db.pool, "iaa").await;
+    seed_campaigns(&db.pool).await;
+
+    let summary = run(&db.pool, "2026-12-14").await;
+
+    assert_eq!(summary.scopes_evaluated, 0);
+    assert_eq!(summary.evaluations, 0);
+    assert_eq!(summary.skipped.len(), 1);
+    assert_eq!(summary.skipped[0].reason, SkipReason::NoActiveFormula);
+    assert_eq!(count(&db.pool, "SELECT count(*) FROM evaluations").await, 0);
+    db.close().await;
+}
+
+#[tokio::test]
+async fn a_label_change_on_a_later_day_adds_one_history_row_and_keeps_the_earlier_one() {
+    let Some(url) = database_url("label history") else {
+        return;
+    };
+    let db = Isolated::open(&url, "history").await;
+    seed_base(&db.pool, "iaa").await;
+    seed_formula(&db.pool, FORMULA_A, r#"{"winner_min_days": 7}"#).await;
+    seed_campaigns(&db.pool).await;
+
+    run(&db.pool, "2026-12-14").await;
+    // The weakest Campaign now brings more installs and revenue than all the others, so it leads the Peer Group.
+    sqlx::query("UPDATE fact_cohort_daily SET ad_rev = jsonb_build_object('d7', '900'), attributed_installs = 200 WHERE campaign_id = $1::uuid")
+        .bind(campaign_id(1))
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    run(&db.pool, "2026-12-15").await;
+    run(&db.pool, "2026-12-15").await;
+
+    let history: Vec<(String, Option<String>, String)> = sqlx::query_as(
+        "SELECT changed_on::text, from_label, to_label FROM label_history WHERE subject_id = $1::uuid ORDER BY changed_on",
+    )
+    .bind(campaign_id(1))
+    .fetch_all(&db.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        history,
+        vec![
+            ("2026-12-14".to_owned(), None, "underperform".to_owned()),
+            (
+                "2026-12-15".to_owned(),
+                Some("underperform".to_owned()),
+                "candidate".to_owned()
+            ),
+        ]
+    );
+    assert_eq!(count(&db.pool, "SELECT count(*) FROM evaluations").await, 10);
+    db.close().await;
+}

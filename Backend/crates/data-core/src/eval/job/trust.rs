@@ -1,11 +1,13 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Duration as Days, NaiveDate, Timelike, Utc};
 use rust_decimal::Decimal;
 
 use super::facts::{AccountTrustFacts, SubjectFacts};
-use crate::eval::trust::{Tier, TrustInputs};
+use super::window::EvalWindow;
+use crate::eval::trust::{SpendRevision, Tier, TrustInputs};
+use crate::ingest::time::REPORTING_TIMEZONE;
 
 // A subject that was never synced is as stale as a Freshness can get; one year is far beyond four times any SLA.
 const NEVER_SYNCED_AGE: Duration = Duration::from_secs(365 * 24 * 60 * 60);
@@ -71,6 +73,65 @@ fn tier_of(subject: &SubjectFacts, eval_date: NaiveDate) -> Tier {
     match latest {
         Some(date) => Tier::for_days_ago(u32::try_from((eval_date - date).num_days()).unwrap_or(0)),
         None => Tier::CohortMaturity,
+    }
+}
+
+// What the Watermarks say about one Reporting Date of one Ad Account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WatermarkDay {
+    pub date: NaiveDate,
+    pub ok_hours: u32,
+    // Backfill day the Ad Platform only returns per day: it is covered by its single hour 0 row.
+    pub hourly_unavailable: bool,
+    pub last_synced_at: Option<DateTime<Utc>>,
+}
+
+// Reporting Hours of `date` that should have a Watermark by `as_of`: 24, or 1 for a day-level backfill day, none for a
+// day that has not started and only the hours that have completed for today.
+pub fn expected_hours(date: NaiveDate, hourly_unavailable: bool, as_of: DateTime<Utc>) -> u32 {
+    let now = as_of.with_timezone(&REPORTING_TIMEZONE);
+    let today = now.date_naive();
+    if date > today {
+        0
+    } else if date == today {
+        now.hour()
+    } else if hourly_unavailable {
+        1
+    } else {
+        24
+    }
+}
+
+// Coverage counts the days of the evaluation window; the latest sync looks at the last 7 days, because a Cohort
+// Maturity day is only pulled once a day and the window itself is old.
+pub fn account_facts(
+    days: &[WatermarkDay],
+    window: &EvalWindow,
+    as_of: DateTime<Utc>,
+    spend_7d_usd: Decimal,
+    revisions: Vec<SpendRevision>,
+) -> AccountTrustFacts {
+    let mut ok_hours = 0_u32;
+    let mut expected = 0_u32;
+    for date in window.window_dates() {
+        let day = days.iter().find(|day| day.date == date);
+        let hourly_unavailable = day.is_some_and(|day| day.hourly_unavailable);
+        let wanted = expected_hours(date, hourly_unavailable, as_of);
+        expected = expected.saturating_add(wanted);
+        ok_hours = ok_hours.saturating_add(day.map_or(0, |day| day.ok_hours.min(wanted)));
+    }
+    let recent_from = window.eval_date - Days::days(7);
+    let last_synced_at = days
+        .iter()
+        .filter(|day| day.date >= recent_from && day.date <= window.eval_date)
+        .filter_map(|day| day.last_synced_at)
+        .max();
+    AccountTrustFacts {
+        ok_hours,
+        expected_hours: expected,
+        last_synced_at,
+        spend_7d_usd,
+        revisions,
     }
 }
 
@@ -184,5 +245,66 @@ mod tests {
         let basis = trust_basis(&subject(&["a1"], "2026-12-14"), &accounts, day("2026-12-14"), at(3));
 
         assert_eq!(basis.inputs.last_sync_age, Duration::ZERO);
+    }
+
+    fn watermark(date: &str, ok: u32, hourly_unavailable: bool, synced: Option<DateTime<Utc>>) -> WatermarkDay {
+        WatermarkDay {
+            date: day(date),
+            ok_hours: ok,
+            hourly_unavailable,
+            last_synced_at: synced,
+        }
+    }
+
+    #[test]
+    fn expected_hours_are_24_a_day_in_the_past_and_the_completed_hours_today() {
+        let now = Utc.with_ymd_and_hms(2026, 12, 14, 3, 30, 0).unwrap();
+
+        // 03:30 UTC is 10:30 UTC+7
+        assert_eq!(expected_hours(day("2026-12-13"), false, now), 24);
+        assert_eq!(expected_hours(day("2026-12-13"), true, now), 1);
+        assert_eq!(expected_hours(day("2026-12-14"), false, now), 10);
+        assert_eq!(expected_hours(day("2026-12-15"), false, now), 0);
+    }
+
+    #[test]
+    fn coverage_facts_count_ok_hours_against_every_hour_of_the_window() {
+        let window = EvalWindow::new(day("2026-12-14"), crate::eval::score::CohortAge::D7);
+        let now = Utc.with_ymd_and_hms(2026, 12, 14, 3, 30, 0).unwrap();
+        let mut days: Vec<WatermarkDay> = window
+            .window_dates()
+            .iter()
+            .map(|date| WatermarkDay {
+                date: *date,
+                ok_hours: 24,
+                hourly_unavailable: false,
+                last_synced_at: None,
+            })
+            .collect();
+        days[0] = watermark("2026-11-24", 12, false, None);
+        days[1] = watermark("2026-11-25", 1, true, None);
+        days.remove(2);
+
+        let facts = account_facts(&days, &window, now, d("100"), Vec::new());
+
+        // 14 days: one with 12 of 24, one day-level day (1 of 1), one with no row (0 of 24), eleven complete
+        assert_eq!(facts.expected_hours, 24 + 1 + 24 + 11 * 24);
+        assert_eq!(facts.ok_hours, 12 + 1 + 11 * 24);
+    }
+
+    #[test]
+    fn the_latest_sync_is_read_from_the_last_seven_days() {
+        let window = EvalWindow::new(day("2026-12-14"), crate::eval::score::CohortAge::D7);
+        let now = Utc.with_ymd_and_hms(2026, 12, 14, 3, 30, 0).unwrap();
+        let old = Utc.with_ymd_and_hms(2026, 11, 30, 3, 0, 0).unwrap();
+        let recent = Utc.with_ymd_and_hms(2026, 12, 13, 20, 0, 0).unwrap();
+        let days = vec![
+            watermark("2026-12-01", 24, false, Some(old)),
+            watermark("2026-12-13", 24, false, Some(recent)),
+        ];
+
+        let facts = account_facts(&days, &window, now, d("0"), Vec::new());
+
+        assert_eq!(facts.last_synced_at, Some(recent));
     }
 }
