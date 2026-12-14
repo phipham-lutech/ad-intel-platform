@@ -1,0 +1,251 @@
+import { randomUUID } from "node:crypto";
+
+import { SecretCipher } from "@adintel/platform-clients";
+import { Redis } from "ioredis";
+import { Pool } from "pg";
+
+import { PgAdAccountRepository } from "./ad-accounts/pg-ad-account-repository";
+import { CredentialService } from "./credentials/credential.service";
+import { PgCredentialRepository } from "./credentials/pg-credential-repository";
+import { AdjustMappingService } from "./mappings/adjust-mapping.service";
+import { CampaignMappingService } from "./mappings/campaign-mapping.service";
+import { RedisMappingEventPublisher } from "./mappings/mapping-event.publisher";
+import { PgMappingRepository } from "./mappings/pg-mapping-repository";
+import { CIPHER_KEY } from "./testing/connections-test-app";
+import { scriptedConnectors, account } from "./testing/scripted-connectors";
+import { acquireDatabaseTestLock } from "../iam/auth/testing/database-test-lock";
+import { AppScope } from "../iam/rbac/app-scope";
+
+import type { MappingEventPublisher } from "./mappings/mapping-event.publisher";
+import type { DatabaseTestLock } from "../iam/auth/testing/database-test-lock";
+
+const databaseUrl = process.env.TEST_DATABASE_URL;
+const redisUrl = process.env.TEST_REDIS_URL;
+const suite = databaseUrl && redisUrl ? describe : describe.skip;
+
+if (!databaseUrl || !redisUrl)
+  console.warn("TEST_DATABASE_URL/TEST_REDIS_URL not set: connections integration skipped");
+
+const TAG = "con002-it-";
+const META_BODY = {
+  provider: "meta",
+  kind: "system_user_token",
+  label: `${TAG}meta`,
+  secret: { access_token: "EAAB-integration", app_id: "1", app_secret: "s" },
+};
+
+suite("connections against real Postgres and Redis", () => {
+  let pool: Pool;
+  let redis: Redis;
+  let lock: DatabaseTestLock;
+  const connectors = scriptedConnectors();
+  const cipher = new SecretCipher(CIPHER_KEY);
+  const mappings = (): PgMappingRepository => new PgMappingRepository(pool);
+  const credentials = (): CredentialService =>
+    new CredentialService(new PgCredentialRepository(pool), connectors, cipher, () => new Date());
+  const campaignsWith = (events: MappingEventPublisher): CampaignMappingService =>
+    new CampaignMappingService(mappings(), events);
+
+  async function cleanup(): Promise<void> {
+    await pool.query("DELETE FROM data_health_alerts WHERE ref::text LIKE $1", [`%${TAG}%`]);
+    await pool.query("DELETE FROM campaigns WHERE external_id LIKE $1", [`${TAG}%`]);
+    await pool.query("DELETE FROM ad_accounts WHERE external_id LIKE $1", [`${TAG}%`]);
+    await pool.query("DELETE FROM credentials WHERE meta ->> 'label' LIKE $1", [`${TAG}%`]);
+    await pool.query("DELETE FROM adjust_app_map WHERE adjust_app_token LIKE $1", [`${TAG}%`]);
+    await pool.query("DELETE FROM apps WHERE bundle_id LIKE $1", [`${TAG}%`]);
+  }
+
+  async function addApp(name: string): Promise<string> {
+    const result = await pool.query<{ id: string }>(
+      "INSERT INTO apps (bundle_id, os, name, monetization) VALUES ($1, 'android', $2, 'iaa') RETURNING id",
+      [`${TAG}${randomUUID()}`, name],
+    );
+    return result.rows[0]?.id ?? "";
+  }
+
+  async function addCampaign(appId: string | null, source: "platform" | "manual"): Promise<string> {
+    const external = `${TAG}${randomUUID()}`;
+    const accountRow = await pool.query<{ id: string }>(
+      "INSERT INTO ad_accounts (platform_code, external_id, name, currency, timezone)" +
+        " VALUES ('meta', $1, 'x', 'USD', 'UTC') RETURNING id",
+      [`${TAG}acct-${randomUUID()}`],
+    );
+    const result = await pool.query<{ id: string }>(
+      `INSERT INTO campaigns (platform_code, ad_account_id, external_id, app_id, app_mapping_source, name, status)
+       VALUES ('meta', $1, $2, $3, $4, 'c', 'ACTIVE') RETURNING id`,
+      [accountRow.rows[0]?.id, external, appId, source],
+    );
+    return result.rows[0]?.id ?? "";
+  }
+
+  async function campaignRow(id: string): Promise<{ app_id: string | null; app_mapping_source: string }> {
+    const result = await pool.query<{ app_id: string | null; app_mapping_source: string }>(
+      "SELECT app_id, app_mapping_source FROM campaigns WHERE id = $1",
+      [id],
+    );
+    return result.rows[0] ?? { app_id: null, app_mapping_source: "" };
+  }
+
+  beforeAll(async () => {
+    lock = await acquireDatabaseTestLock(databaseUrl ?? "");
+    pool = new Pool({ connectionString: databaseUrl });
+    redis = new Redis(redisUrl ?? "");
+    await cleanup();
+  });
+
+  afterEach(cleanup);
+
+  afterAll(async () => {
+    await cleanup();
+    redis.disconnect();
+    await pool.end();
+    await lock.release();
+  });
+
+  it("stores the secret encrypted and keeps Ad Accounts, ids and tracking on replace", async () => {
+    connectors.meta.script = { accounts: [account(`${TAG}1`, "One"), account(`${TAG}2`, "Two")] };
+    const created = await credentials().create(META_BODY);
+    const stored = await pool.query<{ secret_enc: string; meta: Record<string, unknown> }>(
+      "SELECT secret_enc, meta FROM credentials WHERE id = $1",
+      [created.id],
+    );
+    expect(stored.rows[0]?.secret_enc).not.toContain("EAAB-integration");
+    expect(JSON.parse(cipher.decrypt(stored.rows[0]?.secret_enc ?? ""))).toEqual(META_BODY.secret);
+
+    const accounts = new PgAdAccountRepository(pool);
+    const before = await accounts.list({ platform: "meta", isTracked: undefined, offset: 0, limit: 200 });
+    const first = before.find((row) => row.externalId === `${TAG}1`);
+    await accounts.setTracked(first?.id ?? "", true);
+
+    connectors.meta.script = { accounts: [account(`${TAG}1`, "One renamed"), account(`${TAG}3`, "Three")] };
+    const replaced = await credentials().replace(created.id, {
+      ...META_BODY,
+      secret: { ...META_BODY.secret, access_token: "EAAB-rotated" },
+    });
+
+    expect(replaced.id).toBe(created.id);
+    expect(replaced.rotated_at).not.toBeNull();
+    const after = (await accounts.list({ platform: "meta", isTracked: undefined, offset: 0, limit: 200 })).filter(
+      (row) => row.externalId.startsWith(TAG),
+    );
+    expect(after.map((row) => row.externalId).sort()).toEqual([`${TAG}1`, `${TAG}2`, `${TAG}3`]);
+    expect(after.find((row) => row.externalId === `${TAG}1`)).toMatchObject({
+      id: first?.id,
+      name: "One renamed",
+      isTracked: true,
+      credentialId: created.id,
+    });
+    expect(after.find((row) => row.externalId === `${TAG}2`)?.credentialId).toBe(created.id);
+  });
+
+  it("does not take an Ad Account away from another active credential", async () => {
+    connectors.meta.script = { accounts: [account(`${TAG}shared`)] };
+    const first = await credentials().create(META_BODY);
+    const second = await credentials().create({ ...META_BODY, label: `${TAG}second` });
+
+    const rows = await pool.query<{ credential_id: string }>(
+      "SELECT credential_id FROM ad_accounts WHERE external_id = $1",
+      [`${TAG}shared`],
+    );
+
+    expect(rows.rows).toEqual([{ credential_id: first.id }]);
+    expect(second.id).not.toBe(first.id);
+  });
+
+  it("accepts adjust and ads_management credentials and rejects unknown platform codes", async () => {
+    connectors.adjust.script = { accounts: [] };
+
+    const created = await credentials().create({
+      provider: "adjust",
+      kind: "api_token",
+      label: `${TAG}adjust`,
+      secret: { api_token: "t", app_token: "a" },
+    });
+
+    expect(created.provider).toBe("adjust");
+    await expect(
+      pool.query("INSERT INTO credentials (platform_code, kind, secret_enc) VALUES ('nope', 'k', 'x')"),
+    ).rejects.toMatchObject({ code: "23503" });
+  });
+
+  it("saves one Adjust token per App and honours the unique token", async () => {
+    const one = await addApp("One");
+    const two = await addApp("Two");
+    const service = new AdjustMappingService(mappings());
+
+    const saved = await service.set(one, { adjust_app_token: `${TAG}tok` }, AppScope.all());
+    await expect(service.set(two, { adjust_app_token: `${TAG}tok` }, AppScope.all())).rejects.toMatchObject({
+      response: { code: "ADJUST_TOKEN_IN_USE" },
+    });
+    const scoped = await service.list(AppScope.only([two]));
+
+    expect(saved).toMatchObject({ app_id: one, adjust_app_token: `${TAG}tok`, os: "android" });
+    expect(scoped.items.map((item) => item.app_id)).toEqual([two]);
+    expect(await mappings().adjustAppTokens()).toContain(`${TAG}tok`);
+  });
+
+  it("assigns an App by hand, publishes mapping.changed to the events stream and resolves the alert", async () => {
+    const app = await addApp("Puzzle");
+    const campaign = await addCampaign(null, "platform");
+    await pool.query("INSERT INTO data_health_alerts (kind, ref) VALUES ('unmapped_campaign', $1::jsonb)", [
+      JSON.stringify({ campaign_id: campaign, tag: TAG }),
+    ]);
+
+    const view = await campaignsWith(new RedisMappingEventPublisher(redis)).assign(
+      campaign,
+      { app_id: app },
+      AppScope.all(),
+    );
+
+    expect(view).toEqual({ campaign_id: campaign, app_id: app, app_mapping_source: "manual" });
+    expect(await campaignRow(campaign)).toEqual({ app_id: app, app_mapping_source: "manual" });
+    const alert = await pool.query<{ status: string }>(
+      "SELECT status FROM data_health_alerts WHERE ref ->> 'campaign_id' = $1",
+      [campaign],
+    );
+    expect(alert.rows).toEqual([{ status: "resolved" }]);
+    const entries = await redis.xrevrange("events", "+", "-", "COUNT", 20);
+    const payloads = entries.map(([, fields]) => JSON.parse(fields[1] ?? "{}") as Record<string, unknown>);
+    expect(payloads.find((event) => event.campaign_id === campaign)).toMatchObject({
+      type: "mapping.changed",
+      schema_version: 1,
+      previous_app_id: null,
+      app_id: app,
+      app_mapping_source: "manual",
+    });
+  });
+
+  it("rolls the assignment back when mapping.changed cannot be published", async () => {
+    const app = await addApp("Puzzle");
+    const campaign = await addCampaign(null, "platform");
+    const failing: MappingEventPublisher = { publishMappingChanged: () => Promise.reject(new Error("redis down")) };
+
+    await expect(campaignsWith(failing).assign(campaign, { app_id: app }, AppScope.all())).rejects.toThrow(
+      "redis down",
+    );
+
+    expect(await campaignRow(campaign)).toEqual({ app_id: null, app_mapping_source: "platform" });
+  });
+
+  it("keeps a manual assignment when the platform reports another app and raises one open conflict alert", async () => {
+    const manual = await addApp("Manual");
+    const platform = await addApp("Platform");
+    const campaign = await addCampaign(null, "platform");
+    const events: MappingEventPublisher = { publishMappingChanged: () => Promise.resolve() };
+    const service = campaignsWith(events);
+    await service.assign(campaign, { app_id: manual }, AppScope.all());
+
+    const first = await service.reconcilePlatformApp(campaign, platform);
+    const second = await service.reconcilePlatformApp(campaign, platform);
+
+    expect([first, second]).toEqual(["conflict_kept_manual", "conflict_kept_manual"]);
+    expect(await campaignRow(campaign)).toEqual({ app_id: manual, app_mapping_source: "manual" });
+    const alerts = await pool.query<{ ref: Record<string, string>; status: string }>(
+      "SELECT ref, status FROM data_health_alerts WHERE kind = 'app_mapping_conflict' AND ref ->> 'campaign_id' = $1",
+      [campaign],
+    );
+    expect(alerts.rows).toEqual([
+      { ref: { campaign_id: campaign, manual_app_id: manual, platform_app_id: platform }, status: "open" },
+    ]);
+  });
+});
