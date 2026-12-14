@@ -45,6 +45,32 @@ describe("Creative Attribute routes", () => {
   const put = (headers: Record<string, string>, attributes: unknown[]): Promise<{ status: number; body: unknown }> =>
     t.request("PUT", `/creatives/${CREATIVE}/attributes`, { headers, payload: { attributes } });
 
+  describe("GET /creatives/:id", () => {
+    it("returns the Creative detail to a viewer with creatives.view", async () => {
+      const response = await t.request("GET", `/creatives/${CREATIVE}`, { headers: viewer });
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ id: CREATIVE, display_name: "BS_UGC_question_9x16" });
+    });
+
+    it("hides a creative outside the App Scope", async () => {
+      const response = await t.request("GET", `/creatives/${CREATIVE}`, { headers: scoped });
+      expect(response.status).toBe(404);
+      expect((response.body as Body).code).toBe("CREATIVE_NOT_FOUND");
+    });
+
+    it("answers 404 for an unknown or malformed id", async () => {
+      const unknown = await t.request("GET", "/creatives/c1000000-0000-4000-8000-0000000000ff", { headers: viewer });
+      expect(unknown.status).toBe(404);
+      expect((unknown.body as Body).code).toBe("CREATIVE_NOT_FOUND");
+      expect((await t.request("GET", "/creatives/not-a-uuid", { headers: viewer })).status).toBe(404);
+    });
+
+    it("refuses a caller without a session", async () => {
+      const response = await t.request("GET", `/creatives/${CREATIVE}`);
+      expect([401, 403]).toContain(response.status);
+    });
+  });
+
   describe("PUT /creatives/:id/attributes", () => {
     it("lets an operator set manual attributes and returns them as effective", async () => {
       const response = await put(operator, [{ attribute: "format", value: "motion" }]);

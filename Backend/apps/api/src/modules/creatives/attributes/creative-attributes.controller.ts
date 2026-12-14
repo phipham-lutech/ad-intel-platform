@@ -24,6 +24,20 @@ export class CreativeAttributesController {
     @Inject(CREATIVE_DETAIL_READER) private readonly detail: CreativeDetailReader,
   ) {}
 
+  @RequirePermission("creatives.view")
+  @Endpoint.get(":id", {
+    operationId: "getCreative",
+    summary: "Creative with Attributes, Platform Media and Evaluations",
+    response: CreativeDetail,
+    params: ID_PARAM,
+  })
+  async get(@Param("id") id: string, @CurrentAccess() access: AccessContext): Promise<Plain<CreativeDetail>> {
+    await this.attributes.assertVisible(id, access.appScope);
+    const detail = await this.detail.read(id);
+    if (detail === null) throw new NotFoundException({ code: ATTRIBUTE_CODES.creativeNotFound });
+    return detail;
+  }
+
   @RequirePermission("creatives.edit_attributes")
   @Endpoint.put(":id/attributes", {
     operationId: "updateCreativeAttributes",
