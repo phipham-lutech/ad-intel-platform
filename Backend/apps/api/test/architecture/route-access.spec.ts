@@ -35,7 +35,10 @@ describe("every route declares who may call it", () => {
         "AuthController",
         "HealthController",
         "PermissionsController",
-        "AccessContractController",
+        "UsersController",
+        "RolesController",
+        "SecuritySettingsController",
+        "ApiKeysController",
       ]),
     );
   });

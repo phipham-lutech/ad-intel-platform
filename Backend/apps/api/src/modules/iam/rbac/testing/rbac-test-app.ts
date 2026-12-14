@@ -34,6 +34,9 @@ export interface RbacTestAppOptions {
   // Build the whole AppModule (every real route) instead of AuthModule + RbacModule + the given controllers.
   fullApp?: boolean;
   controllers?: Type[];
+  // Extra providers to replace, for modules that bring their own repositories.
+  overrides?: { token: symbol; value: unknown }[];
+  repository?: MemoryAccessRepository;
 }
 
 export interface RequestOptions {
@@ -62,13 +65,14 @@ export interface RbacTestApp {
 const CSRF = "test-csrf-token";
 
 export async function createRbacTestApp(options: RbacTestAppOptions = {}): Promise<RbacTestApp> {
-  const repository = new MemoryAccessRepository();
+  const repository = options.repository ?? new MemoryAccessRepository();
   const cache = new MemoryAccessCache();
   const sessions = new MemorySessionStore();
   const users = new MemoryUserRepository();
   const builder = options.fullApp
     ? Test.createTestingModule({ imports: [AppModule] })
     : Test.createTestingModule({ imports: [AuthModule, RbacModule], controllers: options.controllers ?? [] });
+  for (const override of options.overrides ?? []) builder.overrideProvider(override.token).useValue(override.value);
   const moduleRef = await builder
     .overrideProvider(USER_REPOSITORY)
     .useValue(users)

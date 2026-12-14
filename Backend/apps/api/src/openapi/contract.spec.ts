@@ -26,6 +26,20 @@ const IMPLEMENTED = new Set([
   "GET /adjust-mappings",
   "PUT /adjust-mappings/{app_id}",
   "PUT /campaigns/{id}/app",
+  "GET /users",
+  "POST /users",
+  "PATCH /users/{id}",
+  "GET /users/{id}/overrides",
+  "PUT /users/{id}/overrides",
+  "PUT /users/{id}/app-scope",
+  "GET /roles",
+  "POST /roles",
+  "PUT /roles/{id}",
+  "GET /settings/security",
+  "PUT /settings/security",
+  "GET /api-keys",
+  "POST /api-keys",
+  "DELETE /api-keys/{id}",
 ]);
 
 const METHODS = ["get", "post", "put", "patch", "delete"] as const;

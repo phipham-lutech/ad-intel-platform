@@ -1,0 +1,69 @@
+import { createAdminTestApp } from "./testing/admin-test-app";
+
+import type { AdminTestApp } from "./testing/admin-test-app";
+
+const ADMIN = "00000000-0000-4000-8000-000000000001";
+const VIEWER = "00000000-0000-4000-8000-000000000003";
+
+type Method = "POST" | "PUT" | "PATCH" | "DELETE";
+
+describe("every write route of the admin API asks for step-up", () => {
+  let t: AdminTestApp;
+  let fresh: Record<string, string>;
+  let routes: [Method, string, Record<string, unknown> | undefined][];
+
+  beforeAll(async () => {
+    t = await createAdminTestApp();
+    fresh = await t.signIn(ADMIN, "admin");
+    await t.signIn(VIEWER, "viewer");
+    const viewerRole = t.admin.roleByCode("viewer").id;
+    const key = await t.keys.insert({ name: "k", prefix: "aik_00000000", keyHash: "h", createdBy: ADMIN });
+    routes = [
+      [
+        "POST",
+        "/users",
+        { email: "n@lutech.vn", display_name: "N", role_ids: [viewerRole], initial_password: "x".repeat(12) },
+      ],
+      ["PATCH", `/users/${VIEWER}`, { display_name: "Renamed" }],
+      ["PUT", `/users/${VIEWER}/overrides`, { grant: [], revoke: [] }],
+      ["PUT", `/users/${VIEWER}/app-scope`, { all: true, app_ids: [] }],
+      ["POST", "/roles", { name: "New", require_2fa: false, permissions: [] }],
+      ["PUT", `/roles/${viewerRole}`, { name: "Viewer", require_2fa: false, permissions: [] }],
+      [
+        "PUT",
+        "/settings/security",
+        { require_2fa_all: false, session_idle_minutes: 720, lockout_attempts: 5, lockout_minutes: 15 },
+      ],
+      ["POST", "/api-keys", { name: "k", scopes: ["export_cost"] }],
+      ["DELETE", `/api-keys/${key.id}`, undefined],
+    ];
+  });
+
+  afterAll(async () => {
+    await t.app.close();
+  });
+
+  it("answers 401 STEP_UP_REQUIRED to a caller who has not stepped up, and writes nothing", async () => {
+    for (const [method, path, payload] of routes) {
+      const result = await t.send(method, path, fresh, payload);
+      expect({ route: `${method} ${path}`, ...result }).toEqual({
+        route: `${method} ${path}`,
+        status: 401,
+        body: { code: "STEP_UP_REQUIRED" },
+      });
+    }
+    expect(t.audit.entries).toHaveLength(0);
+  });
+
+  it("lets every one of those routes through once the session has stepped up", async () => {
+    await t.stepUp(fresh);
+    for (const [method, path, payload] of routes) {
+      const result = await t.send(method, path, fresh, payload);
+      expect({ route: `${method} ${path}`, ok: result.status >= 200 && result.status < 300 }).toEqual({
+        route: `${method} ${path}`,
+        ok: true,
+      });
+    }
+    expect(t.audit.entries).toHaveLength(routes.length);
+  });
+});

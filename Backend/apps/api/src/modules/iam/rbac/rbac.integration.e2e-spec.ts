@@ -168,7 +168,7 @@ suite("rbac against real Postgres and Redis", () => {
   it("blocks an admin whose users.manage was revoked, and keeps the rest of the role", async () => {
     const headers = await login("admin");
     const userId = userIds.get("admin") ?? "";
-    expect((await call("GET", "/users", headers)).status).toBe(501);
+    expect((await call("GET", "/users", headers)).status).toBe(200);
     await pool.query(
       "INSERT INTO user_permission_overrides (user_id, permission, effect) VALUES ($1, 'users.manage', 'revoke')",
       [userId],
@@ -178,7 +178,7 @@ suite("rbac against real Postgres and Redis", () => {
       status: 403,
       body: { code: "PERMISSION_DENIED", params: { permissions: ["users.manage"] } },
     });
-    expect((await call("GET", "/users", headers)).status).toBe(501);
+    expect((await call("GET", "/users", headers)).status).toBe(200);
     await pool.query("DELETE FROM user_permission_overrides WHERE user_id = $1", [userId]);
     await access.invalidateUser(userId);
   });

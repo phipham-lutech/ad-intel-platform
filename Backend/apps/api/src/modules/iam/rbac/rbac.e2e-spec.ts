@@ -3,7 +3,10 @@ import { Controller, Get, Post } from "@nestjs/common";
 import { Authenticated, Public, RequirePermission } from "./access.decorators";
 import { AccessService } from "./access.service";
 import { CurrentAccess } from "./current-access";
+import { MemoryAccessRepository } from "./testing/memory-access-repository";
 import { createRbacTestApp } from "./testing/rbac-test-app";
+import { ADMIN_REPOSITORY } from "../admin/admin.types";
+import { MemoryAdminRepository } from "../admin/testing/memory-admin-repository";
 
 import type { AccessContext } from "./access-context";
 import type { RbacTestApp } from "./testing/rbac-test-app";
@@ -172,7 +175,12 @@ describe("access rules on the real routes", () => {
   let t: RbacTestApp;
 
   beforeEach(async () => {
-    t = await createRbacTestApp({ fullApp: true });
+    const repository = new MemoryAccessRepository();
+    t = await createRbacTestApp({
+      fullApp: true,
+      repository,
+      overrides: [{ token: ADMIN_REPOSITORY, value: new MemoryAdminRepository(repository) }],
+    });
   });
 
   afterEach(async () => {
@@ -203,14 +211,14 @@ describe("access rules on the real routes", () => {
       status: 403,
       body: { code: "PERMISSION_DENIED", params: { permissions: ["users.manage"] } },
     });
-    expect((await t.request("GET", "/users", { headers: admin })).status).toBe(501);
+    expect((await t.request("GET", "/overview", { headers: admin })).status).toBe(501);
   });
 
   it("reads a User's overrides with users.view but changes them only with users.manage", async () => {
     const reader = await t.addUser("reader", { roleCode: "viewer", grants: ["users.view"] });
     const viewer = await t.addUser("viewer", { roleCode: "viewer" });
     expect((await t.request("GET", `/users/${SOME_UUID}/overrides`, { headers: viewer })).status).toBe(403);
-    expect((await t.request("GET", `/users/${SOME_UUID}/overrides`, { headers: reader })).status).toBe(501);
+    expect((await t.request("GET", `/users/${SOME_UUID}/overrides`, { headers: reader })).status).toBe(404);
     expect((await t.request("PUT", `/users/${SOME_UUID}/overrides`, { headers: reader, payload: {} })).status).toBe(
       403,
     );
