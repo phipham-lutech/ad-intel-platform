@@ -19,15 +19,17 @@ pub(super) fn parse_date(text: &str) -> Result<NaiveDate, RollupError> {
 }
 
 impl Rollup {
-    // fx.updated, mapping.changed and spend.revised recompute their rollups; cohort.batch.completed is for the
-    // Evaluation job and changes nothing here. Redelivering an event is safe: the second recompute finds nothing to
-    // write and only repeats the cache clear.
+    // fx.updated, mapping.changed and spend.revised recompute their rollups. cohort.batch.completed is for the
+    // Evaluation job and anomaly.released is for the release job, which writes the held batch through the writer: its
+    // rows reach the rollup through the incremental pass and the spend.revised the writer announces. Neither changes
+    // anything here. Redelivering an event is safe: the second recompute finds nothing to write and only repeats the
+    // cache clear.
     pub async fn handle_event(&self, event: &Event) -> Result<RollupReport, RollupError> {
         match event {
             Event::FxUpdated(event) => self.apply_fx_updated(event).await,
             Event::MappingChanged(event) => self.apply_mapping_changed(event).await,
             Event::SpendRevised(event) => self.apply_spend_revised(event).await,
-            Event::CohortBatchCompleted(_) => Ok(RollupReport::default()),
+            Event::CohortBatchCompleted(_) | Event::AnomalyReleased(_) => Ok(RollupReport::default()),
         }
     }
 
