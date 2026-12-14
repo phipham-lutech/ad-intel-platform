@@ -1149,6 +1149,97 @@
       "linked_task": "ING-006",
       "estimated_effort": 2,
       "status": "open"
+    },
+    {
+      "id": "DEF-090",
+      "severity": "medium",
+      "title": "Chưa có nguồn khám phá Ad Account cho Meta, Google, TikTok; account-discovery chỉ báo skippedPlatforms",
+      "evidence": "Backend/apps/workers/src/scheduler/discovery.ts: AccountDiscoverySource là cổng trừu tượng, chưa có bản cài cho từng nền tảng vì định dạng secret_enc theo nền tảng do CON-002 quyết định và các trường chi tiêu chưa xác minh",
+      "origin": "ING-007 2026-12-13",
+      "module": "ingestion",
+      "affected": ["Backend/apps/workers/src/scheduler/discovery.ts"],
+      "recommendation": "Sau CON-002 và SPK-001/003: cài AccountDiscoverySource cho meta, google, tiktok (giải mã credential, liệt kê Ad Account kèm chi tiêu lookback dạng chuỗi decimal) và truyền vào createSchedulerHost({ sources })",
+      "linked_task": "CON-002",
+      "estimated_effort": 3,
+      "status": "open"
+    },
+    {
+      "id": "DEF-091",
+      "severity": "medium",
+      "title": "Puller phải báo đủ mọi giờ được yêu cầu trong hours[] của ingest.raw, kể cả giờ nền tảng không trả dòng nào",
+      "evidence": "Backend/apps/workers/src/scheduler/pull-jobs.ts: job do scheduler đẩy mang hours (giờ còn thiếu), tier và granularity; giờ không có dòng nào mà puller không đưa vào hours[] sẽ không có Watermark ok nên Gap recovery đẩy lại mãi",
+      "origin": "ING-007 2026-12-13",
+      "module": "ingestion",
+      "affected": ["Backend/apps/workers/src/pullers/**", "Backend/crates/data-core/src/ingest/sink.rs"],
+      "recommendation": "ING-003..005 đọc hours/tier/granularity từ job.data và điền hours[] đủ; data-core đặt Watermark ok cho mọi giờ trong hours[] kể cả khi không có dòng fact",
+      "linked_task": "ING-003",
+      "estimated_effort": 2,
+      "status": "open"
+    },
+    {
+      "id": "DEF-092",
+      "severity": "medium",
+      "title": "Số ngày Meta, Google, TikTok còn giữ dữ liệu theo giờ là giá trị tạm trong cấu hình scheduler",
+      "evidence": "Backend/apps/workers/src/scheduler/config.ts: // UNVERIFIED(SPK-003) meta 90 và tiktok 30, // UNVERIFIED(SPK-001) google 90; quyết định ngày nào backfill theo giờ, ngày nào theo ngày với hourly_unavailable",
+      "origin": "ING-007 2026-12-13",
+      "module": "ingestion",
+      "affected": ["Backend/apps/workers/src/scheduler/config.ts"],
+      "recommendation": "Chạy SPK-001 và SPK-003, đo giới hạn lưu breakdown giờ rồi chỉnh SCHEDULER_HOURLY_RETENTION_DAYS_*",
+      "linked_task": "SPK-003",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-093",
+      "severity": "low",
+      "title": "Scheduler chưa được nối vào WorkersModule và main.ts",
+      "evidence": "Backend/apps/workers/src/workers.module.ts chỉ có HealthServer, chưa tạo worker runtime; createSchedulerHost và scheduler.queueHandlers(queue, pullHandlers) đã sẵn sàng",
+      "origin": "ING-007 2026-12-13",
+      "module": "ingestion",
+      "affected": ["Backend/apps/workers/src/workers.module.ts", "Backend/apps/workers/src/main.ts"],
+      "recommendation": "Khi tích hợp wave ING: tạo createWorkerRuntime, gọi host.start(), và với delivery-hot, delivery-stabilize, structure-sync, backfill gọi runtime.startQueueWorker(queue, scheduler.queueHandlers(queue, pullHandlers)) vì mỗi queue chỉ có một worker",
+      "linked_task": "ING-003",
+      "estimated_effort": 2,
+      "status": "open"
+    },
+    {
+      "id": "DEF-094",
+      "severity": "low",
+      "title": "Backfill Adjust 90 ngày chưa được lập lịch trong scheduler",
+      "evidence": "Spec 7.5b ghi Adjust backfill 90 ngày tương ứng; ingestion_watermarks của Adjust dùng adjust_app_token và kind cohort, scheduler này chỉ lập kế hoạch cho delivery của Ad Platform",
+      "origin": "ING-007 2026-12-13",
+      "module": "ingestion",
+      "affected": ["Backend/apps/workers/src/scheduler/backfill.ts"],
+      "recommendation": "Thêm kế hoạch backfill Adjust theo adjust_app_map khi ING-006 chốt job và kind của puller Adjust",
+      "linked_task": "ING-006",
+      "estimated_effort": 3,
+      "status": "open"
+    },
+    {
+      "id": "DEF-095",
+      "severity": "low",
+      "title": "Backfill của Ad Account mới chỉ tự chạy khi account được theo dõi; chưa có tín hiệu tức thời từ API",
+      "evidence": "Backend/apps/workers/src/scheduler/scheduler.ts: lệnh plan trên queue backfill đã có, nhưng PATCH is_tracked của CON-002 chưa gọi nó nên backfill bắt đầu ở lượt gap-recovery kế tiếp (tối đa 30 phút)",
+      "origin": "ING-007 2026-12-13",
+      "module": "ingestion",
+      "affected": ["Backend/apps/api/src/modules/connections/**"],
+      "recommendation": "CON-002 thêm job plan {adAccountId} vào queue backfill khi bật is_tracked hoặc thay credential",
+      "linked_task": "CON-002",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-096",
+      "severity": "low",
+      "title": "Ngày backfill lỗi liên tục (không phải do credential) được đẩy lại ở mọi lượt quét 30 phút mà không có giới hạn",
+      "evidence": "Backend/apps/workers/src/scheduler/backfill.ts: reconcileBackfill đẩy lại mọi ngày còn pending hoặc gap_retrying của kế hoạch chưa hoàn tất; job hỏng 5 lần vào DLQ nhưng lượt quét sau lại đẩy ngày đó",
+      "origin": "ING-007 2026-12-14",
+      "module": "ingestion",
+      "affected": ["Backend/apps/workers/src/scheduler/backfill.ts"],
+      "recommendation": "Đếm số lần ngày backfill vào DLQ (hoặc ghi last_attempt_at trong backfill_plans) và tạm dừng ngày đó, đồng thời đưa alert vào Data Health, khi có sự cố nền tảng kéo dài",
+      "linked_task": "ING-007",
+      "estimated_effort": 2,
+      "status": "open"
     }
   ]
 }
