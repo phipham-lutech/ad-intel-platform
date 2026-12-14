@@ -1,0 +1,137 @@
+import { GraphApiClient, TiktokClient } from "@adintel/platform-clients";
+
+import { MetaConnector } from "./meta.connector";
+import { TiktokConnector } from "./tiktok.connector";
+import { CredentialRejectedError, PlatformUnavailableError } from "../../connections.errors";
+
+import type { CredentialDraft } from "../../connections.schemas";
+import type { FetchLike } from "@adintel/platform-clients";
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+}
+
+function metaDraft(): CredentialDraft {
+  return {
+    provider: "meta",
+    kind: "system_user_token",
+    label: "Meta",
+    secret: { access_token: "EAAB-token", app_id: "99", app_secret: "shh" },
+  };
+}
+
+function tiktokDraft(): CredentialDraft {
+  return {
+    provider: "tiktok",
+    kind: "auth_code",
+    label: "TikTok",
+    secret: { app_id: "77", app_secret: "tt-secret", auth_code: "one-time-code" },
+  };
+}
+
+function metaConnector(fetchImpl: FetchLike): MetaConnector {
+  return new MetaConnector(new GraphApiClient({ fetch: fetchImpl, options: { maxRetries: 0, baseDelayMs: 0 } }));
+}
+
+describe("MetaConnector", () => {
+  it("lists the managed ad accounts with act_ ids and skips ones without currency or timezone", async () => {
+    const urls: string[] = [];
+    const connector = metaConnector((url) => {
+      urls.push(url);
+      return Promise.resolve(
+        json({
+          data: [
+            { id: "act_111", account_id: "111", name: "LT Games", currency: "vnd", timezone_name: "Asia/Ho_Chi_Minh" },
+            { id: "act_222", account_id: "222", name: " ", currency: "USD", timezone_name: "America/Los_Angeles" },
+            { id: "act_333", account_id: "333", name: "No tz", currency: "USD" },
+          ],
+        }),
+      );
+    });
+
+    const result = await connector.validate(metaDraft());
+
+    expect(result.accounts).toEqual([
+      { externalId: "act_111", name: "LT Games", currency: "VND", timezone: "Asia/Ho_Chi_Minh" },
+      { externalId: "act_222", name: "act_222", currency: "USD", timezone: "America/Los_Angeles" },
+    ]);
+    expect(result.storedSecret).toEqual({ access_token: "EAAB-token", app_id: "99", app_secret: "shh" });
+    expect(JSON.stringify(result.meta)).not.toMatch(/EAAB|shh/);
+    expect(urls[0]).toContain("/me/adaccounts");
+  });
+
+  it("maps an expired token to a rejection carrying the Meta error code", async () => {
+    const connector = metaConnector(() =>
+      Promise.resolve(
+        json({ error: { message: "Error validating access token", type: "OAuthException", code: 190 } }, 400),
+      ),
+    );
+
+    await expect(connector.validate(metaDraft())).rejects.toEqual(new CredentialRejectedError("meta", "META_190"));
+  });
+
+  it("treats a server error as the platform being unavailable, not as a bad credential", async () => {
+    const connector = metaConnector(() => Promise.resolve(json({ error: { message: "oops", code: 2 } }, 500)));
+
+    await expect(connector.validate(metaDraft())).rejects.toBeInstanceOf(PlatformUnavailableError);
+  });
+
+  it("treats a network failure as the platform being unavailable", async () => {
+    const connector = metaConnector(() => Promise.reject(new TypeError("fetch failed")));
+
+    await expect(connector.validate(metaDraft())).rejects.toBeInstanceOf(PlatformUnavailableError);
+  });
+});
+
+describe("TiktokConnector", () => {
+  function tiktok(answer: (url: string) => unknown): { connector: TiktokConnector; urls: string[] } {
+    const urls: string[] = [];
+    const fetchImpl: FetchLike = (url) => {
+      urls.push(url);
+      return Promise.resolve(json(answer(url)));
+    };
+    return { connector: new TiktokConnector(new TiktokClient({ fetch: fetchImpl })), urls };
+  }
+
+  it("exchanges the auth code once, keeps only the token and discovers advertisers", async () => {
+    const { connector, urls } = tiktok((url) => {
+      if (url.includes("oauth2/access_token")) return { code: 0, data: { access_token: "long-lived", scope: [1] } };
+      if (url.includes("oauth2/advertiser/get")) return { code: 0, data: { list: [{ advertiser_id: "7001" }] } };
+      return {
+        code: 0,
+        data: {
+          list: [{ advertiser_id: "7001", name: "TT One", currency: "VND", display_timezone: "Asia/Ho_Chi_Minh" }],
+        },
+      };
+    });
+
+    const result = await connector.validate(tiktokDraft());
+
+    expect(result.storedSecret).toEqual({ app_id: "77", app_secret: "tt-secret", access_token: "long-lived" });
+    expect(result.accounts).toEqual([
+      { externalId: "7001", name: "TT One", currency: "VND", timezone: "Asia/Ho_Chi_Minh" },
+    ]);
+    expect(urls.filter((url) => url.includes("oauth2/access_token"))).toHaveLength(1);
+  });
+
+  it("rejects a bad auth code with the TikTok failure reason", async () => {
+    const { connector } = tiktok(() => ({
+      code: 40002,
+      message: "The value: the input data is invalid for the associated parameter.",
+    }));
+
+    await expect(connector.validate(tiktokDraft())).rejects.toEqual(
+      new CredentialRejectedError("tiktok", "TIKTOK_AUTH_CODE_REJECTED"),
+    );
+  });
+
+  it("rejects a wrong app secret found at advertiser/get", async () => {
+    const { connector } = tiktok((url) =>
+      url.includes("oauth2/access_token")
+        ? { code: 0, data: { access_token: "t", scope: [] } }
+        : { code: 40000, message: "The secret is inconsistent with the app_id's secret" },
+    );
+
+    await expect(connector.validate(tiktokDraft())).rejects.toBeInstanceOf(CredentialRejectedError);
+  });
+});

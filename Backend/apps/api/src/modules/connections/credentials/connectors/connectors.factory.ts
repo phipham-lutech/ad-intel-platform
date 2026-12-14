@@ -1,0 +1,46 @@
+import {
+  AdjustClient,
+  GoogleAdsClient,
+  GoogleTokenProvider,
+  GraphApiClient,
+  TiktokClient,
+} from "@adintel/platform-clients";
+
+import { AdjustConnector } from "./adjust.connector";
+import { AdsManagementConnector } from "./ads-management.connector";
+import { GoogleConnector } from "./google.connector";
+import { MetaConnector } from "./meta.connector";
+import { TiktokConnector } from "./tiktok.connector";
+
+import type { PlatformConnectors } from "../platform-connector";
+import type { ClientLogger, FetchLike } from "@adintel/platform-clients";
+
+export interface ConnectorDeps {
+  readonly fetch: FetchLike;
+  readonly logger: ClientLogger;
+  readonly knownAdjustAppTokens: () => Promise<readonly string[]>;
+  readonly now: () => Date;
+}
+
+export function createPlatformConnectors(deps: ConnectorDeps): PlatformConnectors {
+  const googleTokens = new GoogleTokenProvider(deps.fetch, deps.logger);
+  return {
+    meta: new MetaConnector(new GraphApiClient({ fetch: deps.fetch, logger: deps.logger })),
+    google: new GoogleConnector(
+      (developerToken) =>
+        new GoogleAdsClient({
+          tokens: googleTokens,
+          fetch: deps.fetch,
+          logger: deps.logger,
+          ...(developerToken === undefined ? {} : { developerToken }),
+        }),
+    ),
+    tiktok: new TiktokConnector(new TiktokClient({ fetch: deps.fetch })),
+    adjust: new AdjustConnector({
+      client: new AdjustClient({ fetch: deps.fetch }),
+      knownAppTokens: deps.knownAdjustAppTokens,
+      now: deps.now,
+    }),
+    ads_management: new AdsManagementConnector(deps.fetch),
+  };
+}
