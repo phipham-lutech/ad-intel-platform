@@ -1,0 +1,135 @@
+import type {
+  AdjustMappingRecord,
+  AlertKind,
+  CampaignMappingRow,
+  MappingRepository,
+  MappingSource,
+  MappingTransaction,
+  SetAdjustTokenResult,
+} from "./mapping.repository";
+import type { AppScope } from "../../iam/rbac/app-scope";
+import type { Pool, PoolClient } from "pg";
+
+const UNIQUE_VIOLATION = "23505";
+const FOREIGN_KEY_VIOLATION = "23503";
+
+interface AdjustRow {
+  app_id: string;
+  app_name: string;
+  os: "android" | "ios";
+  adjust_app_token: string | null;
+}
+
+function toMapping(row: AdjustRow): AdjustMappingRecord {
+  return { appId: row.app_id, appName: row.app_name, os: row.os, adjustAppToken: row.adjust_app_token };
+}
+
+function errorCodeOf(error: unknown): string | undefined {
+  return typeof error === "object" && error !== null && "code" in error ? String(error.code) : undefined;
+}
+
+class PgMappingTransaction implements MappingTransaction {
+  constructor(private readonly client: PoolClient) {}
+
+  async lockCampaign(id: string): Promise<CampaignMappingRow | null> {
+    const result = await this.client.query<{ id: string; app_id: string | null; app_mapping_source: MappingSource }>(
+      "SELECT id, app_id, app_mapping_source FROM campaigns WHERE id = $1 FOR UPDATE",
+      [id],
+    );
+    const row = result.rows[0];
+    return row === undefined ? null : { id: row.id, appId: row.app_id, source: row.app_mapping_source };
+  }
+
+  async appExists(id: string): Promise<boolean> {
+    const result = await this.client.query("SELECT 1 FROM apps WHERE id = $1", [id]);
+    return result.rowCount === 1;
+  }
+
+  async setCampaignApp(id: string, appId: string | null, source: MappingSource): Promise<void> {
+    await this.client.query("UPDATE campaigns SET app_id = $2, app_mapping_source = $3 WHERE id = $1", [
+      id,
+      appId,
+      source,
+    ]);
+  }
+
+  async resolveAlerts(campaignId: string, kinds: readonly AlertKind[]): Promise<void> {
+    await this.client.query(
+      `UPDATE data_health_alerts SET status = 'resolved', resolved_at = now()
+       WHERE status = 'open' AND kind = ANY($2::text[]) AND ref ->> 'campaign_id' = $1`,
+      [campaignId, [...kinds]],
+    );
+  }
+
+  async openConflictAlert(ref: {
+    campaign_id: string;
+    manual_app_id: string | null;
+    platform_app_id: string;
+  }): Promise<void> {
+    await this.client.query(
+      `INSERT INTO data_health_alerts (kind, ref) VALUES ('app_mapping_conflict', $1::jsonb)
+       ON CONFLICT (kind, ref) WHERE status = 'open' DO NOTHING`,
+      [JSON.stringify(ref)],
+    );
+  }
+}
+
+export class PgMappingRepository implements MappingRepository {
+  constructor(private readonly pool: Pool) {}
+
+  async listAdjustMappings(scope: AppScope): Promise<AdjustMappingRecord[]> {
+    const filter = scope.toSql("a.id");
+    const result = await this.pool.query<AdjustRow>(
+      `SELECT a.id AS app_id, a.name AS app_name, a.os, m.adjust_app_token
+       FROM apps a LEFT JOIN adjust_app_map m ON m.app_id = a.id
+       WHERE ${filter.clause}
+       ORDER BY a.name, a.os, a.id`,
+      filter.params,
+    );
+    return result.rows.map(toMapping);
+  }
+
+  async setAdjustToken(appId: string, token: string): Promise<SetAdjustTokenResult> {
+    try {
+      await this.pool.query(
+        `INSERT INTO adjust_app_map (app_id, adjust_app_token) VALUES ($1, $2)
+         ON CONFLICT (app_id) DO UPDATE SET adjust_app_token = EXCLUDED.adjust_app_token`,
+        [appId, token],
+      );
+    } catch (error) {
+      const code = errorCodeOf(error);
+      if (code === UNIQUE_VIOLATION) return { status: "token_in_use" };
+      if (code === FOREIGN_KEY_VIOLATION) return { status: "app_missing" };
+      throw error;
+    }
+    const result = await this.pool.query<AdjustRow>(
+      `SELECT a.id AS app_id, a.name AS app_name, a.os, m.adjust_app_token
+       FROM apps a JOIN adjust_app_map m ON m.app_id = a.id WHERE a.id = $1`,
+      [appId],
+    );
+    const row = result.rows[0];
+    return row === undefined ? { status: "app_missing" } : { status: "ok", mapping: toMapping(row) };
+  }
+
+  async adjustAppTokens(): Promise<string[]> {
+    const result = await this.pool.query<{ adjust_app_token: string }>(
+      "SELECT adjust_app_token FROM adjust_app_map ORDER BY adjust_app_token",
+    );
+    return result.rows.map((row) => row.adjust_app_token);
+  }
+
+  async transaction<T>(work: (tx: MappingTransaction) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const value = await work(new PgMappingTransaction(client));
+      await client.query("COMMIT");
+      return value;
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+}

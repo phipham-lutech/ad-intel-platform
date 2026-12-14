@@ -1,0 +1,253 @@
+import { randomUUID } from "node:crypto";
+
+import type { AppScope } from "../../iam/rbac/app-scope";
+import type { AdAccountListQuery, AdAccountRecord, AdAccountRepository } from "../ad-accounts/ad-account.repository";
+import type { CredentialRecord, CredentialRepository, CredentialWrite } from "../credentials/credential.repository";
+import type { MappingChangeNotice, MappingEventPublisher } from "../mappings/mapping-event.publisher";
+import type {
+  AdjustMappingRecord,
+  AlertKind,
+  CampaignMappingRow,
+  MappingRepository,
+  MappingSource,
+  MappingTransaction,
+  SetAdjustTokenResult,
+} from "../mappings/mapping.repository";
+
+export interface StoredCredential extends CredentialRecord {
+  secretEnc: string;
+  meta: Record<string, string>;
+}
+
+export interface StoredApp {
+  id: string;
+  name: string;
+  os: "android" | "ios";
+  adjustToken: string | null;
+}
+
+export interface StoredAlert {
+  kind: AlertKind;
+  ref: Record<string, unknown>;
+  status: "open" | "resolved";
+}
+
+interface Snapshot {
+  campaigns: Map<string, CampaignMappingRow>;
+  alerts: StoredAlert[];
+}
+
+// In-memory stand-ins for the three Postgres repositories, sharing state the way the tables do.
+export class MemoryConnectionsStore {
+  readonly credentials = new Map<string, StoredCredential>();
+  readonly accounts = new Map<string, AdAccountRecord>();
+  readonly apps = new Map<string, StoredApp>();
+  readonly campaigns = new Map<string, CampaignMappingRow>();
+  alerts: StoredAlert[] = [];
+
+  addApp(name: string, os: "android" | "ios" = "android"): StoredApp {
+    const app: StoredApp = { id: randomUUID(), name, os, adjustToken: null };
+    this.apps.set(app.id, app);
+    return app;
+  }
+
+  addCampaign(appId: string | null, source: MappingSource): CampaignMappingRow {
+    const campaign: CampaignMappingRow = { id: randomUUID(), appId, source };
+    this.campaigns.set(campaign.id, campaign);
+    return campaign;
+  }
+
+  readonly credentialRepository: CredentialRepository = {
+    list: () => Promise.resolve([...this.credentials.values()].map((stored) => this.publicRecord(stored))),
+    find: (id) => Promise.resolve(this.credentials.get(id) ?? null),
+    create: (write) => this.createCredential(write),
+    replace: (id, write) => this.replaceCredential(id, write),
+  };
+
+  readonly adAccountRepository: AdAccountRepository = {
+    list: (query) => this.listAccounts(query),
+    setTracked: (id, isTracked) => this.setTracked(id, isTracked),
+  };
+
+  readonly mappingRepository: MappingRepository = {
+    listAdjustMappings: (scope) => this.listAdjustMappings(scope),
+    setAdjustToken: (appId, token) => this.setAdjustToken(appId, token),
+    adjustAppTokens: () => this.adjustAppTokens(),
+    transaction: (work) => this.transaction(work),
+  };
+
+  private publicRecord(stored: StoredCredential): CredentialRecord {
+    return {
+      id: stored.id,
+      provider: stored.provider,
+      kind: stored.kind,
+      label: stored.label,
+      status: stored.status,
+      lastErrorCode: stored.lastErrorCode,
+      rotatedAt: stored.rotatedAt,
+      createdAt: stored.createdAt,
+    };
+  }
+
+  private listAccounts(query: AdAccountListQuery): Promise<AdAccountRecord[]> {
+    const rows = [...this.accounts.values()]
+      .filter((row) => query.platform === undefined || row.platform === query.platform)
+      .filter((row) => query.isTracked === undefined || row.isTracked === query.isTracked)
+      .sort((a, b) => Number(a.isTracked) - Number(b.isTracked) || a.name.localeCompare(b.name));
+    return Promise.resolve(rows.slice(query.offset, query.offset + query.limit));
+  }
+
+  private createCredential(write: CredentialWrite): Promise<CredentialRecord> {
+    const stored: StoredCredential = {
+      id: randomUUID(),
+      provider: write.provider,
+      kind: write.kind,
+      label: write.label,
+      status: "active",
+      lastErrorCode: null,
+      rotatedAt: null,
+      createdAt: write.now,
+      secretEnc: write.secretEnc,
+      meta: { ...write.meta },
+    };
+    this.credentials.set(stored.id, stored);
+    this.upsertAccounts(stored.id, write);
+    return Promise.resolve(stored);
+  }
+
+  private replaceCredential(id: string, write: CredentialWrite): Promise<CredentialRecord | null> {
+    const current = this.credentials.get(id);
+    if (current?.provider !== write.provider) return Promise.resolve(null);
+    const next: StoredCredential = {
+      ...current,
+      kind: write.kind,
+      label: write.label,
+      status: "active",
+      lastErrorCode: null,
+      rotatedAt: write.now,
+      secretEnc: write.secretEnc,
+      meta: { ...write.meta },
+    };
+    this.credentials.set(id, next);
+    this.upsertAccounts(id, write);
+    return Promise.resolve(next);
+  }
+
+  private upsertAccounts(credentialId: string, write: CredentialWrite): void {
+    for (const found of write.accounts) {
+      const existing = [...this.accounts.values()].find(
+        (row) => row.platform === write.provider && row.externalId === found.externalId,
+      );
+      const ownerActive =
+        existing?.credentialId !== null && existing?.credentialId !== undefined
+          ? this.credentials.get(existing.credentialId)?.status === "active"
+          : false;
+      const keepOwner = existing?.credentialId !== null && existing?.credentialId !== credentialId && ownerActive;
+      const row: AdAccountRecord = {
+        id: existing?.id ?? randomUUID(),
+        platform: write.provider,
+        externalId: found.externalId,
+        name: found.name,
+        currency: existing?.currency ?? found.currency,
+        timezone: existing?.timezone ?? found.timezone,
+        isTracked: existing?.isTracked ?? false,
+        credentialId: keepOwner ? (existing?.credentialId ?? null) : credentialId,
+        lastSeenSpendAt: existing?.lastSeenSpendAt ?? null,
+      };
+      this.accounts.set(row.id, row);
+    }
+  }
+
+  private setTracked(id: string, isTracked: boolean): Promise<AdAccountRecord | null> {
+    const row = this.accounts.get(id);
+    if (row === undefined) return Promise.resolve(null);
+    const next = { ...row, isTracked };
+    this.accounts.set(id, next);
+    return Promise.resolve(next);
+  }
+
+  private listAdjustMappings(scope: AppScope): Promise<AdjustMappingRecord[]> {
+    return Promise.resolve(
+      [...this.apps.values()]
+        .filter((app) => scope.allows(app.id))
+        .map((app) => ({ appId: app.id, appName: app.name, os: app.os, adjustAppToken: app.adjustToken })),
+    );
+  }
+
+  private setAdjustToken(appId: string, token: string): Promise<SetAdjustTokenResult> {
+    const app = this.apps.get(appId);
+    if (app === undefined) return Promise.resolve({ status: "app_missing" });
+    if ([...this.apps.values()].some((other) => other.id !== appId && other.adjustToken === token)) {
+      return Promise.resolve({ status: "token_in_use" });
+    }
+    app.adjustToken = token;
+    return Promise.resolve({
+      status: "ok",
+      mapping: { appId, appName: app.name, os: app.os, adjustAppToken: token },
+    });
+  }
+
+  private adjustAppTokens(): Promise<string[]> {
+    return Promise.resolve(
+      [...this.apps.values()].flatMap((app) => (app.adjustToken === null ? [] : [app.adjustToken])),
+    );
+  }
+
+  private async transaction<T>(work: (tx: MappingTransaction) => Promise<T>): Promise<T> {
+    const before: Snapshot = {
+      campaigns: new Map(this.campaigns),
+      alerts: this.alerts.map((alert) => ({ ...alert })),
+    };
+    try {
+      return await work(this.transactionView());
+    } catch (error) {
+      this.campaigns.clear();
+      for (const [id, row] of before.campaigns) this.campaigns.set(id, row);
+      this.alerts = before.alerts;
+      throw error;
+    }
+  }
+
+  private transactionView(): MappingTransaction {
+    return {
+      lockCampaign: (id) => Promise.resolve(this.campaigns.get(id) ?? null),
+      appExists: (id) => Promise.resolve(this.apps.has(id)),
+      setCampaignApp: (id, appId, source) => {
+        this.campaigns.set(id, { id, appId, source });
+        return Promise.resolve();
+      },
+      resolveAlerts: (campaignId, kinds) => {
+        for (const alert of this.alerts) {
+          if (alert.status === "open" && kinds.includes(alert.kind) && alert.ref.campaign_id === campaignId) {
+            alert.status = "resolved";
+          }
+        }
+        return Promise.resolve();
+      },
+      openConflictAlert: (ref) => {
+        const duplicate = this.alerts.some(
+          (alert) =>
+            alert.status === "open" &&
+            alert.kind === "app_mapping_conflict" &&
+            JSON.stringify(alert.ref) === JSON.stringify(ref),
+        );
+        if (!duplicate) this.alerts.push({ kind: "app_mapping_conflict", ref, status: "open" });
+        return Promise.resolve();
+      },
+    };
+  }
+}
+
+export class MemoryMappingEvents implements MappingEventPublisher {
+  readonly published: MappingChangeNotice[] = [];
+  failNext = false;
+
+  publishMappingChanged(notice: MappingChangeNotice): Promise<void> {
+    if (this.failNext) {
+      this.failNext = false;
+      return Promise.reject(new Error("redis down"));
+    }
+    this.published.push(notice);
+    return Promise.resolve();
+  }
+}

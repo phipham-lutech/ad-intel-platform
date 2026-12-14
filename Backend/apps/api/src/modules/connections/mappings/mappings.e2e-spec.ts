@@ -1,0 +1,267 @@
+import { createConnectionsTestApp } from "../testing/connections-test-app";
+
+import type { ConnectionsTestApp } from "../testing/connections-test-app";
+
+describe("adjust mappings and campaign app assignment", () => {
+  let t: ConnectionsTestApp;
+  let admin: Record<string, string>;
+
+  beforeEach(async () => {
+    t = await createConnectionsTestApp();
+    admin = await t.addUser("admin", { roleCode: "admin", allApps: true });
+  });
+
+  afterEach(async () => {
+    await t.app.close();
+  });
+
+  describe("adjust mappings", () => {
+    it("lists every App with its token, null when none is set, and saves a token per App", async () => {
+      const android = t.store.addApp("Bubble Shooter", "android");
+      const ios = t.store.addApp("Bubble Shooter", "ios");
+
+      const saved = await t.request("PUT", `/adjust-mappings/${android.id}`, {
+        headers: admin,
+        payload: { adjust_app_token: "abc123def456" },
+      });
+      const list = await t.request("GET", "/adjust-mappings", { headers: admin });
+
+      expect(saved.body).toEqual({
+        app_id: android.id,
+        app_name: "Bubble Shooter",
+        os: "android",
+        adjust_app_token: "abc123def456",
+      });
+      expect((list.body as { items: unknown[] }).items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ app_id: android.id, adjust_app_token: "abc123def456" }),
+          expect.objectContaining({ app_id: ios.id, os: "ios", adjust_app_token: null }),
+        ]),
+      );
+    });
+
+    it("refuses a token another App already uses, an unknown App and an empty token", async () => {
+      const first = t.store.addApp("A");
+      const second = t.store.addApp("B");
+      await t.request("PUT", `/adjust-mappings/${first.id}`, { headers: admin, payload: { adjust_app_token: "tok" } });
+
+      const duplicate = await t.request("PUT", `/adjust-mappings/${second.id}`, {
+        headers: admin,
+        payload: { adjust_app_token: "tok" },
+      });
+      const unknown = await t.request("PUT", "/adjust-mappings/3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", {
+        headers: admin,
+        payload: { adjust_app_token: "x" },
+      });
+      const empty = await t.request("PUT", `/adjust-mappings/${second.id}`, {
+        headers: admin,
+        payload: { adjust_app_token: " " },
+      });
+
+      expect(duplicate).toEqual({ status: 409, body: { code: "ADJUST_TOKEN_IN_USE" } });
+      expect(unknown).toEqual({ status: 404, body: { code: "APP_NOT_FOUND" } });
+      expect(empty.body).toEqual({ code: "VALIDATION_FAILED", params: { field: "adjust_app_token" } });
+    });
+
+    it("only shows and changes the Apps in the caller's App Scope", async () => {
+      const mine = t.store.addApp("Mine");
+      const other = t.store.addApp("Other");
+      const scoped = await t.addUser("scoped", { roleCode: "admin", appIds: [mine.id] });
+
+      const list = await t.request("GET", "/adjust-mappings", { headers: scoped });
+      const write = await t.request("PUT", `/adjust-mappings/${other.id}`, {
+        headers: scoped,
+        payload: { adjust_app_token: "x" },
+      });
+
+      expect((list.body as { items: { app_id: string }[] }).items.map((item) => item.app_id)).toEqual([mine.id]);
+      expect(write).toEqual({ status: 404, body: { code: "APP_NOT_FOUND" } });
+    });
+  });
+
+  describe("assign an App to a Campaign", () => {
+    it("maps an Unmapped Campaign by hand, resolves its alert and publishes mapping.changed", async () => {
+      const app = t.store.addApp("Puzzle");
+      const campaign = t.store.addCampaign(null, "platform");
+      t.store.alerts.push({ kind: "unmapped_campaign", ref: { campaign_id: campaign.id }, status: "open" });
+
+      const response = await t.request("PUT", `/campaigns/${campaign.id}/app`, {
+        headers: admin,
+        payload: { app_id: app.id },
+      });
+
+      expect(response).toEqual({
+        status: 200,
+        body: { campaign_id: campaign.id, app_id: app.id, app_mapping_source: "manual" },
+      });
+      expect(t.store.campaigns.get(campaign.id)).toMatchObject({ appId: app.id, source: "manual" });
+      expect(t.store.alerts[0]?.status).toBe("resolved");
+      expect(t.events.published).toEqual([
+        { campaignId: campaign.id, previousAppId: null, appId: app.id, source: "manual" },
+      ]);
+    });
+
+    it("moves a hand-assigned Campaign to another App and reports the previous App", async () => {
+      const first = t.store.addApp("One");
+      const second = t.store.addApp("Two");
+      const campaign = t.store.addCampaign(first.id, "manual");
+
+      const response = await t.request("PUT", `/campaigns/${campaign.id}/app`, {
+        headers: admin,
+        payload: { app_id: second.id },
+      });
+
+      expect(response.status).toBe(200);
+      expect(t.events.published).toEqual([
+        { campaignId: campaign.id, previousAppId: first.id, appId: second.id, source: "manual" },
+      ]);
+    });
+
+    it("publishes nothing when the same App is assigned again", async () => {
+      const app = t.store.addApp("One");
+      const campaign = t.store.addCampaign(app.id, "manual");
+
+      const response = await t.request("PUT", `/campaigns/${campaign.id}/app`, {
+        headers: admin,
+        payload: { app_id: app.id },
+      });
+
+      expect(response.status).toBe(200);
+      expect(t.events.published).toHaveLength(0);
+    });
+
+    it("does not override a Campaign the platform mapped", async () => {
+      const app = t.store.addApp("One");
+      const other = t.store.addApp("Two");
+      const campaign = t.store.addCampaign(app.id, "platform");
+
+      const response = await t.request("PUT", `/campaigns/${campaign.id}/app`, {
+        headers: admin,
+        payload: { app_id: other.id },
+      });
+
+      expect(response).toEqual({ status: 409, body: { code: "CAMPAIGN_MAPPED_BY_PLATFORM" } });
+      expect(t.store.campaigns.get(campaign.id)).toMatchObject({ appId: app.id, source: "platform" });
+    });
+
+    it("answers 404 for an unknown Campaign or App and 400 for a malformed id", async () => {
+      const campaign = t.store.addCampaign(null, "platform");
+      const missing = "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21";
+
+      const noCampaign = await t.request("PUT", `/campaigns/${missing}/app`, {
+        headers: admin,
+        payload: { app_id: missing },
+      });
+      const noApp = await t.request("PUT", `/campaigns/${campaign.id}/app`, {
+        headers: admin,
+        payload: { app_id: missing },
+      });
+      const malformed = await t.request("PUT", `/campaigns/${campaign.id}/app`, {
+        headers: admin,
+        payload: { app_id: "nope" },
+      });
+
+      expect(noCampaign.body).toEqual({ code: "CAMPAIGN_NOT_FOUND" });
+      expect(noApp.body).toEqual({ code: "APP_NOT_FOUND" });
+      expect(malformed.body).toEqual({ code: "VALIDATION_FAILED", params: { field: "app_id" } });
+    });
+
+    it("hides an Unmapped Campaign from a caller whose scope does not cover every App", async () => {
+      const mine = t.store.addApp("Mine");
+      const campaign = t.store.addCampaign(null, "platform");
+      const scoped = await t.addUser("scoped", { roleCode: "admin", appIds: [mine.id] });
+
+      const response = await t.request("PUT", `/campaigns/${campaign.id}/app`, {
+        headers: scoped,
+        payload: { app_id: mine.id },
+      });
+
+      expect(response).toEqual({ status: 404, body: { code: "CAMPAIGN_NOT_FOUND" } });
+    });
+
+    it("rolls back the assignment when mapping.changed cannot be published", async () => {
+      const app = t.store.addApp("One");
+      const campaign = t.store.addCampaign(null, "platform");
+      t.events.failNext = true;
+
+      const response = await t.request("PUT", `/campaigns/${campaign.id}/app`, {
+        headers: admin,
+        payload: { app_id: app.id },
+      });
+
+      expect(response.status).toBe(500);
+      expect(t.store.campaigns.get(campaign.id)).toMatchObject({ appId: null, source: "platform" });
+    });
+  });
+
+  describe("when the platform later reports an app_id", () => {
+    it("keeps the manual assignment and raises app_mapping_conflict when the platform disagrees", async () => {
+      const manual = t.store.addApp("Manual");
+      const platform = t.store.addApp("Platform");
+      const campaign = t.store.addCampaign(null, "platform");
+      await t.request("PUT", `/campaigns/${campaign.id}/app`, { headers: admin, payload: { app_id: manual.id } });
+      t.events.published.length = 0;
+
+      const outcome = await t.campaigns.reconcilePlatformApp(campaign.id, platform.id);
+      const again = await t.campaigns.reconcilePlatformApp(campaign.id, platform.id);
+
+      expect(outcome).toBe("conflict_kept_manual");
+      expect(again).toBe("conflict_kept_manual");
+      expect(t.store.campaigns.get(campaign.id)).toMatchObject({ appId: manual.id, source: "manual" });
+      expect(t.store.alerts.filter((alert) => alert.kind === "app_mapping_conflict")).toEqual([
+        {
+          kind: "app_mapping_conflict",
+          ref: { campaign_id: campaign.id, manual_app_id: manual.id, platform_app_id: platform.id },
+          status: "open",
+        },
+      ]);
+      expect(t.events.published).toHaveLength(0);
+    });
+
+    it("does nothing when the platform agrees with the manual assignment", async () => {
+      const app = t.store.addApp("Same");
+      const campaign = t.store.addCampaign(app.id, "manual");
+
+      expect(await t.campaigns.reconcilePlatformApp(campaign.id, app.id)).toBe("unchanged");
+      expect(t.store.alerts).toHaveLength(0);
+    });
+
+    it("applies the platform app to an unmapped or platform-mapped Campaign and publishes the change", async () => {
+      const first = t.store.addApp("First");
+      const second = t.store.addApp("Second");
+      const campaign = t.store.addCampaign(null, "platform");
+
+      expect(await t.campaigns.reconcilePlatformApp(campaign.id, first.id)).toBe("applied");
+      expect(await t.campaigns.reconcilePlatformApp(campaign.id, second.id)).toBe("applied");
+
+      expect(t.store.campaigns.get(campaign.id)).toMatchObject({ appId: second.id, source: "platform" });
+      expect(t.events.published.map((event) => [event.previousAppId, event.appId, event.source])).toEqual([
+        [null, first.id, "platform"],
+        [first.id, second.id, "platform"],
+      ]);
+    });
+
+    it("reports a missing Campaign or an App AdIntel does not know", async () => {
+      const campaign = t.store.addCampaign(null, "platform");
+
+      expect(await t.campaigns.reconcilePlatformApp("3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", null)).toBe(
+        "campaign_missing",
+      );
+      expect(await t.campaigns.reconcilePlatformApp(campaign.id, "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21")).toBe(
+        "app_unknown",
+      );
+      expect(await t.campaigns.reconcilePlatformApp(campaign.id, null)).toBe("unchanged");
+    });
+
+    it("clears the conflict alert when an admin assigns the App again", async () => {
+      const manual = t.store.addApp("Manual");
+      const platform = t.store.addApp("Platform");
+      const campaign = t.store.addCampaign(manual.id, "manual");
+      await t.campaigns.reconcilePlatformApp(campaign.id, platform.id);
+
+      await t.request("PUT", `/campaigns/${campaign.id}/app`, { headers: admin, payload: { app_id: platform.id } });
+
+      expect(t.store.alerts.every((alert) => alert.status === "resolved")).toBe(true);
+    });
+  });
+});

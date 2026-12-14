@@ -1,0 +1,104 @@
+import { createConnectionsTestApp } from "../testing/connections-test-app";
+import { account } from "../testing/scripted-connectors";
+
+import type { ConnectionsTestApp } from "../testing/connections-test-app";
+
+interface Page {
+  items: { id: string; external_id: string; platform: string; is_tracked: boolean; credential_id: string | null }[];
+  next_cursor: string | null;
+}
+
+describe("ad accounts", () => {
+  let t: ConnectionsTestApp;
+  let admin: Record<string, string>;
+
+  beforeEach(async () => {
+    t = await createConnectionsTestApp();
+    admin = await t.addUser("admin", { roleCode: "admin" });
+    await t.stepUp(admin);
+    t.connectors.meta.script = { accounts: [account("act_1", "A"), account("act_2", "B"), account("act_3", "C")] };
+    t.connectors.tiktok.script = { accounts: [account("7001", "T")] };
+    await t.request("POST", "/credentials", {
+      headers: admin,
+      payload: {
+        provider: "meta",
+        kind: "system_user_token",
+        label: "Meta",
+        secret: { access_token: "t", app_id: "1", app_secret: "s" },
+      },
+    });
+    await t.request("POST", "/credentials", {
+      headers: admin,
+      payload: {
+        provider: "tiktok",
+        kind: "auth_code",
+        label: "TT",
+        secret: { app_id: "1", app_secret: "s", auth_code: "c" },
+      },
+    });
+  });
+
+  afterEach(async () => {
+    await t.app.close();
+  });
+
+  it("lists the accounts the credentials discovered, untracked by default", async () => {
+    const response = await t.request("GET", "/ad-accounts", { headers: admin });
+
+    const page = response.body as Page;
+    expect(response.status).toBe(200);
+    expect(page.items.map((item) => item.external_id).sort()).toEqual(["7001", "act_1", "act_2", "act_3"]);
+    expect(page.items.every((item) => !item.is_tracked && item.credential_id !== null)).toBe(true);
+    expect(page.next_cursor).toBeNull();
+  });
+
+  it("filters by platform and tracking state and pages with an opaque cursor", async () => {
+    const meta = (await t.request("GET", "/ad-accounts?platform=meta&limit=2", { headers: admin })).body as Page;
+    expect(meta.items).toHaveLength(2);
+    expect(meta.next_cursor).not.toBeNull();
+
+    const rest = (
+      await t.request("GET", `/ad-accounts?platform=meta&limit=2&cursor=${meta.next_cursor ?? ""}`, { headers: admin })
+    ).body as Page;
+    expect(rest.items).toHaveLength(1);
+    expect(rest.next_cursor).toBeNull();
+
+    const first = meta.items[0];
+    await t.request("PATCH", `/ad-accounts/${first?.id ?? ""}`, { headers: admin, payload: { is_tracked: true } });
+    const tracked = (await t.request("GET", "/ad-accounts?is_tracked=true", { headers: admin })).body as Page;
+    expect(tracked.items.map((item) => item.id)).toEqual([first?.id]);
+  });
+
+  it("tracks and untracks an account and refuses bad input", async () => {
+    const id = ([...t.store.accounts.values()][0] ?? { id: "" }).id;
+
+    const tracked = await t.request("PATCH", `/ad-accounts/${id}`, { headers: admin, payload: { is_tracked: true } });
+    const untracked = await t.request("PATCH", `/ad-accounts/${id}`, {
+      headers: admin,
+      payload: { is_tracked: false },
+    });
+    const badBody = await t.request("PATCH", `/ad-accounts/${id}`, { headers: admin, payload: { is_tracked: "yes" } });
+    const missing = await t.request("PATCH", "/ad-accounts/3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", {
+      headers: admin,
+      payload: { is_tracked: true },
+    });
+    const badCursor = await t.request("GET", "/ad-accounts?cursor=%25%25", { headers: admin });
+
+    expect(tracked.body).toMatchObject({ id, is_tracked: true });
+    expect(untracked.body).toMatchObject({ id, is_tracked: false });
+    expect(badBody.body).toEqual({ code: "VALIDATION_FAILED", params: { field: "is_tracked" } });
+    expect(missing).toEqual({ status: 404, body: { code: "AD_ACCOUNT_NOT_FOUND" } });
+    expect(badCursor.body).toEqual({ code: "VALIDATION_FAILED", params: { field: "cursor" } });
+  });
+
+  it("lets a reader with connections.view read but not change tracking", async () => {
+    const viewer = await t.addUser("viewer", { roleCode: "viewer", grants: ["connections.view"] });
+    const id = ([...t.store.accounts.values()][0] ?? { id: "" }).id;
+
+    const read = await t.request("GET", "/ad-accounts", { headers: viewer });
+    const write = await t.request("PATCH", `/ad-accounts/${id}`, { headers: viewer, payload: { is_tracked: true } });
+
+    expect(read.status).toBe(200);
+    expect(write.status).toBe(403);
+  });
+});

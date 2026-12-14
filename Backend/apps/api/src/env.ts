@@ -8,6 +8,7 @@ export const apiEnvSchema = z.object({
   REDIS_URL: z.string().min(1).optional(),
   COOKIE_SECURE: z.stringbool().default(true),
   TWO_FACTOR_ENCRYPTION_KEY: z.string().min(1).optional(),
+  CREDENTIAL_ENCRYPTION_KEY: z.string().min(1).optional(),
 });
 
 export type ApiEnv = z.output<typeof apiEnvSchema>;

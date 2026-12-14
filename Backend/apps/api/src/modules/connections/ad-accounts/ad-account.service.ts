@@ -1,0 +1,78 @@
+import { Inject, Injectable } from "@nestjs/common";
+
+import { AD_ACCOUNT_REPOSITORY } from "./ad-account.repository";
+import { authErrors } from "../../iam/auth/auth.errors";
+import { parseBody } from "../../iam/auth/auth.schemas";
+import { connectionErrors } from "../connections.errors";
+import { adAccountListSchema, adAccountUpdateSchema, parseId } from "../connections.schemas";
+
+import type { AdAccountRecord, AdAccountRepository } from "./ad-account.repository";
+
+export interface AdAccountView {
+  id: string;
+  platform: string;
+  external_id: string;
+  name: string;
+  currency: string;
+  timezone: string;
+  is_tracked: boolean;
+  credential_id: string | null;
+  last_seen_spend_at: string | null;
+}
+
+export function toAdAccountView(record: AdAccountRecord): AdAccountView {
+  return {
+    id: record.id,
+    platform: record.platform,
+    external_id: record.externalId,
+    name: record.name,
+    currency: record.currency,
+    timezone: record.timezone,
+    is_tracked: record.isTracked,
+    credential_id: record.credentialId,
+    last_seen_spend_at: record.lastSeenSpendAt === null ? null : record.lastSeenSpendAt.toISOString(),
+  };
+}
+
+// The cursor only carries an offset: the list is a few hundred rows, and the order has no single unique sort key.
+function offsetOf(cursor: string | undefined): number {
+  if (cursor === undefined) return 0;
+  const decoded = Number(Buffer.from(cursor, "base64url").toString("utf8"));
+  if (!Number.isInteger(decoded) || decoded < 0 || encodeCursor(decoded) !== cursor) {
+    throw authErrors.validation("cursor");
+  }
+  return decoded;
+}
+
+function encodeCursor(offset: number): string {
+  return Buffer.from(String(offset), "utf8").toString("base64url");
+}
+
+@Injectable()
+export class AdAccountService {
+  constructor(@Inject(AD_ACCOUNT_REPOSITORY) private readonly accounts: AdAccountRepository) {}
+
+  async list(rawQuery: unknown): Promise<{ items: AdAccountView[]; next_cursor: string | null }> {
+    const query = parseBody(adAccountListSchema, rawQuery);
+    const offset = offsetOf(query.cursor);
+    const rows = await this.accounts.list({
+      platform: query.platform,
+      isTracked: query.is_tracked,
+      offset,
+      limit: query.limit + 1,
+    });
+    const page = rows.slice(0, query.limit);
+    return {
+      items: page.map(toAdAccountView),
+      next_cursor: rows.length > query.limit ? encodeCursor(offset + query.limit) : null,
+    };
+  }
+
+  async setTracked(id: string, body: unknown): Promise<AdAccountView> {
+    const accountId = parseId(id, "id");
+    const input = parseBody(adAccountUpdateSchema, body);
+    const updated = await this.accounts.setTracked(accountId, input.is_tracked);
+    if (updated === null) throw connectionErrors.adAccountNotFound();
+    return toAdAccountView(updated);
+  }
+}

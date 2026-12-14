@@ -18,6 +18,14 @@ const IMPLEMENTED = new Set([
   "POST /auth/step-up",
   "GET /audit",
   "GET /permissions",
+  "GET /credentials",
+  "POST /credentials",
+  "PUT /credentials/{id}",
+  "GET /ad-accounts",
+  "PATCH /ad-accounts/{id}",
+  "GET /adjust-mappings",
+  "PUT /adjust-mappings/{app_id}",
+  "PUT /campaigns/{id}/app",
 ]);
 
 const METHODS = ["get", "post", "put", "patch", "delete"] as const;
