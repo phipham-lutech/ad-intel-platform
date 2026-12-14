@@ -245,7 +245,12 @@ export class CreativeListQuery extends ScopeFilterQuery {
   @ApiPropertyOptional({ type: String, example: "question" })
   attribute_value?: string;
 
-  @ApiPropertyOptional({ type: Boolean, description: "Only Creatives without trusted Attributes" })
+  @ApiPropertyOptional({
+    type: Boolean,
+    deprecated: true,
+    // Contract v1 of data-core cannot express this filter yet, so the api refuses true.
+    description: "Not served yet: true answers 400 VALIDATION_FAILED",
+  })
   missing_attributes?: boolean;
 
   @ApiPropertyOptional({ type: String })

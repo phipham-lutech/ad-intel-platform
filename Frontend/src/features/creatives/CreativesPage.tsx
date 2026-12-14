@@ -60,7 +60,6 @@ export function CreativesPage() {
   const [text, setText] = useState("");
   const [attribute, setAttribute] = useState("");
   const [attributeValue, setAttributeValue] = useState("");
-  const [missing, setMissing] = useState(false);
   const [view, setView] = useState<View>("table");
   const [sort, setSort] = useState<DataTableSort | null>(DEFAULT_SORT);
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
@@ -86,7 +85,6 @@ export function CreativesPage() {
     q: debouncedText,
     attribute,
     attributeValue: debouncedValue,
-    missingAttributes: missing,
     sort: sortKeyOf(sort),
     order: sort?.direction,
     cursor: cursors[page],
@@ -97,7 +95,7 @@ export function CreativesPage() {
   const rows = data?.items ?? [];
   const columns = useCreativeColumns(showHookRate);
   const status = query.isError ? "error" : data ? "ready" : "loading";
-  const hasActiveFilter = tab !== "all" || text !== "" || attribute !== "" || missing;
+  const hasActiveFilter = tab !== "all" || text !== "" || attribute !== "";
 
   const resetPaging = (): void => {
     setCursors([undefined]);
@@ -113,7 +111,6 @@ export function CreativesPage() {
     setText("");
     setAttribute("");
     setAttributeValue("");
-    setMissing(false);
     resetFilterView();
   };
 
@@ -217,18 +214,6 @@ export function CreativesPage() {
           <option key={value} value={value} />
         ))}
       </datalist>
-      <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 text-table text-foreground-muted">
-        <input
-          type="checkbox"
-          checked={missing}
-          onChange={(event) => {
-            setMissing(event.target.checked);
-            resetFilterView();
-          }}
-          className="size-[15px] accent-primary"
-        />
-        {t("toolbar.missingAttributes")}
-      </label>
       <div role="group" aria-label={t("toolbar.view")} className="inline-flex gap-1">
         <Button
           variant={view === "table" ? "secondary" : "ghost"}

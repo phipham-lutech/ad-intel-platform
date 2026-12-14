@@ -112,17 +112,11 @@ describe("Creatives list", () => {
     });
   });
 
-  it("filters creatives that have no trusted attributes", async () => {
-    const user = userEvent.setup();
+  // The api rejects missing_attributes=true until the analytics contract can express it (deferred issue).
+  it("does not offer the missing attributes filter the api cannot serve yet", async () => {
     await mount("/creatives");
     await waitForRows();
-    await user.click(screen.getByRole("checkbox", { name: "Chưa có attribute tin cậy" }));
-    await waitFor(() => {
-      const rows = rowsOf();
-      expect(rows.length).toBeGreaterThan(0);
-      expect(rows.length).toBeLessThan(24);
-      for (const row of rows) expect(within(row).getAllByText("Pending").length).toBeGreaterThan(0);
-    });
+    expect(screen.queryByRole("checkbox", { name: "Chưa có attribute tin cậy" })).not.toBeInTheDocument();
   });
 
   it("pages forward and back with the cursor", async () => {

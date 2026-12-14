@@ -1161,7 +1161,8 @@ paths:
         - name: missing_attributes
           required: false
           in: query
-          description: Only Creatives without trusted Attributes
+          deprecated: true
+          description: "Not served yet: true answers 400 VALIDATION_FAILED"
           schema:
             type: boolean
         - name: q
