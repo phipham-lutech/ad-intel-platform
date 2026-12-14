@@ -389,3 +389,160 @@ async fn a_stamp_from_the_future_cannot_push_the_watermark_past_the_database_clo
     assert_eq!(hourly_spend(&db).await[0].3, dec("61"));
     db.drop_database().await;
 }
+
+async fn mapped_world(db: &TestDb) -> (data_core::ingest::account::AccountContext, sqlx::types::Uuid) {
+    let account = db.seed_account("meta", "act_1", "USD", "Asia/Ho_Chi_Minh").await;
+    let app = db.seed_app("com.example.puzzle", "android").await;
+    db.seed_campaign(&account, "camp-1", Some(app)).await;
+    (account, app)
+}
+
+#[tokio::test]
+async fn a_fact_the_writer_moves_to_another_app_leaves_the_old_apps_hour() {
+    let Some(url) = database_url() else { return };
+    let db = TestDb::create(&url, 4).await;
+    let (account, _puzzle) = mapped_world(&db).await;
+    let racer = db.seed_app("com.example.racer", "android").await;
+    let rows = vec![
+        fact("ad-1", "2026-12-12", 10, "60"),
+        fact("ad-1", "2026-12-12", 11, "40"),
+    ];
+    writer_at(&db, NOW)
+        .write_batch(&batch(&account, "p1", "2026-12-13T09:50:00+07:00", rows), None)
+        .await
+        .unwrap();
+    let (rollup, _cache) = rollup(&db);
+    rollup.refresh_changed().await.unwrap();
+
+    // The campaign moves and its mapping.changed is lost; a re-pull of hour 10 lands under the new App.
+    sqlx::query("UPDATE campaigns SET app_id = $1 WHERE external_id = 'camp-1'")
+        .bind(racer)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    writer_at(&db, NOW)
+        .write_batch(
+            &batch(
+                &account,
+                "p2",
+                "2026-12-13T10:50:00+07:00",
+                vec![fact("ad-1", "2026-12-12", 10, "60")],
+            ),
+            None,
+        )
+        .await
+        .unwrap();
+    rollup.refresh_changed().await.unwrap();
+
+    assert_eq!(
+        hourly_spend(&db).await,
+        vec![
+            ("2026-12-12".to_owned(), 10, "com.example.racer".to_owned(), dec("60")),
+            ("2026-12-12".to_owned(), 11, "com.example.puzzle".to_owned(), dec("40")),
+        ],
+        "hour 10 is counted under the new App only"
+    );
+
+    rollup
+        .rebuild_dates(date("2026-12-12"), date("2026-12-12"))
+        .await
+        .unwrap();
+    assert_eq!(
+        hourly_spend(&db).await,
+        vec![
+            ("2026-12-12".to_owned(), 10, "com.example.racer".to_owned(), dec("60")),
+            ("2026-12-12".to_owned(), 11, "com.example.racer".to_owned(), dec("40")),
+        ],
+        "the repair moves the rest"
+    );
+    db.drop_database().await;
+}
+
+#[tokio::test]
+async fn a_rollup_row_without_any_fact_left_is_removed_by_a_rebuild() {
+    let Some(url) = database_url() else { return };
+    let db = TestDb::create(&url, 4).await;
+    let (account, puzzle) = mapped_world(&db).await;
+    writer_at(&db, NOW)
+        .write_batch(
+            &batch(
+                &account,
+                "p1",
+                "2026-12-13T09:50:00+07:00",
+                vec![fact("ad-1", "2026-12-12", 10, "60")],
+            ),
+            None,
+        )
+        .await
+        .unwrap();
+    let (rollup, _cache) = rollup(&db);
+    rollup.refresh_changed().await.unwrap();
+    sqlx::query(
+        "INSERT INTO agg_app_hourly_spend (reporting_date, reporting_hour, app_id, os, platform_code, spend_usd, \
+           spend_original_by_ccy, fx_provisional, impressions, link_clicks) \
+         VALUES ('2026-12-12', 5, $1, 'android', 'meta', 9, '{\"USD\": \"9\"}', false, 1, 1)",
+    )
+    .bind(puzzle)
+    .execute(&db.pool)
+    .await
+    .unwrap();
+
+    rollup
+        .rebuild_dates(date("2026-12-12"), date("2026-12-12"))
+        .await
+        .unwrap();
+
+    assert_eq!(hourly_spend(&db).await.len(), 1);
+    db.drop_database().await;
+}
+
+#[tokio::test]
+async fn a_writer_transaction_longer_than_the_overlap_is_still_picked_up() {
+    let Some(url) = database_url() else { return };
+    let db = TestDb::create(&url, 4).await;
+    let (account, _app) = mapped_world(&db).await;
+    let rows = vec![
+        fact("ad-1", "2026-12-12", 10, "60"),
+        fact("ad-1", "2026-12-12", 11, "40"),
+    ];
+    writer_at(&db, NOW)
+        .write_batch(&batch(&account, "p1", "2026-12-13T09:50:00+07:00", rows), None)
+        .await
+        .unwrap();
+    let (rollup, _cache) = rollup_with(
+        &db,
+        RollupConfig {
+            overlap: chrono::Duration::zero(),
+            ..RollupConfig::default()
+        },
+    );
+    rollup.refresh_changed().await.unwrap();
+
+    // A slow writer: its transaction starts, so its stamp is taken, before the other write and the next pass.
+    let mut slow = db.pool.begin().await.unwrap();
+    sqlx::query("SELECT 1").execute(&mut *slow).await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    sqlx::query(
+        "UPDATE fact_delivery_hourly SET spend_usd = 41, spend_original = 41, observed_at = now() \
+                 WHERE reporting_hour = 11",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    rollup.refresh_changed().await.unwrap();
+    sqlx::query(
+        "UPDATE fact_delivery_hourly SET spend_usd = 80, spend_original = 80, observed_at = now() \
+                 WHERE reporting_hour = 10",
+    )
+    .execute(&mut *slow)
+    .await
+    .unwrap();
+    slow.commit().await.unwrap();
+    rollup.refresh_changed().await.unwrap();
+
+    assert_eq!(
+        hourly_spend(&db).await.iter().map(|row| row.3).collect::<Vec<_>>(),
+        vec![dec("80"), dec("41")]
+    );
+    db.drop_database().await;
+}

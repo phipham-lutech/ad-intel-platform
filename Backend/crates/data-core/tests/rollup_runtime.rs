@@ -113,7 +113,6 @@ async fn the_runtime_applies_events_from_the_stream_and_rolls_up_new_facts_by_it
         )
         .await
         .unwrap();
-    seed_fx(&db, "2026-12-12", "VND", "25420", false).await;
 
     let database_name: String = sqlx::query_scalar("SELECT current_database()")
         .fetch_one(&db.pool)
@@ -143,6 +142,7 @@ async fn the_runtime_applies_events_from_the_stream_and_rolls_up_new_facts_by_it
         dec("50"),
         "priced at the provisional 25400"
     );
+    seed_fx(&db, "2026-12-12", "VND", "25420", false).await;
 
     let mut connection = redis_connection(&redis).await;
     let event = serde_json::to_string(&fx_updated("2026-12-12", "VND", "25420", "vietcombank")).unwrap();

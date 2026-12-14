@@ -129,6 +129,64 @@ pub(super) async fn derive(conn: &mut PgConnection) -> Result<DirtyKeys, sqlx::E
     })
 }
 
+// Adds every App that already has a rollup row in a Reporting Hour the listed fact rows cover. A fact row the writer
+// moved to another App no longer names the App it left (its prior App is read after the move), so the hour is
+// recomputed for every App rolled up there; an App that lost its last fact row then loses the rollup row too.
+pub(super) async fn mark_rolled_up_apps_of_hours(conn: &mut PgConnection) -> Result<u64, sqlx::Error> {
+    let added = sqlx::query(
+        "INSERT INTO rollup_dirty_hours (reporting_date, reporting_hour, app_id) \
+         SELECT DISTINCT t.reporting_date, t.reporting_hour, t.app_id FROM agg_app_hourly_spend t \
+         JOIN (SELECT DISTINCT reporting_date, reporting_hour FROM rollup_dirty_facts) d \
+           ON d.reporting_date = t.reporting_date AND d.reporting_hour = t.reporting_hour \
+         WHERE t.reporting_date BETWEEN (SELECT min(reporting_date) FROM rollup_dirty_facts) \
+                                    AND (SELECT max(reporting_date) FROM rollup_dirty_facts) \
+         ON CONFLICT DO NOTHING",
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(added.rows_affected())
+}
+
+// Every rollup key stored for the Reporting Dates, so a rebuild also removes rows that no fact row feeds any more.
+pub(super) async fn mark_rolled_up_dates(
+    conn: &mut PgConnection,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<DirtyKeys, sqlx::Error> {
+    let hours = sqlx::query(
+        "INSERT INTO rollup_dirty_hours (reporting_date, reporting_hour, app_id) \
+         SELECT DISTINCT reporting_date, reporting_hour, app_id FROM agg_app_hourly_spend \
+         WHERE reporting_date BETWEEN $1 AND $2 ON CONFLICT DO NOTHING",
+    )
+    .bind(from)
+    .bind(to)
+    .execute(&mut *conn)
+    .await?;
+    let campaigns = sqlx::query(
+        "INSERT INTO rollup_dirty_campaigns (reporting_date, campaign_id) \
+         SELECT reporting_date, campaign_id FROM agg_campaign_daily \
+         WHERE reporting_date BETWEEN $1 AND $2 ON CONFLICT DO NOTHING",
+    )
+    .bind(from)
+    .bind(to)
+    .execute(&mut *conn)
+    .await?;
+    let creatives = sqlx::query(
+        "INSERT INTO rollup_dirty_creatives (reporting_date, creative_id) \
+         SELECT DISTINCT reporting_date, creative_id FROM agg_creative_daily \
+         WHERE reporting_date BETWEEN $1 AND $2 ON CONFLICT DO NOTHING",
+    )
+    .bind(from)
+    .bind(to)
+    .execute(&mut *conn)
+    .await?;
+    Ok(DirtyKeys {
+        hours: hours.rows_affected(),
+        campaigns: campaigns.rows_affected(),
+        creatives: creatives.rows_affected(),
+    })
+}
+
 // Adds `app_id` to every Reporting Hour the listed fact rows cover. A Campaign that left an App must have its hours
 // recomputed for that App too, even when a writer already moved some of its fact rows.
 pub(super) async fn mark_hours_of_app(conn: &mut PgConnection, app_id: Uuid) -> Result<u64, sqlx::Error> {

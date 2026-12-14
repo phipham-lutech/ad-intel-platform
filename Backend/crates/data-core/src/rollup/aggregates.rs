@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use sqlx::PgConnection;
 use sqlx::types::Uuid;
 
-use super::dirty::DirtyKeys;
+use super::dirty::{self, DirtyKeys};
 use super::report::{Applied, RowChanges};
 
 // One row per Reporting Hour, App, OS and Ad Platform. A fact row without an OS takes the OS of its App; a fact row
@@ -180,7 +180,8 @@ async fn daily(conn: &mut PgConnection, statement: &'static str) -> Result<RowCh
 // Recomputes the rollup rows of every dirty key. A table whose key list is empty is not queried.
 pub(super) async fn apply(conn: &mut PgConnection, keys: DirtyKeys) -> Result<Applied, sqlx::Error> {
     let mut applied = Applied::default();
-    if keys.hours > 0 {
+    let neighbours = dirty::mark_rolled_up_apps_of_hours(conn).await?;
+    if keys.hours + neighbours > 0 {
         let (changes, apps) = app_hourly(conn).await?;
         applied.app_hourly = changes;
         applied.changed_apps = apps;

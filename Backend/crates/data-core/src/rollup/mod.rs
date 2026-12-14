@@ -5,7 +5,9 @@
 //   - New or changed facts. `refresh_changed` reads the rollup watermark (the newest fact `observed_at` already rolled
 //     up), recomputes only the keys of fact rows written after it, and moves the watermark. The writer stamps
 //     `observed_at` only on a real change, so a repeated payload costs nothing here either.
-//   - `fx.updated`: the Spend of the Reporting Date is priced again with the stored rate, then rolled up.
+//   - `fx.updated`: the Spend of the Reporting Date is priced again with the stored rate, then rolled up. A pass also
+//     prices again the provisional rows it reads whose rate has since been stored, for a batch that committed after
+//     the event was handled.
 //   - `mapping.changed`: the fact rows of the Campaign take its App, then both Apps are rolled up again.
 //   - `spend.revised`: the revised date is rolled up at once, without waiting for the next pass.
 // Whatever changes an App's rollup also clears that App's Cost Export cache (see `cache`).
@@ -86,6 +88,7 @@ impl Rollup {
         let since = watermark::read(&self.pool)
             .await?
             .map(|rolled_up| rolled_up - self.config.overlap);
+        let mut report = self.reprice_stale(since).await?;
         let days: Vec<(NaiveDate, DateTime<Utc>)> = sqlx::query_as(
             "SELECT reporting_date, max(observed_at) FROM fact_delivery_hourly \
              WHERE $1::timestamptz IS NULL OR observed_at > $1 GROUP BY reporting_date ORDER BY reporting_date",
@@ -94,10 +97,9 @@ impl Rollup {
         .fetch_all(&self.pool)
         .await?;
         let Some(newest) = days.iter().map(|(_, observed_at)| *observed_at).max() else {
-            return Ok(RollupReport::default());
+            return Ok(report);
         };
 
-        let mut report = RollupReport::default();
         for chunk in days.chunks(self.config.chunk_dates) {
             let (Some((first, _)), Some((last, _))) = (chunk.first(), chunk.last()) else {
                 continue;
@@ -131,7 +133,11 @@ impl Rollup {
             let mut tx = self.begin().await?;
             let moved = mapping::sync_range(&mut tx, start, end).await?;
             dirty::mark_dates(&mut tx, start, end, None).await?;
-            let keys = dirty::derive(&mut tx).await?;
+            let stored = dirty::mark_rolled_up_dates(&mut tx, start, end).await?;
+            let mut keys = dirty::derive(&mut tx).await?;
+            keys.hours += stored.hours;
+            keys.campaigns += stored.campaigns;
+            keys.creatives += stored.creatives;
             let applied = aggregates::apply(&mut tx, keys).await?;
             report.merge(self.finish(tx, applied, moved, BTreeSet::new()).await?);
             start = end + Duration::days(1);

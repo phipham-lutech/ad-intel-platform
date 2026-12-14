@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use contracts::events_v1::FxUpdated;
 use sqlx::types::Uuid;
 
@@ -30,7 +30,34 @@ WITH changed AS ( \
 INSERT INTO rollup_dirty_facts (reporting_date, reporting_hour, ad_id, campaign_id, app_id, prior_app_id) \
 SELECT reporting_date, reporting_hour, ad_id, campaign_id, app_id, app_id FROM changed";
 
+// Provisional fact rows written since `$1` whose price is already out of date: their Reporting Date has a rate of its
+// own now, or a later stand-in. A batch priced before an fx.updated event and committed after it was handled ends up
+// here; one currency is priced again from its earliest such date, which also covers the later ones.
+const STALE: &str = "\
+SELECT f.original_currency, min(f.reporting_date) FROM fact_delivery_hourly f \
+CROSS JOIN LATERAL ( \
+  SELECT r.rate_date, r.rate FROM fx_daily_rates r \
+  WHERE ((r.source_currency = 'USD' AND r.target_currency = f.original_currency) \
+      OR (r.source_currency = f.original_currency AND r.target_currency = 'USD')) \
+    AND r.rate_date <= f.reporting_date \
+  ORDER BY r.rate_date DESC, r.is_override DESC, (r.source_currency = 'USD') DESC LIMIT 1 \
+) latest \
+WHERE f.fx_provisional AND ($1::timestamptz IS NULL OR f.observed_at > $1) \
+  AND (latest.rate_date = f.reporting_date OR latest.rate <> f.fx_rate_applied) \
+GROUP BY f.original_currency ORDER BY f.original_currency";
+
 impl Rollup {
+    // Prices again the provisional rows of this pass that an fx.updated event could not reach because they were not
+    // committed yet when it was handled.
+    pub(super) async fn reprice_stale(&self, since: Option<DateTime<Utc>>) -> Result<RollupReport, RollupError> {
+        let stale: Vec<(String, NaiveDate)> = sqlx::query_as(STALE).bind(since).fetch_all(&self.pool).await?;
+        let mut report = RollupReport::default();
+        for (currency, from) in stale {
+            report.merge(self.reprice(&currency, from).await?);
+        }
+        Ok(report)
+    }
+
     pub async fn apply_fx_updated(&self, event: &FxUpdated) -> Result<RollupReport, RollupError> {
         let rate_date = parse_date(event.rate_date.as_str())?;
         self.reprice(event.source_currency.as_str(), rate_date).await

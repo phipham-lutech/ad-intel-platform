@@ -230,3 +230,55 @@ async fn a_currency_without_any_stored_rate_is_left_as_it_is() {
     assert_eq!(fact_row(&db, "2026-12-12", 10, "ad-1").await.0, dec("100"));
     db.drop_database().await;
 }
+
+#[tokio::test]
+async fn a_batch_priced_before_the_rate_arrived_and_committed_after_its_event_is_repriced_by_the_next_pass() {
+    let Some(url) = database_url() else { return };
+    let db = TestDb::create(&url, 4).await;
+    let (account, _app) = vnd_account(&db).await;
+    seed_fx(&db, "2026-12-10", "VND", "25300", false).await;
+    let (rollup, cache) = rollup(&db);
+    // The official rate of 12-12 and the stand-in 12-11 land, and their events are handled, while the batch is in
+    // flight with rows priced on the older stand-in.
+    seed_fx(&db, "2026-12-11", "VND", "25350", false).await;
+    rollup
+        .handle_event(&fx_updated("2026-12-11", "VND", "25350", "vietcombank"))
+        .await
+        .unwrap();
+    seed_fx(&db, "2026-12-12", "VND", "25400", false).await;
+    rollup
+        .handle_event(&fx_updated("2026-12-12", "VND", "25400", "vietcombank"))
+        .await
+        .unwrap();
+    let rows = vec![
+        provisional(priced("ad-1", "camp-1", "2026-12-12", 10, "VND", "1270000", "25300")),
+        provisional(priced("ad-1", "camp-1", "2026-12-13", 10, "VND", "1265000", "25300")),
+    ];
+    writer_at(&db, NOW)
+        .write_batch(&batch(&account, "p1", "2026-12-14T09:50:00+07:00", rows), None)
+        .await
+        .unwrap();
+
+    rollup.refresh_changed().await.unwrap();
+
+    let official = fact_row(&db, "2026-12-12", 10, "ad-1").await;
+    assert_eq!((official.0, official.1, official.2), (dec("50"), dec("25400"), false));
+    let stand_in = fact_row(&db, "2026-12-13", 10, "ad-1").await;
+    assert_eq!(
+        (stand_in.0, stand_in.1, stand_in.2),
+        (dec("49.8031"), dec("25400"), true),
+        "the stand-in is now the 12-12 rate"
+    );
+    assert_eq!(
+        hourly(&db).await.iter().map(|row| row.spend_usd).collect::<Vec<_>>(),
+        vec![dec("50"), dec("49.8031")]
+    );
+    let clears = cache.generation(BUNDLE);
+    rollup.refresh_changed().await.unwrap();
+    assert_eq!(
+        cache.generation(BUNDLE),
+        clears,
+        "a pass with nothing to reprice clears nothing"
+    );
+    db.drop_database().await;
+}
