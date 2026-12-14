@@ -1423,6 +1423,49 @@
       "linked_task": "OPS-002",
       "estimated_effort": 1,
       "status": "open"
+    },
+    {
+      "id": "DEF-102",
+      "severity": "medium",
+      "title": "Filter missing_attributes của GET /creatives chưa phục vụ được",
+      "evidence": "Contract analytics-creative-list.v1 không có trường lọc Creative chưa có Attribute tin cậy, và codegen contract cấm property optional nên không thêm được theo kiểu backward compatible. apps/api trả 400 VALIDATION_FAILED khi missing_attributes=true; OpenAPI đánh dấu deprecated; Frontend đã ẩn checkbox 'Chưa có attribute tin cậy'",
+      "origin": "API-001 review 2026-12-14",
+      "module": "api",
+      "affected": [
+        "Backend/contracts/schemas/analytics-creative-list.v1.schema.json",
+        "Backend/apps/api/src/modules/analytics/analytics.queries.ts",
+        "Frontend/src/features/creatives/CreativesPage.tsx"
+      ],
+      "recommendation": "Thêm missing_attributes (boolean, required, mặc định false phía api) vào AnalyticsCreativeListQuery khi làm CORE-007, cho data-core lọc theo Attribute tin cậy, bỏ refine chặn ở api và bật lại checkbox ở Frontend",
+      "linked_task": "CORE-007",
+      "estimated_effort": 2,
+      "status": "open"
+    },
+    {
+      "id": "DEF-103",
+      "severity": "medium",
+      "title": "GET /creatives/{id} và GET /lift vẫn trả 501",
+      "evidence": "Backend/apps/api/src/openapi/contract/analytics.contract.ts: hai route còn là stub vì data-core chưa có contract analytics cho Creative detail và Lift",
+      "origin": "API-001 review 2026-12-14",
+      "module": "api",
+      "affected": ["Backend/apps/api/src/openapi/contract/analytics.contract.ts", "Backend/contracts/schemas"],
+      "recommendation": "Thêm contract analytics-creative-detail và analytics-lift cho data-core, rồi nối hai route qua AnalyticsService như campaign detail",
+      "linked_task": "CORE-007",
+      "estimated_effort": 3,
+      "status": "open"
+    },
+    {
+      "id": "DEF-104",
+      "severity": "low",
+      "title": "Mapper analytics điền giá trị mặc định khi data-core không gửi",
+      "evidence": "Backend/apps/api/src/modules/analytics/analytics.mapper.ts: trọng số Score thiếu thành \"0\", media kind lạ thành \"video\", Campaign row luôn platform_only=false, Creative con trong Campaign detail có ipm/hook_rate {value:null,pending:false}",
+      "origin": "API-001 review 2026-12-14",
+      "module": "api",
+      "affected": ["Backend/apps/api/src/modules/analytics/analytics.mapper.ts"],
+      "recommendation": "Cho DTO nhận null ở các chỗ này (weight, kind) hoặc để data-core gửi đủ (platform_only của Campaign, IPM/Hook Rate của Creative con) và hiển thị 'chưa biết' thay vì giá trị đoán",
+      "linked_task": "CORE-007",
+      "estimated_effort": 2,
+      "status": "open"
     }
   ]
 }
