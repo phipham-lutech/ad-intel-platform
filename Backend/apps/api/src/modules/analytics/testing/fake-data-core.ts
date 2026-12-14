@@ -1,0 +1,73 @@
+import { AnalyticsUnavailableError } from "../analytics.errors";
+
+import type {
+  AnalyticsCampaignDetail,
+  AnalyticsCampaignDetailQuery,
+  AnalyticsCampaignList,
+  AnalyticsCampaignListQuery,
+  AnalyticsCohortCurve,
+  AnalyticsCohortCurveQuery,
+  AnalyticsCreativeList,
+  AnalyticsCreativeListQuery,
+  AnalyticsOverview,
+  AnalyticsOverviewQuery,
+  CampaignRow,
+  CreativeRow,
+} from "../analytics.types";
+import type { DataCoreAnalytics } from "../data-core.client";
+
+export interface FakeDataCoreData {
+  overview: AnalyticsOverview;
+  campaigns: CampaignRow[];
+  creatives: CreativeRow[];
+  details: AnalyticsCampaignDetail[];
+}
+
+// Stands in for data-core: honors the contract rule that an empty app_ids list means no App and serves only rows
+// of the Apps it was told about. It records every query so a test can see exactly what the api sent.
+export class FakeDataCore implements DataCoreAnalytics {
+  readonly queries: { endpoint: string; query: unknown }[] = [];
+  failing = false;
+
+  constructor(readonly data: FakeDataCoreData) {}
+
+  private record(endpoint: string, query: unknown): void {
+    this.queries.push({ endpoint, query });
+    if (this.failing) throw new AnalyticsUnavailableError();
+  }
+
+  overview(query: AnalyticsOverviewQuery): Promise<AnalyticsOverview> {
+    this.record("overview", query);
+    return Promise.resolve(query.app_ids.length === 0 ? { ...this.data.overview, daily: [] } : this.data.overview);
+  }
+
+  campaignList(query: AnalyticsCampaignListQuery): Promise<AnalyticsCampaignList> {
+    this.record("campaign-list", query);
+    const rows = this.data.campaigns.filter(
+      (row) =>
+        query.app_ids.includes(row.app_id) &&
+        (query.os === null || row.os === query.os) &&
+        (query.platform_code === null || row.platform_code === query.platform_code),
+    );
+    return Promise.resolve({ schema_version: 1, rows, next_cursor: null, total: rows.length });
+  }
+
+  campaignDetail(query: AnalyticsCampaignDetailQuery): Promise<AnalyticsCampaignDetail | null> {
+    this.record("campaign-detail", query);
+    const found = this.data.details.find(
+      (detail) => detail.campaign.campaign_id === query.campaign_id && query.app_ids.includes(detail.campaign.app_id),
+    );
+    return Promise.resolve(found ?? null);
+  }
+
+  creativeList(query: AnalyticsCreativeListQuery): Promise<AnalyticsCreativeList> {
+    this.record("creative-list", query);
+    const rows = this.data.creatives.filter((row) => query.app_ids.includes(row.app_id));
+    return Promise.resolve({ schema_version: 1, rows, next_cursor: null, total: rows.length });
+  }
+
+  cohortCurve(query: AnalyticsCohortCurveQuery): Promise<AnalyticsCohortCurve> {
+    this.record("cohort-curve", query);
+    return Promise.resolve({ schema_version: 1, points: [] });
+  }
+}
