@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 
 import { mountApp, setupMockServer } from "../testing/mountApp";
 
+import { buildCampaignDetail, findCampaign } from "./mocks/detail";
+
 const server = setupMockServer();
 
 const WINNER = "/campaigns/5e9d0c00-0000-4000-8000-000000000001";
@@ -24,6 +26,22 @@ describe("CampaignDetailPage", () => {
     expect(within(scorePanel).getAllByRole("listitem")).toHaveLength(6);
     expect(within(scorePanel).getByText("Revenue")).toBeInTheDocument();
     expect(within(scorePanel).getByText("Peer Group 23")).toBeInTheDocument();
+  });
+
+  it("shows a dash, never zero, when the Evaluation has no Data Trust", async () => {
+    const row = findCampaign(WINNER.slice("/campaigns/".length));
+    if (row === undefined) throw new Error("missing fixture campaign");
+    const detail = buildCampaignDetail(row);
+    if (detail.evaluation === null) throw new Error("fixture campaign has no Evaluation");
+    server.use(
+      http.get("*/api/v1/campaigns/:id", () =>
+        HttpResponse.json({ ...detail, evaluation: { ...detail.evaluation, data_trust: null } }),
+      ),
+    );
+    await mountApp(WINNER);
+    const trust = await screen.findByTestId("kpi-trust");
+    expect(within(trust).getByText("—")).toBeInTheDocument();
+    expect(trust).not.toHaveTextContent(/\b0\b/);
   });
 
   it("draws the Cohort curve and the Velocity chart with table alternatives", async () => {

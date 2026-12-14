@@ -41,7 +41,7 @@ export const buildOverviewKpis = (kpis: Schemas["OverviewKpis"], t: Translate, t
     {
       key: "dataTrust",
       label: tc("metric.dataTrust"),
-      value: String(Math.round(Number(kpis.data_trust))),
+      value: kpis.data_trust === null ? null : String(Math.round(Number(kpis.data_trust))),
       tip: t("kpi.dataTrustTip"),
     },
   ];

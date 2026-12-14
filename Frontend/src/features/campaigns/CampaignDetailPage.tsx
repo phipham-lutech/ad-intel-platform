@@ -43,7 +43,10 @@ const buildKpis = (
     {
       key: "trust",
       label: tc("metric.dataTrust"),
-      value: evaluation ? String(Math.round(Number(evaluation.data_trust))) : null,
+      value:
+        evaluation === null || evaluation.data_trust === null
+          ? null
+          : String(Math.round(Number(evaluation.data_trust))),
     },
     {
       key: "peer",

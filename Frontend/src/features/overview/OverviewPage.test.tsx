@@ -33,6 +33,32 @@ describe("OverviewPage", () => {
     }
   });
 
+  it("shows a dash, never zero, when no Data Trust is known yet", async () => {
+    server.use(
+      http.get("*/api/v1/overview", () =>
+        HttpResponse.json({
+          kpis: {
+            spend: "120.0000",
+            installs: { pending: false, value: "10" },
+            cpi: { pending: false, value: "12.0" },
+            roas_d7: { pending: false, value: "0.4" },
+            winners: 0,
+            data_trust: null,
+          },
+          daily: [],
+          by_platform: [],
+          recent_label_changes: [],
+        }),
+      ),
+    );
+    await mountApp("/");
+    await waitFor(() => {
+      expect(within(kpi("spend")).getByText("$120")).toBeInTheDocument();
+    });
+    expect(within(kpi("dataTrust")).getByText("—")).toBeInTheDocument();
+    expect(kpi("dataTrust")).not.toHaveTextContent(/\b0\b/);
+  });
+
   it("shows NULL, not Pending, for a ratio whose denominator is zero", async () => {
     server.use(
       http.get("*/api/v1/overview", () =>

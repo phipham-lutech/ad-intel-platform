@@ -28,7 +28,11 @@ export function EvaluationPanel({ evaluations }: { evaluations: readonly Evaluat
       cell: (row) => <LabelBadge label={row.label} platformOnly={row.platform_only} />,
     },
     { id: "score", header: t("evaluations.score"), cell: (row) => <ScoreBar score={toScore(row.score)} /> },
-    { id: "trust", header: t("evaluations.trust"), cell: (row) => <TrustDot value={Number(row.data_trust)} /> },
+    {
+      id: "trust",
+      header: t("evaluations.trust"),
+      cell: (row) => <TrustDot value={row.data_trust === null ? null : Number(row.data_trust)} />,
+    },
     { id: "gates", header: t("evaluations.gates"), cell: (row) => <GateChecklist gates={toGateResults(row.gates)} /> },
   ];
   return (

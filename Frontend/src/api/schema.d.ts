@@ -1452,7 +1452,7 @@ export interface components {
       // @example d7
       cohort_age: components["schemas"]["CohortAge"];
       // @example 91.4
-      data_trust: string;
+      data_trust: string | null;
       // Format: date
       // @example 2026-12-12
       eval_date: string;
@@ -1834,7 +1834,7 @@ export interface components {
     OverviewKpis: {
       cpi: components["schemas"]["Metric"];
       // @example 91.4
-      data_trust: string;
+      data_trust: string | null;
       installs: components["schemas"]["Metric"];
       roas_d7: components["schemas"]["Metric"];
       // @example 48210.5500
@@ -3135,7 +3135,12 @@ export interface operations {
   };
   getCampaign: {
     parameters: {
-      query?: never;
+      query?: {
+        // @description Start of the range of the Totals, trend and Cohort curve. Default: 30 days ending today (UTC+7)
+        from?: string;
+        // @description Required with from
+        to?: string;
+      };
       header?: never;
       path: {
         id: string;
@@ -3348,7 +3353,8 @@ export interface operations {
         from: string;
         label?: components["schemas"]["Label"];
         limit?: number;
-        // @description Only Creatives without trusted Attributes
+        // @deprecated
+        // @description Not served yet: true answers 400 VALIDATION_FAILED
         missing_attributes?: boolean;
         order?: components["schemas"]["SortOrder"];
         os?: components["schemas"]["Os"];
