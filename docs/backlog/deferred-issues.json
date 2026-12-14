@@ -1734,6 +1734,53 @@
       "linked_task": "CORE-005",
       "estimated_effort": 1,
       "status": "open"
+    },
+    {
+      "id": "DEF-AI004-01",
+      "severity": "low",
+      "title": "Job ai-insights chưa được nối vào runtime của workers và Evaluation hằng ngày chưa enqueue nó",
+      "evidence": "createAiInsightsHandler và liveAiInsightsDeps đã có nhưng main.ts chưa đăng ký handler cho queue ai-insights và chưa có job Evaluation nào phát sự kiện evaluation.daily-completed",
+      "origin": "AI-004 implementation 2026-12-14",
+      "module": "workers",
+      "affected": [
+        "Backend/apps/workers/src/main.ts",
+        "Backend/apps/workers/src/jobs/ai-insights/index.ts"
+      ],
+      "recommendation": "Khi task Evaluation hằng ngày xong, enqueue queue ai-insights (data tùy chọn computed_on) và đăng ký createAiInsightsHandler(liveAiInsightsDeps(pool, logger)) trong startQueueWorker",
+      "linked_task": "AI-004",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-AI004-02",
+      "severity": "low",
+      "title": "Mã Lift trong evidence của Insight là UUID v5 suy ra từ khóa chính, bảng lift_results không có cột id",
+      "evidence": "liftRowId() trong ai-insights sinh evidence_lift_ids; GET /lift (listLift) vẫn là stub nên chưa trả cùng id",
+      "origin": "AI-004 implementation 2026-12-14",
+      "module": "analytics",
+      "affected": [
+        "Backend/apps/workers/src/jobs/ai-insights/lift-math.ts",
+        "Backend/apps/api/src/openapi/contract/insights.contract.ts"
+      ],
+      "recommendation": "Khi hiện thực listLift, dùng cùng thuật toán liftRowId (hoặc thêm cột id bằng migration) để UI nối evidence_lift_ids với dòng Lift",
+      "linked_task": "AI-004",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-AI004-03",
+      "severity": "low",
+      "title": "Quy tắc tự retire chưa xét Insight có dòng Lift không còn được tính lại",
+      "evidence": "Khi một bên mẫu của Lift nhỏ hơn mức tối thiểu thì dòng không được ghi cho ngày đó và Insight được giữ nguyên cho đến khi có dòng mới",
+      "origin": "AI-004 implementation 2026-12-14",
+      "module": "ai",
+      "affected": [
+        "Backend/apps/workers/src/jobs/ai-insights/ai-insights-job.ts"
+      ],
+      "recommendation": "Chốt với product có nên retire Insight khi Lift không có dòng mới quá N ngày",
+      "linked_task": "AI-004",
+      "estimated_effort": 1,
+      "status": "open"
     }
   ]
 }

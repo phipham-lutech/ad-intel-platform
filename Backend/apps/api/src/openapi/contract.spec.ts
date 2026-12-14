@@ -52,6 +52,8 @@ const IMPLEMENTED = new Set([
   "POST /creatives/{id}/split",
   "POST /recommendations",
   "PATCH /recommendations/{id}",
+  "GET /insights",
+  "PATCH /insights/{id}",
   "GET /data-health/gaps",
   "GET /data-health/anomaly-holds",
   "POST /data-health/anomaly-holds/{id}/release",

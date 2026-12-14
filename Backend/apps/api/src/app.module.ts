@@ -14,6 +14,7 @@ import { ApiKeysModule } from "./modules/iam/api-keys/api-keys.module";
 import { AuditModule } from "./modules/iam/audit/audit.module";
 import { AuthModule } from "./modules/iam/auth/auth.module";
 import { RbacModule } from "./modules/iam/rbac/rbac.module";
+import { InsightsModule } from "./modules/insights/insights.module";
 import { ObservabilityModule } from "./observability/observability.module";
 import { ContractModule } from "./openapi/contract/contract.module";
 
@@ -29,6 +30,7 @@ import { ContractModule } from "./openapi/contract/contract.module";
     CreativeIdentityModule,
     AnalyticsModule,
     RecommendationsModule,
+    InsightsModule,
     DataHealthModule,
     FormulasModule,
     FxModule,

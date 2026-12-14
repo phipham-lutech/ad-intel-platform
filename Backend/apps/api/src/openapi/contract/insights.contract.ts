@@ -1,4 +1,4 @@
-import { Body, Controller, Param, Query } from "@nestjs/common";
+import { Controller, Query } from "@nestjs/common";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 
 import {
@@ -18,13 +18,12 @@ import {
 import { ContractTag, Endpoint, notImplemented } from "./endpoint";
 import { RequirePermission } from "../../modules/iam/rbac/access.decorators";
 
-import type { CohortAge, CursorPage, ItemList, Os } from "./common.dto";
+import type { CohortAge, ItemList, Os } from "./common.dto";
 
 const INSIGHT_STATUS_VALUES = ["proposed", "confirmed", "retired"] as const;
 const LIFT_BASIS_VALUES = ["mmp", "platform_only"] as const;
 const VERDICT_VALUES = ["scale", "hold", "cut", "refresh_creative", "insufficient_evidence"] as const;
 const VERIFIER_RESULT_VALUES = ["passed", "rejected"] as const;
-const ID_PARAM = { id: { format: "uuid" as const } };
 
 type InsightStatus = (typeof INSIGHT_STATUS_VALUES)[number];
 
@@ -220,23 +219,6 @@ export class RecommendationDecision {
 @ContractTag("insights")
 @Controller()
 export class InsightsContractController {
-  @RequirePermission("insights.view")
-  @Endpoint.get("insights", { operationId: "listInsights", summary: "Insights", response: InsightPage })
-  listInsights(@Query() query: InsightListQuery): CursorPage<Insight> {
-    return notImplemented({ query });
-  }
-
-  @RequirePermission("insights.review")
-  @Endpoint.patch("insights/:id", {
-    operationId: "reviewInsight",
-    summary: "Confirm or retire an Insight",
-    response: Insight,
-    params: ID_PARAM,
-  })
-  reviewInsight(@Param("id") id: string, @Body() body: InsightReview): Insight {
-    return notImplemented({ id, body });
-  }
-
   @RequirePermission("insights.view")
   @Endpoint.get("lift", { operationId: "listLift", summary: "Lift per Attribute value", response: LiftList })
   listLift(@Query() query: LiftQuery): ItemList<LiftRow> {
