@@ -1,4 +1,10 @@
-import { ingestionEnabled, PULL_QUEUES, startPullQueues } from "./ingestion-host";
+import {
+  CREATIVE_IDENTITY_EVERY_MS,
+  ingestionEnabled,
+  PULL_QUEUES,
+  scheduleCreativeIdentity,
+  startPullQueues,
+} from "./ingestion-host";
 import { createSchedulerHost, type SchedulerRuntime } from "./scheduler/host";
 import { MemorySchedulerStore } from "./scheduler/testing/memory-store";
 
@@ -48,6 +54,38 @@ describe("startPullQueues", () => {
     expect(started.get("delivery-hot")?.tick).toBeDefined();
     expect(started.get("backfill")?.jobs).toHaveProperty("plan");
     expect(started.get("gap-recovery")?.pull).toBeUndefined();
+  });
+});
+
+describe("startPullQueues extra jobs", () => {
+  it("adds the extra jobs of a queue next to its scheduler tick and pull handlers", async () => {
+    const { runtime, started } = fakeRuntime();
+    const host = createSchedulerHost(runtime, { source: {}, store: new MemorySchedulerStore() });
+    const identity = (): Promise<string> => Promise.resolve("ran");
+
+    await startPullQueues(runtime, host, { meta }, { "structure-sync": { "creative-identity": identity } });
+
+    const handlers = started.get("structure-sync");
+    expect(handlers?.jobs).toEqual({ "creative-identity": identity });
+    expect(handlers?.tick).toBeDefined();
+    expect(handlers?.pull).toHaveProperty("meta");
+    expect(started.get("backfill")?.jobs).not.toHaveProperty("creative-identity");
+  });
+});
+
+describe("scheduleCreativeIdentity", () => {
+  it("repeats the creative-identity job on the structure-sync queue", async () => {
+    const upsertJobScheduler = jest.fn(() => Promise.resolve());
+    const queue = jest.fn(() => ({ upsertJobScheduler }));
+
+    await scheduleCreativeIdentity({ queue } as never);
+
+    expect(queue).toHaveBeenCalledWith("structure-sync");
+    expect(upsertJobScheduler).toHaveBeenCalledWith(
+      "creative-identity-schedule",
+      { every: CREATIVE_IDENTITY_EVERY_MS },
+      { name: "creative-identity", data: {} },
+    );
   });
 });
 

@@ -2,6 +2,7 @@ export { createBatchCompleteHandler, type BatchCompleteOutcome } from "./batch-c
 export { BullBatchEnqueuer, BullPullEnqueuer } from "./bull-enqueuers";
 export { addDays, dateRange, reportingDay, reportingHourBucket } from "./dates";
 export { PgAdjustAppDirectory } from "./pg-app-directory";
+export { PgAdjustCredentialStore } from "./pg-credential-store";
 export {
   COHORT_BATCH_JOB_NAME,
   DEFAULT_COHORT_MAX_WINDOW_DAYS,

@@ -1,12 +1,21 @@
 import { SecretCipher, type ClientLogger } from "@adintel/platform-clients";
 import { Pool } from "pg";
 
+import { CREATIVE_IDENTITY_JOB, createCreativeIdentityHandler, liveCreativeIdentityDeps } from "./creative-identity";
+import { createFxDailyTick, liveFxFetchers, PgFxRateStore, RedisFxEventPublisher } from "./jobs/fx";
+import {
+  PgAdjustAppDirectory,
+  PgAdjustCredentialStore,
+  RedisCohortBatchEvents,
+  startAdjustPullers,
+} from "./pullers/adjust";
 import { buildMetaPullHandler } from "./pullers/meta/wiring";
-import { createWorkerRuntime } from "./runtime/worker-runtime";
+import { createWorkerRuntime, type WorkerRuntime } from "./runtime/worker-runtime";
 import { createSchedulerHost, type SchedulerHost, type SchedulerRuntime } from "./scheduler/host";
 import { PgSchedulerStore } from "./scheduler/pg-store";
 
 import type { WorkersObservability } from "./observability/workers-observability";
+import type { JobHandlers } from "./runtime/job-router";
 import type { PlatformPullHandlers } from "./runtime/pull-processor";
 import type { QueueName } from "./runtime/queue-registry";
 import type { Worker } from "bullmq";
@@ -20,6 +29,12 @@ export const PULL_QUEUES = [
   "backfill",
 ] as const satisfies readonly QueueName[];
 
+export type PullQueue = (typeof PULL_QUEUES)[number];
+
+// Creative Identity has no queue of its own in spec 8.2: it runs as a job on structure-sync, the queue that stores the
+// Platform Media thumbnails it reads, on its own repeat next to the structure-sync tick.
+export const CREATIVE_IDENTITY_EVERY_MS = 30 * 60_000;
+
 type Source = Record<string, string | undefined>;
 
 const present = (value: string | undefined): value is string => value !== undefined && value !== "";
@@ -31,17 +46,36 @@ export function ingestionEnabled(source: Source): boolean {
 }
 
 // Starts the scheduler (its repeat ticks and the gap-recovery and account-discovery workers), then one worker per pull
-// queue that routes the scheduler tick and the pull jobs of every platform.
+// queue that routes the scheduler tick, the pull jobs of every platform and the extra jobs given for that queue.
 export async function startPullQueues(
   runtime: SchedulerRuntime,
   scheduler: SchedulerHost,
   pull: PlatformPullHandlers<unknown>,
+  extraJobs: Partial<Record<PullQueue, JobHandlers>> = {},
 ): Promise<Worker[]> {
   const workers = await scheduler.start();
   for (const queue of PULL_QUEUES) {
-    workers.push(runtime.startQueueWorker(queue, scheduler.scheduler.queueHandlers(queue, pull)));
+    const handlers = scheduler.scheduler.queueHandlers(queue, pull);
+    const extra = extraJobs[queue];
+    workers.push(
+      runtime.startQueueWorker(
+        queue,
+        extra === undefined ? handlers : { ...handlers, jobs: { ...handlers.jobs, ...extra } },
+      ),
+    );
   }
   return workers;
+}
+
+export async function scheduleCreativeIdentity(runtime: Pick<WorkerRuntime, "queue">): Promise<void> {
+  await runtime.queue("structure-sync").upsertJobScheduler(
+    `${CREATIVE_IDENTITY_JOB}-schedule`,
+    { every: CREATIVE_IDENTITY_EVERY_MS },
+    {
+      name: CREATIVE_IDENTITY_JOB,
+      data: {},
+    },
+  );
 }
 
 export interface IngestionHost {
@@ -61,8 +95,9 @@ function clientLogger(observability: WorkersObservability): ClientLogger {
   };
 }
 
-// The ingestion pipeline of the workers process, wired to Redis, R2 and Postgres. Meta is the only puller wired so far;
-// its credential secrets are decrypted with the CREDENTIAL_ENCRYPTION_KEY the api encrypts them with.
+// The ingestion pipeline of the workers process, wired to Redis, R2 and Postgres: the Meta pulls, the two Adjust queues
+// (whose cohort-maturity batch triggers the Evaluation in data-core), the daily FX rates and Creative Identity.
+// Credential secrets are decrypted with the CREDENTIAL_ENCRYPTION_KEY the api encrypts them with.
 export function createIngestionHost(observability: WorkersObservability, source: Source = process.env): IngestionHost {
   const key = source.CREDENTIAL_ENCRYPTION_KEY;
   if (!present(key)) {
@@ -75,17 +110,41 @@ export function createIngestionHost(observability: WorkersObservability, source:
     observability.logger.error({ err: error }, "postgres pool error");
   });
   const scheduler = createSchedulerHost(runtime, { source, store: new PgSchedulerStore(pool) });
-  const meta = buildMetaPullHandler({
-    sql: pool,
-    decrypt: (stored) => cipher.decrypt(stored),
-    logger: clientLogger(observability),
-  });
+  const decrypt = (stored: string): string => cipher.decrypt(stored);
+  const meta = buildMetaPullHandler({ sql: pool, decrypt, logger: clientLogger(observability) });
+  const jobLogger = observability.logger.child({ component: "jobs" });
+  let closeAdjust: () => Promise<void> = () => Promise.resolve();
   return {
     start: async () => {
-      const workers = await startPullQueues(runtime, scheduler, { meta });
+      const creativeIdentity = createCreativeIdentityHandler(liveCreativeIdentityDeps(pool, source));
+      const workers = await startPullQueues(
+        runtime,
+        scheduler,
+        { meta },
+        { "structure-sync": { [CREATIVE_IDENTITY_JOB]: creativeIdentity } },
+      );
+      await scheduleCreativeIdentity(runtime);
+      const adjust = startAdjustPullers({
+        runtime,
+        apps: new PgAdjustAppDirectory(pool),
+        credentials: new PgAdjustCredentialStore(pool, decrypt),
+        events: new RedisCohortBatchEvents(runtime.redis),
+      });
+      closeAdjust = () => adjust.close();
+      workers.push(adjust.mmpHot, adjust.cohortMaturity);
+      const fx = createFxDailyTick({
+        store: new PgFxRateStore(pool),
+        ...liveFxFetchers(),
+        events: new RedisFxEventPublisher(runtime.redis),
+        warn: (message) => {
+          jobLogger.warn(message);
+        },
+      });
+      workers.push(runtime.startQueueWorker("fx-daily", { tick: fx }));
       observability.logger.info({ queues: workers.map((worker) => worker.name) }, "ingestion pipeline started");
     },
     close: async () => {
+      await closeAdjust();
       await runtime.close();
       await scheduler.close();
       await pool.end();
