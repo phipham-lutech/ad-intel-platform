@@ -1,0 +1,252 @@
+import { randomUUID } from "node:crypto";
+
+import { createOperationsTestApp } from "./testing/operations-test-app";
+
+import type { OperationsTestApp } from "./testing/operations-test-app";
+
+interface Page<T> {
+  items: T[];
+  next_cursor: string | null;
+}
+
+const UNKNOWN_ID = "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21";
+
+describe("data health API", () => {
+  let t: OperationsTestApp;
+  let admin: Record<string, string>;
+  let operator: Record<string, string>;
+
+  beforeEach(async () => {
+    t = await createOperationsTestApp();
+    admin = await t.addUser("admin", { roleCode: "admin", allApps: true });
+    operator = await t.addUser("operator", { roleCode: "operator", allApps: true });
+  });
+
+  afterEach(async () => {
+    await t.app.close();
+  });
+
+  describe("gaps", () => {
+    function addGap(hour: number, platform = "meta", adAccountId = randomUUID()): string {
+      t.health.gaps.push({
+        platform,
+        adAccountId,
+        adAccountName: `${platform} account`,
+        reportingDate: "2026-12-12",
+        reportingHour: hour,
+        kind: "delivery",
+        status: "gap_retrying",
+        lastSyncedAt: null,
+      });
+      return adAccountId;
+    }
+
+    it("lists missing hours with the Ad Account name and filters by platform and Ad Account", async () => {
+      const account = addGap(13);
+      addGap(14, "tiktok");
+
+      const all = await t.request("GET", "/data-health/gaps", { headers: operator });
+      const byPlatform = await t.request("GET", "/data-health/gaps?platform=tiktok", { headers: operator });
+      const byAccount = await t.request("GET", `/data-health/gaps?ad_account_id=${account}`, { headers: operator });
+
+      expect((all.body as Page<unknown>).items).toHaveLength(2);
+      expect((byPlatform.body as Page<{ platform: string }>).items.map((gap) => gap.platform)).toEqual(["tiktok"]);
+      expect((byAccount.body as Page<unknown>).items).toEqual([
+        {
+          platform: "meta",
+          ad_account_id: account,
+          ad_account_name: "meta account",
+          reporting_date: "2026-12-12",
+          reporting_hour: 13,
+          kind: "delivery",
+          status: "gap_retrying",
+          last_synced_at: null,
+        },
+      ]);
+    });
+
+    it("pages with an opaque cursor and refuses a forged one", async () => {
+      for (let hour = 0; hour < 3; hour += 1) addGap(hour);
+
+      const first = await t.request("GET", "/data-health/gaps?limit=2", { headers: operator });
+      const cursor = (first.body as Page<unknown>).next_cursor ?? "";
+      const second = await t.request("GET", `/data-health/gaps?limit=2&cursor=${cursor}`, { headers: operator });
+      const forged = await t.request("GET", "/data-health/gaps?cursor=-1", { headers: operator });
+
+      expect((first.body as Page<unknown>).items).toHaveLength(2);
+      expect(cursor).not.toBe("");
+      expect((second.body as Page<unknown>).items).toHaveLength(1);
+      expect((second.body as Page<unknown>).next_cursor).toBeNull();
+      expect(forged).toEqual({ status: 400, body: { code: "VALIDATION_FAILED", params: { field: "cursor" } } });
+    });
+
+    it("refuses a bad limit and a bad Ad Account id", async () => {
+      const limit = await t.request("GET", "/data-health/gaps?limit=500", { headers: operator });
+      const account = await t.request("GET", "/data-health/gaps?ad_account_id=nope", { headers: operator });
+
+      expect(limit.body).toEqual({ code: "VALIDATION_FAILED", params: { field: "limit" } });
+      expect(account.body).toEqual({ code: "VALIDATION_FAILED", params: { field: "ad_account_id" } });
+    });
+  });
+
+  describe("anomaly holds", () => {
+    it("lists open holds by default and released ones on request", async () => {
+      const open = t.health.addHold();
+      t.health.addHold({ status: "released", resolvedBy: "someone" });
+
+      const defaults = await t.request("GET", "/data-health/anomaly-holds", { headers: operator });
+      const released = await t.request("GET", "/data-health/anomaly-holds?status=released", { headers: operator });
+
+      expect((defaults.body as Page<unknown>).items).toEqual([
+        {
+          id: open.id,
+          platform: "meta",
+          ad_account_id: open.adAccountId,
+          reporting_date: "2026-12-12",
+          reporting_hour: 9,
+          rule: "SPEND_SPIKE",
+          observed: "5120.000000",
+          baseline: "640.000000",
+          status: "open",
+          resolved_by: null,
+          created_at: "2026-12-13T02:15:00.000Z",
+        },
+      ]);
+      expect((released.body as Page<{ status: string }>).items.map((hold) => hold.status)).toEqual(["released"]);
+    });
+
+    it("filters by platform and Ad Account, and refuses an unknown status", async () => {
+      const meta = t.health.addHold();
+      t.health.addHold({ platform: "tiktok" });
+
+      const byPlatform = await t.request("GET", "/data-health/anomaly-holds?platform=meta", { headers: operator });
+      const byAccount = await t.request("GET", `/data-health/anomaly-holds?ad_account_id=${meta.adAccountId}`, {
+        headers: operator,
+      });
+      const bad = await t.request("GET", "/data-health/anomaly-holds?status=gone", { headers: operator });
+
+      expect((byPlatform.body as Page<{ id: string }>).items.map((hold) => hold.id)).toEqual([meta.id]);
+      expect((byAccount.body as Page<unknown>).items).toHaveLength(1);
+      expect(bad.body).toEqual({ code: "VALIDATION_FAILED", params: { field: "status" } });
+    });
+  });
+
+  describe("alerts", () => {
+    it("lists open alerts of one kind and resolved alerts on request", async () => {
+      const base = { ref: {}, createdAt: new Date("2026-12-13T01:00:00.000Z") };
+      t.health.alerts.push(
+        { id: randomUUID(), kind: "gap", status: "open", ...base },
+        { id: randomUUID(), kind: "fx_provisional", status: "open", ...base },
+        { id: randomUUID(), kind: "gap", status: "resolved", ...base },
+      );
+
+      const open = await t.request("GET", "/data-health/alerts", { headers: operator });
+      const fx = await t.request("GET", "/data-health/alerts?kind=fx_provisional", { headers: operator });
+      const resolved = await t.request("GET", "/data-health/alerts?status=resolved", { headers: operator });
+      const bad = await t.request("GET", "/data-health/alerts?kind=nope", { headers: operator });
+
+      expect((open.body as Page<unknown>).items).toHaveLength(2);
+      expect((fx.body as Page<{ kind: string }>).items.map((alert) => alert.kind)).toEqual(["fx_provisional"]);
+      expect((resolved.body as Page<unknown>).items).toHaveLength(1);
+      expect(bad.status).toBe(400);
+    });
+  });
+
+  describe("release", () => {
+    it("releases the hold, resolves its alert, publishes anomaly.released and writes an audit record", async () => {
+      const hold = t.health.addHold();
+      t.health.alerts.push({
+        id: randomUUID(),
+        kind: "anomaly",
+        ref: { hold_id: hold.id },
+        status: "open",
+        createdAt: new Date(),
+      });
+
+      const response = await t.request("POST", `/data-health/anomaly-holds/${hold.id}/release`, { headers: operator });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ id: hold.id, status: "released", resolved_by: "operator" });
+      expect(t.holdEvents.released).toMatchObject([
+        { hold: { id: hold.id, status: "released" }, releasedBy: "operator" },
+      ]);
+      expect(t.health.alerts[0]?.status).toBe("resolved");
+      const entry = t.audit.entries.find((candidate) => candidate.entityId === hold.id);
+      expect(entry).toMatchObject({
+        actorUserId: "operator",
+        action: "POST /api/v1/data-health/anomaly-holds/{id}/release",
+        entityType: "data_health",
+        permission: "data_health.release_hold",
+        before: { status: "open", resolved_by: null },
+        after: { status: "released", resolved_by: "operator" },
+      });
+    });
+
+    it("does not need step-up", async () => {
+      const hold = t.health.addHold();
+
+      const response = await t.request("POST", `/data-health/anomaly-holds/${hold.id}/release`, { headers: admin });
+
+      expect(response.status).toBe(200);
+    });
+
+    it("refuses a second release without a second event", async () => {
+      const hold = t.health.addHold();
+      await t.request("POST", `/data-health/anomaly-holds/${hold.id}/release`, { headers: operator });
+
+      const again = await t.request("POST", `/data-health/anomaly-holds/${hold.id}/release`, { headers: operator });
+
+      expect(again).toEqual({ status: 409, body: { code: "ANOMALY_HOLD_ALREADY_RELEASED" } });
+      expect(t.holdEvents.released).toHaveLength(1);
+      expect(t.audit.entries).toHaveLength(1);
+    });
+
+    it("answers 404 for an unknown hold and 400 for a malformed id", async () => {
+      const unknown = await t.request("POST", `/data-health/anomaly-holds/${UNKNOWN_ID}/release`, {
+        headers: operator,
+      });
+      const malformed = await t.request("POST", "/data-health/anomaly-holds/not-a-uuid/release", {
+        headers: operator,
+      });
+
+      expect(unknown).toEqual({ status: 404, body: { code: "ANOMALY_HOLD_NOT_FOUND" } });
+      expect(malformed.body).toEqual({ code: "VALIDATION_FAILED", params: { field: "id" } });
+    });
+
+    it("keeps the hold open and writes no audit record when the event cannot be published", async () => {
+      const hold = t.health.addHold();
+      t.holdEvents.failNext = true;
+
+      const failed = await t.request("POST", `/data-health/anomaly-holds/${hold.id}/release`, { headers: operator });
+
+      expect(failed.status).toBe(500);
+      expect(t.health.holds[0]?.status).toBe("open");
+      expect(t.audit.entries).toHaveLength(0);
+      const retry = await t.request("POST", `/data-health/anomaly-holds/${hold.id}/release`, { headers: operator });
+      expect(retry.status).toBe(200);
+    });
+  });
+
+  describe("access", () => {
+    it("needs data_health.view to read and data_health.release_hold to release", async () => {
+      const viewer = await t.addUser("viewer", { roleCode: "viewer" });
+      const readOnly = await t.addUser("read-only", { roleCode: "viewer", grants: ["data_health.view"] });
+      const hold = t.health.addHold();
+
+      const read = await t.request("GET", "/data-health/gaps", { headers: viewer });
+      const release = await t.request("POST", `/data-health/anomaly-holds/${hold.id}/release`, { headers: readOnly });
+      const anonymous = await t.request("GET", "/data-health/alerts");
+
+      expect(read).toEqual({
+        status: 403,
+        body: { code: "PERMISSION_DENIED", params: { permissions: ["data_health.view"] } },
+      });
+      expect(release).toEqual({
+        status: 403,
+        body: { code: "PERMISSION_DENIED", params: { permissions: ["data_health.release_hold"] } },
+      });
+      expect(anonymous.status).toBe(401);
+      expect(t.health.holds[0]?.status).toBe("open");
+    });
+  });
+});

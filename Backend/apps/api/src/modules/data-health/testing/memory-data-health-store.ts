@@ -1,0 +1,115 @@
+import { randomUUID } from "node:crypto";
+
+import type {
+  AlertFilter,
+  AlertRecord,
+  DataHealthRepository,
+  GapFilter,
+  GapRecord,
+  HoldFilter,
+  HoldRecord,
+  HoldTransaction,
+} from "../data-health.repository";
+import type { HoldEventPublisher } from "../hold-event.publisher";
+
+export class MemoryHoldEvents implements HoldEventPublisher {
+  readonly released: { hold: HoldRecord; releasedBy: string }[] = [];
+  failNext = false;
+
+  publishAnomalyReleased(hold: HoldRecord, releasedBy: string): Promise<void> {
+    if (this.failNext) {
+      this.failNext = false;
+      return Promise.reject(new Error("redis down"));
+    }
+    this.released.push({ hold, releasedBy });
+    return Promise.resolve();
+  }
+}
+
+// In-memory stand-in for the Postgres repository: the same filters and ordering over plain arrays.
+export class MemoryDataHealthStore {
+  gaps: GapRecord[] = [];
+  holds: HoldRecord[] = [];
+  alerts: (AlertRecord & { resolvedAt?: Date })[] = [];
+
+  addHold(overrides: Partial<HoldRecord> = {}): HoldRecord {
+    const hold: HoldRecord = {
+      id: randomUUID(),
+      platform: "meta",
+      adAccountId: randomUUID(),
+      reportingDate: "2026-12-12",
+      reportingHour: 9,
+      kind: "delivery",
+      rule: "SPEND_SPIKE",
+      observed: "5120.000000",
+      baseline: "640.000000",
+      status: "open",
+      resolvedBy: null,
+      createdAt: new Date("2026-12-13T02:15:00.000Z"),
+      ...overrides,
+    };
+    this.holds.push(hold);
+    return hold;
+  }
+
+  readonly repository: DataHealthRepository = {
+    listGaps: (filter) => Promise.resolve(this.pageOf(this.filterGaps(filter), filter)),
+    listHolds: (filter) => Promise.resolve(this.pageOf(this.filterHolds(filter), filter)),
+    listAlerts: (filter) => Promise.resolve(this.pageOf(this.filterAlerts(filter), filter)),
+    transaction: (work) => this.transaction(work),
+  };
+
+  private pageOf<T>(rows: T[], page: { offset: number; limit: number }): T[] {
+    return rows.slice(page.offset, page.offset + page.limit);
+  }
+
+  private filterGaps(filter: GapFilter): GapRecord[] {
+    return this.gaps
+      .filter((gap) => filter.platform === undefined || gap.platform === filter.platform)
+      .filter((gap) => filter.adAccountId === undefined || gap.adAccountId === filter.adAccountId);
+  }
+
+  private filterHolds(filter: HoldFilter): HoldRecord[] {
+    return this.holds
+      .filter((hold) => hold.status === filter.status)
+      .filter((hold) => filter.platform === undefined || hold.platform === filter.platform)
+      .filter((hold) => filter.adAccountId === undefined || hold.adAccountId === filter.adAccountId)
+      .sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime());
+  }
+
+  private filterAlerts(filter: AlertFilter): AlertRecord[] {
+    return this.alerts
+      .filter((alert) => alert.status === filter.status)
+      .filter((alert) => filter.kind === undefined || alert.kind === filter.kind)
+      .sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime());
+  }
+
+  // Works on a copy and swaps it in on success, so a failed publish leaves no trace, as a rollback would.
+  private async transaction<T>(work: (tx: HoldTransaction) => Promise<T>): Promise<T> {
+    const holds = this.holds.map((hold) => ({ ...hold }));
+    const alerts = this.alerts.map((alert) => ({ ...alert }));
+    const tx: HoldTransaction = {
+      lockHold: (id) => Promise.resolve(holds.find((hold) => hold.id === id) ?? null),
+      markReleased: (id, userId) => {
+        const index = holds.findIndex((hold) => hold.id === id);
+        const current = holds[index];
+        if (current === undefined) return Promise.reject(new Error("hold vanished"));
+        const released: HoldRecord = { ...current, status: "released", resolvedBy: userId };
+        holds[index] = released;
+        return Promise.resolve(released);
+      },
+      resolveAnomalyAlerts: (holdId) => {
+        for (const alert of alerts) {
+          if (alert.kind === "anomaly" && alert.status === "open" && alert.ref.hold_id === holdId) {
+            alert.status = "resolved";
+          }
+        }
+        return Promise.resolve();
+      },
+    };
+    const value = await work(tx);
+    this.holds = holds;
+    this.alerts = alerts;
+    return value;
+  }
+}

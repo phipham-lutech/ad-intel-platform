@@ -201,7 +201,8 @@ describe("access rules on the real routes", () => {
     const plain = await t.addUser("plain", { roleCode: "operator" });
     const granted = await t.addUser("granted", { roleCode: "operator", grants: ["formulas.manage"] });
     expect((await t.request("POST", "/formula-versions", { headers: plain, payload: {} })).status).toBe(403);
-    expect((await t.request("POST", "/formula-versions", { headers: granted, payload: {} })).status).toBe(501);
+    // Past the permission guard the empty body is refused as a validation error instead of reaching the database.
+    expect((await t.request("POST", "/formula-versions", { headers: granted, payload: {} })).status).toBe(400);
   });
 
   it("blocks an admin whose users.manage was revoked, but keeps the rest of the role", async () => {
