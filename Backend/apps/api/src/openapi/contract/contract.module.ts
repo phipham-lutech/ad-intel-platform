@@ -5,10 +5,6 @@ import { CatalogContractController } from "./catalog.contract";
 import { InsightsContractController } from "./insights.contract";
 
 @Module({
-  controllers: [
-    CatalogContractController,
-    CreativesContractController,
-    InsightsContractController,
-  ],
+  controllers: [CatalogContractController, CreativesContractController, InsightsContractController],
 })
 export class ContractModule {}
