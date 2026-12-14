@@ -14,6 +14,7 @@ use super::pipeline::{Pipeline, PipelineLimits};
 use super::redis_bus::RedisStreamBus;
 use super::sink::BatchSink;
 use super::store::R2ObjectStore;
+use crate::observability::Metrics;
 
 #[derive(Debug)]
 pub enum RuntimeError {
@@ -79,6 +80,11 @@ impl IngestRuntime {
         let consumer = Consumer::new(bus, pipeline, sink, settings);
         consumer.ensure_group().await.map_err(RuntimeError::Stream)?;
         Ok(Self { consumer })
+    }
+
+    pub fn with_metrics(mut self, metrics: Arc<Metrics>) -> Self {
+        self.consumer = self.consumer.with_metrics(metrics);
+        self
     }
 
     pub async fn run(&self, shutdown: watch::Receiver<bool>) {

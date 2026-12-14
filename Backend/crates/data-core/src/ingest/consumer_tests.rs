@@ -432,3 +432,20 @@ async fn the_run_loop_survives_a_stream_outage_and_stops_on_shutdown() {
         .expect("loop stops")
         .unwrap();
 }
+
+#[tokio::test]
+async fn a_consumer_with_metrics_counts_each_outcome_of_a_pass() {
+    let metrics = Arc::new(crate::observability::Metrics::new(None));
+    let h = harness(StaticFx::new(), 5);
+    h.bus.push("{ this is not json");
+    h.publish(
+        "act_1",
+        "2026-12-12",
+        &rows(&[("ad1", "2026-12-12", 1, "1", Some("USD"))]),
+    );
+    let consumer = h.consumer.with_metrics(Arc::clone(&metrics));
+    consumer.tick().await.unwrap();
+    let text = metrics.render().unwrap();
+    assert!(text.contains(r#"adintel_data_core_ingest_messages_total{outcome="acked",service="data-core"} 1"#));
+    assert!(text.contains(r#"adintel_data_core_ingest_messages_total{outcome="dead_lettered",service="data-core"} 1"#));
+}

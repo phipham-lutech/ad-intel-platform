@@ -7,6 +7,7 @@ use super::bus::{BusError, DeadLetter, StreamBus, StreamEntry};
 use super::error::{ProcessError, Rejection, reason};
 use super::pipeline::Pipeline;
 use super::sink::{BatchSink, SinkError};
+use crate::observability::Metrics;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConsumerSettings {
@@ -44,6 +45,7 @@ pub struct Consumer {
     pipeline: Arc<Pipeline>,
     sink: Arc<dyn BatchSink>,
     settings: ConsumerSettings,
+    metrics: Option<Arc<Metrics>>,
 }
 
 impl Consumer {
@@ -58,7 +60,13 @@ impl Consumer {
             pipeline,
             sink,
             settings,
+            metrics: None,
         }
+    }
+
+    pub fn with_metrics(mut self, metrics: Arc<Metrics>) -> Self {
+        self.metrics = Some(metrics);
+        self
     }
 
     pub async fn ensure_group(&self) -> Result<(), BusError> {
@@ -82,6 +90,9 @@ impl Consumer {
         stats.read = fresh.len();
         for entry in fresh {
             self.handle(entry, &mut stats).await;
+        }
+        if let Some(metrics) = &self.metrics {
+            metrics.record_tick(&stats);
         }
         Ok(stats)
     }

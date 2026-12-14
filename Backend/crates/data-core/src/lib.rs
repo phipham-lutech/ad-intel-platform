@@ -5,5 +5,6 @@ pub mod http;
 pub mod ingest;
 pub mod metrics;
 pub mod normalizers;
+pub mod observability;
 pub mod server;
 pub mod writer;

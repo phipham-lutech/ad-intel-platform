@@ -1,10 +1,12 @@
 use std::io;
 use std::net::SocketAddr;
+use std::sync::Arc;
 
 use tokio::net::TcpListener;
 
 use crate::config::Role;
 use crate::http;
+use crate::observability::Metrics;
 
 pub async fn bind_http(role: Role, addr: SocketAddr) -> io::Result<Option<TcpListener>> {
     if !role.serves_http() {
@@ -14,12 +16,16 @@ pub async fn bind_http(role: Role, addr: SocketAddr) -> io::Result<Option<TcpLis
 }
 
 pub async fn run(role: Role, addr: SocketAddr) -> io::Result<()> {
+    run_with(role, addr, Arc::new(Metrics::new(None))).await
+}
+
+pub async fn run_with(role: Role, addr: SocketAddr, metrics: Arc<Metrics>) -> io::Result<()> {
     let listener = bind_http(role, addr).await?;
     let http_task = async {
         match listener {
             Some(listener) => {
                 tracing::info!(addr = %listener.local_addr()?, "http listening");
-                axum::serve(listener, http::router())
+                axum::serve(listener, http::router_with(metrics))
                     .with_graceful_shutdown(shutdown_signal())
                     .await
             }

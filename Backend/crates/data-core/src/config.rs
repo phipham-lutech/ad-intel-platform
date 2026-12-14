@@ -64,6 +64,7 @@ impl Role {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     pub http_addr: SocketAddr,
+    pub metrics_token: Option<String>,
 }
 
 impl Config {
@@ -73,7 +74,11 @@ impl Config {
     {
         let raw = lookup("DATA_CORE_HTTP_ADDR").unwrap_or_else(|| DEFAULT_HTTP_ADDR.to_owned());
         let http_addr = raw.parse().map_err(|_| ConfigError::InvalidAddr(raw))?;
-        Ok(Self { http_addr })
+        let metrics_token = lookup("METRICS_TOKEN").filter(|token| !token.is_empty());
+        Ok(Self {
+            http_addr,
+            metrics_token,
+        })
     }
 
     pub fn from_env() -> Result<Self, ConfigError> {
@@ -116,5 +121,15 @@ mod tests {
         let custom = Config::from_lookup(|_| Some("127.0.0.1:9000".to_owned())).unwrap();
         assert_eq!(custom.http_addr.port(), 9000);
         assert!(Config::from_lookup(|_| Some("nope".to_owned())).is_err());
+    }
+
+    #[test]
+    fn config_reads_an_optional_metrics_token() {
+        assert_eq!(Config::from_lookup(|_| None).unwrap().metrics_token, None);
+        let lookup = |key: &str| (key == "METRICS_TOKEN").then(|| "scrape-token-value".to_owned());
+        assert_eq!(
+            Config::from_lookup(lookup).unwrap().metrics_token.as_deref(),
+            Some("scrape-token-value")
+        );
     }
 }
