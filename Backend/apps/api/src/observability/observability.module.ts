@@ -7,6 +7,7 @@ import {
   secretsFromEnv,
   type Logger,
   type QueryExecutor,
+  type Registry,
 } from "@adintel/shared";
 import { Inject, Module, type OnModuleInit } from "@nestjs/common";
 import { HttpAdapterHost } from "@nestjs/core";
@@ -16,8 +17,6 @@ import { instrumentHttp, type ResponseHookHost } from "./http-instrumentation";
 import { MetricsController } from "./metrics.controller";
 import { APP_LOGGER, METRICS_DB, METRICS_REGISTRY, METRICS_TOKEN } from "./observability.tokens";
 import { AuthModule, PG_POOL } from "../modules/iam/auth/auth.module";
-
-import type { Registry } from "prom-client";
 
 const tokenEnv = z.object({ METRICS_TOKEN: z.string().min(16).optional() });
 

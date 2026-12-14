@@ -1,5 +1,7 @@
 import { Counter, Gauge, Histogram, Registry, collectDefaultMetrics } from "prom-client";
 
+export type { Registry };
+
 export const INGESTION_TIERS = ["hot", "stabilization", "cohort_maturity", "mmp_hot"] as const;
 export type IngestionTier = (typeof INGESTION_TIERS)[number];
 export type JobOutcome = "completed" | "failed";

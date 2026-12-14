@@ -11,7 +11,9 @@ import { PULL_JOB_NAME, createPullProcessor, type PlatformPullHandlers, type Pul
 import { QueueRegistry, TICK_JOB_NAME, pullBudget, type QueueName } from "./queue-registry";
 import { RawStore, RedisDigestIndex } from "./raw-store";
 import { DEFAULT_RATE_LIMITS, TokenBucketLimiter, type RateLimitConfig } from "./token-bucket";
+import { instrumentWorker } from "../observability/instrument-worker";
 
+import type { WorkersObservability } from "../observability/workers-observability";
 import type { Processor, Queue, Worker } from "bullmq";
 
 export interface WorkerRuntimeOptions {
@@ -23,6 +25,7 @@ export interface WorkerRuntimeOptions {
   lock?: PullLockOptions;
   backoffBaseMs?: number;
   concurrency?: number;
+  observability?: WorkersObservability;
 }
 
 export interface QueueWorkerHandlers {
@@ -101,6 +104,9 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions = {}): WorkerR
       concurrency: budget.maxConcurrency === null ? concurrency : Math.min(concurrency, budget.maxConcurrency),
     });
     deadLetters.attach(worker);
+    if (options.observability) {
+      instrumentWorker(worker, name, options.observability.ingestion, options.observability.logger);
+    }
     started.add(name);
     return worker;
   }

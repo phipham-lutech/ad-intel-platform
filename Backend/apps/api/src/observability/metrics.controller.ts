@@ -4,7 +4,7 @@ import { Controller, Get, Header, Headers, Inject, UnauthorizedException } from 
 
 import { METRICS_REGISTRY, METRICS_TOKEN } from "./observability.tokens";
 
-import type { Registry } from "prom-client";
+import type { Registry } from "@adintel/shared";
 
 const PROMETHEUS_CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8";
 
