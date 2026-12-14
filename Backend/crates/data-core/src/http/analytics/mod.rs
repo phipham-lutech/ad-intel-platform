@@ -40,6 +40,8 @@ pub use error::ApiError;
 pub struct AnalyticsState {
     pub pool: PgPool,
     pub clock: Clock,
+    // Days of the Evaluation job's lookback (COHORT_MAX_WINDOW_DAYS), for the observed values of Gates G1-G3.
+    pub lookback_days: u32,
 }
 
 pub fn router(state: AnalyticsState, token: &str) -> Router {
@@ -75,6 +77,7 @@ pub fn router_for(config: &AnalyticsConfig) -> Result<Router, sqlx::Error> {
     let state = AnalyticsState {
         pool: connect_pool(config)?,
         clock: system_clock(),
+        lookback_days: config.lookback_days,
     };
     Ok(router(state, &config.token))
 }

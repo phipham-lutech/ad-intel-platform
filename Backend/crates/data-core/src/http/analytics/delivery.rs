@@ -6,7 +6,8 @@ use sqlx::types::Uuid;
 use sqlx::{FromRow, PgPool, Postgres};
 
 use super::error::ApiError;
-use super::input::{Scope, Window};
+use super::evaluation::UnitKey;
+use super::input::{Lookback, Scope, Window};
 use crate::metrics::{DeliveryTotals, Reading};
 
 pub type Query<'q, O> = QueryAs<'q, Postgres, O, PgArguments>;
@@ -218,15 +219,19 @@ pub struct Cumulative {
     pub active_days: i64,
 }
 
-// Everything a Campaign has spent up to and including `until`, and the days it delivered: what Gates G1 and G2 read.
-pub async fn campaign_cumulative(pool: &PgPool, campaign_id: Uuid, until: NaiveDate) -> Result<Cumulative, ApiError> {
+// What a Campaign spent in the Evaluation job's lookback ending on the eval date, and its days with Spend there: the
+// inputs of Gates G1 and G2, measured over the same rows and with the same rules as the job (eval/job/measure.rs).
+pub async fn campaign_cumulative(pool: &PgPool, unit: &UnitKey, lookback: Lookback) -> Result<Cumulative, ApiError> {
     Ok(sqlx::query_as(
-        "SELECT coalesce(sum(d.spend_usd), 0) AS spend_usd, \
-                count(*) FILTER (WHERE d.spend_usd > 0 OR d.impressions > 0) AS active_days \
-         FROM agg_campaign_daily d WHERE d.campaign_id = $1 AND d.reporting_date <= $2",
+        "SELECT coalesce(sum(d.spend_usd), 0) AS spend_usd, count(*) FILTER (WHERE d.spend_usd > 0) AS active_days \
+         FROM agg_campaign_daily d \
+         WHERE d.campaign_id = $1 AND d.app_id = $2 AND d.os = $3 AND d.reporting_date BETWEEN $4 AND $5",
     )
-    .bind(campaign_id)
-    .bind(until)
+    .bind(unit.subject_id)
+    .bind(unit.app_id)
+    .bind(&unit.os)
+    .bind(lookback.from)
+    .bind(lookback.until)
     .fetch_one(pool)
     .await?)
 }

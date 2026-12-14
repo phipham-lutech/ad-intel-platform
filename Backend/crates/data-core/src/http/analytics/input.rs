@@ -63,6 +63,23 @@ impl Window {
     }
 }
 
+// The Evaluation job's lookback: the `days` calendar days ending on and including the eval date.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Lookback {
+    pub from: NaiveDate,
+    pub until: NaiveDate,
+}
+
+impl Lookback {
+    pub fn ending(until: NaiveDate, days: u32) -> Self {
+        let back = chrono::Days::new(u64::from(days.saturating_sub(1)));
+        Self {
+            from: until.checked_sub_days(back).unwrap_or(NaiveDate::MIN),
+            until,
+        }
+    }
+}
+
 // The App Scope api resolved plus the optional OS and Ad Platform filters. An empty `app_ids` is a scope that sees
 // nothing, never all Apps: callers check `is_empty` before they touch the database.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -143,5 +160,14 @@ mod tests {
         let scope = Scope::new(&[app(id), app(id)], None, None).unwrap();
         assert_eq!(scope.app_ids.len(), 1);
         assert!(Scope::new(&[], None, None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_lookback_counts_back_from_and_including_the_eval_date() {
+        let day = |text: &str| NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap();
+        let sixty = Lookback::ending(day("2026-12-07"), 60);
+        assert_eq!((sixty.from, sixty.until), (day("2026-10-09"), day("2026-12-07")));
+        assert_eq!(Lookback::ending(day("2026-12-07"), 1).from, day("2026-12-07"));
+        assert_eq!(Lookback::ending(day("2026-12-07"), 0).from, day("2026-12-07"));
     }
 }

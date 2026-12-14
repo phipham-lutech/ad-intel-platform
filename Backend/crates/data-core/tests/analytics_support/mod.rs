@@ -46,10 +46,15 @@ pub fn fixed_clock() -> data_core::writer::Clock {
 }
 
 pub fn app(pool: PgPool) -> axum::Router {
+    app_with_lookback(pool, data_core::http::analytics::config::DEFAULT_LOOKBACK_DAYS)
+}
+
+pub fn app_with_lookback(pool: PgPool, lookback_days: u32) -> axum::Router {
     router(
         AnalyticsState {
             pool,
             clock: fixed_clock(),
+            lookback_days,
         },
         TOKEN,
     )

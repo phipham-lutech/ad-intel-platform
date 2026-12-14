@@ -6,7 +6,8 @@ use sqlx::{FromRow, PgPool};
 
 use super::delivery::{Query, scalar_with_scope, with_scope};
 use super::error::ApiError;
-use super::input::{Scope, Window};
+use super::evaluation::UnitKey;
+use super::input::{Lookback, Scope, Window};
 use crate::metrics::{CohortTotals, Reading};
 
 pub const AGES: [CohortAge; 6] = [
@@ -251,21 +252,27 @@ pub async fn curve(pool: &PgPool, scope: &Scope, window: Window, subject: Subjec
     Ok(query.bind(ages).bind(id).fetch_all(pool).await?)
 }
 
-// Installs of a Campaign up to and including `until`: what Gate G3 reads. Pending when any row has no count yet.
+// Attributed Installs of a Campaign over the Evaluation job's lookback ending on the eval date: the input of Gate G3,
+// over the same Cohort rows as the job.
 pub async fn campaign_installs_until(
     pool: &PgPool,
-    campaign_id: Uuid,
-    until: NaiveDate,
+    unit: &UnitKey,
+    lookback: Lookback,
 ) -> Result<CohortCell, ApiError> {
     Ok(sqlx::query_as(
         "SELECT count(*) AS cohort_rows, count(*) FILTER (WHERE f.attributed_installs IS NULL) AS installs_null, \
                 sum(f.attributed_installs) AS installs, 0::bigint AS ad_null, NULL::numeric AS ad_rev, \
                 0::bigint AS iap_null, NULL::numeric AS iap_rev, 0::bigint AS sub_null, NULL::numeric AS sub_rev, \
                 max(f.install_date) AS latest_install \
-         FROM fact_cohort_daily f WHERE f.campaign_id = $1 AND f.install_date <= $2 AND NOT f.is_skan",
+         FROM fact_cohort_daily f \
+         WHERE f.campaign_id = $1 AND f.app_id = $2 AND f.os = $3 AND f.install_date BETWEEN $4 AND $5 \
+           AND NOT f.is_skan",
     )
-    .bind(campaign_id)
-    .bind(until)
+    .bind(unit.subject_id)
+    .bind(unit.app_id)
+    .bind(&unit.os)
+    .bind(lookback.from)
+    .bind(lookback.until)
     .fetch_one(pool)
     .await?)
 }

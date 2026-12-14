@@ -251,3 +251,40 @@ async fn a_known_campaign_with_no_delivery_in_range_is_an_empty_detail_not_a_404
     assert_eq!(unknown.status, StatusCode::NOT_FOUND);
     db.drop_database().await;
 }
+
+// Gates G1-G3 show what the Evaluation job measured: the lookback of cohort_max_window_days up to the eval date, and only
+// days with Spend as active days. Days before the lookback and a day with impressions but no Spend change nothing.
+#[tokio::test]
+async fn gate_observed_values_use_the_lookback_and_the_spend_days_of_the_evaluation_job() {
+    let Some((db, _)) = scenario().await else { return };
+    run(
+        &db.pool,
+        &format!(
+            "SELECT ensure_fact_partitions('2026-09-01', '2026-10-31'); \
+             INSERT INTO agg_campaign_daily (reporting_date, campaign_id, app_id, os, platform_code, spend_usd, \
+               impressions, link_clicks, all_clicks, click_through_installs, view_through_installs, hook_views) VALUES \
+               ('2026-09-01', '{C1}', '{APP_A}', 'android', 'meta', 1000, 5000, 10, 10, 1, 1, 1), \
+               ('2026-11-30', '{C1}', '{APP_A}', 'android', 'meta', 0, 500, 0, 0, 0, 0, 0); \
+             INSERT INTO fact_cohort_daily (install_date, campaign_id, creative_id, app_id, os, attributed_installs, \
+               ad_rev, iap_rev, sub_rev) VALUES \
+               ('2026-09-01', '{C1}', NULL, '{APP_A}', 'android', 999, '{{}}', '{{}}', '{{}}');"
+        ),
+    )
+    .await;
+    let observed = |reply: &Reply| -> Vec<Value> {
+        at(&reply.body, "/evaluation/gates")
+            .as_array()
+            .unwrap()
+            .iter()
+            .take(3)
+            .map(|gate| gate["observed"].clone())
+            .collect()
+    };
+    let default_lookback = call(&app(db.pool.clone()), "campaign-detail", query(C1)).await;
+    assert_eq!(observed(&default_lookback), [json!("7"), json!("700"), json!("350")]);
+
+    // A lookback of 3 days ends on the eval date 2026-12-07: 2026-12-05..07.
+    let short_lookback = call(&app_with_lookback(db.pool.clone(), 3), "campaign-detail", query(C1)).await;
+    assert_eq!(observed(&short_lookback), [json!("3"), json!("300"), json!("150")]);
+    db.drop_database().await;
+}

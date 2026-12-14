@@ -20,7 +20,7 @@ use super::delivery::{self, DeliveryCell};
 use super::error::ApiError;
 use super::evaluation::{self, EvaluationRow, UnitKey};
 use super::figures::Figures;
-use super::input::{Body, Scope, Window, parse_uuid};
+use super::input::{Body, Lookback, Scope, Window, parse_uuid};
 use super::output;
 use super::overview::schema_version;
 use crate::eval::label::{Gate, GateThresholds};
@@ -54,7 +54,9 @@ pub async fn handle(
     let evaluation_part = async {
         let latest = evaluation::latest(pool, "campaign", std::slice::from_ref(&unit), window.to).await?;
         match latest.into_iter().next() {
-            Some(row) => Ok::<_, ApiError>(Some(evaluation_detail(pool, &campaign, row).await?)),
+            Some(row) => Ok::<_, ApiError>(Some(
+                evaluation_detail(pool, &campaign, row, state.lookback_days).await?,
+            )),
             None => Ok(None),
         }
     };
@@ -234,12 +236,14 @@ async fn children(pool: &PgPool, campaign: &CampaignHead, window: Window) -> Res
         .collect()
 }
 
-// What each Gate saw, worked out from the facts up to the Evaluation date; the passed flag is the stored Evaluation's.
-// The Evaluation job keeps no Good Time Ratio per Gate, so G5 has no observed value.
+// What each Gate saw, measured as the Evaluation job measures it: over its lookback (COHORT_MAX_WINDOW_DAYS) ending on
+// the eval date, for the App and OS of the Evaluation, with only days with Spend as active days. The passed flag is the
+// stored Evaluation's. The job keeps no Good Time Ratio per Gate, so G5 has no observed value.
 async fn evaluation_detail(
     pool: &PgPool,
     campaign: &CampaignHead,
     row: EvaluationRow,
+    lookback_days: u32,
 ) -> Result<EvaluationDetail, ApiError> {
     let os = if row.os == "ios" { Os::Ios } else { Os::Android };
     let defaults = GateThresholds::spec_default(os, campaign.monetization == "sub");
@@ -250,10 +254,16 @@ async fn evaluation_detail(
     let thresholds = stored
         .and_then(|value| GateThresholds::from_json(&value, os, &defaults).ok())
         .unwrap_or(defaults);
-    let campaign_id = row.subject_id;
+    let unit = UnitKey {
+        subject_id: row.subject_id,
+        app_id: row.app_id,
+        os: row.os.clone(),
+        platform_code: row.platform_code.clone(),
+    };
+    let lookback = Lookback::ending(row.eval_date, lookback_days);
     let (spent, installs) = tokio::try_join!(
-        delivery::campaign_cumulative(pool, campaign_id, row.eval_date),
-        cohort::campaign_installs_until(pool, campaign_id, row.eval_date),
+        delivery::campaign_cumulative(pool, &unit, lookback),
+        cohort::campaign_installs_until(pool, &unit, lookback),
     )?;
     let installs_seen = match installs.totals().attributed_installs {
         Reading::Known(count) => Some(count),
