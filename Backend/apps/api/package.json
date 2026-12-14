@@ -18,6 +18,8 @@
     "yaml": "^2.9.1"
   },
   "dependencies": {
+    "@adintel/contracts": "workspace:*",
+    "@adintel/platform-clients": "workspace:*",
     "@adintel/shared": "workspace:*",
     "@nestjs/common": "^11.2.12",
     "@nestjs/core": "^11.2.12",

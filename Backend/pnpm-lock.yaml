@@ -50,6 +50,12 @@ importers:
 
   apps/api:
     dependencies:
+      '@adintel/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts-ts
+      '@adintel/platform-clients':
+        specifier: workspace:*
+        version: link:../../packages/platform-clients
       '@adintel/shared':
         specifier: workspace:*
         version: link:../../packages/shared
