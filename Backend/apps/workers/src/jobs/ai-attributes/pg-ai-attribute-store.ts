@@ -7,6 +7,7 @@ import {
 } from "@adintel/shared";
 
 import { APPLY_MIN_THOUSANDTHS } from "./policy";
+import { PROVIDER_WIDE_FAILURE } from "./types";
 
 import type {
   AiAttributeCandidate,
@@ -14,6 +15,7 @@ import type {
   AnalysisFailureReason,
   AnalysisWrite,
   CandidateQuery,
+  ClaimRequest,
 } from "./types";
 import type { Pool } from "pg";
 
@@ -26,9 +28,26 @@ interface CandidateRow {
   thumbnail_url: string;
 }
 
+// Whether the analysis row `an` lets a run (re)claim the Creative at $now: no row, an expired lease, a provider-wide
+// failure past its short cool-down, or a Creative-specific failure under the cap and past its cool-down. Shared by
+// the candidate query and the claim so both apply the same rule.
+function claimable(
+  an: string,
+  p: { now: string; maxAttempts: string; retrySecs: string; providerSecs: string },
+): string {
+  const since = (secs: string): string => `${p.now}::timestamptz - make_interval(secs => ${secs}::double precision)`;
+  return `(${an}.creative_id IS NULL
+          OR (${an}.status = 'in_progress' AND ${an}.lease_until <= ${p.now}::timestamptz)
+          OR (${an}.status = 'failed' AND ${an}.failure_reason = '${PROVIDER_WIDE_FAILURE}'
+              AND ${an}.updated_at <= ${since(p.providerSecs)})
+          OR (${an}.status = 'failed' AND ${an}.failure_reason <> '${PROVIDER_WIDE_FAILURE}'
+              AND ${an}.attempts < ${p.maxAttempts}::integer
+              AND ${an}.updated_at <= ${since(p.retrySecs)}))`;
+}
+
 // Candidate rule (FR-AI-03): lifetime Spend from agg_creative_daily at or above the threshold, or the latest creative
 // Evaluation labelled candidate; at least one of the 10 Attributes has no effective value with confidence >= 0.9; no
-// analysis row that is final or still cooling down; and a thumbnail to show the model.
+// analysis row that is final, leased or still cooling down; and a thumbnail to show the model.
 const CANDIDATES_SQL = `
   SELECT c.id AS creative_id,
          COALESCE(s.spend_usd, 0)::text AS spend_usd,
@@ -55,9 +74,7 @@ const CANDIDATES_SQL = `
     ) l ON true
     LEFT JOIN creative_ai_analyses an ON an.creative_id = c.id
    WHERE (COALESCE(s.spend_usd, 0) >= $1::numeric OR COALESCE(l.is_candidate, false))
-     AND (an.creative_id IS NULL
-          OR (an.status = 'failed' AND an.attempts < $3
-              AND an.updated_at <= $4::timestamptz - make_interval(secs => $5::double precision)))
+     AND ${claimable("an", { now: "$4", maxAttempts: "$3", retrySecs: "$5", providerSecs: "$6" })}
      AND (SELECT COUNT(*) FROM creative_attributes_effective e
            WHERE e.creative_id = c.id AND e.confidence >= ${APPLY_MIN_CONFIDENCE})
          < ${String(CREATIVE_ATTRIBUTES.length)}
@@ -74,6 +91,7 @@ export class PgAiAttributeStore implements AiAttributeStore {
       query.maxFailedAttempts,
       query.now,
       query.retryAfterMs / 1000,
+      query.providerRetryAfterMs / 1000,
     ]);
     if (picked.rows.length === 0) return [];
     const reliable = await this.pool.query<{ creative_id: string; attribute: string }>(
@@ -108,22 +126,47 @@ export class PgAiAttributeStore implements AiAttributeStore {
     return catalog;
   }
 
+  async claim(request: ClaimRequest): Promise<string | null> {
+    const claimed = await this.pool.query<{ claim_id: string }>(
+      `INSERT INTO creative_ai_analyses AS an (creative_id, status, attempts, claim_id, lease_until, updated_at)
+       VALUES ($1, 'in_progress', 0, gen_random_uuid(),
+               $2::timestamptz + make_interval(secs => $3::double precision), $2)
+       ON CONFLICT (creative_id) DO UPDATE
+         SET status = 'in_progress', claim_id = EXCLUDED.claim_id, lease_until = EXCLUDED.lease_until
+       WHERE ${claimable("an", { now: "$2", maxAttempts: "$4", retrySecs: "$5", providerSecs: "$6" })}
+       RETURNING claim_id::text`,
+      [
+        request.creativeId,
+        request.now,
+        request.leaseMs / 1000,
+        request.maxFailedAttempts,
+        request.retryAfterMs / 1000,
+        request.providerRetryAfterMs / 1000,
+      ],
+    );
+    return claimed.rows[0]?.claim_id ?? null;
+  }
+
   async saveAnalysis(write: AnalysisWrite): Promise<boolean> {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
       const claimed = await client.query(
-        `INSERT INTO creative_ai_analyses
-           (creative_id, status, attempts, ai_run_id, prompt_version, applied_count, queued_count, discarded_count)
-         VALUES ($1, 'analyzed', 1, $2, $3, $4, $5, $6)
-         ON CONFLICT (creative_id) DO UPDATE
-           SET status = 'analyzed', attempts = creative_ai_analyses.attempts + 1, failure_reason = NULL,
-               ai_run_id = EXCLUDED.ai_run_id, prompt_version = EXCLUDED.prompt_version,
-               applied_count = EXCLUDED.applied_count, queued_count = EXCLUDED.queued_count,
-               discarded_count = EXCLUDED.discarded_count, updated_at = now()
-         WHERE creative_ai_analyses.status = 'failed'
-         RETURNING creative_id`,
-        [write.creativeId, write.aiRunId, write.promptVersion, write.applied, write.queued, write.discarded],
+        `UPDATE creative_ai_analyses
+            SET status = 'analyzed', failure_reason = NULL, claim_id = NULL, lease_until = NULL,
+                ai_run_id = $3, prompt_version = $4, applied_count = $5, queued_count = $6, discarded_count = $7,
+                updated_at = now()
+          WHERE creative_id = $1 AND claim_id = $2 AND status = 'in_progress'
+          RETURNING creative_id`,
+        [
+          write.creativeId,
+          write.claimId,
+          write.aiRunId,
+          write.promptVersion,
+          write.applied,
+          write.queued,
+          write.discarded,
+        ],
       );
       if (claimed.rowCount === 0) {
         await client.query("ROLLBACK");
@@ -148,15 +191,29 @@ export class PgAiAttributeStore implements AiAttributeStore {
     }
   }
 
-  async recordFailure(creativeId: string, reason: AnalysisFailureReason, now: Date): Promise<void> {
+  async recordFailure(claimId: string, reason: AnalysisFailureReason, now: Date): Promise<void> {
     await this.pool.query(
-      `INSERT INTO creative_ai_analyses (creative_id, status, attempts, failure_reason, updated_at)
-       VALUES ($1, 'failed', 1, $2, $3)
-       ON CONFLICT (creative_id) DO UPDATE
-         SET attempts = creative_ai_analyses.attempts + 1, failure_reason = EXCLUDED.failure_reason,
-             updated_at = EXCLUDED.updated_at
-       WHERE creative_ai_analyses.status = 'failed'`,
-      [creativeId, reason, now],
+      `UPDATE creative_ai_analyses
+          SET status = 'failed', failure_reason = $2, updated_at = $3, claim_id = NULL, lease_until = NULL,
+              attempts = attempts + CASE WHEN $2 = '${PROVIDER_WIDE_FAILURE}' THEN 0 ELSE 1 END
+        WHERE claim_id = $1 AND status = 'in_progress'`,
+      [claimId, reason, now],
+    );
+  }
+
+  // A row that never failed before was created by the claim, so it is removed; an earlier failure is restored with
+  // its reason and cool-down untouched.
+  async release(claimId: string): Promise<void> {
+    await this.pool.query(
+      `WITH gone AS (
+         DELETE FROM creative_ai_analyses
+          WHERE claim_id = $1 AND status = 'in_progress' AND failure_reason IS NULL
+          RETURNING creative_id
+       )
+       UPDATE creative_ai_analyses
+          SET status = 'failed', claim_id = NULL, lease_until = NULL
+        WHERE claim_id = $1 AND status = 'in_progress' AND failure_reason IS NOT NULL`,
+      [claimId],
     );
   }
 }

@@ -94,6 +94,7 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
       now: NOW,
       maxFailedAttempts: 3,
       retryAfterMs: 6 * 3600_000,
+      providerRetryAfterMs: 30 * 60_000,
     });
     const byId = new Map(Object.entries(ids).map(([key, id]) => [id, key]));
     return candidates.flatMap((candidate) => byId.get(candidate.creativeId) ?? []).sort();
@@ -169,6 +170,7 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
       now: NOW,
       maxFailedAttempts: 3,
       retryAfterMs: 1000,
+      providerRetryAfterMs: 1000,
     });
     const partial = candidates.find((candidate) => candidate.creativeId === ids.partial);
     expect(partial?.wanted).toEqual(
@@ -277,6 +279,7 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
     );
     const saved = await store.saveAnalysis({
       creativeId: ids.rich ?? "",
+      claimId: randomUUID(),
       aiRunId: run.rows[0]?.ai_run_id ?? "",
       promptVersion: "attrs-v2",
       rows: [{ attribute: "cta", value: "play_now", confidence: "0.990" }],
@@ -289,5 +292,82 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
       ids.rich,
     ]);
     expect(cta.rowCount).toBe(0);
+  });
+
+  describe("claims", () => {
+    const policy = { maxFailedAttempts: 3, retryAfterMs: 6 * 3600_000, providerRetryAfterMs: 30 * 60_000 };
+    const row = (key: string) =>
+      pool.query<{ status: string; attempts: number; failure_reason: string | null }>(
+        "SELECT status, attempts, failure_reason FROM creative_ai_analyses WHERE creative_id = $1",
+        [ids[key]],
+      );
+
+    it("lets only one of many concurrent claims win, and takes over only after the lease expires", async () => {
+      await creative("contended", { spend: "700" });
+      const creativeId = ids.contended ?? "";
+      const claims = await Promise.all(
+        Array.from({ length: 8 }, () => store.claim({ ...policy, creativeId, now: NOW, leaseMs: 60_000 })),
+      );
+      const winners = claims.filter((claim) => claim !== null);
+      expect(winners).toHaveLength(1);
+      expect(await store.claim({ ...policy, creativeId, now: new Date(NOW.getTime() + 30_000), leaseMs: 60_000 })).toBe(
+        null,
+      );
+      const takeover = await store.claim({
+        ...policy,
+        creativeId,
+        now: new Date(NOW.getTime() + 61_000),
+        leaseMs: 60_000,
+      });
+      expect(takeover).not.toBeNull();
+      const late = await store.saveAnalysis({
+        creativeId,
+        claimId: winners[0] ?? "",
+        aiRunId: randomUUID(),
+        promptVersion: "attrs-v1",
+        rows: [{ attribute: "cta", value: "play_now", confidence: "0.990" }],
+        applied: 1,
+        queued: 0,
+        discarded: 0,
+      });
+      expect(late).toBe(false);
+      await store.release(takeover ?? "");
+      expect((await row("contended")).rowCount).toBe(0);
+    });
+
+    it("keeps a provider-wide outage from using up the Creative's attempts", async () => {
+      await creative("outage", { spend: "650" });
+      const creativeId = ids.outage ?? "";
+      let at = NOW.getTime();
+      for (let i = 0; i < 5; i += 1) {
+        const claim = await store.claim({ ...policy, creativeId, now: new Date(at), leaseMs: 60_000 });
+        expect(claim).not.toBeNull();
+        await store.recordFailure(claim ?? "", "AI_UNAVAILABLE", new Date(at));
+        at += 31 * 60_000;
+      }
+      expect((await row("outage")).rows[0]).toEqual({
+        status: "failed",
+        attempts: 0,
+        failure_reason: "AI_UNAVAILABLE",
+      });
+      const tooSoon = await store.claim({ ...policy, creativeId, now: new Date(at - 30 * 60_000), leaseMs: 60_000 });
+      expect(tooSoon).toBeNull();
+    });
+
+    it("restores an earlier failure untouched when a claim is released", async () => {
+      await creative("released", { spend: "640" });
+      const creativeId = ids.released ?? "";
+      const first = await store.claim({ ...policy, creativeId, now: NOW, leaseMs: 60_000 });
+      await store.recordFailure(first ?? "", "THUMBNAIL_UNAVAILABLE", NOW);
+      const later = new Date(NOW.getTime() + 7 * 3600_000);
+      const second = await store.claim({ ...policy, creativeId, now: later, leaseMs: 60_000 });
+      expect((await row("released")).rows[0]?.status).toBe("in_progress");
+      await store.release(second ?? "");
+      expect((await row("released")).rows[0]).toEqual({
+        status: "failed",
+        attempts: 1,
+        failure_reason: "THUMBNAIL_UNAVAILABLE",
+      });
+    });
   });
 });

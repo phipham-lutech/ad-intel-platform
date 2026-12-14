@@ -1,3 +1,5 @@
+import { LlmUnavailableError } from "@adintel/llm-gateway";
+
 import { runAiAttributes, type AiAttributesDeps } from "./ai-attributes";
 import { COST_PER_CALL_USD, candidate, gatewayRig, okThumbnail, type GatewayRig } from "./testing/fakes";
 import { MemoryAiAttributeStore } from "./testing/memory-store";
@@ -40,6 +42,7 @@ describe("runAiAttributes", () => {
     const outcome = await runAiAttributes(deps());
     expect(outcome).toEqual({
       considered: 1,
+      skipped: 0,
       analyzed: 1,
       failed: 0,
       applied: 1,
@@ -77,27 +80,70 @@ describe("runAiAttributes", () => {
     expect(store.analyses.get("c1")?.status).toBe("analyzed");
   });
 
-  it("keeps the first answer when a parallel run analyzed the same Creative meanwhile", async () => {
-    store.candidates = [candidate("c1")];
-    rig.provider.answer = { attributes: [{ attribute: "format", value: "ugc", confidence: 0.95 }] };
-    const racing = deps({
-      fetchThumbnail: async () => {
-        await store.saveAnalysis({
-          creativeId: "c1",
-          aiRunId: "other",
-          promptVersion: "attrs-v1",
-          rows: [],
-          applied: 0,
-          queued: 0,
-          discarded: 0,
-        });
-        return { mimeType: "image/png", dataBase64: "AAAA" };
-      },
+  describe("when runs overlap", () => {
+    it("sends a Creative to the model once even when two ticks pick it at the same time", async () => {
+      store.candidates = [candidate("c1"), candidate("c2")];
+      rig.provider.answer = { attributes: [{ attribute: "format", value: "ugc", confidence: 0.95 }] };
+      let releaseThumbnails: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => {
+        releaseThumbnails = resolve;
+      });
+      const slow = deps({
+        fetchThumbnail: async (url) => {
+          await gate;
+          return okThumbnail(url);
+        },
+      });
+      const first = runAiAttributes(slow);
+      const second = runAiAttributes(slow);
+      await new Promise((resolve) => setImmediate(resolve));
+      releaseThumbnails();
+      const outcomes = await Promise.all([first, second]);
+      expect(rig.provider.calls).toHaveLength(2);
+      expect(outcomes.map((outcome) => outcome.analyzed).reduce((a, b) => a + b, 0)).toBe(2);
+      expect(outcomes.map((outcome) => outcome.skipped).reduce((a, b) => a + b, 0)).toBe(2);
+      expect(store.analyses.get("c1")?.status).toBe("analyzed");
+      expect(store.analyses.get("c2")?.status).toBe("analyzed");
     });
-    const outcome = await runAiAttributes(racing);
-    expect(outcome.analyzed).toBe(0);
-    expect(outcome.applied).toBe(0);
-    expect(store.analyses.get("c1")?.write?.aiRunId).toBe("other");
+
+    it("skips a Creative another run holds a live lease on", async () => {
+      store.candidates = [candidate("c1")];
+      const other = await store.claim({
+        creativeId: "c1",
+        now: NOW,
+        leaseMs: 60_000,
+        maxFailedAttempts: 3,
+        retryAfterMs: 1,
+        providerRetryAfterMs: 1,
+      });
+      expect(other).not.toBeNull();
+      const outcome = await runAiAttributes(deps());
+      expect(outcome).toMatchObject({ considered: 0, analyzed: 0 });
+      expect(rig.provider.calls).toHaveLength(0);
+    });
+
+    it("takes over a lease that expired and drops the late answer of the run that lost it", async () => {
+      store.candidates = [candidate("c1")];
+      rig.provider.answer = { attributes: [{ attribute: "format", value: "ugc", confidence: 0.95 }] };
+      const takeover = deps({
+        fetchThumbnail: async (url) => {
+          const later = new Date(NOW.getTime() + 60 * 60 * 1000);
+          await store.claim({
+            creativeId: "c1",
+            now: later,
+            leaseMs: 60_000,
+            maxFailedAttempts: 3,
+            retryAfterMs: 1,
+            providerRetryAfterMs: 1,
+          });
+          return okThumbnail(url);
+        },
+      });
+      const outcome = await runAiAttributes(takeover);
+      expect(outcome.analyzed).toBe(0);
+      expect(store.analyses.get("c1")?.status).toBe("in_progress");
+      expect(warnings.some((warning) => warning.includes("claim lost"))).toBe(true);
+    });
   });
 
   describe("when the daily AI budget is spent", () => {
@@ -168,7 +214,45 @@ describe("runAiAttributes", () => {
       const outcome = await runAiAttributes(deps());
       expect(outcome).toMatchObject({ considered: 3, analyzed: 0, failed: 3, stopped: "provider_unavailable" });
       expect(store.analyses.get("c4")).toBeUndefined();
-      expect(store.analyses.get("c1")).toMatchObject({ status: "failed", reason: "AI_UNAVAILABLE" });
+      expect(store.analyses.get("c1")).toMatchObject({ status: "failed", reason: "AI_UNAVAILABLE", attempts: 0 });
+    });
+
+    it("never gives up on a Creative because of a provider-wide outage, however long it lasts", async () => {
+      store.candidates = [candidate("c1")];
+      rig.provider.answer = "http500";
+      const start = NOW.getTime();
+      for (let hour = 0; hour < 48; hour += 1) {
+        await runAiAttributes(deps({ clock: () => new Date(start + hour * 3600_000) }));
+      }
+      expect(store.analyses.get("c1")).toMatchObject({ status: "failed", reason: "AI_UNAVAILABLE", attempts: 0 });
+      const tooSoon = await runAiAttributes(deps({ clock: () => new Date(start + 47 * 3600_000 + 60_000) }));
+      expect(tooSoon.considered).toBe(0);
+
+      rig.provider.answer = { attributes: [{ attribute: "format", value: "ugc", confidence: 0.95 }] };
+      const recovered = await runAiAttributes(deps({ clock: () => new Date(start + 49 * 3600_000) }));
+      expect(recovered.analyzed).toBe(1);
+      expect(store.analyses.get("c1")?.status).toBe("analyzed");
+    });
+
+    it("counts an answer that never fits the schema against the Creative and gives up after the maximum", async () => {
+      store.candidates = [candidate("c1"), candidate("c2")];
+      const mismatch = {
+        generate: () =>
+          Promise.reject(
+            new LlmUnavailableError("CREATIVE_ATTRIBUTES", [
+              { provider: "gemini", model: "fake-model", reason: "OUTPUT_SCHEMA_MISMATCH" },
+              { provider: "openai", model: "fake-model", reason: "OUTPUT_NOT_JSON" },
+            ]),
+          ),
+      };
+      const start = NOW.getTime();
+      for (let day = 0; day < 4; day += 1) {
+        await runAiAttributes(deps({ gateway: mismatch, clock: () => new Date(start + day * 86_400_000) }));
+      }
+      expect(store.analyses.get("c1")).toMatchObject({ status: "failed", reason: "AI_OUTPUT_INVALID", attempts: 3 });
+      expect(store.analyses.get("c2")).toMatchObject({ attempts: 3 });
+      const after = await runAiAttributes(deps({ gateway: mismatch, clock: () => new Date(start + 5 * 86_400_000) }));
+      expect(after.considered).toBe(0);
     });
 
     it("lets an error that is not a provider or budget problem fail the job", async () => {
@@ -177,6 +261,27 @@ describe("runAiAttributes", () => {
         generate: () => Promise.reject(new Error("config exploded")),
       };
       await expect(runAiAttributes(deps({ gateway: broken }))).rejects.toThrow("config exploded");
+      expect(store.analyses.size).toBe(0);
+    });
+  });
+
+  describe("when the catalog has no active value for an Attribute", () => {
+    it("leaves that Attribute out of the prompt", async () => {
+      store.catalog = { format: ["ugc"], hook_type: [] };
+      store.candidates = [candidate("c1", { wanted: ["format", "hook_type", "concept"] })];
+      await runAiAttributes(deps());
+      const user = rig.provider.calls[0]?.input.user ?? "";
+      expect(user).toContain("- format: one of ugc");
+      expect(user).not.toContain("hook_type");
+      expect(user).not.toContain("concept");
+    });
+
+    it("skips a Creative with nothing left to ask and keeps it unmarked for when the catalog grows", async () => {
+      store.catalog = {};
+      store.candidates = [candidate("c1", { wanted: ["format", "hook_type"] })];
+      const outcome = await runAiAttributes(deps());
+      expect(outcome).toMatchObject({ considered: 1, skipped: 1, analyzed: 0 });
+      expect(rig.provider.calls).toHaveLength(0);
       expect(store.analyses.size).toBe(0);
     });
   });

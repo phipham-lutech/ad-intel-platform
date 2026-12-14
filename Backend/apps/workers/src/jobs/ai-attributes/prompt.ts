@@ -37,12 +37,21 @@ function describeAttribute(attribute: CreativeAttribute, catalog: AttributeCatal
   return `- ${attribute}: one of ${values.join(", ")}`;
 }
 
+// An enum Attribute with no active catalog value cannot be answered (policy drops anything outside the catalog), so
+// it is never put in front of the model.
+export function askableAttributes(
+  wanted: readonly CreativeAttribute[],
+  catalog: AttributeCatalog,
+): CreativeAttribute[] {
+  return wanted.filter((attribute) => attribute === NUMERIC_ATTRIBUTE || (catalog[attribute]?.length ?? 0) > 0);
+}
+
 export function buildAttributesInput(
   wanted: readonly CreativeAttribute[],
   catalog: AttributeCatalog,
   image: ThumbnailImage,
 ): LlmInput {
-  const lines = wanted.map((attribute) => describeAttribute(attribute, catalog));
+  const lines = askableAttributes(wanted, catalog).map((attribute) => describeAttribute(attribute, catalog));
   return {
     system: SYSTEM,
     user: ["Label these attributes of the creative in the image:", ...lines].join("\n"),
