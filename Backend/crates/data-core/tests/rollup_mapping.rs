@@ -240,3 +240,110 @@ async fn an_event_for_a_campaign_that_does_not_exist_changes_nothing() {
     assert_eq!((report.facts_updated, report.rows_changed()), (0, 0));
     world.db.drop_database().await;
 }
+
+// The structure store publishes mapping.changed inside the transaction that changes the campaign and commits after.
+// The event can therefore be handled while the campaign row still holds the old App.
+async fn handle_while_the_mapping_is_uncommitted(
+    db: &TestDb,
+    rollup: std::sync::Arc<data_core::rollup::Rollup>,
+    campaign: &str,
+    previous: Option<Uuid>,
+    app: Option<Uuid>,
+) -> data_core::rollup::RollupReport {
+    let campaign_id = campaign_id(db, campaign).await;
+    let mut pending = db.pool.begin().await.unwrap();
+    sqlx::query("UPDATE campaigns SET app_id = $2, app_mapping_source = 'manual' WHERE id = $1")
+        .bind(campaign_id)
+        .bind(app)
+        .execute(&mut *pending)
+        .await
+        .unwrap();
+    let event = mapping_changed(campaign_id, previous, app);
+    let handled = tokio::spawn(async move { rollup.handle_event(&event).await });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    pending.commit().await.unwrap();
+    handled.await.unwrap().unwrap()
+}
+
+async fn fact_apps(db: &TestDb, ad: &str) -> Vec<(Option<Uuid>, Option<String>)> {
+    sqlx::query_as(
+        "SELECT f.app_id, f.os FROM fact_delivery_hourly f JOIN ads a ON a.id = f.ad_id WHERE a.external_id = $1 \
+         ORDER BY f.reporting_date, f.reporting_hour",
+    )
+    .bind(ad)
+    .fetch_all(&db.pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn an_assignment_announced_before_its_commit_still_moves_every_fact_into_the_app() {
+    let Some(url) = database_url() else { return };
+    let (world, account) = world(&url).await;
+    let db = &world.db;
+    db.seed_campaign(&account, "camp-unmapped", None).await;
+    let mut unmapped = in_campaign(fact("ad-2", "2026-12-12", 10, "7"), "camp-unmapped");
+    unmapped.os = None;
+    let mut older = in_campaign(fact("ad-2", "2026-12-01", 3, "4"), "camp-unmapped");
+    older.os = None;
+    write(db, &account, "p1", vec![unmapped, older]).await;
+    let (rollup, cache) = rollup(db);
+    rollup.refresh_changed().await.unwrap();
+    let rollup = std::sync::Arc::new(rollup);
+
+    let report =
+        handle_while_the_mapping_is_uncommitted(db, rollup.clone(), "camp-unmapped", None, Some(world.racer)).await;
+
+    assert_eq!(report.facts_updated, 2, "the event waits for the mapping to commit");
+    assert_eq!(
+        fact_apps(db, "ad-2").await,
+        vec![(Some(world.racer), Some("android".to_owned())); 2],
+        "the fact rows take the App and its OS"
+    );
+    assert_eq!(
+        hourly_spend(db).await,
+        vec![
+            ("2026-12-01".to_owned(), 3, RACER.to_owned(), dec("4")),
+            ("2026-12-12".to_owned(), 10, RACER.to_owned(), dec("7")),
+        ]
+    );
+    assert_eq!(cache.generation(RACER), 1);
+    world.db.drop_database().await;
+}
+
+#[tokio::test]
+async fn a_move_announced_before_its_commit_leaves_no_spend_in_the_old_app() {
+    let Some(url) = database_url() else { return };
+    let (world, account) = world(&url).await;
+    let db = &world.db;
+    db.seed_campaign(&account, "camp-1", Some(world.puzzle)).await;
+    write(
+        db,
+        &account,
+        "p1",
+        vec![
+            fact("ad-1", "2026-12-01", 10, "60"),
+            fact("ad-1", "2026-12-12", 11, "40"),
+        ],
+    )
+    .await;
+    let (rollup, cache) = rollup(db);
+    rollup.refresh_changed().await.unwrap();
+    let puzzle_before = cache.generation(PUZZLE);
+    let rollup = std::sync::Arc::new(rollup);
+
+    handle_while_the_mapping_is_uncommitted(db, rollup.clone(), "camp-1", Some(world.puzzle), Some(world.racer)).await;
+    // The next pull of a recent hour lands under the new App; the incremental pass must not count it twice.
+    write(db, &account, "p2", vec![fact("ad-1", "2026-12-12", 11, "45")]).await;
+    rollup.refresh_changed().await.unwrap();
+
+    assert_eq!(
+        hourly_spend(db).await,
+        vec![
+            ("2026-12-01".to_owned(), 10, RACER.to_owned(), dec("60")),
+            ("2026-12-12".to_owned(), 11, RACER.to_owned(), dec("45")),
+        ]
+    );
+    assert!(cache.generation(PUZZLE) > puzzle_before);
+    world.db.drop_database().await;
+}

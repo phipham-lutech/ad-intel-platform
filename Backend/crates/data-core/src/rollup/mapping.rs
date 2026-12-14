@@ -1,6 +1,15 @@
-// mapping.changed (spec 7.5b): a Campaign got an App, lost it, or moved to another one. The Campaign row already holds
-// the new App; the fact rows still carry the old one, so they are brought in line and every rollup row they touch is
-// recomputed, which also removes the Spend from the App the Campaign left.
+// mapping.changed (spec 7.5b): a Campaign got an App, lost it, or moved to another one. The fact rows still carry the old
+// App, so they are brought in line with the Campaign row and every rollup row they touch is recomputed, which also
+// removes the Spend from the App the Campaign left.
+//
+// The structure store publishes the event inside the transaction that changes the Campaign and commits afterwards, so
+// the event can arrive while the Campaign row still holds the old App. The handler therefore takes a share lock on the
+// Campaign row first: it waits for that transaction to end and then reads the committed App. The committed row, not
+// the event, decides where the facts go, so a transaction that failed after publishing moves nothing, and an event
+// overtaken by a later change follows the later change.
+//
+// A delivery fact's OS is the OS of its App: no delivery source reports one, so moving a row also sets its OS, and a
+// row without an App has none (contract fixture campaign-without-app-id).
 
 use std::collections::BTreeSet;
 
@@ -28,8 +37,13 @@ const FIRST_ASSIGNMENT: Predicates = Predicates {
 };
 const ANY_CHANGE: Predicates = Predicates {
     listed: "true",
-    moved: "f.app_id IS DISTINCT FROM c.app_id",
+    moved: "(f.app_id, f.os) IS DISTINCT FROM (c.app_id, a.os)",
 };
+
+// Sets the App of the Campaign and the OS of that App on the fact rows the condition appended to it selects.
+const MOVE: &str = "UPDATE fact_delivery_hourly f SET app_id = c.app_id, os = a.os \
+                    FROM campaigns c LEFT JOIN apps a ON a.id = c.app_id \
+                    WHERE c.id = f.campaign_id AND ";
 
 // Lists, then moves, the stale fact rows of a Campaign. Returns how many rows moved.
 async fn move_campaign_facts(
@@ -48,33 +62,28 @@ async fn move_campaign_facts(
     .bind(campaign_id)
     .execute(&mut *conn)
     .await?;
-    let moved = sqlx::query(&format!(
-        "UPDATE fact_delivery_hourly f SET app_id = c.app_id FROM campaigns c \
-         WHERE c.id = f.campaign_id AND f.campaign_id = $1 AND {}",
-        predicates.moved
-    ))
-    .bind(campaign_id)
-    .execute(&mut *conn)
-    .await?;
+    let moved = sqlx::query(&format!("{MOVE} f.campaign_id = $1 AND {}", predicates.moved))
+        .bind(campaign_id)
+        .execute(&mut *conn)
+        .await?;
     Ok(moved.rows_affected())
 }
 
-// Makes the App of every fact row of the Reporting Dates agree with its Campaign, listing the rows it moves.
+// Makes the App and OS of every fact row of the Reporting Dates agree with its Campaign, listing the rows it moves.
 pub(super) async fn sync_range(conn: &mut PgConnection, from: NaiveDate, to: NaiveDate) -> Result<u64, sqlx::Error> {
     sqlx::query(
         "INSERT INTO rollup_dirty_facts (reporting_date, reporting_hour, ad_id, campaign_id, app_id, prior_app_id) \
          SELECT f.reporting_date, f.reporting_hour, f.ad_id, f.campaign_id, c.app_id, f.app_id \
-         FROM fact_delivery_hourly f JOIN campaigns c ON c.id = f.campaign_id \
-         WHERE f.reporting_date BETWEEN $1 AND $2 AND f.app_id IS DISTINCT FROM c.app_id",
+         FROM fact_delivery_hourly f JOIN campaigns c ON c.id = f.campaign_id LEFT JOIN apps a ON a.id = c.app_id \
+         WHERE f.reporting_date BETWEEN $1 AND $2 AND (f.app_id, f.os) IS DISTINCT FROM (c.app_id, a.os)",
     )
     .bind(from)
     .bind(to)
     .execute(&mut *conn)
     .await?;
-    let moved = sqlx::query(
-        "UPDATE fact_delivery_hourly f SET app_id = c.app_id FROM campaigns c \
-         WHERE c.id = f.campaign_id AND f.reporting_date BETWEEN $1 AND $2 AND f.app_id IS DISTINCT FROM c.app_id",
-    )
+    let moved = sqlx::query(&format!(
+        "{MOVE} f.reporting_date BETWEEN $1 AND $2 AND (f.app_id, f.os) IS DISTINCT FROM (c.app_id, a.os)"
+    ))
     .bind(from)
     .bind(to)
     .execute(&mut *conn)
@@ -96,16 +105,21 @@ impl Rollup {
         let mut apps: BTreeSet<Uuid> = previous.into_iter().chain(named).collect();
 
         let mut tx = self.begin().await?;
-        let stored: Option<Option<Uuid>> = sqlx::query_scalar("SELECT app_id FROM campaigns WHERE id = $1")
+        // Waits for an uncommitted change of the Campaign, then holds it still until this recompute commits.
+        let stored: Option<Option<Uuid>> = sqlx::query_scalar("SELECT app_id FROM campaigns WHERE id = $1 FOR SHARE")
             .bind(campaign_id)
             .fetch_optional(&mut *tx)
             .await?;
         let Some(current) = stored else {
             return self.finish(tx, Default::default(), 0, apps).await;
         };
+        if current != named {
+            tracing::info!(%campaign_id, "mapping.changed names another App than the committed Campaign, which wins");
+        }
         apps.extend(current);
 
-        let moved = move_campaign_facts(&mut tx, campaign_id, previous.is_none()).await?;
+        let first_assignment = previous.is_none() && current.is_some();
+        let moved = move_campaign_facts(&mut tx, campaign_id, first_assignment).await?;
         let mut keys = dirty::derive(&mut tx).await?;
         if let Some(previous) = previous {
             keys.hours += dirty::mark_hours_of_app(&mut tx, previous).await?;
