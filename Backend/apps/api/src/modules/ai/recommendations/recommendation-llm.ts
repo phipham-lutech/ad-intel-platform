@@ -79,6 +79,27 @@ function nestLogger(name: string): { info(message: string): void; warn(message: 
   };
 }
 
+// An explicit config is validated by the gateway constructor; a bad one stops the API at start. The EVALUATION_EXPLAIN
+// prompt text is fixed by the code, so its version is too: ai_runs.prompt_version must name the prompt actually sent.
+export function gatewayConfigFor(env: ApiEnv, providers: readonly [LlmProvider, ...LlmProvider[]]): LlmGatewayConfig {
+  if (env.LLM_GATEWAY_CONFIG_JSON === undefined) return defaultConfig(providers);
+  const parsed = JSON.parse(env.LLM_GATEWAY_CONFIG_JSON) as LlmGatewayConfig;
+  const explain = parsed.purposes.EVALUATION_EXPLAIN;
+  if (explain.promptVersion !== EVALUATION_EXPLAIN_PROMPT_VERSION) {
+    new Logger("RecommendationLlm").warn(
+      `LLM_GATEWAY_CONFIG_JSON sets EVALUATION_EXPLAIN promptVersion "${explain.promptVersion}"; ` +
+        `using "${EVALUATION_EXPLAIN_PROMPT_VERSION}", the version of the prompt this build sends`,
+    );
+  }
+  return {
+    ...parsed,
+    purposes: {
+      ...parsed.purposes,
+      EVALUATION_EXPLAIN: { ...explain, promptVersion: EVALUATION_EXPLAIN_PROMPT_VERSION },
+    },
+  };
+}
+
 export function createRecommendationLlm(store: AiRunStore & AiBudgetStore, env: ApiEnv): RecommendationLlm {
   const apiKeys: Partial<Record<LlmProvider, string>> = {
     ...(env.GEMINI_API_KEY === undefined ? {} : { gemini: env.GEMINI_API_KEY }),
@@ -90,13 +111,8 @@ export function createRecommendationLlm(store: AiRunStore & AiBudgetStore, env: 
     const unconfigured = new UnconfiguredLlm();
     return { gateway: unconfigured, runLog: unconfigured };
   }
-  // An explicit config is validated by the gateway constructor; a bad one stops the API at start.
-  const config =
-    env.LLM_GATEWAY_CONFIG_JSON === undefined
-      ? defaultConfig([first, ...rest])
-      : (JSON.parse(env.LLM_GATEWAY_CONFIG_JSON) as LlmGatewayConfig);
   const gateway = createLlmGateway({
-    config,
+    config: gatewayConfigFor(env, [first, ...rest]),
     apiKeys,
     runs: store,
     budgets: store,
