@@ -3,6 +3,8 @@ use std::fmt;
 use std::net::SocketAddr;
 
 pub const DEFAULT_HTTP_ADDR: &str = "0.0.0.0:8081";
+// Same floor as the api and workers env schemas, so one METRICS_TOKEN is valid for every service or for none.
+pub const MIN_METRICS_TOKEN_LEN: usize = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
@@ -16,6 +18,7 @@ pub enum ConfigError {
     InvalidRole(String),
     UnknownArgument(String),
     InvalidAddr(String),
+    MetricsTokenTooShort,
 }
 
 impl fmt::Display for ConfigError {
@@ -24,6 +27,9 @@ impl fmt::Display for ConfigError {
             Self::InvalidRole(value) => write!(f, "invalid role '{value}', expected consumer, http or all"),
             Self::UnknownArgument(value) => write!(f, "unknown argument '{value}'"),
             Self::InvalidAddr(value) => write!(f, "invalid http address '{value}'"),
+            Self::MetricsTokenTooShort => {
+                write!(f, "METRICS_TOKEN must be at least {MIN_METRICS_TOKEN_LEN} characters")
+            }
         }
     }
 }
@@ -75,6 +81,12 @@ impl Config {
         let raw = lookup("DATA_CORE_HTTP_ADDR").unwrap_or_else(|| DEFAULT_HTTP_ADDR.to_owned());
         let http_addr = raw.parse().map_err(|_| ConfigError::InvalidAddr(raw))?;
         let metrics_token = lookup("METRICS_TOKEN").filter(|token| !token.is_empty());
+        if metrics_token
+            .as_ref()
+            .is_some_and(|token| token.chars().count() < MIN_METRICS_TOKEN_LEN)
+        {
+            return Err(ConfigError::MetricsTokenTooShort);
+        }
         Ok(Self {
             http_addr,
             metrics_token,
@@ -118,9 +130,10 @@ mod tests {
     fn config_uses_default_and_override() {
         let default = Config::from_lookup(|_| None).unwrap();
         assert_eq!(default.http_addr, DEFAULT_HTTP_ADDR.parse().unwrap());
-        let custom = Config::from_lookup(|_| Some("127.0.0.1:9000".to_owned())).unwrap();
+        let addr = |value: &'static str| move |key: &str| (key == "DATA_CORE_HTTP_ADDR").then(|| value.to_owned());
+        let custom = Config::from_lookup(addr("127.0.0.1:9000")).unwrap();
         assert_eq!(custom.http_addr.port(), 9000);
-        assert!(Config::from_lookup(|_| Some("nope".to_owned())).is_err());
+        assert!(Config::from_lookup(addr("nope")).is_err());
     }
 
     #[test]
@@ -131,5 +144,13 @@ mod tests {
             Config::from_lookup(lookup).unwrap().metrics_token.as_deref(),
             Some("scrape-token-value")
         );
+    }
+
+    #[test]
+    fn rejects_a_metrics_token_shorter_than_api_and_workers_accept() {
+        let lookup = |key: &str| (key == "METRICS_TOKEN").then(|| "short".to_owned());
+        assert_eq!(Config::from_lookup(lookup), Err(ConfigError::MetricsTokenTooShort));
+        let blank = |key: &str| (key == "METRICS_TOKEN").then(String::new);
+        assert_eq!(Config::from_lookup(blank).unwrap().metrics_token, None);
     }
 }

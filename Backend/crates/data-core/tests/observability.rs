@@ -53,8 +53,10 @@ async fn get_body(router: Router, uri: &str, authorization: Option<&str>) -> (St
 fn logs_are_json_lines_that_never_contain_tokens() {
     let output = capture_logs(vec![LEAKED.to_owned()], || {
         tracing::info!(access_token = LEAKED, user = "u-1", "token refreshed");
-        tracing::warn!(url = %format!("https://graph.example/v1/ads?access_token={LEAKED}&fields=id"), "request failed");
-        tracing::error!(err = %format!("401 with Bearer {LEAKED}"), authorization = %format!("Bearer {LEAKED}"), "pull failed");
+        let url = format!("https://graph.example/v1/ads?access_token={LEAKED}&fields=id");
+        tracing::warn!(url = %url, "request failed");
+        let (err, authorization) = (format!("401 with Bearer {LEAKED}"), format!("Bearer {LEAKED}"));
+        tracing::error!(err = %err, authorization = %authorization, "pull failed");
         tracing::info!("plain message mentioning {LEAKED}");
     });
     assert!(!output.contains(LEAKED), "token leaked into logs: {output}");

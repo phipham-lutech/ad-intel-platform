@@ -115,14 +115,19 @@ pub fn redact_line(line: &str, secrets: &[String], service: Option<&str>) -> Str
     }
 }
 
-const SECRET_ENV_PARTS: [&str; 7] = [
+// Mirrors SECRET_ENV_NAME in @adintel/shared so both services mask the same variables.
+const SECRET_ENV_PARTS: [&str; 11] = [
     "SECRET",
     "TOKEN",
     "PASSWORD",
     "PASSWD",
     "API_KEY",
+    "APIKEY",
     "PRIVATE_KEY",
+    "PRIVATEKEY",
     "CREDENTIAL",
+    "ENCRYPTION_KEY",
+    "ENCRYPTIONKEY",
 ];
 
 // Values of credential-like and connection variables; they are masked wherever they appear in a log line.
@@ -221,13 +226,22 @@ mod tests {
             ("R2_SECRET_ACCESS_KEY", "r2-secret-value"),
             ("DATABASE_URL", "postgres://u:p@h/db"),
             ("EMPTY_TOKEN", ""),
+            ("TWO_FACTOR_ENCRYPTION_KEY", "encryption-key-value"),
+            ("ADS_MANAGEMENT_APIKEY", "apikey-value"),
+            ("SIGNING_PRIVATEKEY", "private-key-value"),
         ]
         .map(|(k, v)| (k.to_owned(), v.to_owned()));
         let mut secrets = secrets_from_env(vars);
         secrets.sort();
         assert_eq!(
             secrets,
-            vec!["postgres://u:p@h/db".to_owned(), "r2-secret-value".to_owned()]
+            vec![
+                "apikey-value".to_owned(),
+                "encryption-key-value".to_owned(),
+                "postgres://u:p@h/db".to_owned(),
+                "private-key-value".to_owned(),
+                "r2-secret-value".to_owned(),
+            ]
         );
     }
 }
