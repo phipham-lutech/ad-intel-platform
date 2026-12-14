@@ -2,6 +2,7 @@ use std::io;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
+use axum::Router;
 use tokio::net::TcpListener;
 
 use crate::config::Role;
@@ -20,12 +21,26 @@ pub async fn run(role: Role, addr: SocketAddr) -> io::Result<()> {
 }
 
 pub async fn run_with(role: Role, addr: SocketAddr, metrics: Arc<Metrics>) -> io::Result<()> {
+    run_with_analytics(role, addr, metrics, None).await
+}
+
+pub async fn run_with_analytics(
+    role: Role,
+    addr: SocketAddr,
+    metrics: Arc<Metrics>,
+    analytics: Option<Router>,
+) -> io::Result<()> {
     let listener = bind_http(role, addr).await?;
     let http_task = async {
         match listener {
             Some(listener) => {
                 tracing::info!(addr = %listener.local_addr()?, "http listening");
-                axum::serve(listener, http::router_with(metrics))
+                let routes = http::router_with(metrics);
+                let routes = match analytics {
+                    Some(analytics) => routes.merge(analytics),
+                    None => routes,
+                };
+                axum::serve(listener, routes)
                     .with_graceful_shutdown(shutdown_signal())
                     .await
             }

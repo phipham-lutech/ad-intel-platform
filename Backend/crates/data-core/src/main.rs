@@ -1,7 +1,9 @@
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use axum::Router;
 use data_core::config::{Config, Role};
+use data_core::http::analytics::{self, AnalyticsConfig, Availability};
 use data_core::observability::{Metrics, logging};
 use data_core::server;
 
@@ -24,11 +26,19 @@ async fn main() -> ExitCode {
         }
     };
     tracing::info!(?role, "data-core starting");
+    let analytics = match analytics_routes(role) {
+        Ok(routes) => routes,
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::from(2);
+        }
+    };
     let (stop, stopped) = tokio::sync::watch::channel(false);
     let evaluation = role
         .runs_consumer()
         .then(|| tokio::spawn(data_core::eval::job::run_evaluation_job(stopped)));
-    let outcome = server::run_with(role, config.http_addr, Arc::new(Metrics::new(config.metrics_token))).await;
+    let metrics = Arc::new(Metrics::new(config.metrics_token));
+    let outcome = server::run_with_analytics(role, config.http_addr, metrics, analytics).await;
     let _ = stop.send(true);
     if let Some(task) = evaluation {
         let _ = task.await;
@@ -38,6 +48,26 @@ async fn main() -> ExitCode {
         Err(err) => {
             tracing::error!(%err, "data-core stopped with error");
             ExitCode::FAILURE
+        }
+    }
+}
+
+// The internal analytics routes serve only when the role serves HTTP and both the internal token and the database are
+// configured; otherwise they answer 503, so api never mistakes a data-core without them for an empty answer. A token
+// that is set but too short stops the start.
+fn analytics_routes(role: Role) -> Result<Option<Router>, String> {
+    if !role.serves_http() {
+        return Ok(None);
+    }
+    match AnalyticsConfig::from_env().map_err(|err| err.to_string())? {
+        Availability::Ready(config) => {
+            let routes = analytics::router_for(&config).map_err(|err| format!("DATABASE_URL is not usable: {err}"))?;
+            tracing::info!("internal analytics routes mounted");
+            Ok(Some(routes))
+        }
+        Availability::Disabled(missing) => {
+            tracing::warn!(%missing, "internal analytics routes answer 503");
+            Ok(Some(analytics::unavailable_router()))
         }
     }
 }
