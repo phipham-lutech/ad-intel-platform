@@ -135,8 +135,10 @@ fn build_fact(
     hourly_unavailable: bool,
 ) -> DeliveryFact {
     let row = placed.row;
-    let spend_usd =
+    // Always four places, a zero Spend included, so the stored text of every row reads the same.
+    let mut spend_usd =
         (row.spend / quote.rate).round_dp_with_strategy(SPEND_USD_SCALE, RoundingStrategy::MidpointAwayFromZero);
+    spend_usd.rescale(SPEND_USD_SCALE);
     DeliveryFact {
         platform_code: message.source.as_str().to_owned(),
         ad_external_id: row.ad_external_id.clone(),
@@ -408,6 +410,7 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(deliveries(&out)[0].spend_usd, Decimal::ZERO);
+        assert_eq!(deliveries(&out)[0].spend_usd.to_string(), "0.0000");
     }
 
     #[tokio::test]
@@ -656,6 +659,7 @@ mod tests {
         assert_eq!(fact.fx_rate_applied, Decimal::ONE);
         assert_eq!(fact.spend_original, dec("12.345678"));
         assert_eq!(fact.spend_usd, dec("12.3457"));
+        assert_eq!(fact.spend_usd.scale(), 4);
     }
 
     #[tokio::test]
