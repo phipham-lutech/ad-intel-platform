@@ -21,7 +21,7 @@ export const SECRET_SHAPES: Readonly<Record<Provider, Readonly<Record<string, Se
     },
   },
   tiktok: { auth_code: { required: ["app_id", "app_secret", "auth_code"], optional: [] } },
-  adjust: { api_token: { required: ["api_token"], optional: ["app_token"] } },
+  adjust: { api_token: { required: ["api_token"], optional: [] } },
   ads_management: { api_key: { required: ["base_url", "api_key"], optional: [] } },
 };
 

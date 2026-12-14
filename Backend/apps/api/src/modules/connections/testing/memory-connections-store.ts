@@ -72,7 +72,6 @@ export class MemoryConnectionsStore {
   readonly mappingRepository: MappingRepository = {
     listAdjustMappings: (scope) => this.listAdjustMappings(scope),
     setAdjustToken: (appId, token) => this.setAdjustToken(appId, token),
-    adjustAppTokens: () => this.adjustAppTokens(),
     transaction: (work) => this.transaction(work),
   };
 
@@ -185,12 +184,6 @@ export class MemoryConnectionsStore {
       status: "ok",
       mapping: { appId, appName: app.name, os: app.os, adjustAppToken: token },
     });
-  }
-
-  private adjustAppTokens(): Promise<string[]> {
-    return Promise.resolve(
-      [...this.apps.values()].flatMap((app) => (app.adjustToken === null ? [] : [app.adjustToken])),
-    );
   }
 
   private async transaction<T>(work: (tx: MappingTransaction) => Promise<T>): Promise<T> {

@@ -18,8 +18,6 @@ import type { ClientLogger, FetchLike } from "@adintel/platform-clients";
 export interface ConnectorDeps {
   readonly fetch: FetchLike;
   readonly logger: ClientLogger;
-  readonly knownAdjustAppTokens: () => Promise<readonly string[]>;
-  readonly now: () => Date;
 }
 
 export function createPlatformConnectors(deps: ConnectorDeps): PlatformConnectors {
@@ -36,11 +34,7 @@ export function createPlatformConnectors(deps: ConnectorDeps): PlatformConnector
         }),
     ),
     tiktok: new TiktokConnector(new TiktokClient({ fetch: deps.fetch })),
-    adjust: new AdjustConnector({
-      client: new AdjustClient({ fetch: deps.fetch }),
-      knownAppTokens: deps.knownAdjustAppTokens,
-      now: deps.now,
-    }),
+    adjust: new AdjustConnector(new AdjustClient({ fetch: deps.fetch })),
     ads_management: new AdsManagementConnector(deps.fetch),
   };
 }

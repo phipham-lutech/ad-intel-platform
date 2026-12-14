@@ -122,44 +122,23 @@ describe("GoogleConnector", () => {
 });
 
 describe("AdjustConnector", () => {
-  const now = (): Date => new Date("2026-12-14T08:00:00.000Z");
-
-  function adjust(fetchReport: jest.Mock, known: string[] = []): AdjustConnector {
-    return new AdjustConnector({
-      client: { fetchReport } as unknown as AdjustClient,
-      knownAppTokens: () => Promise.resolve(known),
-      now,
-    });
+  function adjust(verifyToken: jest.Mock): AdjustConnector {
+    return new AdjustConnector({ verifyToken } as unknown as AdjustClient);
   }
 
-  it("proves the token with a one-day report for the typed app token", async () => {
-    const fetchReport = jest.fn().mockResolvedValue([]);
+  it("proves the token alone, with no app token or mapped app", async () => {
+    const verifyToken = jest.fn().mockResolvedValue(undefined);
 
-    const result = await adjust(fetchReport).validate(adjustDraft({ api_token: "tok", app_token: "app1" }));
+    const result = await adjust(verifyToken).validate(adjustDraft({ api_token: "tok" }));
 
-    expect(fetchReport).toHaveBeenCalledWith("tok", {
-      appTokens: ["app1"],
-      fromDay: "2026-12-13",
-      toDay: "2026-12-13",
-      cohortDays: [],
-    });
+    expect(verifyToken).toHaveBeenCalledWith("tok");
     expect(result).toEqual({ storedSecret: { api_token: "tok" }, meta: {}, accounts: [] });
-  });
-
-  it("falls back to a mapped app token and asks for one when there is none", async () => {
-    const fetchReport = jest.fn().mockResolvedValue([]);
-
-    await adjust(fetchReport, ["mapped1"]).validate(adjustDraft({ api_token: "tok" }));
-    expect(fetchReport).toHaveBeenCalledWith("tok", expect.objectContaining({ appTokens: ["mapped1"] }));
-    await expect(adjust(fetchReport).validate(adjustDraft({ api_token: "tok" }))).rejects.toMatchObject({
-      response: { code: "VALIDATION_FAILED", params: { field: "secret.app_token" } },
-    });
   });
 
   it("maps a rejected token to a rejection and an outage to unavailable", async () => {
     const rejected = adjust(jest.fn().mockRejectedValue(new AdjustPlatformError("ADJUST_TOKEN_REJECTED")));
     const down = adjust(jest.fn().mockRejectedValue(new AdjustPlatformError("ADJUST_UNAVAILABLE")));
-    const draft = adjustDraft({ api_token: "tok", app_token: "a" });
+    const draft = adjustDraft({ api_token: "tok" });
 
     await expect(rejected.validate(draft)).rejects.toEqual(
       new CredentialRejectedError("adjust", "ADJUST_TOKEN_REJECTED"),

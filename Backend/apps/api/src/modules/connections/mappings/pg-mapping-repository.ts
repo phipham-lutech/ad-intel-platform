@@ -111,13 +111,6 @@ export class PgMappingRepository implements MappingRepository {
     return row === undefined ? { status: "app_missing" } : { status: "ok", mapping: toMapping(row) };
   }
 
-  async adjustAppTokens(): Promise<string[]> {
-    const result = await this.pool.query<{ adjust_app_token: string }>(
-      "SELECT adjust_app_token FROM adjust_app_map ORDER BY adjust_app_token",
-    );
-    return result.rows.map((row) => row.adjust_app_token);
-  }
-
   async transaction<T>(work: (tx: MappingTransaction) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
     try {

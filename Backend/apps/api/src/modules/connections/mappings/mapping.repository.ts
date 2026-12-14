@@ -35,6 +35,5 @@ export interface MappingTransaction {
 export interface MappingRepository {
   listAdjustMappings(scope: AppScope): Promise<AdjustMappingRecord[]>;
   setAdjustToken(appId: string, token: string): Promise<SetAdjustTokenResult>;
-  adjustAppTokens(): Promise<string[]>;
   transaction<T>(work: (tx: MappingTransaction) => Promise<T>): Promise<T>;
 }

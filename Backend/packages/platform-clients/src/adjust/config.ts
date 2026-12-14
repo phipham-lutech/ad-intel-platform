@@ -1,5 +1,8 @@
 export const ADJUST_REPORT_URL = "https://automate.adjust.com/reports-service/report";
 
+// Lists the apps the token can see and needs no app token, so it proves an API token on its own.
+export const ADJUST_FILTERS_URL = "https://automate.adjust.com/reports-service/filters_data";
+
 export const ADJUST_REQUEST_TIMEOUT_MS = 60_000;
 
 // Ngày của báo cáo tính theo giờ Việt Nam (FR-ING-03).

@@ -21,7 +21,6 @@ import { loadApiEnv } from "../../env";
 import { AuthModule, PG_POOL, REDIS_CLIENT } from "../iam/auth/auth.module";
 
 import type { Clock } from "./connections.tokens";
-import type { MappingRepository } from "./mappings/mapping.repository";
 import type { Redis } from "ioredis";
 import type { Pool } from "pg";
 
@@ -57,14 +56,11 @@ function createLogger(): { info(message: string): void; warn(message: string): v
     },
     {
       provide: PLATFORM_CONNECTORS,
-      useFactory: (mappings: MappingRepository) =>
+      useFactory: () =>
         createPlatformConnectors({
           fetch: (url, init) => fetch(url, init),
           logger: createLogger(),
-          knownAdjustAppTokens: () => mappings.adjustAppTokens(),
-          now: () => new Date(),
         }),
-      inject: [MAPPING_REPOSITORY],
     },
   ],
   exports: [CampaignMappingService],

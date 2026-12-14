@@ -111,6 +111,41 @@ describe("AdjustClient.fetchReport", () => {
   });
 });
 
+describe("AdjustClient.verifyToken", () => {
+  it("hỏi filters_data danh sách app, chỉ cần API token ở header", async () => {
+    const fetchMock = respond(() => json([]));
+    await new AdjustClient({ fetch: fetchMock }).verifyToken(TOKEN);
+
+    const { url, init } = firstCall(fetchMock);
+    expect(url.origin + url.pathname).toBe("https://automate.adjust.com/reports-service/filters_data");
+    expect(url.searchParams.get("required_filters")).toBe("apps");
+    expect(url.searchParams.has("app_token__in")).toBe(false);
+    expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${TOKEN}`);
+    expect(url.toString()).not.toContain(TOKEN);
+  });
+
+  it("chấp nhận 204 và body không đọc được: chỉ mã trạng thái quyết định", async () => {
+    await expect(
+      new AdjustClient({ fetch: respond(() => new Response(null, { status: 204 })) }).verifyToken(TOKEN),
+    ).resolves.toBeUndefined();
+    await expect(
+      new AdjustClient({ fetch: respond(() => new Response("<html>", { status: 200 })) }).verifyToken(TOKEN),
+    ).resolves.toBeUndefined();
+  });
+
+  it.each([
+    [401, "ADJUST_TOKEN_REJECTED"],
+    [403, "ADJUST_TOKEN_REJECTED"],
+    [429, "ADJUST_RATE_LIMITED"],
+    [503, "ADJUST_UNAVAILABLE"],
+  ])("HTTP %i ⇒ %s", async (status, reason) => {
+    const fetchMock = respond(() => json({ message: `echo ${TOKEN}` }, status));
+    const error = await rejection(new AdjustClient({ fetch: fetchMock }).verifyToken(TOKEN));
+    expect(error).toMatchObject({ reason, httpStatus: status });
+    expect(String(error) + JSON.stringify(error)).not.toContain(TOKEN);
+  });
+});
+
 describe("AdjustClient.fetchSkan", () => {
   it("gọi cùng Report Service với dimension/metric SKAN và parse", async () => {
     const fetchMock = respond(() =>

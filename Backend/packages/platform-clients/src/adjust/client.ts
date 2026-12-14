@@ -1,6 +1,7 @@
 import {
   ADJUST_DEFAULT_COHORT_DAYS,
   ADJUST_DIMENSIONS,
+  ADJUST_FILTERS_URL,
   ADJUST_METRICS,
   ADJUST_REPORT_URL,
   ADJUST_REQUEST_TIMEOUT_MS,
@@ -33,6 +34,7 @@ export interface AdjustClientOptions {
   readonly fetch?: FetchLike;
   readonly timeoutMs?: number;
   readonly baseUrl?: string;
+  readonly filtersUrl?: string;
 }
 
 function assertQueryInputs(appTokens: readonly string[], fromDay: string, toDay: string): void {
@@ -92,11 +94,19 @@ export class AdjustClient {
   private readonly fetchImpl: FetchLike;
   private readonly timeoutMs: number;
   private readonly baseUrl: string;
+  private readonly filtersUrl: string;
 
   constructor(options: AdjustClientOptions = {}) {
     this.fetchImpl = options.fetch ?? fetch;
     this.timeoutMs = options.timeoutMs ?? ADJUST_REQUEST_TIMEOUT_MS;
     this.baseUrl = options.baseUrl ?? ADJUST_REPORT_URL;
+    this.filtersUrl = options.filtersUrl ?? ADJUST_FILTERS_URL;
+  }
+
+  // UNVERIFIED(SPK-002): the apps payload of filters_data is not documented, so only the status decides.
+  async verifyToken(apiToken: string): Promise<void> {
+    const response = await this.request(this.filtersUrl, apiToken, { required_filters: "apps" });
+    await response.body?.cancel();
   }
 
   async fetchReport(apiToken: string, query: AdjustReportQuery): Promise<AdjustReportRow[]> {
@@ -109,7 +119,16 @@ export class AdjustClient {
   }
 
   private async get(apiToken: string, params: Record<string, string>): Promise<unknown> {
-    const url = `${this.baseUrl}?${new URLSearchParams(params).toString()}`;
+    const response = await this.request(this.baseUrl, apiToken, params);
+    try {
+      return await response.json();
+    } catch {
+      throw new AdjustPlatformError("ADJUST_RESPONSE_INVALID", { note: "body không phải JSON" });
+    }
+  }
+
+  private async request(baseUrl: string, apiToken: string, params: Record<string, string>): Promise<Response> {
+    const url = `${baseUrl}?${new URLSearchParams(params).toString()}`;
     let response: Response;
     try {
       response = await this.fetchImpl(url, {
@@ -123,10 +142,6 @@ export class AdjustClient {
     if (!response.ok) {
       throw new AdjustPlatformError(adjustFailureOfStatus(response.status), { httpStatus: response.status });
     }
-    try {
-      return await response.json();
-    } catch {
-      throw new AdjustPlatformError("ADJUST_RESPONSE_INVALID", { note: "body không phải JSON" });
-    }
+    return response;
   }
 }

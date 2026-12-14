@@ -159,7 +159,7 @@ suite("connections against real Postgres and Redis", () => {
       provider: "adjust",
       kind: "api_token",
       label: `${TAG}adjust`,
-      secret: { api_token: "t", app_token: "a" },
+      secret: { api_token: "t" },
     });
 
     expect(created.provider).toBe("adjust");
@@ -181,7 +181,6 @@ suite("connections against real Postgres and Redis", () => {
 
     expect(saved).toMatchObject({ app_id: one, adjust_app_token: `${TAG}tok`, os: "android" });
     expect(scoped.items.map((item) => item.app_id)).toEqual([two]);
-    expect(await mappings().adjustAppTokens()).toContain(`${TAG}tok`);
   });
 
   it("assigns an App by hand, publishes mapping.changed to the events stream and resolves the alert", async () => {
