@@ -1081,6 +1081,74 @@
       "linked_task": "ING-008",
       "estimated_effort": 1,
       "status": "open"
+    },
+    {
+      "id": "DEF-082",
+      "severity": "medium",
+      "title": "Adjust Report Service có nhận dimension creative_id_network cho các app này hay không chưa kiểm",
+      "evidence": "Backend/apps/workers/src/pullers/adjust/pull-handler.ts: // UNVERIFIED(SPK-002): whether the Report Service accepts the creative_id_network dimension (includeCreative mặc định tắt)",
+      "origin": "ING-006 review 2026-12-14",
+      "module": "ingestion",
+      "affected": ["Backend/apps/workers/src/pullers/adjust/pull-handler.ts"],
+      "recommendation": "Chạy SPK-002 với app thật; nếu nhận thì bật includeCreative khi wire puller",
+      "linked_task": "SPK-002",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-083",
+      "severity": "medium",
+      "title": "active_ad_revenue đang lấy từ dòng cohort, Adjust có thể cần query riêng theo ngày hoạt động",
+      "evidence": "Backend/apps/workers/src/pullers/adjust/pull-handler.ts: // UNVERIFIED(SPK-002): active_ad_revenue is read from the cohort rows",
+      "origin": "ING-006 review 2026-12-14",
+      "module": "ingestion",
+      "affected": ["Backend/apps/workers/src/pullers/adjust/pull-handler.ts"],
+      "recommendation": "Chạy SPK-002, so ad_revenue của report cohort với report theo activity day; nếu khác thì thêm pull riêng cho active_ad_revenue",
+      "linked_task": "SPK-002",
+      "estimated_effort": 2,
+      "status": "open"
+    },
+    {
+      "id": "DEF-084",
+      "severity": "medium",
+      "title": "Ngày của dòng SKAN được coi là ngày postback",
+      "evidence": "Backend/apps/workers/src/pullers/adjust/pull-handler.ts: // UNVERIFIED(SPK-002): the day of a SKAN row is taken as the postback day, như golden ios-skan-late-48h giả định",
+      "origin": "ING-006 review 2026-12-14",
+      "module": "ingestion",
+      "affected": [
+        "Backend/apps/workers/src/pullers/adjust/pull-handler.ts",
+        "Backend/contracts/fixtures/ios-skan-late-48h"
+      ],
+      "recommendation": "Chạy SPK-002, xác nhận nghĩa của day trong report SKAN; sửa golden và mapping nếu khác",
+      "linked_task": "SPK-002",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-085",
+      "severity": "low",
+      "title": "Ngày không app nào được refresh thì không có cohort.batch.completed, Evaluation không chạy",
+      "evidence": "Backend/apps/workers/src/pullers/adjust/batch-complete.ts: khi mọi pull lỗi (no-apps-refreshed), tick bỏ qua vì no-credential hoặc chưa map app Adjust nào thì không emit; contract v1 yêu cầu app_ids minItems 1 nên không gửi được event rỗng. EVA-004 chỉ trigger Evaluation từ event này, kể cả app G3 không cần Adjust",
+      "origin": "ING-006 review 2026-12-14",
+      "module": "ingestion",
+      "affected": ["Backend/apps/workers/src/pullers/adjust/batch-complete.ts", "EVA-004"],
+      "recommendation": "Thêm lịch dự phòng ở data-core: nếu đến giờ cắt chưa nhận cohort.batch.completed thì vẫn chạy Evaluation cho các app không phụ thuộc Adjust",
+      "linked_task": "EVA-004",
+      "estimated_effort": 2,
+      "status": "open"
+    },
+    {
+      "id": "DEF-086",
+      "severity": "medium",
+      "title": "Puller Adjust chưa được khởi động trong process workers",
+      "evidence": "Backend/apps/workers/src/pullers/adjust/start.ts: startAdjustPullers chưa được gọi từ WorkersModule/main.ts và chưa có AdjustCredentialStore cụ thể (đọc credential đã mã hoá từ DB); puller mới chỉ chạy trong test, kể cả flow test với Redis thật",
+      "origin": "ING-006 review 2026-12-14",
+      "module": "ingestion",
+      "affected": ["Backend/apps/workers/src/pullers/adjust/start.ts", "Backend/apps/workers/src/main.ts"],
+      "recommendation": "Task wiring: viết AdjustCredentialStore trên bảng credential (IAM), gọi startAdjustPullers trong WorkersModule khi bật cờ cấu hình",
+      "linked_task": "ING-006",
+      "estimated_effort": 2,
+      "status": "open"
     }
   ]
 }
