@@ -29,6 +29,18 @@ pnpm format:check     # kiểm tra định dạng file cấu hình ở gốc
 pnpm test:ci          # test workflow CI và các script kiểm tra commit, file sinh
 ```
 
+## Chạy bằng Docker
+
+| Mục đích              | File                             | Lệnh (trong `Backend/deploy`)                   |
+| --------------------- | -------------------------------- | ----------------------------------------------- |
+| Toàn bộ stack ở local | `compose.local.yml`              | `bash scripts/local.sh up`, mở `localhost:8080` |
+| Production trên VPS   | `compose.prod.yml` + `.env.prod` | `bash scripts/deploy.sh up`                     |
+| Chỉ Postgres và Redis | `Backend/docker-compose.yml`     | `docker compose up -d` (trong `Backend`)        |
+
+Hai stack đầu dùng chung Dockerfile. Tạo admin đầu tiên bằng `local.sh admin EMAIL "Tên"` hoặc
+`deploy.sh create-admin EMAIL "Tên"`. Chi tiết, cổng và biến môi trường ở
+[Backend/deploy/RUNBOOK.md](Backend/deploy/RUNBOOK.md).
+
 ## Quy ước commit
 
 - Conventional Commits: `type(scope): mô tả`, ví dụ `feat(data-core): add metrics library`. Header tối đa 120 ký tự.

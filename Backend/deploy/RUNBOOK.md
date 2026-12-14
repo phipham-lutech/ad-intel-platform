@@ -46,11 +46,14 @@ chỉ có quyền trên bucket backup, nên một ứng dụng bị chiếm khô
    cd /opt/adintel/Backend/deploy
    cp prod.env.example .env.prod && chmod 600 .env.prod
    ```
-   Sửa `.env.prod`: thay mọi giá trị `CHANGE_ME` (sinh mật khẩu bằng `openssl rand -hex 24`, khóa mã hóa credential bằng
-   `openssl rand -base64 32`), đặt `SITE_ADDRESS` là tên miền và `ACME_EMAIL` là email nhận thông báo chứng chỉ. Không
-   commit, không dán vào ticket hay chat. `deploy.sh` từ chối chạy nếu file có quyền cho group hoặc người khác đọc.
-   **Sao lưu `CREDENTIAL_ENCRYPTION_KEY` ở nơi an toàn riêng**: mất khóa này thì mọi credential Ad Platform đã mã hóa
-   không đọc lại được, và bản backup Postgres không khôi phục được chúng.
+   Sửa `.env.prod`: thay mọi giá trị `CHANGE_ME` (sinh mật khẩu bằng `openssl rand -hex 24`; `CREDENTIAL_ENCRYPTION_KEY`
+   và `TWO_FACTOR_ENCRYPTION_KEY` mỗi khóa sinh riêng bằng `openssl rand -base64 32`), đặt `SITE_ADDRESS` là tên miền
+   và `ACME_EMAIL` là email nhận thông báo chứng chỉ. Không commit, không dán vào ticket hay chat. `deploy.sh` từ chối
+   chạy nếu file có quyền cho group hoặc người khác đọc.
+   **Sao lưu `CREDENTIAL_ENCRYPTION_KEY` và `TWO_FACTOR_ENCRYPTION_KEY` ở nơi an toàn riêng**: mất khóa thứ nhất thì mọi
+   credential Ad Platform đã mã hóa không đọc lại được; mất khóa thứ hai thì mọi người dùng đã bật 2FA phải đặt lại 2FA.
+   Bản backup Postgres không chứa hai khóa này. Các biến để trống được (LLM key, `METRICS_TOKEN`, `ADS_MANAGEMENT_*`)
+   nghĩa là tắt tính năng tương ứng; chú thích trong `prod.env.example` nói rõ từng biến.
 6. **Dựng stack.** `bash scripts/deploy.sh up`. Script build image gắn tag là commit hiện tại, bỏ qua backup trước
    deploy (chưa có Postgres), rồi `docker compose up -d --wait`. Thứ tự: Postgres và Redis healthy, `migrate` chạy xong,
    sau đó `api`, `workers`, `data-core`, `web`, `caddy`. Lần đầu build Rust mất vài phút.
@@ -71,7 +74,13 @@ chỉ có quyền trên bucket backup, nên một ứng dụng bị chiếm khô
    ```
    Chứng chỉ Let's Encrypt được cấp ở lần truy cập HTTPS đầu tiên; xem `docker compose logs caddy` nếu chưa cấp được
    (DNS chưa trỏ, cổng 80 bị chặn).
-9. **Tài khoản quản trị đầu tiên** do task IAM cung cấp (xem tài liệu của task đó); chưa có thì không có tài khoản nào.
+9. **Tài khoản quản trị đầu tiên.** Stack mới không có tài khoản nào. Tạo admin đầu tiên (mật khẩu tối thiểu 12 ký tự;
+   không truyền `ADMIN_PASSWORD` thì lệnh hỏi mật khẩu trên terminal):
+   ```bash
+   bash scripts/deploy.sh create-admin admin@<tên miền> "Tên hiển thị"
+   ```
+   Lệnh chạy CLI `create-admin` trong image `api` hiện tại và in id người dùng vừa tạo; email đã tồn tại thì báo lỗi,
+   không ghi đè. Người dùng tiếp theo do admin mời trong màn Cài đặt.
 
 ## Triển khai bản mới
 
@@ -174,9 +183,40 @@ chạy `deploy.sh restore --key <khóa> --production` và khôi phục `.env.pro
 | Dừng toàn bộ       | `bash scripts/deploy.sh down` (giữ volume; không thêm `-v`)                            |
 | Xoay mật khẩu/khóa | Sửa `.env.prod` rồi `deploy.sh up`. Đổi `POSTGRES_PASSWORD` cần `ALTER USER` trong DB. |
 | Đổi tên miền       | Sửa `SITE_ADDRESS`, trỏ DNS, `deploy.sh up`                                            |
+| Thêm admin         | `bash scripts/deploy.sh create-admin EMAIL "Tên hiển thị"`                             |
 
 Log container xoay vòng 5 file x 10 MB. Không log secret: Caddy xóa `X-Api-Key`, `Authorization`, `Cookie` khỏi access
 log.
+
+## Chạy toàn bộ stack trên Docker local
+
+`deploy/compose.local.yml` dựng đúng các image production (cùng Dockerfile) trên máy dev, không cần file env, không cần
+R2 hay tên miền. Khác production ở các điểm: Caddy phục vụ HTTP thuần ở `127.0.0.1`, cookie không gắn cờ `Secure`, Floci
+thay R2, không có service `backup`, Redis không đặt mật khẩu, và mọi khóa mã hóa có giá trị mặc định chỉ dùng cho local.
+Project Compose là `adintel-local`, nên không đụng tới `Backend/docker-compose.yml` (chỉ Postgres và Redis cho
+`pnpm dev`) hay stack diễn tập.
+
+```bash
+cd Backend/deploy
+bash scripts/local.sh up                                    # build và dựng, chờ mọi service healthy (lần đầu ~3-5 phút)
+ADMIN_PASSWORD='mat-khau-12-ky-tu' bash scripts/local.sh admin admin@lutech.vn "Local Admin"
+open http://localhost:8080                                  # đăng nhập bằng tài khoản vừa tạo
+```
+
+| Lệnh                     | Việc                                                                   |
+| ------------------------ | ---------------------------------------------------------------------- |
+| `local.sh up`            | Build image `adintel-local/*`, chạy migration, dựng stack, chờ healthy |
+| `local.sh ps` / `logs`   | Trạng thái; log (`local.sh logs -f api`)                               |
+| `local.sh down`          | Dừng stack, giữ dữ liệu                                                |
+| `local.sh reset`         | Dừng và xóa volume (Postgres, Redis, Floci)                            |
+| `local.sh config`        | In cấu hình Compose đã nội suy                                         |
+| `local.sh admin EMAIL N` | Tạo admin                                                              |
+
+Cổng trên máy host (đều chỉ bind `127.0.0.1`): web và API `8080` (`LOCAL_HTTP_PORT`), Postgres `55432`
+(`LOCAL_POSTGRES_PORT`, user và database `adintel`, mật khẩu `adintel_local`), Redis `56379` (`LOCAL_REDIS_PORT`). Muốn
+đổi giá trị nào, tạo `deploy/.env.local` (đã gitignore) với các biến cùng tên như `prod.env.example`, ví dụ
+`GEMINI_API_KEY=...` để bật AI Insight; `ENV_FILE=đường/dẫn` để dùng file khác. `LOCAL_DRY_RUN=1` in lệnh Docker thay vì
+chạy.
 
 ## Kiểm tra cục bộ (không cần VPS)
 
