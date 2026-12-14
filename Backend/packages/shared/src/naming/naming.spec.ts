@@ -103,6 +103,32 @@ describe("parseCreativeName", () => {
     expect(parseCreativeName(spec, "ugc·x", CATALOG)).toMatchObject({ matched: true });
   });
 
+  it("splits on a space separator instead of on every character", () => {
+    const spec: NamingConventionSpec = {
+      separator: " ",
+      fields: [
+        { attribute: "format", position: 1 },
+        { attribute: "hook_type", position: 2 },
+      ],
+    };
+    expect(parseCreativeName(spec, "BS ugc question", CATALOG)).toEqual({
+      matched: true,
+      attributes: { format: "ugc", hook_type: "question" },
+    });
+  });
+
+  it("never reads one digit of a number as the value when the separator is whitespace", () => {
+    const spec: NamingConventionSpec = { separator: " ", fields: [{ attribute: "hook_seconds", position: 0 }] };
+    expect(parseCreativeName(spec, "15 ugc")).toEqual({ matched: true, attributes: { hook_seconds: "15" } });
+    const tab: NamingConventionSpec = { separator: "\t", fields: [{ attribute: "hook_seconds", position: 0 }] };
+    expect(parseCreativeName(tab, "15\tugc")).toEqual({ matched: true, attributes: { hook_seconds: "15" } });
+  });
+
+  it("keeps the spaces around a separator such as ' - '", () => {
+    const spec: NamingConventionSpec = { separator: " - ", fields: [{ attribute: "format", position: 1 }] };
+    expect(parseCreativeName(spec, "BS - ugc - x", CATALOG)).toEqual({ matched: true, attributes: { format: "ugc" } });
+  });
+
   it("accepts any well formed value when no catalog is given", () => {
     const result = parseCreativeName(CONVENTION, "BS_UGC_question_9x16_3");
     expect(result.matched).toBe(true);

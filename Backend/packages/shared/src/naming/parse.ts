@@ -39,8 +39,9 @@ export function resolveAttributeValue(
 // only listed values; without it any well formed value is accepted (preview of a draft convention).
 export function parseCreativeName(spec: NamingConventionSpec, name: string, catalog?: AttributeCatalog): ParseResult {
   if (spec.fields.length === 0 || spec.separator === "") return { matched: false, reason: "TOKEN_COUNT" };
+  // The separator is only brought to NFC, never trimmed: a space or tab separator must stay a real separator.
   const tokens = normalizeName(name)
-    .split(normalizeName(spec.separator))
+    .split(spec.separator.normalize("NFC"))
     .map((token) => token.trim());
   const needed = Math.max(...spec.fields.map((field) => field.position)) + 1;
   if (tokens.length < needed) return { matched: false, reason: "TOKEN_COUNT" };
