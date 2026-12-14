@@ -5,7 +5,7 @@ use sqlx::PgPool;
 pub(super) const FACT_DELIVERY_HOURLY: &str = "fact_delivery_hourly";
 
 pub(super) async fn read(pool: &PgPool) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
-    sqlx::query_scalar("SELECT observed_through FROM rollup_watermarks WHERE name = $1")
+    sqlx::query_scalar("SELECT observed_through FROM rollup_watermarks WHERE source_table = $1")
         .bind(FACT_DELIVERY_HOURLY)
         .fetch_optional(pool)
         .await
@@ -29,8 +29,8 @@ const OLDEST_OPEN: &str = "(SELECT min(xact_start) - interval '1 microsecond' FR
 
 pub(super) async fn advance(pool: &PgPool, observed_through: DateTime<Utc>) -> Result<(), sqlx::Error> {
     sqlx::query(&format!(
-        "INSERT INTO rollup_watermarks (name, observed_through) VALUES ($1, LEAST($2, now(), {OLDEST_OPEN})) \
-         ON CONFLICT (name) DO UPDATE SET \
+        "INSERT INTO rollup_watermarks (source_table, observed_through) VALUES ($1, LEAST($2, now(), {OLDEST_OPEN})) \
+         ON CONFLICT (source_table) DO UPDATE SET \
            observed_through = GREATEST(rollup_watermarks.observed_through, LEAST(EXCLUDED.observed_through, now())), \
            updated_at = now()"
     ))

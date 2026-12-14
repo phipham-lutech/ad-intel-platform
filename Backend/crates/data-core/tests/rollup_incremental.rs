@@ -228,7 +228,7 @@ async fn the_pass_records_how_far_it_got_and_a_fresh_start_rolls_up_all_stored_d
         "five days, rolled up two days per transaction"
     );
     let (stored, newest): (chrono::DateTime<chrono::Utc>, chrono::DateTime<chrono::Utc>) = sqlx::query_as(
-        "SELECT (SELECT observed_through FROM rollup_watermarks WHERE name = 'fact_delivery_hourly'), \
+        "SELECT (SELECT observed_through FROM rollup_watermarks WHERE source_table = 'fact_delivery_hourly'), \
                 (SELECT max(observed_at) FROM fact_delivery_hourly)",
     )
     .fetch_one(&db.pool)
