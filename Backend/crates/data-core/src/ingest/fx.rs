@@ -82,7 +82,8 @@ impl FxRates for PgFxRates {
     async fn latest_on_or_before(&self, currency: &str, date: NaiveDate) -> Result<Option<DatedRate>, Transient> {
         let row: Option<(NaiveDate, Decimal)> = sqlx::query_as(
             "SELECT rate_date, rate FROM fx_daily_rates \
-             WHERE ((source_currency = 'USD' AND target_currency = $1) OR (source_currency = $1 AND target_currency = 'USD')) \
+             WHERE ((source_currency = 'USD' AND target_currency = $1) \
+                OR (source_currency = $1 AND target_currency = 'USD')) \
              AND rate_date <= $2 \
              ORDER BY rate_date DESC, is_override DESC, (source_currency = 'USD') DESC \
              LIMIT 1",

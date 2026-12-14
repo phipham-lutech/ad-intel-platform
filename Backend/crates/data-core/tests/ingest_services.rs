@@ -1,6 +1,7 @@
 // Integration tests against real Redis, Postgres and an S3-compatible store (Floci in dev). Each test needs its own
-// environment variables and is skipped, with a note on stderr, when they are missing; set REQUIRE_INTEGRATION=1 to turn a
-// missing variable into a failure. Every test creates uniquely named streams, schemas and buckets and removes them.
+// environment variables and is skipped, with a note on stderr, when they are missing; set REQUIRE_INTEGRATION=1 to
+// turn a missing variable into a failure. Every test creates uniquely named streams, schemas and buckets and removes
+// them.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -103,14 +104,17 @@ impl TestSchema {
     }
 
     async fn insert_account(&self, platform: &str, external_id: &str, currency: &str, timezone: &str) {
-        sqlx::query("INSERT INTO ad_accounts (platform_code, external_id, name, currency, timezone) VALUES ($1, $2, 'Test', $3, $4)")
-            .bind(platform)
-            .bind(external_id)
-            .bind(currency)
-            .bind(timezone)
-            .execute(&self.pool)
-            .await
-            .unwrap();
+        sqlx::query(
+            "INSERT INTO ad_accounts (platform_code, external_id, name, currency, timezone) \
+             VALUES ($1, $2, 'Test', $3, $4)",
+        )
+        .bind(platform)
+        .bind(external_id)
+        .bind(currency)
+        .bind(timezone)
+        .execute(&self.pool)
+        .await
+        .unwrap();
     }
 
     async fn insert_rate(&self, date: &str, source: &str, target: &str, rate: &str, provider: &str, is_override: bool) {

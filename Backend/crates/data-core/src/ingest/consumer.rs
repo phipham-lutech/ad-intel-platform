@@ -161,7 +161,13 @@ impl Consumer {
     }
 
     fn leave_pending(&self, entry: &StreamEntry, stage: &str, detail: &str, stats: &mut TickStats) {
-        tracing::warn!(id = %entry.id, delivery = entry.delivery_count, stage, detail, "message left pending for a retry");
+        tracing::warn!(
+            id = %entry.id,
+            delivery = entry.delivery_count,
+            stage,
+            detail,
+            "message left pending for a retry"
+        );
         stats.left_pending += 1;
     }
 
@@ -180,7 +186,12 @@ impl Consumer {
         };
         match self.bus.dead_letter(entry, &letter).await {
             Ok(()) => {
-                tracing::warn!(id = %entry.id, reason = letter.code, detail = %letter.detail, "message moved to the dead-letter stream");
+                tracing::warn!(
+                    id = %entry.id,
+                    reason = letter.code,
+                    detail = %letter.detail,
+                    "message moved to the dead-letter stream"
+                );
                 stats.dead_lettered += 1;
             }
             Err(err) => {

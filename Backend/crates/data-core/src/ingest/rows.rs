@@ -122,7 +122,8 @@ impl fmt::Display for Warning {
                 minutes_past_hour,
             } => write!(
                 f,
-                "timezone {timezone} is {minutes_past_hour} minutes off the UTC+7 hour grid, rows keep the hour they start in"
+                "timezone {timezone} is {minutes_past_hour} minutes off the UTC+7 hour grid, \
+                 rows keep the hour they start in"
             ),
             Self::RepeatedHourSingleRow {
                 timezone,
