@@ -361,6 +361,26 @@ describe("meta pull handler, Meta errors", () => {
     expect(published).toHaveLength(0);
   });
 
+  it("treats a missing permission on one Ad Account as a stop for that job, not a bad token", async () => {
+    for (const code of [200, 294]) {
+      const denied: EdgeReply = {
+        status: 403,
+        body: { error: { message: "User does not have permission on this ad account", code, fbtrace_id: "Def" } },
+      };
+      const { run, credentials } = setup({ edges: { insights: denied } });
+      await expect(run(job())).rejects.toBeInstanceOf(UnrecoverableError);
+      expect(credentials.failures).toHaveLength(0);
+      expect(await credentials.load("cred-1")).toMatchObject({ status: "active" });
+    }
+  });
+
+  it("marks the credential as failed for a session error (code 102)", async () => {
+    const session: EdgeReply = { status: 400, body: { error: { message: "Session key invalid", code: 102 } } };
+    const { run, credentials } = setup({ edges: { insights: session } });
+    await expect(run(job())).rejects.toBeInstanceOf(UnrecoverableError);
+    expect(credentials.failures).toHaveLength(1);
+  });
+
   it("turns a quota error into a rate limit wait of the time Meta gives", async () => {
     const quota: EdgeReply = {
       status: 400,

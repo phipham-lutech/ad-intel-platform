@@ -24,6 +24,12 @@ export type FailureAction =
   | { action: "stop"; error: UnrecoverableError }
   | { action: "retry" };
 
+// Only an invalid, expired or revoked token (190 and its subcodes, 102 session) marks the shared credential. A missing
+// permission (200, 294) can belong to one Ad Account, for example the System User was removed from it, so it stops that
+// job only and leaves the other Ad Accounts on the same credential running.
+// UNVERIFIED(SPK-003): that 200 and 294 never mean a token problem on the insights and structure edges
+const TOKEN_ERROR_CODES: ReadonlySet<number> = new Set([102, 190]);
+
 export function classifyFailure(error: unknown): FailureAction {
   if (error instanceof MetaQuotaError) {
     return {
@@ -33,8 +39,11 @@ export function classifyFailure(error: unknown): FailureAction {
   }
   if (error instanceof GraphApiError) {
     const ref = metaErrorRefOf(error);
-    if (error.kind === "AUTH" && ref !== null) {
+    if (error.kind === "AUTH" && ref !== null && TOKEN_ERROR_CODES.has(error.metaCode ?? -1)) {
       return { action: "credential", rejection: { ref, message: error.metaMessage ?? error.message } };
+    }
+    if (error.kind === "AUTH") {
+      return { action: "stop", error: new UnrecoverableError(error.message) };
     }
     if (error.kind === "TRANSIENT") {
       return { action: "retry" };
