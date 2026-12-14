@@ -1,0 +1,268 @@
+import type {
+  AccountState,
+  BackfillDay,
+  BackfillPlan,
+  CredentialStatus,
+  DeliveryWatermark,
+  DiscoveredAccount,
+  DiscoveryCredential,
+  GapHour,
+  SavedAccount,
+  SchedulerStore,
+  TrackedAccount,
+  WatermarkStatus,
+} from "./types";
+import type { Pool, PoolClient } from "pg";
+
+interface TrackedRow {
+  id: string;
+  platform_code: string;
+  external_id: string;
+  credential_id: string;
+}
+
+const TRACKED_FROM = `
+  FROM ad_accounts a
+  JOIN credentials c ON c.id = a.credential_id AND c.status = 'active'
+  JOIN ad_platforms p ON p.code = a.platform_code AND p.is_active
+  WHERE a.is_tracked`;
+
+function trackedOf(row: TrackedRow): TrackedAccount {
+  return { id: row.id, platform: row.platform_code, externalId: row.external_id, credentialId: row.credential_id };
+}
+
+export class PgSchedulerStore implements SchedulerStore {
+  constructor(private readonly pool: Pool) {}
+
+  async trackedAccounts(): Promise<TrackedAccount[]> {
+    const result = await this.pool.query<TrackedRow>(
+      `SELECT a.id, a.platform_code, a.external_id, a.credential_id ${TRACKED_FROM}
+       ORDER BY a.platform_code, a.external_id`,
+    );
+    return result.rows.map(trackedOf);
+  }
+
+  async trackedAccount(adAccountId: string): Promise<TrackedAccount | null> {
+    const result = await this.pool.query<TrackedRow>(
+      `SELECT a.id, a.platform_code, a.external_id, a.credential_id ${TRACKED_FROM} AND a.id = $1`,
+      [adAccountId],
+    );
+    const row = result.rows[0];
+    return row ? trackedOf(row) : null;
+  }
+
+  async accountState(platform: string, externalId: string): Promise<AccountState | null> {
+    const result = await this.pool.query<{ is_tracked: boolean; status: CredentialStatus | null }>(
+      `SELECT a.is_tracked, c.status
+       FROM ad_accounts a LEFT JOIN credentials c ON c.id = a.credential_id
+       WHERE a.platform_code = $1 AND a.external_id = $2`,
+      [platform, externalId],
+    );
+    const row = result.rows[0];
+    return row ? { tracked: row.is_tracked, credentialStatus: row.status } : null;
+  }
+
+  async deliveryWatermarks(from: string, to: string): Promise<DeliveryWatermark[]> {
+    const result = await this.pool.query<{
+      ad_account_id: string;
+      reporting_date: string;
+      reporting_hour: number;
+      status: WatermarkStatus;
+      hourly_unavailable: boolean;
+    }>(
+      `SELECT w.ad_account_id, w.reporting_date::text AS reporting_date, w.reporting_hour::int AS reporting_hour,
+              w.status, w.hourly_unavailable
+       FROM ingestion_watermarks w
+       JOIN ad_accounts a ON a.id = w.ad_account_id AND a.is_tracked
+       WHERE w.kind = 'delivery' AND w.source = a.platform_code AND w.reporting_date BETWEEN $1::date AND $2::date`,
+      [from, to],
+    );
+    return result.rows.map((row) => ({
+      adAccountId: row.ad_account_id,
+      reportingDate: row.reporting_date,
+      reportingHour: row.reporting_hour,
+      status: row.status,
+      hourlyUnavailable: row.hourly_unavailable,
+    }));
+  }
+
+  async markGapHours(gaps: readonly GapHour[]): Promise<void> {
+    if (gaps.length === 0) {
+      return;
+    }
+    await this.pool.query(
+      `INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind, status)
+       SELECT t.source, t.ad_account_id, t.reporting_date, t.reporting_hour, 'delivery', 'gap_retrying'
+       FROM unnest($1::text[], $2::uuid[], $3::date[], $4::smallint[])
+         AS t (source, ad_account_id, reporting_date, reporting_hour)
+       ON CONFLICT (source, account_ref, reporting_date, reporting_hour, kind)
+       DO UPDATE SET status = 'gap_retrying' WHERE ingestion_watermarks.status = 'pending'`,
+      [
+        gaps.map((gap) => gap.account.platform),
+        gaps.map((gap) => gap.account.id),
+        gaps.map((gap) => gap.reportingDate),
+        gaps.map((gap) => gap.reportingHour),
+      ],
+    );
+  }
+
+  async plannedAccountIds(): Promise<ReadonlySet<string>> {
+    const result = await this.pool.query<{ ad_account_id: string }>("SELECT ad_account_id FROM backfill_plans");
+    return new Set(result.rows.map((row) => row.ad_account_id));
+  }
+
+  async createBackfillPlan(plan: BackfillPlan): Promise<void> {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await this.seed(client, plan);
+      await client.query(
+        `INSERT INTO backfill_plans (ad_account_id, window_from, window_to) VALUES ($1, $2::date, $3::date)
+         ON CONFLICT (ad_account_id) DO UPDATE SET
+           window_from = LEAST(backfill_plans.window_from, EXCLUDED.window_from),
+           window_to = GREATEST(backfill_plans.window_to, EXCLUDED.window_to),
+           planned_at = now(),
+           completed_at = NULL`,
+        [plan.account.id, plan.windowFrom, plan.windowTo],
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  private async seed(client: PoolClient, plan: BackfillPlan): Promise<void> {
+    await client.query(
+      `INSERT INTO ingestion_watermarks
+         (source, ad_account_id, reporting_date, reporting_hour, kind, status, hourly_unavailable)
+       SELECT $1, $2::uuid, t.reporting_date, t.reporting_hour, 'delivery', 'pending', t.hourly_unavailable
+       FROM unnest($3::date[], $4::smallint[], $5::boolean[]) AS t (reporting_date, reporting_hour, hourly_unavailable)
+       ON CONFLICT (source, account_ref, reporting_date, reporting_hour, kind) DO NOTHING`,
+      [
+        plan.account.platform,
+        plan.account.id,
+        plan.seeds.map((seed) => seed.reportingDate),
+        plan.seeds.map((seed) => seed.reportingHour),
+        plan.seeds.map((seed) => seed.hourlyUnavailable),
+      ],
+    );
+  }
+
+  async openBackfillDays(adAccountId?: string): Promise<BackfillDay[]> {
+    const result = await this.pool.query<
+      TrackedRow & { reporting_date: string; hours: number[]; hourly_unavailable: boolean }
+    >(
+      `SELECT a.id, a.platform_code, a.external_id, a.credential_id, w.reporting_date::text AS reporting_date,
+              array_agg(w.reporting_hour::int ORDER BY w.reporting_hour) AS hours,
+              bool_or(w.hourly_unavailable) AS hourly_unavailable
+       FROM backfill_plans bp
+       JOIN ad_accounts a ON a.id = bp.ad_account_id AND a.is_tracked
+       JOIN credentials c ON c.id = a.credential_id AND c.status = 'active'
+       JOIN ad_platforms p ON p.code = a.platform_code AND p.is_active
+       JOIN ingestion_watermarks w ON w.ad_account_id = a.id AND w.source = a.platform_code AND w.kind = 'delivery'
+         AND w.reporting_date BETWEEN bp.window_from AND bp.window_to AND w.status IN ('pending', 'gap_retrying')
+       WHERE bp.completed_at IS NULL AND ($1::uuid IS NULL OR a.id = $1::uuid)
+       GROUP BY a.id, a.platform_code, a.external_id, a.credential_id, w.reporting_date
+       ORDER BY a.id, w.reporting_date DESC`,
+      [adAccountId ?? null],
+    );
+    return result.rows.map((row) => ({
+      account: trackedOf(row),
+      reportingDate: row.reporting_date,
+      hours: row.hours,
+      hourlyUnavailable: row.hourly_unavailable,
+    }));
+  }
+
+  async completeFinishedPlans(): Promise<number> {
+    const result = await this.pool.query(
+      `UPDATE backfill_plans bp SET completed_at = now()
+       WHERE bp.completed_at IS NULL AND NOT EXISTS (
+         SELECT 1 FROM ingestion_watermarks w
+         WHERE w.ad_account_id = bp.ad_account_id AND w.kind = 'delivery'
+           AND w.reporting_date BETWEEN bp.window_from AND bp.window_to
+           AND w.status IN ('pending', 'gap_retrying'))`,
+    );
+    return result.rowCount ?? 0;
+  }
+
+  async activeCredentials(): Promise<DiscoveryCredential[]> {
+    const result = await this.pool.query<{
+      id: string;
+      platform_code: string;
+      kind: string;
+      secret_enc: string;
+      meta: Record<string, unknown>;
+    }>("SELECT id, platform_code, kind, secret_enc, meta FROM credentials WHERE status = 'active' ORDER BY created_at");
+    return result.rows.map((row) => ({
+      id: row.id,
+      platform: row.platform_code,
+      kind: row.kind,
+      secretEnc: row.secret_enc,
+      meta: row.meta,
+    }));
+  }
+
+  async upsertDiscoveredAccount(
+    credential: DiscoveryCredential,
+    account: DiscoveredAccount,
+    seenSpendAt: Date | null,
+  ): Promise<SavedAccount> {
+    const result = await this.pool.query<{ id: string; is_tracked: boolean }>(
+      `INSERT INTO ad_accounts (platform_code, external_id, name, currency, timezone, credential_id, last_seen_spend_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (platform_code, external_id) DO UPDATE SET
+         name = EXCLUDED.name,
+         credential_id = COALESCE(ad_accounts.credential_id, EXCLUDED.credential_id),
+         last_seen_spend_at = COALESCE(EXCLUDED.last_seen_spend_at, ad_accounts.last_seen_spend_at)
+       RETURNING id, is_tracked`,
+      [
+        credential.platform,
+        account.externalId,
+        account.name,
+        account.currency,
+        account.timezone,
+        credential.id,
+        seenSpendAt,
+      ],
+    );
+    const row = result.rows[0];
+    if (!row) {
+      throw new Error(`ad account ${account.externalId} was not stored`);
+    }
+    return { id: row.id, isTracked: row.is_tracked };
+  }
+
+  async openUntrackedAlert(adAccountId: string, platform: string): Promise<boolean> {
+    const result = await this.pool.query(
+      `INSERT INTO data_health_alerts (kind, ref) VALUES ('untracked_account', $1::jsonb)
+       ON CONFLICT (kind, ref) WHERE status = 'open' DO NOTHING`,
+      [JSON.stringify({ ad_account_id: adAccountId, platform })],
+    );
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async resolveUntrackedAlerts(adAccountIds: readonly string[]): Promise<number> {
+    if (adAccountIds.length === 0) {
+      return 0;
+    }
+    const result = await this.pool.query(
+      `UPDATE data_health_alerts SET status = 'resolved', resolved_at = now()
+       WHERE kind = 'untracked_account' AND status = 'open' AND ref->>'ad_account_id' = ANY($1::text[])`,
+      [adAccountIds],
+    );
+    return result.rowCount ?? 0;
+  }
+
+  async resolveTrackedAccountAlerts(): Promise<number> {
+    const result = await this.pool.query(
+      `UPDATE data_health_alerts SET status = 'resolved', resolved_at = now()
+       WHERE kind = 'untracked_account' AND status = 'open'
+         AND ref->>'ad_account_id' IN (SELECT id::text FROM ad_accounts WHERE is_tracked)`,
+    );
+    return result.rowCount ?? 0;
+  }
+}

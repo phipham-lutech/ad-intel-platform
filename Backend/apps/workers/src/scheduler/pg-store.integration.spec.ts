@@ -1,0 +1,271 @@
+import { PgSchedulerStore } from "./pg-store";
+import { connectTestPool, describePostgres, PostgresFixtures } from "./testing/postgres-test-kit";
+
+import type { DiscoveredAccount, TrackedAccount } from "./types";
+import type { Pool } from "pg";
+
+function trackedOf(account: {
+  id: string;
+  platform: string;
+  externalId: string;
+  credentialId: string;
+}): TrackedAccount {
+  return {
+    id: account.id,
+    platform: account.platform,
+    externalId: account.externalId,
+    credentialId: account.credentialId,
+  };
+}
+
+describePostgres("PgSchedulerStore on Postgres (needs TEST_DATABASE_URL with every migration applied)", () => {
+  let pool: Pool;
+  let fixtures: PostgresFixtures;
+  let store: PgSchedulerStore;
+
+  beforeAll(async () => {
+    pool = connectTestPool();
+    fixtures = new PostgresFixtures(pool);
+    store = new PgSchedulerStore(pool);
+    await fixtures.exclusive();
+  }, 130_000);
+
+  afterAll(async () => {
+    await fixtures.cleanup();
+    await pool.end();
+  });
+
+  it("lists a tracked Ad Account with an active credential and nothing else", async () => {
+    const active = await fixtures.account("meta");
+    const untracked = await fixtures.account("meta", { tracked: false });
+    const revoked = await fixtures.account("google", { credentialStatus: "error" });
+    const noCredential = await fixtures.account("tiktok", { credentialId: null });
+
+    const ids = new Set((await store.trackedAccounts()).map((account) => account.id));
+
+    expect(ids.has(active.id)).toBe(true);
+    for (const other of [untracked, revoked, noCredential]) {
+      expect(ids.has(other.id)).toBe(false);
+    }
+    expect(await store.trackedAccount(active.id)).toEqual(trackedOf(active));
+    expect(await store.trackedAccount(revoked.id)).toBeNull();
+  });
+
+  it("reads the tracked and credential state of an Ad Account by platform and external id", async () => {
+    const account = await fixtures.account("meta");
+    expect(await store.accountState("meta", account.externalId)).toEqual({ tracked: true, credentialStatus: "active" });
+    await pool.query("UPDATE credentials SET status = 'error' WHERE id = $1", [account.credentialId]);
+    expect(await store.accountState("meta", account.externalId)).toEqual({ tracked: true, credentialStatus: "error" });
+    expect(await store.accountState("meta", "nope")).toBeNull();
+  });
+
+  it("marks missing and pending hours gap_retrying and leaves ok and Anomaly Hold hours as they are", async () => {
+    const account = await fixtures.account("meta");
+    await fixtures.fillWatermarks(account, "2026-12-12", "2026-12-12", [1], "ok");
+    await fixtures.fillWatermarks(account, "2026-12-12", "2026-12-12", [2], "anomaly_hold");
+    await fixtures.fillWatermarks(account, "2026-12-12", "2026-12-12", [3], "pending");
+    const gap = (hour: number): { account: TrackedAccount; reportingDate: string; reportingHour: number } => ({
+      account: trackedOf(account),
+      reportingDate: "2026-12-12",
+      reportingHour: hour,
+    });
+
+    await store.markGapHours([gap(1), gap(2), gap(3), gap(4)]);
+
+    expect(await fixtures.statuses(account, "2026-12-12")).toEqual(
+      new Map([
+        [1, "ok"],
+        [2, "anomaly_hold"],
+        [3, "gap_retrying"],
+        [4, "gap_retrying"],
+      ]),
+    );
+  });
+
+  it("reads the delivery Watermarks of tracked Ad Accounts in a date range", async () => {
+    const account = await fixtures.account("google");
+    await fixtures.fillWatermarks(account, "2026-12-10", "2026-12-12", [0, 1], "ok");
+
+    const rows = (await store.deliveryWatermarks("2026-12-11", "2026-12-12")).filter(
+      (row) => row.adAccountId === account.id,
+    );
+
+    expect(rows).toHaveLength(4);
+    expect(rows.every((row) => row.status === "ok" && !row.hourlyUnavailable)).toBe(true);
+    expect(rows.map((row) => row.reportingDate).sort()).toEqual([
+      "2026-12-11",
+      "2026-12-11",
+      "2026-12-12",
+      "2026-12-12",
+    ]);
+  });
+
+  describe("backfill plan", () => {
+    const seeds = [
+      { reportingDate: "2026-12-04", reportingHour: 0, hourlyUnavailable: false },
+      { reportingDate: "2026-12-04", reportingHour: 1, hourlyUnavailable: false },
+      { reportingDate: "2026-12-01", reportingHour: 0, hourlyUnavailable: true },
+    ];
+
+    it("seeds pending Watermarks and the plan together, and reads the open days newest first", async () => {
+      const account = await fixtures.account("tiktok");
+      await store.createBackfillPlan({
+        account: trackedOf(account),
+        windowFrom: "2026-12-01",
+        windowTo: "2026-12-04",
+        seeds,
+      });
+
+      expect((await store.plannedAccountIds()).has(account.id)).toBe(true);
+      expect(await fixtures.statuses(account, "2026-12-04")).toEqual(
+        new Map([
+          [0, "pending"],
+          [1, "pending"],
+        ]),
+      );
+      const days = await store.openBackfillDays(account.id);
+      expect(days.map((day) => [day.reportingDate, day.hours, day.hourlyUnavailable])).toEqual([
+        ["2026-12-04", [0, 1], false],
+        ["2026-12-01", [0], true],
+      ]);
+    });
+
+    it("does not overwrite a finished hour when the same window is planned again", async () => {
+      const account = await fixtures.account("meta");
+      const plan = { account: trackedOf(account), windowFrom: "2026-12-01", windowTo: "2026-12-04", seeds };
+      await store.createBackfillPlan(plan);
+      await pool.query(
+        `UPDATE ingestion_watermarks SET status = 'ok', last_synced_at = now()
+         WHERE ad_account_id = $1 AND reporting_date = '2026-12-04'::date AND reporting_hour = 0`,
+        [account.id],
+      );
+
+      await store.createBackfillPlan(plan);
+
+      expect(await fixtures.statuses(account, "2026-12-04")).toEqual(
+        new Map([
+          [0, "ok"],
+          [1, "pending"],
+        ]),
+      );
+      expect((await store.openBackfillDays(account.id)).map((day) => [day.reportingDate, day.hours])).toEqual([
+        ["2026-12-04", [1]],
+        ["2026-12-01", [0]],
+      ]);
+    });
+
+    it("hides the days of an Ad Account with a revoked credential and shows them again with a new one", async () => {
+      const account = await fixtures.account("meta");
+      await store.createBackfillPlan({
+        account: trackedOf(account),
+        windowFrom: "2026-12-01",
+        windowTo: "2026-12-04",
+        seeds,
+      });
+      await pool.query("UPDATE credentials SET status = 'error' WHERE id = $1", [account.credentialId]);
+      expect(await store.openBackfillDays(account.id)).toEqual([]);
+      expect(await fixtures.statuses(account, "2026-12-04")).toEqual(
+        new Map([
+          [0, "pending"],
+          [1, "pending"],
+        ]),
+      );
+
+      const replacement = await fixtures.credential("meta");
+      await pool.query("UPDATE ad_accounts SET credential_id = $1 WHERE id = $2", [replacement, account.id]);
+
+      expect(await store.openBackfillDays(account.id)).toHaveLength(2);
+    });
+
+    it("completes a plan only when no hour of its window is pending or gap_retrying", async () => {
+      const account = await fixtures.account("meta");
+      await store.createBackfillPlan({
+        account: trackedOf(account),
+        windowFrom: "2026-12-01",
+        windowTo: "2026-12-04",
+        seeds,
+      });
+      await store.completeFinishedPlans();
+      const open = async (): Promise<boolean> =>
+        (
+          await pool.query("SELECT 1 FROM backfill_plans WHERE ad_account_id = $1 AND completed_at IS NULL", [
+            account.id,
+          ])
+        ).rowCount === 1;
+      expect(await open()).toBe(true);
+
+      await pool.query("UPDATE ingestion_watermarks SET status = 'ok' WHERE ad_account_id = $1", [account.id]);
+      await store.completeFinishedPlans();
+
+      expect(await open()).toBe(false);
+      expect(await store.openBackfillDays(account.id)).toEqual([]);
+    });
+  });
+
+  describe("discovery", () => {
+    const discovered = (externalId: string): DiscoveredAccount => ({
+      externalId,
+      name: "Found",
+      currency: "VND",
+      timezone: "Asia/Ho_Chi_Minh",
+      recentSpend: "10",
+    });
+
+    it("stores a new Ad Account untracked, keeps the flags of a known one and its currency", async () => {
+      const credentialId = await fixtures.credential("meta");
+      const credential = { id: credentialId, platform: "meta", kind: "test_token", secretEnc: "enc", meta: {} };
+      const external = `it-found-${credentialId.slice(0, 8)}`;
+
+      const created = await store.upsertDiscoveredAccount(
+        credential,
+        discovered(external),
+        new Date("2026-12-13T00:00:00Z"),
+      );
+      expect(created.isTracked).toBe(false);
+      await pool.query("UPDATE ad_accounts SET is_tracked = true, currency = 'USD' WHERE id = $1", [created.id]);
+
+      const again = await store.upsertDiscoveredAccount(credential, { ...discovered(external), name: "Renamed" }, null);
+
+      expect(again).toEqual({ id: created.id, isTracked: true });
+      const row = await pool.query<{ name: string; currency: string; last_seen_spend_at: Date | null }>(
+        "SELECT name, currency, last_seen_spend_at FROM ad_accounts WHERE id = $1",
+        [created.id],
+      );
+      expect(row.rows[0]?.name).toBe("Renamed");
+      expect(row.rows[0]?.currency).toBe("USD");
+      expect(row.rows[0]?.last_seen_spend_at?.toISOString()).toBe("2026-12-13T00:00:00.000Z");
+      await pool.query("DELETE FROM ad_accounts WHERE id = $1", [created.id]);
+    });
+
+    it("opens one untracked_account alert per Ad Account and resolves it on request", async () => {
+      const account = await fixtures.account("tiktok", { tracked: false });
+
+      expect(await store.openUntrackedAlert(account.id, "tiktok")).toBe(true);
+      expect(await store.openUntrackedAlert(account.id, "tiktok")).toBe(false);
+      const open = await pool.query(
+        `SELECT ref FROM data_health_alerts
+         WHERE kind = 'untracked_account' AND status = 'open' AND ref->>'ad_account_id' = $1`,
+        [account.id],
+      );
+      expect(open.rows).toEqual([{ ref: { ad_account_id: account.id, platform: "tiktok" } }]);
+
+      expect(await store.resolveUntrackedAlerts([account.id])).toBe(1);
+      expect(await store.resolveUntrackedAlerts([account.id])).toBe(0);
+      expect(await store.openUntrackedAlert(account.id, "tiktok")).toBe(true);
+    });
+
+    it("resolves the alert of an Ad Account that has become tracked", async () => {
+      const account = await fixtures.account("tiktok", { tracked: false });
+      await store.openUntrackedAlert(account.id, "tiktok");
+      await pool.query("UPDATE ad_accounts SET is_tracked = true WHERE id = $1", [account.id]);
+
+      expect(await store.resolveTrackedAccountAlerts()).toBeGreaterThanOrEqual(1);
+      const open = await pool.query(
+        `SELECT 1 FROM data_health_alerts
+         WHERE kind = 'untracked_account' AND status = 'open' AND ref->>'ad_account_id' = $1`,
+        [account.id],
+      );
+      expect(open.rowCount).toBe(0);
+    });
+  });
+});

@@ -1,0 +1,149 @@
+import { loadSchedulerConfig } from "./config";
+import { createScheduler, PLAN_JOB_NAME } from "./scheduler";
+import { QUEUE_NAMES, TICK_JOB_NAME, type QueueName } from "../runtime/queue-registry";
+import { MemoryJobSink } from "./testing/memory-sink";
+import { MemorySchedulerStore } from "./testing/memory-store";
+
+import type { PullContext, PullJobData } from "../runtime/pull-processor";
+import type { Job } from "bullmq";
+
+const NOW = Date.parse("2026-12-13T10:20:00+07:00");
+const ACCOUNT_ID = "5b2f8f4e-0f3c-4c1e-9d3f-111111111111";
+
+function setup(): { store: MemorySchedulerStore; sink: MemoryJobSink; scheduler: ReturnType<typeof createScheduler> } {
+  const store = new MemorySchedulerStore();
+  store.addCredential("cred-1", "meta");
+  store.addAccount({
+    id: ACCOUNT_ID,
+    platform: "meta",
+    externalId: "act_101",
+    isTracked: true,
+    credentialId: "cred-1",
+  });
+  const sink = new MemoryJobSink();
+  const scheduler = createScheduler({
+    store,
+    sink,
+    config: loadSchedulerConfig({ SCHEDULER_BACKFILL_DAYS: "10" }),
+    sources: {},
+    now: () => NOW,
+  });
+  return { store, sink, scheduler };
+}
+
+function tickJob(queue: string): Job {
+  return { name: TICK_JOB_NAME, data: { queue }, id: "1", queueName: queue } as unknown as Job;
+}
+
+const context = {} as PullContext;
+
+describe("createScheduler ticks", () => {
+  it("delivery-hot tick pushes T-0..T-2 for every tracked Ad Account", async () => {
+    const { sink, scheduler } = setup();
+    await scheduler.tick("delivery-hot")(tickJob("delivery-hot"));
+    expect(sink.jobs.map((job) => [job.queue, job.data.date])).toEqual([
+      ["delivery-hot", "2026-12-13"],
+      ["delivery-hot", "2026-12-12"],
+      ["delivery-hot", "2026-12-11"],
+    ]);
+  });
+
+  it("delivery-stabilize tick pushes T-3..T-7", async () => {
+    const { sink, scheduler } = setup();
+    await scheduler.tick("delivery-stabilize")(tickJob("delivery-stabilize"));
+    expect(sink.jobs.map((job) => job.data.date)).toEqual([
+      "2026-12-10",
+      "2026-12-09",
+      "2026-12-08",
+      "2026-12-07",
+      "2026-12-06",
+    ]);
+  });
+
+  it("structure-sync tick pushes one structure job", async () => {
+    const { sink, scheduler } = setup();
+    await scheduler.tick("structure-sync")(tickJob("structure-sync"));
+    expect(sink.jobs.map((job) => job.data.kind)).toEqual(["structure"]);
+  });
+
+  it("gap-recovery tick fills Gaps and also drives the backfill of new Ad Accounts", async () => {
+    const { store, sink, scheduler } = setup();
+    const result: unknown = await scheduler.tick("gap-recovery")(tickJob("gap-recovery"));
+    expect(result).toMatchObject({ gaps: { gapHours: expect.any(Number) as unknown }, backfill: { planned: 1 } });
+    expect(sink.jobs.some((job) => job.queue === "backfill")).toBe(true);
+    expect(sink.jobs.some((job) => job.data.hours !== undefined && job.queue !== "backfill")).toBe(true);
+    expect(store.plans.has(ACCOUNT_ID)).toBe(true);
+  });
+
+  it("account-discovery tick runs the discovery scan", async () => {
+    const { scheduler } = setup();
+    expect(await scheduler.tick("account-discovery")(tickJob("account-discovery"))).toMatchObject({ discovered: 0 });
+  });
+
+  it("pushes nothing for an Ad Account whose credential is revoked", async () => {
+    const { store, sink, scheduler } = setup();
+    store.setCredentialStatus("cred-1", "error");
+    for (const queue of ["delivery-hot", "delivery-stabilize", "structure-sync", "gap-recovery"] as const) {
+      await scheduler.tick(queue)(tickJob(queue));
+    }
+    expect(sink.jobs).toEqual([]);
+  });
+});
+
+describe("createScheduler queue handlers", () => {
+  it("adds the tick handler to the queues the scheduler fires", () => {
+    const { scheduler } = setup();
+    const withTick = QUEUE_NAMES.filter((name) => scheduler.queueHandlers(name).tick !== undefined);
+    expect(withTick.sort()).toEqual(
+      ["account-discovery", "delivery-hot", "delivery-stabilize", "gap-recovery", "structure-sync"].sort(),
+    );
+  });
+
+  it("guards the pull handlers of a queue with the credential check", async () => {
+    const { store, scheduler } = setup();
+    const calls: string[] = [];
+    const handlers = scheduler.queueHandlers("delivery-hot", {
+      meta: (data) => Promise.resolve(calls.push(data.accountId)),
+    });
+    const pull = handlers.pull;
+    if (typeof pull === "function" || pull === undefined) {
+      throw new Error("expected platform pull handlers");
+    }
+    const data: PullJobData = { platform: "meta", accountId: "act_101", date: "2026-12-12", kind: "delivery" };
+    await pull.meta?.(data, context);
+    store.setCredentialStatus("cred-1", "error");
+    await pull.meta?.(data, context);
+    expect(calls).toEqual(["act_101"]);
+  });
+
+  it("serves a plan job on the backfill queue that plans one Ad Account at once", async () => {
+    const { store, sink, scheduler } = setup();
+    const plan = scheduler.queueHandlers("backfill").jobs?.[PLAN_JOB_NAME];
+    expect(plan).toBeDefined();
+    const result: unknown = await plan?.({ name: PLAN_JOB_NAME, data: { adAccountId: ACCOUNT_ID } } as unknown as Job);
+    expect(result).toMatchObject({ planned: 1 });
+    expect(store.plans.has(ACCOUNT_ID)).toBe(true);
+    expect(sink.jobs.length).toBeGreaterThan(0);
+  });
+
+  it("rejects a plan job without an Ad Account id", async () => {
+    const { scheduler } = setup();
+    const plan = scheduler.queueHandlers("backfill").jobs?.[PLAN_JOB_NAME];
+    await expect(plan?.({ name: PLAN_JOB_NAME, data: {} } as unknown as Job)).rejects.toThrow(/plan job/);
+  });
+
+  it("has no scheduler handler for the queues it does not own", () => {
+    const { scheduler } = setup();
+    const names: QueueName[] = [
+      "fx-daily",
+      "cohort-maturity",
+      "mmp-hot",
+      "enrichment-sync",
+      "ai-attributes",
+      "ai-insights",
+    ];
+    for (const name of names) {
+      expect(scheduler.queueHandlers(name)).toEqual({});
+    }
+  });
+});

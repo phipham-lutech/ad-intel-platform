@@ -1,0 +1,120 @@
+import { UnrecoverableError, type Processor } from "bullmq";
+import { z } from "zod";
+
+import { reconcileBackfill, type BackfillReport } from "./backfill";
+import { guardPullHandlers } from "./credential-guard";
+import { runAccountDiscovery, type AccountDiscoverySources, type DiscoveryReport } from "./discovery";
+import { runGapRecovery, type GapRecoveryReport } from "./gap-recovery";
+import { reportingDateOf } from "./reporting-time";
+import { planTierJobs, type TierQueue } from "./tiers";
+
+import type { SchedulerConfig } from "./config";
+import type { JobSink } from "./pull-jobs";
+import type { SchedulerStore } from "./types";
+import type { PlatformPullHandlers, PullHandler } from "../runtime/pull-processor";
+import type { QueueName } from "../runtime/queue-registry";
+import type { QueueWorkerHandlers } from "../runtime/worker-runtime";
+
+export const PLAN_JOB_NAME = "plan";
+
+export type SchedulerTickQueue = TierQueue | "gap-recovery" | "account-discovery";
+
+const TICK_QUEUES: readonly QueueName[] = [
+  "delivery-hot",
+  "delivery-stabilize",
+  "structure-sync",
+  "gap-recovery",
+  "account-discovery",
+];
+
+const planJobSchema = z.object({ adAccountId: z.uuid() });
+
+export interface SchedulerDeps {
+  store: SchedulerStore;
+  sink: JobSink;
+  config: SchedulerConfig;
+  sources?: AccountDiscoverySources;
+  now?: () => number;
+}
+
+export interface TierReport {
+  jobs: number;
+}
+
+export interface GapTickReport {
+  gaps: GapRecoveryReport;
+  backfill: BackfillReport;
+}
+
+export interface Scheduler {
+  tick(queue: SchedulerTickQueue): Processor;
+  queueHandlers(queue: QueueName, pull?: PullHandler<unknown> | PlatformPullHandlers<unknown>): QueueWorkerHandlers;
+  runTier(queue: TierQueue): Promise<TierReport>;
+  runGapRecovery(): Promise<GapTickReport>;
+  runBackfill(adAccountId?: string): Promise<BackfillReport>;
+  runDiscovery(): Promise<DiscoveryReport>;
+}
+
+function isTickQueue(queue: QueueName): queue is SchedulerTickQueue {
+  return TICK_QUEUES.includes(queue);
+}
+
+export function createScheduler(deps: SchedulerDeps): Scheduler {
+  const now = deps.now ?? Date.now;
+  const gapDeps = { store: deps.store, sink: deps.sink, config: deps.config, now };
+
+  const runTier = async (queue: TierQueue): Promise<TierReport> => {
+    const accounts = await deps.store.trackedAccounts();
+    const jobs = planTierJobs(queue, accounts, reportingDateOf(now()));
+    if (jobs.length > 0) {
+      await deps.sink.enqueue(jobs);
+    }
+    return { jobs: jobs.length };
+  };
+
+  const runBackfill = (adAccountId?: string): Promise<BackfillReport> =>
+    reconcileBackfill(gapDeps, adAccountId === undefined ? {} : { adAccountId });
+
+  const runGap = async (): Promise<GapTickReport> => ({
+    gaps: await runGapRecovery(gapDeps),
+    backfill: await runBackfill(),
+  });
+
+  const runDiscovery = (): Promise<DiscoveryReport> =>
+    runAccountDiscovery({ store: deps.store, sources: deps.sources ?? {}, config: deps.config, now });
+
+  const tick = (queue: SchedulerTickQueue): Processor => {
+    switch (queue) {
+      case "gap-recovery":
+        return runGap;
+      case "account-discovery":
+        return runDiscovery;
+      default:
+        return () => runTier(queue);
+    }
+  };
+
+  const plan: Processor = async (job) => {
+    const parsed = planJobSchema.safeParse(job.data);
+    if (!parsed.success) {
+      throw new UnrecoverableError(`invalid plan job data: ${parsed.error.message}`);
+    }
+    return reconcileBackfill(gapDeps, { adAccountId: parsed.data.adAccountId, force: true });
+  };
+
+  const queueHandlers: Scheduler["queueHandlers"] = (queue, pull) => {
+    const handlers: QueueWorkerHandlers = {};
+    if (pull) {
+      handlers.pull = guardPullHandlers(deps.store, pull);
+    }
+    if (isTickQueue(queue)) {
+      handlers.tick = tick(queue);
+    }
+    if (queue === "backfill") {
+      handlers.jobs = { [PLAN_JOB_NAME]: plan };
+    }
+    return handlers;
+  };
+
+  return { tick, queueHandlers, runTier, runGapRecovery: runGap, runBackfill, runDiscovery };
+}
