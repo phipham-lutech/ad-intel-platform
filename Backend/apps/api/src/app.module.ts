@@ -6,6 +6,9 @@ import { AnalyticsModule } from "./modules/analytics/analytics.module";
 import { ConnectionsModule } from "./modules/connections/connections.module";
 import { AttributesModule } from "./modules/creatives/attributes/attributes.module";
 import { CreativeIdentityModule } from "./modules/creatives/identity/identity.module";
+import { DataHealthModule } from "./modules/data-health/data-health.module";
+import { FormulasModule } from "./modules/formulas/formulas.module";
+import { FxModule } from "./modules/fx/fx.module";
 import { AdminModule } from "./modules/iam/admin/admin.module";
 import { ApiKeysModule } from "./modules/iam/api-keys/api-keys.module";
 import { AuditModule } from "./modules/iam/audit/audit.module";
@@ -26,6 +29,9 @@ import { ContractModule } from "./openapi/contract/contract.module";
     CreativeIdentityModule,
     AnalyticsModule,
     RecommendationsModule,
+    DataHealthModule,
+    FormulasModule,
+    FxModule,
     ContractModule,
     ObservabilityModule,
   ],

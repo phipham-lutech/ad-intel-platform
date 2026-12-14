@@ -1,4 +1,3 @@
-import { Body, Controller, HttpStatus, Param, Query } from "@nestjs/common";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 
 import {
@@ -14,10 +13,8 @@ import {
   UUID_EXAMPLE,
   uuidProperty,
 } from "./common.dto";
-import { ContractTag, Endpoint, notImplemented } from "./endpoint";
-import { RequirePermission } from "../../modules/iam/rbac/access.decorators";
 
-import type { CursorPage, ItemList, Os } from "./common.dto";
+import type { Os } from "./common.dto";
 
 const GAP_STATUS_VALUES = ["pending", "gap_retrying"] as const;
 const HOLD_STATUS_VALUES = ["open", "released"] as const;
@@ -33,7 +30,6 @@ const ALERT_KIND_VALUES = [
 ] as const;
 const ALERT_STATUS_VALUES = ["open", "resolved"] as const;
 const FORMULA_STATUS_VALUES = ["draft", "active", "retired"] as const;
-const ID_PARAM = { id: { format: "uuid" as const } };
 
 export class Gap {
   @platformProperty()
@@ -276,95 +272,4 @@ export class FxRateOverride {
 
   @ApiProperty({ type: String, pattern: DECIMAL_PATTERN, example: "25420.0000" })
   rate!: string;
-}
-
-@ContractTag("data-health")
-@Controller("data-health")
-export class DataHealthContractController {
-  @RequirePermission("data_health.view")
-  @Endpoint.get("gaps", { operationId: "listGaps", summary: "Missing or retrying hours", response: GapPage })
-  listGaps(@Query() query: DataHealthQuery): CursorPage<Gap> {
-    return notImplemented({ query });
-  }
-
-  @RequirePermission("data_health.view")
-  @Endpoint.get("anomaly-holds", {
-    operationId: "listAnomalyHolds",
-    summary: "Anomaly Holds",
-    response: AnomalyHoldPage,
-  })
-  listAnomalyHolds(@Query() query: AnomalyHoldQuery): CursorPage<AnomalyHold> {
-    return notImplemented({ query });
-  }
-
-  @RequirePermission("data_health.release_hold")
-  @Endpoint.post("anomaly-holds/:id/release", {
-    operationId: "releaseAnomalyHold",
-    summary: "Release an Anomaly Hold",
-    response: AnomalyHold,
-    status: HttpStatus.OK,
-    params: ID_PARAM,
-  })
-  releaseAnomalyHold(@Param("id") id: string): AnomalyHold {
-    return notImplemented({ id });
-  }
-
-  @RequirePermission("data_health.view")
-  @Endpoint.get("alerts", { operationId: "listDataHealthAlerts", summary: "Alerts", response: DataHealthAlertPage })
-  listAlerts(@Query() query: DataHealthAlertQuery): CursorPage<DataHealthAlert> {
-    return notImplemented({ query });
-  }
-}
-
-@ContractTag("formulas")
-@Controller()
-export class FormulaFxContractController {
-  @RequirePermission("formulas.view")
-  @Endpoint.get("formula-versions", {
-    operationId: "listFormulaVersions",
-    summary: "Formula Versions",
-    response: FormulaVersionList,
-  })
-  listFormulaVersions(): ItemList<FormulaVersion> {
-    return notImplemented();
-  }
-
-  @RequirePermission("formulas.manage")
-  @Endpoint.post("formula-versions", {
-    operationId: "createFormulaVersion",
-    summary: "Create a draft Formula Version",
-    response: FormulaVersion,
-  })
-  createFormulaVersion(@Body() body: FormulaVersionInput): FormulaVersion {
-    return notImplemented({ body });
-  }
-
-  @RequirePermission("formulas.manage")
-  @Endpoint.post("formula-versions/:id/activate", {
-    operationId: "activateFormulaVersion",
-    summary: "Activate a draft Formula Version (step-up)",
-    response: FormulaVersion,
-    status: HttpStatus.OK,
-    params: ID_PARAM,
-  })
-  activateFormulaVersion(@Param("id") id: string): FormulaVersion {
-    return notImplemented({ id });
-  }
-
-  @RequirePermission("fx.view")
-  @Endpoint.get("fx-rates", { operationId: "listFxRates", summary: "FX Rates per day", response: FxRateList })
-  listFxRates(@Query() query: FxRateQuery): ItemList<FxRate> {
-    return notImplemented({ query });
-  }
-
-  @RequirePermission("fx.override")
-  @Endpoint.put("fx-rates/:date", {
-    operationId: "overrideFxRate",
-    summary: "Override the FX Rate of a day (step-up)",
-    response: FxRate,
-    params: { date: { format: "date" } },
-  })
-  overrideFxRate(@Param("date") date: string, @Body() body: FxRateOverride): FxRate {
-    return notImplemented({ date, body });
-  }
 }

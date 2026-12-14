@@ -52,6 +52,15 @@ const IMPLEMENTED = new Set([
   "POST /creatives/{id}/split",
   "POST /recommendations",
   "PATCH /recommendations/{id}",
+  "GET /data-health/gaps",
+  "GET /data-health/anomaly-holds",
+  "POST /data-health/anomaly-holds/{id}/release",
+  "GET /data-health/alerts",
+  "GET /formula-versions",
+  "POST /formula-versions",
+  "POST /formula-versions/{id}/activate",
+  "GET /fx-rates",
+  "PUT /fx-rates/{date}",
 ]);
 
 const METHODS = ["get", "post", "put", "patch", "delete"] as const;
