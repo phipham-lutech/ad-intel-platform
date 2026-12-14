@@ -181,6 +181,27 @@ describe("dashboard API reads through data-core", () => {
     });
   });
 
+  describe("data-core that breaks the App Scope", () => {
+    it.each([
+      ["campaigns", `/campaigns?${RANGE}`],
+      ["creatives", `/creatives?${RANGE}`],
+    ])("answers 503 instead of leaking another App's %s", async (_name, path) => {
+      core.ignoresAppScope = true;
+      const response = await get(path, bj);
+      expect(response.status).toBe(503);
+      expect(response.body).toEqual({ code: "ANALYTICS_UNAVAILABLE" });
+      expect(JSON.stringify(response.body)).not.toContain(SM);
+    });
+
+    it("answers 503 when the Campaign detail data-core sent belongs to another App", async () => {
+      core.data.details.splice(0, core.data.details.length, detailFor(BJ_CAMPAIGN, SM));
+      core.ignoresAppScope = true;
+      const response = await get(`/campaigns/${BJ_CAMPAIGN}`, bj);
+      expect(response.status).toBe(503);
+      expect(response.body).toEqual({ code: "ANALYTICS_UNAVAILABLE" });
+    });
+  });
+
   describe("access", () => {
     it("turns away a caller who is not signed in", async () => {
       expect((await t.request("GET", `/campaigns?${RANGE}`)).status).toBe(401);

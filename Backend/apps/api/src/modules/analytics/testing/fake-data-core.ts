@@ -28,8 +28,14 @@ export interface FakeDataCoreData {
 export class FakeDataCore implements DataCoreAnalytics {
   readonly queries: { endpoint: string; query: unknown }[] = [];
   failing = false;
+  // Simulates a data-core bug that serves rows of every App, whatever app_ids says.
+  ignoresAppScope = false;
 
   constructor(readonly data: FakeDataCoreData) {}
+
+  private inScope(appIds: readonly string[], appId: string): boolean {
+    return this.ignoresAppScope || appIds.includes(appId);
+  }
 
   private record(endpoint: string, query: unknown): void {
     this.queries.push({ endpoint, query });
@@ -45,7 +51,7 @@ export class FakeDataCore implements DataCoreAnalytics {
     this.record("campaign-list", query);
     const rows = this.data.campaigns.filter(
       (row) =>
-        query.app_ids.includes(row.app_id) &&
+        this.inScope(query.app_ids, row.app_id) &&
         (query.os === null || row.os === query.os) &&
         (query.platform_code === null || row.platform_code === query.platform_code),
     );
@@ -55,14 +61,15 @@ export class FakeDataCore implements DataCoreAnalytics {
   campaignDetail(query: AnalyticsCampaignDetailQuery): Promise<AnalyticsCampaignDetail | null> {
     this.record("campaign-detail", query);
     const found = this.data.details.find(
-      (detail) => detail.campaign.campaign_id === query.campaign_id && query.app_ids.includes(detail.campaign.app_id),
+      (detail) =>
+        detail.campaign.campaign_id === query.campaign_id && this.inScope(query.app_ids, detail.campaign.app_id),
     );
     return Promise.resolve(found ?? null);
   }
 
   creativeList(query: AnalyticsCreativeListQuery): Promise<AnalyticsCreativeList> {
     this.record("creative-list", query);
-    const rows = this.data.creatives.filter((row) => query.app_ids.includes(row.app_id));
+    const rows = this.data.creatives.filter((row) => this.inScope(query.app_ids, row.app_id));
     return Promise.resolve({ schema_version: 1, rows, next_cursor: null, total: rows.length });
   }
 

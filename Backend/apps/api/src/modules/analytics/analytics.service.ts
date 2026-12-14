@@ -1,6 +1,6 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 
-import { CampaignNotFoundError } from "./analytics.errors";
+import { AnalyticsUnavailableError, CampaignNotFoundError } from "./analytics.errors";
 import { mapCampaignDetail, mapCampaignPage, mapCreativePage, mapOverview } from "./analytics.mapper";
 import {
   campaignDetailQuerySchema,
@@ -47,6 +47,8 @@ const CREATIVE_SORT = {
 // ids from Postgres to dress the answer, and never works out a metric (ADR 0001).
 @Injectable()
 export class AnalyticsService {
+  private readonly logger = new Logger(AnalyticsService.name);
+
   constructor(
     @Inject(DATA_CORE_ANALYTICS) private readonly core: DataCoreAnalytics,
     @Inject(ANALYTICS_READ_REPOSITORY) private readonly repository: AnalyticsReadRepository,
@@ -58,6 +60,17 @@ export class AnalyticsService {
   private async allowedAppIds(scope: AppScope, requested: string | undefined): Promise<string[]> {
     const assigned = scope.isAll ? await this.repository.allAppIds() : [...scope.appIds];
     return requested === undefined ? assigned : assigned.filter((appId) => appId === requested);
+  }
+
+  // data-core is trusted to honour app_ids, but a row of an App outside the scope must never reach the caller. Dropping
+  // it would leave a short page with a wrong cursor, so the whole answer is refused as a contract break.
+  private assertInScope(endpoint: string, allowed: readonly string[], appIds: readonly string[]): void {
+    const foreign = appIds.filter((appId) => !allowed.includes(appId));
+    if (foreign.length === 0) return;
+    this.logger.error(
+      `data-core ${endpoint} returned rows of Apps outside app_ids: ${[...new Set(foreign)].join(", ")}`,
+    );
+    throw new AnalyticsUnavailableError();
   }
 
   async overview(scope: AppScope, rawQuery: unknown): Promise<Plain<Overview>> {
@@ -74,8 +87,9 @@ export class AnalyticsService {
 
   async listCampaigns(scope: AppScope, rawQuery: unknown): Promise<CursorPage<Plain<CampaignRow>>> {
     const query = parseQuery(campaignListQuerySchema, rawQuery);
+    const appIds = await this.allowedAppIds(scope, query.app_id);
     const answer = await this.core.campaignList({
-      app_ids: await this.allowedAppIds(scope, query.app_id),
+      app_ids: appIds,
       os: query.os ?? null,
       platform_code: query.platform ?? null,
       range: { from: query.from, to: query.to },
@@ -86,6 +100,11 @@ export class AnalyticsService {
       cursor: query.cursor ?? null,
       limit: query.limit,
     });
+    this.assertInScope(
+      "campaign-list",
+      appIds,
+      answer.rows.map((row) => row.app_id),
+    );
     const appNames = await this.repository.appNames([...new Set(answer.rows.map((row) => row.app_id))]);
     return mapCampaignPage(answer, appNames);
   }
@@ -107,6 +126,7 @@ export class AnalyticsService {
       cohort_age: PRIMARY_COHORT_AGE,
     });
     if (answer === null) throw new CampaignNotFoundError();
+    this.assertInScope("campaign-detail", [header.appId], [answer.campaign.app_id]);
 
     const [appNames, weights, recommendation, creativeFacts] = await Promise.all([
       this.repository.appNames([answer.campaign.app_id]),
@@ -128,8 +148,9 @@ export class AnalyticsService {
 
   async listCreatives(scope: AppScope, rawQuery: unknown): Promise<CursorPage<Plain<CreativeRow>>> {
     const query = parseQuery(creativeListQuerySchema, rawQuery);
+    const appIds = await this.allowedAppIds(scope, query.app_id);
     const answer = await this.core.creativeList({
-      app_ids: await this.allowedAppIds(scope, query.app_id),
+      app_ids: appIds,
       os: query.os ?? null,
       platform_code: query.platform ?? null,
       range: { from: query.from, to: query.to },
@@ -144,6 +165,11 @@ export class AnalyticsService {
       cursor: query.cursor ?? null,
       limit: query.limit,
     });
+    this.assertInScope(
+      "creative-list",
+      appIds,
+      answer.rows.map((row) => row.app_id),
+    );
     const facts = await this.repository.creativeFacts([...new Set(answer.rows.map((row) => row.creative_id))]);
     return mapCreativePage(answer, facts);
   }
