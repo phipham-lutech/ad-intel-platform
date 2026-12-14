@@ -1,6 +1,6 @@
 import { Module } from "@nestjs/common";
 
-import { AnalyticsContractController, CreativesContractController } from "./analytics.contract";
+import { CreativesContractController } from "./analytics.contract";
 import { CatalogContractController } from "./catalog.contract";
 import { InsightsContractController } from "./insights.contract";
 import { DataHealthContractController, FormulaFxContractController } from "./operations.contract";
@@ -8,7 +8,6 @@ import { DataHealthContractController, FormulaFxContractController } from "./ope
 @Module({
   controllers: [
     CatalogContractController,
-    AnalyticsContractController,
     CreativesContractController,
     InsightsContractController,
     DataHealthContractController,

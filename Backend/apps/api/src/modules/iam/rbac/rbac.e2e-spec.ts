@@ -194,7 +194,7 @@ describe("access rules on the real routes", () => {
       status: 403,
       body: { code: "PERMISSION_DENIED", params: { permissions: ["connections.manage"] } },
     });
-    expect((await t.request("GET", "/overview", { headers: viewer })).status).toBe(501);
+    expect((await t.request("GET", "/insights", { headers: viewer })).status).toBe(501);
   });
 
   it("lets an operator with a formulas.manage grant create a Formula Version, and nobody else", async () => {
@@ -211,7 +211,7 @@ describe("access rules on the real routes", () => {
       status: 403,
       body: { code: "PERMISSION_DENIED", params: { permissions: ["users.manage"] } },
     });
-    expect((await t.request("GET", "/overview", { headers: admin })).status).toBe(501);
+    expect((await t.request("GET", "/insights", { headers: admin })).status).toBe(501);
   });
 
   it("reads a User's overrides with users.view but changes them only with users.manage", async () => {

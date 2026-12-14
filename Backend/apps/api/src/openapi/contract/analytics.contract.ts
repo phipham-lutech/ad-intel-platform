@@ -1,22 +1,10 @@
-import { Controller, Param, Query } from "@nestjs/common";
+import { Controller, Param } from "@nestjs/common";
 import { ApiProperty } from "@nestjs/swagger";
 
 import { UUID_EXAMPLE } from "./common.dto";
 import { ContractTag, Endpoint, notImplemented } from "./endpoint";
-import {
-  CampaignDetail,
-  CampaignListQuery,
-  CampaignPage,
-  CreativeDetail,
-  CreativeListQuery,
-  CreativePage,
-  Overview,
-  OverviewQuery,
-} from "./evaluation.dto";
+import { CreativeDetail } from "./evaluation.dto";
 import { RequirePermission } from "../../modules/iam/rbac/access.decorators";
-
-import type { CursorPage } from "./common.dto";
-import type { CampaignRow, CreativeRow } from "./evaluation.dto";
 
 const ID_PARAM = { id: { format: "uuid" as const } };
 
@@ -56,42 +44,9 @@ export class CreativeSplitRequest {
   platform_media_ids!: string[];
 }
 
-@ContractTag("analytics")
-@Controller()
-export class AnalyticsContractController {
-  @RequirePermission("overview.view")
-  @Endpoint.get("overview", { operationId: "getOverview", summary: "KPIs and daily series", response: Overview })
-  overview(@Query() query: OverviewQuery): Overview {
-    return notImplemented({ query });
-  }
-
-  @RequirePermission("campaigns.view")
-  @Endpoint.get("campaigns", { operationId: "listCampaigns", summary: "Campaigns", response: CampaignPage })
-  listCampaigns(@Query() query: CampaignListQuery): CursorPage<CampaignRow> {
-    return notImplemented({ query });
-  }
-
-  @RequirePermission("campaigns.view")
-  @Endpoint.get("campaigns/:id", {
-    operationId: "getCampaign",
-    summary: "Campaign with Gate, Score, Cohort curve and Velocity",
-    response: CampaignDetail,
-    params: ID_PARAM,
-  })
-  getCampaign(@Param("id") id: string): CampaignDetail {
-    return notImplemented({ id });
-  }
-}
-
 @ContractTag("creatives")
 @Controller("creatives")
 export class CreativesContractController {
-  @RequirePermission("creatives.view")
-  @Endpoint.get("", { operationId: "listCreatives", summary: "Creatives", response: CreativePage })
-  listCreatives(@Query() query: CreativeListQuery): CursorPage<CreativeRow> {
-    return notImplemented({ query });
-  }
-
   @RequirePermission("creatives.view")
   @Endpoint.get(":id", {
     operationId: "getCreative",

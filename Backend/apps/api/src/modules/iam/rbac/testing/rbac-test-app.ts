@@ -34,8 +34,8 @@ export interface RbacTestAppOptions {
   // Build the whole AppModule (every real route) instead of AuthModule + RbacModule + the given controllers.
   fullApp?: boolean;
   controllers?: Type[];
-  // Extra providers to replace, for modules that bring their own repositories.
-  overrides?: { token: symbol; value: unknown }[];
+  // Extra providers to replace, for modules that bring their own repositories or talk to another service.
+  overrides?: { token: symbol | string; value: unknown }[];
   repository?: MemoryAccessRepository;
   // Extra provider overrides applied after the in-memory IAM stores, e.g. for modules outside IAM.
   configure?: (builder: TestingModuleBuilder) => TestingModuleBuilder;

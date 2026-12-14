@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 
 import { HealthController } from "./health.controller";
+import { AnalyticsModule } from "./modules/analytics/analytics.module";
 import { ConnectionsModule } from "./modules/connections/connections.module";
 import { AttributesModule } from "./modules/creatives/attributes/attributes.module";
 import { CreativeIdentityModule } from "./modules/creatives/identity/identity.module";
@@ -22,6 +23,7 @@ import { ContractModule } from "./openapi/contract/contract.module";
     ConnectionsModule,
     AttributesModule,
     CreativeIdentityModule,
+    AnalyticsModule,
     ContractModule,
     ObservabilityModule,
   ],

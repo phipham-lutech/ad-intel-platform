@@ -111,8 +111,8 @@ export class EvaluationSummary {
   @labelProperty()
   label!: Label;
 
-  @decimalProperty("91.4")
-  data_trust!: string;
+  @decimalProperty("91.4", true)
+  data_trust!: string | null;
 
   @ApiProperty({ type: Boolean, example: false })
   platform_only!: boolean;
@@ -378,8 +378,8 @@ export class OverviewKpis {
   @ApiProperty({ type: Number, example: 12 })
   winners!: number;
 
-  @decimalProperty("91.4")
-  data_trust!: string;
+  @decimalProperty("91.4", true)
+  data_trust!: string | null;
 }
 
 export class OverviewDailyPoint {

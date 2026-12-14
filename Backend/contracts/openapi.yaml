@@ -922,6 +922,22 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: from
+          required: false
+          in: query
+          description: "Start of the range of the Totals, trend and Cohort curve. Default: 30 days ending today (UTC+7)"
+          schema:
+            format: date
+            example: 2026-11-13
+            type: string
+        - name: to
+          required: false
+          in: query
+          description: Required with from
+          schema:
+            format: date
+            example: 2026-12-12
+            type: string
       responses:
         "200":
           description: Success
@@ -4634,7 +4650,9 @@ components:
           allOf:
             - $ref: "#/components/schemas/Label"
         data_trust:
-          type: string
+          type:
+            - string
+            - "null"
           pattern: ^-?\d+(\.\d+)?$
           example: "91.4"
         platform_only:
@@ -5486,7 +5504,9 @@ components:
           type: number
           example: 12
         data_trust:
-          type: string
+          type:
+            - string
+            - "null"
           pattern: ^-?\d+(\.\d+)?$
           example: "91.4"
       required:
