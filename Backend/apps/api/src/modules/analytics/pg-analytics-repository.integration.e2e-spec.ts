@@ -44,10 +44,12 @@ suite("PgAnalyticsReadRepository against Postgres", () => {
     await pool.query("DELETE FROM formula_versions WHERE app_id IN (SELECT id FROM apps WHERE bundle_id LIKE $1)", [
       `${TAG}%`,
     ]);
+    await pool.query("ALTER TABLE naming_conventions DISABLE TRIGGER naming_conventions_freeze");
     await pool.query(
       "DELETE FROM naming_conventions WHERE ad_account_id IN (SELECT id FROM ad_accounts WHERE external_id LIKE $1)",
       [`${TAG}%`],
     );
+    await pool.query("ALTER TABLE naming_conventions ENABLE TRIGGER naming_conventions_freeze");
     await pool.query("DELETE FROM ad_accounts WHERE external_id LIKE $1", [`${TAG}%`]);
     await pool.query("DELETE FROM apps WHERE bundle_id LIKE $1", [`${TAG}%`]);
   }

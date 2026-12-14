@@ -140,7 +140,7 @@ suite("rbac against real Postgres and Redis", () => {
       status: 403,
       body: { code: "PERMISSION_DENIED", params: { permissions: ["connections.manage"] } },
     });
-    expect((await call("GET", "/overview", headers)).status).toBe(501);
+    expect((await call("GET", "/overview", headers)).status).toBe(400);
     expect((await call("GET", "/auth/me", headers)).status).toBe(200);
   });
 
