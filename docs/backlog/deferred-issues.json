@@ -1605,6 +1605,39 @@
       "linked_task": "AI-005",
       "estimated_effort": 1,
       "status": "open"
+    },
+    {
+      "id": "DEF-API002-01",
+      "severity": "low",
+      "title": "data-core chưa xử lý event anomaly.released và chưa ghi ref.hold_id cho alert anomaly",
+      "evidence": "API-002 thêm event anomaly.released vào events.v1 khi operator nhả Anomaly Hold và đóng alert kind=anomaly có ref.hold_id = id của hold. Writer của CORE-004 chưa tồn tại nên chưa có bên đọc event (ghi fact từ Raw Payload r2_key, đặt watermark ok, xóa cache Cost Export) và chưa có bên ghi ref.hold_id",
+      "origin": "API-002 implementation 2026-12-14",
+      "module": "data-core",
+      "affected": [
+        "Backend/contracts/schemas/events.v1.schema.json",
+        "Backend/crates/data-core/src/anomaly",
+        "Backend/apps/api/src/modules/data-health/pg-data-health-repository.ts"
+      ],
+      "recommendation": "CORE-004 ghi alert anomaly với ref {hold_id}, và consumer events xử lý anomaly.released; EXP-001 xóa cache khi nhận event này",
+      "linked_task": "CORE-004",
+      "estimated_effort": 2,
+      "status": "open"
+    },
+    {
+      "id": "DEF-API002-02",
+      "severity": "low",
+      "title": "Contract FormulaVersion cho phép app_id và os null nhưng bảng formula_versions bắt buộc cả hai",
+      "evidence": "openapi FormulaVersionInput/FormulaVersion khai báo app_id, os nullable; migration 20261213000320 đặt NOT NULL. POST formula-versions trả 400 VALIDATION_FAILED khi app_id hoặc os là null; created_by của bản ghi tạo ngoài API có thể null",
+      "origin": "API-002 implementation 2026-12-14",
+      "module": "api",
+      "affected": [
+        "Backend/apps/api/src/openapi/contract/operations.contract.ts",
+        "Backend/db/migrations/20261213000320_create_formula_versions.sql"
+      ],
+      "recommendation": "Nếu cần Formula Version mặc định toàn cục thì làm ở contract v2 kèm migration; nếu không thì bỏ nullable khỏi contract",
+      "linked_task": "EVA-004",
+      "estimated_effort": 1,
+      "status": "open"
     }
   ]
 }
