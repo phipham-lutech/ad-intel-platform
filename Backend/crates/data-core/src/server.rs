@@ -7,6 +7,7 @@ use tokio::net::TcpListener;
 
 use crate::config::Role;
 use crate::http;
+use crate::http::export::ExportState;
 use crate::observability::Metrics;
 
 pub async fn bind_http(role: Role, addr: SocketAddr) -> io::Result<Option<TcpListener>> {
@@ -21,13 +22,14 @@ pub async fn run(role: Role, addr: SocketAddr) -> io::Result<()> {
 }
 
 pub async fn run_with(role: Role, addr: SocketAddr, metrics: Arc<Metrics>) -> io::Result<()> {
-    run_with_analytics(role, addr, metrics, None).await
+    run_with_routes(role, addr, metrics, None, None).await
 }
 
-pub async fn run_with_analytics(
+pub async fn run_with_routes(
     role: Role,
     addr: SocketAddr,
     metrics: Arc<Metrics>,
+    export_state: Option<ExportState>,
     analytics: Option<Router>,
 ) -> io::Result<()> {
     let listener = bind_http(role, addr).await?;
@@ -35,7 +37,7 @@ pub async fn run_with_analytics(
         match listener {
             Some(listener) => {
                 tracing::info!(addr = %listener.local_addr()?, "http listening");
-                let routes = http::router_with(metrics);
+                let routes = http::router_with_export(metrics, export_state);
                 let routes = match analytics {
                     Some(analytics) => routes.merge(analytics),
                     None => routes,

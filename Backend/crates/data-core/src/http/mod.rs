@@ -13,6 +13,7 @@ use crate::observability::metrics::{CONTENT_TYPE, COST_EXPORT_PATH};
 
 pub mod analytics;
 pub mod evidence;
+pub mod export;
 
 #[derive(Serialize)]
 struct Health {
@@ -60,10 +61,17 @@ pub fn with_cost_export_tracking(routes: Router, metrics: Arc<Metrics>) -> Route
 }
 
 pub fn router_with(metrics: Arc<Metrics>) -> Router {
+    router_with_export(metrics, None)
+}
+
+pub fn router_with_export(metrics: Arc<Metrics>, export_state: Option<export::ExportState>) -> Router {
     let scrape = Router::new()
         .route("/metrics", get(metrics_endpoint))
         .with_state(Arc::clone(&metrics));
-    let routes = Router::new().route("/healthz", get(healthz)).merge(evidence::router());
+    let mut routes = Router::new().route("/healthz", get(healthz)).merge(evidence::router());
+    if let Some(state) = export_state {
+        routes = routes.merge(export::router(state));
+    }
     with_cost_export_tracking(routes, metrics).merge(scrape)
 }
 

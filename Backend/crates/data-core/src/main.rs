@@ -4,6 +4,7 @@ use std::sync::Arc;
 use axum::Router;
 use data_core::config::{Config, Role};
 use data_core::http::analytics::{self, AnalyticsConfig, Availability};
+use data_core::http::export::{self, ExportConfig};
 use data_core::observability::{Metrics, logging};
 use data_core::server;
 
@@ -33,12 +34,23 @@ async fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let export_state = if role.serves_http() {
+        match export::start(&ExportConfig::from_env()).await {
+            Ok(state) => state,
+            Err(err) => {
+                eprintln!("{err}");
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        None
+    };
     let (stop, stopped) = tokio::sync::watch::channel(false);
     let evaluation = role
         .runs_consumer()
         .then(|| tokio::spawn(data_core::eval::job::run_evaluation_job(stopped)));
     let metrics = Arc::new(Metrics::new(config.metrics_token));
-    let outcome = server::run_with_analytics(role, config.http_addr, metrics, analytics).await;
+    let outcome = server::run_with_routes(role, config.http_addr, metrics, export_state, analytics).await;
     let _ = stop.send(true);
     if let Some(task) = evaluation {
         let _ = task.await;
