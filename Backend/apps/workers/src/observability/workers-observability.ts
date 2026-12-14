@@ -18,6 +18,14 @@ export interface WorkersObservabilityOptions {
   streamNames?: readonly string[];
 }
 
+export function createWorkersLogger(destination?: LogSink): Logger {
+  return createLogger({
+    service: "workers",
+    secrets: secretsFromEnv(process.env),
+    ...(destination === undefined ? {} : { destination }),
+  });
+}
+
 export class WorkersObservability {
   readonly registry: Registry;
   readonly logger: Logger;
@@ -25,11 +33,7 @@ export class WorkersObservability {
 
   constructor(options: WorkersObservabilityOptions = {}) {
     this.registry = createMetricsRegistry("workers");
-    this.logger = createLogger({
-      service: "workers",
-      secrets: secretsFromEnv(process.env),
-      ...(options.destination === undefined ? {} : { destination: options.destination }),
-    });
+    this.logger = createWorkersLogger(options.destination);
     this.ingestion = new IngestionMetrics(this.registry);
     if (options.streams) {
       registerStreamLagMetrics(
