@@ -1,3 +1,4 @@
+pub mod job;
 pub mod label;
 pub mod lift;
 pub mod score;
