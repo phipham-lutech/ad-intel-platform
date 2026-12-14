@@ -1381,14 +1381,14 @@
       "id": "DEF-099",
       "severity": "low",
       "title": "Timing middleware của Cost Export mới chỉ test với route stub",
-      "evidence": "Backend/crates/data-core/src/http/mod.rs: with_cost_export_tracking bọc router hiện có; route Cost Export thật chưa tồn tại nên metric duration chỉ được kiểm với stub",
+      "evidence": "Backend/crates/data-core/src/http/mod.rs: with_cost_export_tracking bọc router hiện có; route Cost Export thật chưa tồn tại nên metric duration chỉ được kiểm với stub. CORE-007 (2026-12-14) chỉ thêm POST /internal/analytics/*, không có route Cost Export, nên chưa xử lý được; chuyển sang EXP-001, task làm GET /api/export/cost",
       "origin": "OPS-002 review 2026-12-14",
       "module": "data-core",
       "affected": [
         "Backend/crates/data-core/src/http/mod.rs"
       ],
-      "recommendation": "Ở CORE-007, thêm route Cost Export vào router trước khi gọi with_cost_export_tracking và thêm test đo duration trên route thật",
-      "linked_task": "CORE-007",
+      "recommendation": "Ở EXP-001, thêm route Cost Export vào router trước khi gọi with_cost_export_tracking và thêm test đo duration trên route thật",
+      "linked_task": "EXP-001",
       "estimated_effort": 1,
       "status": "open"
     },
@@ -1428,7 +1428,7 @@
       "id": "DEF-102",
       "severity": "medium",
       "title": "Filter missing_attributes của GET /creatives chưa phục vụ được",
-      "evidence": "Contract analytics-creative-list.v1 không có trường lọc Creative chưa có Attribute tin cậy, và codegen contract cấm property optional nên không thêm được theo kiểu backward compatible. apps/api trả 400 VALIDATION_FAILED khi missing_attributes=true; OpenAPI đánh dấu deprecated; Frontend đã ẩn checkbox 'Chưa có attribute tin cậy'",
+      "evidence": "Contract analytics-creative-list.v1 không có trường lọc Creative chưa có Attribute tin cậy, và codegen contract cấm property optional nên không thêm được theo kiểu backward compatible. apps/api trả 400 VALIDATION_FAILED khi missing_attributes=true; OpenAPI đánh dấu deprecated; Frontend đã ẩn checkbox 'Chưa có attribute tin cậy'. CORE-007 (2026-12-14) chưa làm: contract v1 đang khóa, thêm trường vào AnalyticsCreativeListQuery cần một thay đổi contract (codegen hai phía, api, Frontend) ngoài phạm vi data-core",
       "origin": "API-001 review 2026-12-14",
       "module": "api",
       "affected": [
@@ -1445,7 +1445,7 @@
       "id": "DEF-103",
       "severity": "medium",
       "title": "GET /creatives/{id} và GET /lift vẫn trả 501",
-      "evidence": "Backend/apps/api/src/openapi/contract/analytics.contract.ts: hai route còn là stub vì data-core chưa có contract analytics cho Creative detail và Lift",
+      "evidence": "Backend/apps/api/src/openapi/contract/analytics.contract.ts: hai route còn là stub vì data-core chưa có contract analytics cho Creative detail và Lift. CORE-007 (2026-12-14) chưa thêm route creative-detail dù scope có ghi: contract v1 đang khóa và chưa có schema analytics-creative-detail, xem DEF-CORE007-01",
       "origin": "API-001 review 2026-12-14",
       "module": "api",
       "affected": ["Backend/apps/api/src/openapi/contract/analytics.contract.ts", "Backend/contracts/schemas"],
@@ -1458,7 +1458,7 @@
       "id": "DEF-104",
       "severity": "low",
       "title": "Mapper analytics điền giá trị mặc định khi data-core không gửi",
-      "evidence": "Backend/apps/api/src/modules/analytics/analytics.mapper.ts: trọng số Score thiếu thành \"0\", media kind lạ thành \"video\", Campaign row luôn platform_only=false, Creative con trong Campaign detail có ipm/hook_rate {value:null,pending:false}",
+      "evidence": "Backend/apps/api/src/modules/analytics/analytics.mapper.ts: trọng số Score thiếu thành \"0\", media kind lạ thành \"video\", Campaign row luôn platform_only=false, Creative con trong Campaign detail có ipm/hook_rate {value:null,pending:false}. CORE-007 (2026-12-14) chưa gửi thêm: CampaignRow của analytics-campaign-list.v1 không có platform_only và ChildCreative của analytics-campaign-detail.v1 không có ipm/hook_rate, contract v1 đang khóa",
       "origin": "API-001 review 2026-12-14",
       "module": "api",
       "affected": ["Backend/apps/api/src/modules/analytics/analytics.mapper.ts"],
@@ -1780,6 +1780,54 @@
       "recommendation": "Chốt với product có nên retire Insight khi Lift không có dòng mới quá N ngày",
       "linked_task": "AI-004",
       "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-CORE007-01",
+      "severity": "medium",
+      "title": "data-core chưa có POST /internal/analytics/creative-detail",
+      "evidence": "Scope của CORE-007 có creative-detail nhưng Backend/contracts/schemas không có analytics-creative-detail.v1 và contract v1 đang khóa, nên CORE-007 chỉ phục vụ overview, campaign-list, campaign-detail, creative-list và cohort-curve (Backend/crates/data-core/src/http/analytics/mod.rs). api GET /creatives/{id} vẫn trả 501 (DEF-103)",
+      "origin": "CORE-007 review 2026-12-14",
+      "module": "data-core",
+      "affected": [
+        "Backend/contracts/schemas",
+        "Backend/crates/data-core/src/http/analytics/mod.rs",
+        "Backend/apps/api/src/openapi/contract/analytics.contract.ts"
+      ],
+      "recommendation": "Thêm contract analytics-creative-detail.v1 (thông tin Creative, Evaluation từng unit với Gate, attribute, cohort curve, trend, các Campaign chạy Creative), sinh code hai phía, rồi thêm route ở data-core theo mẫu campaign_detail.rs và nối GET /creatives/{id} ở api",
+      "linked_task": "CORE-007",
+      "estimated_effort": 3,
+      "status": "open"
+    },
+    {
+      "id": "DEF-CORE007-02",
+      "severity": "low",
+      "title": "Creative con của Campaign detail đọc fact_delivery_hourly",
+      "evidence": "campaign_detail.rs children(): spend theo Campaign lấy từ fact_delivery_hourly join ads và platform_media vì agg_creative_daily không có campaign_id; Ad không có platform_media bị bỏ khỏi danh sách và range 92 ngày quét fact theo giờ ở mỗi lần gọi, chưa có test hiệu năng",
+      "origin": "CORE-007 review 2026-12-14",
+      "module": "data-core",
+      "affected": [
+        "Backend/crates/data-core/src/http/analytics/campaign_detail.rs"
+      ],
+      "recommendation": "Thêm rollup theo (Campaign, Creative, ngày) ở CORE-005 hoặc một rollup mới rồi đọc từ đó; hiển thị phần spend của Ad chưa gắn Creative thành một dòng 'chưa gắn Creative'; thêm test p95 cho campaign-detail",
+      "linked_task": "CORE-007",
+      "estimated_effort": 2,
+      "status": "open"
+    },
+    {
+      "id": "DEF-CORE007-03",
+      "severity": "low",
+      "title": "Observed của Gate G1-G3 dùng lookback hiện tại, không phải lookback của lần chạy",
+      "evidence": "campaign_detail.rs đo G1-G3 theo đúng cửa sổ và điều kiện của Evaluation job (COHORT_MAX_WINDOW_DAYS, chỉ ngày có spend, đúng App và OS) nhưng evaluations không lưu lookback hay giá trị Gate đã đo; nếu COHORT_MAX_WINDOW_DAYS của data-core khác lúc job chạy, hoặc fact bị sửa sau eval_date, observed có thể lệch khỏi passed",
+      "origin": "CORE-007 review 2026-12-14",
+      "module": "data-core",
+      "affected": [
+        "Backend/crates/data-core/src/http/analytics/campaign_detail.rs",
+        "Backend/crates/data-core/src/eval/job/store.rs"
+      ],
+      "recommendation": "Cho Evaluation job lưu giá trị đầu vào từng Gate (active_days, spend_usd, installs) cùng Evaluation, rồi để campaign-detail đọc giá trị đó thay vì đo lại",
+      "linked_task": "CORE-007",
+      "estimated_effort": 2,
       "status": "open"
     }
   ]
