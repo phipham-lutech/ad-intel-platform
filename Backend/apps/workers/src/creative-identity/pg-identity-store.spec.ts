@@ -1,0 +1,188 @@
+import { randomUUID } from "node:crypto";
+
+import { Pool } from "pg";
+import sharp from "sharp";
+
+import { runCreativeIdentity } from "./creative-identity-job";
+import { linkByPHash } from "./link-by-phash";
+import { PgCreativeIdentityStore } from "./pg-identity-store";
+import { ThumbnailFetchError } from "./thumbnail-fetcher";
+
+import type { ThumbnailFetcher } from "./thumbnail-fetcher";
+
+const url = process.env.TEST_DATABASE_URL;
+const suite = url ? describe : describe.skip;
+
+if (!url) console.warn("TEST_DATABASE_URL not set: PgCreativeIdentityStore integration tests are skipped");
+
+const BASE = "f0f0f0f0f0f0f0f0";
+const ONE_BIT = "f0f0f0f0f0f0f0f1";
+const SIZE = 256;
+
+async function picture(seed: number): Promise<Buffer> {
+  const raw = Buffer.alloc(SIZE * SIZE * 3);
+  for (let y = 0; y < SIZE; y += 1) {
+    for (let x = 0; x < SIZE; x += 1) {
+      const offset = (y * SIZE + x) * 3;
+      const blob = Math.hypot(x - (60 + seed * 37), y - (90 + seed * 23)) < 50 + seed * 4 ? 120 : 0;
+      raw[offset] = (x * (1 + seed) + blob) % 256;
+      raw[offset + 1] = (y * 2 + seed * 40 + blob) % 256;
+      raw[offset + 2] = ((x + y) / 2 + seed * 90) % 256;
+    }
+  }
+  return sharp(raw, { raw: { width: SIZE, height: SIZE, channels: 3 } })
+    .png()
+    .toBuffer();
+}
+
+suite("PgCreativeIdentityStore against Postgres", () => {
+  let pool: Pool;
+  let store: PgCreativeIdentityStore;
+  let accountId: string;
+  const tag = randomUUID().slice(0, 8);
+
+  async function addMedia(
+    ref: string,
+    thumbnailUrl: string | null = null,
+    phash: string | null = null,
+  ): Promise<string> {
+    const result = await pool.query<{ id: string }>(
+      `INSERT INTO platform_media (platform_code, ad_account_id, external_ref, kind, thumbnail_url, phash)
+       VALUES ('meta', $1, $2, 'image', $3, $4) RETURNING id`,
+      [accountId, `${tag}-${ref}`, thumbnailUrl, phash],
+    );
+    const row = result.rows[0];
+    if (!row) throw new Error("no media row");
+    return row.id;
+  }
+
+  async function creativeOf(mediaId: string): Promise<string | null> {
+    const result = await pool.query<{ creative_id: string | null }>(
+      "SELECT creative_id FROM platform_media WHERE id = $1",
+      [mediaId],
+    );
+    return result.rows[0]?.creative_id ?? null;
+  }
+
+  async function linksOf(mediaId: string): Promise<{ source: string; confidence: string; creative_id: string }[]> {
+    const result = await pool.query<{ source: string; confidence: string; creative_id: string }>(
+      "SELECT source, confidence::text, creative_id FROM creative_links WHERE platform_media_id = $1",
+      [mediaId],
+    );
+    return result.rows;
+  }
+
+  beforeAll(async () => {
+    pool = new Pool({ connectionString: url });
+    store = new PgCreativeIdentityStore(pool);
+    const account = await pool.query<{ id: string }>(
+      `INSERT INTO ad_accounts (platform_code, external_id, name, currency, timezone)
+       VALUES ('meta', $1, 'CRE-001 test account', 'USD', 'UTC') RETURNING id`,
+      [`cre001-${tag}`],
+    );
+    accountId = account.rows[0]?.id ?? "";
+  });
+
+  afterAll(async () => {
+    await pool.query(
+      `DELETE FROM creatives WHERE id IN (
+         SELECT creative_id FROM platform_media WHERE ad_account_id = $1 AND creative_id IS NOT NULL)`,
+      [accountId],
+    );
+    await pool.query("DELETE FROM platform_media WHERE ad_account_id = $1", [accountId]);
+    await pool.query("DELETE FROM ad_accounts WHERE id = $1", [accountId]);
+    await pool.end();
+  });
+
+  it("lists only media with a thumbnail and no pHash, in id order after the cursor", async () => {
+    const pending = await addMedia("pending", "https://cdn.example.com/p.png");
+    await addMedia("no-thumb");
+    await addMedia("hashed", "https://cdn.example.com/h.png", "0000000000000000");
+    const all = await store.listPending(null, 1000);
+    const mine = all.filter((row) => row.id === pending);
+    expect(mine).toEqual([{ id: pending, thumbnailUrl: "https://cdn.example.com/p.png" }]);
+    expect(await store.listPending(pending, 1000)).not.toContainEqual(expect.objectContaining({ id: pending }));
+  });
+
+  it("links a second compression to the first one's Creative and records source and confidence", async () => {
+    const first = await addMedia("first");
+    const second = await addMedia("second");
+    const farAway = await addMedia("far");
+    expect((await linkByPHash(store, first, BASE, 6)).status).toBe("created");
+    expect((await linkByPHash(store, second, ONE_BIT, 6)).status).toBe("linked");
+    expect((await linkByPHash(store, farAway, "0f0f0f0f0f0f0f0f", 6)).status).toBe("created");
+
+    expect(await creativeOf(second)).toBe(await creativeOf(first));
+    expect(await creativeOf(farAway)).not.toBe(await creativeOf(first));
+    expect(await linksOf(second)).toEqual([
+      { source: "phash", confidence: "0.984", creative_id: await creativeOf(first) },
+    ]);
+    const stored = await pool.query<{ phash: string }>("SELECT phash FROM platform_media WHERE id = $1", [second]);
+    expect(stored.rows[0]?.phash).toBe(ONE_BIT);
+  });
+
+  it("does not overwrite a manual link", async () => {
+    const anchor = await addMedia("manual-anchor");
+    await linkByPHash(store, anchor, "aaaaaaaaaaaaaaaa", 6);
+    const manual = await addMedia("manual-target");
+    const creative = await pool.query<{ id: string }>(
+      "INSERT INTO creatives (display_name) VALUES ('by hand') RETURNING id",
+    );
+    const chosen = creative.rows[0]?.id ?? "";
+    await pool.query(
+      "INSERT INTO creative_links (creative_id, platform_media_id, source, confidence) VALUES ($1, $2, 'manual', 1)",
+      [chosen, manual],
+    );
+    await pool.query("UPDATE platform_media SET creative_id = $1 WHERE id = $2", [chosen, manual]);
+
+    const outcome = await linkByPHash(store, manual, "aaaaaaaaaaaaaaab", 6);
+    expect(outcome).toEqual({ status: "kept", reason: "manual" });
+    expect(await creativeOf(manual)).toBe(chosen);
+    expect((await linksOf(manual)).map((link) => link.source)).toEqual(["manual"]);
+  });
+
+  it("never lets two concurrent workers create two Creatives for one picture", async () => {
+    const left = await addMedia("race-left");
+    const right = await addMedia("race-right");
+    await Promise.all([
+      linkByPHash(store, left, "1234567812345678", 6),
+      linkByPHash(store, right, "1234567812345679", 6),
+    ]);
+    expect(await creativeOf(left)).toBe(await creativeOf(right));
+  });
+
+  it("groups real thumbnails that differ only in compression and leaves a failed download pending", async () => {
+    const original = await picture(2);
+    const files = new Map<string, Buffer>([
+      [`https://cdn.example.com/${tag}/meta.png`, original],
+      [`https://cdn.example.com/${tag}/tiktok.jpg`, await sharp(original).jpeg({ quality: 35 }).toBuffer()],
+      [`https://cdn.example.com/${tag}/other.png`, await picture(4)],
+    ]);
+    const fetchThumbnail: ThumbnailFetcher = (thumbnailUrl) => {
+      const file = files.get(thumbnailUrl);
+      return file ? Promise.resolve(file) : Promise.reject(new ThumbnailFetchError("http_status", "404", false));
+    };
+    const meta = await addMedia("real-meta", `https://cdn.example.com/${tag}/meta.png`);
+    const tiktok = await addMedia("real-tiktok", `https://cdn.example.com/${tag}/tiktok.jpg`);
+    const other = await addMedia("real-other", `https://cdn.example.com/${tag}/other.png`);
+    const dead = await addMedia("real-dead", `https://cdn.example.com/${tag}/dead.png`);
+
+    const result = await runCreativeIdentity({
+      store,
+      fetchThumbnail,
+      maxDistance: 6,
+      batchSize: 50,
+      maxPerRun: 100_000,
+      logger: { warn: () => undefined },
+    });
+
+    expect(result.failed).toBeGreaterThanOrEqual(1);
+    expect(await creativeOf(tiktok)).toBe(await creativeOf(meta));
+    expect(await creativeOf(meta)).not.toBeNull();
+    expect(await creativeOf(other)).not.toBe(await creativeOf(meta));
+    expect(await creativeOf(dead)).toBeNull();
+    const again = await store.listPending(null, 100_000);
+    expect(again.map((row) => row.id)).toContain(dead);
+    expect(again.map((row) => row.id)).not.toContain(meta);
+  });
+});
