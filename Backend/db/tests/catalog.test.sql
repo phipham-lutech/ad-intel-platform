@@ -82,6 +82,12 @@ SELECT pg_temp.expect_error(
 SELECT pg_temp.expect_error(
   $q$INSERT INTO credentials (platform_code, kind, secret_enc, status) VALUES ('meta', 'k', 'enc', 'weird')$q$,
   '23514', 'credentials status domain');
+SELECT pg_temp.expect_ok(
+  $q$INSERT INTO credentials (platform_code, kind, secret_enc) VALUES ('adjust', 'api_token', 'enc')$q$,
+  'credentials accept adjust');
+SELECT pg_temp.expect_ok(
+  $q$INSERT INTO credentials (platform_code, kind, secret_enc) VALUES ('ads_management', 'api_key', 'enc')$q$,
+  'credentials accept ads_management');
 
 INSERT INTO ad_accounts (id, platform_code, external_id, name, currency, timezone, credential_id)
 VALUES ('00000000-0000-0000-0000-0000000000a1', 'meta', 'act_1', 'Acct 1', 'USD', 'Asia/Ho_Chi_Minh',
