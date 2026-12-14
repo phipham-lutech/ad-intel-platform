@@ -1,16 +1,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use redis::aio::ConnectionManager;
 use sqlx::postgres::PgPoolOptions;
 
 use super::ExportState;
-use super::cache::{DEFAULT_KEY_PREFIX, ExportCache, NoCache, RedisCache, run_invalidation_listener};
-use crate::ingest::events::EVENTS_STREAM;
+use super::cache::{DEFAULT_KEY_PREFIX, ExportCache, NoCache, RedisCache};
 
 const POOL_SIZE: u32 = 8;
-const LISTENER_BLOCK: Duration = Duration::from_secs(5);
-const LISTENER_CONSUMER: &str = "export-cache-1";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExportConfig {
@@ -35,8 +31,10 @@ impl ExportConfig {
     }
 }
 
-// Without DATABASE_URL there is nothing to export from and the route is not mounted. Without Redis the export still
-// works, uncached.
+// Without DATABASE_URL there is nothing to export from and the route is not mounted. The pool connects lazily, so a
+// database that is down at boot fails export requests with INTERNAL_ERROR instead of taking /healthz and /metrics
+// down. Without Redis, or with Redis unreachable at boot, the export is served uncached. Only a malformed
+// DATABASE_URL is an error.
 pub async fn start(config: &ExportConfig) -> Result<Option<ExportState>, String> {
     let Some(database_url) = &config.database_url else {
         tracing::warn!("DATABASE_URL is not set, cost export is not served");
@@ -45,39 +43,30 @@ pub async fn start(config: &ExportConfig) -> Result<Option<ExportState>, String>
     let pool = PgPoolOptions::new()
         .max_connections(POOL_SIZE)
         .acquire_timeout(Duration::from_secs(5))
-        .connect(database_url)
-        .await
-        .map_err(|err| format!("cost export cannot reach Postgres: {err}"))?;
-    let cache: Arc<dyn ExportCache> = match &config.redis_url {
+        .connect_lazy(database_url)
+        .map_err(|err| format!("cost export has an invalid DATABASE_URL: {err}"))?;
+    let cache = match &config.redis_url {
         None => {
             tracing::warn!("REDIS_URL is not set, cost export is served uncached");
-            Arc::new(NoCache)
+            Arc::new(NoCache) as Arc<dyn ExportCache>
         }
-        Some(url) => {
-            let client = redis::Client::open(url.as_str()).map_err(|err| err.to_string())?;
-            let unreachable = |err: redis::RedisError| format!("cost export cannot reach Redis: {err}");
-            let cache_connection = client.get_connection_manager().await.map_err(unreachable)?;
-            // A blocking read holds its connection, so the listener never shares one with the cache.
-            let listener_connection = client
-                .get_connection_manager_with_config(
-                    redis::aio::ConnectionManagerConfig::new()
-                        .set_response_timeout(Some(LISTENER_BLOCK + Duration::from_secs(10)))
-                        .set_connection_timeout(Some(Duration::from_secs(5))),
-                )
-                .await
-                .map_err(unreachable)?;
-            let cache: Arc<dyn ExportCache> = Arc::new(RedisCache::new(cache_connection, DEFAULT_KEY_PREFIX));
-            spawn_listener(listener_connection, Arc::clone(&cache));
-            cache
-        }
+        Some(url) => connect_cache(url).await,
     };
     Ok(Some(ExportState::new(pool, cache)))
 }
 
-fn spawn_listener(connection: ConnectionManager, cache: Arc<dyn ExportCache>) {
-    tokio::spawn(async move {
-        run_invalidation_listener(connection, cache, EVENTS_STREAM, LISTENER_CONSUMER, LISTENER_BLOCK).await;
-    });
+async fn connect_cache(url: &str) -> Arc<dyn ExportCache> {
+    let connected = match redis::Client::open(url) {
+        Ok(client) => client.get_connection_manager().await,
+        Err(error) => Err(error),
+    };
+    match connected {
+        Ok(connection) => Arc::new(RedisCache::new(connection, DEFAULT_KEY_PREFIX)),
+        Err(error) => {
+            tracing::warn!(%error, "cost export cannot reach Redis, serving uncached");
+            Arc::new(NoCache)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -93,5 +82,24 @@ mod tests {
         });
         assert_eq!(config.database_url.as_deref(), Some("postgres://x"));
         assert_eq!(config.redis_url, None);
+    }
+
+    #[tokio::test]
+    async fn unreachable_backends_at_boot_still_mount_the_route() {
+        let config = ExportConfig {
+            database_url: Some("postgres://nobody@127.0.0.1:1/none".to_owned()),
+            redis_url: Some("redis://127.0.0.1:1".to_owned()),
+        };
+        let state = start(&config).await.unwrap();
+        assert!(state.is_some());
+    }
+
+    #[tokio::test]
+    async fn a_malformed_database_url_is_reported() {
+        let config = ExportConfig {
+            database_url: Some("not a url".to_owned()),
+            redis_url: None,
+        };
+        assert!(start(&config).await.is_err());
     }
 }

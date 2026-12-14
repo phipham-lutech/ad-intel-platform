@@ -14,6 +14,10 @@ use writer_support::*;
 
 const BASE: &str = "app_id=com.lutech.export&from=2026-12-01&to=2026-12-12";
 
+fn daily(date: &str, platform: &str, spend: &str, fx_rate: &str, fx_provisional: bool) -> Value {
+    json!({ "date": date, "platform": platform, "spend": spend, "fx_rate": fx_rate, "fx_provisional": fx_provisional })
+}
+
 fn rows(reply: &Reply) -> Vec<Value> {
     reply.body["rows"].as_array().unwrap().clone()
 }
@@ -88,6 +92,12 @@ async fn enforces_the_range_and_validates_parameters() {
     let router = export::router(state(&seed.db, Arc::new(NoCache)));
     let key = Some(seed.key.as_str());
 
+    let malformed = get(&router, "app_id=%FF%FE&from=2026-12-01&to=2026-12-12", key).await;
+    assert_eq!(
+        malformed.status, 404,
+        "an undecodable value is read lossily and matches no App"
+    );
+    assert_eq!(malformed.body["code"], "APP_NOT_FOUND");
     let backwards = get(&router, "app_id=com.lutech.export&from=2026-12-12&to=2026-12-01", key).await;
     assert_eq!(
         (backwards.status, backwards.body["code"].as_str()),
@@ -146,8 +156,8 @@ async fn daily_rows_skip_days_without_spend_and_os_all_is_android_plus_ios() {
     assert_eq!(
         rows(&all),
         vec![
-            json!({ "date": "2026-12-01", "platform": "meta", "spend": "10.1236", "fx_rate": "1.0000", "fx_provisional": true }),
-            json!({ "date": "2026-12-03", "platform": "google", "spend": "5.0000", "fx_rate": "1.0000", "fx_provisional": false }),
+            daily("2026-12-01", "meta", "10.1236", "1.0000", true),
+            daily("2026-12-03", "google", "5.0000", "1.0000", false),
         ],
         "2026-12-02 has no Spend and therefore no row"
     );
@@ -221,9 +231,9 @@ async fn vnd_converts_each_day_with_its_own_rate() {
     assert_eq!(
         rows(&reply),
         vec![
-            json!({ "date": "2026-12-01", "platform": "meta", "spend": "25100.0000", "fx_rate": "25100.0000", "fx_provisional": false }),
-            json!({ "date": "2026-12-02", "platform": "meta", "spend": "26000.0000", "fx_rate": "26000.0000", "fx_provisional": false }),
-            json!({ "date": "2026-12-03", "platform": "meta", "spend": "26000.0000", "fx_rate": "26000.0000", "fx_provisional": true }),
+            daily("2026-12-01", "meta", "25100.0000", "25100.0000", false),
+            daily("2026-12-02", "meta", "26000.0000", "26000.0000", false),
+            daily("2026-12-03", "meta", "26000.0000", "26000.0000", true),
         ]
     );
     assert_eq!(reply.body["total"], "77100.0000");

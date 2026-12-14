@@ -1,26 +1,27 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
-use std::time::Duration;
 
 use async_trait::async_trait;
+use redis::AsyncCommands;
 use redis::aio::ConnectionManager;
-use redis::streams::{StreamReadOptions, StreamReadReply};
-use redis::{AsyncCommands, Value};
 use sha2::{Digest, Sha256};
+
+use crate::rollup::cache::{CacheError, CostExportCache, generation_key};
 
 pub const CACHE_TTL_SECONDS: u64 = 15 * 60;
 pub const DEFAULT_KEY_PREFIX: &str = "export:cost";
-pub const INVALIDATION_GROUP: &str = "export-cache";
 
-// Cost Export responses are cached per request and dropped as a whole: a generation counter is part of every key, so
-// an invalidation is one INCR and the old entries age out through their TTL.
+// Cost Export responses are cached per request under the generation of their bundle id (FR-EXP-01, spec 7.5b). The
+// rollup owns the counter `cost_export:gen:<bundle>` and bumps it after it commits a change to agg_app_hourly_spend
+// (spend.revised, fx.updated, mapping.changed, held rows written after anomaly.released), so the export never reads
+// the event stream itself. The generation is read before the rollup rows: a request that races a commit stores its
+// entry under the old generation, which nobody reads any more, and the entry ages out through its TTL.
 #[async_trait]
 pub trait ExportCache: Send + Sync {
     // None when the cache cannot be reached; the caller then serves without it.
-    async fn generation(&self) -> Option<u64>;
-    async fn get(&self, generation: u64, identity: &str) -> Option<String>;
-    async fn put(&self, generation: u64, identity: &str, body: &str);
-    async fn invalidate(&self);
+    async fn generation(&self, bundle_id: &str) -> Option<u64>;
+    async fn get(&self, bundle_id: &str, generation: u64, identity: &str) -> Option<String>;
+    async fn put(&self, bundle_id: &str, generation: u64, identity: &str, body: &str);
 }
 
 fn digest(identity: &str) -> String {
@@ -34,25 +35,26 @@ pub struct NoCache;
 
 #[async_trait]
 impl ExportCache for NoCache {
-    async fn generation(&self) -> Option<u64> {
+    async fn generation(&self, _bundle_id: &str) -> Option<u64> {
         None
     }
 
-    async fn get(&self, _generation: u64, _identity: &str) -> Option<String> {
+    async fn get(&self, _bundle_id: &str, _generation: u64, _identity: &str) -> Option<String> {
         None
     }
 
-    async fn put(&self, _generation: u64, _identity: &str, _body: &str) {}
-
-    async fn invalidate(&self) {}
+    async fn put(&self, _bundle_id: &str, _generation: u64, _identity: &str, _body: &str) {}
 }
+
+type EntryKey = (String, u64, String);
 
 #[derive(Default)]
 struct MemoryState {
-    generation: u64,
-    entries: HashMap<(u64, String), String>,
+    generations: HashMap<String, u64>,
+    entries: HashMap<EntryKey, String>,
 }
 
+// In-memory cache for tests. It also takes the rollup's side of the contract, so a test can wire a rollup to it.
 #[derive(Default)]
 pub struct MemoryCache {
     state: Mutex<MemoryState>,
@@ -60,26 +62,36 @@ pub struct MemoryCache {
 
 #[async_trait]
 impl ExportCache for MemoryCache {
-    async fn generation(&self) -> Option<u64> {
-        self.state.lock().ok().map(|state| state.generation)
-    }
-
-    async fn get(&self, generation: u64, identity: &str) -> Option<String> {
+    async fn generation(&self, bundle_id: &str) -> Option<u64> {
         let state = self.state.lock().ok()?;
-        state.entries.get(&(generation, identity.to_owned())).cloned()
+        Some(state.generations.get(bundle_id).copied().unwrap_or_default())
     }
 
-    async fn put(&self, generation: u64, identity: &str, body: &str) {
-        if let Ok(mut state) = self.state.lock() {
-            state.entries.insert((generation, identity.to_owned()), body.to_owned());
-        }
+    async fn get(&self, bundle_id: &str, generation: u64, identity: &str) -> Option<String> {
+        let state = self.state.lock().ok()?;
+        let key = (bundle_id.to_owned(), generation, identity.to_owned());
+        state.entries.get(&key).cloned()
     }
 
-    async fn invalidate(&self) {
+    async fn put(&self, bundle_id: &str, generation: u64, identity: &str, body: &str) {
         if let Ok(mut state) = self.state.lock() {
-            state.generation += 1;
-            state.entries.clear();
+            let key = (bundle_id.to_owned(), generation, identity.to_owned());
+            state.entries.insert(key, body.to_owned());
         }
+    }
+}
+
+#[async_trait]
+impl CostExportCache for MemoryCache {
+    async fn invalidate(&self, bundle_ids: &[String]) -> Result<(), CacheError> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| CacheError("cache state is poisoned".to_owned()))?;
+        for bundle_id in bundle_ids {
+            *state.generations.entry(bundle_id.clone()).or_default() += 1;
+        }
+        Ok(())
     }
 }
 
@@ -90,11 +102,6 @@ pub struct RedisCache {
 }
 
 impl RedisCache {
-    pub async fn connect(url: &str, prefix: &str) -> Result<Self, redis::RedisError> {
-        let connection = redis::Client::open(url)?.get_connection_manager().await?;
-        Ok(Self::new(connection, prefix))
-    }
-
     pub fn new(connection: ConnectionManager, prefix: &str) -> Self {
         Self {
             connection,
@@ -102,20 +109,16 @@ impl RedisCache {
         }
     }
 
-    fn generation_key(&self) -> String {
-        format!("{}:gen", self.prefix)
-    }
-
-    fn entry_key(&self, generation: u64, identity: &str) -> String {
-        format!("{}:{generation}:{}", self.prefix, digest(identity))
+    pub fn entry_key(&self, bundle_id: &str, generation: u64, identity: &str) -> String {
+        format!("{}:{bundle_id}:{generation}:{}", self.prefix, digest(identity))
     }
 }
 
 #[async_trait]
 impl ExportCache for RedisCache {
-    async fn generation(&self) -> Option<u64> {
+    async fn generation(&self, bundle_id: &str) -> Option<u64> {
         let mut connection = self.connection.clone();
-        match connection.get::<_, Option<u64>>(self.generation_key()).await {
+        match connection.get::<_, Option<u64>>(generation_key(bundle_id)).await {
             Ok(generation) => Some(generation.unwrap_or(0)),
             Err(error) => {
                 tracing::warn!(%error, "export cache unavailable");
@@ -124,12 +127,10 @@ impl ExportCache for RedisCache {
         }
     }
 
-    async fn get(&self, generation: u64, identity: &str) -> Option<String> {
+    async fn get(&self, bundle_id: &str, generation: u64, identity: &str) -> Option<String> {
         let mut connection = self.connection.clone();
-        match connection
-            .get::<_, Option<String>>(self.entry_key(generation, identity))
-            .await
-        {
+        let key = self.entry_key(bundle_id, generation, identity);
+        match connection.get::<_, Option<String>>(key).await {
             Ok(body) => body,
             Err(error) => {
                 tracing::warn!(%error, "export cache read failed");
@@ -138,97 +139,12 @@ impl ExportCache for RedisCache {
         }
     }
 
-    async fn put(&self, generation: u64, identity: &str, body: &str) {
+    async fn put(&self, bundle_id: &str, generation: u64, identity: &str, body: &str) {
         let mut connection = self.connection.clone();
-        let stored: redis::RedisResult<()> = connection
-            .set_ex(self.entry_key(generation, identity), body, CACHE_TTL_SECONDS)
-            .await;
+        let key = self.entry_key(bundle_id, generation, identity);
+        let stored: redis::RedisResult<()> = connection.set_ex(key, body, CACHE_TTL_SECONDS).await;
         if let Err(error) = stored {
             tracing::warn!(%error, "export cache write failed");
-        }
-    }
-
-    async fn invalidate(&self) {
-        let mut connection = self.connection.clone();
-        let bumped: redis::RedisResult<u64> = connection.incr(self.generation_key(), 1).await;
-        if let Err(error) = bumped {
-            tracing::warn!(%error, "export cache invalidation failed");
-        }
-    }
-}
-
-pub const INVALIDATING_EVENT_TYPES: [&str; 4] = ["spend.revised", "fx.updated", "mapping.changed", "anomaly.released"];
-
-// Only the type decides, not the full contract shape: a malformed but recognisable event still drops the cache, since
-// serving a stale Cost Export costs more than a recompute. A cohort batch only touches cohort data.
-pub fn invalidates(payload: &str) -> bool {
-    serde_json::from_str::<serde_json::Value>(payload)
-        .ok()
-        .and_then(|value| value.get("type").and_then(|kind| kind.as_str().map(str::to_owned)))
-        .is_some_and(|kind| INVALIDATING_EVENT_TYPES.contains(&kind.as_str()))
-}
-
-pub async fn handle_payload(cache: &dyn ExportCache, payload: &str) {
-    if invalidates(payload) {
-        cache.invalidate().await;
-    }
-}
-
-fn payload_of(value: &Value) -> Option<String> {
-    match value {
-        Value::BulkString(bytes) => Some(String::from_utf8_lossy(bytes).into_owned()),
-        Value::SimpleString(text) => Some(text.clone()),
-        _ => None,
-    }
-}
-
-// Reads the events stream with its own consumer group, so it never competes with the other data-core consumers.
-// Entries delivered but not acknowledged before a restart are read again first; invalidating twice is harmless.
-pub async fn run_invalidation_listener(
-    connection: ConnectionManager,
-    cache: std::sync::Arc<dyn ExportCache>,
-    stream: &str,
-    consumer: &str,
-    block: Duration,
-) {
-    let mut connection = connection;
-    let created: redis::RedisResult<()> = connection.xgroup_create_mkstream(stream, INVALIDATION_GROUP, "$").await;
-    if let Err(error) = created
-        && error.code() != Some("BUSYGROUP")
-    {
-        tracing::error!(%error, "export cache listener could not create its group");
-        return;
-    }
-    let mut cursor = "0".to_owned();
-    loop {
-        let options = StreamReadOptions::default()
-            .group(INVALIDATION_GROUP, consumer)
-            .count(100)
-            .block(block.as_millis() as usize);
-        let reply: redis::RedisResult<Option<StreamReadReply>> =
-            connection.xread_options(&[stream], &[cursor.as_str()], &options).await;
-        let entries = match reply {
-            Ok(reply) => reply
-                .map(|reply| reply.keys.into_iter().flat_map(|key| key.ids).collect::<Vec<_>>())
-                .unwrap_or_default(),
-            Err(error) => {
-                tracing::warn!(%error, "export cache listener read failed");
-                tokio::time::sleep(Duration::from_secs(1)).await;
-                continue;
-            }
-        };
-        if entries.is_empty() && cursor != ">" {
-            cursor = ">".to_owned();
-            continue;
-        }
-        for entry in entries {
-            if let Some(payload) = entry.map.get("payload").and_then(payload_of) {
-                handle_payload(cache.as_ref(), &payload).await;
-            }
-            let acked: redis::RedisResult<u64> = connection.xack(stream, INVALIDATION_GROUP, &[&entry.id]).await;
-            if let Err(error) = acked {
-                tracing::warn!(%error, "export cache listener could not acknowledge");
-            }
         }
     }
 }
@@ -238,29 +154,27 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn invalidation_makes_older_entries_unreachable() {
+    async fn a_rollup_invalidation_hides_the_entries_of_that_bundle_only() {
         let cache = MemoryCache::default();
-        let generation = cache.generation().await.unwrap();
-        cache.put(generation, "a", "body").await;
-        assert_eq!(cache.get(generation, "a").await.as_deref(), Some("body"));
-        cache.invalidate().await;
-        let next = cache.generation().await.unwrap();
-        assert_ne!(generation, next);
-        assert_eq!(cache.get(next, "a").await, None);
+        let a = cache.generation("com.a").await.unwrap();
+        let b = cache.generation("com.b").await.unwrap();
+        cache.put("com.a", a, "q", "body a").await;
+        cache.put("com.b", b, "q", "body b").await;
+        cache.invalidate(&["com.a".to_owned()]).await.unwrap();
+        let next = cache.generation("com.a").await.unwrap();
+        assert_ne!(a, next);
+        assert_eq!(cache.get("com.a", next, "q").await, None);
+        assert_eq!(cache.generation("com.b").await, Some(b));
+        assert_eq!(cache.get("com.b", b, "q").await.as_deref(), Some("body b"));
     }
 
     #[tokio::test]
-    async fn only_the_four_change_events_invalidate() {
+    async fn an_entry_stored_by_a_request_that_raced_the_commit_is_never_served() {
         let cache = MemoryCache::default();
-        for kind in ["cohort.batch.completed", "unknown.thing"] {
-            handle_payload(&cache, &format!(r#"{{"type":"{kind}"}}"#)).await;
-        }
-        handle_payload(&cache, "not json").await;
-        handle_payload(&cache, r#"{"no":"type"}"#).await;
-        assert_eq!(cache.generation().await, Some(0));
-        for (index, kind) in INVALIDATING_EVENT_TYPES.iter().enumerate() {
-            handle_payload(&cache, &format!(r#"{{"type":"{kind}"}}"#)).await;
-            assert_eq!(cache.generation().await, Some(index as u64 + 1), "{kind}");
-        }
+        let read_before_commit = cache.generation("com.a").await.unwrap();
+        cache.invalidate(&["com.a".to_owned()]).await.unwrap();
+        cache.put("com.a", read_before_commit, "q", "stale").await;
+        let current = cache.generation("com.a").await.unwrap();
+        assert_eq!(cache.get("com.a", current, "q").await, None);
     }
 }

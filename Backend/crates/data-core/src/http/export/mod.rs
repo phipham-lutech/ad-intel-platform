@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::Router;
+use axum::extract::rejection::QueryRejection;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -19,10 +20,7 @@ use sqlx::PgPool;
 
 pub use auth::{API_KEY_HEADER, ApiKeyScope, hash_api_key};
 pub use build::{CostExport, CostRow, money};
-pub use cache::{
-    CACHE_TTL_SECONDS, DEFAULT_KEY_PREFIX, ExportCache, INVALIDATING_EVENT_TYPES, INVALIDATION_GROUP, MemoryCache,
-    NoCache, RedisCache, handle_payload, invalidates, run_invalidation_listener,
-};
+pub use cache::{CACHE_TTL_SECONDS, DEFAULT_KEY_PREFIX, ExportCache, MemoryCache, NoCache, RedisCache};
 pub use error::ExportError;
 pub use params::{Currency, ExportParams, Granularity, MAX_RANGE_DAYS, OsFilter};
 pub use runtime::{ExportConfig, start};
@@ -76,9 +74,10 @@ async fn serve(
         });
     }
     let identity = params.cache_identity();
-    let generation = state.cache.generation().await;
+    let bundle_id = params.app_id.as_str();
+    let generation = state.cache.generation(bundle_id).await;
     if let Some(generation) = generation
-        && let Some(body) = state.cache.get(generation, &identity).await
+        && let Some(body) = state.cache.get(bundle_id, generation, &identity).await
     {
         return Ok(json_response(StatusCode::OK, body, "HIT"));
     }
@@ -92,7 +91,7 @@ async fn serve(
     let export = build::assemble(&params, &spend, &rates, pending, Utc::now())?;
     let body = serde_json::to_string(&export).map_err(ExportError::internal)?;
     if let Some(generation) = generation {
-        state.cache.put(generation, &identity, &body).await;
+        state.cache.put(bundle_id, generation, &identity, &body).await;
     }
     Ok(json_response(StatusCode::OK, body, "MISS"))
 }
@@ -100,8 +99,11 @@ async fn serve(
 async fn cost_export(
     State(state): State<ExportState>,
     headers: HeaderMap,
-    Query(query): Query<HashMap<String, String>>,
+    query: Result<Query<HashMap<String, String>>, QueryRejection>,
 ) -> Response {
+    let Ok(Query(query)) = query else {
+        return ExportError::Validation { field: "query" }.into_response();
+    };
     serve(&state, &headers, &query)
         .await
         .unwrap_or_else(IntoResponse::into_response)

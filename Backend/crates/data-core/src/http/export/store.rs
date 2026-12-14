@@ -109,6 +109,9 @@ pub async fn read_vnd_rates(
 
 // Reporting Hours of the range that are held back by an Anomaly Hold or still a Gap, on any Ad Account that runs a
 // Campaign of the requested Apps. An hour counts once however many accounts hold it.
+// Unlike Data Health, `pending` hours (not pulled yet, the normal lag of the current hours) are not counted, and
+// untracked accounts are kept: the field warns finance that spend they are exporting may still change, not that a
+// pull is late, and spend already exported from an account that was untracked since can still be held back.
 pub async fn count_pending_hours(
     pool: &PgPool,
     app_ids: &[Uuid],

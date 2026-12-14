@@ -27,9 +27,10 @@ async fn seed_thirteen_months(db: &TestDb) {
     sqlx::query(
         "INSERT INTO agg_app_hourly_spend (reporting_date, reporting_hour, app_id, os, platform_code, spend_usd, \
          fx_provisional, impressions, link_clicks) \
-         SELECT d::date, h, a.id, a.os, p.code, (random() * 100)::numeric(24, 6), d::date >= date '2026-12-10', 1000, 50 \
-         FROM apps a, ad_platforms p, \
-              generate_series(date '2026-12-12' - 394, date '2026-12-12', interval '1 day') d, generate_series(0, 23) h",
+         SELECT d::date, h, a.id, a.os, p.code, (random() * 100)::numeric(24, 6), d::date >= date '2026-12-10', \
+         1000, 50 \
+         FROM apps a, ad_platforms p, generate_series(date '2026-12-12' - 394, date '2026-12-12', interval '1 day') d, \
+              generate_series(0, 23) h",
     )
     .execute(&db.pool)
     .await
