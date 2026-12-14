@@ -1253,6 +1253,113 @@
       "linked_task": "ING-007",
       "estimated_effort": 1,
       "status": "open"
+    },
+    {
+      "id": "DEF-IAM005-01",
+      "severity": "low",
+      "title": "Contract v1 gán nhiều role cho một User nhưng schema chỉ có users.role_id",
+      "evidence": "UserCreate/UserUpdate/User dùng role_ids[]; bảng users có một role_id. API nhận đúng 1 phần tử, ngược lại 400 VALIDATION_FAILED field role_ids",
+      "origin": "IAM-005 implementation 2026-12-14",
+      "module": "iam",
+      "affected": [
+        "Backend/apps/api/src/modules/iam/admin/admin.schemas.ts",
+        "Backend/contracts/openapi.yaml"
+      ],
+      "recommendation": "Khi có nhu cầu nhiều role, thêm bảng user_roles bằng migration mới và nới schema; hoặc đổi contract v1.1 thành role_id đơn",
+      "linked_task": "FE-009",
+      "estimated_effort": 2,
+      "status": "open"
+    },
+    {
+      "id": "DEF-IAM005-02",
+      "severity": "low",
+      "title": "Contract v1 không có DELETE cho users và roles",
+      "evidence": "CRUD của IAM-005 gồm tạo, đọc, sửa; vô hiệu hóa User qua PATCH status=disabled, Role chưa xóa được",
+      "origin": "IAM-005 implementation 2026-12-14",
+      "module": "iam",
+      "affected": [
+        "Backend/apps/api/src/modules/iam/admin/roles.controller.ts"
+      ],
+      "recommendation": "Nếu cần xóa Role: thêm DELETE roles/:id (409 khi còn User giữ role, 409 với Role hệ thống) và regenerate contract",
+      "linked_task": "FE-009",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-IAM005-03",
+      "severity": "low",
+      "title": "Cài đặt session_idle_minutes được lưu nhưng chưa được áp dụng",
+      "evidence": "PUT settings/security ghi khóa session_idle_minutes vào security_settings; thời gian chờ phiên vẫn là hằng SESSION_IDLE_TTL_SECONDS = 12 giờ trong auth/session/session-store.ts",
+      "origin": "IAM-005 implementation 2026-12-14",
+      "module": "iam",
+      "affected": [
+        "Backend/apps/api/src/modules/iam/auth/session/session-store.ts"
+      ],
+      "recommendation": "Cho RedisSessionStore đọc session_idle_minutes (cache ngắn) thay cho hằng số",
+      "linked_task": "IAM-001",
+      "estimated_effort": 2,
+      "status": "open"
+    },
+    {
+      "id": "DEF-IAM005-04",
+      "severity": "low",
+      "title": "API key Cost Export luôn đọc mọi App và không có hạn dùng",
+      "evidence": "Contract v1 ApiKeyCreate chỉ có name và scopes=[export_cost]; bảng api_keys có all_apps, app_ids, expires_at nhưng API chưa lộ ra, nên key tạo ra có all_apps=true",
+      "origin": "IAM-005 implementation 2026-12-14",
+      "module": "iam",
+      "affected": [
+        "Backend/apps/api/src/modules/iam/api-keys/pg-api-key-repository.ts"
+      ],
+      "recommendation": "Mở rộng ApiKeyCreate với app_ids và expires_at (tương thích ngược, trường tùy chọn)",
+      "linked_task": "EXP-001",
+      "estimated_effort": 2,
+      "status": "open"
+    },
+    {
+      "id": "DEF-IAM005-05",
+      "severity": "informational",
+      "title": "Định dạng hash API key để EXP-001 xác thực",
+      "evidence": "key_hash = SHA-256 dạng hex thường của toàn bộ chuỗi key 'aik_<8 hex>.<43 ký tự base64url>' gửi trong X-Api-Key; vector kiểm thử: aik_00000000.test -> 00e49496ace02e3d5daf984c2c335994606a3c418c2d9494d4912ccf7662bdcc; key đã thu hồi có status='revoked'",
+      "origin": "IAM-005 implementation 2026-12-14",
+      "module": "iam",
+      "affected": [
+        "Backend/apps/api/src/modules/iam/api-keys/api-key.secret.ts"
+      ],
+      "recommendation": "EXP-001 băm giá trị header bằng cùng cách, tra theo key_hash, từ chối status<>'active' hoặc expires_at đã qua, và cập nhật last_used_at",
+      "linked_task": "EXP-001",
+      "estimated_effort": 1,
+      "status": "open"
+    },
+    {
+      "id": "DEF-IAM005-06",
+      "severity": "low",
+      "title": "Chỉ chặn tự khóa, chưa chặn gỡ users.manage của Admin cuối cùng",
+      "evidence": "SELF_LOCKOUT chỉ áp cho chính người gọi; một Admin vẫn có thể gỡ users.manage khỏi Admin khác, hoặc sửa Role khiến không còn ai giữ users.manage",
+      "origin": "IAM-005 implementation 2026-12-14",
+      "module": "iam",
+      "affected": [
+        "Backend/apps/api/src/modules/iam/admin/users.service.ts",
+        "Backend/apps/api/src/modules/iam/admin/roles.service.ts"
+      ],
+      "recommendation": "Trước khi ghi, đếm số User active còn users.manage sau thay đổi; 409 LAST_USER_MANAGER nếu về 0",
+      "linked_task": "IAM-005",
+      "estimated_effort": 2,
+      "status": "open"
+    },
+    {
+      "id": "DEF-IAM005-07",
+      "severity": "low",
+      "title": "User tạo qua API chưa bị buộc đổi mật khẩu lần đầu",
+      "evidence": "POST users đặt initial_password; bảng users không có cờ must_change_password nên User dùng mật khẩu do admin đặt cho tới khi tự đổi",
+      "origin": "IAM-005 implementation 2026-12-14",
+      "module": "iam",
+      "affected": [
+        "Backend/apps/api/src/modules/iam/admin/users.service.ts"
+      ],
+      "recommendation": "Thêm cột must_change_password bằng migration mới và chặn mọi route trừ đổi mật khẩu khi cờ bật",
+      "linked_task": "FE-009",
+      "estimated_effort": 2,
+      "status": "open"
     }
   ]
 }
