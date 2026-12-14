@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Host development on top of compose.local.yml: Docker keeps Postgres, Redis, Floci, migrations and data-core; api,
+# workers and the web run on this machine, so a code change needs no image build. Only the web reloads on save.
+# Usage: dev.sh infra | backend | web | data-core | migrate | status
+# infra     starts the Docker services above and stops the api, workers, web and edge containers, so the host processes
+#           are the only ones consuming the queues. `local.sh up` brings the full Docker stack back.
+# backend   builds the packages and apps, then runs api (:3000) and workers (:3001). No reload on save: Ctrl+C and run
+#           it again to apply a change.
+# web       runs Vite against the host api (http://localhost:5173), with the MSW mocks off.
+# data-core stops the data-core container and runs it with cargo, for work on the Rust crate.
+# migrate   rebuilds the migrations image and applies new migrations.
+set -euo pipefail
+
+DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BACKEND_DIR="$(cd "$DEPLOY_DIR/.." && pwd)"
+FRONTEND_DIR="$(cd "$BACKEND_DIR/../Frontend" && pwd)"
+ENV_FILE="${ENV_FILE:-$DEPLOY_DIR/.env.local}"
+HOST_ENV="$DEPLOY_DIR/host-dev.env"
+WAIT_TIMEOUT="${LOCAL_WAIT_TIMEOUT:-900}"
+DRY_RUN="${LOCAL_DRY_RUN:-0}"
+INFRA_SERVICES=(postgres redis floci r2-init migrate data-core)
+APP_CONTAINERS=(api workers web edge)
+TS_PACKAGES=(--filter './packages/*' --filter @adintel/api --filter @adintel/workers)
+
+usage() {
+  sed -n '2,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+  exit 2
+}
+
+run() {
+  if [ "$DRY_RUN" = "1" ]; then
+    printf '+ %s\n' "$*"
+    return 0
+  fi
+  "$@"
+}
+
+compose() {
+  local args=(-f "$DEPLOY_DIR/compose.local.yml" -f "$DEPLOY_DIR/compose.dev.yml")
+  if [ -f "$ENV_FILE" ]; then
+    args+=(--env-file "$ENV_FILE")
+  fi
+  run docker compose "${args[@]}" "$@"
+}
+
+cmd_infra() {
+  compose up -d --wait --wait-timeout "$WAIT_TIMEOUT" "${INFRA_SERVICES[@]}"
+  compose stop "${APP_CONTAINERS[@]}"
+  compose ps
+}
+
+cmd_backend() {
+  cd "$BACKEND_DIR"
+  run pnpm "${TS_PACKAGES[@]}" run build
+  if [ "$DRY_RUN" = "1" ]; then
+    printf '+ node --env-file=%s apps/%s/dist/main.js\n' "$HOST_ENV" api "$HOST_ENV" workers
+    return 0
+  fi
+  trap 'kill 0' EXIT
+  trap 'exit 130' INT TERM
+  node --env-file="$HOST_ENV" apps/api/dist/main.js &
+  node --env-file="$HOST_ENV" apps/workers/dist/main.js &
+  wait
+}
+
+cmd_web() {
+  cd "$FRONTEND_DIR"
+  run env VITE_USE_MOCKS=false pnpm dev
+}
+
+cmd_data_core() {
+  compose stop data-core
+  cd "$BACKEND_DIR"
+  if [ "$DRY_RUN" = "1" ]; then
+    printf '+ cargo run -p data-core -- --role=all (env from %s)\n' "$HOST_ENV"
+    return 0
+  fi
+  set -a
+  # shellcheck disable=SC1090
+  . "$HOST_ENV"
+  set +a
+  exec cargo run -p data-core -- --role=all
+}
+
+COMMAND="${1:-}"
+case "$COMMAND" in
+  infra) cmd_infra ;;
+  backend) cmd_backend ;;
+  web) cmd_web ;;
+  data-core) cmd_data_core ;;
+  migrate) compose up --build --no-deps migrate ;;
+  status) compose ps ;;
+  *) usage ;;
+esac
