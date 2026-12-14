@@ -246,6 +246,22 @@ describe("meta pull handler, delivery", () => {
     expect(published).toHaveLength(1);
     expect(outcome).toMatchObject({ rows: 0 });
   });
+
+  it("publishes again when more hours have started, even if Meta returns the same rows", async () => {
+    let clock = new Date("2026-12-13T03:05:00.000Z");
+    const { run, published } = setup({ edges: { insights: [[]] }, deps: { now: () => clock } });
+    await run(job({ date: "2026-12-13" }));
+    clock = new Date("2026-12-13T16:30:00.000Z");
+    const later = await run(job({ date: "2026-12-13" }));
+    expect(later).toMatchObject({ status: "ingested", ingest: { status: "published" } });
+    expect(published.map((message) => message.hours)).toEqual([
+      Array.from({ length: 11 }, (_, hour) => hour),
+      Array.from({ length: 24 }, (_, hour) => hour),
+    ]);
+    const again = await run(job({ date: "2026-12-13" }));
+    expect(again).toMatchObject({ status: "ingested", ingest: { status: "unchanged" } });
+    expect(published).toHaveLength(2);
+  });
 });
 
 describe("meta pull handler, structure", () => {

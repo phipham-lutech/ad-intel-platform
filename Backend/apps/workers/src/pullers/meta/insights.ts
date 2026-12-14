@@ -46,6 +46,8 @@ function compareRows(left: InsightRow, right: InsightRow): number {
   return 0;
 }
 
+// UNVERIFIED(SPK-003): whether level=ad returns spend of ads deleted or archived after they delivered without an
+// ad.effective_status filter; if not, Cost Export undercounts and the filter must list ARCHIVED and DELETED
 function requestParams(plan: DeliveryPlan): Record<string, string> {
   const common: Record<string, string> = {
     level: "ad",

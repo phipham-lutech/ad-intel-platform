@@ -166,6 +166,7 @@ export function createMetaPullHandler(deps: MetaPullDeps): PullHandler<MetaPullO
     }
 
     const ingest = await context.ingest({
+      ...coverPart(pull.hours),
       source: "meta",
       accountId: account.externalId,
       kind: pull.kind,
@@ -178,6 +179,13 @@ export function createMetaPullHandler(deps: MetaPullDeps): PullHandler<MetaPullO
     });
     return { status: "ingested", kind: pull.kind, reportingDate: pull.reportingDate, rows: fetched.rows, ingest };
   };
+}
+
+// The raw dedup works on the bytes per (account, date, kind, part), and the rows Meta returns do not change when an
+// hour only starts (a quiet account, or one whose budget has run out). Keying the digest on the hours a pull covers
+// makes a pull that covers more hours publish again, so data-core can close the watermarks of the new hours.
+function coverPart(hours: readonly number[]): { part?: string } {
+  return hours.length === 0 ? {} : { part: `hours-${hours.join(".")}` };
 }
 
 async function isProvisional(fx: FxRateLookup, account: MetaAdAccount, date: string): Promise<boolean> {
