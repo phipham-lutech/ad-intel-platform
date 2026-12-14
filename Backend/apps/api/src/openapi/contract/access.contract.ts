@@ -1,15 +1,9 @@
-import { Body, Controller, Param, Query } from "@nestjs/common";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 
 import { AppScope } from "./auth.contract";
 import { CursorQuery, cursorPage, dateTimeProperty, itemList, UUID_EXAMPLE, uuidProperty } from "./common.dto";
-import { ContractTag, Endpoint, notImplemented } from "./endpoint";
-import { RequirePermission } from "../../modules/iam/rbac/access.decorators";
-
-import type { CursorPage, ItemList } from "./common.dto";
 
 const USER_STATUS_VALUES = ["active", "disabled", "locked"] as const;
-const ID_PARAM = { id: { format: "uuid" as const } };
 
 export class User {
   @uuidProperty()
@@ -231,133 +225,4 @@ export class ApiKeyCreate {
 export class ApiKeyCreated extends ApiKey {
   @ApiProperty({ type: String, example: "aik_7f3a.9d2c4b1e8f7a6b5c", description: "Shown only once" })
   secret!: string;
-}
-
-@ContractTag("access")
-@Controller()
-export class AccessContractController {
-  @RequirePermission("users.view")
-  @Endpoint.get("users", { operationId: "listUsers", summary: "Users", response: UserPage })
-  listUsers(@Query() query: UserListQuery): CursorPage<User> {
-    return notImplemented({ query });
-  }
-
-  @RequirePermission("users.manage")
-  @Endpoint.post("users", { operationId: "createUser", summary: "Create a User (step-up)", response: User })
-  createUser(@Body() body: UserCreate): User {
-    return notImplemented({ body });
-  }
-
-  @RequirePermission("users.manage")
-  @Endpoint.patch("users/:id", {
-    operationId: "updateUser",
-    summary: "Update a User (step-up)",
-    response: User,
-    params: ID_PARAM,
-  })
-  updateUser(@Param("id") id: string, @Body() body: UserUpdate): User {
-    return notImplemented({ id, body });
-  }
-
-  @RequirePermission("users.view")
-  @Endpoint.get("users/:id/overrides", {
-    operationId: "getUserOverrides",
-    summary: "Current Permission grants and revokes of a User",
-    response: UserOverrides,
-    params: ID_PARAM,
-  })
-  getOverrides(@Param("id") id: string): UserOverrides {
-    return notImplemented({ id });
-  }
-
-  @RequirePermission("users.manage")
-  @Endpoint.put("users/:id/overrides", {
-    operationId: "updateUserOverrides",
-    summary: "Grant or revoke Permissions per User (step-up)",
-    response: UserOverrides,
-    params: ID_PARAM,
-  })
-  updateOverrides(@Param("id") id: string, @Body() body: PermissionOverrides): UserOverrides {
-    return notImplemented({ id, body });
-  }
-
-  @RequirePermission("users.manage")
-  @Endpoint.put("users/:id/app-scope", {
-    operationId: "updateUserAppScope",
-    summary: "Set the App Scope of a User (step-up)",
-    response: UserAppScope,
-    params: ID_PARAM,
-  })
-  updateAppScope(@Param("id") id: string, @Body() body: AppScope): UserAppScope {
-    return notImplemented({ id, body });
-  }
-
-  @RequirePermission("users.view")
-  @Endpoint.get("roles", { operationId: "listRoles", summary: "Roles", response: RoleList })
-  listRoles(): ItemList<Role> {
-    return notImplemented();
-  }
-
-  @RequirePermission("users.manage")
-  @Endpoint.post("roles", { operationId: "createRole", summary: "Create a Role (step-up)", response: Role })
-  createRole(@Body() body: RoleInput): Role {
-    return notImplemented({ body });
-  }
-
-  @RequirePermission("users.manage")
-  @Endpoint.put("roles/:id", {
-    operationId: "updateRole",
-    summary: "Update a Role (step-up)",
-    response: Role,
-    params: ID_PARAM,
-  })
-  updateRole(@Param("id") id: string, @Body() body: RoleInput): Role {
-    return notImplemented({ id, body });
-  }
-
-  @RequirePermission("security.manage")
-  @Endpoint.get("settings/security", {
-    operationId: "getSecuritySettings",
-    summary: "Security settings",
-    response: SecuritySettings,
-  })
-  getSecuritySettings(): SecuritySettings {
-    return notImplemented();
-  }
-
-  @RequirePermission("security.manage")
-  @Endpoint.put("settings/security", {
-    operationId: "updateSecuritySettings",
-    summary: "Update security settings (step-up)",
-    response: SecuritySettings,
-  })
-  updateSecuritySettings(@Body() body: SecuritySettings): SecuritySettings {
-    return notImplemented({ body });
-  }
-
-  @RequirePermission("export_keys.manage")
-  @Endpoint.get("api-keys", { operationId: "listApiKeys", summary: "Cost Export API keys", response: ApiKeyList })
-  listApiKeys(): ItemList<ApiKey> {
-    return notImplemented();
-  }
-
-  @RequirePermission("export_keys.manage")
-  @Endpoint.post("api-keys", {
-    operationId: "createApiKey",
-    summary: "Create an API key; the secret is returned once (step-up)",
-    response: ApiKeyCreated,
-  })
-  createApiKey(@Body() body: ApiKeyCreate): ApiKeyCreated {
-    return notImplemented({ body });
-  }
-
-  @RequirePermission("export_keys.manage")
-  @Endpoint.delete("api-keys/:id", {
-    operationId: "revokeApiKey",
-    summary: "Revoke an API key (step-up)",
-    params: ID_PARAM,
-  })
-  revokeApiKey(@Param("id") id: string): void {
-    notImplemented({ id });
-  }
 }

@@ -87,6 +87,7 @@ function createTwoFactorOptions(): TwoFactorOptions {
     { provide: SESSION_STORE, useFactory: (redis: Redis) => new RedisSessionStore(redis), inject: [REDIS_CLIENT] },
   ],
   exports: [
+    AUTH_OPTIONS,
     AuthService,
     SessionGuard,
     StepUpService,
