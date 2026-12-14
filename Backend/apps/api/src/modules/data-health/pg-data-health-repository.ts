@@ -1,0 +1,180 @@
+import type {
+  AlertFilter,
+  AlertKind,
+  AlertRecord,
+  AlertStatus,
+  DataHealthRepository,
+  GapFilter,
+  GapRecord,
+  GapStatus,
+  HoldFilter,
+  HoldRecord,
+  HoldStatus,
+  HoldTransaction,
+} from "./data-health.repository";
+import type { Pool, PoolClient } from "pg";
+
+interface GapRow {
+  platform_code: string;
+  ad_account_id: string;
+  ad_account_name: string;
+  reporting_date: string;
+  reporting_hour: number;
+  kind: string;
+  status: GapStatus;
+  last_synced_at: Date | null;
+}
+
+interface HoldRow {
+  id: string;
+  source: string;
+  ad_account_id: string;
+  reporting_date: string;
+  reporting_hour: number;
+  kind: string;
+  rule: string;
+  observed: string;
+  baseline: string;
+  status: HoldStatus;
+  resolved_by: string | null;
+  created_at: Date;
+}
+
+interface AlertRow {
+  id: string;
+  kind: AlertKind;
+  ref: Record<string, unknown>;
+  status: AlertStatus;
+  created_at: Date;
+}
+
+const HOLD_COLUMNS = `id, source, ad_account_id, to_char(reporting_date, 'YYYY-MM-DD') AS reporting_date,
+  reporting_hour::int AS reporting_hour, kind, rule, observed::text AS observed, baseline::text AS baseline, status,
+  resolved_by, created_at`;
+
+function toGap(row: GapRow): GapRecord {
+  return {
+    platform: row.platform_code,
+    adAccountId: row.ad_account_id,
+    adAccountName: row.ad_account_name,
+    reportingDate: row.reporting_date,
+    reportingHour: row.reporting_hour,
+    kind: row.kind,
+    status: row.status,
+    lastSyncedAt: row.last_synced_at,
+  };
+}
+
+function toHold(row: HoldRow): HoldRecord {
+  return {
+    id: row.id,
+    platform: row.source,
+    adAccountId: row.ad_account_id,
+    reportingDate: row.reporting_date,
+    reportingHour: row.reporting_hour,
+    kind: row.kind,
+    rule: row.rule,
+    observed: row.observed,
+    baseline: row.baseline,
+    status: row.status,
+    resolvedBy: row.resolved_by,
+    createdAt: row.created_at,
+  };
+}
+
+class PgHoldTransaction implements HoldTransaction {
+  constructor(private readonly client: PoolClient) {}
+
+  async lockHold(id: string): Promise<HoldRecord | null> {
+    const result = await this.client.query<HoldRow>(
+      `SELECT ${HOLD_COLUMNS} FROM anomaly_holds WHERE id = $1 FOR UPDATE`,
+      [id],
+    );
+    const row = result.rows[0];
+    return row === undefined ? null : toHold(row);
+  }
+
+  async markReleased(id: string, userId: string): Promise<HoldRecord> {
+    const result = await this.client.query<HoldRow>(
+      `UPDATE anomaly_holds SET status = 'released', resolved_at = now(), resolved_by = $2 WHERE id = $1
+       RETURNING ${HOLD_COLUMNS}`,
+      [id, userId],
+    );
+    const row = result.rows[0];
+    if (row === undefined) throw new Error(`anomaly hold ${id} vanished while it was locked`);
+    return toHold(row);
+  }
+
+  // The writer of anomaly alerts (data-core) puts the hold id in ref.hold_id; an alert without it stays open.
+  async resolveAnomalyAlerts(holdId: string): Promise<void> {
+    await this.client.query(
+      `UPDATE data_health_alerts SET status = 'resolved', resolved_at = now()
+       WHERE status = 'open' AND kind = 'anomaly' AND ref ->> 'hold_id' = $1`,
+      [holdId],
+    );
+  }
+}
+
+export class PgDataHealthRepository implements DataHealthRepository {
+  constructor(private readonly pool: Pool) {}
+
+  // Ad Platform hours still missing: pending or being retried, on tracked Ad Accounts. Adjust rows have no Ad Account.
+  async listGaps(filter: GapFilter): Promise<GapRecord[]> {
+    const result = await this.pool.query<GapRow>(
+      `SELECT w.platform_code, w.ad_account_id, a.name AS ad_account_name,
+              to_char(w.reporting_date, 'YYYY-MM-DD') AS reporting_date, w.reporting_hour::int AS reporting_hour,
+              w.kind, w.status, w.last_synced_at
+       FROM ingestion_watermarks w
+       JOIN ad_accounts a ON a.id = w.ad_account_id
+       WHERE w.status IN ('pending', 'gap_retrying') AND a.is_tracked
+         AND ($1::text IS NULL OR w.platform_code = $1) AND ($2::uuid IS NULL OR w.ad_account_id = $2)
+       ORDER BY w.reporting_date DESC, w.reporting_hour DESC, w.platform_code, a.name, w.ad_account_id, w.kind
+       OFFSET $3 LIMIT $4`,
+      [filter.platform ?? null, filter.adAccountId ?? null, filter.offset, filter.limit],
+    );
+    return result.rows.map(toGap);
+  }
+
+  async listHolds(filter: HoldFilter): Promise<HoldRecord[]> {
+    const result = await this.pool.query<HoldRow>(
+      `SELECT ${HOLD_COLUMNS} FROM anomaly_holds
+       WHERE status = $1 AND ($2::text IS NULL OR source = $2) AND ($3::uuid IS NULL OR ad_account_id = $3)
+       ORDER BY created_at DESC, id
+       OFFSET $4 LIMIT $5`,
+      [filter.status, filter.platform ?? null, filter.adAccountId ?? null, filter.offset, filter.limit],
+    );
+    return result.rows.map(toHold);
+  }
+
+  async listAlerts(filter: AlertFilter): Promise<AlertRecord[]> {
+    const result = await this.pool.query<AlertRow>(
+      `SELECT id, kind, ref, status, created_at FROM data_health_alerts
+       WHERE status = $1 AND ($2::text IS NULL OR kind = $2)
+       ORDER BY created_at DESC, id
+       OFFSET $3 LIMIT $4`,
+      [filter.status, filter.kind ?? null, filter.offset, filter.limit],
+    );
+    return result.rows.map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      ref: row.ref,
+      status: row.status,
+      createdAt: row.created_at,
+    }));
+  }
+
+  async transaction<T>(work: (tx: HoldTransaction) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const value = await work(new PgHoldTransaction(client));
+      await client.query("COMMIT");
+      return value;
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+}

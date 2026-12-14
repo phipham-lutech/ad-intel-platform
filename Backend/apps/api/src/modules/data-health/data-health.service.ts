@@ -1,0 +1,150 @@
+import { Inject, Injectable } from "@nestjs/common";
+
+import { dataHealthErrors } from "./data-health.errors";
+import { DATA_HEALTH_REPOSITORY } from "./data-health.repository";
+import { alertQuerySchema, gapQuerySchema, holdQuerySchema } from "./data-health.schemas";
+import { HOLD_EVENT_PUBLISHER } from "./hold-event.publisher";
+import { decodeCursor, toPage } from "./offset-cursor";
+import { parseId } from "../connections/connections.schemas";
+import { parseBody } from "../iam/auth/auth.schemas";
+
+import type { AlertRecord, DataHealthRepository, GapRecord, HoldRecord } from "./data-health.repository";
+import type { HoldEventPublisher } from "./hold-event.publisher";
+import type { OffsetPage } from "./offset-cursor";
+import type { AuditRecorder } from "../iam/audit/audit.context";
+
+export interface GapView {
+  platform: string;
+  ad_account_id: string;
+  ad_account_name: string;
+  reporting_date: string;
+  reporting_hour: number;
+  kind: string;
+  status: "pending" | "gap_retrying";
+  last_synced_at: string | null;
+}
+
+export interface HoldView {
+  id: string;
+  platform: string;
+  ad_account_id: string;
+  reporting_date: string;
+  reporting_hour: number;
+  rule: string;
+  observed: string;
+  baseline: string;
+  status: "open" | "released";
+  resolved_by: string | null;
+  created_at: string;
+}
+
+export interface AlertView {
+  id: string;
+  kind: AlertRecord["kind"];
+  ref: Record<string, unknown>;
+  status: "open" | "resolved";
+  created_at: string;
+}
+
+const PERMISSION = "data_health.release_hold";
+
+function toGap(record: GapRecord): GapView {
+  return {
+    platform: record.platform,
+    ad_account_id: record.adAccountId,
+    ad_account_name: record.adAccountName,
+    reporting_date: record.reportingDate,
+    reporting_hour: record.reportingHour,
+    kind: record.kind,
+    status: record.status,
+    last_synced_at: record.lastSyncedAt === null ? null : record.lastSyncedAt.toISOString(),
+  };
+}
+
+export function toHold(record: HoldRecord): HoldView {
+  return {
+    id: record.id,
+    platform: record.platform,
+    ad_account_id: record.adAccountId,
+    reporting_date: record.reportingDate,
+    reporting_hour: record.reportingHour,
+    rule: record.rule,
+    observed: record.observed,
+    baseline: record.baseline,
+    status: record.status,
+    resolved_by: record.resolvedBy,
+    created_at: record.createdAt.toISOString(),
+  };
+}
+
+function toAlert(record: AlertRecord): AlertView {
+  return {
+    id: record.id,
+    kind: record.kind,
+    ref: record.ref,
+    status: record.status,
+    created_at: record.createdAt.toISOString(),
+  };
+}
+
+@Injectable()
+export class DataHealthService {
+  constructor(
+    @Inject(DATA_HEALTH_REPOSITORY) private readonly repository: DataHealthRepository,
+    @Inject(HOLD_EVENT_PUBLISHER) private readonly events: HoldEventPublisher,
+  ) {}
+
+  async listGaps(rawQuery: unknown): Promise<OffsetPage<GapView>> {
+    const query = parseBody(gapQuerySchema, rawQuery);
+    const offset = decodeCursor(query.cursor);
+    const rows = await this.repository.listGaps({
+      platform: query.platform,
+      adAccountId: query.ad_account_id,
+      offset,
+      limit: query.limit + 1,
+    });
+    return toPage(rows, offset, query.limit, toGap);
+  }
+
+  async listHolds(rawQuery: unknown): Promise<OffsetPage<HoldView>> {
+    const query = parseBody(holdQuerySchema, rawQuery);
+    const offset = decodeCursor(query.cursor);
+    const rows = await this.repository.listHolds({
+      platform: query.platform,
+      adAccountId: query.ad_account_id,
+      status: query.status,
+      offset,
+      limit: query.limit + 1,
+    });
+    return toPage(rows, offset, query.limit, toHold);
+  }
+
+  async listAlerts(rawQuery: unknown): Promise<OffsetPage<AlertView>> {
+    const query = parseBody(alertQuerySchema, rawQuery);
+    const offset = decodeCursor(query.cursor);
+    const rows = await this.repository.listAlerts({
+      kind: query.kind,
+      status: query.status,
+      offset,
+      limit: query.limit + 1,
+    });
+    return toPage(rows, offset, query.limit, toAlert);
+  }
+
+  // The hold, its anomaly alerts and the anomaly.released event change together: a failed publish rolls the release
+  // back, so a hold never reads as released while data-core was not told.
+  async release(id: string, userId: string, audit: AuditRecorder): Promise<HoldView> {
+    const holdId = parseId(id, "id");
+    const { before, after } = await this.repository.transaction(async (tx) => {
+      const held = await tx.lockHold(holdId);
+      if (held === null) throw dataHealthErrors.holdNotFound();
+      if (held.status !== "open") throw dataHealthErrors.holdAlreadyReleased();
+      const released = await tx.markReleased(holdId, userId);
+      await tx.resolveAnomalyAlerts(holdId);
+      await this.events.publishAnomalyReleased(released, userId);
+      return { before: held, after: released };
+    });
+    audit({ permission: PERMISSION, entityId: holdId, before: toHold(before), after: toHold(after) });
+    return toHold(after);
+  }
+}

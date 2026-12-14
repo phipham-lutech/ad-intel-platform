@@ -1,0 +1,67 @@
+import { Controller, HttpStatus, Param, Query } from "@nestjs/common";
+
+import { DataHealthService } from "./data-health.service";
+import { ContractTag, Endpoint } from "../../openapi/contract/endpoint";
+import {
+  AnomalyHold,
+  AnomalyHoldPage,
+  AnomalyHoldQuery,
+  DataHealthAlertPage,
+  DataHealthAlertQuery,
+  DataHealthQuery,
+  GapPage,
+} from "../../openapi/contract/operations.contract";
+import { Audit } from "../iam/audit/audit.context";
+import { RequirePermission } from "../iam/rbac/access.decorators";
+import { CurrentAccess } from "../iam/rbac/current-access";
+
+import type { AlertView, GapView, HoldView } from "./data-health.service";
+import type { OffsetPage } from "./offset-cursor";
+import type { AuditRecorder } from "../iam/audit/audit.context";
+import type { AccessContext } from "../iam/rbac/access-context";
+
+const ID_PARAM = { id: { format: "uuid" as const } };
+
+@ContractTag("data-health")
+@Controller("data-health")
+export class DataHealthController {
+  constructor(private readonly health: DataHealthService) {}
+
+  @RequirePermission("data_health.view")
+  @Endpoint.get("gaps", { operationId: "listGaps", summary: "Missing or retrying hours", response: GapPage })
+  listGaps(@Query() query: DataHealthQuery): Promise<OffsetPage<GapView>> {
+    return this.health.listGaps(query);
+  }
+
+  @RequirePermission("data_health.view")
+  @Endpoint.get("anomaly-holds", {
+    operationId: "listAnomalyHolds",
+    summary: "Anomaly Holds",
+    response: AnomalyHoldPage,
+  })
+  listAnomalyHolds(@Query() query: AnomalyHoldQuery): Promise<OffsetPage<HoldView>> {
+    return this.health.listHolds(query);
+  }
+
+  @RequirePermission("data_health.release_hold")
+  @Endpoint.post("anomaly-holds/:id/release", {
+    operationId: "releaseAnomalyHold",
+    summary: "Release an Anomaly Hold",
+    response: AnomalyHold,
+    status: HttpStatus.OK,
+    params: ID_PARAM,
+  })
+  releaseAnomalyHold(
+    @Param("id") id: string,
+    @CurrentAccess() access: AccessContext,
+    @Audit() audit: AuditRecorder,
+  ): Promise<HoldView> {
+    return this.health.release(id, access.userId, audit);
+  }
+
+  @RequirePermission("data_health.view")
+  @Endpoint.get("alerts", { operationId: "listDataHealthAlerts", summary: "Alerts", response: DataHealthAlertPage })
+  listAlerts(@Query() query: DataHealthAlertQuery): Promise<OffsetPage<AlertView>> {
+    return this.health.listAlerts(query);
+  }
+}

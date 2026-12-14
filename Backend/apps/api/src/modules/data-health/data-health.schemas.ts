@@ -1,0 +1,41 @@
+import { z } from "zod";
+
+const MAX_LIMIT = 200;
+const DEFAULT_LIMIT = 50;
+const PLATFORM = /^[a-z][a-z0-9_]*$/;
+
+const page = {
+  cursor: z.string().min(1).max(256).optional(),
+  limit: z.coerce.number().int().min(1).max(MAX_LIMIT).default(DEFAULT_LIMIT),
+};
+
+export const gapQuerySchema = z.object({
+  ...page,
+  platform: z.string().regex(PLATFORM).optional(),
+  ad_account_id: z.uuid().optional(),
+});
+
+export const holdQuerySchema = gapQuerySchema.extend({
+  status: z.enum(["open", "released"]).default("open"),
+});
+
+export const alertQuerySchema = z.object({
+  ...page,
+  kind: z
+    .enum([
+      "gap",
+      "anomaly",
+      "orphan_campaign",
+      "untracked_account",
+      "unmapped_campaign",
+      "enrichment_down",
+      "fx_provisional",
+      "app_mapping_conflict",
+    ])
+    .optional(),
+  status: z.enum(["open", "resolved"]).default("open"),
+});
+
+export type GapQuery = z.output<typeof gapQuerySchema>;
+export type HoldQuery = z.output<typeof holdQuerySchema>;
+export type AlertQuery = z.output<typeof alertQuerySchema>;

@@ -1,0 +1,81 @@
+export const DATA_HEALTH_REPOSITORY = Symbol("DATA_HEALTH_REPOSITORY");
+
+export type GapStatus = "pending" | "gap_retrying";
+export type HoldStatus = "open" | "released";
+export type AlertKind =
+  | "gap"
+  | "anomaly"
+  | "orphan_campaign"
+  | "untracked_account"
+  | "unmapped_campaign"
+  | "enrichment_down"
+  | "fx_provisional"
+  | "app_mapping_conflict";
+export type AlertStatus = "open" | "resolved";
+
+export interface GapRecord {
+  readonly platform: string;
+  readonly adAccountId: string;
+  readonly adAccountName: string;
+  readonly reportingDate: string;
+  readonly reportingHour: number;
+  readonly kind: string;
+  readonly status: GapStatus;
+  readonly lastSyncedAt: Date | null;
+}
+
+export interface HoldRecord {
+  readonly id: string;
+  readonly platform: string;
+  readonly adAccountId: string;
+  readonly reportingDate: string;
+  readonly reportingHour: number;
+  readonly kind: string;
+  readonly rule: string;
+  readonly observed: string;
+  readonly baseline: string;
+  readonly status: HoldStatus;
+  readonly resolvedBy: string | null;
+  readonly createdAt: Date;
+}
+
+export interface AlertRecord {
+  readonly id: string;
+  readonly kind: AlertKind;
+  readonly ref: Record<string, unknown>;
+  readonly status: AlertStatus;
+  readonly createdAt: Date;
+}
+
+export interface GapFilter {
+  readonly platform: string | undefined;
+  readonly adAccountId: string | undefined;
+  readonly offset: number;
+  readonly limit: number;
+}
+
+export interface HoldFilter extends GapFilter {
+  readonly status: HoldStatus;
+}
+
+export interface AlertFilter {
+  readonly kind: AlertKind | undefined;
+  readonly status: AlertStatus;
+  readonly offset: number;
+  readonly limit: number;
+}
+
+// One transaction around a hold. The service decides, the transaction reads and writes, and an event published before
+// it returns is rolled back with the rows if the publish fails.
+export interface HoldTransaction {
+  lockHold(id: string): Promise<HoldRecord | null>;
+  markReleased(id: string, userId: string): Promise<HoldRecord>;
+  resolveAnomalyAlerts(holdId: string): Promise<void>;
+}
+
+export interface DataHealthRepository {
+  listGaps(filter: GapFilter): Promise<GapRecord[]>;
+  listHolds(filter: HoldFilter): Promise<HoldRecord[]>;
+  listAlerts(filter: AlertFilter): Promise<AlertRecord[]>;
+  transaction<T>(work: (tx: HoldTransaction) => Promise<T>): Promise<T>;
+}

@@ -1,0 +1,20 @@
+import { HttpException, HttpStatus } from "@nestjs/common";
+
+export const DATA_HEALTH_CODES = {
+  anomalyHoldNotFound: "ANOMALY_HOLD_NOT_FOUND",
+  anomalyHoldAlreadyReleased: "ANOMALY_HOLD_ALREADY_RELEASED",
+} as const;
+
+export type DataHealthCode = (typeof DATA_HEALTH_CODES)[keyof typeof DATA_HEALTH_CODES];
+
+export class DataHealthError extends HttpException {
+  constructor(code: DataHealthCode, status: HttpStatus, params?: Record<string, unknown>) {
+    super(params === undefined ? { code } : { code, params }, status);
+  }
+}
+
+export const dataHealthErrors = {
+  holdNotFound: (): DataHealthError => new DataHealthError(DATA_HEALTH_CODES.anomalyHoldNotFound, HttpStatus.NOT_FOUND),
+  holdAlreadyReleased: (): DataHealthError =>
+    new DataHealthError(DATA_HEALTH_CODES.anomalyHoldAlreadyReleased, HttpStatus.CONFLICT),
+};
