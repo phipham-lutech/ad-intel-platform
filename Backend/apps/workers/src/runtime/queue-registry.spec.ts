@@ -1,4 +1,12 @@
-import { QUEUE_DEFINITIONS, QUEUE_NAMES, QueueRegistry, pullBudget, queueDefinition } from "./queue-registry";
+import {
+  DEFAULT_BACKFILL_BUCKET_SHARE,
+  QUEUE_DEFINITIONS,
+  QUEUE_NAMES,
+  QueueRegistry,
+  backfillPullBudget,
+  pullBudget,
+  queueDefinition,
+} from "./queue-registry";
 import { connectTestRedis, describeRedis, uniqueName } from "./testing/redis-test-kit";
 
 import type { Redis } from "ioredis";
@@ -58,8 +66,18 @@ describe("queue definitions (spec 8.2)", () => {
     }
   });
 
-  it("leaves half of every account token bucket to the other queues when backfill pulls (spec 7.5b)", () => {
-    expect(pullBudget("backfill")).toEqual({ bucketReserveRatio: 0.5, maxConcurrency: 1 });
+  it("lets backfill hold at most 20% of an account token bucket by default (spec 7.5b)", () => {
+    expect(DEFAULT_BACKFILL_BUCKET_SHARE).toBe(0.2);
+    expect(pullBudget("backfill")).toEqual({ bucketReserveRatio: 0.8, maxConcurrency: 1 });
+  });
+
+  it("takes the backfill share of the bucket from configuration", () => {
+    expect(pullBudget("backfill", 0.35)).toEqual({ bucketReserveRatio: 0.65, maxConcurrency: 1 });
+    expect(backfillPullBudget(0.05).bucketReserveRatio).toBe(0.95);
+  });
+
+  it.each([0, 1, -0.1, 1.5, Number.NaN])("rejects a backfill share of %s", (share) => {
+    expect(() => backfillPullBudget(share)).toThrow(/share/);
   });
 
   it("lets every other queue use the whole bucket without a concurrency cap", () => {

@@ -88,7 +88,7 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions = {}): WorkerR
     if (started.has(name)) {
       throw new Error(`queue ${name} already has a worker; pass every platform handler in one call`);
     }
-    const budget = pullBudget(name);
+    const budget = pullBudget(name, env.BACKFILL_BUCKET_SHARE);
     const routes: JobHandlers = { ...handlers.jobs, [TICK_JOB_NAME]: handlers.tick ?? skipTick };
     if (handlers.pull) {
       routes[PULL_JOB_NAME] = createPullProcessor(

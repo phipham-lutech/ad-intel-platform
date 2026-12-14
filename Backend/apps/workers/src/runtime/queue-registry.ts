@@ -64,13 +64,26 @@ export interface PullBudget {
   maxConcurrency: number | null;
 }
 
-// BullMQ priority only orders jobs inside one queue. Backfill shares the per-account token bucket with the hot tier,
-// so it may only spend the upper half of the bucket and runs one job at a time (spec 7.5b).
-export const BACKFILL_PULL_BUDGET: PullBudget = { bucketReserveRatio: 0.5, maxConcurrency: 1 };
+// BullMQ priority only orders jobs inside one queue. Backfill shares the per-account token bucket with the hot tier, so
+// it may only spend the top `share` of the bucket and runs one job at a time (spec 7.5b). The rest of the bucket stays
+// reserved for Hot and Stabilization pulls.
+export const DEFAULT_BACKFILL_BUCKET_SHARE = 0.2;
+
+export function backfillPullBudget(share: number = DEFAULT_BACKFILL_BUCKET_SHARE): PullBudget {
+  if (!(share > 0 && share < 1)) {
+    throw new RangeError(`backfill bucket share ${String(share)} must be above 0 and below 1`);
+  }
+  return { bucketReserveRatio: Math.round((1 - share) * 1e6) / 1e6, maxConcurrency: 1 };
+}
+
+export const BACKFILL_PULL_BUDGET: PullBudget = backfillPullBudget();
 const DEFAULT_PULL_BUDGET: PullBudget = { bucketReserveRatio: 0, maxConcurrency: null };
 
-export function pullBudget(name: QueueName): PullBudget {
-  return name === "backfill" ? BACKFILL_PULL_BUDGET : DEFAULT_PULL_BUDGET;
+export function pullBudget(name: QueueName, backfillShare?: number): PullBudget {
+  if (name !== "backfill") {
+    return DEFAULT_PULL_BUDGET;
+  }
+  return backfillShare === undefined ? BACKFILL_PULL_BUDGET : backfillPullBudget(backfillShare);
 }
 
 export const MAX_ATTEMPTS = 5;

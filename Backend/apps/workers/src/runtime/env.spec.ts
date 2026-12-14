@@ -24,6 +24,16 @@ describe("loadRuntimeEnv", () => {
     expect(loadRuntimeEnv(valid).R2_REGION).toBe("us-east-1");
   });
 
+  it("gives backfill a 20% share of the token bucket unless configured", () => {
+    expect(loadRuntimeEnv(valid).BACKFILL_BUCKET_SHARE).toBe(0.2);
+    expect(loadRuntimeEnv({ ...valid, BACKFILL_BUCKET_SHARE: "0.35" }).BACKFILL_BUCKET_SHARE).toBe(0.35);
+    expect(loadRuntimeEnv({ ...valid, BACKFILL_BUCKET_SHARE: "" }).BACKFILL_BUCKET_SHARE).toBe(0.2);
+  });
+
+  it.each(["0", "1", "-0.2", "abc"])("rejects BACKFILL_BUCKET_SHARE=%s", (value) => {
+    expect(() => loadRuntimeEnv({ ...valid, BACKFILL_BUCKET_SHARE: value })).toThrow(/BACKFILL_BUCKET_SHARE/);
+  });
+
   it.each(["REDIS_URL", "R2_ENDPOINT", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET_RAW"])(
     "rejects a missing %s instead of falling back to a hardcoded value",
     (name) => {
