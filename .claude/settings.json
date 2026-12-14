@@ -1,4 +1,10 @@
 {
+  "permissions": {
+    "allow": [
+      "mcp__claude-in-chrome__tabs_context_mcp",
+      "ClaudeInChromeDomain(localhost:5173)"
+    ]
+  },
   "enabledPlugins": {
     "dashboard-design@anthropic-plugin-directory": true
   }
