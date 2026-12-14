@@ -3,6 +3,7 @@ import { Module } from "@nestjs/common";
 import { HealthController } from "./health.controller";
 import { ConnectionsModule } from "./modules/connections/connections.module";
 import { AttributesModule } from "./modules/creatives/attributes/attributes.module";
+import { CreativeIdentityModule } from "./modules/creatives/identity/identity.module";
 import { AdminModule } from "./modules/iam/admin/admin.module";
 import { ApiKeysModule } from "./modules/iam/api-keys/api-keys.module";
 import { AuditModule } from "./modules/iam/audit/audit.module";
@@ -19,6 +20,7 @@ import { ContractModule } from "./openapi/contract/contract.module";
     ApiKeysModule,
     ConnectionsModule,
     AttributesModule,
+    CreativeIdentityModule,
     ContractModule,
   ],
   controllers: [HealthController],

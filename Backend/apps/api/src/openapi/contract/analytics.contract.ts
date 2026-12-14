@@ -1,4 +1,4 @@
-import { Body, Controller, HttpStatus, Param, Query } from "@nestjs/common";
+import { Controller, Param, Query } from "@nestjs/common";
 import { ApiProperty } from "@nestjs/swagger";
 
 import { UUID_EXAMPLE } from "./common.dto";
@@ -92,17 +92,6 @@ export class CreativesContractController {
     return notImplemented({ query });
   }
 
-  @RequirePermission("creatives.merge_split")
-  @Endpoint.post("merge", {
-    operationId: "mergeCreatives",
-    summary: "Merge Creatives into one Creative Identity",
-    response: CreativeDetail,
-    status: HttpStatus.OK,
-  })
-  merge(@Body() body: CreativeMergeRequest): CreativeDetail {
-    return notImplemented({ body });
-  }
-
   @RequirePermission("creatives.view")
   @Endpoint.get(":id", {
     operationId: "getCreative",
@@ -112,16 +101,5 @@ export class CreativesContractController {
   })
   getCreative(@Param("id") id: string): CreativeDetail {
     return notImplemented({ id });
-  }
-
-  @RequirePermission("creatives.merge_split")
-  @Endpoint.post(":id/split", {
-    operationId: "splitCreative",
-    summary: "Move Platform Media to a new Creative",
-    response: CreativeDetail,
-    params: ID_PARAM,
-  })
-  split(@Param("id") id: string, @Body() body: CreativeSplitRequest): CreativeDetail {
-    return notImplemented({ id, body });
   }
 }
