@@ -4,7 +4,7 @@ import { Pool } from "pg";
 
 import { AuthModule } from "./auth.module";
 import { createAdminUser } from "./cli/admin-provisioner";
-import { acquireDatabaseTestLock } from "./testing/database-test-lock";
+import { acquireDatabaseTestLock, DATABASE_HOOK_TIMEOUT_MS } from "./testing/database-test-lock";
 import { FAST_SCRYPT } from "./testing/test-app";
 import { API_PREFIX, configureApiPrefix } from "../../../openapi/api-prefix";
 
@@ -20,46 +20,58 @@ const EMAIL = "iam001-e2e@lutech.vn";
 const PASSWORD = "integration test password";
 
 suite("auth against real Postgres and Redis", () => {
-  let app: NestFastifyApplication;
-  let pool: Pool;
-  let dbLock: DatabaseTestLock;
+  let app: NestFastifyApplication | undefined;
+  let pool: Pool | undefined;
+  let dbLock: DatabaseTestLock | undefined;
   const saved = { DATABASE_URL: process.env.DATABASE_URL, REDIS_URL: process.env.REDIS_URL };
 
   beforeAll(async () => {
     dbLock = await acquireDatabaseTestLock(databaseUrl ?? "");
     process.env.DATABASE_URL = databaseUrl;
     process.env.REDIS_URL = redisUrl;
-    pool = new Pool({ connectionString: databaseUrl });
-    await createAdminUser(pool, { email: EMAIL, displayName: "E2E", password: PASSWORD }, FAST_SCRYPT);
+    const created = new Pool({ connectionString: databaseUrl });
+    pool = created;
+    await createAdminUser(created, { email: EMAIL, displayName: "E2E", password: PASSWORD }, FAST_SCRYPT);
     const moduleRef = await Test.createTestingModule({ imports: [AuthModule] }).compile();
-    app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
-    app.useLogger(false);
-    configureApiPrefix(app);
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
-  });
+    const nest = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+    app = nest;
+    nest.useLogger(false);
+    configureApiPrefix(nest);
+    await nest.init();
+    await nest.getHttpAdapter().getInstance().ready();
+  }, DATABASE_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
-    await app.close();
-    await pool.query("DELETE FROM users WHERE email = $1", [EMAIL]);
-    await pool.end();
-    await dbLock.release();
-    for (const [key, value] of Object.entries(saved)) {
-      if (value === undefined) Reflect.deleteProperty(process.env, key);
-      else process.env[key] = value;
+    try {
+      await app?.close();
+      await pool?.query("DELETE FROM users WHERE email = $1", [EMAIL]);
+    } finally {
+      await pool?.end();
+      await dbLock?.release();
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) Reflect.deleteProperty(process.env, key);
+        else process.env[key] = value;
+      }
     }
-  });
+  }, DATABASE_HOOK_TIMEOUT_MS);
+
+  function server() {
+    if (!app) throw new Error("auth integration app was not started");
+    return app.getHttpAdapter().getInstance();
+  }
+
+  function db(): Pool {
+    if (!pool) throw new Error("auth integration pool was not created");
+    return pool;
+  }
 
   function send(method: "GET" | "POST", url: string, headers: Record<string, string> = {}, payload?: unknown) {
-    return app
-      .getHttpAdapter()
-      .getInstance()
-      .inject({
-        method,
-        url: `${API_PREFIX}${url}`,
-        headers,
-        ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
-      });
+    return server().inject({
+      method,
+      url: `${API_PREFIX}${url}`,
+      headers,
+      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+    });
   }
 
   it("runs the full flow: login, me, csrf, lockout, logout", async () => {
@@ -87,14 +99,14 @@ suite("auth against real Postgres and Redis", () => {
   });
 
   it("verifies at most 5 passwords in a parallel burst and does not let the correct one clear the lock", async () => {
-    await pool.query("UPDATE users SET failed_login_count = 0, locked_until = NULL WHERE email = $1", [EMAIL]);
+    await db().query("UPDATE users SET failed_login_count = 0, locked_until = NULL WHERE email = $1", [EMAIL]);
     const guesses = [...Array.from({ length: 29 }, () => "wrong"), PASSWORD];
     const responses = await Promise.all(
       guesses.map((password) => send("POST", "/auth/login", {}, { email: EMAIL, password })),
     );
     const verified = responses.filter((response) => response.statusCode !== 423);
     expect(verified.length).toBeLessThanOrEqual(5);
-    const row = await pool.query<{ locked_until: Date | null }>("SELECT locked_until FROM users WHERE email = $1", [
+    const row = await db().query<{ locked_until: Date | null }>("SELECT locked_until FROM users WHERE email = $1", [
       EMAIL,
     ]);
     expect(row.rows[0]?.locked_until).not.toBeNull();

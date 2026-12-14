@@ -4,6 +4,9 @@ import { Client } from "pg";
 // one at a time against the same database.
 const DATABASE_TEST_LOCK_KEY = 4_100_100_001;
 
+// Hooks that wait for the lock can block for as long as another suite holds it, well past the 5 s Jest default.
+export const DATABASE_HOOK_TIMEOUT_MS = 120_000;
+
 export interface DatabaseTestLock {
   release(): Promise<void>;
 }

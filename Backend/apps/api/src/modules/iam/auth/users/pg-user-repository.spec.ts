@@ -2,10 +2,8 @@ import { Pool } from "pg";
 
 import { PgUserRepository } from "./pg-user-repository";
 import { createAdminUser, InvalidAdminInputError } from "../cli/admin-provisioner";
-import { acquireDatabaseTestLock } from "../testing/database-test-lock";
+import { acquireDatabaseTestLock, DATABASE_HOOK_TIMEOUT_MS } from "../testing/database-test-lock";
 import { FAST_SCRYPT } from "../testing/test-app";
-
-import type { DatabaseTestLock } from "../testing/database-test-lock";
 
 const url = process.env.TEST_DATABASE_URL;
 const suite = url ? describe : describe.skip;
@@ -20,15 +18,18 @@ suite("PgUserRepository and admin provisioning against Postgres", () => {
   let pool: Pool;
   let repo: PgUserRepository;
   let userId: string;
-  let dbLock: DatabaseTestLock;
+  const teardown: (() => Promise<void>)[] = [];
 
   async function setSetting(key: string, value: number): Promise<void> {
     await pool.query("UPDATE security_settings SET value = to_jsonb($2::int) WHERE key = $1", [key, value]);
   }
 
   beforeAll(async () => {
-    dbLock = await acquireDatabaseTestLock(url ?? "");
+    const dbLock = await acquireDatabaseTestLock(url ?? "");
+    teardown.push(() => dbLock.release());
     pool = new Pool({ connectionString: url });
+    teardown.push(() => pool.end());
+    teardown.push(cleanRows);
     repo = new PgUserRepository(pool);
     const created = await createAdminUser(
       pool,
@@ -37,10 +38,13 @@ suite("PgUserRepository and admin provisioning against Postgres", () => {
     );
     if (created.status !== "created") throw new Error("test user already exists, clean the database");
     userId = created.userId;
-  });
+  }, DATABASE_HOOK_TIMEOUT_MS);
 
-  afterAll(async () => {
-    await pool.query("DELETE FROM user_permission_overrides WHERE user_id = $1", [userId]);
+  async function cleanRows(): Promise<void> {
+    await pool.query(
+      "DELETE FROM user_permission_overrides WHERE user_id IN (SELECT id FROM users WHERE email LIKE $1)",
+      [`${PREFIX}%`],
+    );
     await pool.query("DELETE FROM users WHERE email LIKE $1", [`${PREFIX}%`]);
     await pool.query(
       "DELETE FROM role_permissions WHERE permission IN ('overview.view', 'users.manage')" +
@@ -48,9 +52,19 @@ suite("PgUserRepository and admin provisioning against Postgres", () => {
     );
     await setSetting("max_failed_logins", 5);
     await setSetting("lockout_minutes", 15);
-    await pool.end();
-    await dbLock.release();
-  });
+  }
+
+  afterAll(async () => {
+    const errors: unknown[] = [];
+    for (const step of teardown.reverse()) {
+      try {
+        await step();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length > 0) throw new AggregateError(errors, "PgUserRepository suite teardown failed");
+  }, DATABASE_HOOK_TIMEOUT_MS);
 
   beforeEach(async () => {
     await pool.query("UPDATE users SET failed_login_count = 0, locked_until = NULL WHERE id = $1", [userId]);
