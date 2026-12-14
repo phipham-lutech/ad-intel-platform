@@ -69,7 +69,7 @@ export class TwoFactorSetup {
   @ApiProperty({ type: String, example: "JBSWY3DPEHPK3PXP" })
   secret!: string;
 
-  @ApiProperty({ type: String, example: "otpauth://totp/AdIntel:analyst%40lutech.vn?secret=JBSWY3DPEHPK3PXP" })
+  @ApiProperty({ type: String, example: "otpauth://totp/Ads%20Analytics:analyst%40lutech.vn?secret=JBSWY3DPEHPK3PXP" })
   otpauth_url!: string;
 }
 

@@ -12,7 +12,7 @@ export type { OpenApiDocument } from "./normalize";
 export function buildOpenApiDocument(app: INestApplication): OpenApiDocument {
   const config = new DocumentBuilder()
     .setOpenAPIVersion("3.1.0")
-    .setTitle("AdIntel API")
+    .setTitle("Ads Analytics API")
     .setDescription("Dashboard API. Errors are { code, params }; lists use cursor pagination.")
     .setVersion("1.0.0")
     .addCookieAuth(SESSION_COOKIE, { type: "apiKey", in: "cookie", name: SESSION_COOKIE }, "session")

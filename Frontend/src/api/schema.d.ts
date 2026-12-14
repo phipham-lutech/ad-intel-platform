@@ -2029,7 +2029,7 @@ export interface components {
       code: string;
     };
     TwoFactorSetup: {
-      // @example otpauth://totp/AdIntel:analyst%40lutech.vn?secret=JBSWY3DPEHPK3PXP
+      // @example otpauth://totp/Ads%20Analytics:analyst%40lutech.vn?secret=JBSWY3DPEHPK3PXP
       otpauth_url: string;
       // @example JBSWY3DPEHPK3PXP
       secret: string;
@@ -2748,7 +2748,7 @@ export interface operations {
         content: {
           // @example {
           //       "secret": "JBSWY3DPEHPK3PXP",
-          //       "otpauth_url": "otpauth://totp/AdIntel:analyst%40lutech.vn?secret=JBSWY3DPEHPK3PXP"
+          //       "otpauth_url": "otpauth://totp/Ads%20Analytics:analyst%40lutech.vn?secret=JBSWY3DPEHPK3PXP"
           //     }
           "application/json": components["schemas"]["TwoFactorSetup"];
         };

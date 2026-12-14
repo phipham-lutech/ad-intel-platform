@@ -69,7 +69,7 @@ describe("two-factor endpoints", () => {
       const body = result.body as { secret: string; otpauth_url: string };
       expect(body.secret).toMatch(/^[A-Z2-7]{32}$/);
       expect(body.otpauth_url).toContain(`secret=${body.secret}`);
-      expect(body.otpauth_url).toContain("AdIntel:analyst%40lutech.vn");
+      expect(body.otpauth_url).toContain("Ads%20Analytics:analyst%40lutech.vn");
 
       const user = t.users.users.get(userId);
       expect(user?.totpEnabled).toBe(false);

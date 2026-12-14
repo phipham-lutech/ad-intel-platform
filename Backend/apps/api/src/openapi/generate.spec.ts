@@ -8,7 +8,7 @@ import { OPENAPI_HEADER, renderOpenApiYaml, syncOpenApiFile } from "./generate";
 
 const document = {
   openapi: "3.1.0",
-  info: { title: "AdIntel API", version: "1.0.0" },
+  info: { title: "Ads Analytics API", version: "1.0.0" },
   servers: [{ url: "/api/v1" }],
   paths: { "/apps": { get: { operationId: "listApps", responses: { 204: { description: "No content" } } } } },
 };

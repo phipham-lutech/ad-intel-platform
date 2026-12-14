@@ -1,7 +1,7 @@
 # Generated from apps/api by `pnpm openapi:gen`. Do not edit by hand; regenerate after rebase.
 openapi: 3.1.0
 info:
-  title: AdIntel API
+  title: Ads Analytics API
   description: Dashboard API. Errors are { code, params }; lists use cursor pagination.
   version: 1.0.0
   contact: {}
@@ -560,7 +560,7 @@ paths:
                 $ref: "#/components/schemas/TwoFactorSetup"
               example:
                 secret: JBSWY3DPEHPK3PXP
-                otpauth_url: otpauth://totp/AdIntel:analyst%40lutech.vn?secret=JBSWY3DPEHPK3PXP
+                otpauth_url: otpauth://totp/Ads%20Analytics:analyst%40lutech.vn?secret=JBSWY3DPEHPK3PXP
         default:
           description: "Error: { code, params }"
           content:
@@ -5919,7 +5919,7 @@ components:
           example: JBSWY3DPEHPK3PXP
         otpauth_url:
           type: string
-          example: otpauth://totp/AdIntel:analyst%40lutech.vn?secret=JBSWY3DPEHPK3PXP
+          example: otpauth://totp/Ads%20Analytics:analyst%40lutech.vn?secret=JBSWY3DPEHPK3PXP
       required:
         - secret
         - otpauth_url
