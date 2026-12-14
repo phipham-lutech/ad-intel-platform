@@ -26,16 +26,33 @@ async fn world(url: &str) -> (World, data_core::ingest::account::AccountContext)
     (World { db, puzzle, racer }, account)
 }
 
+// No delivery source reports an OS, so the rows go in with none, as the normalizers produce them.
+async fn write_report(
+    db: &TestDb,
+    account: &data_core::ingest::account::AccountContext,
+    tag: &str,
+    rows: Vec<data_core::ingest::rows::DeliveryFact>,
+) -> data_core::writer::WriteReport {
+    let rows = rows
+        .into_iter()
+        .map(|mut row| {
+            row.os = None;
+            row
+        })
+        .collect();
+    writer_at(db, NOW)
+        .write_batch(&batch(account, tag, "2026-12-13T09:50:00+07:00", rows), None)
+        .await
+        .unwrap()
+}
+
 async fn write(
     db: &TestDb,
     account: &data_core::ingest::account::AccountContext,
     tag: &str,
     rows: Vec<data_core::ingest::rows::DeliveryFact>,
 ) {
-    writer_at(db, NOW)
-        .write_batch(&batch(account, tag, "2026-12-13T09:50:00+07:00", rows), None)
-        .await
-        .unwrap();
+    write_report(db, account, tag, rows).await;
 }
 
 #[tokio::test]
@@ -282,10 +299,8 @@ async fn an_assignment_announced_before_its_commit_still_moves_every_fact_into_t
     let (world, account) = world(&url).await;
     let db = &world.db;
     db.seed_campaign(&account, "camp-unmapped", None).await;
-    let mut unmapped = in_campaign(fact("ad-2", "2026-12-12", 10, "7"), "camp-unmapped");
-    unmapped.os = None;
-    let mut older = in_campaign(fact("ad-2", "2026-12-01", 3, "4"), "camp-unmapped");
-    older.os = None;
+    let unmapped = in_campaign(fact("ad-2", "2026-12-12", 10, "7"), "camp-unmapped");
+    let older = in_campaign(fact("ad-2", "2026-12-01", 3, "4"), "camp-unmapped");
     write(db, &account, "p1", vec![unmapped, older]).await;
     let (rollup, cache) = rollup(db);
     rollup.refresh_changed().await.unwrap();
@@ -297,8 +312,8 @@ async fn an_assignment_announced_before_its_commit_still_moves_every_fact_into_t
     assert_eq!(report.facts_updated, 2, "the event waits for the mapping to commit");
     assert_eq!(
         fact_apps(db, "ad-2").await,
-        vec![(Some(world.racer), Some("android".to_owned())); 2],
-        "the fact rows take the App and its OS"
+        vec![(Some(world.racer), None); 2],
+        "the fact rows take the App and keep the OS the writer stored (none)"
     );
     assert_eq!(
         hourly_spend(db).await,
@@ -308,6 +323,50 @@ async fn an_assignment_announced_before_its_commit_still_moves_every_fact_into_t
         ]
     );
     assert_eq!(cache.generation(RACER), 1);
+    world.db.drop_database().await;
+}
+
+#[tokio::test]
+async fn pulling_an_identical_payload_after_the_move_changes_no_fact_row() {
+    let Some(url) = database_url() else { return };
+    let (world, account) = world(&url).await;
+    let db = &world.db;
+    db.seed_campaign(&account, "camp-unmapped", None).await;
+    db.seed_campaign(&account, "camp-1", Some(world.puzzle)).await;
+    let rows = || {
+        vec![
+            in_campaign(fact("ad-2", "2026-12-12", 10, "7"), "camp-unmapped"),
+            in_campaign(fact("ad-2", "2026-12-12", 11, "9"), "camp-unmapped"),
+            fact("ad-1", "2026-12-12", 10, "60"),
+        ]
+    };
+    write(db, &account, "p1", rows()).await;
+    let (rollup, _cache) = rollup(db);
+    rollup.refresh_changed().await.unwrap();
+
+    assign_app(db, "camp-unmapped", Some(world.racer)).await;
+    let unmapped = campaign_id(db, "camp-unmapped").await;
+    rollup
+        .handle_event(&mapping_changed(unmapped, None, Some(world.racer)))
+        .await
+        .unwrap();
+    assign_app(db, "camp-1", Some(world.racer)).await;
+    let moved = campaign_id(db, "camp-1").await;
+    rollup
+        .handle_event(&mapping_changed(moved, Some(world.puzzle), Some(world.racer)))
+        .await
+        .unwrap();
+    let before = hourly_spend(db).await;
+
+    let report = write_report(db, &account, "p2", rows()).await;
+
+    assert_eq!(
+        (report.inserted, report.updated, report.unchanged),
+        (0, 0, 3),
+        "the rollup leaves the fact rows as the writer stores them, so the same payload is a no-op (spec 9.3)"
+    );
+    rollup.refresh_changed().await.unwrap();
+    assert_eq!(hourly_spend(db).await, before);
     world.db.drop_database().await;
 }
 

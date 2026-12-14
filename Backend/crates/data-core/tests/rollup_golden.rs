@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use data_core::ingest::account::AccountContext;
-use data_core::ingest::rows::{DeliveryFact, Os};
+use data_core::ingest::rows::DeliveryFact;
 use rust_decimal::Decimal;
 use serde_json::Value;
 use sqlx::types::Uuid;
@@ -39,14 +39,6 @@ fn money(value: &Value, key: &str) -> Decimal {
 
 fn count(value: &Value, key: &str) -> Option<i64> {
     value[key].as_i64()
-}
-
-fn os(value: &Value) -> Option<Os> {
-    match value["os"].as_str() {
-        Some("ios") => Some(Os::Ios),
-        Some("android") => Some(Os::Android),
-        _ => None,
-    }
 }
 
 // Seeds the Ad Account, the Apps and Campaigns of the context and its FX Rates. Returns the App ids by bundle.
@@ -115,7 +107,7 @@ fn delivery_facts(rows: &Value) -> Vec<DeliveryFact> {
             reporting_date: date(&text(row, "reporting_date")),
             reporting_hour: u8::try_from(row["reporting_hour"].as_u64().unwrap()).unwrap(),
             hourly_unavailable: false,
-            os: os(row),
+            os: None,
             spend_original: money(row, "spend_original"),
             original_currency: text(row, "original_currency"),
             fx_rate_applied: money(row, "fx_rate_applied"),
@@ -156,9 +148,12 @@ type StoredFact = (
     Decimal,
 );
 
+// No delivery source reports an OS, so the rows are written with none, as the normalizers produce them, and a mapped
+// row takes the OS of its App when the rollup reads it: the fixtures' fact OS is compared as that effective OS.
 async fn assert_facts(db: &TestDb, expected: &Value) {
     let stored: Vec<StoredFact> = sqlx::query_as(
-        "SELECT f.reporting_date::text, f.reporting_hour, d.external_id, a.bundle_id, f.os, f.spend_original, \
+        "SELECT f.reporting_date::text, f.reporting_hour, d.external_id, a.bundle_id, coalesce(f.os, a.os), \
+                    f.spend_original, \
                     f.fx_rate_applied, f.fx_provisional, f.spend_usd \
              FROM fact_delivery_hourly f JOIN ads d ON d.id = f.ad_id LEFT JOIN apps a ON a.id = f.app_id \
              ORDER BY f.reporting_date, f.reporting_hour, d.external_id",
