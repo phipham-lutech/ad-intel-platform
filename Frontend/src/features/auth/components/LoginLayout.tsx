@@ -17,17 +17,19 @@ export function LoginLayout({ title, subtitle, children }: LoginLayoutProps) {
   const { t } = useTranslation("auth");
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-background">
-      <div aria-hidden="true" className="login-panel absolute inset-0 lg:left-auto lg:w-[56%]" />
+      <div aria-hidden="true" className="login-panel absolute inset-0 z-10 lg:left-auto lg:w-[56%]" />
 
       <div className="relative grid min-h-screen lg:grid-cols-[minmax(0,1fr)_42%]">
         <aside className="relative hidden flex-col px-10 py-9 lg:flex xl:px-14">
           <Brand className="relative" />
-          <div className="relative flex flex-1 items-center py-8 pr-16 xl:pr-20">
-            <div
-              aria-hidden="true"
-              className="absolute top-1/2 left-[-6%] h-[78%] w-[96%] -translate-y-1/2 rounded-[46%_54%_42%_58%/55%_45%_55%_45%] bg-primary-soft/70"
-            />
-            <LoginScene className="relative w-full max-w-[580px] xl:max-w-[620px]" />
+          <div className="relative flex flex-1 items-center justify-center py-8 pr-[6vw]">
+            <div className="relative w-full max-w-[580px] xl:max-w-[620px]">
+              <div
+                aria-hidden="true"
+                className="absolute -inset-x-[10%] -inset-y-[30%] rounded-[46%_54%_42%_58%/55%_45%_55%_45%] bg-primary-soft/70"
+              />
+              <LoginScene className="relative w-full" />
+            </div>
           </div>
           <div className="relative max-w-md">
             <h2 className="text-[26px] leading-tight font-bold tracking-tight text-balance text-foreground">
@@ -37,7 +39,7 @@ export function LoginLayout({ title, subtitle, children }: LoginLayoutProps) {
           </div>
         </aside>
 
-        <main className="login-form-region relative flex min-h-screen flex-col px-5 py-8 sm:px-10 lg:pr-12 lg:pl-6 xl:pr-16">
+        <main className="login-form-region relative z-20 flex min-h-screen flex-col px-5 py-8 sm:px-10 lg:pr-12 lg:pl-6 xl:pr-16">
           <div className="lg:hidden">
             <Brand inverted />
           </div>
