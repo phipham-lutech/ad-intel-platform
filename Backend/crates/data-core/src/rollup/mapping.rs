@@ -1,0 +1,117 @@
+// mapping.changed (spec 7.5b): a Campaign got an App, lost it, or moved to another one. The Campaign row already holds
+// the new App; the fact rows still carry the old one, so they are brought in line and every rollup row they touch is
+// recomputed, which also removes the Spend from the App the Campaign left.
+
+use std::collections::BTreeSet;
+
+use chrono::NaiveDate;
+use contracts::events_v1::MappingChanged;
+use sqlx::PgConnection;
+use sqlx::types::Uuid;
+
+use super::events::parse_uuid;
+use super::report::RollupError;
+use super::{Rollup, RollupReport, aggregates, dirty};
+
+// A Campaign that had no App is the common case (an Unmapped Campaign gets assigned). Its stale fact rows are exactly
+// those with app_id NULL, which a partial index finds without reading the rest of the table. Any other change lists
+// every fact row of the Campaign, so the hours of the App it left are recomputed even where a writer had already
+// moved the row to the new App, and moves the rows that still differ.
+struct Predicates {
+    listed: &'static str,
+    moved: &'static str,
+}
+
+const FIRST_ASSIGNMENT: Predicates = Predicates {
+    listed: "f.app_id IS NULL AND c.app_id IS NOT NULL",
+    moved: "f.app_id IS NULL AND c.app_id IS NOT NULL",
+};
+const ANY_CHANGE: Predicates = Predicates {
+    listed: "true",
+    moved: "f.app_id IS DISTINCT FROM c.app_id",
+};
+
+// Lists, then moves, the stale fact rows of a Campaign. Returns how many rows moved.
+async fn move_campaign_facts(
+    conn: &mut PgConnection,
+    campaign_id: Uuid,
+    first_assignment: bool,
+) -> Result<u64, sqlx::Error> {
+    let predicates = if first_assignment { FIRST_ASSIGNMENT } else { ANY_CHANGE };
+    sqlx::query(&format!(
+        "INSERT INTO rollup_dirty_facts (reporting_date, reporting_hour, ad_id, campaign_id, app_id, prior_app_id) \
+         SELECT f.reporting_date, f.reporting_hour, f.ad_id, f.campaign_id, c.app_id, f.app_id \
+         FROM fact_delivery_hourly f JOIN campaigns c ON c.id = f.campaign_id \
+         WHERE f.campaign_id = $1 AND {}",
+        predicates.listed
+    ))
+    .bind(campaign_id)
+    .execute(&mut *conn)
+    .await?;
+    let moved = sqlx::query(&format!(
+        "UPDATE fact_delivery_hourly f SET app_id = c.app_id FROM campaigns c \
+         WHERE c.id = f.campaign_id AND f.campaign_id = $1 AND {}",
+        predicates.moved
+    ))
+    .bind(campaign_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(moved.rows_affected())
+}
+
+// Makes the App of every fact row of the Reporting Dates agree with its Campaign, listing the rows it moves.
+pub(super) async fn sync_range(conn: &mut PgConnection, from: NaiveDate, to: NaiveDate) -> Result<u64, sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO rollup_dirty_facts (reporting_date, reporting_hour, ad_id, campaign_id, app_id, prior_app_id) \
+         SELECT f.reporting_date, f.reporting_hour, f.ad_id, f.campaign_id, c.app_id, f.app_id \
+         FROM fact_delivery_hourly f JOIN campaigns c ON c.id = f.campaign_id \
+         WHERE f.reporting_date BETWEEN $1 AND $2 AND f.app_id IS DISTINCT FROM c.app_id",
+    )
+    .bind(from)
+    .bind(to)
+    .execute(&mut *conn)
+    .await?;
+    let moved = sqlx::query(
+        "UPDATE fact_delivery_hourly f SET app_id = c.app_id FROM campaigns c \
+         WHERE c.id = f.campaign_id AND f.reporting_date BETWEEN $1 AND $2 AND f.app_id IS DISTINCT FROM c.app_id",
+    )
+    .bind(from)
+    .bind(to)
+    .execute(&mut *conn)
+    .await?;
+    Ok(moved.rows_affected())
+}
+
+impl Rollup {
+    pub async fn apply_mapping_changed(&self, event: &MappingChanged) -> Result<RollupReport, RollupError> {
+        let campaign_id = parse_uuid(event.campaign_id.as_str())?;
+        let previous = event
+            .previous_app_id
+            .as_ref()
+            .map(|id| parse_uuid(id.as_str()))
+            .transpose()?;
+        let named = event.app_id.as_ref().map(|id| parse_uuid(id.as_str())).transpose()?;
+        // Cleared even when the Campaign is unknown or already in line: the event may be a redelivery whose first
+        // attempt failed after the commit.
+        let mut apps: BTreeSet<Uuid> = previous.into_iter().chain(named).collect();
+
+        let mut tx = self.begin().await?;
+        let stored: Option<Option<Uuid>> = sqlx::query_scalar("SELECT app_id FROM campaigns WHERE id = $1")
+            .bind(campaign_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+        let Some(current) = stored else {
+            return self.finish(tx, Default::default(), 0, apps).await;
+        };
+        apps.extend(current);
+
+        let moved = move_campaign_facts(&mut tx, campaign_id, previous.is_none()).await?;
+        let mut keys = dirty::derive(&mut tx).await?;
+        if let Some(previous) = previous {
+            keys.hours += dirty::mark_hours_of_app(&mut tx, previous).await?;
+        }
+        apps.extend(dirty::apps(&mut tx).await?);
+        let applied = aggregates::apply(&mut tx, keys).await?;
+        self.finish(tx, applied, moved, apps).await
+    }
+}
