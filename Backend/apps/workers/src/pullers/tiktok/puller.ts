@@ -55,7 +55,7 @@ function validate(data: PullJobData, account: TiktokAccount): void {
 // Pull handler for the tiktok platform (FR-ING-01, FR-ING-02). The queue tells the Lookback Tier, the job carries the
 // Ad Account and the Reporting Date. Everything is read before anything is ingested, so a failure half way leaves no
 // partial payload behind; the next attempt reads again and the SHA-256 dedupe keeps repeats off the stream.
-export function createTiktokPuller(deps: TiktokPullerDeps): PullHandler<TiktokPullResult> {
+export function createTiktokPullHandler(deps: TiktokPullerDeps): PullHandler<TiktokPullResult> {
   const clock = deps.clock ?? (() => new Date());
   const maxRows = deps.maxRowsPerPayload ?? DEFAULT_MAX_ROWS_PER_PAYLOAD;
 
@@ -68,9 +68,10 @@ export function createTiktokPuller(deps: TiktokPullerDeps): PullHandler<TiktokPu
     if (!account) {
       return { status: "skipped", reason: "account-not-tracked" };
     }
-    if (account.credential.status !== "active") {
+    if (account.credential?.status !== "active") {
       return { status: "skipped", reason: "credential-inactive" };
     }
+    const credentialId = account.credential.id;
     validate(data, account);
 
     const read = createReader(
@@ -91,7 +92,7 @@ export function createTiktokPuller(deps: TiktokPullerDeps): PullHandler<TiktokPu
         : await pullDelivery({ deps, data, context, read, plan, account, now: clock(), maxRows });
     } catch (error) {
       if (error instanceof TiktokPlatformError && CREDENTIAL_REASONS.has(error.reason)) {
-        await deps.credentials.markError(account.credential.id, error.reason);
+        await deps.credentials.markError(credentialId, error.reason);
         return { status: "stopped", reason: "credential-rejected" };
       }
       throw error;

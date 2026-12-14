@@ -1,6 +1,6 @@
 import { zstdDecompressSync } from "node:zlib";
 
-import { createTiktokPuller } from "./puller";
+import { createTiktokPullHandler } from "./puller";
 import { fakeTiktok, fixture, httpStatus, paged, tiktokError, type FakeRoute } from "./testing/fake-tiktok";
 import { MemoryAccounts, MemoryCredentials, MemoryWatermarks } from "./testing/memory-ports";
 import { IngestRaw } from "../../runtime/contract";
@@ -8,7 +8,7 @@ import { MemoryObjectStore } from "../../runtime/testing/memory-stores";
 import { describeRedis, redisUrl, uniqueName, waitFor } from "../../runtime/testing/redis-test-kit";
 import { createWorkerRuntime, type WorkerRuntime } from "../../runtime/worker-runtime";
 
-import type { TiktokAccount } from "./ports";
+import type { CredentialStatus, TiktokAccount } from "./ports";
 
 const baseEnv = {
   R2_ENDPOINT: "https://r2.example.test",
@@ -32,7 +32,7 @@ describeRedis("tiktok puller on the worker runtime", () => {
   let watermarks: MemoryWatermarks;
   let fetches: number;
 
-  function start(route: FakeRoute, status: TiktokAccount["credential"]["status"] = "active"): void {
+  function start(route: FakeRoute, status: CredentialStatus = "active"): void {
     const { fetch } = fakeTiktok({
       "report/integrated/get/": (call) => {
         fetches += 1;
@@ -44,7 +44,7 @@ describeRedis("tiktok puller on the worker runtime", () => {
       accessToken: "demo_access_token",
       credential: { id: "cred-int", status },
     };
-    const handler = createTiktokPuller({
+    const handler = createTiktokPullHandler({
       fetch,
       accounts: new MemoryAccounts(new Map([[advertiser, account]])),
       credentials,

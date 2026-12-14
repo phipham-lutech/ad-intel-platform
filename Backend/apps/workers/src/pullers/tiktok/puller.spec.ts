@@ -2,7 +2,7 @@ import { zstdDecompressSync } from "node:zlib";
 
 import { UnrecoverableError, type Job } from "bullmq";
 
-import { createTiktokPuller, type TiktokPullResult } from "./puller";
+import { createTiktokPullHandler, type TiktokPullResult } from "./puller";
 import { fakeTiktok, fixture, httpStatus, paged, success, tiktokError, type FakeRoute } from "./testing/fake-tiktok";
 import { MemoryAccounts, MemoryCredentials, MemoryWatermarks } from "./testing/memory-ports";
 import { IngestRaw } from "../../runtime/contract";
@@ -31,7 +31,12 @@ interface Harness {
 
 function harness(
   routes: Record<string, FakeRoute>,
-  options: { status?: CredentialStatus; timezone?: string; maxRowsPerPayload?: number; tracked?: boolean } = {},
+  options: {
+    status?: CredentialStatus | null;
+    timezone?: string;
+    maxRowsPerPayload?: number;
+    tracked?: boolean;
+  } = {},
 ): Harness {
   const log: string[] = [];
   const traced = Object.fromEntries(
@@ -47,7 +52,7 @@ function harness(
   const account: TiktokAccount = {
     timezone: options.timezone ?? "Asia/Ho_Chi_Minh",
     accessToken: "demo_access_token",
-    credential: { id: CREDENTIAL, status: options.status ?? "active" },
+    credential: options.status === null ? null : { id: CREDENTIAL, status: options.status ?? "active" },
   };
   const accounts = new MemoryAccounts(options.tracked === false ? new Map() : new Map([[ADVERTISER, account]]));
   const credentials = new MemoryCredentials(log);
@@ -67,7 +72,7 @@ function harness(
     () => NOW,
   );
   let tokens = 0;
-  const handler = createTiktokPuller({
+  const handler = createTiktokPullHandler({
     fetch,
     accounts,
     credentials,
@@ -306,6 +311,12 @@ describe("TikTok pull failures", () => {
   it("runs nothing for a disabled credential", async () => {
     const h = harness({ "report/integrated/get/": reportPages }, { status: "disabled" });
     expect(await h.run("delivery-stabilize", {})).toEqual({ status: "skipped", reason: "credential-inactive" });
+  });
+
+  it("runs nothing for an account without a credential", async () => {
+    const h = harness({ "report/integrated/get/": reportPages }, { status: null });
+    expect(await h.run("delivery-stabilize", {})).toEqual({ status: "skipped", reason: "credential-inactive" });
+    expect(h.calls).toHaveLength(0);
   });
 
   it("skips an account that is not tracked", async () => {

@@ -5,7 +5,8 @@ export type CredentialStatus = "active" | "error" | "disabled";
 export interface TiktokAccount {
   timezone: string;
   accessToken: string;
-  credential: { id: string; status: CredentialStatus };
+  // null when the Ad Account has no credential attached: nothing can be pulled for it.
+  credential: { id: string; status: CredentialStatus } | null;
 }
 
 // Resolves a tracked Ad Account by its TikTok advertiser id; null when the account is not tracked.
