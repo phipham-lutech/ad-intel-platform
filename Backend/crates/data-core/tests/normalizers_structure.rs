@@ -12,6 +12,8 @@ use std::sync::{
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
+use contracts::events_v1::Event;
+use data_core::ingest::RecordingEvents;
 use data_core::ingest::normalizer::NormalizerRegistry;
 use data_core::ingest::rows::NormalizedBatch;
 use data_core::ingest::sink::{BatchSink, SinkError};
@@ -169,6 +171,7 @@ struct Harness {
     objects: Arc<MemoryObjects>,
     pipeline: Pipeline,
     sink: StructureSink,
+    events: Arc<RecordingEvents>,
 }
 
 impl Harness {
@@ -188,8 +191,9 @@ impl Harness {
             registry,
             PipelineLimits::default(),
         );
+        let events = Arc::new(RecordingEvents::default());
         let sink = StructureSink::new(
-            Arc::new(PgStructureStore::new(schema.pool.clone())),
+            Arc::new(PgStructureStore::new(schema.pool.clone(), events.clone())),
             Arc::new(CountingSink::default()),
         );
         Self {
@@ -197,6 +201,7 @@ impl Harness {
             objects,
             pipeline,
             sink,
+            events,
         }
     }
 
@@ -223,6 +228,37 @@ impl Harness {
             .fetch_one(&self.schema.pool)
             .await
             .unwrap()
+    }
+
+    async fn campaign_id(&self, campaign: &str) -> String {
+        sqlx::query_scalar::<_, sqlx::types::Uuid>("SELECT id FROM campaigns WHERE external_id = $1")
+            .bind(campaign)
+            .fetch_one(&self.schema.pool)
+            .await
+            .unwrap()
+            .to_string()
+    }
+
+    // Each published `mapping.changed` as (campaign id, previous App, App, source).
+    fn mapping_events(&self) -> Vec<(String, Option<String>, Option<String>, String)> {
+        self.events
+            .published
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|event| {
+                let Event::MappingChanged(changed) = event else {
+                    panic!("unexpected event {event:?}")
+                };
+                let json = serde_json::to_value(changed).unwrap();
+                (
+                    changed.campaign_id.to_string(),
+                    changed.previous_app_id.as_ref().map(ToString::to_string),
+                    changed.app_id.as_ref().map(ToString::to_string),
+                    json["app_mapping_source"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect()
     }
 
     async fn open_alerts(&self, kind: &str) -> i64 {
@@ -404,6 +440,70 @@ async fn a_payload_that_no_longer_resolves_an_app_does_not_erase_the_one_an_earl
         .await
         .unwrap();
     assert_eq!(harness.app_of("9900000012001").await, Some(android));
+    assert!(harness.mapping_events().is_empty(), "the App did not change");
+    harness.schema.drop_schema().await;
+}
+
+#[tokio::test]
+async fn an_unmapped_campaign_whose_app_joins_the_catalog_is_mapped_and_announced() {
+    let Some(url) = database_url() else { return };
+    let harness = Harness::new(&url).await;
+    harness
+        .ingest("meta", "act_9900000011001", &meta_payload("Puzzle", Some(PLAY_URL)))
+        .await
+        .unwrap();
+    assert_eq!(harness.app_of("9900000012001").await, None);
+    assert!(
+        harness.mapping_events().is_empty(),
+        "a new Campaign is stored with its App directly"
+    );
+
+    let android = harness.schema.insert_app("com.example.puzzle", "android").await;
+    harness
+        .ingest("meta", "act_9900000011001", &meta_payload("Puzzle", Some(PLAY_URL)))
+        .await
+        .unwrap();
+    assert_eq!(harness.app_of("9900000012001").await, Some(android));
+    assert_eq!(
+        harness.mapping_events(),
+        vec![(
+            harness.campaign_id("9900000012001").await,
+            None,
+            Some(android.to_string()),
+            "platform".to_owned()
+        )]
+    );
+    harness.schema.drop_schema().await;
+}
+
+#[tokio::test]
+async fn a_mapping_that_cannot_be_announced_is_not_stored_and_the_batch_is_retried() {
+    let Some(url) = database_url() else { return };
+    let harness = Harness::new(&url).await;
+    harness
+        .ingest("meta", "act_9900000011001", &meta_payload("Puzzle", Some(PLAY_URL)))
+        .await
+        .unwrap();
+    let android = harness.schema.insert_app("com.example.puzzle", "android").await;
+
+    *harness.events.fail.lock().unwrap() = true;
+    let result = harness
+        .ingest("meta", "act_9900000011001", &meta_payload("Puzzle", Some(PLAY_URL)))
+        .await;
+    assert!(matches!(result, Err(SinkError::Transient(_))), "{result:?}");
+    assert_eq!(
+        harness.app_of("9900000012001").await,
+        None,
+        "the new mapping rolled back"
+    );
+
+    *harness.events.fail.lock().unwrap() = false;
+    harness
+        .ingest("meta", "act_9900000011001", &meta_payload("Puzzle", Some(PLAY_URL)))
+        .await
+        .unwrap();
+    assert_eq!(harness.app_of("9900000012001").await, Some(android));
+    assert_eq!(harness.mapping_events().len(), 1);
     harness.schema.drop_schema().await;
 }
 
@@ -428,7 +528,7 @@ async fn a_platform_campaign_that_names_another_app_follows_the_platform_and_is_
         .unwrap();
     assert_eq!(harness.app_of("9900000022001").await, Some(puzzle));
 
-    let store = PgStructureStore::new(harness.schema.pool.clone());
+    let store = PgStructureStore::new(harness.schema.pool.clone(), harness.events.clone());
     let account: sqlx::types::Uuid = sqlx::query_scalar("SELECT id FROM ad_accounts WHERE platform_code = 'google'")
         .fetch_one(&harness.schema.pool)
         .await
@@ -451,8 +551,18 @@ async fn a_platform_campaign_that_names_another_app_follows_the_platform_and_is_
     assert_eq!(harness.app_of("9900000022001").await, Some(racer));
     assert_eq!(report.app_changes.len(), 1);
     assert_eq!(report.app_changes[0].campaign_external_id, "9900000022001");
+    assert_eq!(report.app_changes[0].previous_app_id, Some(puzzle));
     assert_eq!(report.app_changes[0].app_id, Some(racer));
     assert!(report.conflicts.is_empty());
+    assert_eq!(
+        harness.mapping_events(),
+        vec![(
+            harness.campaign_id("9900000022001").await,
+            Some(puzzle.to_string()),
+            Some(racer.to_string()),
+            "platform".to_owned()
+        )]
+    );
     harness.schema.drop_schema().await;
 }
 
@@ -614,7 +724,7 @@ async fn the_store_reports_what_it_changed() {
     let Some(url) = database_url() else { return };
     let harness = Harness::new(&url).await;
     harness.schema.insert_app("com.example.puzzle", "android").await;
-    let store = PgStructureStore::new(harness.schema.pool.clone());
+    let store = PgStructureStore::new(harness.schema.pool.clone(), harness.events.clone());
     let account: sqlx::types::Uuid = sqlx::query_scalar("SELECT id FROM ad_accounts WHERE platform_code = 'meta'")
         .fetch_one(&harness.schema.pool)
         .await
@@ -642,5 +752,6 @@ async fn the_store_reports_what_it_changed() {
     assert!(first.app_changes.is_empty(), "a new Campaign is not a change of App");
     let second = store.apply(account, &fact).await.unwrap();
     assert_eq!(second, StructureReport::default());
+    assert!(harness.mapping_events().is_empty());
     harness.schema.drop_schema().await;
 }

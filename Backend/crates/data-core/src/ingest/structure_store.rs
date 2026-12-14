@@ -5,6 +5,7 @@ use async_trait::async_trait;
 use sqlx::types::Uuid;
 use sqlx::{PgPool, Postgres, Row, Transaction};
 
+use super::events::{EventPublisher, platform_mapping_changed};
 use super::rows::{FactRow, NormalizedBatch, Os, StructureFact};
 use super::sink::{BatchSink, SinkError};
 use super::structure::{SourceAd, SourceCampaign, SourceMedia};
@@ -16,12 +17,14 @@ const CHUNK: usize = 5_000;
 
 const CONFLICT_ALERT: &str = "app_mapping_conflict";
 
-// A Campaign whose App changed because the platform now names another one. The Fact rows and the rollup of that
-// Campaign follow (spec 7.5b); whoever owns that recompute announces `mapping.changed` from this list.
+// A Campaign whose App changed because the platform now names another one. The store announces each one as
+// `mapping.changed` on the events stream before it commits, so the Fact rows, the rollup and the Cost Export cache of
+// that Campaign follow (spec 7.5b).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppChange {
     pub campaign_id: Uuid,
     pub campaign_external_id: String,
+    pub previous_app_id: Option<Uuid>,
     pub app_id: Option<Uuid>,
 }
 
@@ -45,11 +48,43 @@ pub trait StructureStore: Send + Sync {
 
 pub struct PgStructureStore {
     pool: PgPool,
+    events: Arc<dyn EventPublisher>,
 }
 
 impl PgStructureStore {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(pool: PgPool, events: Arc<dyn EventPublisher>) -> Self {
+        Self { pool, events }
+    }
+
+    // Published while the transaction is still open: when publishing fails the new mapping rolls back and the message
+    // is retried, so a change is never stored without its event. A commit that fails after publishing leaves an event
+    // for a mapping that did not change, which the recompute absorbs.
+    async fn announce(&self, tx: &mut Transaction<'_, Postgres>, changes: &[AppChange]) -> Result<(), SinkError> {
+        if changes.is_empty() {
+            return Ok(());
+        }
+        let count = i32::try_from(changes.len()).map_err(|err| SinkError::Rejected(err.to_string()))?;
+        let (ids, occurred_at): (Vec<Uuid>, chrono::DateTime<chrono::Utc>) =
+            sqlx::query_as("SELECT array_agg(gen_random_uuid()), now() FROM generate_series(1, $1)")
+                .bind(count)
+                .fetch_one(&mut **tx)
+                .await
+                .map_err(classify)?;
+        for (change, event_id) in changes.iter().zip(ids) {
+            let event = platform_mapping_changed(
+                event_id,
+                occurred_at,
+                change.campaign_id,
+                change.previous_app_id,
+                change.app_id,
+            )
+            .map_err(|err| SinkError::Rejected(err.to_string()))?;
+            self.events
+                .publish(&event)
+                .await
+                .map_err(|err| SinkError::Transient(err.to_string()))?;
+        }
+        Ok(())
     }
 }
 
@@ -73,6 +108,7 @@ impl StructureStore for PgStructureStore {
     async fn apply(&self, ad_account_id: Uuid, fact: &StructureFact) -> Result<StructureReport, SinkError> {
         let mut tx = self.pool.begin().await.map_err(classify)?;
         let report = apply_in(&mut tx, ad_account_id, fact).await?;
+        self.announce(&mut tx, &report.app_changes).await?;
         tx.commit().await.map_err(classify)?;
         Ok(report)
     }
@@ -95,11 +131,12 @@ async fn apply_in(
     let mut conflicts = Vec::new();
     for (campaign, plan) in structure.campaigns.iter().zip(&planned) {
         if plan.plan.changed
-            && let Some(stored) = plan.stored_id
+            && let Some((stored, previous_app_id)) = plan.stored
         {
             app_changes.push(AppChange {
                 campaign_id: stored,
                 campaign_external_id: campaign.external_id.clone(),
+                previous_app_id,
                 app_id: plan.plan.app_id,
             });
         }
@@ -110,7 +147,7 @@ async fn apply_in(
     let conflicting: Vec<Uuid> = planned
         .iter()
         .filter(|plan| plan.plan.conflict)
-        .filter_map(|plan| plan.stored_id)
+        .filter_map(|plan| plan.stored.map(|(id, _)| id))
         .collect();
     raise_conflicts(tx, &conflicting).await?;
 
@@ -126,8 +163,8 @@ async fn apply_in(
 
 struct PlannedCampaign {
     plan: MappingPlan,
-    // The row id when the Campaign already existed.
-    stored_id: Option<Uuid>,
+    // The row id and its App before this payload, when the Campaign already existed.
+    stored: Option<(Uuid, Option<Uuid>)>,
 }
 
 async fn plan_campaigns(
@@ -184,7 +221,7 @@ async fn plan_campaigns(
             let known = stored.get(&campaign.external_id);
             PlannedCampaign {
                 plan: plan_mapping(known.map(|(_, mapping)| *mapping), resolved),
-                stored_id: known.map(|(id, _)| *id),
+                stored: known.map(|(id, mapping)| (*id, mapping.app_id)),
             }
         })
         .collect())

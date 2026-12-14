@@ -13,9 +13,11 @@ use aws_sdk_s3::config::{
     BehaviorVersion, Credentials, Region, RequestChecksumCalculation, ResponseChecksumValidation,
 };
 use aws_sdk_s3::primitives::ByteStream;
+use contracts::events_v1::Event;
 use contracts::ingest_raw_v1::IngestRawKind;
 use data_core::ingest::bus::{DeadLetter, StreamBus};
 use data_core::ingest::config::{IngestConfig, R2Config};
+use data_core::ingest::events::{EventPublisher, RedisEventPublisher, platform_mapping_changed};
 use data_core::ingest::fx::{self, FxRates, PgFxRates};
 use data_core::ingest::normalizer::NormalizerRegistry;
 use data_core::ingest::rows::{FactRow, NormalizedBatch};
@@ -229,6 +231,32 @@ async fn postgres_lookups_find_accounts_and_the_effective_fx_rate() {
         Err(fx::FxFailure::NoRate { .. })
     ));
     schema.drop_schema().await;
+}
+
+#[tokio::test]
+async fn a_published_event_lands_on_the_stream_as_contract_json_in_the_payload_field() {
+    let Some(vars) = require(&["REDIS_URL"]) else { return };
+    let url = &vars[0];
+    let stream = unique("it.events");
+    let events = RedisEventPublisher::connect(url, &stream).await.unwrap();
+    let event = platform_mapping_changed(
+        sqlx::types::Uuid::from_u128(1),
+        chrono::Utc::now(),
+        sqlx::types::Uuid::from_u128(2),
+        None,
+        Some(sqlx::types::Uuid::from_u128(3)),
+    )
+    .unwrap();
+    events.publish(&event).await.unwrap();
+
+    let client = redis::Client::open(url.as_str()).unwrap();
+    let mut con = client.get_multiplexed_async_connection().await.unwrap();
+    let range: StreamRangeReply = con.xrange_all(&stream).await.unwrap();
+    assert_eq!(range.ids.len(), 1);
+    let payload: String = range.ids[0].get("payload").unwrap();
+    let parsed: Event = serde_json::from_str(&payload).unwrap();
+    assert_eq!(parsed, event);
+    let _: i64 = con.del(&stream).await.unwrap();
 }
 
 #[tokio::test]
