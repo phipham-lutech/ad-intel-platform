@@ -81,6 +81,7 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
   const formulas = SEED_FORMULAS();
   const fx = seedFxRates(now());
   let unmapped = SEED_UNMAPPED();
+  const revenueSettings = new Map<string, Schemas["RevenueSettings"]>();
 
   const needsStepUp = (): Response | null => (stepUpUntil > Date.now() ? null : fail(401, "STEP_UP_REQUIRED"));
 
@@ -197,6 +198,30 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
       };
       apps[index] = next;
       return HttpResponse.json(next);
+    }),
+    http.get(`${ROOT}/apps/:id/revenue-settings`, async ({ request, params }) => {
+      const forced = await controls(request);
+      if (forced) return forced;
+      const id = String(params["id"]);
+      if (!apps.some((row) => row.id === id)) return fail(404, "APP_NOT_FOUND");
+      return HttpResponse.json(
+        revenueSettings.get(id) ?? {
+          app_id: id,
+          price_basis: "gross_incl_tax",
+          tax_rate: "0",
+          refund_rate: "0",
+          iap_verified: false,
+          fees: [],
+        },
+      );
+    }),
+    http.put(`${ROOT}/apps/:id/revenue-settings`, async ({ request, params }) => {
+      const id = String(params["id"]);
+      if (!apps.some((row) => row.id === id)) return fail(404, "APP_NOT_FOUND");
+      const body = (await request.json()) as Schemas["RevenueSettingsInput"];
+      const saved: Schemas["RevenueSettings"] = { ...body, app_id: id };
+      revenueSettings.set(id, saved);
+      return HttpResponse.json(saved);
     }),
     http.get(`${ROOT}/adjust-mappings`, () =>
       HttpResponse.json({

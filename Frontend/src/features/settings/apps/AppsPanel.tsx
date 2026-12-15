@@ -11,6 +11,7 @@ import { StatusPill, tableStatus } from "../connections/form-kit";
 import { AdjustTokenDialog } from "./AdjustTokenDialog";
 import { useAdjustMappings, useAllApps } from "./api";
 import { AppDrawer } from "./AppDrawer";
+import { RevenueDrawer } from "./RevenueDrawer";
 
 import type { Schemas } from "../../../api/client";
 import type { DataTableColumn } from "../../../components/DataTable";
@@ -20,7 +21,10 @@ interface AdjustToken {
   source: Schemas["AdjustTokenSource"] | null;
 }
 
-type Overlay = { kind: "app"; app: Schemas["App"] | null } | { kind: "token"; app: Schemas["App"] };
+type Overlay =
+  | { kind: "app"; app: Schemas["App"] | null }
+  | { kind: "token"; app: Schemas["App"] }
+  | { kind: "revenue"; app: Schemas["App"] };
 
 export function AppsPanel({ canManage }: { canManage: boolean }) {
   const { t } = useTranslation("settingsApps");
@@ -107,15 +111,26 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
               header: t("apps.columns.actions"),
               align: "right" as const,
               cell: (row: Schemas["App"]) => (
-                <Button
-                  variant="ghost"
-                  aria-label={t("apps.editFor", { name: row.name })}
-                  onClick={() => {
-                    setOverlay({ kind: "app", app: row });
-                  }}
-                >
-                  {t("apps.edit")}
-                </Button>
+                <span className="inline-flex justify-end gap-1">
+                  <Button
+                    variant="ghost"
+                    aria-label={t("revenue.openFor", { name: row.name })}
+                    onClick={() => {
+                      setOverlay({ kind: "revenue", app: row });
+                    }}
+                  >
+                    {t("revenue.open")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    aria-label={t("apps.editFor", { name: row.name })}
+                    onClick={() => {
+                      setOverlay({ kind: "app", app: row });
+                    }}
+                  >
+                    {t("apps.edit")}
+                  </Button>
+                </span>
               ),
             },
           ]
@@ -167,6 +182,15 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
         <AppDrawer
           key={overlay.app?.id ?? "new"}
           existing={overlay.app}
+          onClose={() => {
+            setOverlay(null);
+          }}
+        />
+      ) : null}
+      {overlay?.kind === "revenue" ? (
+        <RevenueDrawer
+          key={overlay.app.id}
+          app={overlay.app}
           onClose={() => {
             setOverlay(null);
           }}

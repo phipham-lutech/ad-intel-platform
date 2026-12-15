@@ -139,6 +139,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/apps/{id}/revenue-settings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // How the App's IAP and Subscription Revenue becomes counted money
+    get: operations["getAppRevenueSettings"];
+    // Replace the App's revenue settings and store fee schedule
+    put: operations["replaceAppRevenueSettings"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/audit": {
     parameters: {
       query?: never;
@@ -1902,6 +1920,9 @@ export interface components {
       // @example 30120.1000
       spend: string;
     };
+    // @description What the app sends to Adjust as revenue: the price with tax, without tax, or the proceeds it keeps
+    // @enum {string}
+    PriceBasis: "gross_incl_tax" | "gross_excl_tax" | "net";
     Recommendation: {
       actions: components["schemas"]["RecommendedAction"][];
       claims: components["schemas"]["EvidencedText"][];
@@ -1962,6 +1983,41 @@ export interface components {
       //     ]
       recovery_codes: string[];
     };
+    RevenueSettings: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      app_id: string;
+      // @description Store fee schedule. Before a stream's first row: 30%, or 15% for an Android subscription
+      fees: components["schemas"]["StoreFee"][];
+      // @description The app's Adjust revenue events were checked to be real purchases; IAP does not count until then
+      // @example false
+      iap_verified: boolean;
+      // @description What the app sends to Adjust as revenue: the price with tax, without tax, or the proceeds it keeps
+      // @example gross_incl_tax
+      price_basis: components["schemas"]["PriceBasis"];
+      // @example 0.02
+      refund_rate: string;
+      // @description Blended VAT/GST in the price
+      // @example 0.1
+      tax_rate: string;
+    };
+    RevenueSettingsInput: {
+      // @description Store fee schedule. Before a stream's first row: 30%, or 15% for an Android subscription
+      fees: components["schemas"]["StoreFee"][];
+      // @description The app's Adjust revenue events were checked to be real purchases; IAP does not count until then
+      // @example false
+      iap_verified: boolean;
+      // @description What the app sends to Adjust as revenue: the price with tax, without tax, or the proceeds it keeps
+      // @example gross_incl_tax
+      price_basis: components["schemas"]["PriceBasis"];
+      // @example 0.02
+      refund_rate: string;
+      // @description Blended VAT/GST in the price
+      // @example 0.1
+      tax_rate: string;
+    };
+    // @enum {string}
+    RevenueStream: "iap" | "sub";
     Role: {
       // Format: uuid
       // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
@@ -2032,6 +2088,16 @@ export interface components {
       password?: string;
       // @example 123456
       totp_code?: string;
+    };
+    StoreFee: {
+      // Format: date
+      // @example 2026-01-01
+      effective_from: string;
+      // @description Share kept by the store, 0 to < 1
+      // @example 0.15
+      rate: string;
+      // @example iap
+      stream: components["schemas"]["RevenueStream"];
     };
     TotpCodeRequest: {
       // @example 123456
@@ -2624,6 +2690,112 @@ export interface operations {
           //       "adjust_token_source": "auto"
           //     }
           "application/json": components["schemas"]["App"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getAppRevenueSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "price_basis": "gross_incl_tax",
+          //       "tax_rate": "0.1",
+          //       "refund_rate": "0.02",
+          //       "iap_verified": false,
+          //       "fees": [
+          //         {
+          //           "stream": "iap",
+          //           "effective_from": "2026-01-01",
+          //           "rate": "0.15"
+          //         }
+          //       ],
+          //       "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+          //     }
+          "application/json": components["schemas"]["RevenueSettings"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  replaceAppRevenueSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RevenueSettingsInput"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "price_basis": "gross_incl_tax",
+          //       "tax_rate": "0.1",
+          //       "refund_rate": "0.02",
+          //       "iap_verified": false,
+          //       "fees": [
+          //         {
+          //           "stream": "iap",
+          //           "effective_from": "2026-01-01",
+          //           "rate": "0.15"
+          //         }
+          //       ],
+          //       "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+          //     }
+          "application/json": components["schemas"]["RevenueSettings"];
         };
       };
       // @description Error: { code, params }

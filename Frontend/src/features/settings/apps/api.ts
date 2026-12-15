@@ -114,3 +114,30 @@ export const useAssignCampaignApp = (): UseMutationResult<
     },
   });
 };
+
+export const revenueSettingsKey = (appId: string) => ["settings", "revenue-settings", appId] as const;
+
+export const useRevenueSettings = (appId: string): UseQueryResult<Schemas["RevenueSettings"], ApiError> =>
+  useQuery<Schemas["RevenueSettings"], ApiError>({
+    queryKey: revenueSettingsKey(appId),
+    queryFn: async () => unwrap(await getApi().GET("/apps/{id}/revenue-settings", { params: { path: { id: appId } } })),
+  });
+
+export const useSaveRevenueSettings = (): UseMutationResult<
+  Schemas["RevenueSettings"],
+  ApiError,
+  { appId: string; body: Schemas["RevenueSettingsInput"] }
+> => {
+  const queryClient = useQueryClient();
+  return useMutation<Schemas["RevenueSettings"], ApiError, { appId: string; body: Schemas["RevenueSettingsInput"] }>({
+    mutationFn: async ({ appId, body }) =>
+      unwrap(await getApi().PUT("/apps/{id}/revenue-settings", { params: { path: { id: appId } }, body })),
+    onSuccess: async (saved) => {
+      queryClient.setQueryData(revenueSettingsKey(saved.app_id), saved);
+      // ROAS, LTV and the Score of every screen read the counted revenue these settings shape.
+      await queryClient.invalidateQueries({
+        predicate: (query) => query.queryKey[1] !== "revenue-settings",
+      });
+    },
+  });
+};

@@ -150,6 +150,32 @@
   },
   {
     "method": "get",
+    "path": "/apps/{id}/revenue-settings",
+    "status": 200,
+    "body": {
+      "price_basis": "gross_incl_tax",
+      "tax_rate": "0.1",
+      "refund_rate": "0.02",
+      "iap_verified": false,
+      "fees": [{ "stream": "iap", "effective_from": "2026-01-01", "rate": "0.15" }],
+      "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+    }
+  },
+  {
+    "method": "put",
+    "path": "/apps/{id}/revenue-settings",
+    "status": 200,
+    "body": {
+      "price_basis": "gross_incl_tax",
+      "tax_rate": "0.1",
+      "refund_rate": "0.02",
+      "iap_verified": false,
+      "fees": [{ "stream": "iap", "effective_from": "2026-01-01", "rate": "0.15" }],
+      "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+    }
+  },
+  {
+    "method": "get",
     "path": "/audit",
     "status": 200,
     "body": {

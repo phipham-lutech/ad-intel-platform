@@ -73,5 +73,56 @@
     "choose": "Chọn App",
     "assignAction": "Gán",
     "assigned": "Đã gán {{name}} cho App"
+  },
+  "revenue": {
+    "open": "Doanh thu",
+    "openFor": "Doanh thu tính tiền của {{name}}",
+    "title": "Doanh thu tính tiền: {{name}}",
+    "intro": "ROAS, LTV và Score dùng Ad Revenue cộng phần IAP và Subscription mà App thực giữ sau phí store, thuế và refund. Ad Revenue không bị trừ phí store.",
+    "priceBasis": "Revenue event App gửi cho Adjust",
+    "priceBasisHint": "Hỏi team app: event gửi giá khách trả (gồm thuế), giá chưa thuế, hay số tiền thực nhận từ store.",
+    "basis": {
+      "gross_incl_tax": "Giá khách trả, gồm thuế",
+      "gross_excl_tax": "Giá chưa gồm thuế",
+      "net": "Số tiền thực nhận (đã trừ phí store)"
+    },
+    "tax": "Thuế bình quân (%)",
+    "taxUnused": "Chỉ dùng khi App gửi giá gồm thuế",
+    "refund": "Tỷ lệ refund (%)",
+    "iapVerified": "Đã xác minh revenue event IAP là giao dịch mua thật",
+    "iapVerifiedHint": "Chưa xác minh thì IAP không được tính. Kiểm tra trước: ở nhiều App, revenue event chỉ gửi lặp lại Ad Revenue.",
+    "fees": {
+      "title": "Lịch phí store",
+      "empty": "Chưa khai mức phí: dùng 30%, riêng Subscription trên Android 15%.",
+      "hint": "Phí áp theo ngày install của Cohort. Ví dụ 15% từ ngày tham gia Small Business Program.",
+      "add": "Thêm mức phí",
+      "row": "Mức phí {{n}}",
+      "remove": "Xoá",
+      "removeFor": "Xoá mức phí {{n}}",
+      "stream": "Nguồn",
+      "from": "Áp dụng từ",
+      "rate": "Phí (%)"
+    },
+    "stream": {
+      "ad": "Ad Revenue",
+      "iap": "IAP",
+      "sub": "Subscription"
+    },
+    "preview": {
+      "title": "Tỷ lệ giữ lại hôm nay",
+      "invalid": "Sửa các ô lỗi để xem tỷ lệ.",
+      "notCounted": "Không tính",
+      "noMonetization": "App chưa đặt Monetization",
+      "noStream": "Monetization của App không có nguồn này",
+      "unverified": "IAP chưa xác minh"
+    },
+    "errors": {
+      "percent": "Nhập số từ 0 đến 99.99",
+      "date": "Chọn ngày",
+      "duplicate": "Trùng nguồn và ngày với mức phí khác"
+    },
+    "submit": "Lưu cấu hình",
+    "saved": "Đã lưu cấu hình doanh thu của {{name}}",
+    "loadError": "Không tải được cấu hình doanh thu"
   }
 }
