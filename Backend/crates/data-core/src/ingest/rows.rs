@@ -133,6 +133,11 @@ pub enum Warning {
         local_date: NaiveDate,
         local_hour: u8,
     },
+    // An Adjust payload listed rows of a platform the App is not on (android-tv, windows, ...). They are not stored.
+    OtherPlatformRowsSkipped {
+        os: String,
+        rows: usize,
+    },
 }
 
 impl fmt::Display for Warning {
@@ -154,6 +159,12 @@ impl fmt::Display for Warning {
                 f,
                 "local hour {local_hour} of {local_date} occurs twice in {timezone} but the source has one row for it"
             ),
+            Self::OtherPlatformRowsSkipped { os, rows } => {
+                write!(
+                    f,
+                    "{rows} Adjust row(s) of os {os:?} skipped: only android and ios are stored"
+                )
+            }
         }
     }
 }

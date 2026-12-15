@@ -42,10 +42,10 @@ pub async fn finalize(
             SourceRow::Cohort(_) | SourceRow::ActiveRevenue(_) | SourceRow::Skan(_)
         )
     }) {
-        let rows = finalize_mmp(rows)?;
+        let mmp = finalize_mmp(rows)?;
         return Ok(Finalized {
-            rows,
-            warnings: Vec::new(),
+            rows: mmp.rows,
+            warnings: mmp.warnings,
             fx_provisional: false,
         });
     }
