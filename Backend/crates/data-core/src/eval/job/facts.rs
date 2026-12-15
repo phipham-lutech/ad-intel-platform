@@ -26,6 +26,8 @@ pub struct CohortDay {
     pub ad_rev: Option<Decimal>,
     pub iap_rev: Option<Decimal>,
     pub sub_rev: Option<Decimal>,
+    // The money of the day's rows (ADR 0012), from the database's counted_revenue.
+    pub counted_rev: Option<Decimal>,
     pub retained_users: Option<i64>,
 }
 

@@ -15,6 +15,7 @@ use super::window::EvalWindow;
 use crate::eval::label::{Label, UnknownLabel};
 use crate::eval::score::{CohortAge, Level, Os};
 use crate::eval::trust::SpendRevision;
+use crate::metrics::{COUNTED_SHARES_JOIN, counted_revenue_sql};
 
 #[derive(Debug)]
 pub enum LoadError {
@@ -184,6 +185,7 @@ type CohortRow = (
     Option<Decimal>,
     Option<Decimal>,
     Option<Decimal>,
+    Option<Decimal>,
 );
 
 fn cohort_day(row: &CohortRow) -> Result<CohortDay, LoadError> {
@@ -200,18 +202,24 @@ fn cohort_day(row: &CohortRow) -> Result<CohortDay, LoadError> {
         ad_rev: row.4,
         iap_rev: row.5,
         sub_rev: row.6,
+        counted_rev: row.8,
         retained_users: retained,
     })
 }
 
 // UNVERIFIED(SPK-002): retention is read as retained users per Cohort Age, summed over a day's rows.
 // A figure summed over the rows of a day is only known when every row has it.
-const COHORT_SUMS: &str = "\
-  CASE WHEN bool_or(f.attributed_installs IS NULL) THEN NULL ELSE sum(f.attributed_installs) END::bigint, \
-  CASE WHEN bool_or((f.ad_rev ->> $5) IS NULL) THEN NULL ELSE sum((f.ad_rev ->> $5)::numeric) END, \
-  CASE WHEN bool_or((f.iap_rev ->> $5) IS NULL) THEN NULL ELSE sum((f.iap_rev ->> $5)::numeric) END, \
-  CASE WHEN bool_or((f.sub_rev ->> $5) IS NULL) THEN NULL ELSE sum((f.sub_rev ->> $5)::numeric) END, \
-  CASE WHEN bool_or((f.retention ->> $5) IS NULL) THEN NULL ELSE sum((f.retention ->> $5)::numeric) END";
+fn cohort_sums() -> String {
+    let counted = counted_revenue_sql("$5");
+    format!(
+        "CASE WHEN bool_or(f.attributed_installs IS NULL) THEN NULL ELSE sum(f.attributed_installs) END::bigint, \
+         CASE WHEN bool_or((f.ad_rev ->> $5) IS NULL) THEN NULL ELSE sum((f.ad_rev ->> $5)::numeric) END, \
+         CASE WHEN bool_or((f.iap_rev ->> $5) IS NULL) THEN NULL ELSE sum((f.iap_rev ->> $5)::numeric) END, \
+         CASE WHEN bool_or((f.sub_rev ->> $5) IS NULL) THEN NULL ELSE sum((f.sub_rev ->> $5)::numeric) END, \
+         CASE WHEN bool_or((f.retention ->> $5) IS NULL) THEN NULL ELSE sum((f.retention ->> $5)::numeric) END, \
+         CASE WHEN bool_or({counted} IS NULL) THEN NULL ELSE sum({counted}) END"
+    )
+}
 
 // Every Campaign and Creative of one App and OS that has delivery in the lookback, with what its Evaluation reads: the
 // daily delivery, the Cohort days at the Cohort Age, the Ad Accounts it runs on and the Scores of its earlier
@@ -251,10 +259,11 @@ pub async fn load_subjects(
     .await?;
 
     let campaign_cohort: Vec<CohortRow> = sqlx::query_as(&format!(
-        "SELECT f.campaign_id::text, ''::text, f.install_date, {COHORT_SUMS} \
-         FROM fact_cohort_daily f \
+        "SELECT f.campaign_id::text, ''::text, f.install_date, {} \
+         FROM fact_cohort_daily f {COUNTED_SHARES_JOIN} \
          WHERE f.app_id = $1::uuid AND f.os = $2 AND NOT f.is_skan AND f.install_date BETWEEN $3 AND $4 \
-         GROUP BY f.campaign_id, f.install_date"
+         GROUP BY f.campaign_id, f.install_date",
+        cohort_sums()
     ))
     .bind(&app.app_id)
     .bind(app.os.as_str())
@@ -264,11 +273,12 @@ pub async fn load_subjects(
     .fetch_all(&mut *connection)
     .await?;
     let creative_cohort: Vec<CohortRow> = sqlx::query_as(&format!(
-        "SELECT f.creative_id::text, c.platform_code, f.install_date, {COHORT_SUMS} \
-         FROM fact_cohort_daily f JOIN campaigns c ON c.id = f.campaign_id \
+        "SELECT f.creative_id::text, c.platform_code, f.install_date, {} \
+         FROM fact_cohort_daily f {COUNTED_SHARES_JOIN} JOIN campaigns c ON c.id = f.campaign_id \
          WHERE f.app_id = $1::uuid AND f.os = $2 AND NOT f.is_skan AND f.creative_id IS NOT NULL \
            AND f.install_date BETWEEN $3 AND $4 \
-         GROUP BY f.creative_id, c.platform_code, f.install_date"
+         GROUP BY f.creative_id, c.platform_code, f.install_date",
+        cohort_sums()
     ))
     .bind(&app.app_id)
     .bind(app.os.as_str())

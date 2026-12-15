@@ -138,6 +138,7 @@ const PENDING_COHORT: CohortTotals = CohortTotals {
     ad_revenue: Reading::Pending,
     iap_revenue: Reading::Pending,
     sub_revenue: Reading::Pending,
+    counted_revenue: Reading::Pending,
 };
 
 fn count(value: i64) -> Reading {
@@ -165,6 +166,7 @@ fn cohort_totals(row: &CohortDay) -> CohortTotals {
         ad_revenue: Reading::from_option(row.ad_rev),
         iap_revenue: Reading::from_option(row.iap_rev),
         sub_revenue: Reading::from_option(row.sub_rev),
+        counted_revenue: Reading::from_option(row.counted_rev),
     }
 }
 
@@ -299,6 +301,7 @@ mod tests {
             ad_rev: revenue.map(d),
             iap_rev: Some(Decimal::ZERO),
             sub_rev: Some(Decimal::ZERO),
+            counted_rev: revenue.map(d),
             retained_users: None,
         }
     }
@@ -367,7 +370,9 @@ mod tests {
     #[test]
     fn a_missing_revenue_figure_is_pending_not_zero() {
         let (delivery, mut cohort) = full_window("100", 50, "70");
+        // Postgres's counted_revenue is NULL as soon as a figure that counts is missing.
         cohort[5].ad_rev = None;
+        cohort[5].counted_rev = None;
 
         let measured = measure(&facts(Level::Campaign, delivery, cohort), &window());
 
@@ -376,16 +381,21 @@ mod tests {
     }
 
     #[test]
-    fn only_ad_revenue_is_counted_whatever_the_monetization() {
+    fn roas_reads_the_money_the_database_worked_out_not_the_gross_streams() {
         let (delivery, mut cohort) = full_window("100", 50, "70");
-        cohort[2].iap_rev = None;
-        cohort[3].iap_rev = Some(d("900"));
+        for row in &mut cohort {
+            row.iap_rev = Some(d("900"));
+            row.counted_rev = Some(d("35"));
+        }
         cohort[4].sub_rev = None;
 
-        let measured = measure(&facts(Level::Campaign, delivery, cohort), &window());
-
-        assert_eq!(measured.metrics.roas, Derived::Value(d("0.7")));
+        let measured = measure(&facts(Level::Campaign, delivery.clone(), cohort.clone()), &window());
+        assert_eq!(measured.metrics.roas, Derived::Value(d("0.35")));
         assert!(!measured.gates.has_pending);
+
+        cohort[2].counted_rev = None;
+        let pending = measure(&facts(Level::Campaign, delivery, cohort), &window());
+        assert_eq!(pending.metrics.roas, Derived::Pending);
     }
 
     #[test]

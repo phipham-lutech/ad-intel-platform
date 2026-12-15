@@ -269,6 +269,7 @@ mod tests {
                     ad_rev: Some(d(revenue)),
                     iap_rev: None,
                     sub_rev: None,
+                    counted_rev: Some(d(revenue)),
                     retained_users: None,
                 })
                 .collect(),

@@ -77,6 +77,7 @@ mod tests {
             ad_rev: Some(d(ad)),
             iap_rev: Some(Decimal::ZERO),
             sub_rev: Some(Decimal::ZERO),
+            counted_rev: Some(d(ad)),
             ..CohortCell::default()
         }
     }
@@ -91,15 +92,22 @@ mod tests {
     }
 
     #[test]
-    fn only_ad_revenue_is_counted_and_a_missing_iap_figure_holds_nothing_back() {
+    fn roas_and_ltv_count_the_money_not_the_gross_streams() {
         let mut cell = cohort(50, "150");
         cell.iap_rev = Some(d("900"));
         cell.sub_rev = None;
         cell.sub_null = 2;
+        cell.counted_rev = Some(d("120"));
         let figures = Figures::new(&delivery("100", 20_000), &cell);
-        assert_eq!(figures.roas(), Derived::Value(d("1.5")));
-        assert_eq!(figures.ltv(), Derived::Value(d("3")));
-        assert!(!figures.mmp_pending());
+        assert_eq!(figures.roas(), Derived::Value(d("1.2")));
+        assert_eq!(figures.ltv(), Derived::Value(d("2.4")));
+        assert!(
+            !figures.mmp_pending(),
+            "a stream that does not count holds nothing back"
+        );
+
+        cell.counted_null = 1;
+        assert!(Figures::new(&delivery("100", 20_000), &cell).mmp_pending());
     }
 
     #[test]

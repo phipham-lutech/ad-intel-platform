@@ -83,6 +83,7 @@
           "iap_rev": "0",
           "sub_rev": "0",
           "total_rev": "120.1000",
+          "counted_rev": "120.1000",
           "roas": "0.1478",
           "ltv": "0.2995",
           "matured": true
@@ -95,6 +96,7 @@
           "iap_rev": null,
           "sub_rev": null,
           "total_rev": null,
+          "counted_rev": null,
           "roas": null,
           "ltv": null,
           "matured": false
@@ -155,6 +157,7 @@
           "iap_rev": "0",
           "sub_rev": "0",
           "total_rev": "120.1000",
+          "counted_rev": "120.1000",
           "roas": "0.1478",
           "ltv": "0.2995",
           "matured": true
@@ -167,6 +170,7 @@
           "iap_rev": null,
           "sub_rev": null,
           "total_rev": null,
+          "counted_rev": null,
           "roas": null,
           "ltv": null,
           "matured": false

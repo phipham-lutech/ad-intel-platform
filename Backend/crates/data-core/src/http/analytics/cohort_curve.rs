@@ -15,7 +15,7 @@ use super::figures::Figures;
 use super::input::{Body, Scope, Window, parse_uuid};
 use super::output;
 use super::overview::schema_version;
-use crate::metrics::RevenueKind;
+use crate::metrics::{COUNTED_REVENUE, RevenueKind};
 use crate::writer::config::reporting_today;
 
 pub async fn handle(
@@ -94,6 +94,7 @@ fn point(
         iap_rev: output::money_reading(totals.iap_revenue)?,
         sub_rev: output::money_reading(totals.sub_revenue)?,
         total_rev: output::money_reading(totals.revenue(RevenueKind::All))?,
+        counted_rev: output::money_reading(totals.revenue(COUNTED_REVENUE))?,
         roas: output::ratio(figures.roas())?,
         ltv: output::ratio(figures.ltv())?,
         matured: is_matured(latest_install, age, today),
