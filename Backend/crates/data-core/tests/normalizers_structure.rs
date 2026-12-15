@@ -810,20 +810,35 @@ async fn tiktok_campaign_with_an_unknown_app_id_stays_unmapped_for_the_data_heal
 }
 
 #[tokio::test]
-async fn an_ad_of_a_campaign_that_is_not_stored_is_rejected_and_nothing_is_written() {
+async fn an_ad_of_a_campaign_the_payload_does_not_list_gets_a_placeholder_campaign_and_the_batch_is_stored() {
+    // Meta's /campaigns leaves out some Campaigns whose Ads /ads still lists (archived, deleted or with issues).
     let Some(url) = database_url() else { return };
     let harness = Harness::new(&url).await;
     let payload = json!({
         "campaigns": [{"id": "9900000012001", "name": "C", "effective_status": "ACTIVE"}],
-        "ads": [{"id": "9900000013001", "name": "Ad", "effective_status": "ACTIVE", "campaign_id": "9900000012999"}]
+        "ads": [
+            {"id": "9900000013001", "name": "Listed", "effective_status": "ACTIVE", "campaign_id": "9900000012001"},
+            {"id": "9900000013002", "name": "Hidden", "effective_status": "ARCHIVED", "campaign_id": "9900000012999"}
+        ]
     });
-    let result = harness.ingest("meta", "act_9900000011001", &payload).await;
-    assert!(matches!(result, Err(SinkError::Rejected(_))), "{result:?}");
-    assert_eq!(
-        harness.schema.count("campaigns").await,
-        0,
-        "the batch is one transaction"
-    );
+    harness.ingest("meta", "act_9900000011001", &payload).await.unwrap();
+
+    let placeholder: (String, String, Option<sqlx::types::Uuid>) =
+        sqlx::query_as("SELECT name, status, app_id FROM campaigns WHERE external_id = '9900000012999'")
+            .fetch_one(&harness.schema.pool)
+            .await
+            .unwrap();
+    assert_eq!(placeholder, ("9900000012999".to_owned(), "unknown".to_owned(), None));
+    assert_eq!(harness.schema.count("campaigns").await, 2);
+    assert_eq!(harness.schema.count("ads").await, 2);
+    let alerts: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM data_health_alerts a JOIN campaigns c ON a.ref->>'campaign_id' = c.id::text \
+         WHERE a.kind = 'unmapped_campaign' AND c.external_id = '9900000012999'",
+    )
+    .fetch_one(&harness.schema.pool)
+    .await
+    .unwrap();
+    assert_eq!(alerts, 1);
     harness.schema.drop_schema().await;
 }
 

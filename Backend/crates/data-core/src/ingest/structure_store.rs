@@ -153,7 +153,7 @@ async fn apply_in(
         .collect();
     raise_conflicts(tx, &conflicting).await?;
 
-    let ads_written = write_ads(tx, platform, &structure.ads, &media_ids).await?;
+    let ads_written = write_ads(tx, platform, ad_account_id, &structure.ads, &media_ids).await?;
     Ok(StructureReport {
         campaigns_written,
         ads_written,
@@ -430,9 +430,47 @@ async fn campaign_ids(
     Ok(ids)
 }
 
+// Placeholder of a Campaign an Ad names but the payload does not list, the same one the delivery writer makes. Meta's
+// /campaigns leaves out some Campaigns whose Ads /ads still lists (seen on live payloads); a later payload that lists the
+// Campaign replaces the placeholder with its real name, status and App.
+const PLACEHOLDER_STATUS: &str = "unknown";
+
+async fn add_placeholder_campaigns(
+    tx: &mut Transaction<'_, Postgres>,
+    platform: &str,
+    ad_account_id: Uuid,
+    external_ids: &[&str],
+) -> Result<(), SinkError> {
+    let created: Vec<Uuid> = sqlx::query_scalar(
+        "INSERT INTO campaigns (platform_code, ad_account_id, external_id, name, status) \
+         SELECT $1, $2, t.external_id, t.external_id, $4 FROM unnest($3::text[]) AS t(external_id) \
+         ON CONFLICT (platform_code, external_id) DO NOTHING RETURNING id",
+    )
+    .bind(platform)
+    .bind(ad_account_id)
+    .bind(external_ids)
+    .bind(PLACEHOLDER_STATUS)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(classify)?;
+    if !created.is_empty() {
+        sqlx::query(
+            "INSERT INTO data_health_alerts (kind, ref) \
+             SELECT 'unmapped_campaign', jsonb_build_object('campaign_id', c::text) FROM unnest($1::uuid[]) AS c \
+             ON CONFLICT (kind, ref) WHERE status = 'open' DO NOTHING",
+        )
+        .bind(&created)
+        .execute(&mut **tx)
+        .await
+        .map_err(classify)?;
+    }
+    Ok(())
+}
+
 async fn write_ads(
     tx: &mut Transaction<'_, Postgres>,
     platform: &str,
+    ad_account_id: Uuid,
     ads: &[SourceAd],
     media_ids: &HashMap<String, Uuid>,
 ) -> Result<u64, SinkError> {
@@ -445,10 +483,20 @@ async fn write_ads(
         .collect::<HashSet<_>>()
         .into_iter()
         .collect();
-    let campaigns = campaign_ids(tx, platform, &wanted).await?;
+    let mut campaigns = campaign_ids(tx, platform, &wanted).await?;
+    let mut missing: Vec<&str> = wanted
+        .iter()
+        .copied()
+        .filter(|id| !campaigns.contains_key(*id))
+        .collect();
+    if !missing.is_empty() {
+        missing.sort_unstable();
+        add_placeholder_campaigns(tx, platform, ad_account_id, &missing).await?;
+        campaigns.extend(campaign_ids(tx, platform, &missing).await?);
+    }
     if let Some(orphan) = ads.iter().find(|ad| !campaigns.contains_key(&ad.campaign_external_id)) {
         return Err(SinkError::Rejected(format!(
-            "ad {} names {platform} campaign {} which is not stored",
+            "ad {} names {platform} campaign {} which could not be stored",
             orphan.external_id, orphan.campaign_external_id
         )));
     }
