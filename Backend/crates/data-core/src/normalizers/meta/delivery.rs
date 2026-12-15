@@ -41,16 +41,24 @@ fn read_row(row: &Row<'_>, account_currency: Option<&str>) -> Result<SourceDeliv
         None => SourceTime::Day { date },
     };
     let (click_through_installs, view_through_installs) = install_split(row)?;
+    let spend = row.decimal(&["spend"])?;
+    // Meta leaves zero metrics out of a row it keeps only for actions attributed to an hour without delivery (seen on
+    // live payloads). Without spend no impression was bought, so an absent count is 0; with spend it is an error.
+    let impressions = match row.opt_count(&["impressions"])? {
+        Some(count) => count,
+        None if spend.is_zero() => 0,
+        None => return Err(row.error("has spend but no impressions")),
+    };
     Ok(SourceDeliveryRow {
         time,
         ad_external_id: row.text(&["ad_id"])?,
         campaign_external_id: row.text(&["campaign_id"])?,
         os: None,
-        spend: row.decimal(&["spend"])?,
+        spend,
         currency: row
             .opt_text(&["account_currency"])?
             .or_else(|| account_currency.map(str::to_owned)),
-        impressions: row.count(&["impressions"])?,
+        impressions,
         // UNVERIFIED(SPK-003): Meta leaves a click field out when it is zero; an absent one is read as 0
         link_clicks: row.opt_count(&["inline_link_clicks"])?.unwrap_or(0),
         all_clicks: row.opt_count(&["clicks"])?.unwrap_or(0),

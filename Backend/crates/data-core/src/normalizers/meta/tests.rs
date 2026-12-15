@@ -234,10 +234,18 @@ fn the_currency_of_the_row_wins_over_the_one_of_the_account() {
 }
 
 #[test]
+fn an_hour_without_spend_whose_impressions_meta_left_out_has_zero_impressions() {
+    // Meta drops zero metrics from a row it keeps for actions attributed to an hour without delivery.
+    let row = one(json!({"spend": "0", "impressions": null, "inline_link_clicks": "0"}));
+    assert_eq!(row.impressions, 0);
+    assert_eq!(row.spend, dec("0"));
+}
+
+#[test]
 fn required_fields_and_malformed_values_name_the_row_and_the_field() {
     for (overrides, needle) in [
         (json!({"spend": null}), "meta delivery row 0 has no spend"),
-        (json!({"impressions": null}), "has no impressions"),
+        (json!({"impressions": null}), "has spend but no impressions"),
         (json!({"ad_id": null}), "has no ad_id"),
         (json!({"campaign_id": null}), "has no campaign_id"),
         (json!({"date_start": null}), "has no date_start"),
