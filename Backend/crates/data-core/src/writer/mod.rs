@@ -24,12 +24,14 @@ mod mmp;
 pub mod outbox;
 pub mod release;
 mod structure;
+mod structure_watermark;
 mod watermark;
 
 pub use config::{Clock, WriterConfig, system_clock};
 pub use facts::RevisionDraft;
 pub use mmp::{MmpWriteReport, PgMmpWriter};
 pub use release::{HeldBatchLoader, ReleaseReport};
+pub use structure_watermark::PgStructureWatermark;
 
 use failure::Failure;
 

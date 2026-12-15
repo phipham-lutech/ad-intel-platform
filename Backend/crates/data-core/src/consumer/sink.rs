@@ -35,16 +35,6 @@ impl BatchSink for KindRouter {
     }
 }
 
-// The end of the structure chain: StructureSink has already stored the rows, nothing is left to do.
-pub struct Stored;
-
-#[async_trait]
-impl BatchSink for Stored {
-    async fn write(&self, _batch: &NormalizedBatch) -> Result<(), SinkError> {
-        Ok(())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;

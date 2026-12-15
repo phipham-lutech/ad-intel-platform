@@ -21,11 +21,11 @@ use crate::normalizers::{adjust, register_ad_platform_normalizers};
 use crate::observability::Metrics;
 use crate::rollup::{RollupRuntime, RollupRuntimeConfig};
 use crate::writer::outbox::{self, OutboxRelay};
-use crate::writer::{PgMmpWriter, PgWriter};
+use crate::writer::{PgMmpWriter, PgStructureWatermark, PgWriter};
 
 mod sink;
 
-pub use sink::{KindRouter, Stored};
+pub use sink::KindRouter;
 
 const MIN_RETRY: Duration = Duration::from_secs(1);
 const MAX_RETRY: Duration = Duration::from_secs(30);
@@ -87,7 +87,7 @@ async fn connect_ingest(config: &IngestConfig, metrics: Arc<Metrics>) -> Result<
         .map_err(|err| err.to_string())?;
     let structure = StructureSink::new(
         Arc::new(PgStructureStore::new(pool.clone(), Arc::new(events))),
-        Arc::new(Stored),
+        Arc::new(PgStructureWatermark::new(pool.clone())),
     );
     let sink = KindRouter::new(
         Arc::new(PgWriter::new(pool.clone())),
