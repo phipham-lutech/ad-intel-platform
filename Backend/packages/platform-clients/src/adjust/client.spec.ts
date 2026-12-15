@@ -31,6 +31,13 @@ function firstCall(fetchMock: FetchMock): { url: URL; init: RequestInit | undefi
 const QUERY = { appTokens: ["tok1", "tok2"], fromDay: "2026-12-01", toDay: "2026-12-07" };
 
 describe("AdjustClient.fetchReport", () => {
+  it("asks for 100% of the revenue so Adjust never takes a store fee off before data-core does", async () => {
+    const fetchMock = respond(() => json({ rows: [] }));
+    await new AdjustClient({ fetch: fetchMock }).fetchReport(TOKEN, { ...QUERY, cohortDays: [0] });
+
+    expect(firstCall(fetchMock).url.searchParams.get("iap_revenue_mode")).toBe("GROSS_100");
+  });
+
   it("gọi Report Service với utc_offset=+07:00, token ở header, parse hàng", async () => {
     const fetchMock = respond(() =>
       json({

@@ -27,6 +27,11 @@ export const ADJUST_METRICS = {
   skanTotalInstalls: "skad_total_installs",
 } as const;
 
+// Report Service can return a flat share of the revenue (GROSS_100/85/70/60) and does not document its default. Always
+// 100%: store fees and tax are taken off in data-core per App and OS, never twice and never by a hidden flat rate.
+// See docs/research/2026-12-15-net-revenue-by-monetization.md.
+export const ADJUST_IAP_REVENUE_MODE = "GROSS_100";
+
 export const ADJUST_DEFAULT_COHORT_DAYS: readonly number[] = [0, 1, 3, 7];
 
 export interface CohortMetricNames {

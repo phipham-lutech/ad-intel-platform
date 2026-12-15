@@ -6,6 +6,7 @@ import {
   ADJUST_METRICS,
   ADJUST_REPORT_URL,
   ADJUST_REQUEST_TIMEOUT_MS,
+  ADJUST_IAP_REVENUE_MODE,
   ADJUST_UTC_OFFSET,
   cohortMetricNames,
 } from "./config";
@@ -76,6 +77,7 @@ export function reportParams(query: AdjustReportQuery): Record<string, string> {
     dimensions: dimensions.join(","),
     metrics: metrics.join(","),
     utc_offset: ADJUST_UTC_OFFSET,
+    iap_revenue_mode: ADJUST_IAP_REVENUE_MODE,
   };
 }
 
