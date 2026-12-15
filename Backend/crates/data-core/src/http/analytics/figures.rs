@@ -2,7 +2,7 @@ use rust_decimal::Decimal;
 
 use super::cohort::CohortCell;
 use super::delivery::DeliveryCell;
-use crate::metrics::{self, CohortTotals, DeliveryTotals, Derived, Reading, RevenueKind};
+use crate::metrics::{self, COUNTED_REVENUE, CohortTotals, DeliveryTotals, Derived, Reading};
 
 // The numerators and denominators of one group of rows, side by side, and every metric derived from them. Each metric
 // comes from crate::metrics (ADR 0001): this file only picks the inputs.
@@ -41,16 +41,16 @@ impl Figures {
 
     // ROAS at the Cohort Age the cohort sums were read at: revenue of the Cohorts over the Spend of their install days.
     pub fn roas(&self) -> Derived {
-        metrics::roas(RevenueKind::All, &self.cohort, &self.delivery)
+        metrics::roas(COUNTED_REVENUE, &self.cohort, &self.delivery)
     }
 
     pub fn ltv(&self) -> Derived {
-        metrics::ltv(RevenueKind::All, &self.cohort)
+        metrics::ltv(COUNTED_REVENUE, &self.cohort)
     }
 
     // Some Attributed Install or Cohort revenue of the group is not in yet, or Adjust has sent nothing at all.
     pub fn mmp_pending(&self) -> bool {
-        self.cohort.attributed_installs.is_pending() || self.cohort.revenue(RevenueKind::All).is_pending()
+        self.cohort.attributed_installs.is_pending() || self.cohort.revenue(COUNTED_REVENUE).is_pending()
     }
 }
 
@@ -87,6 +87,18 @@ mod tests {
         assert_eq!(figures.cpi(), Derived::Value(d("2")));
         assert_eq!(figures.roas(), Derived::Value(d("1.5")));
         assert_eq!(figures.ipm(), Derived::Value(d("2.5")));
+        assert!(!figures.mmp_pending());
+    }
+
+    #[test]
+    fn only_ad_revenue_is_counted_and_a_missing_iap_figure_holds_nothing_back() {
+        let mut cell = cohort(50, "150");
+        cell.iap_rev = Some(d("900"));
+        cell.sub_rev = None;
+        cell.sub_null = 2;
+        let figures = Figures::new(&delivery("100", 20_000), &cell);
+        assert_eq!(figures.roas(), Derived::Value(d("1.5")));
+        assert_eq!(figures.ltv(), Derived::Value(d("3")));
         assert!(!figures.mmp_pending());
     }
 

@@ -12,7 +12,7 @@ mod trust;
 mod window;
 
 pub use evaluate::{EvaluateError, EvaluationRecord, ScopeInput, SubjectKey, evaluate_scope};
-pub use facts::{AccountTrustFacts, CohortDay, DeliveryDay, RevenueStreams, ScopeContext, SubjectFacts};
+pub use facts::{AccountTrustFacts, CohortDay, DeliveryDay, ScopeContext, SubjectFacts};
 pub use listener::{EvaluationListener, EvaluationRunner, INVALID_EVENT, PgEvaluationRunner};
 pub use load::LoadError;
 pub use measure::{Measured, is_platform_only, measure};

@@ -171,7 +171,7 @@ struct Prepared<'a> {
 }
 
 fn prepare<'a>(input: &ScopeInput<'a>, facts: &'a SubjectFacts) -> Prepared<'a> {
-    let mut measured = measure(facts, &input.window, input.scope.revenue_streams);
+    let mut measured = measure(facts, &input.window);
     let basis = trust_basis(facts, &input.accounts, input.window.eval_date, input.as_of);
     let trust = data_trust(&basis.inputs, &input.sla);
     measured.metrics.data_trust = trust.score;
@@ -215,7 +215,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::eval::job::facts::{CohortDay, DeliveryDay, RevenueStreams};
+    use crate::eval::job::facts::{CohortDay, DeliveryDay};
     use crate::eval::score::Os;
 
     fn d(text: &str) -> Decimal {
@@ -234,11 +234,6 @@ mod tests {
             formula_version_id: formula.to_owned(),
             weights: json!({"rev": 0.35, "acq": 0.20, "conv": 0.15, "ret": 0.10, "stab": 0.10, "trust": 0.10}),
             thresholds: json!({}),
-            revenue_streams: RevenueStreams {
-                ad: true,
-                iap: false,
-                sub: false,
-            },
         }
     }
 

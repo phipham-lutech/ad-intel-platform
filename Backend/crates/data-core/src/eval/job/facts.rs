@@ -62,42 +62,4 @@ pub struct ScopeContext {
     pub formula_version_id: String,
     pub weights: serde_json::Value,
     pub thresholds: serde_json::Value,
-    pub revenue_streams: RevenueStreams,
-}
-
-// The revenue streams the ROAS of an App is made of. An App only has the streams of its monetization: reading a stream
-// it never earns would leave a Pending hole in every ROAS.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RevenueStreams {
-    pub ad: bool,
-    pub iap: bool,
-    pub sub: bool,
-}
-
-impl RevenueStreams {
-    // apps.monetization: iaa, iap, sub or hybrid.
-    pub fn of_monetization(monetization: &str) -> Self {
-        match monetization {
-            "iaa" => Self {
-                ad: true,
-                iap: false,
-                sub: false,
-            },
-            "iap" => Self {
-                ad: false,
-                iap: true,
-                sub: false,
-            },
-            "sub" => Self {
-                ad: false,
-                iap: false,
-                sub: true,
-            },
-            _ => Self {
-                ad: true,
-                iap: true,
-                sub: true,
-            },
-        }
-    }
 }

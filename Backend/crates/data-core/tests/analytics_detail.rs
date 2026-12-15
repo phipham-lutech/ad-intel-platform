@@ -177,7 +177,8 @@ async fn the_curve_and_the_child_creatives_belong_to_the_campaign() {
     let curve = at(&reply.body, "/cohort_curve").as_array().unwrap();
     assert_eq!(curve.len(), 6);
     assert_eq!(curve[3]["cohort_age"], json!("d7"));
-    assert_eq!(curve[3]["total_rev"], json!("910"));
+    assert_eq!(curve[3]["ad_rev"], json!("910"));
+    assert_eq!(curve[3]["total_rev"], json!("1190"));
     assert_eq!(curve[3]["roas"], json!("1.3"));
     assert_eq!(curve[0]["total_rev"], Value::Null);
 

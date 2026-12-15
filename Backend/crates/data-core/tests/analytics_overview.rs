@@ -151,12 +151,12 @@ async fn the_campaign_curve_has_six_ages_with_pending_revenue_left_null() {
         assert_eq!(point["spend_usd"], json!("700"));
         assert_eq!(point["attributed_installs"], json!(350));
     }
-    // Revenue exists at d7 only: ad 630 + iap 280 + sub 0.
+    // Revenue exists at d7 only: ad 910, iap 280, sub 0. ROAS and LTV count ad only; total_rev is the gross sum.
     let d7 = &points[3];
-    assert_eq!(d7["ad_rev"], json!("630"));
+    assert_eq!(d7["ad_rev"], json!("910"));
     assert_eq!(d7["iap_rev"], json!("280"));
     assert_eq!(d7["sub_rev"], json!("0"));
-    assert_eq!(d7["total_rev"], json!("910"));
+    assert_eq!(d7["total_rev"], json!("1190"));
     assert_eq!(d7["roas"], json!("1.3"));
     assert_eq!(d7["ltv"], json!("2.6"));
     for pending in [&points[0], &points[1], &points[2], &points[4], &points[5]] {

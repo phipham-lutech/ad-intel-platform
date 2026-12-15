@@ -330,10 +330,10 @@ const COMPONENTS: &str = r#"{"rev": 90, "acq": 80, "conv": "70.5", "ret": null, 
 
 // The scenario every analytics test reads. Numbers, range 2026-12-01..07, Cohort Age d7:
 //   C1 meta   App A  spend 100/day  impressions 20,000  clicks 400  ct 40 vt 10 hooks 6,000
-//             installs 50/day, revenue (ad 60..120 + iap 40) = 100..160/day   => ROAS 1.3, CPI 2, IPM 2.5
+//             installs 50/day, ad revenue 100..160/day (+ iap 40, never counted) => ROAS 1.3, CPI 2, IPM 2.5
 //   C2 tiktok App A  spend 200/day  impressions 50,000  clicks 1,000 ct 100 vt NULL hooks 10,000
 //             installs 110/day (100 by CR2, 10 not broken down), revenue 110/day => CPI 1.818182, ROAS 0.55
-//   C3 meta   App B  spend 300/day  installs 80/day except day 3 which is Pending (NULL)
+//   C3 meta   App B  spend 300/day  installs 80/day except day 3 which is Pending (NULL), ad revenue 30 + iap 10
 //   C4 meta   App X  spend 999/day  (never in scope)
 //   C5 meta   App A  spend 50/day   no Cohort row at all
 pub async fn seed_scenario(pool: &PgPool) {
@@ -425,7 +425,7 @@ pub async fn seed_scenario(pool: &PgPool) {
             app: APP_A,
             os: "android",
             installs: "50",
-            ad: "50 + 10 * i",
+            ad: "90 + 10 * i",
             iap: "40",
             sub: "0",
         },
@@ -467,7 +467,7 @@ pub async fn seed_scenario(pool: &PgPool) {
             app: APP_B,
             os: "ios",
             installs: "CASE WHEN i = 3 THEN NULL ELSE 80 END",
-            ad: "20",
+            ad: "30",
             iap: "10",
             sub: "0",
         },

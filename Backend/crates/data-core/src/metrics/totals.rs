@@ -92,6 +92,11 @@ impl Sum for CohortTotals {
     }
 }
 
+// The revenue ROAS, LTV and the Score count: Ad Revenue only, for every App whatever its monetization. IAP and
+// Subscription Revenue reach the business only after store fees, a formula not defined yet; until it is, their gross
+// figures are stored and shown on their own but never counted.
+pub const COUNTED_REVENUE: RevenueKind = RevenueKind::Ad;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RevenueKind {
     All,

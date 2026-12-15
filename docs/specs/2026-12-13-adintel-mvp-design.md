@@ -227,7 +227,7 @@ chỉ số nguồn:
 
 | S_k | Chỉ số | Chiều |
 |---|---|---|
-| S_rev | ROAS D7 All (Cohort Age chính cấu hình theo App) | cao tốt |
+| S_rev | ROAS D7 Ad (Cohort Age chính cấu hình theo App; chỉ Ad Revenue, xem ADR 0011) | cao tốt |
 | S_acq | CPI | thấp tốt |
 | S_conv | IPM | cao tốt |
 | S_ret | Retention D7 nếu có; không có thì w_ret chia đều cho các S còn lại | cao tốt |

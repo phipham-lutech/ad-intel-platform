@@ -129,6 +129,7 @@ Spend chia cho tổng Install mà Ad Platform tự báo; chỉ dùng để đố
 
 **ROAS Dx**:
 Doanh thu Cohort tới Cohort Age Dx chia cho Spend của ngày cài đặt; có biến thể All, Ad, IAP, Sub.
+ROAS, LTV và Score chỉ tính Ad Revenue cho tới khi IAP có công thức net sau phí store (ADR 0011).
 
 **LTV Dx**:
 Doanh thu Cohort tới Cohort Age Dx chia cho Attributed Install của Cohort đó.

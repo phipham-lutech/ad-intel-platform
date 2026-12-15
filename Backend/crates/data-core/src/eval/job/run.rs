@@ -6,7 +6,7 @@ use sqlx::PgPool;
 use sqlx::types::Uuid;
 
 use super::evaluate::{EvaluateError, ScopeInput, evaluate_scope};
-use super::facts::{RevenueStreams, ScopeContext};
+use super::facts::ScopeContext;
 use super::load::{
     AppRow, LoadError, load_account_trust, load_active_formula, load_apps, load_previous_labels, load_subjects,
 };
@@ -148,7 +148,6 @@ async fn run_scope(
         formula_version_id: formula.id,
         weights: formula.weights,
         thresholds: formula.thresholds,
-        revenue_streams: RevenueStreams::of_monetization(&app.monetization),
     };
     let records = match evaluate_scope(&ScopeInput {
         scope: &scope,
