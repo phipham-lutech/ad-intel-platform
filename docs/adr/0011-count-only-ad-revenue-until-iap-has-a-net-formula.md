@@ -1,6 +1,6 @@
 # Chỉ tính Ad Revenue vào ROAS, LTV và Score cho đến khi IAP có công thức net
 
-Trạng thái: Accepted (chủ dự án xác nhận 2026-12-15), lệch spec §7.4/§7.6 (S_rev ghi ROAS D7 All).
+Trạng thái: Superseded bởi ADR 0012 (2026-12-15). Lệch spec §7.4/§7.6 (S_rev ghi ROAS D7 All).
 
 Doanh thu dùng để tính tiền chỉ lấy `ad_revenue` của Adjust, cho mọi App bất kể monetization. IAP Revenue và
 Subscription Revenue về tay sau khi trừ phí store và các khoản khác; công thức đó chưa được định nghĩa, nên số gross

@@ -129,7 +129,12 @@ Spend chia cho tổng Install mà Ad Platform tự báo; chỉ dùng để đố
 
 **ROAS Dx**:
 Doanh thu Cohort tới Cohort Age Dx chia cho Spend của ngày cài đặt; có biến thể All, Ad, IAP, Sub.
-ROAS, LTV và Score chỉ tính Ad Revenue cho tới khi IAP có công thức net sau phí store (ADR 0011).
+ROAS, LTV và Score dùng Counted Revenue (ADR 0012).
+
+**Counted Revenue**:
+Tiền App thực giữ: Ad Revenue cộng IAP/Subscription Revenue mà monetization của App có, sau phí store, thuế và
+refund. IAP chỉ được tính khi đã xác minh revenue event là giao dịch mua thật.
+_Avoid_: net revenue (mơ hồ: net của network hay của store)
 
 **LTV Dx**:
 Doanh thu Cohort tới Cohort Age Dx chia cho Attributed Install của Cohort đó.
