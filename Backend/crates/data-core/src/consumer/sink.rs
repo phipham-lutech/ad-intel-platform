@@ -7,28 +7,30 @@ use crate::ingest::rows::NormalizedBatch;
 use crate::ingest::sink::{BatchSink, SinkError};
 
 // Sends each normalized batch to the store of its kind: delivery facts to the writer, the Campaign and Ad tree to the
-// structure store. A kind with no store yet (the Adjust kinds) is rejected, so it is dead-lettered and not lost.
+// structure store, the Adjust cohort, active ad revenue and SKAN facts to the MMP writer.
 pub struct KindRouter {
     delivery: Arc<dyn BatchSink>,
     structure: Arc<dyn BatchSink>,
+    mmp: Arc<dyn BatchSink>,
 }
 
 impl KindRouter {
-    pub fn new(delivery: Arc<dyn BatchSink>, structure: Arc<dyn BatchSink>) -> Self {
-        Self { delivery, structure }
+    pub fn new(delivery: Arc<dyn BatchSink>, structure: Arc<dyn BatchSink>, mmp: Arc<dyn BatchSink>) -> Self {
+        Self {
+            delivery,
+            structure,
+            mmp,
+        }
     }
 }
 
 #[async_trait]
 impl BatchSink for KindRouter {
     async fn write(&self, batch: &NormalizedBatch) -> Result<(), SinkError> {
-        let kind = &batch.message.kind;
-        if *kind == IngestRawKind::Delivery {
-            self.delivery.write(batch).await
-        } else if *kind == IngestRawKind::Structure {
-            self.structure.write(batch).await
-        } else {
-            Err(SinkError::Rejected(format!("no store accepts {kind} batches yet")))
+        match batch.message.kind {
+            IngestRawKind::Delivery => self.delivery.write(batch).await,
+            IngestRawKind::Structure => self.structure.write(batch).await,
+            IngestRawKind::Cohort | IngestRawKind::ActiveAdRevenue | IngestRawKind::Skan => self.mmp.write(batch).await,
         }
     }
 }
@@ -84,23 +86,20 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn delivery_and_structure_batches_reach_their_own_store() {
+    async fn every_batch_reaches_the_store_of_its_kind() {
         let delivery = Arc::new(Recording::default());
         let structure = Arc::new(Recording::default());
-        let router = KindRouter::new(delivery.clone(), structure.clone());
+        let mmp = Arc::new(Recording::default());
+        let router = KindRouter::new(delivery.clone(), structure.clone(), mmp.clone());
 
         router.write(&batch("meta", "delivery")).await.unwrap();
         router.write(&batch("meta", "structure")).await.unwrap();
-        router.write(&batch("meta", "delivery")).await.unwrap();
+        router.write(&batch("adjust", "cohort")).await.unwrap();
+        router.write(&batch("adjust", "active_ad_revenue")).await.unwrap();
+        router.write(&batch("adjust", "skan")).await.unwrap();
 
-        assert_eq!(*delivery.kinds.lock().unwrap(), vec!["delivery", "delivery"]);
+        assert_eq!(*delivery.kinds.lock().unwrap(), vec!["delivery"]);
         assert_eq!(*structure.kinds.lock().unwrap(), vec!["structure"]);
-    }
-
-    #[tokio::test]
-    async fn a_kind_without_a_store_is_rejected_so_it_is_dead_lettered() {
-        let router = KindRouter::new(Arc::new(Recording::default()), Arc::new(Recording::default()));
-        let result = router.write(&batch("adjust", "cohort")).await;
-        assert!(matches!(result, Err(SinkError::Rejected(detail)) if detail.contains("cohort")));
+        assert_eq!(*mmp.kinds.lock().unwrap(), vec!["cohort", "active_ad_revenue", "skan"]);
     }
 }

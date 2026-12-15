@@ -20,6 +20,7 @@ pub mod config;
 mod copy;
 mod facts;
 mod failure;
+mod mmp;
 pub mod outbox;
 pub mod release;
 mod structure;
@@ -27,6 +28,7 @@ mod watermark;
 
 pub use config::{Clock, WriterConfig, system_clock};
 pub use facts::RevisionDraft;
+pub use mmp::{MmpWriteReport, PgMmpWriter};
 pub use release::{HeldBatchLoader, ReleaseReport};
 
 use failure::Failure;

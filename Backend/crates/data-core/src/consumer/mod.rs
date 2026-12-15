@@ -17,11 +17,11 @@ use crate::ingest::events::{EVENTS_STREAM, RedisEventPublisher};
 use crate::ingest::normalizer::NormalizerRegistry;
 use crate::ingest::runtime::IngestRuntime;
 use crate::ingest::structure_store::{PgStructureStore, StructureSink};
-use crate::normalizers::register_ad_platform_normalizers;
+use crate::normalizers::{adjust, register_ad_platform_normalizers};
 use crate::observability::Metrics;
 use crate::rollup::{RollupRuntime, RollupRuntimeConfig};
-use crate::writer::PgWriter;
 use crate::writer::outbox::{self, OutboxRelay};
+use crate::writer::{PgMmpWriter, PgWriter};
 
 mod sink;
 
@@ -72,6 +72,14 @@ async fn pool(url: &str) -> Result<PgPool, String> {
         .map_err(|err| format!("cannot connect to Postgres: {err}"))
 }
 
+// Every source the pullers publish: the delivery and structure of each Ad Platform and the three Adjust kinds.
+fn ingest_normalizers() -> NormalizerRegistry {
+    let mut normalizers = NormalizerRegistry::new();
+    register_ad_platform_normalizers(&mut normalizers);
+    adjust::register(&mut normalizers, adjust::AdjustSettings::default());
+    normalizers
+}
+
 async fn connect_ingest(config: &IngestConfig, metrics: Arc<Metrics>) -> Result<IngestRuntime, String> {
     let pool = pool(&config.database_url).await?;
     let events = RedisEventPublisher::connect(&config.redis_url, EVENTS_STREAM)
@@ -81,10 +89,12 @@ async fn connect_ingest(config: &IngestConfig, metrics: Arc<Metrics>) -> Result<
         Arc::new(PgStructureStore::new(pool.clone(), Arc::new(events))),
         Arc::new(Stored),
     );
-    let sink = KindRouter::new(Arc::new(PgWriter::new(pool)), Arc::new(structure));
-    let mut normalizers = NormalizerRegistry::new();
-    register_ad_platform_normalizers(&mut normalizers);
-    let runtime = IngestRuntime::connect(config, normalizers, Arc::new(sink))
+    let sink = KindRouter::new(
+        Arc::new(PgWriter::new(pool.clone())),
+        Arc::new(structure),
+        Arc::new(PgMmpWriter::new(pool)),
+    );
+    let runtime = IngestRuntime::connect(config, ingest_normalizers(), Arc::new(sink))
         .await
         .map_err(|err| err.to_string())?;
     Ok(runtime.with_metrics(metrics))
@@ -163,6 +173,25 @@ mod tests {
         assert_eq!(retry_delay(2), Duration::from_secs(2));
         assert_eq!(retry_delay(4), Duration::from_secs(8));
         assert_eq!(retry_delay(50), MAX_RETRY);
+    }
+
+    #[test]
+    fn the_ingest_consumer_reads_every_kind_the_pullers_publish() {
+        use contracts::ingest_raw_v1::IngestRawKind;
+
+        let registry = ingest_normalizers();
+        for source in ["meta", "google", "tiktok"] {
+            for kind in [IngestRawKind::Delivery, IngestRawKind::Structure] {
+                assert!(registry.get(source, kind).is_some(), "{source} {kind}");
+            }
+        }
+        for kind in [
+            IngestRawKind::Cohort,
+            IngestRawKind::ActiveAdRevenue,
+            IngestRawKind::Skan,
+        ] {
+            assert!(registry.get("adjust", kind).is_some(), "adjust {kind}");
+        }
     }
 
     #[tokio::test]
