@@ -9,6 +9,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use contracts::ingest_raw_v1::IngestRawKind;
@@ -37,9 +38,13 @@ fn database_url() -> Option<String> {
     url
 }
 
+// The clock alone is not enough: on macOS it ticks in microseconds, so two tests starting together got the same name.
+static NEXT_SCHEMA: AtomicUsize = AtomicUsize::new(0);
+
 fn unique(prefix: &str) -> String {
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-    format!("{prefix}_{nanos}_{}", std::process::id())
+    let next = NEXT_SCHEMA.fetch_add(1, Ordering::Relaxed);
+    format!("{prefix}_{nanos}_{}_{next}", std::process::id())
 }
 
 fn migration_up(file: &str) -> String {

@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -50,9 +51,13 @@ fn require(names: &[&str]) -> Option<Vec<String>> {
     None
 }
 
+// The clock alone is not enough: on macOS it ticks in microseconds, so two tests starting together got the same name.
+static NEXT_NAME: AtomicUsize = AtomicUsize::new(0);
+
 fn unique(prefix: &str) -> String {
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-    format!("{prefix}-{nanos}-{}", std::process::id())
+    let next = NEXT_NAME.fetch_add(1, Ordering::Relaxed);
+    format!("{prefix}-{nanos}-{}-{next}", std::process::id())
 }
 
 fn migration_up(file: &str) -> String {
