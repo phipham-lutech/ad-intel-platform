@@ -5,6 +5,7 @@ import {
   SqlAccountDirectory,
   SqlCredentialSource,
   SqlFxLookup,
+  SqlUnlistedCampaigns,
   SqlWatermarkStore,
   WATERMARK_PENDING_SQL,
 } from "./sql-ports";
@@ -167,5 +168,15 @@ describe("SqlFxLookup", () => {
     expect(await new SqlFxLookup(found.sql).hasOfficialRate("VND", "2026-12-12")).toBe(true);
     expect(found.calls[0]?.params).toEqual(["VND", "2026-12-12"]);
     expect(await new SqlFxLookup(executor().sql).hasOfficialRate("VND", "2026-12-12")).toBe(false);
+  });
+});
+
+describe("SqlUnlistedCampaigns", () => {
+  it("lists the placeholder Meta Campaigns of one Ad Account, capped", async () => {
+    const { sql, calls } = executor([{ external_id: "52539413716398" }, { external_id: "52539421079198" }]);
+    const ids = await new SqlUnlistedCampaigns(sql).find("11111111-1111-4111-8111-111111111111", 50);
+    expect(ids).toEqual(["52539413716398", "52539421079198"]);
+    expect(calls[0]?.params).toEqual(["11111111-1111-4111-8111-111111111111", 50]);
+    expect(calls[0]?.text).toContain("status = 'unknown'");
   });
 });

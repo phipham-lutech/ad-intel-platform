@@ -12,6 +12,7 @@ import {
   type MetaCredentialLookup,
   type PendingWatermark,
 } from "./ports";
+import { MAX_UNLISTED_CAMPAIGNS } from "./structure";
 import {
   CREDENTIAL,
   chunk,
@@ -304,6 +305,32 @@ describe("meta pull handler, structure", () => {
         hourlyUnavailable: false,
       },
     ]);
+  });
+
+  it("names the placeholder Campaigns of the Ad Account by reading them by id", async () => {
+    const asked: [string, number][] = [];
+    const unlisted = {
+      find: (adAccountId: string, limit: number): Promise<string[]> => {
+        asked.push([adAccountId, limit]);
+        return Promise.resolve(["9900000012009"]);
+      },
+    };
+    const { run, graph, objects, published } = setup({
+      edges: {
+        ...edges,
+        "9900000012009": { status: 200, body: { id: "9900000012009", name: "Old", effective_status: "ARCHIVED" } },
+        "9900000012009/adsets": [[]],
+        "9900000012009/ads": [[]],
+      },
+      deps: { unlisted },
+    });
+    const outcome = await run(job({ kind: "structure", date: "2026-12-13" }));
+
+    expect(asked).toEqual([[ACCOUNT_UUID, MAX_UNLISTED_CAMPAIGNS]]);
+    expect(graph.calls.some((call) => call.path.endsWith("/9900000012009"))).toBe(true);
+    const payload = storedPayload(objects, IngestRaw.parse(published[0]).r2_key) as Record<string, Row[]>;
+    expect(payload.campaigns?.map((row) => row.id)).toEqual(["9900000012001", "9900000012009"]);
+    expect(outcome).toMatchObject({ status: "ingested", rows: 5 });
   });
 
   it("reads no insights for a structure job", async () => {

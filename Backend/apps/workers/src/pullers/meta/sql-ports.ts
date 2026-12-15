@@ -11,6 +11,7 @@ import type {
   MetaCredentialSource,
   PendingWatermark,
   SqlExecutor,
+  UnlistedCampaignSource,
   WatermarkStore,
 } from "./ports";
 
@@ -46,6 +47,21 @@ export class SqlAccountDirectory implements MetaAccountDirectory {
       isTracked: parsed.is_tracked,
       credentialId: parsed.credential_id,
     };
+  }
+}
+
+// Placeholders carry the status 'unknown' until a structure payload lists them (data-core structure_store).
+const UNLISTED_SQL = `
+  SELECT external_id FROM campaigns
+  WHERE ad_account_id = $1 AND platform_code = 'meta' AND status = 'unknown'
+  ORDER BY external_id LIMIT $2`;
+
+export class SqlUnlistedCampaigns implements UnlistedCampaignSource {
+  constructor(private readonly executor: SqlExecutor) {}
+
+  async find(adAccountId: string, limit: number): Promise<string[]> {
+    const result = await this.executor.query(UNLISTED_SQL, [adAccountId, limit]);
+    return result.rows.map((row) => z.string().parse(row.external_id));
   }
 }
 

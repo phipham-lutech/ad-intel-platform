@@ -14,9 +14,16 @@ import {
 } from "./job-data";
 import { CredentialUnreadableError } from "./ports";
 import { startedReportingHours, validTimeZone } from "./reporting-time";
-import { fetchStructurePayload } from "./structure";
+import { MAX_UNLISTED_CAMPAIGNS, fetchStructurePayload } from "./structure";
 
-import type { FxRateLookup, MetaAccountDirectory, MetaAdAccount, MetaCredentialSource, WatermarkStore } from "./ports";
+import type {
+  FxRateLookup,
+  MetaAccountDirectory,
+  MetaAdAccount,
+  MetaCredentialSource,
+  UnlistedCampaignSource,
+  WatermarkStore,
+} from "./ports";
 import type { IngestResult } from "../../runtime/ingest-pipeline";
 import type { PullContext, PullHandler, PullJobData } from "../../runtime/pull-processor";
 import type { MetaCredential } from "@adintel/platform-clients";
@@ -27,6 +34,7 @@ export interface MetaPullDeps {
   credentials: MetaCredentialSource;
   watermarks: WatermarkStore;
   fx: FxRateLookup;
+  unlisted?: UnlistedCampaignSource;
   now?: () => Date;
   logger?: ClientLogger;
 }
@@ -53,7 +61,7 @@ function parseJob(data: PullJobData): MetaJobData {
   return parsed.data;
 }
 
-function planPull(job: MetaJobData, account: MetaAdAccount, now: Date): Pull | null {
+function planPull(job: MetaJobData, account: MetaAdAccount, now: Date, deps: MetaPullDeps): Pull | null {
   if (startedReportingHours(job.date, now).length === 0) {
     return null;
   }
@@ -64,10 +72,13 @@ function planPull(job: MetaJobData, account: MetaAdAccount, now: Date): Pull | n
       hours: [],
       hourlyUnavailable: false,
       fetch: async (graph, credential) => {
+        const unlistedCampaigns = (await deps.unlisted?.find(account.id, MAX_UNLISTED_CAMPAIGNS)) ?? [];
         const result = await fetchStructurePayload(graph, {
           accountId: account.externalId,
           params: STRUCTURE_PARAMS,
           credential,
+          unlistedCampaigns,
+          ...(deps.logger === undefined ? {} : { logger: deps.logger }),
         });
         const { campaigns, adsets, ads } = result.counts;
         return { rows: campaigns + adsets + ads, payload: result.payload };
@@ -122,7 +133,7 @@ export function createMetaPullHandler(deps: MetaPullDeps): PullHandler<MetaPullO
     if (!validTimeZone(account.timezone)) {
       throw new UnrecoverableError(`Ad Account ${account.externalId} has an unknown time zone ${account.timezone}`);
     }
-    const pull = planPull(job, account, now());
+    const pull = planPull(job, account, now(), deps);
     if (pull === null) {
       return { status: "skipped", reason: "not_started" };
     }
