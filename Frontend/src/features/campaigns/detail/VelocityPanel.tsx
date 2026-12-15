@@ -26,8 +26,8 @@ export function VelocityPanel({ velocity }: { velocity: readonly Schemas["Veloci
       status={hasData ? "ready" : "empty"}
       height={200}
       legend={[
-        { label: t("detail.velocity"), color: "var(--accent)" },
-        { label: t("detail.acceleration"), color: "var(--foreground-muted)" },
+        { label: t("detail.velocity"), color: "var(--chart-series-2)", negativeColor: "var(--chart-negative)" },
+        { label: t("detail.acceleration"), color: "var(--chart-series-3)", shape: "line" },
       ]}
     >
       <SeriesChart
@@ -36,14 +36,14 @@ export function VelocityPanel({ velocity }: { velocity: readonly Schemas["Veloci
         tableHeader={t("detail.day")}
         pendingText={tc("pending.label")}
         categories={roas.map((point) => shortDate(point.date))}
-        axisFormat={{ left: (value) => points(value) }}
+        panes={[{ format: points }]}
         series={[
           {
             key: "velocity",
             label: t("detail.velocity"),
             type: "bar",
-            color: "var(--accent)",
-            negativeColor: "var(--destructive)",
+            color: "var(--chart-series-2)",
+            negativeColor: "var(--chart-negative)",
             values: roas.map((point) => toNumber(point.velocity)),
             format: points,
           },
@@ -51,8 +51,7 @@ export function VelocityPanel({ velocity }: { velocity: readonly Schemas["Veloci
             key: "acceleration",
             label: t("detail.acceleration"),
             type: "line",
-            color: "var(--foreground-muted)",
-            dashed: true,
+            color: "var(--chart-series-3)",
             values: roas.map((point) => toNumber(point.acceleration)),
             format: points,
           },

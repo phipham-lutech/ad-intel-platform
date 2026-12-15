@@ -34,6 +34,11 @@
   --neutral-badge-fg: #475467;
   --focus-ring: #2547e8;
 
+  --chart-series-1: #2547e8;
+  --chart-series-2: #4d8bf3;
+  --chart-series-3: #7c3aed;
+  --chart-negative: #e0624f;
+
   --platform-meta: #2563eb;
   --platform-google: #0e9384;
   --platform-tiktok: #c026d3;
