@@ -8,6 +8,9 @@ import { APP_REPOSITORY } from "./apps/app.repository";
 import { AppService } from "./apps/app.service";
 import { AppsController } from "./apps/apps.controller";
 import { PgAppRepository } from "./apps/pg-app-repository";
+import { PgRevenueSettingsRepository } from "./apps/pg-revenue-settings-repository";
+import { REVENUE_SETTINGS_REPOSITORY } from "./apps/revenue-settings.repository";
+import { RevenueSettingsService } from "./apps/revenue-settings.service";
 import { CONNECTIONS_CLOCK, SECRET_CIPHER, createCipher } from "./connections.tokens";
 import { createPlatformConnectors } from "./credentials/connectors/connectors.factory";
 import { CREDENTIAL_REPOSITORY } from "./credentials/credential.repository";
@@ -47,6 +50,7 @@ function createLogger(): { info(message: string): void; warn(message: string): v
     CredentialService,
     AdAccountService,
     AppService,
+    RevenueSettingsService,
     AdjustMappingService,
     CampaignMappingService,
     { provide: CONNECTIONS_CLOCK, useFactory: (): Clock => () => new Date() },
@@ -54,6 +58,11 @@ function createLogger(): { info(message: string): void; warn(message: string): v
     { provide: CREDENTIAL_REPOSITORY, useFactory: (pool: Pool) => new PgCredentialRepository(pool), inject: [PG_POOL] },
     { provide: AD_ACCOUNT_REPOSITORY, useFactory: (pool: Pool) => new PgAdAccountRepository(pool), inject: [PG_POOL] },
     { provide: APP_REPOSITORY, useFactory: (pool: Pool) => new PgAppRepository(pool), inject: [PG_POOL] },
+    {
+      provide: REVENUE_SETTINGS_REPOSITORY,
+      useFactory: (pool: Pool) => new PgRevenueSettingsRepository(pool),
+      inject: [PG_POOL],
+    },
     { provide: MAPPING_REPOSITORY, useFactory: (pool: Pool) => new PgMappingRepository(pool), inject: [PG_POOL] },
     {
       provide: MAPPING_EVENT_PUBLISHER,

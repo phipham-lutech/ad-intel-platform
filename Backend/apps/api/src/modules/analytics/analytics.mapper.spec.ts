@@ -125,11 +125,11 @@ describe("mapCampaignDetail", () => {
   it("shows Pending revenue or installs in the Cohort curve as pending, not zero", () => {
     const mapped = mapCampaignDetail(detail, EXTRAS);
     expect(mapped.cohort_curve.map((point) => point.roas.pending)).toEqual(
-      detail.cohort_curve.map((point) => point.ad_rev === null || point.attributed_installs === null),
+      detail.cohort_curve.map((point) => point.counted_rev === null || point.attributed_installs === null),
     );
   });
 
-  it("counts only Ad Revenue: a missing IAP figure does not hold the Cohort curve back", () => {
+  it("reads the counted revenue: a missing gross IAP figure does not hold the Cohort curve back", () => {
     const [first] = detail.cohort_curve;
     if (first === undefined) {
       throw new Error("the example has a Cohort curve");

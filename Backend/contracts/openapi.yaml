@@ -444,6 +444,96 @@ paths:
       summary: Update an App
       tags:
         - catalog
+  /apps/{id}/revenue-settings:
+    get:
+      operationId: getAppRevenueSettings
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RevenueSettings"
+              example:
+                price_basis: gross_incl_tax
+                tax_rate: "0.1"
+                refund_rate: "0.02"
+                iap_verified: false
+                fees:
+                  - stream: iap
+                    effective_from: 2026-01-01
+                    rate: "0.15"
+                app_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: How the App's IAP and Subscription Revenue becomes counted money
+      tags:
+        - catalog
+    put:
+      operationId: replaceAppRevenueSettings
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RevenueSettingsInput"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RevenueSettings"
+              example:
+                price_basis: gross_incl_tax
+                tax_rate: "0.1"
+                refund_rate: "0.02"
+                iap_verified: false
+                fees:
+                  - stream: iap
+                    effective_from: 2026-01-01
+                    rate: "0.15"
+                app_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Replace the App's revenue settings and store fee schedule
+      tags:
+        - catalog
   /audit:
     get:
       operationId: listAuditLog
@@ -5651,6 +5741,13 @@ components:
       required:
         - platform
         - spend
+    PriceBasis:
+      type: string
+      enum:
+        - gross_incl_tax
+        - gross_excl_tax
+        - net
+      description: "What the app sends to Adjust as revenue: the price with tax, without tax, or the proceeds it keeps"
     Recommendation:
       type: object
       properties:
@@ -5782,6 +5879,80 @@ components:
             type: string
       required:
         - recovery_codes
+    RevenueSettings:
+      type: object
+      properties:
+        price_basis:
+          description: "What the app sends to Adjust as revenue: the price with tax, without tax, or the proceeds it keeps"
+          example: gross_incl_tax
+          allOf:
+            - $ref: "#/components/schemas/PriceBasis"
+        tax_rate:
+          type: string
+          pattern: ^0(\.\d{1,4})?$
+          description: Blended VAT/GST in the price
+          example: "0.1"
+        refund_rate:
+          type: string
+          pattern: ^0(\.\d{1,4})?$
+          example: "0.02"
+        iap_verified:
+          type: boolean
+          description: The app's Adjust revenue events were checked to be real purchases; IAP does not count until then
+          example: false
+        fees:
+          description: "Store fee schedule. Before a stream's first row: 30%, or 15% for an Android subscription"
+          type: array
+          items:
+            $ref: "#/components/schemas/StoreFee"
+        app_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      required:
+        - price_basis
+        - tax_rate
+        - refund_rate
+        - iap_verified
+        - fees
+        - app_id
+    RevenueSettingsInput:
+      type: object
+      properties:
+        price_basis:
+          description: "What the app sends to Adjust as revenue: the price with tax, without tax, or the proceeds it keeps"
+          example: gross_incl_tax
+          allOf:
+            - $ref: "#/components/schemas/PriceBasis"
+        tax_rate:
+          type: string
+          pattern: ^0(\.\d{1,4})?$
+          description: Blended VAT/GST in the price
+          example: "0.1"
+        refund_rate:
+          type: string
+          pattern: ^0(\.\d{1,4})?$
+          example: "0.02"
+        iap_verified:
+          type: boolean
+          description: The app's Adjust revenue events were checked to be real purchases; IAP does not count until then
+          example: false
+        fees:
+          description: "Store fee schedule. Before a stream's first row: 30%, or 15% for an Android subscription"
+          type: array
+          items:
+            $ref: "#/components/schemas/StoreFee"
+      required:
+        - price_basis
+        - tax_rate
+        - refund_rate
+        - iap_verified
+        - fees
+    RevenueStream:
+      type: string
+      enum:
+        - iap
+        - sub
     Role:
       type: object
       properties:
@@ -5928,6 +6099,26 @@ components:
           type: string
           pattern: ^\d{6}$
           example: "123456"
+    StoreFee:
+      type: object
+      properties:
+        stream:
+          example: iap
+          allOf:
+            - $ref: "#/components/schemas/RevenueStream"
+        effective_from:
+          type: string
+          format: date
+          example: 2026-01-01
+        rate:
+          type: string
+          pattern: ^0(\.\d{1,4})?$
+          description: Share kept by the store, 0 to < 1
+          example: "0.15"
+      required:
+        - stream
+        - effective_from
+        - rate
     TotpCodeRequest:
       type: object
       properties:

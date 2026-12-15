@@ -184,8 +184,8 @@ function mapEvaluation(
 
 function mapCohortCurve(detail: AnalyticsCampaignDetail): Plain<CohortPoint>[] {
   return detail.cohort_curve.map((point) => {
-    // ROAS and LTV count Ad Revenue only (data-core metrics::COUNTED_REVENUE); IAP and Sub are not counted.
-    const pending = point.ad_rev === null || point.attributed_installs === null;
+    // ROAS and LTV divide counted_rev, the money of the streams the App has (ADR 0012).
+    const pending = point.counted_rev === null || point.attributed_installs === null;
     return { age: point.cohort_age, roas: metric(point.roas, pending), ltv: metric(point.ltv, pending) };
   });
 }

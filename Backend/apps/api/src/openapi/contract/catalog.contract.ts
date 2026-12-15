@@ -4,6 +4,7 @@ import {
   COHORT_AGE_VALUES,
   CursorQuery,
   cursorPage,
+  dateProperty,
   dateTimeProperty,
   itemList,
   OS_VALUES,
@@ -76,6 +77,62 @@ export class AppInput {
 
   @ApiPropertyOptional({ enum: COHORT_AGE_VALUES, enumName: "CohortAge", example: "d7" })
   cohort_primary_age?: CohortAge;
+}
+
+const PRICE_BASIS_VALUES = ["gross_incl_tax", "gross_excl_tax", "net"] as const;
+const REVENUE_STREAM_VALUES = ["iap", "sub"] as const;
+const RATE_PATTERN = "^0(\\.\\d{1,4})?$";
+
+// One store fee of an App from an install day on (ADR 0012).
+export class StoreFee {
+  @ApiProperty({ enum: REVENUE_STREAM_VALUES, enumName: "RevenueStream", example: "iap" })
+  stream!: (typeof REVENUE_STREAM_VALUES)[number];
+
+  @dateProperty("2026-01-01")
+  effective_from!: string;
+
+  @ApiProperty({
+    type: String,
+    pattern: RATE_PATTERN,
+    description: "Share kept by the store, 0 to < 1",
+    example: "0.15",
+  })
+  rate!: string;
+}
+
+export class RevenueSettingsInput {
+  @ApiProperty({
+    enum: PRICE_BASIS_VALUES,
+    enumName: "PriceBasis",
+    description: "What the app sends to Adjust as revenue: the price with tax, without tax, or the proceeds it keeps",
+    example: "gross_incl_tax",
+  })
+  price_basis!: (typeof PRICE_BASIS_VALUES)[number];
+
+  @ApiProperty({ type: String, pattern: RATE_PATTERN, description: "Blended VAT/GST in the price", example: "0.1" })
+  tax_rate!: string;
+
+  @ApiProperty({ type: String, pattern: RATE_PATTERN, example: "0.02" })
+  refund_rate!: string;
+
+  @ApiProperty({
+    type: Boolean,
+    description: "The app's Adjust revenue events were checked to be real purchases; IAP does not count until then",
+    example: false,
+  })
+  iap_verified!: boolean;
+
+  @ApiProperty({
+    type: () => StoreFee,
+    isArray: true,
+    description: "Store fee schedule. Before a stream's first row: 30%, or 15% for an Android subscription",
+  })
+  fees!: StoreFee[];
+}
+
+export class RevenueSettings extends RevenueSettingsInput {
+  @uuidProperty()
+  app_id!: string;
 }
 
 export class AdAccount {
