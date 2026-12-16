@@ -12,12 +12,17 @@ import {
   Overview,
   OverviewQuery,
 } from "../../openapi/contract/evaluation.dto";
+import { CountryReport, DailyReport } from "../../openapi/contract/report.dto";
 import { RequirePermission } from "../iam/rbac/access.decorators";
 import { CurrentAccess } from "../iam/rbac/current-access";
 
 import type { Plain } from "./analytics.types";
 import type { CursorPage } from "../../openapi/contract/common.dto";
 import type { CampaignRow, CreativeRow } from "../../openapi/contract/evaluation.dto";
+import type {
+  CountryReport as CountryReportBody,
+  DailyReport as DailyReportBody,
+} from "../../openapi/contract/report.dto";
 import type { AccessContext } from "../iam/rbac/access-context";
 
 const ID_PARAM = { id: { format: "uuid" as const } };
@@ -56,6 +61,36 @@ export class AnalyticsController {
   ): Promise<Plain<CampaignDetail>> {
     return this.analytics.getCampaign(access.appScope, id, query);
   }
+
+  @RequirePermission("campaigns.view")
+  @Endpoint.get("campaigns/:id/daily", {
+    operationId: "getCampaignDaily",
+    summary: "Campaign figures per day with revenue D0 and Dn by stream",
+    response: DailyReport,
+    params: ID_PARAM,
+  })
+  getCampaignDaily(
+    @CurrentAccess() access: AccessContext,
+    @Param("id") id: string,
+    @Query() query: CampaignDetailQuery,
+  ): Promise<Plain<DailyReportBody>> {
+    return this.analytics.campaignDaily(access.appScope, id, query);
+  }
+
+  @RequirePermission("campaigns.view")
+  @Endpoint.get("campaigns/:id/countries", {
+    operationId: "getCampaignCountries",
+    summary: "Campaign figures per country",
+    response: CountryReport,
+    params: ID_PARAM,
+  })
+  getCampaignCountries(
+    @CurrentAccess() access: AccessContext,
+    @Param("id") id: string,
+    @Query() query: CampaignDetailQuery,
+  ): Promise<Plain<CountryReportBody>> {
+    return this.analytics.campaignCountries(access.appScope, id, query);
+  }
 }
 
 @ContractTag("creatives")
@@ -70,5 +105,20 @@ export class CreativesController {
     @Query() query: CreativeListQuery,
   ): Promise<CursorPage<Plain<CreativeRow>>> {
     return this.analytics.listCreatives(access.appScope, query);
+  }
+
+  @RequirePermission("creatives.view")
+  @Endpoint.get(":id/daily", {
+    operationId: "getCreativeDaily",
+    summary: "Creative figures per day; revenue stays pending while Adjust has no Creative level",
+    response: DailyReport,
+    params: ID_PARAM,
+  })
+  getCreativeDaily(
+    @CurrentAccess() access: AccessContext,
+    @Param("id") id: string,
+    @Query() query: CampaignDetailQuery,
+  ): Promise<Plain<DailyReportBody>> {
+    return this.analytics.creativeDaily(access.appScope, id, query);
   }
 }

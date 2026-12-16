@@ -16,6 +16,26 @@
           "roas": null,
           "ipm": null,
           "hook_rate": "31.25",
+          "impressions": 44000,
+          "ctr": {
+            "value": "0.02",
+            "pending": false
+          },
+          "cpm": {
+            "value": "5.0023",
+            "pending": false
+          },
+          "platform_installs": {
+            "value": null,
+            "pending": true
+          },
+          "platform_cpi": {
+            "value": null,
+            "pending": true
+          },
+          "campaign_count": 2,
+          "first_delivery_date": "2026-11-20",
+          "last_delivery_date": null,
           "score": "66",
           "label": "candidate",
           "platform_only": true,
@@ -41,6 +61,26 @@
           "roas": null,
           "ipm": null,
           "hook_rate": null,
+          "impressions": 44000,
+          "ctr": {
+            "value": "0.02",
+            "pending": false
+          },
+          "cpm": {
+            "value": "5.0023",
+            "pending": false
+          },
+          "platform_installs": {
+            "value": null,
+            "pending": true
+          },
+          "platform_cpi": {
+            "value": null,
+            "pending": true
+          },
+          "campaign_count": 2,
+          "first_delivery_date": "2026-11-20",
+          "last_delivery_date": null,
           "score": "66",
           "label": "candidate",
           "platform_only": true,
@@ -94,6 +134,16 @@
         {
           "op": "replace",
           "path": "/total",
+          "value": -1
+        }
+      ]
+    },
+    "campaign_count_negative": {
+      "base": "page",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/rows/0/campaign_count",
           "value": -1
         }
       ]

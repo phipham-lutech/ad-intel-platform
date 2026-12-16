@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 
-import { AnalyticsUnavailableError, CampaignNotFoundError } from "./analytics.errors";
+import { AnalyticsUnavailableError, CampaignNotFoundError, CreativeNotFoundError } from "./analytics.errors";
 import { mapCampaignDetail, mapCampaignPage, mapCreativePage, mapOverview } from "./analytics.mapper";
 import {
   campaignDetailQuerySchema,
@@ -15,14 +15,18 @@ import {
   shiftDate,
 } from "./analytics.queries";
 import { ANALYTICS_READ_REPOSITORY } from "./analytics.repository";
+import { mapCreativeAnalytics } from "./creative-analytics.mapper";
 import { DATA_CORE_ANALYTICS } from "./data-core.client";
+import { mapCountryReport, mapDailyReport } from "./report.mapper";
 
 import type { CampaignListQueryInput, CreativeListQueryInput } from "./analytics.queries";
 import type { AnalyticsReadRepository } from "./analytics.repository";
 import type { AnalyticsCampaignListQuery, AnalyticsCreativeListQuery, Plain } from "./analytics.types";
+import type { CreativeAnalytics } from "./creative-analytics.mapper";
 import type { DataCoreAnalytics } from "./data-core.client";
 import type { CursorPage } from "../../openapi/contract/common.dto";
 import type { CampaignDetail, CampaignRow, CreativeRow, Overview } from "../../openapi/contract/evaluation.dto";
+import type { CountryReport, DailyReport } from "../../openapi/contract/report.dto";
 import type { AppScope } from "../iam/rbac/app-scope";
 
 export const ANALYTICS_CLOCK = Symbol("ANALYTICS_CLOCK");
@@ -172,5 +176,81 @@ export class AnalyticsService {
     );
     const facts = await this.repository.creativeFacts([...new Set(answer.rows.map((row) => row.creative_id))]);
     return mapCreativePage(answer, facts);
+  }
+
+  // The range of a detail read: the one asked for, or DEFAULT_RANGE_DAYS ending today (UTC+7).
+  private detailRange(rawQuery: unknown): { from: string; to: string } {
+    const query = parseQuery(campaignDetailQuerySchema, rawQuery);
+    const to = query.to ?? reportingToday(this.now());
+    return { from: query.from ?? shiftDate(to, 1 - DEFAULT_RANGE_DAYS), to };
+  }
+
+  private async visibleCampaign(scope: AppScope, rawId: string): Promise<string> {
+    const campaignId = parseCampaignId(rawId);
+    if (campaignId === null || (await this.repository.findCampaign(scope, campaignId)) === null) {
+      throw new CampaignNotFoundError();
+    }
+    return campaignId;
+  }
+
+  private async visibleCreative(scope: AppScope, rawId: string): Promise<string> {
+    const creativeId = parseCampaignId(rawId);
+    if (creativeId === null || !(await this.repository.creativeVisible(scope, creativeId))) {
+      throw new CreativeNotFoundError();
+    }
+    return creativeId;
+  }
+
+  async campaignDaily(scope: AppScope, rawId: string, rawQuery: unknown): Promise<Plain<DailyReport>> {
+    const range = this.detailRange(rawQuery);
+    const campaignId = await this.visibleCampaign(scope, rawId);
+    const answer = await this.core.dailyReport({
+      app_ids: await this.allowedAppIds(scope, undefined),
+      level: "campaign",
+      subject_id: campaignId,
+      range,
+    });
+    if (answer === null) throw new CampaignNotFoundError();
+    return mapDailyReport(answer);
+  }
+
+  async campaignCountries(scope: AppScope, rawId: string, rawQuery: unknown): Promise<Plain<CountryReport>> {
+    const range = this.detailRange(rawQuery);
+    const campaignId = await this.visibleCampaign(scope, rawId);
+    const answer = await this.core.countryReport({
+      app_ids: await this.allowedAppIds(scope, undefined),
+      campaign_id: campaignId,
+      range,
+    });
+    if (answer === null) throw new CampaignNotFoundError();
+    return mapCountryReport(answer);
+  }
+
+  async creativeDaily(scope: AppScope, rawId: string, rawQuery: unknown): Promise<Plain<DailyReport>> {
+    const range = this.detailRange(rawQuery);
+    const creativeId = await this.visibleCreative(scope, rawId);
+    const answer = await this.core.dailyReport({
+      app_ids: await this.allowedAppIds(scope, undefined),
+      level: "creative",
+      subject_id: creativeId,
+      range,
+    });
+    if (answer === null) throw new CreativeNotFoundError();
+    return mapDailyReport(answer);
+  }
+
+  // The analytics part of GET /creatives/{id}; the caller has already checked the Creative is visible.
+  async creativeAnalytics(scope: AppScope, creativeId: string, rawQuery: unknown): Promise<CreativeAnalytics> {
+    const range = this.detailRange(rawQuery);
+    const appIds = await this.allowedAppIds(scope, undefined);
+    const answer = await this.core.creativeDetail({ app_ids: appIds, creative_id: creativeId, range });
+    if (answer === null) throw new CreativeNotFoundError();
+    this.assertInScope(
+      "creative-detail",
+      appIds,
+      answer.campaigns.map((campaign) => campaign.app_id),
+    );
+    const appNames = await this.repository.appNames([...new Set(answer.campaigns.map((row) => row.app_id))]);
+    return mapCreativeAnalytics(answer, appNames);
   }
 }

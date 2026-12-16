@@ -1,11 +1,11 @@
-import { Body, Controller, Inject, NotFoundException, Param } from "@nestjs/common";
+import { Body, Controller, Inject, NotFoundException, Param, Query } from "@nestjs/common";
 
 import { ATTRIBUTE_CODES } from "./attribute.errors";
 import { AttributesService } from "./attributes.service";
 import { CREATIVE_DETAIL_READER } from "./attributes.types";
 import { CreativeAttributesUpdate } from "../../../openapi/contract/analytics.contract";
 import { ContractTag, Endpoint } from "../../../openapi/contract/endpoint";
-import { CreativeDetail } from "../../../openapi/contract/evaluation.dto";
+import { CreativeDetail, CreativeDetailQuery } from "../../../openapi/contract/evaluation.dto";
 import { Audit } from "../../iam/audit/audit.context";
 import { RequirePermission } from "../../iam/rbac/access.decorators";
 import { CurrentAccess } from "../../iam/rbac/current-access";
@@ -31,9 +31,13 @@ export class CreativeAttributesController {
     response: CreativeDetail,
     params: ID_PARAM,
   })
-  async get(@Param("id") id: string, @CurrentAccess() access: AccessContext): Promise<Plain<CreativeDetail>> {
+  async get(
+    @Param("id") id: string,
+    @CurrentAccess() access: AccessContext,
+    @Query() query: CreativeDetailQuery,
+  ): Promise<Plain<CreativeDetail>> {
     await this.attributes.assertVisible(id, access.appScope);
-    const detail = await this.detail.read(id);
+    const detail = await this.detail.read(id, { scope: access.appScope, query });
     if (detail === null) throw new NotFoundException({ code: ATTRIBUTE_CODES.creativeNotFound });
     return detail;
   }
@@ -61,7 +65,7 @@ export class CreativeAttributesController {
       before: { attributes: before },
       after: { attributes: after },
     });
-    const detail = await this.detail.read(id);
+    const detail = await this.detail.read(id, { scope: access.appScope, query: {} });
     if (detail === null) throw new NotFoundException({ code: ATTRIBUTE_CODES.creativeNotFound });
     return detail;
   }

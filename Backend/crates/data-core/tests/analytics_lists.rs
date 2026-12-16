@@ -269,36 +269,37 @@ async fn a_creative_row_is_one_evaluation_unit_with_its_thumbnail() {
 }
 
 #[tokio::test]
-async fn hook_rate_is_only_answered_when_one_ad_platform_is_selected() {
+async fn hook_rate_is_answered_for_video_creatives_and_sorts_within_one_ad_platform() {
     let Some((db, router)) = scenario().await else { return };
+    // Every row is one Ad Platform, so its Hook Rate is answered without a platform filter. CR2 and CR3 are images:
+    // the hook views their rows carry do not make a Hook Rate.
     let across = call(
         &router,
         "creative-list",
         creative_query(&[APP_A], "spend_usd", "desc", 50),
     )
     .await;
-    for row in across.body["rows"].as_array().unwrap() {
-        assert_eq!(
-            row["hook_rate"],
-            Value::Null,
-            "a Hook Rate across Ad Platforms is not comparable"
-        );
-    }
+    let _: AnalyticsCreativeList = across.contract();
+    let hook = |id: &str| {
+        across.body["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["creative_id"] == json!(id))
+            .map(|row| row["hook_rate"].clone())
+    };
+    assert_eq!(hook(CR1), Some(json!("30")));
+    assert_eq!(hook(CR2), Some(Value::Null));
+    assert_eq!(hook(CR3), Some(Value::Null));
 
     let mut meta = creative_query(&[APP_A], "hook_rate", "desc", 50);
     meta["platform_code"] = json!("meta");
     let reply = call(&router, "creative-list", meta).await;
-    let _: AnalyticsCreativeList = reply.contract();
     assert_eq!(creatives(&reply), [CR1, CR3]);
     assert_eq!(reply.body["rows"][0]["hook_rate"], json!("30"));
-    assert_eq!(reply.body["rows"][1]["hook_rate"], json!("20"));
+    assert_eq!(reply.body["rows"][1]["hook_rate"], Value::Null);
 
-    let mut tiktok = creative_query(&[APP_A], "hook_rate", "desc", 50);
-    tiktok["platform_code"] = json!("tiktok");
-    let reply = call(&router, "creative-list", tiktok).await;
-    assert_eq!(reply.body["rows"][0]["hook_rate"], json!("20"));
-
-    // Sorting by Hook Rate without a platform has no value to rank by: every row is last, ordered by id.
+    // Rates of different Ad Platforms are not comparable: without a platform every row is last, ordered by id.
     let unsorted = call(
         &router,
         "creative-list",
@@ -306,6 +307,33 @@ async fn hook_rate_is_only_answered_when_one_ad_platform_is_selected() {
     )
     .await;
     assert_eq!(creatives(&unsorted), [CR1, CR2, CR3]);
+    db.drop_database().await;
+}
+
+#[tokio::test]
+async fn a_creative_row_carries_platform_figures_its_campaigns_and_when_it_ran() {
+    let Some((db, router)) = scenario().await else { return };
+    let reply = call(
+        &router,
+        "creative-list",
+        creative_query(&[APP_A], "spend_usd", "desc", 50),
+    )
+    .await;
+    let row = reply.body["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["creative_id"] == json!(CR1))
+        .unwrap()
+        .clone();
+    assert_eq!(row["impressions"], json!(140_000));
+    assert_eq!(row["ctr"], json!({"value": "0.02", "pending": false}));
+    assert_eq!(row["cpm"], json!({"value": "5", "pending": false}));
+    // The Creative rollup of the scenario reports click-through installs but not view-through ones.
+    assert_eq!(row["platform_installs"], json!({"value": null, "pending": true}));
+    assert_eq!(row["campaign_count"], json!(1));
+    assert_eq!(row["first_delivery_date"], json!("2026-12-01"));
+    assert_eq!(row["last_delivery_date"], json!("2026-12-07"));
     db.drop_database().await;
 }
 

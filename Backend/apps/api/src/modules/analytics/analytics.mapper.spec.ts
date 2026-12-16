@@ -114,7 +114,8 @@ describe("mapCampaignDetail", () => {
   it("emits only decimal strings for metrics: the only numbers are counts", () => {
     const mapped = mapCampaignDetail(detail, EXTRAS);
     expect(numbers(mapped)).toEqual(expect.arrayContaining(["$.evaluation.peer_size"]));
-    expect(numbers(mapped).every((path) => path.endsWith("peer_size"))).toBe(true);
+    const counts = numbers(mapped).filter((path) => !/(peer_size|campaign_count)$/.test(path));
+    expect(counts).toEqual([]);
   });
 
   it("falls back to zero weight only when the formula version cannot be read", () => {

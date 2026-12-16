@@ -1,4 +1,4 @@
-use chrono::NaiveDate;
+use chrono::{Days, NaiveDate};
 use contracts::common_v1::CohortAge;
 use rust_decimal::Decimal;
 use sqlx::types::Uuid;
@@ -28,6 +28,14 @@ pub fn age_days(age: CohortAge) -> i64 {
         CohortAge::D14 => 14,
         CohortAge::D30 => 30,
     }
+}
+
+// A Cohort has reached `age` once the UTC+7 day on which that age ends is over (install + age < today): d0 of today's
+// installs is still accumulating, so it is not reached. The one rule behind the cohort curve and the daily reports.
+pub fn age_reached(install_date: NaiveDate, age: CohortAge, today: NaiveDate) -> bool {
+    install_date
+        .checked_add_days(Days::new(u64::try_from(age_days(age)).unwrap_or(0)))
+        .is_some_and(|reached| reached < today)
 }
 
 // The Adjust side of the numerators, summed over Cohort rows at one Cohort Age. SKAN rows are left out: SKAN postbacks

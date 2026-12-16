@@ -4,7 +4,9 @@ import { ANALYTICS_READ_REPOSITORY } from "./analytics.repository";
 import {
   AnalyticsCampaignDetail,
   AnalyticsCampaignList,
+  AnalyticsCountryReport,
   AnalyticsCreativeList,
+  AnalyticsDailyReport,
   AnalyticsOverview,
 } from "./analytics.types";
 import { DATA_CORE_ANALYTICS } from "./data-core.client";
@@ -37,6 +39,18 @@ const detailExample = contractExample(
   "evaluated",
 );
 const overviewExample = contractExample("analytics-overview.v1", AnalyticsOverview, "AnalyticsOverview", "busy");
+const dailyExample = contractExample(
+  "analytics-daily-report.v1",
+  AnalyticsDailyReport,
+  "AnalyticsDailyReport",
+  "report",
+);
+const countryExample = contractExample(
+  "analytics-country-report.v1",
+  AnalyticsCountryReport,
+  "AnalyticsCountryReport",
+  "report",
+);
 
 function campaign(id: string, appId: string, name: string): CampaignRow {
   return { ...campaignExample, campaign_id: id, app_id: appId, name };
@@ -73,10 +87,14 @@ describe("dashboard API reads through data-core", () => {
         { ...creativeExample, creative_id: SM_CREATIVE, app_id: SM, display_name: "SM hook" },
       ],
       details: [detailFor(BJ_CAMPAIGN, BJ), detailFor(SM_CAMPAIGN, SM)],
+      dailyReport: dailyExample,
+      countryReport: countryExample,
     });
     repository = new MemoryAnalyticsRepository();
     repository.apps.set(BJ, "Bubble Jam");
     repository.apps.set(SM, "Sky Merge");
+    repository.creativeApps.set(BJ_CREATIVE, BJ);
+    repository.creativeApps.set(SM_CREATIVE, SM);
     repository.campaigns.set(BJ_CAMPAIGN, {
       id: BJ_CAMPAIGN,
       adAccountId: "ad-account-bj",
@@ -509,6 +527,86 @@ describe("dashboard API reads through data-core", () => {
 
     it("accepts missing_attributes=false", async () => {
       expect((await get(`/creatives?${RANGE}&missing_attributes=false`, bj)).status).toBe(200);
+    });
+  });
+  describe("daily and country reports", () => {
+    it("relays a Campaign day by day with revenue and ROAS by stream under their public names", async () => {
+      const response = await get(`/campaigns/${BJ_CAMPAIGN}/daily?${RANGE}`, bj);
+      expect(response.status).toBe(200);
+      expect(core.queries[0]).toEqual({
+        endpoint: "daily-report",
+        query: {
+          app_ids: [BJ],
+          level: "campaign",
+          subject_id: BJ_CAMPAIGN,
+          range: { from: "2026-11-13", to: "2026-12-12" },
+        },
+      });
+      const body = response.body as { from: string; freshness: unknown; totals: unknown; days: unknown[] };
+      const day = firstOf(dailyExample.days);
+      expect(body.from).toBe(dailyExample.range.from);
+      expect(body.freshness).toEqual(dailyExample.freshness);
+      expect(body.days[0]).toMatchObject({
+        date: day.date,
+        spend: day.figures.spend_usd,
+        hook_rate: day.figures.hook_rate,
+        revenue_dn: day.figures.earned_dn,
+        roas_dn: day.figures.roas_dn,
+        dn_age: day.figures.dn_age,
+      });
+      expect(body.totals).toMatchObject({ revenue_d0: dailyExample.totals.earned_d0, dn_age: null });
+      expect(JSON.stringify(response.body)).not.toContain("earned_");
+    });
+
+    it("relays a Campaign by country, highest Spend first as data-core ranked it", async () => {
+      const response = await get(`/campaigns/${BJ_CAMPAIGN}/countries`, bj);
+      expect(response.status).toBe(200);
+      expect(core.queries[0]?.endpoint).toBe("country-report");
+      const body = response.body as { rows: { country_code: string; spend: string }[] };
+      expect(body.rows.map((row) => row.country_code)).toEqual(countryExample.rows.map((row) => row.country_code));
+      expect(body.rows[0]?.spend).toBe(firstOf(countryExample.rows).figures.spend_usd);
+    });
+
+    it("asks for a Creative's days at the Creative level", async () => {
+      expect((await get(`/creatives/${BJ_CREATIVE}/daily?${RANGE}`, bj)).status).toBe(200);
+      expect(core.queries[0]?.query).toMatchObject({ level: "creative", subject_id: BJ_CREATIVE });
+    });
+
+    it("answers 404 without asking data-core for a Campaign or Creative of another App", async () => {
+      const campaign = await get(`/campaigns/${SM_CAMPAIGN}/daily?${RANGE}`, bj);
+      const countries = await get(`/campaigns/${SM_CAMPAIGN}/countries?${RANGE}`, bj);
+      const creative = await get(`/creatives/${SM_CREATIVE}/daily?${RANGE}`, bj);
+      expect(campaign.body).toEqual({ code: "CAMPAIGN_NOT_FOUND" });
+      expect(countries.status).toBe(404);
+      expect(creative.status).toBe(404);
+      expect(creative.body).toEqual({ code: "CREATIVE_NOT_FOUND" });
+      expect((await get("/creatives/not-a-uuid/daily", bj)).status).toBe(404);
+      expect(core.queries).toEqual([]);
+    });
+
+    it("answers 404 when data-core has no report for the subject", async () => {
+      delete core.data.dailyReport;
+      expect((await get(`/campaigns/${BJ_CAMPAIGN}/daily`, bj)).status).toBe(404);
+    });
+
+    it("answers 400 for a range with only one end", async () => {
+      expect((await get(`/campaigns/${BJ_CAMPAIGN}/daily?from=2026-11-13`, bj)).status).toBe(400);
+    });
+  });
+
+  describe("creative row figures", () => {
+    it("wraps the Ad Platform figures of a row and passes the Campaign count and run dates", async () => {
+      const page = (await get(`/creatives?${RANGE}`, bj)).body as Items<Record<string, unknown>>;
+      expect(page.items[0]).toMatchObject({
+        impressions: { value: String(creativeExample.impressions), pending: false },
+        ctr: creativeExample.ctr,
+        cpm: creativeExample.cpm,
+        platform_installs: creativeExample.platform_installs,
+        platform_cpi: creativeExample.platform_cpi,
+        campaign_count: creativeExample.campaign_count,
+        first_delivery_date: creativeExample.first_delivery_date,
+        last_delivery_date: creativeExample.last_delivery_date,
+      });
     });
   });
 });

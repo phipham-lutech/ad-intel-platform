@@ -1,7 +1,8 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use axum::Json;
 use axum::extract::State;
+use chrono::NaiveDate;
 use contracts::analytics_creative_list_v1::{
     AnalyticsCreativeList, AnalyticsCreativeListQuery, CreativeRow, CreativeSortField,
 };
@@ -19,6 +20,7 @@ use super::input::{Body, Scope, Window};
 use super::output;
 use super::overview::schema_version;
 use super::paging::{self, Keyed, Position, SortValue};
+use super::report;
 use crate::metrics::{self, Reading};
 
 pub async fn handle(
@@ -57,14 +59,15 @@ pub async fn handle(
             })
             .collect();
         let ids: Vec<Uuid> = rows.iter().map(|row| row.creative_id).collect();
-        let (evaluations, names, thumbnails) = tokio::try_join!(
+        let (evaluations, names, thumbnails, units) = tokio::try_join!(
             evaluation::latest_for_list(pool, "creative", &units, window.to),
             names(pool, &ids),
             thumbnails(pool, &ids),
+            unit_facts(pool, &scope, window, &ids),
         )?;
-        Ok::<_, ApiError>((rows, evaluations, names, thumbnails))
+        Ok::<_, ApiError>((rows, evaluations, names, thumbnails, units))
     };
-    let (cohorts, (rows, evaluations, names, thumbnails)) =
+    let (cohorts, (rows, evaluations, names, thumbnails, mut lookup)) =
         tokio::try_join!(cohort::creatives(pool, &scope, window, age), deliveries)?;
 
     let mut cohort_cells: HashMap<UnitKey, CohortCell> = HashMap::new();
@@ -80,8 +83,8 @@ pub async fn handle(
     let mut evaluations = evaluation::by_unit(evaluations);
     let needle = query.search.as_ref().map(|text| text.to_lowercase());
     let wanted = query.label.map(|label| label.as_str());
-    // Hook views are defined per Ad Platform (Meta 3s, TikTok 2s), so a Hook Rate is only answered, and only sortable,
-    // when the query is narrowed to one Ad Platform.
+    // Hook views are defined per Ad Platform (Meta 3s, TikTok 2s). Each row is one Ad Platform, so its Hook Rate is
+    // answered, but rows of different platforms are not comparable: Hook Rate only sorts within one Ad Platform.
     let hook_allowed = scope.platform.is_some();
 
     let mut items: Vec<Keyed<Item>> = Vec::with_capacity(rows.len());
@@ -105,16 +108,15 @@ pub async fn handle(
         }
         let cohort_cell = cohort_cells.remove(&key).unwrap_or_default();
         let figures = Figures::new(&row.cell, &cohort_cell);
-        let hook_rate = if hook_allowed {
-            metrics::hook_rate(&figures.delivery).value()
-        } else {
-            None
-        };
+        let facts = lookup.remove(&key).unwrap_or_default();
+        let video = lookup.video.contains(&(row.creative_id, row.platform_code.clone()));
+        let hook_rate = report::figures::hook_rate(&figures.delivery, video, metrics::hook_rate).value();
         let platform_only = evaluation
             .as_ref()
             .map_or(!cohort_cell.has_rows(), |found| found.platform_only);
         let thumbnail = thumbnails.get(&(row.creative_id, row.platform_code.clone())).cloned();
-        let sort = sort_key(field, &display_name, &figures, hook_rate, evaluation.as_ref());
+        let sortable_hook_rate = hook_rate.filter(|_| hook_allowed);
+        let sort = sort_key(field, &display_name, &figures, sortable_hook_rate, evaluation.as_ref());
         // One Creative has a row per Evaluation unit, so ties are broken on the whole unit, not on the Creative alone.
         items.push(Keyed {
             id: row.creative_id,
@@ -128,6 +130,7 @@ pub async fn handle(
                 hook_rate,
                 platform_only,
                 evaluation,
+                facts,
             },
         });
     }
@@ -152,6 +155,7 @@ struct Item {
     hook_rate: Option<Decimal>,
     platform_only: bool,
     evaluation: Option<EvaluationRow>,
+    facts: UnitFacts,
 }
 
 fn sort_key(
@@ -199,6 +203,15 @@ fn creative_row(item: &Item) -> Result<CreativeRow, ApiError> {
         roas: output::ratio(figures.roas())?,
         ipm: output::ratio(figures.ipm())?,
         hook_rate: item.hook_rate.map(output::ratio_value).transpose()?,
+        impressions: output::count(figures.delivery.impressions)?
+            .ok_or_else(|| ApiError::contract("impressions pending"))?,
+        ctr: report::figures::derived(metrics::ctr(&figures.delivery))?,
+        cpm: report::figures::derived(metrics::cpm(&figures.delivery))?,
+        platform_installs: report::figures::count(metrics::platform_installs(&figures.delivery))?,
+        platform_cpi: report::figures::derived(metrics::platform_cpi(&figures.delivery))?,
+        campaign_count: output::count_i64(item.facts.campaigns)?,
+        first_delivery_date: item.facts.first.map(output::calendar_date).transpose()?,
+        last_delivery_date: item.facts.last.map(output::calendar_date).transpose()?,
         score: evaluation.and_then(EvaluationRow::score),
         label: evaluation.and_then(EvaluationRow::label),
         platform_only: item.platform_only,
@@ -248,4 +261,90 @@ async fn thumbnails(pool: &PgPool, ids: &[Uuid]) -> Result<HashMap<(Uuid, String
         .into_iter()
         .map(|row| ((row.creative_id, row.platform_code), row.thumbnail_url))
         .collect())
+}
+
+// Lifetime span and Campaigns in the range of one Evaluation unit (Creative, Ad Platform, App, OS).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct UnitFacts {
+    first: Option<NaiveDate>,
+    last: Option<NaiveDate>,
+    campaigns: i64,
+}
+
+#[derive(Debug, Default)]
+struct UnitLookup {
+    units: HashMap<UnitKey, UnitFacts>,
+    // (Creative, Ad Platform) pairs with video Platform Media: Hook Rate only applies to those.
+    video: HashSet<(Uuid, String)>,
+}
+
+impl UnitLookup {
+    fn remove(&mut self, key: &UnitKey) -> Option<UnitFacts> {
+        self.units.remove(key)
+    }
+}
+
+#[derive(Debug, FromRow)]
+struct UnitRow {
+    creative_id: Uuid,
+    platform_code: String,
+    app_id: Uuid,
+    os: String,
+    first: Option<NaiveDate>,
+    last: Option<NaiveDate>,
+    campaigns: i64,
+}
+
+// The span reads the rollup over all time; the Campaign count reads the hourly facts of the range, the only place
+// that keeps the Campaign of a Creative's Delivery. Fact rows carry no OS, so it is the App's, as in the rollup.
+async fn unit_facts(pool: &PgPool, scope: &Scope, window: Window, ids: &[Uuid]) -> Result<UnitLookup, ApiError> {
+    let units: Vec<UnitRow> = sqlx::query_as(
+        "WITH spans AS ( \
+           SELECT d.creative_id, d.platform_code, d.app_id, d.os, min(d.reporting_date) AS first, \
+                  max(d.reporting_date) AS last \
+           FROM agg_creative_daily d WHERE d.creative_id = ANY($1) AND d.app_id = ANY($2) \
+           GROUP BY d.creative_id, d.platform_code, d.app_id, d.os), \
+         counts AS ( \
+           SELECT pm.creative_id, f.platform_code, f.app_id, ap.os, count(DISTINCT f.campaign_id) AS campaigns \
+           FROM fact_delivery_hourly f JOIN ads a ON a.id = f.ad_id \
+           JOIN platform_media pm ON pm.id = a.platform_media_id JOIN apps ap ON ap.id = f.app_id \
+           WHERE pm.creative_id = ANY($1) AND f.app_id = ANY($2) AND f.reporting_date BETWEEN $3 AND $4 \
+           GROUP BY pm.creative_id, f.platform_code, f.app_id, ap.os) \
+         SELECT s.creative_id, s.platform_code, s.app_id, s.os, s.first, s.last, \
+                coalesce(c.campaigns, 0) AS campaigns \
+         FROM spans s LEFT JOIN counts c USING (creative_id, platform_code, app_id, os)",
+    )
+    .bind(ids)
+    .bind(&scope.app_ids[..])
+    .bind(window.from)
+    .bind(window.to)
+    .fetch_all(pool)
+    .await?;
+    let video: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT DISTINCT m.creative_id, m.platform_code FROM platform_media m \
+         WHERE m.creative_id = ANY($1) AND m.kind = 'video'",
+    )
+    .bind(ids)
+    .fetch_all(pool)
+    .await?;
+    Ok(UnitLookup {
+        units: units
+            .into_iter()
+            .map(|row| {
+                let key = UnitKey {
+                    subject_id: row.creative_id,
+                    app_id: row.app_id,
+                    os: row.os,
+                    platform_code: row.platform_code,
+                };
+                let facts = UnitFacts {
+                    first: row.first,
+                    last: row.last,
+                    campaigns: row.campaigns,
+                };
+                (key, facts)
+            })
+            .collect(),
+        video: video.into_iter().collect(),
+    })
 }

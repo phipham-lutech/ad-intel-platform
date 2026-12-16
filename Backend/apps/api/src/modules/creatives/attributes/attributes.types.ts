@@ -91,8 +91,14 @@ export type Plain<T> = T extends readonly (infer U)[]
     ? { [K in keyof T]: Plain<T[K]> }
     : T;
 
+// Who reads, and the from/to of the figures as the request gave them (validated by the reader).
+export interface CreativeDetailView {
+  scope: AppScope;
+  query: unknown;
+}
+
 export interface CreativeDetailReader {
-  read(creativeId: string): Promise<Plain<CreativeDetail> | null>;
+  read(creativeId: string, view: CreativeDetailView): Promise<Plain<CreativeDetail> | null>;
 }
 
 export type NamingOutcome =

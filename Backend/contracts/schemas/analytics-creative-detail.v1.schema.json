@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.adintel.internal/schemas/analytics-creative-detail.v1.schema.json",
+  "title": "AnalyticsCreativeDetail",
+  "description": "Delivery figures of one Creative over a range, the Campaigns and Ads it ran in, and when it ran.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "creative_id",
+    "first_delivery_date",
+    "last_delivery_date",
+    "last_synced_at",
+    "delivery",
+    "hook_rate_percent",
+    "hook_rate_by_platform",
+    "campaigns",
+    "ads"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "creative_id": {
+      "$ref": "common.v1.schema.json#/$defs/Uuid"
+    },
+    "first_delivery_date": {
+      "anyOf": [
+        {
+          "$ref": "common.v1.schema.json#/$defs/CalendarDate",
+          "description": "First day with Delivery inside the App Scope, not bound to the range."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "last_delivery_date": {
+      "anyOf": [
+        {
+          "$ref": "common.v1.schema.json#/$defs/CalendarDate",
+          "description": "Last day with Delivery inside the App Scope, not bound to the range."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "last_synced_at": {
+      "anyOf": [
+        {
+          "$ref": "common.v1.schema.json#/$defs/Timestamp",
+          "description": "Latest successful Ad Platform pull of the Ad Accounts of its Platform Media."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "delivery": {
+      "$ref": "analytics-daily-report.v1.schema.json#/$defs/DailyFigures"
+    },
+    "hook_rate_percent": {
+      "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+      "description": "delivery.hook_rate in percent, for the Creative row of the dashboard. Null and not pending when the Creative ran on more than one Ad Platform: Meta counts 3 s views and TikTok 2 s views, so they are not blended."
+    },
+    "hook_rate_by_platform": {
+      "type": "array",
+      "description": "Hook Rate in percent of each Ad Platform the Creative ran on in the range, only when it ran on more than one; empty otherwise.",
+      "minItems": 0,
+      "maxItems": 16,
+      "items": {
+        "$ref": "#/$defs/PlatformHookRate"
+      }
+    },
+    "campaigns": {
+      "type": "array",
+      "description": "Campaigns with Delivery of the Creative in the range, highest Spend first.",
+      "minItems": 0,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/CreativeCampaign"
+      }
+    },
+    "ads": {
+      "type": "array",
+      "description": "Ads with Delivery of the Creative in the range, highest Spend first.",
+      "minItems": 0,
+      "maxItems": 200,
+      "items": {
+        "$ref": "#/$defs/CreativeAd"
+      }
+    }
+  },
+  "$defs": {
+    "AnalyticsCreativeDetailQuery": {
+      "type": "object",
+      "description": "JSON body of POST /internal/analytics/creative-detail, sent by api after Permission and App Scope checks.",
+      "additionalProperties": false,
+      "required": ["app_ids", "creative_id", "range"],
+      "properties": {
+        "app_ids": {
+          "type": "array",
+          "description": "App Scope resolved by api. Empty means the user may see no App and the response has no rows, never all Apps.",
+          "minItems": 0,
+          "maxItems": 1000,
+          "items": {
+            "$ref": "common.v1.schema.json#/$defs/Uuid"
+          }
+        },
+        "creative_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "range": {
+          "$ref": "common.v1.schema.json#/$defs/DateRange"
+        }
+      }
+    },
+    "CreativeCampaign": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["campaign_id", "name", "platform_code", "app_id", "os", "status", "spend_usd", "impressions"],
+      "properties": {
+        "campaign_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "platform_code": {
+          "$ref": "common.v1.schema.json#/$defs/PlatformCode"
+        },
+        "app_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "os": {
+          "$ref": "common.v1.schema.json#/$defs/Os"
+        },
+        "status": {
+          "type": "string",
+          "description": "Delivery status as reported by the Ad Platform.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money"
+        },
+        "impressions": {
+          "$ref": "common.v1.schema.json#/$defs/Count"
+        }
+      }
+    },
+    "PlatformHookRate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["platform_code", "hook_rate_percent"],
+      "properties": {
+        "platform_code": {
+          "$ref": "common.v1.schema.json#/$defs/PlatformCode"
+        },
+        "hook_rate_percent": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure"
+        }
+      }
+    },
+    "CreativeAd": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ad_id", "external_id", "name", "status", "campaign_id", "campaign_name", "spend_usd"],
+      "properties": {
+        "ad_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "external_id": {
+          "$ref": "common.v1.schema.json#/$defs/ExternalId"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "status": {
+          "type": "string",
+          "description": "Delivery status as reported by the Ad Platform.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "campaign_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "campaign_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money"
+        }
+      }
+    }
+  }
+}

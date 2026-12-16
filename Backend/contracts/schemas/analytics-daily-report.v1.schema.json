@@ -1,0 +1,233 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.adintel.internal/schemas/analytics-daily-report.v1.schema.json",
+  "title": "AnalyticsDailyReport",
+  "description": "Figures of one Campaign or Creative per day of a range, with Cohort revenue at d0 and at the oldest age each install day has reached (Dn), split by stream.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "range", "freshness", "totals", "days"],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "range": {
+      "$ref": "common.v1.schema.json#/$defs/DateRange"
+    },
+    "freshness": {
+      "$ref": "#/$defs/Freshness"
+    },
+    "totals": {
+      "$ref": "#/$defs/DailyFigures"
+    },
+    "days": {
+      "type": "array",
+      "description": "Every day with Delivery in the range, oldest first.",
+      "minItems": 0,
+      "maxItems": 92,
+      "items": {
+        "$ref": "#/$defs/DailyRow"
+      }
+    }
+  },
+  "$defs": {
+    "AnalyticsDailyReportQuery": {
+      "type": "object",
+      "description": "JSON body of POST /internal/analytics/daily-report, sent by api after Permission and App Scope checks.",
+      "additionalProperties": false,
+      "required": ["app_ids", "level", "subject_id", "range"],
+      "properties": {
+        "app_ids": {
+          "type": "array",
+          "description": "App Scope resolved by api. Empty means the user may see no App and the response has no rows, never all Apps.",
+          "minItems": 0,
+          "maxItems": 1000,
+          "items": {
+            "$ref": "common.v1.schema.json#/$defs/Uuid"
+          }
+        },
+        "level": {
+          "$ref": "common.v1.schema.json#/$defs/Level"
+        },
+        "subject_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "range": {
+          "$ref": "common.v1.schema.json#/$defs/DateRange"
+        }
+      }
+    },
+    "Freshness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["delivery_synced_at", "cohort_synced_at"],
+      "properties": {
+        "delivery_synced_at": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Timestamp",
+              "description": "Latest successful Ad Platform pull of the Ad Accounts in scope."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cohort_synced_at": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Timestamp",
+              "description": "Latest successful Adjust Cohort pull of the Apps in scope."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "Measure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "pending"],
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pending": {
+          "type": "boolean",
+          "description": "An input has not arrived yet. A null value that is not pending is not defined (zero denominator, no video)."
+        }
+      }
+    },
+    "RevenueSplit": {
+      "type": "object",
+      "description": "Counted revenue by stream (ADR 0012): ad + iap + sub = counted; a stream the App does not count is 0.",
+      "additionalProperties": false,
+      "required": ["ad", "iap", "sub", "counted"],
+      "properties": {
+        "ad": {
+          "$ref": "#/$defs/Measure"
+        },
+        "iap": {
+          "$ref": "#/$defs/Measure"
+        },
+        "sub": {
+          "$ref": "#/$defs/Measure"
+        },
+        "counted": {
+          "$ref": "#/$defs/Measure"
+        }
+      }
+    },
+    "DailyFigures": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "spend_usd",
+        "impressions",
+        "link_clicks",
+        "cpm",
+        "ctr",
+        "cpc",
+        "installs",
+        "platform_installs",
+        "cpi",
+        "ipm",
+        "platform_cpi",
+        "hook_rate",
+        "earned_d0",
+        "roas_d0",
+        "earned_dn",
+        "roas_dn",
+        "dn_age"
+      ],
+      "properties": {
+        "spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money"
+        },
+        "impressions": {
+          "$ref": "#/$defs/Measure"
+        },
+        "link_clicks": {
+          "$ref": "#/$defs/Measure"
+        },
+        "cpm": {
+          "$ref": "#/$defs/Measure"
+        },
+        "ctr": {
+          "$ref": "#/$defs/Measure",
+          "description": "Link clicks over impressions, 0..1."
+        },
+        "cpc": {
+          "$ref": "#/$defs/Measure"
+        },
+        "installs": {
+          "$ref": "#/$defs/Measure",
+          "description": "Attributed Installs (Adjust)."
+        },
+        "platform_installs": {
+          "$ref": "#/$defs/Measure",
+          "description": "Click-through plus view-through installs the Ad Platform reports."
+        },
+        "cpi": {
+          "$ref": "#/$defs/Measure"
+        },
+        "ipm": {
+          "$ref": "#/$defs/Measure"
+        },
+        "platform_cpi": {
+          "$ref": "#/$defs/Measure"
+        },
+        "hook_rate": {
+          "$ref": "#/$defs/Measure",
+          "description": "Hook views over impressions, 0..1; not pending and null for a Creative without video."
+        },
+        "earned_d0": {
+          "$ref": "#/$defs/RevenueSplit",
+          "description": "Counted Cohort revenue at d0 (named apart from the public revenue_d0)."
+        },
+        "roas_d0": {
+          "$ref": "#/$defs/RevenueSplit"
+        },
+        "earned_dn": {
+          "$ref": "#/$defs/RevenueSplit",
+          "description": "Counted Cohort revenue, per install day at its Dn."
+        },
+        "roas_dn": {
+          "$ref": "#/$defs/RevenueSplit"
+        },
+        "dn_age": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/CohortAge",
+              "description": "The Cohort Age earned_dn was read at; null on totals and when no age has data."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "DailyRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["date", "figures"],
+      "properties": {
+        "date": {
+          "$ref": "common.v1.schema.json#/$defs/CalendarDate"
+        },
+        "figures": {
+          "$ref": "#/$defs/DailyFigures"
+        }
+      }
+    }
+  }
+}

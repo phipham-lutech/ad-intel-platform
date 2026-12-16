@@ -3,6 +3,7 @@
 import { z } from "zod";
 
 import { int, text } from "../runtime";
+import * as analyticsDailyReportV1 from "./analytics-daily-report.v1";
 import * as commonV1 from "./common.v1";
 
 export const AttributeFilter = z.strictObject({
@@ -23,7 +24,7 @@ export const CreativeSortField = z.enum([
 ]);
 export type CreativeSortField = z.infer<typeof CreativeSortField>;
 
-// Rows with null in the sort field always come last.
+// Rows with null in the sort field always come last. hook_rate sorts only when the query filters one Ad Platform.
 export const CreativeSort = z.strictObject({
   field: CreativeSortField,
   order: commonV1.SortOrder,
@@ -61,6 +62,17 @@ export const CreativeRow = z.strictObject({
   roas: commonV1.Decimal.nullable(),
   ipm: commonV1.Decimal.nullable(),
   hook_rate: commonV1.Decimal.nullable(),
+  impressions: commonV1.Count,
+  // Link clicks over impressions, 0..1.
+  ctr: analyticsDailyReportV1.Measure,
+  cpm: analyticsDailyReportV1.Measure,
+  // Click-through plus view-through installs the Ad Platform reports.
+  platform_installs: analyticsDailyReportV1.Measure,
+  platform_cpi: analyticsDailyReportV1.Measure,
+  // Campaigns with Delivery of the Creative in the range.
+  campaign_count: commonV1.Count,
+  first_delivery_date: commonV1.CalendarDate.nullable(),
+  last_delivery_date: commonV1.CalendarDate.nullable(),
   score: commonV1.Percent.nullable(),
   label: commonV1.Label.nullable(),
   // True when Adjust has no creative level data for this row.

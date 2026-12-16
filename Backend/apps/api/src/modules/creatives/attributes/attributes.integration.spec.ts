@@ -6,7 +6,10 @@ import { NamingService } from "./naming.service";
 import { PgAttributeRepository } from "./pg-attribute-repository";
 import { PgCreativeDetailReader } from "./pg-creative-detail-reader";
 import { PgCatalogRepository, PgNamingRepository } from "./pg-naming-repository";
+import { pendingFigures, pendingMetric } from "../../analytics/report.mapper";
 import { AppScope } from "../../iam/rbac/app-scope";
+
+import type { CreativeAnalytics } from "../../analytics/creative-analytics.mapper";
 
 const url = process.env.ATTRIBUTES_TEST_DATABASE_URL;
 const suite = url === undefined ? describe.skip : describe;
@@ -29,6 +32,27 @@ suite("Creative Attributes on real Postgres (needs ATTRIBUTES_TEST_DATABASE_URL 
   let otherAppId = "";
   let userId = "";
   const creativeIds: string[] = [];
+  const VIEW = { scope: AppScope.all(), query: {} };
+  // data-core is not part of this suite: the figures are a fixed answer with nothing delivered.
+  const noFigures: CreativeAnalytics = {
+    spend: "0",
+    ipm: pendingMetric(),
+    hook_rate: pendingMetric(),
+    impressions: pendingMetric(),
+    ctr: pendingMetric(),
+    cpm: pendingMetric(),
+    platform_installs: pendingMetric(),
+    platform_cpi: pendingMetric(),
+    campaign_count: 0,
+    first_delivery_date: null,
+    last_delivery_date: null,
+    last_synced_at: null,
+    delivery: pendingFigures(),
+    campaigns: [],
+    ads: [],
+  };
+  const reader = (): PgCreativeDetailReader =>
+    new PgCreativeDetailReader(pool, { creativeAnalytics: () => Promise.resolve(noFigures) });
 
   async function newCreative(displayName: string, account = accountId, withAds = true): Promise<string> {
     const creative = await pool.query<{ id: string }>("INSERT INTO creatives (display_name) VALUES ($1) RETURNING id", [
@@ -346,7 +370,7 @@ suite("Creative Attributes on real Postgres (needs ATTRIBUTES_TEST_DATABASE_URL 
   it("reads the detail of a creative with its effective attributes and linked media", async () => {
     const id = await newCreative("FF_ugc_shock", stableAccountId);
     await attributes.applyNaming(id);
-    const detail = await new PgCreativeDetailReader(pool).read(id);
+    const detail = await reader().read(id, VIEW);
     expect(detail).toMatchObject({
       id,
       display_name: "FF_ugc_shock",
@@ -359,13 +383,13 @@ suite("Creative Attributes on real Postgres (needs ATTRIBUTES_TEST_DATABASE_URL 
       ["format", "naming"],
       ["hook_type", "naming"],
     ]);
-    expect(await new PgCreativeDetailReader(pool).read("00000000-0000-4000-8000-000000000000")).toBeNull();
+    expect(await reader().read("00000000-0000-4000-8000-000000000000", VIEW)).toBeNull();
   });
 
   it("previews a creative through the platform preview page of its newest Ad that has one", async () => {
     const id = await newCreative("FF_preview", stableAccountId);
-    const reader = new PgCreativeDetailReader(pool);
-    expect((await reader.read(id))?.preview_url).toBeNull();
+    const detail = reader();
+    expect((await detail.read(id, VIEW))?.preview_url).toBeNull();
 
     const ad = await pool.query<{ campaign_id: string; platform_media_id: string }>(
       "SELECT a.campaign_id, a.platform_media_id FROM ads a WHERE a.external_id = $1",
@@ -378,6 +402,6 @@ suite("Creative Attributes on real Postgres (needs ATTRIBUTES_TEST_DATABASE_URL 
        VALUES ($1, $2, 'ad 2', $3, 'ACTIVE', 'https://fb.me/newer'), ($1, $4, 'ad 3', $3, 'ACTIVE', NULL)`,
       [campaignId, `${tag}-ad-${id}-2`, mediaId, `${tag}-ad-${id}-3`],
     );
-    expect((await reader.read(id))?.preview_url).toBe("https://fb.me/newer");
+    expect((await detail.read(id, VIEW))?.preview_url).toBe("https://fb.me/newer");
   });
 });

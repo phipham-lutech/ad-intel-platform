@@ -2,13 +2,13 @@ use std::collections::HashMap;
 
 use axum::Json;
 use axum::extract::State;
-use chrono::{Days, NaiveDate};
+use chrono::NaiveDate;
 use contracts::analytics_cohort_curve_v1::{AnalyticsCohortCurve, AnalyticsCohortCurveQuery, CohortPoint};
 use contracts::common_v1::{CohortAge, Level};
 use sqlx::PgPool;
 
 use super::AnalyticsState;
-use super::cohort::{self, AGES, CohortCell, Subject, age_days};
+use super::cohort::{self, AGES, CohortCell, Subject};
 use super::delivery::{self, DeliveryCell};
 use super::error::ApiError;
 use super::figures::Figures;
@@ -103,11 +103,7 @@ fn point(
 
 // Every Cohort of the range has reached the age when the newest install day plus the age is a day already over.
 fn is_matured(latest_install: Option<NaiveDate>, age: CohortAge, today: NaiveDate) -> bool {
-    let Some(latest) = latest_install else {
-        return false;
-    };
-    let days = Days::new(u64::try_from(age_days(age)).unwrap_or(0));
-    latest.checked_add_days(days).is_some_and(|reached| reached < today)
+    latest_install.is_some_and(|latest| cohort::age_reached(latest, age, today))
 }
 
 #[cfg(test)]

@@ -1117,6 +1117,24 @@ paths:
                     hook_rate:
                       value: "1.2345"
                       pending: false
+                    impressions:
+                      value: "1.2345"
+                      pending: false
+                    ctr:
+                      value: "1.2345"
+                      pending: false
+                    cpm:
+                      value: "1.2345"
+                      pending: false
+                    platform_installs:
+                      value: "1.2345"
+                      pending: false
+                    platform_cpi:
+                      value: "1.2345"
+                      pending: false
+                    campaign_count: 3
+                    first_delivery_date: 2026-10-15
+                    last_delivery_date: 2026-12-16
                     score: "68.00"
                     label: candidate
                     platform_only: true
@@ -1187,6 +1205,442 @@ paths:
       summary: Assign an App to an Unmapped Campaign
       tags:
         - catalog
+  /campaigns/{id}/countries:
+    get:
+      operationId: getCampaignCountries
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          required: false
+          in: query
+          description: "Start of the range of the Totals, trend and Cohort curve. Default: 30 days ending today (UTC+7)"
+          schema:
+            format: date
+            example: 2026-11-13
+            type: string
+        - name: to
+          required: false
+          in: query
+          description: Required with from
+          schema:
+            format: date
+            example: 2026-12-12
+            type: string
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CountryReport"
+              example:
+                from: 2026-11-17
+                to: 2026-12-16
+                freshness:
+                  delivery_synced_at: null
+                  cohort_synced_at: null
+                totals:
+                  spend: "320.4500"
+                  impressions:
+                    value: "1.2345"
+                    pending: false
+                  link_clicks:
+                    value: "1.2345"
+                    pending: false
+                  cpm:
+                    value: "1.2345"
+                    pending: false
+                  ctr:
+                    value: "1.2345"
+                    pending: false
+                  installs:
+                    value: "1.2345"
+                    pending: false
+                  platform_installs:
+                    value: "1.2345"
+                    pending: false
+                  cpi:
+                    value: "1.2345"
+                    pending: false
+                  revenue_d0:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  roas_d0:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  revenue_dn:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  roas_dn:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                rows:
+                  - spend: "320.4500"
+                    impressions:
+                      value: "1.2345"
+                      pending: false
+                    link_clicks:
+                      value: "1.2345"
+                      pending: false
+                    cpm:
+                      value: "1.2345"
+                      pending: false
+                    ctr:
+                      value: "1.2345"
+                      pending: false
+                    installs:
+                      value: "1.2345"
+                      pending: false
+                    platform_installs:
+                      value: "1.2345"
+                      pending: false
+                    cpi:
+                      value: "1.2345"
+                      pending: false
+                    revenue_d0:
+                      ad:
+                        value: "1.2345"
+                        pending: false
+                      iap:
+                        value: "1.2345"
+                        pending: false
+                      sub:
+                        value: "1.2345"
+                        pending: false
+                      counted:
+                        value: "1.2345"
+                        pending: false
+                    roas_d0:
+                      ad:
+                        value: "1.2345"
+                        pending: false
+                      iap:
+                        value: "1.2345"
+                        pending: false
+                      sub:
+                        value: "1.2345"
+                        pending: false
+                      counted:
+                        value: "1.2345"
+                        pending: false
+                    revenue_dn:
+                      ad:
+                        value: "1.2345"
+                        pending: false
+                      iap:
+                        value: "1.2345"
+                        pending: false
+                      sub:
+                        value: "1.2345"
+                        pending: false
+                      counted:
+                        value: "1.2345"
+                        pending: false
+                    roas_dn:
+                      ad:
+                        value: "1.2345"
+                        pending: false
+                      iap:
+                        value: "1.2345"
+                        pending: false
+                      sub:
+                        value: "1.2345"
+                        pending: false
+                      counted:
+                        value: "1.2345"
+                        pending: false
+                    country_code: VN
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Campaign figures per country
+      tags:
+        - analytics
+  /campaigns/{id}/daily:
+    get:
+      operationId: getCampaignDaily
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          required: false
+          in: query
+          description: "Start of the range of the Totals, trend and Cohort curve. Default: 30 days ending today (UTC+7)"
+          schema:
+            format: date
+            example: 2026-11-13
+            type: string
+        - name: to
+          required: false
+          in: query
+          description: Required with from
+          schema:
+            format: date
+            example: 2026-12-12
+            type: string
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyReport"
+              example:
+                from: 2026-11-17
+                to: 2026-12-16
+                freshness:
+                  delivery_synced_at: null
+                  cohort_synced_at: null
+                totals:
+                  spend: "320.4500"
+                  impressions:
+                    value: "1.2345"
+                    pending: false
+                  link_clicks:
+                    value: "1.2345"
+                    pending: false
+                  cpm:
+                    value: "1.2345"
+                    pending: false
+                  ctr:
+                    value: "1.2345"
+                    pending: false
+                  installs:
+                    value: "1.2345"
+                    pending: false
+                  platform_installs:
+                    value: "1.2345"
+                    pending: false
+                  cpi:
+                    value: "1.2345"
+                    pending: false
+                  revenue_d0:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  roas_d0:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  revenue_dn:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  roas_dn:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  cpc:
+                    value: "1.2345"
+                    pending: false
+                  ipm:
+                    value: "1.2345"
+                    pending: false
+                  platform_cpi:
+                    value: "1.2345"
+                    pending: false
+                  hook_rate:
+                    value: "1.2345"
+                    pending: false
+                  dn_age: d7
+                days:
+                  - spend: "320.4500"
+                    impressions:
+                      value: "1.2345"
+                      pending: false
+                    link_clicks:
+                      value: "1.2345"
+                      pending: false
+                    cpm:
+                      value: "1.2345"
+                      pending: false
+                    ctr:
+                      value: "1.2345"
+                      pending: false
+                    installs:
+                      value: "1.2345"
+                      pending: false
+                    platform_installs:
+                      value: "1.2345"
+                      pending: false
+                    cpi:
+                      value: "1.2345"
+                      pending: false
+                    revenue_d0:
+                      ad:
+                        value: "1.2345"
+                        pending: false
+                      iap:
+                        value: "1.2345"
+                        pending: false
+                      sub:
+                        value: "1.2345"
+                        pending: false
+                      counted:
+                        value: "1.2345"
+                        pending: false
+                    roas_d0:
+                      ad:
+                        value: "1.2345"
+                        pending: false
+                      iap:
+                        value: "1.2345"
+                        pending: false
+                      sub:
+                        value: "1.2345"
+                        pending: false
+                      counted:
+                        value: "1.2345"
+                        pending: false
+                    revenue_dn:
+                      ad:
+                        value: "1.2345"
+                        pending: false
+                      iap:
+                        value: "1.2345"
+                        pending: false
+                      sub:
+                        value: "1.2345"
+                        pending: false
+                      counted:
+                        value: "1.2345"
+                        pending: false
+                    roas_dn:
+                      ad:
+                        value: "1.2345"
+                        pending: false
+                      iap:
+                        value: "1.2345"
+                        pending: false
+                      sub:
+                        value: "1.2345"
+                        pending: false
+                      counted:
+                        value: "1.2345"
+                        pending: false
+                    cpc:
+                      value: "1.2345"
+                      pending: false
+                    ipm:
+                      value: "1.2345"
+                      pending: false
+                    platform_cpi:
+                      value: "1.2345"
+                      pending: false
+                    hook_rate:
+                      value: "1.2345"
+                      pending: false
+                    dn_age: d7
+                    date: 2026-12-12
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Campaign figures per day with revenue D0 and Dn by stream
+      tags:
+        - analytics
   /creatives:
     get:
       operationId: listCreatives
@@ -1298,6 +1752,24 @@ paths:
                     hook_rate:
                       value: "1.2345"
                       pending: false
+                    impressions:
+                      value: "1.2345"
+                      pending: false
+                    ctr:
+                      value: "1.2345"
+                      pending: false
+                    cpm:
+                      value: "1.2345"
+                      pending: false
+                    platform_installs:
+                      value: "1.2345"
+                      pending: false
+                    platform_cpi:
+                      value: "1.2345"
+                      pending: false
+                    campaign_count: 3
+                    first_delivery_date: 2026-10-15
+                    last_delivery_date: 2026-12-16
                     score: "68.00"
                     label: candidate
                     platform_only: true
@@ -1354,6 +1826,24 @@ paths:
                 hook_rate:
                   value: "1.2345"
                   pending: false
+                impressions:
+                  value: "1.2345"
+                  pending: false
+                ctr:
+                  value: "1.2345"
+                  pending: false
+                cpm:
+                  value: "1.2345"
+                  pending: false
+                platform_installs:
+                  value: "1.2345"
+                  pending: false
+                platform_cpi:
+                  value: "1.2345"
+                  pending: false
+                campaign_count: 3
+                first_delivery_date: 2026-10-15
+                last_delivery_date: 2026-12-16
                 score: "68.00"
                 label: candidate
                 platform_only: true
@@ -1363,6 +1853,11 @@ paths:
                     source: naming
                     confidence: "0.950"
                 preview_url: https://fb.me/example-preview
+                hook_rate_by_platform:
+                  - platform: meta
+                    hook_rate:
+                      value: "1.2345"
+                      pending: false
                 platform_media:
                   - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                     platform: meta
@@ -1413,6 +1908,123 @@ paths:
                   id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                   verdict: hold
                   status: shown
+                last_synced_at: null
+                delivery:
+                  spend: "320.4500"
+                  impressions:
+                    value: "1.2345"
+                    pending: false
+                  link_clicks:
+                    value: "1.2345"
+                    pending: false
+                  cpm:
+                    value: "1.2345"
+                    pending: false
+                  ctr:
+                    value: "1.2345"
+                    pending: false
+                  installs:
+                    value: "1.2345"
+                    pending: false
+                  platform_installs:
+                    value: "1.2345"
+                    pending: false
+                  cpi:
+                    value: "1.2345"
+                    pending: false
+                  revenue_d0:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  roas_d0:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  revenue_dn:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  roas_dn:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  cpc:
+                    value: "1.2345"
+                    pending: false
+                  ipm:
+                    value: "1.2345"
+                    pending: false
+                  platform_cpi:
+                    value: "1.2345"
+                    pending: false
+                  hook_rate:
+                    value: "1.2345"
+                    pending: false
+                  dn_age: d7
+                campaigns:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    name: BS_AND_VN_AEO_1212
+                    platform: meta
+                    app_name: Bubble Shooter
+                    os: android
+                    status: ACTIVE
+                    spend: "120.5000"
+                    impressions:
+                      value: "1.2345"
+                      pending: false
+                ads:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    external_id: "120210000000000077"
+                    name: UGC hook question 9x16 v2 - ad 1
+                    status: ACTIVE
+                    campaign_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    campaign_name: BS_AND_VN_AEO_1212
+                    spend: "60.2500"
+                ai_analysis:
+                  model: gpt-5-mini
+                  analyzed_at: 2026-12-15T06:08:58.320Z
+                  summary: null
+                  raw:
+                    prompt_version: attrs-v1
+                    applied_count: 2
+                    queued_count: 1
+                    discarded_count: 1
         default:
           description: "Error: { code, params }"
           content:
@@ -1439,6 +2051,22 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: from
+          required: false
+          in: query
+          description: "Start of the range of the figures. Default: 30 days ending today (UTC+7)"
+          schema:
+            format: date
+            example: 2026-11-13
+            type: string
+        - name: to
+          required: false
+          in: query
+          description: Required with from
+          schema:
+            format: date
+            example: 2026-12-12
+            type: string
       responses:
         "200":
           description: Success
@@ -1461,6 +2089,24 @@ paths:
                 hook_rate:
                   value: "1.2345"
                   pending: false
+                impressions:
+                  value: "1.2345"
+                  pending: false
+                ctr:
+                  value: "1.2345"
+                  pending: false
+                cpm:
+                  value: "1.2345"
+                  pending: false
+                platform_installs:
+                  value: "1.2345"
+                  pending: false
+                platform_cpi:
+                  value: "1.2345"
+                  pending: false
+                campaign_count: 3
+                first_delivery_date: 2026-10-15
+                last_delivery_date: 2026-12-16
                 score: "68.00"
                 label: candidate
                 platform_only: true
@@ -1470,6 +2116,11 @@ paths:
                     source: naming
                     confidence: "0.950"
                 preview_url: https://fb.me/example-preview
+                hook_rate_by_platform:
+                  - platform: meta
+                    hook_rate:
+                      value: "1.2345"
+                      pending: false
                 platform_media:
                   - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                     platform: meta
@@ -1520,6 +2171,123 @@ paths:
                   id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                   verdict: hold
                   status: shown
+                last_synced_at: null
+                delivery:
+                  spend: "320.4500"
+                  impressions:
+                    value: "1.2345"
+                    pending: false
+                  link_clicks:
+                    value: "1.2345"
+                    pending: false
+                  cpm:
+                    value: "1.2345"
+                    pending: false
+                  ctr:
+                    value: "1.2345"
+                    pending: false
+                  installs:
+                    value: "1.2345"
+                    pending: false
+                  platform_installs:
+                    value: "1.2345"
+                    pending: false
+                  cpi:
+                    value: "1.2345"
+                    pending: false
+                  revenue_d0:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  roas_d0:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  revenue_dn:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  roas_dn:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  cpc:
+                    value: "1.2345"
+                    pending: false
+                  ipm:
+                    value: "1.2345"
+                    pending: false
+                  platform_cpi:
+                    value: "1.2345"
+                    pending: false
+                  hook_rate:
+                    value: "1.2345"
+                    pending: false
+                  dn_age: d7
+                campaigns:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    name: BS_AND_VN_AEO_1212
+                    platform: meta
+                    app_name: Bubble Shooter
+                    os: android
+                    status: ACTIVE
+                    spend: "120.5000"
+                    impressions:
+                      value: "1.2345"
+                      pending: false
+                ads:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    external_id: "120210000000000077"
+                    name: UGC hook question 9x16 v2 - ad 1
+                    status: ACTIVE
+                    campaign_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    campaign_name: BS_AND_VN_AEO_1212
+                    spend: "60.2500"
+                ai_analysis:
+                  model: gpt-5-mini
+                  analyzed_at: 2026-12-15T06:08:58.320Z
+                  summary: null
+                  raw:
+                    prompt_version: attrs-v1
+                    applied_count: 2
+                    queued_count: 1
+                    discarded_count: 1
         default:
           description: "Error: { code, params }"
           content:
@@ -1573,6 +2341,24 @@ paths:
                 hook_rate:
                   value: "1.2345"
                   pending: false
+                impressions:
+                  value: "1.2345"
+                  pending: false
+                ctr:
+                  value: "1.2345"
+                  pending: false
+                cpm:
+                  value: "1.2345"
+                  pending: false
+                platform_installs:
+                  value: "1.2345"
+                  pending: false
+                platform_cpi:
+                  value: "1.2345"
+                  pending: false
+                campaign_count: 3
+                first_delivery_date: 2026-10-15
+                last_delivery_date: 2026-12-16
                 score: "68.00"
                 label: candidate
                 platform_only: true
@@ -1582,6 +2368,11 @@ paths:
                     source: naming
                     confidence: "0.950"
                 preview_url: https://fb.me/example-preview
+                hook_rate_by_platform:
+                  - platform: meta
+                    hook_rate:
+                      value: "1.2345"
+                      pending: false
                 platform_media:
                   - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                     platform: meta
@@ -1632,6 +2423,123 @@ paths:
                   id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                   verdict: hold
                   status: shown
+                last_synced_at: null
+                delivery:
+                  spend: "320.4500"
+                  impressions:
+                    value: "1.2345"
+                    pending: false
+                  link_clicks:
+                    value: "1.2345"
+                    pending: false
+                  cpm:
+                    value: "1.2345"
+                    pending: false
+                  ctr:
+                    value: "1.2345"
+                    pending: false
+                  installs:
+                    value: "1.2345"
+                    pending: false
+                  platform_installs:
+                    value: "1.2345"
+                    pending: false
+                  cpi:
+                    value: "1.2345"
+                    pending: false
+                  revenue_d0:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  roas_d0:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  revenue_dn:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  roas_dn:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  cpc:
+                    value: "1.2345"
+                    pending: false
+                  ipm:
+                    value: "1.2345"
+                    pending: false
+                  platform_cpi:
+                    value: "1.2345"
+                    pending: false
+                  hook_rate:
+                    value: "1.2345"
+                    pending: false
+                  dn_age: d7
+                campaigns:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    name: BS_AND_VN_AEO_1212
+                    platform: meta
+                    app_name: Bubble Shooter
+                    os: android
+                    status: ACTIVE
+                    spend: "120.5000"
+                    impressions:
+                      value: "1.2345"
+                      pending: false
+                ads:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    external_id: "120210000000000077"
+                    name: UGC hook question 9x16 v2 - ad 1
+                    status: ACTIVE
+                    campaign_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    campaign_name: BS_AND_VN_AEO_1212
+                    spend: "60.2500"
+                ai_analysis:
+                  model: gpt-5-mini
+                  analyzed_at: 2026-12-15T06:08:58.320Z
+                  summary: null
+                  raw:
+                    prompt_version: attrs-v1
+                    applied_count: 2
+                    queued_count: 1
+                    discarded_count: 1
         default:
           description: "Error: { code, params }"
           content:
@@ -1646,6 +2554,237 @@ paths:
         - session: []
           csrf: []
       summary: Set manual Creative Attributes
+      tags:
+        - creatives
+  /creatives/{id}/daily:
+    get:
+      operationId: getCreativeDaily
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          required: false
+          in: query
+          description: "Start of the range of the Totals, trend and Cohort curve. Default: 30 days ending today (UTC+7)"
+          schema:
+            format: date
+            example: 2026-11-13
+            type: string
+        - name: to
+          required: false
+          in: query
+          description: Required with from
+          schema:
+            format: date
+            example: 2026-12-12
+            type: string
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyReport"
+              example:
+                from: 2026-11-17
+                to: 2026-12-16
+                freshness:
+                  delivery_synced_at: null
+                  cohort_synced_at: null
+                totals:
+                  spend: "320.4500"
+                  impressions:
+                    value: "1.2345"
+                    pending: false
+                  link_clicks:
+                    value: "1.2345"
+                    pending: false
+                  cpm:
+                    value: "1.2345"
+                    pending: false
+                  ctr:
+                    value: "1.2345"
+                    pending: false
+                  installs:
+                    value: "1.2345"
+                    pending: false
+                  platform_installs:
+                    value: "1.2345"
+                    pending: false
+                  cpi:
+                    value: "1.2345"
+                    pending: false
+                  revenue_d0:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  roas_d0:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  revenue_dn:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  roas_dn:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  cpc:
+                    value: "1.2345"
+                    pending: false
+                  ipm:
+                    value: "1.2345"
+                    pending: false
+                  platform_cpi:
+                    value: "1.2345"
+                    pending: false
+                  hook_rate:
+                    value: "1.2345"
+                    pending: false
+                  dn_age: d7
+                days:
+                  - spend: "320.4500"
+                    impressions:
+                      value: "1.2345"
+                      pending: false
+                    link_clicks:
+                      value: "1.2345"
+                      pending: false
+                    cpm:
+                      value: "1.2345"
+                      pending: false
+                    ctr:
+                      value: "1.2345"
+                      pending: false
+                    installs:
+                      value: "1.2345"
+                      pending: false
+                    platform_installs:
+                      value: "1.2345"
+                      pending: false
+                    cpi:
+                      value: "1.2345"
+                      pending: false
+                    revenue_d0:
+                      ad:
+                        value: "1.2345"
+                        pending: false
+                      iap:
+                        value: "1.2345"
+                        pending: false
+                      sub:
+                        value: "1.2345"
+                        pending: false
+                      counted:
+                        value: "1.2345"
+                        pending: false
+                    roas_d0:
+                      ad:
+                        value: "1.2345"
+                        pending: false
+                      iap:
+                        value: "1.2345"
+                        pending: false
+                      sub:
+                        value: "1.2345"
+                        pending: false
+                      counted:
+                        value: "1.2345"
+                        pending: false
+                    revenue_dn:
+                      ad:
+                        value: "1.2345"
+                        pending: false
+                      iap:
+                        value: "1.2345"
+                        pending: false
+                      sub:
+                        value: "1.2345"
+                        pending: false
+                      counted:
+                        value: "1.2345"
+                        pending: false
+                    roas_dn:
+                      ad:
+                        value: "1.2345"
+                        pending: false
+                      iap:
+                        value: "1.2345"
+                        pending: false
+                      sub:
+                        value: "1.2345"
+                        pending: false
+                      counted:
+                        value: "1.2345"
+                        pending: false
+                    cpc:
+                      value: "1.2345"
+                      pending: false
+                    ipm:
+                      value: "1.2345"
+                      pending: false
+                    platform_cpi:
+                      value: "1.2345"
+                      pending: false
+                    hook_rate:
+                      value: "1.2345"
+                      pending: false
+                    dn_age: d7
+                    date: 2026-12-12
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Creative figures per day; revenue stays pending while Adjust has no Creative level
       tags:
         - creatives
   /creatives/{id}/split:
@@ -1686,6 +2825,24 @@ paths:
                 hook_rate:
                   value: "1.2345"
                   pending: false
+                impressions:
+                  value: "1.2345"
+                  pending: false
+                ctr:
+                  value: "1.2345"
+                  pending: false
+                cpm:
+                  value: "1.2345"
+                  pending: false
+                platform_installs:
+                  value: "1.2345"
+                  pending: false
+                platform_cpi:
+                  value: "1.2345"
+                  pending: false
+                campaign_count: 3
+                first_delivery_date: 2026-10-15
+                last_delivery_date: 2026-12-16
                 score: "68.00"
                 label: candidate
                 platform_only: true
@@ -1695,6 +2852,11 @@ paths:
                     source: naming
                     confidence: "0.950"
                 preview_url: https://fb.me/example-preview
+                hook_rate_by_platform:
+                  - platform: meta
+                    hook_rate:
+                      value: "1.2345"
+                      pending: false
                 platform_media:
                   - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                     platform: meta
@@ -1745,6 +2907,123 @@ paths:
                   id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                   verdict: hold
                   status: shown
+                last_synced_at: null
+                delivery:
+                  spend: "320.4500"
+                  impressions:
+                    value: "1.2345"
+                    pending: false
+                  link_clicks:
+                    value: "1.2345"
+                    pending: false
+                  cpm:
+                    value: "1.2345"
+                    pending: false
+                  ctr:
+                    value: "1.2345"
+                    pending: false
+                  installs:
+                    value: "1.2345"
+                    pending: false
+                  platform_installs:
+                    value: "1.2345"
+                    pending: false
+                  cpi:
+                    value: "1.2345"
+                    pending: false
+                  revenue_d0:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  roas_d0:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  revenue_dn:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  roas_dn:
+                    ad:
+                      value: "1.2345"
+                      pending: false
+                    iap:
+                      value: "1.2345"
+                      pending: false
+                    sub:
+                      value: "1.2345"
+                      pending: false
+                    counted:
+                      value: "1.2345"
+                      pending: false
+                  cpc:
+                    value: "1.2345"
+                    pending: false
+                  ipm:
+                    value: "1.2345"
+                    pending: false
+                  platform_cpi:
+                    value: "1.2345"
+                    pending: false
+                  hook_rate:
+                    value: "1.2345"
+                    pending: false
+                  dn_age: d7
+                campaigns:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    name: BS_AND_VN_AEO_1212
+                    platform: meta
+                    app_name: Bubble Shooter
+                    os: android
+                    status: ACTIVE
+                    spend: "120.5000"
+                    impressions:
+                      value: "1.2345"
+                      pending: false
+                ads:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    external_id: "120210000000000077"
+                    name: UGC hook question 9x16 v2 - ad 1
+                    status: ACTIVE
+                    campaign_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    campaign_name: BS_AND_VN_AEO_1212
+                    spend: "60.2500"
+                ai_analysis:
+                  model: gpt-5-mini
+                  analyzed_at: 2026-12-15T06:08:58.320Z
+                  summary: null
+                  raw:
+                    prompt_version: attrs-v1
+                    applied_count: 2
+                    queued_count: 1
+                    discarded_count: 1
         default:
           description: "Error: { code, params }"
           content:
@@ -4261,6 +5540,219 @@ components:
         - age
         - roas
         - ltv
+    CountryFigures:
+      type: object
+      properties:
+        spend:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "320.4500"
+        impressions:
+          $ref: "#/components/schemas/Metric"
+        link_clicks:
+          $ref: "#/components/schemas/Metric"
+        cpm:
+          $ref: "#/components/schemas/Metric"
+        ctr:
+          description: Link clicks over impressions, 0..1
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        installs:
+          description: Attributed Installs from Adjust
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        platform_installs:
+          description: Installs the Ad Platform reports (click-through + view-through)
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        cpi:
+          $ref: "#/components/schemas/Metric"
+        revenue_d0:
+          description: Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+          allOf:
+            - $ref: "#/components/schemas/RevenueSplit"
+        roas_d0:
+          description: Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
+          allOf:
+            - $ref: "#/components/schemas/RevenueSplit"
+        revenue_dn:
+          description: Per install day the oldest Cohort Age that day has reached and has data for. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+          allOf:
+            - $ref: "#/components/schemas/RevenueSplit"
+        roas_dn:
+          description: Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
+          allOf:
+            - $ref: "#/components/schemas/RevenueSplit"
+      required:
+        - spend
+        - impressions
+        - link_clicks
+        - cpm
+        - ctr
+        - installs
+        - platform_installs
+        - cpi
+        - revenue_d0
+        - roas_d0
+        - revenue_dn
+        - roas_dn
+    CountryReport:
+      type: object
+      properties:
+        from:
+          type: string
+          format: date
+          example: 2026-11-17
+        to:
+          type: string
+          format: date
+          example: 2026-12-16
+        freshness:
+          $ref: "#/components/schemas/DataFreshness"
+        totals:
+          description: Totals over the country tables; may differ slightly from the DailyReport
+          allOf:
+            - $ref: "#/components/schemas/CountryFigures"
+        rows:
+          description: Highest Spend first
+          type: array
+          items:
+            $ref: "#/components/schemas/CountryRow"
+      required:
+        - from
+        - to
+        - freshness
+        - totals
+        - rows
+    CountryRow:
+      type: object
+      properties:
+        spend:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "320.4500"
+        impressions:
+          $ref: "#/components/schemas/Metric"
+        link_clicks:
+          $ref: "#/components/schemas/Metric"
+        cpm:
+          $ref: "#/components/schemas/Metric"
+        ctr:
+          description: Link clicks over impressions, 0..1
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        installs:
+          description: Attributed Installs from Adjust
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        platform_installs:
+          description: Installs the Ad Platform reports (click-through + view-through)
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        cpi:
+          $ref: "#/components/schemas/Metric"
+        revenue_d0:
+          description: Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+          allOf:
+            - $ref: "#/components/schemas/RevenueSplit"
+        roas_d0:
+          description: Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
+          allOf:
+            - $ref: "#/components/schemas/RevenueSplit"
+        revenue_dn:
+          description: Per install day the oldest Cohort Age that day has reached and has data for. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+          allOf:
+            - $ref: "#/components/schemas/RevenueSplit"
+        roas_dn:
+          description: Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
+          allOf:
+            - $ref: "#/components/schemas/RevenueSplit"
+        country_code:
+          type: string
+          pattern: ^[A-Z]{2}$
+          example: VN
+          description: ISO 3166-1 alpha-2; ZZ is unknown
+      required:
+        - spend
+        - impressions
+        - link_clicks
+        - cpm
+        - ctr
+        - installs
+        - platform_installs
+        - cpi
+        - revenue_d0
+        - roas_d0
+        - revenue_dn
+        - roas_dn
+        - country_code
+    CreativeAd:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        external_id:
+          type: string
+          example: "120210000000000077"
+        name:
+          type: string
+          example: UGC hook question 9x16 v2 - ad 1
+        status:
+          type: string
+          example: ACTIVE
+        campaign_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        campaign_name:
+          type: string
+          example: BS_AND_VN_AEO_1212
+        spend:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "60.2500"
+      required:
+        - id
+        - external_id
+        - name
+        - status
+        - campaign_id
+        - campaign_name
+        - spend
+    CreativeAiAnalysis:
+      type: object
+      properties:
+        model:
+          type:
+            - string
+            - "null"
+          example: gpt-5-mini
+          description: null when the AI run of the analysis is no longer recorded
+        analyzed_at:
+          type: string
+          format: date-time
+          example: 2026-12-15T06:08:58.320Z
+        summary:
+          type:
+            - string
+            - "null"
+          example: null
+        raw:
+          type: object
+          additionalProperties: true
+          example:
+            prompt_version: attrs-v1
+            applied_count: 2
+            queued_count: 1
+            discarded_count: 1
+          description: What the analysis recorded, as stored
+      required:
+        - model
+        - analyzed_at
+        - summary
+        - raw
     CreativeAttributesUpdate:
       type: object
       properties:
@@ -4271,6 +5763,47 @@ components:
             $ref: "#/components/schemas/AttributeAssignment"
       required:
         - attributes
+    CreativeCampaign:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        name:
+          type: string
+          example: BS_AND_VN_AEO_1212
+        platform:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+          example: meta
+        app_name:
+          type:
+            - string
+            - "null"
+          example: Bubble Shooter
+        os:
+          example: android
+          allOf:
+            - $ref: "#/components/schemas/Os"
+        status:
+          type: string
+          example: ACTIVE
+        spend:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "120.5000"
+        impressions:
+          $ref: "#/components/schemas/Metric"
+      required:
+        - id
+        - name
+        - platform
+        - app_name
+        - os
+        - status
+        - spend
+        - impressions
     CreativeDetail:
       type: object
       properties:
@@ -4305,7 +5838,43 @@ components:
         ipm:
           $ref: "#/components/schemas/Metric"
         hook_rate:
+          description: Hook views over impressions in percent (24.5 = 24.5%). Not pending and null without video
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        impressions:
           $ref: "#/components/schemas/Metric"
+        ctr:
+          description: Link clicks over impressions, 0..1
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        cpm:
+          $ref: "#/components/schemas/Metric"
+        platform_installs:
+          description: Installs the Ad Platform reports (click-through + view-through)
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        platform_cpi:
+          description: Spend over the installs the Ad Platform reports
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        campaign_count:
+          type: number
+          example: 3
+          description: Campaigns with Delivery of this Creative in the range
+        first_delivery_date:
+          type:
+            - string
+            - "null"
+          format: date
+          example: 2026-10-15
+          description: First day with Delivery ever, not bound to the range
+        last_delivery_date:
+          type:
+            - string
+            - "null"
+          format: date
+          example: 2026-12-16
+          description: Last day with Delivery ever, not bound to the range
         score:
           type:
             - string
@@ -4331,6 +5900,11 @@ components:
           format: uri
           example: https://fb.me/example-preview
           description: "The Ad Platform's preview page of an Ad that shows this Creative: a page to open, not a media file"
+        hook_rate_by_platform:
+          description: Per Ad Platform Hook Rate, only for a multi-platform Creative (its hook_rate is then null)
+          type: array
+          items:
+            $ref: "#/components/schemas/PlatformHookRate"
         platform_media:
           type: array
           items:
@@ -4352,6 +5926,30 @@ components:
           anyOf:
             - $ref: "#/components/schemas/RecommendationRef"
             - type: "null"
+        last_synced_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
+        delivery:
+          description: Totals over the from/to range of the request
+          allOf:
+            - $ref: "#/components/schemas/DailyFigures"
+        campaigns:
+          description: Highest Spend in the range first
+          type: array
+          items:
+            $ref: "#/components/schemas/CreativeCampaign"
+        ads:
+          description: At most 200, highest Spend in the range first
+          type: array
+          items:
+            $ref: "#/components/schemas/CreativeAd"
+        ai_analysis:
+          anyOf:
+            - $ref: "#/components/schemas/CreativeAiAnalysis"
+            - type: "null"
       required:
         - id
         - display_name
@@ -4361,6 +5959,14 @@ components:
         - spend
         - ipm
         - hook_rate
+        - impressions
+        - ctr
+        - cpm
+        - platform_installs
+        - platform_cpi
+        - campaign_count
+        - first_delivery_date
+        - last_delivery_date
         - score
         - label
         - platform_only
@@ -4371,6 +5977,11 @@ components:
         - cohort_curve
         - velocity
         - latest_recommendation
+        - last_synced_at
+        - delivery
+        - campaigns
+        - ads
+        - ai_analysis
     CreativeLinkSource:
       type: string
       enum:
@@ -4444,7 +6055,43 @@ components:
         ipm:
           $ref: "#/components/schemas/Metric"
         hook_rate:
+          description: Hook views over impressions in percent (24.5 = 24.5%). Not pending and null without video
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        impressions:
           $ref: "#/components/schemas/Metric"
+        ctr:
+          description: Link clicks over impressions, 0..1
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        cpm:
+          $ref: "#/components/schemas/Metric"
+        platform_installs:
+          description: Installs the Ad Platform reports (click-through + view-through)
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        platform_cpi:
+          description: Spend over the installs the Ad Platform reports
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        campaign_count:
+          type: number
+          example: 3
+          description: Campaigns with Delivery of this Creative in the range
+        first_delivery_date:
+          type:
+            - string
+            - "null"
+          format: date
+          example: 2026-10-15
+          description: First day with Delivery ever, not bound to the range
+        last_delivery_date:
+          type:
+            - string
+            - "null"
+          format: date
+          example: 2026-12-16
+          description: Last day with Delivery ever, not bound to the range
         score:
           type:
             - string
@@ -4472,6 +6119,14 @@ components:
         - spend
         - ipm
         - hook_rate
+        - impressions
+        - ctr
+        - cpm
+        - platform_installs
+        - platform_cpi
+        - campaign_count
+        - first_delivery_date
+        - last_delivery_date
         - score
         - label
         - platform_only
@@ -4645,6 +6300,213 @@ components:
         - two_factor_enabled
         - two_factor_required
         - step_up_expires_at
+    DailyFigures:
+      type: object
+      properties:
+        spend:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "320.4500"
+        impressions:
+          $ref: "#/components/schemas/Metric"
+        link_clicks:
+          $ref: "#/components/schemas/Metric"
+        cpm:
+          $ref: "#/components/schemas/Metric"
+        ctr:
+          description: Link clicks over impressions, 0..1
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        installs:
+          description: Attributed Installs from Adjust
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        platform_installs:
+          description: Installs the Ad Platform reports (click-through + view-through)
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        cpi:
+          $ref: "#/components/schemas/Metric"
+        revenue_d0:
+          description: Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+          allOf:
+            - $ref: "#/components/schemas/RevenueSplit"
+        roas_d0:
+          description: Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
+          allOf:
+            - $ref: "#/components/schemas/RevenueSplit"
+        revenue_dn:
+          description: Per install day the oldest Cohort Age that day has reached and has data for. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+          allOf:
+            - $ref: "#/components/schemas/RevenueSplit"
+        roas_dn:
+          description: Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
+          allOf:
+            - $ref: "#/components/schemas/RevenueSplit"
+        cpc:
+          $ref: "#/components/schemas/Metric"
+        ipm:
+          $ref: "#/components/schemas/Metric"
+        platform_cpi:
+          description: Spend over the installs the Ad Platform reports
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        hook_rate:
+          description: Hook views over impressions, 0..1. Not pending and null for a Creative without video
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        dn_age:
+          anyOf:
+            - $ref: "#/components/schemas/CohortAge"
+            - type: "null"
+          example: d7
+          description: The Cohort Age revenue_dn of this day was read at; null on totals and when no age has data
+      required:
+        - spend
+        - impressions
+        - link_clicks
+        - cpm
+        - ctr
+        - installs
+        - platform_installs
+        - cpi
+        - revenue_d0
+        - roas_d0
+        - revenue_dn
+        - roas_dn
+        - cpc
+        - ipm
+        - platform_cpi
+        - hook_rate
+        - dn_age
+    DailyReport:
+      type: object
+      properties:
+        from:
+          type: string
+          format: date
+          example: 2026-11-17
+        to:
+          type: string
+          format: date
+          example: 2026-12-16
+        freshness:
+          $ref: "#/components/schemas/DataFreshness"
+        totals:
+          $ref: "#/components/schemas/DailyFigures"
+        days:
+          description: Every day with Delivery in the range, oldest first
+          type: array
+          items:
+            $ref: "#/components/schemas/DailyRow"
+      required:
+        - from
+        - to
+        - freshness
+        - totals
+        - days
+    DailyRow:
+      type: object
+      properties:
+        spend:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "320.4500"
+        impressions:
+          $ref: "#/components/schemas/Metric"
+        link_clicks:
+          $ref: "#/components/schemas/Metric"
+        cpm:
+          $ref: "#/components/schemas/Metric"
+        ctr:
+          description: Link clicks over impressions, 0..1
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        installs:
+          description: Attributed Installs from Adjust
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        platform_installs:
+          description: Installs the Ad Platform reports (click-through + view-through)
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        cpi:
+          $ref: "#/components/schemas/Metric"
+        revenue_d0:
+          description: Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+          allOf:
+            - $ref: "#/components/schemas/RevenueSplit"
+        roas_d0:
+          description: Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
+          allOf:
+            - $ref: "#/components/schemas/RevenueSplit"
+        revenue_dn:
+          description: Per install day the oldest Cohort Age that day has reached and has data for. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+          allOf:
+            - $ref: "#/components/schemas/RevenueSplit"
+        roas_dn:
+          description: Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
+          allOf:
+            - $ref: "#/components/schemas/RevenueSplit"
+        cpc:
+          $ref: "#/components/schemas/Metric"
+        ipm:
+          $ref: "#/components/schemas/Metric"
+        platform_cpi:
+          description: Spend over the installs the Ad Platform reports
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        hook_rate:
+          description: Hook views over impressions, 0..1. Not pending and null for a Creative without video
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        dn_age:
+          anyOf:
+            - $ref: "#/components/schemas/CohortAge"
+            - type: "null"
+          example: d7
+          description: The Cohort Age revenue_dn of this day was read at; null on totals and when no age has data
+        date:
+          type: string
+          format: date
+          example: 2026-12-12
+      required:
+        - spend
+        - impressions
+        - link_clicks
+        - cpm
+        - ctr
+        - installs
+        - platform_installs
+        - cpi
+        - revenue_d0
+        - roas_d0
+        - revenue_dn
+        - roas_dn
+        - cpc
+        - ipm
+        - platform_cpi
+        - hook_rate
+        - dn_age
+        - date
+    DataFreshness:
+      type: object
+      properties:
+        delivery_synced_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
+        cohort_synced_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
+      required:
+        - delivery_synced_at
+        - cohort_synced_at
     DataHealthAlert:
       type: object
       properties:
@@ -5682,6 +7544,20 @@ components:
       required:
         - grant
         - revoke
+    PlatformHookRate:
+      type: object
+      properties:
+        platform:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+          example: meta
+        hook_rate:
+          description: Hook views over impressions of this Ad Platform, in percent
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+      required:
+        - platform
+        - hook_rate
     PlatformMedia:
       type: object
       properties:
@@ -5948,6 +7824,22 @@ components:
         - refund_rate
         - iap_verified
         - fees
+    RevenueSplit:
+      type: object
+      properties:
+        ad:
+          $ref: "#/components/schemas/Metric"
+        iap:
+          $ref: "#/components/schemas/Metric"
+        sub:
+          $ref: "#/components/schemas/Metric"
+        counted:
+          $ref: "#/components/schemas/Metric"
+      required:
+        - ad
+        - iap
+        - sub
+        - counted
     RevenueStream:
       type: string
       enum:

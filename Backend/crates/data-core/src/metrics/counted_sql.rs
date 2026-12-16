@@ -12,3 +12,23 @@ pub fn counted_revenue_sql(age: &str) -> String {
          (f.sub_rev ->> {age})::numeric, rs.iap_share, rs.sub_share)"
     )
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stream {
+    Ad,
+    Iap,
+    Sub,
+}
+
+// The counted part of one stream of row `f` at the Cohort Age held by `age`: Ad Revenue whole, IAP and Subscription
+// Revenue times their share, and 0 for a stream the App does not count, so it never holds the row back. Each part is
+// rounded to 6 places as counted_revenue is, so the three parts sum to the counted revenue they split, give or take
+// one rounding step per part.
+pub fn counted_stream_sql(stream: Stream, age: &str) -> String {
+    let (column, share) = match stream {
+        Stream::Ad => return format!("round((f.ad_rev ->> {age})::numeric, 6)"),
+        Stream::Iap => ("iap_rev", "rs.iap_share"),
+        Stream::Sub => ("sub_rev", "rs.sub_share"),
+    };
+    format!("CASE WHEN coalesce({share}, 0) = 0 THEN 0 ELSE round((f.{column} ->> {age})::numeric * {share}, 6) END")
+}

@@ -1,0 +1,23 @@
+{
+  "valid": {
+    "detail": {
+      "app_ids": ["1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e"],
+      "creative_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c6d",
+      "range": {
+        "from": "2026-12-01",
+        "to": "2026-12-07"
+      }
+    }
+  },
+  "invalid": {
+    "range_missing": {
+      "base": "detail",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/range"
+        }
+      ]
+    }
+  }
+}

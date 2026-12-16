@@ -41,7 +41,11 @@ pub const FORMULA_B: &str = "00000000-0000-4000-8000-0000000000f2";
 pub const NOW: &str = "2026-12-14T03:00:00Z";
 
 pub fn fixed_clock() -> data_core::writer::Clock {
-    let now: DateTime<Utc> = DateTime::parse_from_rfc3339(NOW).unwrap().with_timezone(&Utc);
+    clock_at(NOW)
+}
+
+pub fn clock_at(now: &str) -> data_core::writer::Clock {
+    let now: DateTime<Utc> = DateTime::parse_from_rfc3339(now).unwrap().with_timezone(&Utc);
     Arc::new(move || now)
 }
 
@@ -50,10 +54,14 @@ pub fn app(pool: PgPool) -> axum::Router {
 }
 
 pub fn app_with_lookback(pool: PgPool, lookback_days: u32) -> axum::Router {
+    app_at(pool, NOW, lookback_days)
+}
+
+pub fn app_at(pool: PgPool, now: &str, lookback_days: u32) -> axum::Router {
     router(
         AnalyticsState {
             pool,
-            clock: fixed_clock(),
+            clock: clock_at(now),
             lookback_days,
         },
         TOKEN,

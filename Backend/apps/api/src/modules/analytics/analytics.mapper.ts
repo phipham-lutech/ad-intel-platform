@@ -1,3 +1,5 @@
+import { mapMeasure } from "./report.mapper";
+
 import type { CreativeFacts, FormulaWeights, RecommendationHeader } from "./analytics.repository";
 import type {
   AnalyticsCampaignDetail,
@@ -132,6 +134,14 @@ export function mapCreativeRow(row: ContractCreativeRow, facts: CreativeFacts | 
     spend: row.spend_usd,
     ipm: metric(row.ipm, row.mmp_pending),
     hook_rate: metric(row.hook_rate, false),
+    impressions: metric(row.impressions, false),
+    ctr: mapMeasure(row.ctr),
+    cpm: mapMeasure(row.cpm),
+    platform_installs: mapMeasure(row.platform_installs),
+    platform_cpi: mapMeasure(row.platform_cpi),
+    campaign_count: row.campaign_count,
+    first_delivery_date: row.first_delivery_date,
+    last_delivery_date: row.last_delivery_date,
     score: row.score,
     label: row.label,
     platform_only: row.platform_only,
@@ -257,6 +267,14 @@ export function mapCampaignDetail(
         spend: child.spend_usd,
         ipm: metric(null, false),
         hook_rate: metric(null, false),
+        impressions: metric(null, false),
+        ctr: metric(null, false),
+        cpm: metric(null, false),
+        platform_installs: metric(null, false),
+        platform_cpi: metric(null, false),
+        campaign_count: 1,
+        first_delivery_date: null,
+        last_delivery_date: null,
         score: child.score,
         label: child.label,
         platform_only: false,

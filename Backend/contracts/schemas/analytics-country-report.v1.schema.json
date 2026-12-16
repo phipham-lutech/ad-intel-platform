@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.adintel.internal/schemas/analytics-country-report.v1.schema.json",
+  "title": "AnalyticsCountryReport",
+  "description": "Figures of one Campaign per country over a range, read from the daily country tables.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "range", "freshness", "totals", "rows"],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "range": {
+      "$ref": "common.v1.schema.json#/$defs/DateRange"
+    },
+    "freshness": {
+      "$ref": "analytics-daily-report.v1.schema.json#/$defs/Freshness"
+    },
+    "totals": {
+      "$ref": "#/$defs/CountryFigures"
+    },
+    "rows": {
+      "type": "array",
+      "description": "Highest Spend first.",
+      "minItems": 0,
+      "maxItems": 300,
+      "items": {
+        "$ref": "#/$defs/CountryRow"
+      }
+    }
+  },
+  "$defs": {
+    "AnalyticsCountryReportQuery": {
+      "type": "object",
+      "description": "JSON body of POST /internal/analytics/country-report, sent by api after Permission and App Scope checks.",
+      "additionalProperties": false,
+      "required": ["app_ids", "campaign_id", "range"],
+      "properties": {
+        "app_ids": {
+          "type": "array",
+          "description": "App Scope resolved by api. Empty means the user may see no App and the response has no rows, never all Apps.",
+          "minItems": 0,
+          "maxItems": 1000,
+          "items": {
+            "$ref": "common.v1.schema.json#/$defs/Uuid"
+          }
+        },
+        "campaign_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "range": {
+          "$ref": "common.v1.schema.json#/$defs/DateRange"
+        }
+      }
+    },
+    "CountryCode": {
+      "description": "ISO 3166-1 alpha-2, upper case. ZZ is unknown.",
+      "type": "string",
+      "pattern": "^[A-Z][A-Z]$"
+    },
+    "CountryFigures": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "spend_usd",
+        "impressions",
+        "link_clicks",
+        "cpm",
+        "ctr",
+        "installs",
+        "platform_installs",
+        "cpi",
+        "earned_d0",
+        "roas_d0",
+        "earned_dn",
+        "roas_dn"
+      ],
+      "properties": {
+        "spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money"
+        },
+        "impressions": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure"
+        },
+        "link_clicks": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure"
+        },
+        "cpm": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure"
+        },
+        "ctr": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+          "description": "Link clicks over impressions, 0..1."
+        },
+        "installs": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+          "description": "Attributed Installs (Adjust)."
+        },
+        "platform_installs": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+          "description": "Click-through plus view-through installs the Ad Platform reports."
+        },
+        "cpi": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure"
+        },
+        "earned_d0": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/RevenueSplit"
+        },
+        "roas_d0": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/RevenueSplit"
+        },
+        "earned_dn": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/RevenueSplit"
+        },
+        "roas_dn": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/RevenueSplit"
+        }
+      }
+    },
+    "CountryRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["country_code", "figures"],
+      "properties": {
+        "country_code": {
+          "$ref": "#/$defs/CountryCode"
+        },
+        "figures": {
+          "$ref": "#/$defs/CountryFigures"
+        }
+      }
+    }
+  }
+}

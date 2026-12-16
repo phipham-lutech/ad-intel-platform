@@ -2,7 +2,10 @@ import {
   analyticsCampaignDetailV1,
   analyticsCampaignListV1,
   analyticsCohortCurveV1,
+  analyticsCountryReportV1,
+  analyticsCreativeDetailV1,
   analyticsCreativeListV1,
+  analyticsDailyReportV1,
   analyticsOverviewV1,
   commonV1,
 } from "@adintel/contracts";
@@ -19,6 +22,12 @@ export const AnalyticsCreativeListQuery = analyticsCreativeListV1.AnalyticsCreat
 export const AnalyticsCreativeList = analyticsCreativeListV1.AnalyticsCreativeList;
 export const AnalyticsCohortCurveQuery = analyticsCohortCurveV1.AnalyticsCohortCurveQuery;
 export const AnalyticsCohortCurve = analyticsCohortCurveV1.AnalyticsCohortCurve;
+export const AnalyticsDailyReportQuery = analyticsDailyReportV1.AnalyticsDailyReportQuery;
+export const AnalyticsDailyReport = analyticsDailyReportV1.AnalyticsDailyReport;
+export const AnalyticsCountryReportQuery = analyticsCountryReportV1.AnalyticsCountryReportQuery;
+export const AnalyticsCountryReport = analyticsCountryReportV1.AnalyticsCountryReport;
+export const AnalyticsCreativeDetailQuery = analyticsCreativeDetailV1.AnalyticsCreativeDetailQuery;
+export const AnalyticsCreativeDetail = analyticsCreativeDetailV1.AnalyticsCreativeDetail;
 export const CreativeAttribute = commonV1.CreativeAttribute;
 export const AttributeValue = commonV1.AttributeValue;
 
@@ -34,6 +43,17 @@ export type AnalyticsCreativeList = analyticsCreativeListV1.AnalyticsCreativeLis
 export type CreativeRow = analyticsCreativeListV1.CreativeRow;
 export type AnalyticsCohortCurveQuery = analyticsCohortCurveV1.AnalyticsCohortCurveQuery;
 export type AnalyticsCohortCurve = analyticsCohortCurveV1.AnalyticsCohortCurve;
+export type AnalyticsDailyReportQuery = analyticsDailyReportV1.AnalyticsDailyReportQuery;
+export type AnalyticsDailyReport = analyticsDailyReportV1.AnalyticsDailyReport;
+export type Measure = analyticsDailyReportV1.Measure;
+export type InternalRevenueSplit = analyticsDailyReportV1.RevenueSplit;
+export type InternalDailyFigures = analyticsDailyReportV1.DailyFigures;
+export type InternalFreshness = analyticsDailyReportV1.Freshness;
+export type AnalyticsCountryReportQuery = analyticsCountryReportV1.AnalyticsCountryReportQuery;
+export type AnalyticsCountryReport = analyticsCountryReportV1.AnalyticsCountryReport;
+export type InternalCountryFigures = analyticsCountryReportV1.CountryFigures;
+export type AnalyticsCreativeDetailQuery = analyticsCreativeDetailV1.AnalyticsCreativeDetailQuery;
+export type AnalyticsCreativeDetail = analyticsCreativeDetailV1.AnalyticsCreativeDetail;
 export type Gates = commonV1.Gates;
 export type CohortAge = commonV1.CohortAge;
 export type CreativeAttribute = commonV1.CreativeAttribute;

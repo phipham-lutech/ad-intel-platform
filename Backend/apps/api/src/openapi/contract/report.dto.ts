@@ -1,0 +1,153 @@
+import { ApiProperty } from "@nestjs/swagger";
+
+import { COHORT_AGE_VALUES, dateProperty, dateTimeProperty, decimalProperty, Metric } from "./common.dto";
+
+import type { CohortAge } from "./common.dto";
+
+const MONEY_DESCRIPTION = "USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0";
+const ROAS_DESCRIPTION = "Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%";
+
+export class RevenueSplit {
+  @ApiProperty({ type: () => Metric })
+  ad!: Metric;
+
+  @ApiProperty({ type: () => Metric })
+  iap!: Metric;
+
+  @ApiProperty({ type: () => Metric })
+  sub!: Metric;
+
+  @ApiProperty({ type: () => Metric })
+  counted!: Metric;
+}
+
+export class DataFreshness {
+  @dateTimeProperty("2026-12-16T03:15:00.000Z", true)
+  delivery_synced_at!: string | null;
+
+  @dateTimeProperty("2026-12-16T02:00:00.000Z", true)
+  cohort_synced_at!: string | null;
+}
+
+export class CountryFigures {
+  @decimalProperty("320.4500")
+  spend!: string;
+
+  @ApiProperty({ type: () => Metric })
+  impressions!: Metric;
+
+  @ApiProperty({ type: () => Metric })
+  link_clicks!: Metric;
+
+  @ApiProperty({ type: () => Metric })
+  cpm!: Metric;
+
+  @ApiProperty({ type: () => Metric, description: "Link clicks over impressions, 0..1" })
+  ctr!: Metric;
+
+  @ApiProperty({ type: () => Metric, description: "Attributed Installs from Adjust" })
+  installs!: Metric;
+
+  @ApiProperty({ type: () => Metric, description: "Installs the Ad Platform reports (click-through + view-through)" })
+  platform_installs!: Metric;
+
+  @ApiProperty({ type: () => Metric })
+  cpi!: Metric;
+
+  @ApiProperty({ type: () => RevenueSplit, description: `Cohort revenue at d0. ${MONEY_DESCRIPTION}` })
+  revenue_d0!: RevenueSplit;
+
+  @ApiProperty({ type: () => RevenueSplit, description: ROAS_DESCRIPTION })
+  roas_d0!: RevenueSplit;
+
+  @ApiProperty({
+    type: () => RevenueSplit,
+    description: `Per install day the oldest Cohort Age that day has reached and has data for. ${MONEY_DESCRIPTION}`,
+  })
+  revenue_dn!: RevenueSplit;
+
+  @ApiProperty({ type: () => RevenueSplit, description: ROAS_DESCRIPTION })
+  roas_dn!: RevenueSplit;
+}
+
+export class DailyFigures extends CountryFigures {
+  @ApiProperty({ type: () => Metric })
+  cpc!: Metric;
+
+  @ApiProperty({ type: () => Metric })
+  ipm!: Metric;
+
+  @ApiProperty({ type: () => Metric, description: "Spend over the installs the Ad Platform reports" })
+  platform_cpi!: Metric;
+
+  @ApiProperty({
+    type: () => Metric,
+    description: "Hook views over impressions, 0..1. Not pending and null for a Creative without video",
+  })
+  hook_rate!: Metric;
+
+  @ApiProperty({
+    enum: COHORT_AGE_VALUES,
+    enumName: "CohortAge",
+    nullable: true,
+    example: "d7",
+    description: "The Cohort Age revenue_dn of this day was read at; null on totals and when no age has data",
+  })
+  dn_age!: CohortAge | null;
+}
+
+export class DailyRow extends DailyFigures {
+  @dateProperty()
+  date!: string;
+}
+
+export class DailyReport {
+  @dateProperty("2026-11-17")
+  from!: string;
+
+  @dateProperty("2026-12-16")
+  to!: string;
+
+  @ApiProperty({ type: () => DataFreshness })
+  freshness!: DataFreshness;
+
+  @ApiProperty({ type: () => DailyFigures })
+  totals!: DailyFigures;
+
+  @ApiProperty({
+    type: () => DailyRow,
+    isArray: true,
+    description: "Every day with Delivery in the range, oldest first",
+  })
+  days!: DailyRow[];
+}
+
+export class CountryRow extends CountryFigures {
+  @ApiProperty({
+    type: String,
+    pattern: "^[A-Z]{2}$",
+    example: "VN",
+    description: "ISO 3166-1 alpha-2; ZZ is unknown",
+  })
+  country_code!: string;
+}
+
+export class CountryReport {
+  @dateProperty("2026-11-17")
+  from!: string;
+
+  @dateProperty("2026-12-16")
+  to!: string;
+
+  @ApiProperty({ type: () => DataFreshness })
+  freshness!: DataFreshness;
+
+  @ApiProperty({
+    type: () => CountryFigures,
+    description: "Totals over the country tables; may differ slightly from the DailyReport",
+  })
+  totals!: CountryFigures;
+
+  @ApiProperty({ type: () => CountryRow, isArray: true, description: "Highest Spend first" })
+  rows!: CountryRow[];
+}

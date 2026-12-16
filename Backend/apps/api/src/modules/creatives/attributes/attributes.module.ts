@@ -14,12 +14,14 @@ import { NamingService } from "./naming.service";
 import { PgAttributeRepository } from "./pg-attribute-repository";
 import { PgCreativeDetailReader } from "./pg-creative-detail-reader";
 import { PgCatalogRepository, PgNamingRepository } from "./pg-naming-repository";
+import { AnalyticsModule } from "../../analytics/analytics.module";
+import { AnalyticsService } from "../../analytics/analytics.service";
 import { AuthModule, PG_POOL } from "../../iam/auth/auth.module";
 
 import type { Pool } from "pg";
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, AnalyticsModule],
   controllers: [CreativeAttributesController, NamingConventionsController],
   providers: [
     AttributesService,
@@ -30,8 +32,8 @@ import type { Pool } from "pg";
     { provide: CATALOG_REPOSITORY, useFactory: (pool: Pool) => new PgCatalogRepository(pool), inject: [PG_POOL] },
     {
       provide: CREATIVE_DETAIL_READER,
-      useFactory: (pool: Pool) => new PgCreativeDetailReader(pool),
-      inject: [PG_POOL],
+      useFactory: (pool: Pool, analytics: AnalyticsService) => new PgCreativeDetailReader(pool, analytics),
+      inject: [PG_POOL, AnalyticsService],
     },
   ],
   exports: [AttributesService, NamingService, AttributeCatalogService],

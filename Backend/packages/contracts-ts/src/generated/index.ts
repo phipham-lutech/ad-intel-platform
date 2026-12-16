@@ -3,7 +3,10 @@
 import * as analyticsCampaignDetailV1 from "./analytics-campaign-detail.v1";
 import * as analyticsCampaignListV1 from "./analytics-campaign-list.v1";
 import * as analyticsCohortCurveV1 from "./analytics-cohort-curve.v1";
+import * as analyticsCountryReportV1 from "./analytics-country-report.v1";
+import * as analyticsCreativeDetailV1 from "./analytics-creative-detail.v1";
 import * as analyticsCreativeListV1 from "./analytics-creative-list.v1";
+import * as analyticsDailyReportV1 from "./analytics-daily-report.v1";
 import * as analyticsOverviewV1 from "./analytics-overview.v1";
 import * as commonV1 from "./common.v1";
 import * as enrichmentCreativesV1 from "./enrichment-creatives.v1";
@@ -18,7 +21,10 @@ export {
   analyticsCampaignDetailV1,
   analyticsCampaignListV1,
   analyticsCohortCurveV1,
+  analyticsCountryReportV1,
+  analyticsCreativeDetailV1,
   analyticsCreativeListV1,
+  analyticsDailyReportV1,
   analyticsOverviewV1,
   commonV1,
   enrichmentCreativesV1,
@@ -34,7 +40,10 @@ export const registry = {
   "analytics-campaign-detail.v1": analyticsCampaignDetailV1,
   "analytics-campaign-list.v1": analyticsCampaignListV1,
   "analytics-cohort-curve.v1": analyticsCohortCurveV1,
+  "analytics-country-report.v1": analyticsCountryReportV1,
+  "analytics-creative-detail.v1": analyticsCreativeDetailV1,
   "analytics-creative-list.v1": analyticsCreativeListV1,
+  "analytics-daily-report.v1": analyticsDailyReportV1,
   "analytics-overview.v1": analyticsOverviewV1,
   "common.v1": commonV1,
   "enrichment-creatives.v1": enrichmentCreativesV1,
