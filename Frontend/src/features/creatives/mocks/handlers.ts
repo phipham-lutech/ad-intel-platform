@@ -2,6 +2,7 @@ import { http, HttpResponse } from "msw";
 
 import { API_BASE_PATH } from "../../../api/client";
 
+import { windowOf } from "./delivery";
 import { createCreativeStore, MockHttpError } from "./store";
 
 import type { Schemas } from "../../../api/client";
@@ -33,7 +34,12 @@ export const creativeHandlers: HttpHandler[] = [
   http.post(`${ROOT}/creatives/merge`, ({ request }) =>
     respond(async () => store.merge((await request.json()) as Schemas["CreativeMergeRequest"])),
   ),
-  http.get(`${ROOT}/creatives/:id`, ({ params }) => respond(() => store.get(String(params["id"])))),
+  http.get(`${ROOT}/creatives/:id`, ({ params, request }) =>
+    respond(() => store.get(String(params["id"]), windowOf(new URL(request.url).searchParams))),
+  ),
+  http.get(`${ROOT}/creatives/:id/daily`, ({ params, request }) =>
+    respond(() => store.daily(String(params["id"]), windowOf(new URL(request.url).searchParams))),
+  ),
   http.put(`${ROOT}/creatives/:id/attributes`, ({ params, request }) =>
     respond(async () => {
       const body = (await request.json()) as Schemas["CreativeAttributesUpdate"];

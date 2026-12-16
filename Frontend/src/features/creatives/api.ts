@@ -4,10 +4,13 @@ import { getClient, unwrap } from "../../app/api";
 import { DEFAULT_FILTERS, resolveRange } from "../../components/filters";
 
 import type { ApiClient, ApiError, Schemas } from "../../api/client";
-import type { FilterState } from "../../components/filters";
+import type { DateWindow, FilterState } from "../../components/filters";
+import type { CreativeDetail, CreativePage, DailyReport } from "./contract";
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 
 type Detail = Schemas["CreativeDetail"];
+
+export const SUMMARY_LIMIT = 200;
 
 export interface CreativeQueryOptions {
   label?: Schemas["Label"] | undefined;
@@ -62,18 +65,28 @@ export const buildCreativeQuery = (filters: FilterState, options: CreativeQueryO
 export const useCreatives = (
   filters: FilterState,
   options: CreativeQueryOptions = {},
-): UseQueryResult<Schemas["CreativePage"], ApiError> =>
-  useQuery<Schemas["CreativePage"], ApiError>({
+): UseQueryResult<CreativePage, ApiError> =>
+  useQuery<CreativePage, ApiError>({
     queryKey: ["creatives", "list", filters, options],
     queryFn: async () =>
       unwrap(await getClient().GET("/creatives", { params: { query: buildCreativeQuery(filters, options) } })),
     placeholderData: keepPreviousData,
   });
 
-export const useCreative = (id: string): UseQueryResult<Detail, ApiError> =>
-  useQuery<Detail, ApiError>({
-    queryKey: ["creatives", "detail", id],
-    queryFn: async () => unwrap(await getClient().GET("/creatives/{id}", { params: { path: { id } } })),
+export const useCreativeSummary = (filters: FilterState): UseQueryResult<CreativePage, ApiError> =>
+  useCreatives(filters, { sort: "spend", order: "desc", limit: SUMMARY_LIMIT });
+
+export const useCreative = (id: string, window: DateWindow): UseQueryResult<CreativeDetail, ApiError> =>
+  useQuery<CreativeDetail, ApiError>({
+    queryKey: ["creatives", "detail", id, window.from, window.to],
+    queryFn: async () => unwrap(await getClient().GET("/creatives/{id}", { params: { path: { id }, query: window } })),
+  });
+
+export const useCreativeDaily = (id: string, window: DateWindow): UseQueryResult<DailyReport, ApiError> =>
+  useQuery<DailyReport, ApiError>({
+    queryKey: ["creatives", "daily", id, window.from, window.to],
+    queryFn: async () =>
+      unwrap(await getClient().GET("/creatives/{id}/daily", { params: { path: { id }, query: window } })),
   });
 
 const useCreativeMutation = <V>(

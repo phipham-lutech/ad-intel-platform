@@ -4,6 +4,7 @@ import { toScore } from "../../../app/adapters";
 import { cn } from "../../../components/cn";
 import { formatUsd } from "../../../components/format";
 import { ScoreBar } from "../../../components/ScoreBar";
+import { fmt, MetricText } from "../display";
 
 import { AttributeChips } from "./AttributeChips";
 import { CreativeLabel, PlatformList } from "./CreativeColumns";
@@ -65,6 +66,20 @@ export function CreativeGrid({ rows, selectedIds, onToggle, onOpen, selectable }
               <span className="num">{formatUsd(row.spend)}</span>
               <ScoreBar score={toScore(row.score)} />
             </div>
+            <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 text-caption">
+              <dt className="text-foreground-muted">{t("columns.impressions")}</dt>
+              <dd className="num">
+                <MetricText metric={row.impressions} format={fmt.integer} />
+              </dd>
+              <dt className="text-foreground-muted">{t("columns.ctr")}</dt>
+              <dd className="num">
+                <MetricText metric={row.ctr} format={fmt.ratio} />
+              </dd>
+              <dt className="text-foreground-muted">{t("columns.platformInstalls")}</dt>
+              <dd className="num">
+                <MetricText metric={row.platform_installs} format={fmt.integer} />
+              </dd>
+            </dl>
             <div className="text-caption text-foreground-muted">
               <PlatformList platforms={row.platforms} />
             </div>

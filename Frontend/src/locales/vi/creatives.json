@@ -1,8 +1,6 @@
 {
   "page": {
-    "title": "Creative",
-    "count": "{{count}} creative",
-    "countMore": "{{count}}+ creative"
+    "title": "Creative"
   },
   "tabs": {
     "aria": "Lọc theo Label",
@@ -34,7 +32,18 @@
     "hookRate": "Hook Rate",
     "score": "Score",
     "label": "Label",
-    "attributes": "Attribute"
+    "attributes": "Attribute",
+    "campaigns": "Campaign",
+    "delivery": "Ngày chạy",
+    "impressions": "Impr",
+    "ctr": "CTR",
+    "cpm": "CPM",
+    "installs": "Installs",
+    "cpi": "CPI",
+    "platformInstalls": "Installs (Meta báo)",
+    "platformCpi": "CPI (Meta báo)",
+    "roasD0": "ROAS D0",
+    "roasDn": "ROAS Dn"
   },
   "list": {
     "caption": "Danh sách creative",
@@ -45,7 +54,8 @@
     "noLabel": "Chưa đánh giá",
     "noAttributes": "Chưa có attribute tin cậy",
     "moreAttributes": "+{{count}}",
-    "openCreative": "Mở {{name}}"
+    "openCreative": "Mở {{name}}",
+    "noDelivery": "Chưa có Delivery"
   },
   "merge": {
     "title": "Gộp creative",
@@ -63,10 +73,19 @@
     "preview": "Preview",
     "previewFallback": "Chưa có ảnh xem trước",
     "metrics": "Chỉ số",
-    "hookRateCrossPlatform": "Creative chạy nhiều Ad Platform, xem Hook Rate trong từng Evaluation",
+    "hookRateCrossPlatform": "Creative chạy nhiều Ad Platform, Hook Rate không so chéo được; xem theo từng Ad Platform",
     "platformOnly": "Evaluation platform-only",
     "openPreview": "Xem preview quảng cáo",
-    "openPreviewAria": "Xem preview quảng cáo (mở tab mới)"
+    "openPreviewAria": "Xem preview quảng cáo (mở tab mới)",
+    "dailyTitle": "Theo ngày",
+    "dailyAria": "Spend, Hook Rate và CTR theo ngày",
+    "day": "Ngày",
+    "noDelivery": "Không có Delivery trong khoảng ngày này",
+    "noDeliveryHint": "Đổi khoảng ngày ở bộ lọc phía trên để xem những ngày Creative có chạy",
+    "noPreviewPage": "Ad Platform chưa trả trang preview cho Creative này",
+    "mediaColumn": "Media của Creative",
+    "ran": "Chạy {{window}}",
+    "synced": "Đồng bộ {{time}}"
   },
   "attributes": {
     "title": "Attribute",
@@ -129,7 +148,8 @@
     },
     "linkConfidence": "Độ khớp {{value}}",
     "empty": "Chưa có Platform Media",
-    "linkSourceHeader": "Nguồn gộp"
+    "linkSourceHeader": "Nguồn gộp",
+    "ref": "Media ID"
   },
   "evaluations": {
     "title": "Evaluation theo Ad Platform",
@@ -142,7 +162,9 @@
     "trust": "Data Trust",
     "gates": "Gates",
     "empty": "Chưa có Evaluation",
-    "emptyHint": "Creative cần đủ Spend để được chấm"
+    "emptyHint": "Creative cần đủ Spend để được chấm",
+    "reasonNoSpend": "Không có Spend trong khoảng ngày đang chọn",
+    "reasonNoCohort": "Chưa có Installs của Adjust ở cấp Creative, trong khi Gate Installs (G3) cần số này. Evaluation chạy khi có Cohort."
   },
   "errors": {
     "generic": "Không tải được dữ liệu",
@@ -155,5 +177,67 @@
     "video": "Video",
     "image": "Ảnh",
     "playable": "Playable"
+  },
+  "metric": {
+    "notApplicable": "Không áp dụng",
+    "pendingPlatform": "Ad Platform chưa trả số này",
+    "pendingMmp": "Adjust chưa trả số liệu cấp Creative",
+    "hookRateImage": "Creative ảnh hoặc playable không có lượt xem 3 giây",
+    "hookRateNoViews": "Ad Platform không trả lượt xem 3 giây cho Creative này",
+    "platformReported": "Meta báo",
+    "platformReportedTip": "Số Meta tự báo (click-through + view-through), không phải Attributed Install của Adjust",
+    "mmp": "Adjust"
+  },
+  "summary": {
+    "creatives": "Creative",
+    "spend": "Spend",
+    "withAi": "có attribute AI",
+    "multiCampaign": "chạy ở từ 2 Campaign",
+    "latestDelivery": "Delivery mới nhất",
+    "noDelivery": "Chưa có Delivery",
+    "unavailable": "Không tải được số tổng hợp",
+    "scope": "Tính trên mọi Creative theo bộ lọc App, OS, Ad Platform và khoảng ngày (tối đa {{limit}}), không theo tab Label và ô tìm kiếm",
+    "scopeLabel": "Phạm vi số tổng hợp"
+  },
+  "campaigns": {
+    "title": "Chạy trong Campaign",
+    "caption": "Campaign có dùng Creative này",
+    "campaign": "Campaign",
+    "status": "Trạng thái",
+    "open": "Mở Campaign {{name}}",
+    "empty": "Chưa thấy Campaign nào",
+    "emptyHint": "Chưa có Ad nào dùng Creative này"
+  },
+  "ads": {
+    "title": "Ads",
+    "caption": "Ads dùng Creative này",
+    "ad": "Ad",
+    "campaign": "Campaign",
+    "empty": "Chưa có Ad"
+  },
+  "status": {
+    "active": "Đang chạy",
+    "paused": "Tạm dừng"
+  },
+  "ai": {
+    "title": "Phân tích AI",
+    "none": "Chưa có phân tích AI cho Creative này",
+    "byline": "{{model}} · {{time}}",
+    "noSummary": "Model không trả tóm tắt, xem kết quả gốc bên dưới",
+    "raw": "Kết quả gốc (JSON)"
+  },
+  "provenance": {
+    "title": "Nguồn dữ liệu",
+    "delivery": "Delivery",
+    "syncedAt": "đồng bộ lúc",
+    "window": "Khoảng có Delivery",
+    "cohort": "Cohort Adjust",
+    "cohortMissing": "Adjust chưa trả số liệu cấp Creative",
+    "adIds": "Ad ID trên Ad Platform",
+    "moreAds": "+{{count}} Ad khác",
+    "media": "Platform Media",
+    "mediaLink": "gộp bằng {{source}}, độ khớp {{value}}",
+    "attributes": "Attribute theo nguồn",
+    "ai": "Model AI"
   }
 }

@@ -40,7 +40,30 @@ describe("Creatives list", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Creative" })).toBeInTheDocument();
     const rows = await waitForRows();
     expect(rows).toHaveLength(24);
-    expect(within(rows[0] as HTMLElement).getByText(/^\$/)).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).getAllByText(/^\$/).length).toBeGreaterThan(0);
+  });
+
+  it("summarises every creative in scope above the table", async () => {
+    await mount("/creatives");
+    await waitForRows();
+    expect(await screen.findByLabelText("Phạm vi số tổng hợp")).toBeInTheDocument();
+    expect(screen.getByText("có attribute AI")).toBeInTheDocument();
+    expect(screen.getByText("Delivery mới nhất")).toBeInTheDocument();
+    expect(await screen.findByText("Spend", { selector: "span" })).toBeInTheDocument();
+  });
+
+  it("labels platform-reported installs and CPI as Meta báo and shows the delivery window", async () => {
+    await mount("/creatives");
+    const rows = await waitForRows();
+    expect(screen.getByRole("columnheader", { name: /Installs \(Meta báo\)/ })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /CPI \(Meta báo\)/ })).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).getByText(/^\d{2}\/\d{2} – \d{2}\/\d{2}$/)).toBeInTheDocument();
+  });
+
+  it("shows Không áp dụng for the hook rate of an image creative", async () => {
+    await mount("/creatives?platform=meta");
+    await waitForRows();
+    expect(screen.getAllByText("Không áp dụng").length).toBeGreaterThan(0);
   });
 
   it("sorts by spend descending by default and flips when the Spend header is clicked", async () => {

@@ -66,14 +66,6 @@ describe("Creative detail: loading and errors", () => {
 });
 
 describe("Creative detail: preview", () => {
-  it("shows Hook Rate as an already-scaled percent from the API", async () => {
-    const detail = { ...createCreativeStore().get(uuid(1, 2)), hook_rate: { pending: false, value: "24.5000" } };
-    server.use(http.get("*/api/v1/creatives/:id", () => HttpResponse.json(detail)));
-    await mount(`/creatives/${uuid(1, 2)}`);
-    const preview = await screen.findByRole("region", { name: "Preview" });
-    expect(await within(preview).findByText("24.5%")).toBeInTheDocument();
-  });
-
   it("opens the Ad Platform preview page of a video in a new tab instead of playing a file", async () => {
     const detail = { ...createCreativeStore().get(PLAIN_ID), kind: "video", preview_url: "https://fb.me/preview01" };
     server.use(http.get("*/api/v1/creatives/:id", () => HttpResponse.json(detail)));
@@ -106,6 +98,144 @@ describe("Creative detail: preview", () => {
   it("shows the media kind as a translated label", async () => {
     await mount(`/creatives/${uuid(1, 3)}`);
     expect(await screen.findByText("Ảnh")).toBeInTheDocument();
+  });
+});
+
+describe("Creative detail: delivery metrics", () => {
+  const strip = async (): Promise<HTMLElement> => screen.findByRole("group", { name: "Chỉ số" });
+
+  it("labels platform-reported installs and CPI as Meta báo and keeps Adjust IPM pending with a reason", async () => {
+    await mount(`/creatives/${uuid(1, 2)}`);
+    const kpis = await strip();
+    const installs = within(kpis).getByTestId("kpi-platformInstalls");
+    expect(installs).toHaveTextContent(/^InstallsMeta báo[\d,]+$/);
+    expect(within(kpis).getByTestId("kpi-platformCpi")).toHaveTextContent(/^CPIMeta báo\$[\d.,]+$/);
+    expect(within(within(kpis).getByTestId("kpi-ipm")).getByText("Pending")).toBeInTheDocument();
+    expect(within(kpis).queryByTestId("kpi-roasD0")).not.toBeInTheDocument();
+  });
+
+  it("formats the range hook rate as a 0..1 ratio", async () => {
+    const base = createCreativeStore().get(uuid(1, 2));
+    const detail = { ...base, delivery: { ...base.delivery, hook_rate: { pending: false, value: "0.245" } } };
+    server.use(http.get("*/api/v1/creatives/:id", () => HttpResponse.json(detail)));
+    await mount(`/creatives/${uuid(1, 2)}`);
+    expect(within(await strip()).getByTestId("kpi-hookRate")).toHaveTextContent("24.5%");
+  });
+
+  it("withholds the hook rate of a video that runs on several Ad Platforms", async () => {
+    await mount(`/creatives/${LOW_CONFIDENCE_ID}`);
+    const hook = within(await strip()).getByTestId("kpi-hookRate");
+    expect(within(hook).getByText("Pending")).toBeInTheDocument();
+    expect(screen.queryByText("Hook Rate", { selector: "li" })).not.toBeInTheDocument();
+  });
+
+  it("lists the hook rate of each Ad Platform when the creative runs on several", async () => {
+    const base = createCreativeStore().get(LOW_CONFIDENCE_ID);
+    const detail = {
+      ...base,
+      hook_rate_by_platform: [
+        { platform: "meta", hook_rate: { pending: false, value: "30" } },
+        { platform: "tiktok", hook_rate: { pending: false, value: "20" } },
+      ],
+    };
+    server.use(http.get("*/api/v1/creatives/:id", () => HttpResponse.json(detail)));
+    await mount(`/creatives/${LOW_CONFIDENCE_ID}`);
+    expect(within(await strip()).getByTestId("kpi-hookRate")).toHaveTextContent("Meta 30.0% · TikTok 20.0%");
+  });
+
+  it("shows Không áp dụng instead of a hook rate for an image creative", async () => {
+    await mount(`/creatives/${uuid(1, 3)}`);
+    expect(within(await strip()).getByTestId("kpi-hookRate")).toHaveTextContent("Không áp dụng");
+  });
+
+  it("adds ROAS only when the creative has cohort data", async () => {
+    await mount(`/creatives/${PLAIN_ID}`);
+    const kpis = await strip();
+    expect(within(kpis).getByTestId("kpi-roasD0")).toHaveTextContent(/%$/);
+    expect(within(kpis).getByTestId("kpi-roasDn")).toBeInTheDocument();
+  });
+
+  it("shows an empty daily chart that points to the date range when nothing was delivered", async () => {
+    server.use(
+      http.get("*/api/v1/creatives/:id/daily", () =>
+        HttpResponse.json({
+          from: "2026-11-16",
+          to: "2026-12-15",
+          freshness: { delivery_synced_at: null, cohort_synced_at: null },
+          totals: createCreativeStore().get(RICH_ID).delivery,
+          days: [],
+        }),
+      ),
+    );
+    await mount(`/creatives/${RICH_ID}`);
+    expect(await screen.findByText("Không có Delivery trong khoảng ngày này")).toBeInTheDocument();
+  });
+
+  it("keeps the page when only the daily report fails, with a retry inside the chart", async () => {
+    server.use(
+      http.get("*/api/v1/creatives/:id/daily", () =>
+        HttpResponse.json({ code: "INTERNAL", params: {} }, { status: 500 }),
+      ),
+    );
+    await mount(`/creatives/${RICH_ID}`);
+    const chart = await screen.findByRole("region", { name: "Theo ngày" });
+    expect(await within(chart).findByRole("alert", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(within(chart).getByRole("button", { name: "Thử lại" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Chỉ số" })).toBeInTheDocument();
+  });
+});
+
+describe("Creative detail: campaigns, ads and provenance", () => {
+  it("links every campaign to the campaign drawer on the Campaigns page", async () => {
+    const user = userEvent.setup();
+    const router = await mount(`/creatives/${RICH_ID}?os=android`);
+    const table = await screen.findByRole("table", { name: "Campaign có dùng Creative này" });
+    const links = within(table).getAllByRole("link", { name: /^Mở Campaign / });
+    expect(links.length).toBeGreaterThan(0);
+    await user.click(links[0] as HTMLElement);
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/campaigns");
+    });
+    const search: Record<string, unknown> = router.state.location.search;
+    expect(search).toMatchObject({ os: "android" });
+    expect(search["campaign"]).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("lists the ads with their Ad Platform ids, highest Spend first", async () => {
+    await mount(`/creatives/${RICH_ID}`);
+    const table = await screen.findByRole("table", { name: "Ads dùng Creative này" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(within(rows[0] as HTMLElement).getByText(/^1202\d{14}$/)).toBeInTheDocument();
+  });
+
+  it("shows the AI analysis with its model and the raw result", async () => {
+    await mount(`/creatives/${RICH_ID}`);
+    const panel = await screen.findByRole("region", { name: "Phân tích AI" });
+    expect(within(panel).getByText(/gemini-2\.5-flash/)).toBeInTheDocument();
+    expect(within(panel).getByText("Kết quả gốc (JSON)")).toBeInTheDocument();
+  });
+
+  it("shows a dash for an AI analysis whose model is no longer recorded", async () => {
+    const base = createCreativeStore().get(RICH_ID);
+    const analysis = base.ai_analysis ?? { analyzed_at: "2026-12-10T03:00:00+07:00", summary: null, raw: {} };
+    const detail = { ...base, ai_analysis: { ...analysis, model: null } };
+    server.use(http.get("*/api/v1/creatives/:id", () => HttpResponse.json(detail)));
+    await mount(`/creatives/${RICH_ID}`);
+    const panel = await screen.findByRole("region", { name: "Phân tích AI" });
+    expect(within(panel).getByText(/^— · /)).toBeInTheDocument();
+  });
+
+  it("records where every figure came from", async () => {
+    await mount(`/creatives/${RICH_ID}`);
+    const panel = await screen.findByRole("region", { name: "Nguồn dữ liệu" });
+    for (const term of ["Delivery", "Cohort Adjust", "Ad ID trên Ad Platform", "Platform Media", "Model AI"]) {
+      expect(within(panel).getByText(term)).toBeInTheDocument();
+    }
+    const media = createCreativeStore().get(RICH_ID).platform_media;
+    const links = within(panel).getAllByText(/^gộp bằng (Ads Management|pHash|Nhập tay), độ khớp \d\.\d{2}$/);
+    expect(links).toHaveLength(media.length);
+    expect(within(panel).getByText("Adjust chưa trả số liệu cấp Creative")).toBeInTheDocument();
   });
 });
 
@@ -270,8 +400,9 @@ describe("Creative detail: evaluations", () => {
     expect(within(rows[0] as HTMLElement).getByRole("meter")).toBeInTheDocument();
   });
 
-  it("shows an empty state for a creative without evaluations", async () => {
+  it("explains an empty evaluation by the missing Adjust cohort", async () => {
     await mount(`/creatives/${uuid(1, 9)}`);
     expect(await screen.findByText("Chưa có Evaluation")).toBeInTheDocument();
+    expect(screen.getByText(/Gate Installs \(G3\) cần số này/)).toBeInTheDocument();
   });
 });

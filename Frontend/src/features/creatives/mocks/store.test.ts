@@ -17,7 +17,7 @@ describe("creative mock store", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("filters by label and platform and sorts spend descending with pending values last", () => {
+  it("filters by label and platform and sorts missing hook rates last", () => {
     const store = createCreativeStore();
     const winners = store.list(query({ label: "winner", platform: "tiktok" }));
     expect(winners.items.length).toBeGreaterThan(0);
@@ -26,8 +26,8 @@ describe("creative mock store", () => {
       expect(row.platforms).toContain("tiktok");
     }
     const sorted = store.list(query({ sort: "hook_rate", order: "desc", limit: "100" })).items;
-    const pending = sorted.map((row) => row.hook_rate.pending);
-    expect(pending.indexOf(true)).toBeGreaterThanOrEqual(pending.lastIndexOf(false));
+    const missing = sorted.map((row) => row.hook_rate.value === null);
+    expect(missing.indexOf(true)).toBeGreaterThanOrEqual(missing.lastIndexOf(false));
   });
 
   it("returns only creatives without trusted attributes for missing_attributes", () => {
@@ -68,6 +68,28 @@ describe("creative mock store", () => {
     expect(store.get(detail.id).platform_media).toHaveLength(detail.platform_media.length - 1);
     const all = store.get(detail.id).platform_media.map((media) => media.id);
     expect(() => store.split(detail.id, all)).toThrow(MockHttpError);
+  });
+
+  it("reports images without a hook rate and keeps Adjust installs pending at creative level", () => {
+    const store = createCreativeStore();
+    const rows = store.list(query({ limit: "100" })).items;
+    const image = rows.find((row) => row.kind === "image");
+    expect(image?.hook_rate).toEqual({ pending: false, value: null });
+    const detail = store.get(rows.find((row) => row.kind === "video")?.id ?? "");
+    expect(detail.platform_installs.pending).toBe(false);
+    expect(detail.campaigns.length).toBe(detail.campaign_count);
+    expect(detail.ads.map((ad) => Number(ad.spend))).toEqual(
+      [...detail.ads].map((ad) => Number(ad.spend)).sort((a, b) => b - a),
+    );
+  });
+
+  it("returns only days with delivery inside the requested window, oldest first", () => {
+    const store = createCreativeStore();
+    const detail = store.get(store.list(query({ limit: "1" })).items[0]?.id ?? "");
+    const last = detail.last_delivery_date ?? "";
+    const report = store.daily(detail.id, { from: last, to: "2999-01-01" });
+    expect(report.days.map((day) => day.date)).toEqual([last]);
+    expect(store.daily(detail.id, { from: "2000-01-01", to: "2000-01-31" }).days).toEqual([]);
   });
 
   it("answers an unknown id with NOT_FOUND", () => {
