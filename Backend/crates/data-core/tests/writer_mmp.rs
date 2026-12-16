@@ -75,7 +75,27 @@ fn cohort(campaign: &str, installs: Option<i64>, ad_rev_d0: Option<&str>) -> Fac
         mmp_clicks: Some(40),
         mmp_impressions: None,
         finalized: false,
+        country_code: None,
     }))
+}
+
+fn country_cohort(country: &str, installs: i64) -> FactRow {
+    let FactRow::Cohort(mut fact) = cohort("camp-1", Some(installs), Some("1.5")) else {
+        unreachable!()
+    };
+    fact.country_code = Some(country.to_owned());
+    FactRow::Cohort(fact)
+}
+
+async fn stored_countries(db: &TestDb, campaign: Uuid) -> Vec<(String, Option<i64>)> {
+    sqlx::query_as(
+        "SELECT country_code, attributed_installs FROM fact_cohort_country_daily \
+         WHERE install_date = '2026-12-10' AND campaign_id = $1 ORDER BY country_code",
+    )
+    .bind(campaign)
+    .fetch_all(&db.pool)
+    .await
+    .unwrap()
 }
 
 type StoredCohort = (
@@ -335,5 +355,59 @@ async fn the_sink_accepts_an_adjust_batch() {
     .unwrap();
 
     assert_eq!(db.count("fact_cohort_daily").await, 1);
+    db.drop_database().await;
+}
+
+#[tokio::test]
+async fn a_cohort_country_batch_lands_by_country_replaces_its_countries_and_leaves_the_cohort_table_alone() {
+    let Some(url) = database_url() else { return };
+    let Seeded { db, campaign, .. } = seed(&url).await;
+    let writer = PgMmpWriter::new(db.pool.clone());
+
+    let first = batch(
+        message("cohort_country", "2026-12-10", "c1", "2026-12-14T23:30:00+07:00"),
+        vec![country_cohort("US", 7), country_cohort("ZZ", 2)],
+    );
+    let report = writer.write_batch(&first).await.unwrap();
+    assert_eq!((report.matched, report.written, report.stale), (2, 2, false));
+    assert_eq!(
+        stored_countries(&db, campaign).await,
+        vec![("US".to_owned(), Some(7)), ("ZZ".to_owned(), Some(2))]
+    );
+    assert_eq!(db.count("fact_cohort_daily").await, 0);
+    assert_eq!(
+        watermark(&db, "cohort_country", "2026-12-10").await,
+        Some(("ok".to_owned(), Some(first.message.sha256.to_string())))
+    );
+    assert_eq!(watermark(&db, "cohort", "2026-12-10").await, None);
+
+    let again = writer
+        .write_batch(&batch(
+            message("cohort_country", "2026-12-10", "c1", "2026-12-15T00:30:00+07:00"),
+            vec![country_cohort("US", 7), country_cohort("ZZ", 2)],
+        ))
+        .await
+        .unwrap();
+    assert_eq!(again.written, 0, "an unchanged country is not updated");
+
+    let regrouped = writer
+        .write_batch(&batch(
+            message("cohort_country", "2026-12-10", "c2", "2026-12-15T01:30:00+07:00"),
+            vec![country_cohort("US", 9)],
+        ))
+        .await
+        .unwrap();
+    assert_eq!(regrouped.written, 2, "US updated, ZZ removed");
+    assert_eq!(stored_countries(&db, campaign).await, vec![("US".to_owned(), Some(9))]);
+
+    let late = writer
+        .write_batch(&batch(
+            message("cohort_country", "2026-12-10", "c0", "2026-12-14T20:00:00+07:00"),
+            vec![country_cohort("VN", 1)],
+        ))
+        .await
+        .unwrap();
+    assert!(late.stale);
+    assert_eq!(stored_countries(&db, campaign).await, vec![("US".to_owned(), Some(9))]);
     db.drop_database().await;
 }

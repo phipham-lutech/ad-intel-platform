@@ -1,6 +1,7 @@
 use chrono::NaiveDate;
 use serde_json::Value;
 
+use crate::ingest::country::country_code;
 use crate::ingest::mmp::SourceCohortRow;
 use crate::ingest::normalizer::{NormalizeError, NormalizeInput, Normalizer};
 use crate::ingest::rows::SourceRow;
@@ -17,13 +18,25 @@ pub fn is_finalized(install_date: NaiveDate, fetched_on: NaiveDate, max_window_d
 // Adjust Cohort rows (kind cohort): Attributed Installs, Ad/IAP/Subscription Revenue per Cohort Age, retention and the
 // MMP clicks and impressions, by install day, Campaign and optionally Creative. Pending and Zero stay apart: an absent
 // or null column becomes None, a delivered 0 becomes Some(0). SKAN columns are ignored here by construction.
+// The by-country variant (kind cohort_country) reads the same columns plus the country, ZZ when Adjust has none.
 pub struct AdjustCohortNormalizer {
     settings: AdjustSettings,
+    by_country: bool,
 }
 
 impl AdjustCohortNormalizer {
     pub fn new(settings: AdjustSettings) -> Self {
-        Self { settings }
+        Self {
+            settings,
+            by_country: false,
+        }
+    }
+
+    pub fn by_country(settings: AdjustSettings) -> Self {
+        Self {
+            settings,
+            by_country: true,
+        }
     }
 
     fn read(
@@ -41,6 +54,11 @@ impl AdjustCohortNormalizer {
             os: os(index, row, fields::OS)?,
             campaign_external_id: required_text(index, row, fields::CAMPAIGN)?,
             creative_external_id: text(index, row, fields::CREATIVE)?,
+            country_code: if self.by_country {
+                Some(country_code(text(index, row, fields::COUNTRY)?.as_deref()))
+            } else {
+                None
+            },
             attributed_installs: count(index, row, fields::INSTALLS)?,
             ad_rev: age_series(index, row, &fields::AD_REVENUE)?,
             iap_rev: age_series(index, row, &fields::IAP_REVENUE)?,

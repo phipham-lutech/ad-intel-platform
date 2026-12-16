@@ -71,6 +71,31 @@ describe("AdjustClient.fetchReport", () => {
     expect(rows[0]?.cohort.d0?.iap_rev).toBeNull();
   });
 
+  it("includeCountry adds country_code to the dimensions and reads it on every row", async () => {
+    const fetchMock = respond(() =>
+      json({
+        rows: [
+          { day: "2026-12-01", app_token: "tok1", os_name: "ios", campaign_id_network: "c1", country_code: "us" },
+          { day: "2026-12-01", app_token: "tok1", os_name: "ios", campaign_id_network: "c1" },
+        ],
+      }),
+    );
+    const rows = await new AdjustClient({ fetch: fetchMock }).fetchReport(TOKEN, { ...QUERY, includeCountry: true });
+    expect(firstCall(fetchMock).url.searchParams.get("dimensions")).toBe(
+      "day,app_token,os_name,campaign_id_network,country_code",
+    );
+    expect(rows.map((row) => row.country_code)).toEqual(["us", null]);
+  });
+
+  it("leaves the country out of the plain cohort query", async () => {
+    const fetchMock = respond(() =>
+      json({ rows: [{ day: "2026-12-01", app_token: "tok1", os_name: "ios", campaign_id_network: "c1" }] }),
+    );
+    const rows = await new AdjustClient({ fetch: fetchMock }).fetchReport(TOKEN, QUERY);
+    expect(firstCall(fetchMock).url.searchParams.get("dimensions")).not.toContain("country");
+    expect(rows[0]?.country_code).toBeNull();
+  });
+
   it("includeCreative thêm creative_id_network vào dimensions", async () => {
     const fetchMock = respond(() => json({ rows: [] }));
     await new AdjustClient({ fetch: fetchMock }).fetchReport(TOKEN, { ...QUERY, includeCreative: true });

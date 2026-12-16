@@ -24,6 +24,7 @@ export interface AdjustReportQuery {
   readonly toDay: string;
   readonly cohortDays?: readonly number[];
   readonly includeCreative?: boolean;
+  readonly includeCountry?: boolean;
 }
 
 export interface AdjustSkanQuery {
@@ -61,6 +62,7 @@ export function reportParams(query: AdjustReportQuery): Record<string, string> {
     ADJUST_DIMENSIONS.campaign,
   ];
   if (query.includeCreative === true) dimensions.push(ADJUST_DIMENSIONS.creative);
+  if (query.includeCountry === true) dimensions.push(ADJUST_DIMENSIONS.country);
   const metrics: string[] = [
     ADJUST_METRICS.installs,
     ADJUST_METRICS.clicks,

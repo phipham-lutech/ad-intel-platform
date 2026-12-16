@@ -6,18 +6,26 @@ use contracts::ingest_raw_v1::IngestRawKind;
 use crate::ingest::rows::NormalizedBatch;
 use crate::ingest::sink::{BatchSink, SinkError};
 
-// Sends each normalized batch to the store of its kind: delivery facts to the writer, the Campaign and Ad tree to the
-// structure store, the Adjust cohort, active ad revenue and SKAN facts to the MMP writer.
+// Sends each normalized batch to the store of its kind: delivery facts to the writer, by-country delivery to the
+// country writer, the Campaign and Ad tree to the structure store, the Adjust cohort (plain and by country), active ad revenue
+// and SKAN facts to the MMP writer.
 pub struct KindRouter {
     delivery: Arc<dyn BatchSink>,
+    country: Arc<dyn BatchSink>,
     structure: Arc<dyn BatchSink>,
     mmp: Arc<dyn BatchSink>,
 }
 
 impl KindRouter {
-    pub fn new(delivery: Arc<dyn BatchSink>, structure: Arc<dyn BatchSink>, mmp: Arc<dyn BatchSink>) -> Self {
+    pub fn new(
+        delivery: Arc<dyn BatchSink>,
+        country: Arc<dyn BatchSink>,
+        structure: Arc<dyn BatchSink>,
+        mmp: Arc<dyn BatchSink>,
+    ) -> Self {
         Self {
             delivery,
+            country,
             structure,
             mmp,
         }
@@ -29,8 +37,12 @@ impl BatchSink for KindRouter {
     async fn write(&self, batch: &NormalizedBatch) -> Result<(), SinkError> {
         match batch.message.kind {
             IngestRawKind::Delivery => self.delivery.write(batch).await,
+            IngestRawKind::DeliveryCountry => self.country.write(batch).await,
             IngestRawKind::Structure => self.structure.write(batch).await,
-            IngestRawKind::Cohort | IngestRawKind::ActiveAdRevenue | IngestRawKind::Skan => self.mmp.write(batch).await,
+            IngestRawKind::Cohort
+            | IngestRawKind::CohortCountry
+            | IngestRawKind::ActiveAdRevenue
+            | IngestRawKind::Skan => self.mmp.write(batch).await,
         }
     }
 }
@@ -78,18 +90,25 @@ mod tests {
     #[tokio::test]
     async fn every_batch_reaches_the_store_of_its_kind() {
         let delivery = Arc::new(Recording::default());
+        let country = Arc::new(Recording::default());
         let structure = Arc::new(Recording::default());
         let mmp = Arc::new(Recording::default());
-        let router = KindRouter::new(delivery.clone(), structure.clone(), mmp.clone());
+        let router = KindRouter::new(delivery.clone(), country.clone(), structure.clone(), mmp.clone());
 
         router.write(&batch("meta", "delivery")).await.unwrap();
+        router.write(&batch("meta", "delivery_country")).await.unwrap();
         router.write(&batch("meta", "structure")).await.unwrap();
         router.write(&batch("adjust", "cohort")).await.unwrap();
+        router.write(&batch("adjust", "cohort_country")).await.unwrap();
         router.write(&batch("adjust", "active_ad_revenue")).await.unwrap();
         router.write(&batch("adjust", "skan")).await.unwrap();
 
         assert_eq!(*delivery.kinds.lock().unwrap(), vec!["delivery"]);
+        assert_eq!(*country.kinds.lock().unwrap(), vec!["delivery_country"]);
         assert_eq!(*structure.kinds.lock().unwrap(), vec!["structure"]);
-        assert_eq!(*mmp.kinds.lock().unwrap(), vec!["cohort", "active_ad_revenue", "skan"]);
+        assert_eq!(
+            *mmp.kinds.lock().unwrap(),
+            vec!["cohort", "cohort_country", "active_ad_revenue", "skan"]
+        );
     }
 }

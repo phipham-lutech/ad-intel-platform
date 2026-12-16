@@ -16,6 +16,8 @@ export const ADJUST_DIMENSIONS = {
   os: "os_name",
   campaign: "campaign_id_network",
   creative: "creative_id_network",
+  // ISO 3166-1 alpha-2; `country` would be the name. UNVERIFIED(SPK-002): dimension name and code case
+  country: "country_code",
 } as const;
 
 export const ADJUST_METRICS = {

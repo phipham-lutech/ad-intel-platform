@@ -1,10 +1,11 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::NaiveDate;
-use contracts::ingest_raw_v1::IngestRaw;
+use contracts::ingest_raw_v1::{IngestRaw, IngestRawKind};
 use rust_decimal::RoundingStrategy;
 
 use super::account::AccountContext;
+use super::country::finalize_country;
 use super::error::{ProcessError, Rejection, RowIssue, Transient, reason};
 use super::fx::{self, FxFailure, FxQuote, FxRates};
 use super::mmp::finalize_mmp;
@@ -36,6 +37,12 @@ pub async fn finalize(
     fx: &dyn FxRates,
     rows: Vec<SourceRow>,
 ) -> Result<Finalized, ProcessError> {
+    // By kind first: an empty by-country payload has no row to tell it apart.
+    if message.kind == IngestRawKind::DeliveryCountry
+        || rows.iter().any(|row| matches!(row, SourceRow::CountryDelivery(_)))
+    {
+        return finalize_country(message, account, fx, rows).await;
+    }
     if rows.iter().any(|row| {
         matches!(
             row,
@@ -55,7 +62,8 @@ pub async fn finalize(
         match row {
             SourceRow::Delivery(delivery) => deliveries.push(delivery),
             SourceRow::Structure(structure) => structures.push(structure),
-            SourceRow::Cohort(_) | SourceRow::ActiveRevenue(_) | SourceRow::Skan(_) => {}
+            SourceRow::CountryDelivery(_) | SourceRow::Cohort(_) | SourceRow::ActiveRevenue(_) | SourceRow::Skan(_) => {
+            }
         }
     }
     let hourly_unavailable = message.hourly_unavailable;
@@ -116,7 +124,7 @@ pub async fn finalize(
     })
 }
 
-fn fx_error(failure: FxFailure) -> ProcessError {
+pub(super) fn fx_error(failure: FxFailure) -> ProcessError {
     match failure {
         FxFailure::NoRate { currency, date } => Transient::new(
             "fx_lookup",
@@ -134,7 +142,18 @@ fn build_fact(
     quote: FxQuote,
     hourly_unavailable: bool,
 ) -> DeliveryFact {
-    let row = placed.row;
+    priced_fact(message, placed.row, placed.slot, currency, quote, hourly_unavailable)
+}
+
+// The fact of one source row on its slot, with the Spend moved to USD at `quote`.
+pub(super) fn priced_fact(
+    message: &IngestRaw,
+    row: &SourceDeliveryRow,
+    slot: ReportingSlot,
+    currency: String,
+    quote: FxQuote,
+    hourly_unavailable: bool,
+) -> DeliveryFact {
     // Always four places, a zero Spend included, so the stored text of every row reads the same.
     let mut spend_usd =
         (row.spend / quote.rate).round_dp_with_strategy(SPEND_USD_SCALE, RoundingStrategy::MidpointAwayFromZero);
@@ -143,8 +162,8 @@ fn build_fact(
         platform_code: message.source.as_str().to_owned(),
         ad_external_id: row.ad_external_id.clone(),
         campaign_external_id: row.campaign_external_id.clone(),
-        reporting_date: placed.slot.date,
-        reporting_hour: placed.slot.hour,
+        reporting_date: slot.date,
+        reporting_hour: slot.hour,
         hourly_unavailable,
         os: row.os.as_deref().and_then(Os::parse),
         spend_original: row.spend,

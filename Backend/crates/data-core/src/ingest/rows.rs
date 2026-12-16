@@ -58,9 +58,18 @@ pub struct SourceDeliveryRow {
     pub video_plays: Option<i64>,
 }
 
+// A delivery row of a by-country payload (kind delivery_country): one Ad Account calendar day per ad and country, never
+// an hour. The country is already an ISO 3166 alpha-2 code, ZZ when the source gave none.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SourceCountryDeliveryRow {
+    pub country_code: String,
+    pub delivery: SourceDeliveryRow,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum SourceRow {
     Delivery(SourceDeliveryRow),
+    CountryDelivery(SourceCountryDeliveryRow),
     Cohort(Box<SourceCohortRow>),
     ActiveRevenue(SourceActiveRevenueRow),
     Skan(SourceSkanRow),
@@ -92,6 +101,16 @@ pub struct DeliveryFact {
     pub video_plays: Option<i64>,
 }
 
+// A by-country delivery row ready for the writer. The day is the Ad Account's calendar day; `account_calendar_day` says
+// it differs from the UTC+7 Reporting Date because the Ad Account was not on UTC+7 that day. The delivery keeps
+// reporting_hour 0 and hourly_unavailable false: neither applies to a day row of its own grain.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CountryDeliveryFact {
+    pub country_code: String,
+    pub account_calendar_day: bool,
+    pub delivery: DeliveryFact,
+}
+
 // The structure of one Ad Account as a payload listed it, validated and ready for the writer to upsert into campaigns,
 // ads and platform_media under the Ad Account of the batch. App and OS of a Campaign are resolved by the writer.
 #[derive(Debug, Clone, PartialEq)]
@@ -103,6 +122,7 @@ pub struct StructureFact {
 #[derive(Debug, Clone, PartialEq)]
 pub enum FactRow {
     Delivery(DeliveryFact),
+    CountryDelivery(CountryDeliveryFact),
     Cohort(Box<CohortFact>),
     ActiveRevenue(ActiveRevenueFact),
     Skan(SkanFact),

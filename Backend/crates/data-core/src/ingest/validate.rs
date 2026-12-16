@@ -12,6 +12,7 @@ pub mod code {
     pub const GRANULARITY_MISMATCH: &str = "granularity_mismatch";
     pub const NONEXISTENT_LOCAL_HOUR: &str = "nonexistent_local_hour";
     pub const DUPLICATE_ROW: &str = "duplicate_row";
+    pub const COUNTRY_INVALID: &str = "country_invalid";
 }
 
 pub fn is_currency_code(value: &str) -> bool {

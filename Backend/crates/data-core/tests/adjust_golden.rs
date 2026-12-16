@@ -235,9 +235,10 @@ async fn a_creative_report_without_creative_ids_yields_nothing() {
 #[test]
 fn every_adjust_kind_has_a_normalizer() {
     let registry = registry(AdjustSettings::default());
-    assert_eq!(registry.len(), 3);
+    assert_eq!(registry.len(), 4);
     for kind in [
         IngestRawKind::Cohort,
+        IngestRawKind::CohortCountry,
         IngestRawKind::ActiveAdRevenue,
         IngestRawKind::Skan,
     ] {

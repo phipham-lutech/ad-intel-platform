@@ -2,9 +2,9 @@ use contracts::ingest_raw_v1::IngestRawKind;
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
 
-use super::{MetaDeliveryNormalizer, MetaStructureNormalizer};
+use super::{MetaDeliveryCountryNormalizer, MetaDeliveryNormalizer, MetaStructureNormalizer};
 use crate::ingest::normalizer::NormalizeError;
-use crate::ingest::rows::{Os, SourceDeliveryRow, SourceTime};
+use crate::ingest::rows::{Os, SourceCountryDeliveryRow, SourceDeliveryRow, SourceRow, SourceTime};
 use crate::ingest::structure::{MediaKind, SourceStructure};
 use crate::normalizers::testing::{deliveries, hour, run, structure};
 
@@ -565,4 +565,49 @@ fn a_structure_payload_without_entities_gives_no_row_and_missing_ids_are_errors(
     assert_eq!(error.detail, "meta campaign 0 has no id");
     let error = structure_of(json!({"ads": [ad(json!({"campaign_id": null}))]})).unwrap_err();
     assert_eq!(error.detail, "meta ad 0 has no campaign_id");
+}
+
+fn by_country(rows: Vec<Value>) -> Vec<SourceCountryDeliveryRow> {
+    let payload = json!({"data": rows, "paging": {}});
+    run(
+        &MetaDeliveryCountryNormalizer,
+        "meta",
+        IngestRawKind::DeliveryCountry,
+        false,
+        &payload,
+    )
+    .unwrap()
+    .into_iter()
+    .map(|row| match row {
+        SourceRow::CountryDelivery(row) => row,
+        other => panic!("expected a country delivery row, got {other:?}"),
+    })
+    .collect()
+}
+
+#[test]
+fn a_country_row_reads_the_delivery_fields_on_its_day_and_its_country() {
+    let daily = |country: Value| {
+        insights_row(json!({"hourly_stats_aggregated_by_advertiser_time_zone": null, "country": country}))
+    };
+    let rows = by_country(vec![daily(json!("US")), daily(json!("unknown")), daily(Value::Null)]);
+    let countries: Vec<&str> = rows.iter().map(|row| row.country_code.as_str()).collect();
+    assert_eq!(countries, vec!["US", "ZZ", "ZZ"]);
+    let first = &rows[0].delivery;
+    assert_eq!(
+        first.time,
+        SourceTime::Day {
+            date: "2026-12-12".parse().unwrap()
+        }
+    );
+    assert_eq!(first.spend, dec("1523000"));
+    assert_eq!(first.currency.as_deref(), Some("VND"));
+    assert_eq!(
+        (first.impressions, first.link_clicks, first.all_clicks),
+        (9000, 130, 190)
+    );
+    assert_eq!(
+        (first.click_through_installs, first.view_through_installs),
+        (Some(11), Some(3))
+    );
 }

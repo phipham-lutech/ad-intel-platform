@@ -13,15 +13,20 @@ use contracts::ingest_raw_v1::IngestRawKind;
 use crate::ingest::normalizer::NormalizerRegistry;
 
 pub use google::{GoogleDeliveryNormalizer, GoogleStructureNormalizer};
-pub use meta::{MetaDeliveryNormalizer, MetaStructureNormalizer};
+pub use meta::{MetaDeliveryCountryNormalizer, MetaDeliveryNormalizer, MetaStructureNormalizer};
 pub use tiktok::{TiktokDeliveryNormalizer, TiktokStructureNormalizer};
 
-// Registers the delivery and structure normalizer of every Ad Platform (Meta, Google, TikTok). Adjust is registered by
-// its own module.
+// Registers the delivery and structure normalizer of every Ad Platform (Meta, Google, TikTok), and the by-country
+// delivery of Meta. Adjust is registered by its own module.
 pub fn register_ad_platform_normalizers(registry: &mut NormalizerRegistry) {
     registry
         .register("meta", IngestRawKind::Delivery, Arc::new(MetaDeliveryNormalizer))
         .register("meta", IngestRawKind::Structure, Arc::new(MetaStructureNormalizer))
+        .register(
+            "meta",
+            IngestRawKind::DeliveryCountry,
+            Arc::new(MetaDeliveryCountryNormalizer),
+        )
         .register("google", IngestRawKind::Delivery, Arc::new(GoogleDeliveryNormalizer))
         .register("google", IngestRawKind::Structure, Arc::new(GoogleStructureNormalizer))
         .register("tiktok", IngestRawKind::Delivery, Arc::new(TiktokDeliveryNormalizer))
@@ -36,7 +41,7 @@ mod tests {
     fn every_ad_platform_has_a_delivery_and_a_structure_normalizer() {
         let mut registry = NormalizerRegistry::new();
         register_ad_platform_normalizers(&mut registry);
-        assert_eq!(registry.len(), 6);
+        assert_eq!(registry.len(), 7);
         for source in ["meta", "google", "tiktok"] {
             for kind in [IngestRawKind::Delivery, IngestRawKind::Structure] {
                 assert!(registry.get(source, kind).is_some(), "{source} {kind}");
@@ -44,5 +49,7 @@ mod tests {
         }
         assert!(registry.get("adjust", IngestRawKind::Cohort).is_none());
         assert!(registry.get("meta", IngestRawKind::Cohort).is_none());
+        assert!(registry.get("meta", IngestRawKind::DeliveryCountry).is_some());
+        assert!(registry.get("google", IngestRawKind::DeliveryCountry).is_none());
     }
 }

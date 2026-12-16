@@ -48,14 +48,19 @@ impl Default for AdjustSettings {
     }
 }
 
-// Registers the three Adjust normalizers, one per payload kind, so a cohort, an active_ad_revenue and a skan message
-// each reach the facts of their own table and a SKAN postback can never become a Cohort row.
+// Registers the Adjust normalizers, one per payload kind, so a cohort, a cohort_country, an active_ad_revenue and a
+// skan message each reach the facts of their own table and a SKAN postback can never become a Cohort row.
 pub fn register(registry: &mut NormalizerRegistry, settings: AdjustSettings) {
     registry
         .register(
             SOURCE,
             IngestRawKind::Cohort,
             Arc::new(AdjustCohortNormalizer::new(settings)),
+        )
+        .register(
+            SOURCE,
+            IngestRawKind::CohortCountry,
+            Arc::new(AdjustCohortNormalizer::by_country(settings)),
         )
         .register(
             SOURCE,

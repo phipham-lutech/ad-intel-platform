@@ -21,7 +21,7 @@ use crate::normalizers::{adjust, register_ad_platform_normalizers};
 use crate::observability::Metrics;
 use crate::rollup::{RollupRuntime, RollupRuntimeConfig};
 use crate::writer::outbox::{self, OutboxRelay};
-use crate::writer::{PgMmpWriter, PgStructureWatermark, PgWriter};
+use crate::writer::{PgCountryWriter, PgMmpWriter, PgStructureWatermark, PgWriter};
 
 mod sink;
 
@@ -72,7 +72,7 @@ async fn pool(url: &str) -> Result<PgPool, String> {
         .map_err(|err| format!("cannot connect to Postgres: {err}"))
 }
 
-// Every source the pullers publish: the delivery and structure of each Ad Platform and the three Adjust kinds.
+// Every source the pullers publish: delivery and structure of each Ad Platform, Meta by country, the Adjust kinds.
 fn ingest_normalizers() -> NormalizerRegistry {
     let mut normalizers = NormalizerRegistry::new();
     register_ad_platform_normalizers(&mut normalizers);
@@ -91,6 +91,7 @@ async fn connect_ingest(config: &IngestConfig, metrics: Arc<Metrics>) -> Result<
     );
     let sink = KindRouter::new(
         Arc::new(PgWriter::new(pool.clone())),
+        Arc::new(PgCountryWriter::new(pool.clone())),
         Arc::new(structure),
         Arc::new(PgMmpWriter::new(pool)),
     );
@@ -187,11 +188,13 @@ mod tests {
         }
         for kind in [
             IngestRawKind::Cohort,
+            IngestRawKind::CohortCountry,
             IngestRawKind::ActiveAdRevenue,
             IngestRawKind::Skan,
         ] {
             assert!(registry.get("adjust", kind).is_some(), "adjust {kind}");
         }
+        assert!(registry.get("meta", IngestRawKind::DeliveryCountry).is_some());
     }
 
     #[tokio::test]

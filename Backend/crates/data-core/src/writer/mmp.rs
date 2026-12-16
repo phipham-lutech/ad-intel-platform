@@ -1,7 +1,7 @@
 // The MMP writer: one Adjust batch (one app token, one day, one kind) is matched to our Campaigns, App and Creatives,
-// then upserted into fact_cohort_daily, fact_active_ad_revenue or fact_skan_daily with ON CONFLICT ... WHERE IS
-// DISTINCT FROM, so an unchanged payload updates nothing. The watermark of that day and kind turns ok in the same
-// transaction. A batch fetched before the one already stored is skipped. Rows that match no tracked Campaign are
+// then upserted into fact_cohort_daily, fact_cohort_country_daily, fact_active_ad_revenue or fact_skan_daily with
+// ON CONFLICT ... WHERE IS DISTINCT FROM, so an unchanged payload updates nothing. The watermark of that day and kind
+// turns ok in the same transaction. A batch fetched before the one already stored is skipped. Rows that match no tracked Campaign are
 // counted and logged only: their Orphan detection is EVA-006.
 
 use std::sync::Arc;
@@ -77,6 +77,7 @@ impl PgMmpWriter {
         }
         report.written = match plan.kind {
             IngestRawKind::Cohort => upsert_cohorts(&mut tx, &resolved.cohorts).await?,
+            IngestRawKind::CohortCountry => upsert_country_cohorts(&mut tx, &resolved.cohorts).await?,
             IngestRawKind::ActiveAdRevenue => upsert_active_revenue(&mut tx, &resolved.active_revenue).await?,
             IngestRawKind::Skan => upsert_skan(&mut tx, &resolved.skan).await?,
             other => return Err(Failure::Invalid(format!("the MMP writer cannot store a {other} batch"))),
@@ -141,14 +142,15 @@ impl<'a> Plan<'a> {
         }
         let kind = message.kind;
         let fits = |row: &FactRow| match row {
+            FactRow::Cohort(fact) if fact.country_code.is_some() => kind == IngestRawKind::CohortCountry,
             FactRow::Cohort(_) => kind == IngestRawKind::Cohort,
             FactRow::ActiveRevenue(_) => kind == IngestRawKind::ActiveAdRevenue,
             FactRow::Skan(_) => kind == IngestRawKind::Skan,
-            FactRow::Delivery(_) | FactRow::Structure(_) => false,
+            FactRow::Delivery(_) | FactRow::CountryDelivery(_) | FactRow::Structure(_) => false,
         };
         if !matches!(
             kind,
-            IngestRawKind::Cohort | IngestRawKind::ActiveAdRevenue | IngestRawKind::Skan
+            IngestRawKind::Cohort | IngestRawKind::CohortCountry | IngestRawKind::ActiveAdRevenue | IngestRawKind::Skan
         ) {
             return Err(SinkError::Rejected(format!(
                 "the MMP writer cannot store a {kind} batch"
@@ -179,6 +181,8 @@ impl<'a> Plan<'a> {
 fn row_kind(row: &FactRow) -> &'static str {
     match row {
         FactRow::Delivery(_) => "delivery",
+        FactRow::CountryDelivery(_) => "delivery_country",
+        FactRow::Cohort(fact) if fact.country_code.is_some() => "cohort_country",
         FactRow::Cohort(_) => "cohort",
         FactRow::ActiveRevenue(_) => "active_ad_revenue",
         FactRow::Skan(_) => "skan",
@@ -275,6 +279,71 @@ async fn upsert_cohorts(conn: &mut PgConnection, records: &[CohortRecord]) -> Re
     .execute(&mut *conn)
     .await?;
     Ok(result.rows_affected())
+}
+
+// A day's country rows replace the stored ones of the same Campaigns: a country Adjust no longer reports for a Campaign
+// (its installs moved to another country or to ZZ) is deleted, so the countries of a Campaign still add up.
+async fn upsert_country_cohorts(conn: &mut PgConnection, records: &[CohortRecord]) -> Result<u64, Failure> {
+    if records.is_empty() {
+        return Ok(0);
+    }
+    let countries = records
+        .iter()
+        .map(|record| {
+            record
+                .country_code
+                .clone()
+                .ok_or_else(|| Failure::Invalid("a cohort_country row has no country".to_owned()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let dates: Vec<NaiveDate> = records.iter().map(|record| record.install_date).collect();
+    let campaigns: Vec<sqlx::types::Uuid> = records.iter().map(|record| record.campaign_id).collect();
+    let removed = sqlx::query(
+        "DELETE FROM fact_cohort_country_daily f \
+         WHERE (f.install_date, f.campaign_id) IN (SELECT * FROM unnest($1::date[], $2::uuid[])) \
+           AND (f.install_date, f.campaign_id, f.country_code) NOT IN \
+             (SELECT * FROM unnest($1::date[], $2::uuid[], $3::text[]))",
+    )
+    .bind(&dates)
+    .bind(&campaigns)
+    .bind(&countries)
+    .execute(&mut *conn)
+    .await?;
+    let column = |pick: fn(&CohortRecord) -> String| records.iter().map(pick).collect::<Vec<_>>();
+    let result = sqlx::query(
+        "INSERT INTO fact_cohort_country_daily AS f (install_date, campaign_id, app_id, os, country_code, \
+           attributed_installs, ad_rev, iap_rev, sub_rev, finalized) \
+         SELECT s.install_date, s.campaign_id, s.app_id, s.os, s.country_code, s.installs, s.ad_rev::jsonb, \
+           s.iap_rev::jsonb, s.sub_rev::jsonb, s.finalized \
+         FROM unnest($1::date[], $2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::bigint[], $7::text[], \
+           $8::text[], $9::text[], $10::boolean[]) \
+           AS s(install_date, campaign_id, app_id, os, country_code, installs, ad_rev, iap_rev, sub_rev, finalized) \
+         ON CONFLICT (install_date, campaign_id, country_code) DO UPDATE SET \
+           app_id = EXCLUDED.app_id, os = EXCLUDED.os, attributed_installs = EXCLUDED.attributed_installs, \
+           ad_rev = EXCLUDED.ad_rev, iap_rev = EXCLUDED.iap_rev, sub_rev = EXCLUDED.sub_rev, \
+           finalized = EXCLUDED.finalized, observed_at = now() \
+         WHERE (f.app_id, f.os, f.attributed_installs, f.ad_rev, f.iap_rev, f.sub_rev, f.finalized) \
+           IS DISTINCT FROM (EXCLUDED.app_id, EXCLUDED.os, EXCLUDED.attributed_installs, EXCLUDED.ad_rev, \
+             EXCLUDED.iap_rev, EXCLUDED.sub_rev, EXCLUDED.finalized)",
+    )
+    .bind(&dates)
+    .bind(&campaigns)
+    .bind(records.iter().map(|record| record.app_id).collect::<Vec<_>>())
+    .bind(column(|record| record.os.as_str().to_owned()))
+    .bind(&countries)
+    .bind(
+        records
+            .iter()
+            .map(|record| record.attributed_installs)
+            .collect::<Vec<_>>(),
+    )
+    .bind(column(|record| json_text(&record.ad_rev.to_json())))
+    .bind(column(|record| json_text(&record.iap_rev.to_json())))
+    .bind(column(|record| json_text(&record.sub_rev.to_json())))
+    .bind(records.iter().map(|record| record.finalized).collect::<Vec<_>>())
+    .execute(&mut *conn)
+    .await?;
+    Ok(result.rows_affected() + removed.rows_affected())
 }
 
 async fn upsert_active_revenue(conn: &mut PgConnection, records: &[ActiveRevenueRecord]) -> Result<u64, Failure> {

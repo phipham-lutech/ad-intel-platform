@@ -30,7 +30,7 @@ pub(super) fn delivery_rows(input: &NormalizeInput<'_>) -> Result<Vec<SourceRow>
         .collect()
 }
 
-fn read_row(row: &Row<'_>, account_currency: Option<&str>) -> Result<SourceDeliveryRow, NormalizeError> {
+pub(super) fn read_row(row: &Row<'_>, account_currency: Option<&str>) -> Result<SourceDeliveryRow, NormalizeError> {
     let date = row.date(&["date_start"])?;
     let time = match row.opt_text(&[HOUR_LABEL])? {
         Some(label) => SourceTime::Hour {
