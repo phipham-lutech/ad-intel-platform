@@ -69,7 +69,7 @@ previous step, and `expected/step-N` is the state after step N. Input and expect
 | `fact_skan_daily.json`       | Rows of `fact_skan_daily`, keyed by postback date, flagged `estimated`          |
 | `derived_metrics.json`       | Derived metrics with numerator, denominator, multiplier, value and state        |
 | `spend_revisions.json`       | New rows of `spend_revisions`, one per Reporting Date whose Spend changed       |
-| `revision_stability.json`    | Revision Stability inputs and result for the 7 day window                       |
+| `revision_stability.json`    | Revision Stability inputs and result for the 30 day window                      |
 | `events.json`                | Events data-core emits on the `events` stream                                   |
 | `cache_invalidations.json`   | Cost Export cache entries that must be deleted                                  |
 | `data_health_alerts.json`    | Alerts that must exist after the step                                           |
@@ -203,7 +203,7 @@ denominators before dividing.
 ### spend-revision-t5
 
 **Scenario.** On 2026-12-09 the pull for 2026-12-08 gives 60.00 and 40.00 (USD). On 2026-12-13 (day T-5, inside the
-7-day Stabilization window) Meta revises the second hour to 52.50. A third pull returns the same payload again.
+30-day Spend revision window) Meta revises the second hour to 52.50. A third pull returns the same payload again.
 
 **Files.** Input: `meta_insights.json`, `context.json` for every step. Expected: `fact_delivery_hourly`,
 `spend_revisions`, `events`, `cache_invalidations`, `revision_stability`.
@@ -215,7 +215,7 @@ denominators before dividing.
   `spend_revisions` gets one row for 2026-12-08 with `old_spend_usd` 100.0000 and `new_spend_usd` 112.5000. `events`
   contains one `spend.revised`. `cache_invalidations` has the Cost Export entry of the app, os and date.
 - Revision Stability (spec 7.4) = 100 x (1 - |12.5000| / 112.5000) = 100 - 11.1111 = `88.8889`; the file lists
-  `adjustment_abs_usd` 12.5000 and `spend_7d_usd` 112.5000.
+  `adjustment_abs_usd` 12.5000 and `spend_window_usd` 112.5000.
 - Step 3: identical payload, so facts are unchanged and there are no new revisions, events or cache deletions (the write
   is conditional, 0 rows updated).
 

@@ -84,7 +84,8 @@ crate::runtime::string_enum! {
     }
 }
 
-/// Spend of a Reporting Date inside the 7 day window changed; consumers invalidate Cost Export cache.
+/// Spend of a Reporting Date inside the Spend revision window (30 days) changed; consumers invalidate Cost Export
+/// cache.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self", deny_unknown_fields)]
 pub struct SpendRevised {

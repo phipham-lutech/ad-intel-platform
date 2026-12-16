@@ -1,4 +1,4 @@
-// Spend revisions (spec 9.3): a stored Spend that changes inside the 7 day window is logged and announced. The first
+// Spend revisions (spec 9.3): a stored Spend that changes inside the 30 day window is logged and announced. The first
 // test replays the golden case spend-revision-t5 through the real finalize step and the writer.
 
 mod common;
@@ -139,12 +139,12 @@ async fn golden_spend_revision_t5_records_one_revision_and_one_event_then_stays_
 }
 
 #[tokio::test]
-async fn only_reporting_dates_from_t_minus_7_to_yesterday_count_as_revisions() {
+async fn only_reporting_dates_from_t_minus_30_to_yesterday_count_as_revisions() {
     let Some(url) = database_url() else { return };
     let db = TestDb::create(&url, 2).await;
     let account = db.seed_account("meta", "act_1", "USD", "Asia/Ho_Chi_Minh").await;
     let writer = writer_at(&db, "2026-12-14T10:00:00+07:00");
-    let days = ["2026-12-14", "2026-12-13", "2026-12-07", "2026-12-06"];
+    let days = ["2026-12-14", "2026-12-13", "2026-11-14", "2026-11-13"];
     let first: Vec<_> = days.iter().map(|day| fact("ad-1", day, 5, "10")).collect();
     writer
         .write_batch(&batch(&account, "p1", "2026-12-14T09:00:00+07:00", first), None)
@@ -160,8 +160,8 @@ async fn only_reporting_dates_from_t_minus_7_to_yesterday_count_as_revisions() {
     let dates: Vec<String> = revisions(&db).await.into_iter().map(|row| row.0).collect();
     assert_eq!(
         dates,
-        vec!["2026-12-07".to_owned(), "2026-12-13".to_owned()],
-        "T-1 and T-7 count, T-0 and T-8 do not"
+        vec!["2026-11-14".to_owned(), "2026-12-13".to_owned()],
+        "T-1 and T-30 count, T-0 and T-31 do not"
     );
     assert_eq!(db.count("event_outbox").await, 2);
     db.drop_database().await;

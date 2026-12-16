@@ -65,7 +65,7 @@ fn trust(basis: &TrustBasis) -> Value {
         "tier": format!("{:?}", inputs.tier),
         "last_synced_at": basis.last_synced_at.map(|at| at.to_rfc3339()),
         "last_sync_age_seconds": inputs.last_sync_age.as_secs(),
-        "spend_7d_usd": number(inputs.spend_7d_usd),
+        "spend_window_usd": number(inputs.spend_window_usd),
         "revisions": inputs.revisions.iter().map(|revision| json!({
             "old": number(revision.old_spend_usd),
             "new": number(revision.new_spend_usd),

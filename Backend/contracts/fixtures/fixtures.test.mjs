@@ -79,7 +79,7 @@ const DECIMAL_KEYS = new Set([
   "component_scores",
   "effective_weights",
   "adjustment_abs_usd",
-  "spend_7d_usd",
+  "spend_window_usd",
   "revision_stability",
 ]);
 const SYNTHETIC_ID_PREFIX = "9900000";
@@ -497,7 +497,7 @@ function checkRevisionStability(rows, revisions, facts, where) {
     const adjustment = sumDecimals(mine.map((r) => abs(sub(scaled(r.new_spend_usd), scaled(r.old_spend_usd)))));
     assert.ok(equalDecimal(scaled(row.adjustment_abs_usd), adjustment), `${where}: adjustment_abs_usd`);
     const spend = sumDecimals(facts.map((fact) => scaled(fact.spend_usd)));
-    assert.ok(equalDecimal(scaled(row.spend_7d_usd), spend), `${where}: spend_7d_usd`);
+    assert.ok(equalDecimal(scaled(row.spend_window_usd), spend), `${where}: spend_window_usd`);
     const share = divideToScale4(multiply(adjustment, scaled("100")), spend);
     assert.ok(!share.midpoint, `${where}: sits on a rounding midpoint`);
     const stability = sub(scaled("100"), share);

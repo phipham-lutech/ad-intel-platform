@@ -284,7 +284,7 @@ mod tests {
                 ok_hours: 336,
                 expected_hours: 336,
                 last_synced_at: Some(Utc.with_ymd_and_hms(2026, 12, 14, 0, 20, 0).unwrap()),
-                spend_7d_usd: d("2100"),
+                spend_window_usd: d("2100"),
                 revisions: Vec::new(),
             },
         )])

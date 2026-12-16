@@ -19,7 +19,7 @@ pub struct TrustInputs {
     pub expected_hours: u32,
     pub tier: Tier,
     pub last_sync_age: Duration,
-    pub spend_7d_usd: Decimal,
+    pub spend_window_usd: Decimal,
     pub revisions: Vec<SpendRevision>,
 }
 
@@ -38,7 +38,7 @@ pub struct DataTrust {
 pub fn data_trust(inputs: &TrustInputs, sla: &SlaConfig) -> DataTrust {
     let coverage = coverage(inputs.ok_hours, inputs.expected_hours);
     let freshness = freshness(inputs.last_sync_age, sla.for_tier(inputs.tier));
-    let revision_stability = revision_stability(inputs.spend_7d_usd, &inputs.revisions);
+    let revision_stability = revision_stability(inputs.spend_window_usd, &inputs.revisions);
     DataTrust {
         coverage,
         freshness,
@@ -76,7 +76,7 @@ mod tests {
             expected_hours: 24,
             tier: Tier::Hot,
             last_sync_age: Duration::from_secs(60),
-            spend_7d_usd: d("1000"),
+            spend_window_usd: d("1000"),
             revisions: Vec::new(),
         }
     }
@@ -154,7 +154,7 @@ mod tests {
     #[test]
     fn a_component_that_is_not_defined_leaves_the_score_undefined() {
         let subject = TrustInputs {
-            spend_7d_usd: Decimal::ZERO,
+            spend_window_usd: Decimal::ZERO,
             ..inputs()
         };
 

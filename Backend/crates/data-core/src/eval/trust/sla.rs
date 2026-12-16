@@ -11,12 +11,12 @@ pub enum Tier {
 }
 
 impl Tier {
-    // Tier of a reporting date that is `days_ago` days before today (T-0 is today): Hot is T-0..T-2, Stabilization
-    // is T-3..T-7 and everything older is Cohort Maturity.
+    // Tier of a reporting date that is `days_ago` days before today (T-0 is today): Hot is T-0..T-7, Stabilization
+    // is T-8..T-30 and everything older is Cohort Maturity.
     pub fn for_days_ago(days_ago: u32) -> Self {
         match days_ago {
-            0..=2 => Self::Hot,
-            3..=7 => Self::Stabilization,
+            0..=7 => Self::Hot,
+            8..=30 => Self::Stabilization,
             _ => Self::CohortMaturity,
         }
     }
@@ -80,10 +80,10 @@ mod tests {
     #[test]
     fn tiers_follow_the_lookback_windows() {
         assert_eq!(Tier::for_days_ago(0), Tier::Hot);
-        assert_eq!(Tier::for_days_ago(2), Tier::Hot);
-        assert_eq!(Tier::for_days_ago(3), Tier::Stabilization);
-        assert_eq!(Tier::for_days_ago(7), Tier::Stabilization);
-        assert_eq!(Tier::for_days_ago(8), Tier::CohortMaturity);
+        assert_eq!(Tier::for_days_ago(7), Tier::Hot);
+        assert_eq!(Tier::for_days_ago(8), Tier::Stabilization);
+        assert_eq!(Tier::for_days_ago(30), Tier::Stabilization);
+        assert_eq!(Tier::for_days_ago(31), Tier::CohortMaturity);
         assert_eq!(Tier::for_days_ago(60), Tier::CohortMaturity);
     }
 }

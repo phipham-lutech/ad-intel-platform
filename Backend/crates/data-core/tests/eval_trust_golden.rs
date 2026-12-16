@@ -14,7 +14,7 @@ fn healthy() -> TrustInputs {
         expected_hours: 24,
         tier: Tier::Stabilization,
         last_sync_age: Duration::from_secs(3_600),
-        spend_7d_usd: d("2000"),
+        spend_window_usd: d("2000"),
         revisions: Vec::new(),
     }
 }

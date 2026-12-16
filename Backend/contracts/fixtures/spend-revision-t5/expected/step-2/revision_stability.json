@@ -2,7 +2,7 @@
   {
     "ad_account_external_id": "act_9900000061001",
     "adjustment_abs_usd": "12.5000",
-    "spend_7d_usd": "112.5000",
+    "spend_window_usd": "112.5000",
     "revision_stability": "88.8889"
   }
 ]

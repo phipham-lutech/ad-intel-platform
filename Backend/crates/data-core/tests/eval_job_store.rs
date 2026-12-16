@@ -509,6 +509,37 @@ async fn evaluations_record_scores_gates_trust_and_the_label_history_reason() {
 }
 
 #[tokio::test]
+async fn a_spend_revision_older_than_a_week_still_counts_toward_revision_stability() {
+    let Some(url) = database_url("revision window") else {
+        return;
+    };
+    let db = Isolated::open(&url, "revwin").await;
+    seed_base(&db.pool, "iaa").await;
+    seed_formula(&db.pool, FORMULA_A, r#"{"winner_min_days": 7}"#).await;
+    seed_campaigns(&db.pool).await;
+    // T-18 on the eval day, inside the 30 day window and outside the old 7 day one: +4,500 over 30 days of 45,000.
+    sqlx::query(
+        "INSERT INTO spend_revisions (reporting_date, ad_account_id, old_spend_usd, new_spend_usd) \
+         VALUES ('2026-11-26', $1::uuid, 1000, 5500)",
+    )
+    .bind(ACCOUNT_ID)
+    .execute(&db.pool)
+    .await
+    .unwrap();
+
+    run(&db.pool, "2026-12-14").await;
+
+    let trust: String = sqlx::query_scalar("SELECT data_trust::text FROM evaluations WHERE subject_id = $1::uuid")
+        .bind(campaign_id(5))
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    // 0.5 x 100 + 0.3 x 100 + 0.2 x 90
+    assert_eq!(trust, "98.00");
+    db.close().await;
+}
+
+#[tokio::test]
 async fn creatives_without_adjust_rows_are_platform_only_and_never_winners() {
     let Some(url) = database_url("platform-only evaluation") else {
         return;

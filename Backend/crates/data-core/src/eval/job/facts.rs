@@ -51,7 +51,7 @@ pub struct AccountTrustFacts {
     pub ok_hours: u32,
     pub expected_hours: u32,
     pub last_synced_at: Option<DateTime<Utc>>,
-    pub spend_7d_usd: Decimal,
+    pub spend_window_usd: Decimal,
     pub revisions: Vec<SpendRevision>,
 }
 

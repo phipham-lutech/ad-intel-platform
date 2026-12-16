@@ -502,7 +502,7 @@ pub async fn load_account_trust(
     .bind(to)
     .fetch_all(&mut *connection)
     .await?;
-    let week_from = window.eval_date - Duration::days(6);
+    let revision_from = window.revision_start();
     let spend: Vec<(String, Decimal)> = sqlx::query_as(
         "SELECT c.ad_account_id::text, sum(a.spend_usd) \
          FROM agg_campaign_daily a JOIN campaigns c ON c.id = a.campaign_id \
@@ -510,7 +510,7 @@ pub async fn load_account_trust(
          GROUP BY c.ad_account_id",
     )
     .bind(&ids)
-    .bind(week_from)
+    .bind(revision_from)
     .bind(window.eval_date)
     .fetch_all(&mut *connection)
     .await?;
@@ -519,7 +519,7 @@ pub async fn load_account_trust(
          WHERE ad_account_id = ANY($1) AND reporting_date BETWEEN $2 AND $3 ORDER BY id",
     )
     .bind(&ids)
-    .bind(week_from)
+    .bind(revision_from)
     .bind(window.eval_date)
     .fetch_all(&mut *connection)
     .await?;
@@ -536,7 +536,7 @@ pub async fn load_account_trust(
                 last_synced_at: row.4,
             })
             .collect();
-        let spend_7d = spend
+        let revision_spend = spend
             .iter()
             .find(|row| row.0 == account_id)
             .map_or(Decimal::ZERO, |row| row.1);
@@ -550,7 +550,7 @@ pub async fn load_account_trust(
             .collect();
         accounts.insert(
             account_id,
-            account_facts(&days, window, as_of, spend_7d, account_revisions),
+            account_facts(&days, window, as_of, revision_spend, account_revisions),
         );
     }
     Ok(accounts)
