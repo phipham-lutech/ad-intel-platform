@@ -41,11 +41,11 @@ function Streams({
 }) {
   const { t } = useTranslation("campaigns");
   return (
-    <dl className="mt-2 grid grid-cols-3 gap-x-2 border-t border-border pt-2">
+    <dl className="mt-2 grid grid-cols-3 gap-x-1 border-t border-border pt-2 @3xl:gap-x-2">
       {STREAMS.map((stream) => (
         <div key={stream} className="min-w-0">
           <dt className="text-caption text-foreground-muted">{t(`drawer.kpi.${stream}`)}</dt>
-          <dd className="num truncate !text-left text-table">
+          <dd className="num truncate !text-left text-caption @3xl:text-table">
             {narrowFormat === undefined ? (
               <MetricCell metric={split[stream]} format={format} reason={reason} />
             ) : (

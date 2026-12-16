@@ -338,6 +338,17 @@ export function SeriesChart({
         {lines.map((item) => {
           const pane = layouts[paneOf(item)];
           if (pane === undefined) return null;
+          // Two lines of one pane noted on the same day: the higher value goes above, the other below.
+          const aboveRival = (index: number, value: number): boolean | null => {
+            for (const other of lines) {
+              if (other === item || !other.annotate || paneOf(other) !== paneOf(item)) continue;
+              const rival = other.values[index];
+              if (rival === null || rival === undefined) continue;
+              if (!annotationsOf(other.values).some((note) => note.index === index)) continue;
+              return value === rival ? lines.indexOf(item) < lines.indexOf(other) : value > rival;
+            }
+            return null;
+          };
           const notes = item.annotate ? annotationsOf(item.values) : [];
           const noted = new Set(notes.map((note) => note.index));
           return (
@@ -370,14 +381,21 @@ export function SeriesChart({
                 const cy = pane.y(value);
                 const roomAbove = cy - 12 >= pane.top - 4;
                 const roomBelow = cy + 18 <= pane.top + pane.height - 2;
-                const below = note.placement === "below" ? roomBelow || !roomAbove : !roomAbove;
+                // Two lines of one pane noted at the same day: the higher value goes above, the other below.
+                const rivalAbove = aboveRival(note.index, value);
+                const placement = rivalAbove === null ? note.placement : rivalAbove ? "above" : "below";
+                const below = placement === "below" ? roomBelow || !roomAbove : !roomAbove;
+                // A label that sits close before the next one on the same side stretches left, away from it.
+                const next = notes.find((other) => other.index > note.index);
+                const crowded = next !== undefined && next.placement === note.placement && x(next.index) - cx < 56;
+                const anchor = crowded ? "end" : anchorFor(cx, PAD.left, plotRight);
                 return (
                   <text
                     key={`note-${String(note.index)}`}
                     data-testid={`note-${item.key}`}
                     x={cx}
                     y={below ? cy + 18 : cy - 11}
-                    textAnchor={anchorFor(cx, PAD.left, plotRight)}
+                    textAnchor={anchor}
                     {...VALUE_TEXT}
                   >
                     {item.format(value)}
