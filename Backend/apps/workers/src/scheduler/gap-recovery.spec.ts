@@ -24,7 +24,7 @@ function trackedStore(): { store: MemorySchedulerStore; sink: MemoryJobSink; acc
 }
 
 function fillOk(store: MemorySchedulerStore, accountId: string): void {
-  for (const date of dateRange("2026-12-06", "2026-12-13")) {
+  for (const date of dateRange("2026-11-13", "2026-12-13")) {
     const hours = date === "2026-12-13" ? 9 : 24;
     for (let hour = 0; hour < hours; hour += 1) {
       store.setWatermark({
@@ -80,20 +80,35 @@ describe("runGapRecovery", () => {
     expect(store.statusOf(accountId, "2026-12-12", 8)).toBe("ok");
   });
 
-  it("sends the hours of one day in one job and a day older than T-2 to the stabilization queue", async () => {
+  it("sends a gap of T-7 back to the hot queue", async () => {
     const { store, sink, accountId } = trackedStore();
     fillOk(store, accountId);
-    for (const hour of [5, 6, 20]) {
-      store.watermarks.delete(`${accountId}|2026-12-08|${String(hour)}`);
-    }
+    store.watermarks.delete(`${accountId}|2026-12-06|11`);
 
     await run(store, sink);
 
     expect(sink.jobs).toHaveLength(1);
     expect(sink.jobs[0]).toMatchObject({
-      queue: "delivery-stabilize",
-      data: { date: "2026-12-08", hours: [5, 6, 20], tier: "stabilization" },
+      queue: "delivery-hot",
+      data: { date: "2026-12-06", hours: [11], tier: "hot" },
     });
+  });
+
+  it("sends the hours of one day in one job and a day older than T-7 to the stabilization queue", async () => {
+    const { store, sink, accountId } = trackedStore();
+    fillOk(store, accountId);
+    for (const hour of [5, 6, 20]) {
+      store.watermarks.delete(`${accountId}|2026-12-05|${String(hour)}`);
+    }
+    store.watermarks.delete(`${accountId}|2026-11-13|0`);
+
+    await run(store, sink);
+
+    expect(sink.jobs).toHaveLength(2);
+    expect(sink.jobs).toMatchObject([
+      { queue: "delivery-stabilize", data: { date: "2026-11-13", hours: [0], tier: "stabilization" } },
+      { queue: "delivery-stabilize", data: { date: "2026-12-05", hours: [5, 6, 20], tier: "stabilization" } },
+    ]);
   });
 
   it("builds job data the pull processor accepts", async () => {

@@ -42,7 +42,7 @@ export const QUEUE_DEFINITIONS = [
     priority: PRIORITY_REGULAR,
   },
   { name: "account-discovery", schedule: { type: "every", everyMs: 24 * HOUR_MS }, priority: PRIORITY_BACKGROUND },
-  { name: "mmp-hot", schedule: { type: "every", everyMs: HOUR_MS }, priority: PRIORITY_HOT },
+  { name: "mmp-hot", schedule: { type: "every", everyMs: 15 * MINUTE_MS }, priority: PRIORITY_HOT },
   { name: "backfill", schedule: { type: "on-demand" }, priority: PRIORITY_BACKFILL },
   { name: "enrichment-sync", schedule: { type: "every", everyMs: 15 * MINUTE_MS }, priority: PRIORITY_BACKGROUND },
   { name: "gap-recovery", schedule: { type: "every", everyMs: 30 * MINUTE_MS }, priority: PRIORITY_REGULAR },

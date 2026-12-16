@@ -10,3 +10,4 @@ export * from "./queue-registry";
 export * from "./raw-store";
 export * from "./token-bucket";
 export * from "./worker-runtime";
+export * from "./lookback";

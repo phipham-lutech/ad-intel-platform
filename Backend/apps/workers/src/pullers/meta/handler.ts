@@ -2,7 +2,7 @@ import { type ClientLogger, type GraphGetter, silentLogger } from "@adintel/plat
 import { UnrecoverableError } from "bullmq";
 
 import { classifyFailure } from "./failure";
-import { fetchDeliveryPayload } from "./insights";
+import { fetchDeliveryCountryPayload, fetchDeliveryPayload } from "./insights";
 import {
   STRUCTURE_PARAMS,
   TIER_PARAMS,
@@ -82,6 +82,20 @@ function planPull(job: MetaJobData, account: MetaAdAccount, now: Date, deps: Met
         });
         const { campaigns, adsets, ads } = result.counts;
         return { rows: campaigns + adsets + ads, payload: result.payload };
+      },
+    };
+  }
+  if (job.kind === "delivery_country") {
+    const params = TIER_PARAMS[resolveTier(job.tier, job.date, now)];
+    return {
+      kind: "delivery_country",
+      reportingDate: job.date,
+      hours: [],
+      hourlyUnavailable: false,
+      fetch: async (graph, credential) => {
+        const input = { accountId: account.externalId, date: job.date, params, credential };
+        const result = await fetchDeliveryCountryPayload(graph, input);
+        return { rows: result.rowCount, payload: result.payload };
       },
     };
   }
@@ -184,7 +198,7 @@ export function createMetaPullHandler(deps: MetaPullDeps): PullHandler<MetaPullO
       reportingDate: pull.reportingDate,
       hours: pull.hours,
       hourlyUnavailable: pull.hourlyUnavailable,
-      fxProvisional: pull.kind === "delivery" && (await isProvisional(deps.fx, account, pull.reportingDate)),
+      fxProvisional: pull.kind !== "structure" && (await isProvisional(deps.fx, account, pull.reportingDate)),
       payload: JSON.stringify(fetched.payload),
       fetchedAt: now(),
     });

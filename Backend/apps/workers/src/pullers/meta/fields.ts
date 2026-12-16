@@ -32,6 +32,10 @@ export const ATOMIC_INSIGHT_FIELDS: ReadonlySet<string> = new Set([...DELIVERY_F
 
 export const HOURLY_BREAKDOWN = "hourly_stats_aggregated_by_advertiser_time_zone";
 
+// Meta refuses the country breakdown next to the hour breakdown, so the country pull is daily.
+// UNVERIFIED(SPK-003): the `country` value Meta gives a row whose country it does not know
+export const COUNTRY_BREAKDOWN = "country";
+
 // Install split: click-through installs are the 7 day click window, view-through installs the 1 day view window.
 // UNVERIFIED(SPK-003): the attribution windows that give click-through and view-through installs
 export const ATTRIBUTION_WINDOWS: readonly string[] = ["7d_click", "1d_view"];

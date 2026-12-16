@@ -47,7 +47,7 @@ describe("queue definitions (spec 8.2)", () => {
     ["structure-sync", { type: "every", everyMs: HOUR }],
     ["cohort-maturity", { type: "cron", pattern: "0 2 * * *", tz: "Asia/Ho_Chi_Minh" }],
     ["account-discovery", { type: "every", everyMs: 24 * HOUR }],
-    ["mmp-hot", { type: "every", everyMs: HOUR }],
+    ["mmp-hot", { type: "every", everyMs: 15 * MINUTE }],
     ["enrichment-sync", { type: "every", everyMs: 15 * MINUTE }],
     ["gap-recovery", { type: "every", everyMs: 30 * MINUTE }],
     ["backfill", { type: "on-demand" }],

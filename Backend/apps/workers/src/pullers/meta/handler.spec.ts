@@ -265,6 +265,50 @@ describe("meta pull handler, delivery", () => {
   });
 });
 
+describe("meta pull handler, delivery by country", () => {
+  it("pulls the day by country, without the hour breakdown, and publishes a delivery_country message", async () => {
+    const { run, graph, published, pending } = setup({ officialRates: [] });
+    const outcome = await run(job({ kind: "delivery_country" }));
+    const params = graph.calls[0]?.params;
+    expect(params?.get("breakdowns")).toBe("country");
+    expect(JSON.parse(params?.get("time_range") ?? "null")).toEqual({ since: "2026-12-12", until: "2026-12-12" });
+    const message = IngestRaw.parse(published[0]);
+    expect(message).toMatchObject({
+      kind: "delivery_country",
+      reporting_date: "2026-12-12",
+      hours: [],
+      hourly_unavailable: false,
+      fx_provisional: true,
+    });
+    expect(message.r2_key).not.toContain("hours-");
+    expect(pending).toEqual([
+      {
+        adAccountId: ACCOUNT_UUID,
+        reportingDate: "2026-12-12",
+        hours: [0],
+        kind: "delivery_country",
+        hourlyUnavailable: false,
+      },
+    ]);
+    expect(outcome).toMatchObject({ status: "ingested", kind: "delivery_country", rows: 4 });
+  });
+
+  it("is a payload of its own next to the delivery payload of the same day", async () => {
+    const { run, published } = setup();
+    await run(job());
+    const country = await run(job({ kind: "delivery_country" }));
+    expect(country).toMatchObject({ ingest: { status: "published" } });
+    expect(published.map((message) => message.kind)).toEqual(["delivery", "delivery_country"]);
+  });
+
+  it("sizes the pages by the Lookback Tier and clears fx_provisional with an official rate", async () => {
+    const { run, graph, published } = setup({ officialRates: ["VND|2026-12-12"] });
+    await run(job({ kind: "delivery_country", tier: "backfill" }));
+    expect(graph.calls[0]?.params.get("limit")).toBe(String(TIER_PARAMS.backfill.pageLimit));
+    expect(published[0]?.fx_provisional).toBe(false);
+  });
+});
+
 describe("meta pull handler, structure", () => {
   const edges: Record<string, EdgeReply> = {
     campaigns: [[{ id: "9900000012001", name: "Puzzle VN", effective_status: "ACTIVE" }]],

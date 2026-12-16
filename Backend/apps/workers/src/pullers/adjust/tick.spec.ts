@@ -1,5 +1,11 @@
 import { ANDROID_APP_ID, ANDROID_TOKEN, IOS_APP_ID, IOS_TOKEN } from "./testing/fixtures";
-import { MemoryApps, MemoryCredentials, RecordingBatchEnqueuer, RecordingPullEnqueuer } from "./testing/support";
+import {
+  MemoryApps,
+  MemoryCountryCoverage,
+  MemoryCredentials,
+  RecordingBatchEnqueuer,
+  RecordingPullEnqueuer,
+} from "./testing/support";
 import { createCohortMaturityTick, createMmpHotTick } from "./tick";
 
 import type { AdjustTrackedApp } from "./plan";
@@ -19,12 +25,14 @@ describe("createMmpHotTick", () => {
       pulls,
       clock: () => NOW,
     });
-    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 3 });
+    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 5 });
     expect(pulls.enqueued).toHaveLength(1);
     expect(pulls.enqueued[0]?.map((pull) => [pull.data.accountId, pull.data.kind])).toEqual([
       [ANDROID_TOKEN, "cohort"],
       [IOS_TOKEN, "cohort"],
       [IOS_TOKEN, "skan"],
+      [ANDROID_TOKEN, "cohort_country"],
+      [IOS_TOKEN, "cohort_country"],
     ]);
     expect(pulls.enqueued[0]?.[0]?.data).toMatchObject({ fromDate: "2026-12-06", date: "2026-12-13" });
   });
@@ -51,7 +59,7 @@ describe("createMmpHotTick", () => {
       },
       clock: () => NOW,
     });
-    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 3 });
+    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 5 });
     expect(synced).toEqual(["api-token"]);
   });
 
@@ -130,5 +138,46 @@ describe("createCohortMaturityTick", () => {
     expect(await make(APPS, null)()).toEqual({ status: "skipped", reason: "no-credential" });
     expect(await make(APPS, "t", 7)()).toEqual({ status: "skipped", reason: "empty-window" });
     expect(batches.plans).toEqual([]);
+  });
+});
+
+describe("createCohortMaturityTick by country", () => {
+  it("enqueues the T-8..D_max country pulls apart from the batch, and a backfill for apps without one", async () => {
+    const batches = new RecordingBatchEnqueuer();
+    const pulls = new RecordingPullEnqueuer();
+    const coverage = new MemoryCountryCoverage([ANDROID_TOKEN]);
+    const tick = createCohortMaturityTick({
+      apps: new MemoryApps(APPS),
+      credentials: new MemoryCredentials(),
+      batches,
+      pulls,
+      countryCoverage: coverage,
+      maxWindowDays: 60,
+      clock: () => NOW,
+    });
+
+    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 2, batchDate: "2026-12-13" });
+    expect(batches.plans[0]?.pulls.every((pull) => pull.data.kind === "cohort")).toBe(true);
+    expect(pulls.enqueued.flat().map((pull) => [pull.data.accountId, pull.data.profile, pull.data.fromDate])).toEqual([
+      [ANDROID_TOKEN, "cohort_maturity", "2026-10-14"],
+      [IOS_TOKEN, "cohort_maturity", "2026-10-14"],
+      [IOS_TOKEN, "backfill", "2026-09-14"],
+    ]);
+    expect(coverage.asked).toEqual([{ tokens: [ANDROID_TOKEN, IOS_TOKEN], from: "2026-09-14", to: "2026-10-13" }]);
+  });
+
+  it("still enqueues the country pulls when the batch of the day already exists", async () => {
+    const pulls = new RecordingPullEnqueuer();
+    const tick = createCohortMaturityTick({
+      apps: new MemoryApps(APPS),
+      credentials: new MemoryCredentials(),
+      batches: new RecordingBatchEnqueuer(),
+      pulls,
+      countryCoverage: new MemoryCountryCoverage([ANDROID_TOKEN, IOS_TOKEN]),
+      clock: () => NOW,
+    });
+    await tick();
+    expect(await tick()).toEqual({ status: "skipped", reason: "already-planned" });
+    expect(pulls.enqueued.map((list) => list.length)).toEqual([2, 2]);
   });
 });

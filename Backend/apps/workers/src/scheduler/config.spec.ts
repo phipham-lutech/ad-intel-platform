@@ -8,7 +8,7 @@ describe("loadSchedulerConfig", () => {
       backfillDaysPerScan: 10,
       discoveryLookbackDays: 7,
     });
-    expect(GAP_WINDOW_DAYS).toBe(7);
+    expect(GAP_WINDOW_DAYS).toBe(30);
   });
 
   it("reads every setting from the environment", () => {
@@ -39,7 +39,7 @@ describe("loadSchedulerConfig", () => {
   });
 
   it.each([
-    ["SCHEDULER_BACKFILL_DAYS", "7"],
+    ["SCHEDULER_BACKFILL_DAYS", "30"],
     ["SCHEDULER_BACKFILL_DAYS", "400"],
     ["SCHEDULER_GAP_GRACE_MINUTES", "-1"],
     ["SCHEDULER_HOURLY_RETENTION_DAYS_META", "0"],

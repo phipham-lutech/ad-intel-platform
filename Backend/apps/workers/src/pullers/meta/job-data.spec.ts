@@ -32,10 +32,10 @@ describe("metaJobDataSchema", () => {
 describe("resolveTier", () => {
   it("follows the age of the date when the job names no tier", () => {
     expect(resolveTier(undefined, "2026-12-13", NOW)).toBe("hot");
-    expect(resolveTier(undefined, "2026-12-11", NOW)).toBe("hot");
-    expect(resolveTier(undefined, "2026-12-10", NOW)).toBe("stabilization");
-    expect(resolveTier(undefined, "2026-12-06", NOW)).toBe("stabilization");
-    expect(resolveTier(undefined, "2026-12-05", NOW)).toBe("backfill");
+    expect(resolveTier(undefined, "2026-12-06", NOW)).toBe("hot");
+    expect(resolveTier(undefined, "2026-12-05", NOW)).toBe("stabilization");
+    expect(resolveTier(undefined, "2026-11-13", NOW)).toBe("stabilization");
+    expect(resolveTier(undefined, "2026-11-12", NOW)).toBe("backfill");
   });
 
   it("prefers the tier the scheduler set", () => {

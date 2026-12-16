@@ -11,25 +11,17 @@ import {
   reportingDateOf,
   reportingHoursOf,
 } from "./reporting-window";
+import { lookbackTierOfAge } from "../../runtime/lookback";
 
 import type { ZoneClock } from "./reporting-window";
 import type { LookbackTier } from "./types";
-
-const HOT_MAX_AGE_DAYS = 2;
-const STABILIZATION_MAX_AGE_DAYS = 7;
 
 // UNVERIFIED(SPK-001): how far back Google Ads still returns segments.hour; older days are pulled per day
 export const DEFAULT_HOURLY_RETENTION_DAYS = 30;
 
 export function lookbackTierOf(reportingDate: string, nowMs: number): LookbackTier | null {
   const age = daysBetween(reportingDate, reportingDateOf(nowMs));
-  if (age < 0) {
-    return null;
-  }
-  if (age <= HOT_MAX_AGE_DAYS) {
-    return "hot";
-  }
-  return age <= STABILIZATION_MAX_AGE_DAYS ? "stabilization" : "backfill";
+  return age < 0 ? null : lookbackTierOfAge(age);
 }
 
 export interface DeliveryPlan {
@@ -48,7 +40,7 @@ export interface DeliveryPlanInput {
   hourlyRetentionDays: number;
 }
 
-// Hot (T-0 to T-2) and Stabilization (T-3 to T-7) pull the Reporting Hours that have ended, per hour. A backfill day
+// Hot (T-0 to T-7) and Stabilization (T-8 to T-30) pull the Reporting Hours that have ended, per hour. A backfill day
 // older than the hourly limit of the platform is pulled as one day and lands on Reporting Hour 0 (spec 7.5b).
 export function planDelivery(input: DeliveryPlanInput): DeliveryPlan | null {
   const tier = lookbackTierOf(input.reportingDate, input.nowMs);

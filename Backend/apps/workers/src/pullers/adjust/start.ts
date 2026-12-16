@@ -6,7 +6,7 @@ import { COHORT_BATCH_JOB_NAME } from "./plan";
 import { createAdjustPullHandler } from "./pull-handler";
 import { createCohortMaturityTick, createMmpHotTick } from "./tick";
 
-import type { AdjustAppDirectory, AdjustCredentialStore, CohortBatchEvents } from "./ports";
+import type { AdjustAppDirectory, AdjustCountryCoverage, AdjustCredentialStore, CohortBatchEvents } from "./ports";
 import type { WorkerRuntime } from "../../runtime";
 import type { FetchLike } from "@adintel/platform-clients";
 
@@ -15,6 +15,8 @@ export interface AdjustPullerDeps {
   apps: AdjustAppDirectory;
   credentials: AdjustCredentialStore;
   events: CohortBatchEvents;
+  // Without it the cohort-maturity tick queues no by-country pull (T-8..D_max nor backfill).
+  countryCoverage?: AdjustCountryCoverage;
   syncApps?: (apiToken: string) => Promise<unknown>;
   // Must match the prefix the runtime was created with, so the batch flow lands in the same queue keys.
   queuePrefix?: string;
@@ -31,8 +33,9 @@ export interface AdjustPullers {
   close(): Promise<void>;
 }
 
-// Starts the two Adjust queues of spec 8.2: `mmp-hot` (hourly, T-0..T-7) and `cohort-maturity` (02:00, T-8..D_max).
-// Each queue gets one worker that routes the cron tick, the pulls and, on cohort-maturity, the batch completion.
+// Starts the two Adjust queues of spec 8.2: `mmp-hot` (every 15 minutes, T-0..T-7) and `cohort-maturity` (02:00,
+// T-8..D_max). Each queue gets one worker that routes the cron tick, the pulls and, on cohort-maturity, the batch
+// completion.
 export function startAdjustPullers(deps: AdjustPullerDeps): AdjustPullers {
   const pull = {
     adjust: createAdjustPullHandler({
@@ -66,6 +69,9 @@ export function startAdjustPullers(deps: AdjustPullerDeps): AdjustPullers {
       apps: deps.apps,
       credentials: deps.credentials,
       batches: new BullBatchEnqueuer(flow, cohortQueue),
+      ...(deps.countryCoverage === undefined
+        ? {}
+        : { pulls: new BullPullEnqueuer(cohortQueue), countryCoverage: deps.countryCoverage }),
       ...syncApps,
       ...(deps.cohortMaxWindowDays === undefined ? {} : { maxWindowDays: deps.cohortMaxWindowDays }),
       ...clock,

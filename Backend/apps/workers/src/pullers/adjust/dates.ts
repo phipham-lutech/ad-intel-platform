@@ -1,5 +1,6 @@
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
+const QUARTER_MS = 900_000;
 const REPORTING_OFFSET_MS = 7 * HOUR_MS;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -19,7 +20,14 @@ export function reportingDay(instant: Date): string {
   return new Date(instant.getTime() + REPORTING_OFFSET_MS).toISOString().slice(0, 10);
 }
 
-// `YYYY-MM-DDTHH` of the UTC+7 hour holding the instant; one value per hourly mmp-hot run.
+// `YYYY-MM-DDTHHMM` of the UTC+7 quarter hour holding the instant; one value per 15 minute mmp-hot run.
+export function reportingQuarterBucket(instant: Date): string {
+  const local = instant.getTime() + REPORTING_OFFSET_MS;
+  const iso = new Date(local - (local % QUARTER_MS)).toISOString();
+  return `${iso.slice(0, 13)}${iso.slice(14, 16)}`;
+}
+
+// `YYYY-MM-DDTHH` of the UTC+7 hour holding the instant; one value per hourly by-country mmp-hot pull.
 export function reportingHourBucket(instant: Date): string {
   return new Date(instant.getTime() + REPORTING_OFFSET_MS).toISOString().slice(0, 13);
 }

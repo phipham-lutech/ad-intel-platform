@@ -37,3 +37,8 @@ export interface PullEnqueuer {
 export interface BatchEnqueuer {
   enqueue(plan: CohortBatchPlan): Promise<"created" | "exists">;
 }
+
+// App tokens with no by-country Cohort stored on any install day of the range: the apps whose backfill is still due.
+export interface AdjustCountryCoverage {
+  uncovered(appTokens: readonly string[], range: { from: string; to: string }): Promise<string[]>;
+}

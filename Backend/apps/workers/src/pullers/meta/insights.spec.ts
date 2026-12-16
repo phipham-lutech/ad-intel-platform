@@ -1,7 +1,7 @@
 import { UpstreamError } from "@adintel/platform-clients";
 
 import { ATOMIC_INSIGHT_FIELDS, HOURLY_BREAKDOWN, isRatioField } from "./fields";
-import { fetchDeliveryPayload } from "./insights";
+import { fetchDeliveryCountryPayload, fetchDeliveryPayload } from "./insights";
 import { CREDENTIAL, chunk, fakeGraph, goldenInsights, graphClient } from "./testing/fake-graph";
 
 const ACCOUNT = "act_9900000011001";
@@ -96,5 +96,45 @@ describe("fetchDeliveryPayload", () => {
   it("returns an empty payload for an Ad Account with no delivery", async () => {
     const { result } = await pull([[]]);
     expect(result).toEqual({ rowCount: 0, payload: { data: [], paging: {} } });
+  });
+});
+
+describe("fetchDeliveryCountryPayload", () => {
+  async function pullCountry(rows: Record<string, unknown>[]) {
+    const graph = fakeGraph({ insights: chunk(rows, 2) });
+    const result = await fetchDeliveryCountryPayload(graphClient(graph), {
+      accountId: ACCOUNT,
+      date: "2026-12-12",
+      params: { pageLimit: 2, maxPages: 10 },
+      credential: CREDENTIAL,
+    });
+    return { graph, result };
+  }
+
+  it("asks for one day by country at the ad level, never with the hour breakdown", async () => {
+    const { graph } = await pullCountry(goldenInsights().data);
+    const params = graph.calls[0]?.params;
+    expect(params?.get("level")).toBe("ad");
+    expect(params?.get("breakdowns")).toBe("country");
+    expect(params?.get("breakdowns")).not.toContain(HOURLY_BREAKDOWN);
+    expect(params?.get("time_increment")).toBe("1");
+    expect(JSON.parse(params?.get("time_range") ?? "null")).toEqual({ since: "2026-12-12", until: "2026-12-12" });
+    expect(JSON.parse(params?.get("action_attribution_windows") ?? "null")).toEqual(["7d_click", "1d_view"]);
+  });
+
+  it("asks only for atomic numbers, without reach", async () => {
+    const { graph } = await pullCountry(goldenInsights().data);
+    const fields = (graph.calls[0]?.params.get("fields") ?? "").split(",");
+    for (const field of fields) {
+      expect(isRatioField(field)).toBe(false);
+      expect(ATOMIC_INSIGHT_FIELDS.has(field)).toBe(true);
+    }
+    expect(fields).not.toContain("reach");
+  });
+
+  it("orders rows by day, country and ad", async () => {
+    const row = (ad: string, country: string) => ({ date_start: "2026-12-12", ad_id: ad, country });
+    const { result } = await pullCountry([row("2", "US"), row("1", "VN"), row("1", "US")]);
+    expect(result.payload.data).toEqual([row("1", "US"), row("2", "US"), row("1", "VN")]);
   });
 });

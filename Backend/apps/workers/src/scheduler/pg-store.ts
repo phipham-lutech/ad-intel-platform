@@ -1,6 +1,7 @@
 import type {
   AccountState,
   BackfillDay,
+  BackfillKind,
   BackfillPlan,
   CredentialStatus,
   DeliveryWatermark,
@@ -106,8 +107,11 @@ export class PgSchedulerStore implements SchedulerStore {
     );
   }
 
-  async plannedAccountIds(): Promise<ReadonlySet<string>> {
-    const result = await this.pool.query<{ ad_account_id: string }>("SELECT ad_account_id FROM backfill_plans");
+  async plannedAccountIds(kind: BackfillKind): Promise<ReadonlySet<string>> {
+    const result = await this.pool.query<{ ad_account_id: string }>(
+      "SELECT ad_account_id FROM backfill_plans WHERE kind = $1",
+      [kind],
+    );
     return new Set(result.rows.map((row) => row.ad_account_id));
   }
 
@@ -117,13 +121,13 @@ export class PgSchedulerStore implements SchedulerStore {
       await client.query("BEGIN");
       await this.seed(client, plan);
       await client.query(
-        `INSERT INTO backfill_plans (ad_account_id, window_from, window_to) VALUES ($1, $2::date, $3::date)
-         ON CONFLICT (ad_account_id) DO UPDATE SET
+        `INSERT INTO backfill_plans (ad_account_id, kind, window_from, window_to) VALUES ($1, $4, $2::date, $3::date)
+         ON CONFLICT (ad_account_id, kind) DO UPDATE SET
            window_from = LEAST(backfill_plans.window_from, EXCLUDED.window_from),
            window_to = GREATEST(backfill_plans.window_to, EXCLUDED.window_to),
            planned_at = now(),
            completed_at = NULL`,
-        [plan.account.id, plan.windowFrom, plan.windowTo],
+        [plan.account.id, plan.windowFrom, plan.windowTo, plan.kind],
       );
       await client.query("COMMIT");
     } catch (error) {
@@ -138,7 +142,7 @@ export class PgSchedulerStore implements SchedulerStore {
     await client.query(
       `INSERT INTO ingestion_watermarks
          (source, ad_account_id, reporting_date, reporting_hour, kind, status, hourly_unavailable)
-       SELECT $1, $2::uuid, t.reporting_date, t.reporting_hour, 'delivery', 'pending', t.hourly_unavailable
+       SELECT $1, $2::uuid, t.reporting_date, t.reporting_hour, $6, 'pending', t.hourly_unavailable
        FROM unnest($3::date[], $4::smallint[], $5::boolean[]) AS t (reporting_date, reporting_hour, hourly_unavailable)
        ON CONFLICT (source, account_ref, reporting_date, reporting_hour, kind) DO NOTHING`,
       [
@@ -147,29 +151,31 @@ export class PgSchedulerStore implements SchedulerStore {
         plan.seeds.map((seed) => seed.reportingDate),
         plan.seeds.map((seed) => seed.reportingHour),
         plan.seeds.map((seed) => seed.hourlyUnavailable),
+        plan.kind,
       ],
     );
   }
 
   async openBackfillDays(adAccountId?: string): Promise<BackfillDay[]> {
     const result = await this.pool.query<
-      TrackedRow & { reporting_date: string; hours: number[]; hourly_unavailable: boolean }
+      TrackedRow & { kind: BackfillKind; reporting_date: string; hours: number[]; hourly_unavailable: boolean }
     >(
-      `SELECT a.id, a.platform_code, a.external_id, a.credential_id, w.reporting_date::text AS reporting_date,
+      `SELECT a.id, a.platform_code, a.external_id, a.credential_id, bp.kind, w.reporting_date::text AS reporting_date,
               array_agg(w.reporting_hour::int ORDER BY w.reporting_hour) AS hours,
               bool_or(w.hourly_unavailable) AS hourly_unavailable
        FROM backfill_plans bp
        JOIN ad_accounts a ON a.id = bp.ad_account_id AND a.is_tracked
        JOIN credentials c ON c.id = a.credential_id AND c.status = 'active'
        JOIN ad_platforms p ON p.code = a.platform_code AND p.is_active
-       JOIN ingestion_watermarks w ON w.ad_account_id = a.id AND w.source = a.platform_code AND w.kind = 'delivery'
+       JOIN ingestion_watermarks w ON w.ad_account_id = a.id AND w.source = a.platform_code AND w.kind = bp.kind
          AND w.reporting_date BETWEEN bp.window_from AND bp.window_to AND w.status IN ('pending', 'gap_retrying')
        WHERE bp.completed_at IS NULL AND ($1::uuid IS NULL OR a.id = $1::uuid)
-       GROUP BY a.id, a.platform_code, a.external_id, a.credential_id, w.reporting_date
-       ORDER BY a.id, w.reporting_date DESC`,
+       GROUP BY a.id, a.platform_code, a.external_id, a.credential_id, bp.kind, w.reporting_date
+       ORDER BY a.id, bp.kind = 'delivery' DESC, w.reporting_date DESC`,
       [adAccountId ?? null],
     );
     return result.rows.map((row) => ({
+      kind: row.kind,
       account: trackedOf(row),
       reportingDate: row.reporting_date,
       hours: row.hours,
@@ -182,7 +188,7 @@ export class PgSchedulerStore implements SchedulerStore {
       `UPDATE backfill_plans bp SET completed_at = now()
        WHERE bp.completed_at IS NULL AND NOT EXISTS (
          SELECT 1 FROM ingestion_watermarks w
-         WHERE w.ad_account_id = bp.ad_account_id AND w.kind = 'delivery'
+         WHERE w.ad_account_id = bp.ad_account_id AND w.kind = bp.kind
            AND w.reporting_date BETWEEN bp.window_from AND bp.window_to
            AND w.status IN ('pending', 'gap_retrying'))`,
     );

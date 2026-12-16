@@ -6,6 +6,7 @@ import { createFxDailyTick, liveFxFetchers, PgFxRateStore, RedisFxEventPublisher
 import {
   createAdjustAppSync,
   PgAdjustAppDirectory,
+  PgAdjustCountryCoverage,
   PgAdjustCredentialStore,
   PgAdjustTokenStore,
   RedisCohortBatchEvents,
@@ -132,6 +133,7 @@ export function createIngestionHost(observability: WorkersObservability, source:
         apps: new PgAdjustAppDirectory(pool),
         credentials: new PgAdjustCredentialStore(pool, decrypt),
         events: new RedisCohortBatchEvents(runtime.redis),
+        countryCoverage: new PgAdjustCountryCoverage(pool),
         syncApps: async (apiToken) => {
           const outcome = await matchTokens(apiToken);
           if (outcome.status === "failed") jobLogger.warn({ outcome }, "adjust app token matching failed");

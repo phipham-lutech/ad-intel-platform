@@ -6,7 +6,7 @@ import { guardPullHandlers } from "./credential-guard";
 import { runAccountDiscovery, type AccountDiscoverySources, type DiscoveryReport } from "./discovery";
 import { runGapRecovery, type GapRecoveryReport } from "./gap-recovery";
 import { reportingDateOf } from "./reporting-time";
-import { planTierJobs, type TierQueue } from "./tiers";
+import { planTierJobs, tierCarriesCountry, type TierQueue } from "./tiers";
 
 import type { SchedulerConfig } from "./config";
 import type { JobSink } from "./pull-jobs";
@@ -65,7 +65,8 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
 
   const runTier = async (queue: TierQueue): Promise<TierReport> => {
     const accounts = await deps.store.trackedAccounts();
-    const jobs = planTierJobs(queue, accounts, reportingDateOf(now()));
+    const nowMs = now();
+    const jobs = planTierJobs(queue, accounts, reportingDateOf(nowMs), { country: tierCarriesCountry(queue, nowMs) });
     if (jobs.length > 0) {
       await deps.sink.enqueue(jobs);
     }

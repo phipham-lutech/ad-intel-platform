@@ -245,3 +245,65 @@ describe("createAdjustPullHandler failures", () => {
     }
   });
 });
+
+describe("createAdjustPullHandler cohort_country", () => {
+  const COUNTRY_REPORT = {
+    rows: [
+      {
+        day: "2026-12-12",
+        app_token: ANDROID_TOKEN,
+        os_name: "android",
+        campaign_id_network: "c1",
+        country_code: "vn",
+        installs: "4",
+        ad_revenue_total_d0: "0.5",
+      },
+      {
+        day: "2026-12-12",
+        app_token: ANDROID_TOKEN,
+        os_name: "android",
+        campaign_id_network: "c1",
+        country_code: "us",
+        installs: "2",
+        ad_revenue_total_d0: "1.5",
+      },
+      { day: "2026-12-11", app_token: ANDROID_TOKEN, os_name: "android", campaign_id_network: "c1", installs: "1" },
+    ],
+  };
+
+  it("asks for the cohort by country without the Creative and stores one cohort_country payload per day", async () => {
+    const fetchMock = jsonFetch(COUNTRY_REPORT);
+    const ingest = memoryIngest();
+    const handler = createAdjustPullHandler({
+      credentials: new MemoryCredentials(),
+      fetch: fetchMock,
+      includeCreative: true,
+    });
+
+    const result = await handler(job({ kind: "cohort_country", fromDate: "2026-12-11" }), ingest.context());
+
+    expect(queryOf(fetchMock).get("dimensions")).toBe("day,app_token,os_name,campaign_id_network,country_code");
+    expect(result).toMatchObject({ kind: "cohort_country", days: 2, published: 2 });
+    expect(ingest.messages.map((message) => [message.kind, message.reporting_date])).toEqual([
+      ["cohort_country", "2026-12-11"],
+      ["cohort_country", "2026-12-12"],
+    ]);
+    const last = ingest.messages[1];
+    if (last === undefined) {
+      throw new Error("no message for 2026-12-12");
+    }
+    const rows = (JSON.parse(ingest.payloadOf(last)) as { rows: { country_code: string }[] }).rows;
+    expect(rows.map((row) => row.country_code)).toEqual(["us", "vn"]);
+  });
+
+  it("reads every Cohort Age for the maturity and backfill profiles", async () => {
+    for (const profile of ["cohort_maturity", "backfill"] as const) {
+      const fetchMock = jsonFetch({ rows: [] });
+      await createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: fetchMock })(
+        job({ kind: "cohort_country", profile }),
+        memoryIngest().context(),
+      );
+      expect(queryOf(fetchMock).get("metrics")).toContain("_d30");
+    }
+  });
+});

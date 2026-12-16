@@ -1,4 +1,5 @@
 import { detectGaps, groupGapsByDate } from "./gap-detector";
+import { dateRange } from "./reporting-time";
 import { account } from "./testing/fixtures";
 
 import type { DeliveryWatermark, WatermarkStatus } from "./types";
@@ -26,7 +27,7 @@ function hoursOf(
 const allHours = [...Array(24).keys()];
 
 function fullyCovered(accountId: string): DeliveryWatermark[] {
-  const dates = ["2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12"];
+  const dates = dateRange("2026-11-13", "2026-12-12");
   return [
     ...dates.flatMap((date) => hoursOf(accountId, date, allHours)),
     ...hoursOf(accountId, "2026-12-13", [0, 1, 2, 3, 4, 5, 6, 7, 8]),
@@ -66,14 +67,15 @@ describe("detectGaps", () => {
     expect(detect(fullyCovered(meta.id).filter((row) => row.reportingDate !== "2026-12-13")).length).toBe(9);
   });
 
-  it("watches today and the 7 days before it, not older days", () => {
-    const watermarks = fullyCovered(meta.id).filter((row) => row.reportingDate !== "2026-12-06");
+  it("watches today and the 30 days before it, not older days", () => {
+    const watermarks = fullyCovered(meta.id).filter((row) => row.reportingDate !== "2026-11-13");
     expect(detect(watermarks)).toHaveLength(24);
-    expect(detect(watermarks).every((gap) => gap.reportingDate === "2026-12-06")).toBe(true);
+    expect(detect(watermarks).every((gap) => gap.reportingDate === "2026-11-13")).toBe(true);
+    expect(detect(fullyCovered(meta.id)).some((gap) => gap.reportingDate === "2026-11-12")).toBe(false);
   });
 
   it("treats an hour with no row at all as a gap", () => {
-    expect(detect([], [meta])).toHaveLength(7 * 24 + 9);
+    expect(detect([], [meta])).toHaveLength(30 * 24 + 9);
   });
 
   it("expects only hour 0 on a day that was backfilled by day totals", () => {

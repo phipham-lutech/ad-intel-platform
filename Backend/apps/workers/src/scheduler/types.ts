@@ -34,7 +34,11 @@ export interface SeedRow {
   hourlyUnavailable: boolean;
 }
 
+// delivery_country came after delivery, so an Ad Account whose delivery backfill is done still gets one by country.
+export type BackfillKind = "delivery" | "delivery_country";
+
 export interface BackfillPlan {
+  kind: BackfillKind;
   account: TrackedAccount;
   windowFrom: string;
   windowTo: string;
@@ -42,6 +46,7 @@ export interface BackfillPlan {
 }
 
 export interface BackfillDay {
+  kind: BackfillKind;
   account: TrackedAccount;
   reportingDate: string;
   hours: number[];
@@ -75,7 +80,7 @@ export interface SchedulerStore {
   accountState(platform: string, externalId: string): Promise<AccountState | null>;
   deliveryWatermarks(from: string, to: string): Promise<DeliveryWatermark[]>;
   markGapHours(gaps: readonly GapHour[]): Promise<void>;
-  plannedAccountIds(): Promise<ReadonlySet<string>>;
+  plannedAccountIds(kind: BackfillKind): Promise<ReadonlySet<string>>;
   createBackfillPlan(plan: BackfillPlan): Promise<void>;
   openBackfillDays(adAccountId?: string): Promise<BackfillDay[]>;
   completeFinishedPlans(): Promise<number>;

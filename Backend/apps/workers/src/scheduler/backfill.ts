@@ -1,4 +1,4 @@
-import { backfillJobs, buildBackfillPlan, interleaveByAccount } from "./backfill-plan";
+import { backfillJobs, backfillKindsOf, buildBackfillPlan, interleaveByAccount } from "./backfill-plan";
 import { reportingDateOf } from "./reporting-time";
 
 import type { SchedulerConfig } from "./config";
@@ -25,8 +25,8 @@ export interface BackfillReport {
 
 // One pass of the backfill of newly connected Ad Accounts (spec 7.5b). It is the only thing that drives backfill, so a
 // stop and a resume are the same pass:
-//  1. plan every tracked Ad Account that has no plan yet: seed its window as pending Watermarks and record the plan in
-//     one transaction;
+//  1. plan every tracked Ad Account that has no plan yet for a kind (delivery, and delivery_country where the platform
+//     has it): seed its window as pending Watermarks and record the plan in one transaction;
 //  2. close the plans whose window has no pending or gap_retrying hour left;
 //  3. push one job per unfinished day of the Ad Accounts whose credential is active, newest first and one account at a
 //     time in turn, carrying only the hours that are still not ok.
@@ -38,14 +38,19 @@ export async function reconcileBackfill(deps: BackfillDeps, scope: BackfillScope
   const accounts = (await deps.store.trackedAccounts()).filter(
     (account) => scope.adAccountId === undefined || account.id === scope.adAccountId,
   );
-  const planned = await deps.store.plannedAccountIds();
+  const planned = {
+    delivery: await deps.store.plannedAccountIds("delivery"),
+    delivery_country: await deps.store.plannedAccountIds("delivery_country"),
+  };
   let plans = 0;
   for (const account of accounts) {
-    if (scope.force === true || !planned.has(account.id)) {
-      const plan = buildBackfillPlan(account, today, deps.config);
-      if (plan) {
-        await deps.store.createBackfillPlan(plan);
-        plans += 1;
+    for (const kind of backfillKindsOf(account)) {
+      if (scope.force === true || !planned[kind].has(account.id)) {
+        const plan = buildBackfillPlan(account, today, deps.config, kind);
+        if (plan) {
+          await deps.store.createBackfillPlan(plan);
+          plans += 1;
+        }
       }
     }
   }
