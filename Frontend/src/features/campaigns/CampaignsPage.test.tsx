@@ -167,27 +167,6 @@ describe("CampaignsPage", () => {
     expect(await screen.findByText("PAGE_ONE_ROW")).toBeInTheDocument();
   });
 
-  it("navigates to the campaign detail when a row is clicked", async () => {
-    const user = userEvent.setup();
-    const router = await mountApp("/campaigns");
-    const element = await table();
-    await user.click(within(dataRows(element)[0] as HTMLElement).getAllByRole("cell")[1] as HTMLElement);
-    await waitFor(() => {
-      expect(router.state.location.pathname).toBe("/campaigns/5e9d0c00-0000-4000-8000-000000000001");
-    });
-  });
-
-  it("keeps the global filters in the URL when opening a campaign", async () => {
-    const user = userEvent.setup();
-    const router = await mountApp("/campaigns?os=ios");
-    await table();
-    await user.click(screen.getAllByRole("link", { name: /^Mở / })[0] as HTMLElement);
-    await waitFor(() => {
-      expect(router.state.location.pathname).toMatch(/^\/campaigns\/5e9d0c00/);
-    });
-    expect(router.state.location.search).toMatchObject({ os: "ios" });
-  });
-
   it("shows the empty state when nothing matches", async () => {
     server.use(http.get("*/api/v1/campaigns", () => HttpResponse.json({ items: [], next_cursor: null })));
     await mountApp("/campaigns");

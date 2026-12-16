@@ -4,17 +4,41 @@ import { getClient, unwrap } from "../../app/api";
 
 import type { Schemas } from "../../api/client";
 import type { ApiError } from "../../app/api";
+import type { DateWindow } from "../../components/filters";
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 
 const NOT_FOUND_STATUS = 404;
 
+export type RevenueSplit = Schemas["RevenueSplit"];
+export type DailyFigures = Schemas["DailyFigures"];
+export type DailyRow = Schemas["DailyRow"];
+export type DailyReport = Schemas["DailyReport"];
+export type CountryFigures = Schemas["CountryFigures"];
+export type CountryRow = Schemas["CountryRow"];
+export type CountryReport = Schemas["CountryReport"];
+
+const retryUnlessMissing = (count: number, error: ApiError): boolean => error.status !== NOT_FOUND_STATUS && count < 1;
+
 export const campaignKey = (id: string) => ["campaign", id] as const;
 
-export const useCampaign = (id: string): UseQueryResult<Schemas["CampaignDetail"], ApiError> =>
+export const useCampaign = (id: string, window?: DateWindow): UseQueryResult<Schemas["CampaignDetail"], ApiError> =>
   useQuery<Schemas["CampaignDetail"], ApiError>({
-    queryKey: campaignKey(id),
-    retry: (count, error) => error.status !== NOT_FOUND_STATUS && count < 1,
-    queryFn: async () => unwrap(await getClient().GET("/campaigns/{id}", { params: { path: { id } } })),
+    queryKey: [...campaignKey(id), window?.from ?? null, window?.to ?? null],
+    retry: retryUnlessMissing,
+    queryFn: async () =>
+      unwrap(
+        await getClient().GET("/campaigns/{id}", {
+          params: { path: { id }, ...(window === undefined ? {} : { query: window }) },
+        }),
+      ),
+  });
+
+export const useCampaignDaily = (id: string, window: DateWindow): UseQueryResult<DailyReport, ApiError> =>
+  useQuery<DailyReport, ApiError>({
+    queryKey: ["campaign-daily", id, window.from, window.to],
+    retry: retryUnlessMissing,
+    queryFn: async () =>
+      unwrap(await getClient().GET("/campaigns/{id}/daily", { params: { path: { id }, query: window } })),
   });
 
 export const useRequestRecommendation = (
@@ -47,3 +71,11 @@ export const useDecideRecommendation = (
     },
   });
 };
+
+export const useCampaignCountries = (id: string, window: DateWindow): UseQueryResult<CountryReport, ApiError> =>
+  useQuery<CountryReport, ApiError>({
+    queryKey: ["campaign-countries", id, window.from, window.to],
+    retry: retryUnlessMissing,
+    queryFn: async () =>
+      unwrap(await getClient().GET("/campaigns/{id}/countries", { params: { path: { id }, query: window } })),
+  });

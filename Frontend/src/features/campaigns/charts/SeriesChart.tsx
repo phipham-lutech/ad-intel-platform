@@ -49,6 +49,7 @@ interface SeriesChartProps {
   pendingText: string;
   height?: number | undefined;
   shades?: readonly ChartShade[] | undefined;
+  extraTooltipRows?: ((index: number) => readonly TooltipRow[]) | undefined;
 }
 
 interface PaneLayout {
@@ -130,6 +131,7 @@ export function SeriesChart({
   pendingText,
   height = 260,
   shades = [],
+  extraTooltipRows,
 }: SeriesChartProps) {
   const [ref, measured] = useElementWidth();
   const [active, setActive] = useState<number | null>(null);
@@ -187,6 +189,7 @@ export function SeriesChart({
             value: formatted(item, active, pendingText),
           };
         });
+  if (active !== null && extraTooltipRows) tooltipRows.push(...extraTooltipRows(active));
 
   return (
     <div

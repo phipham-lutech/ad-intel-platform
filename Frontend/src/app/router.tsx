@@ -31,7 +31,17 @@ const rootRoute = createRootRoute({
 });
 
 const overviewRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: OverviewPage });
-const campaignsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/campaigns", component: CampaignsPage });
+const CAMPAIGN_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
+
+const campaignsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/campaigns",
+  component: CampaignsPage,
+  validateSearch: (search: Record<string, unknown>): { campaign?: string | undefined } => {
+    const campaign = search["campaign"];
+    return typeof campaign === "string" && CAMPAIGN_ID_PATTERN.test(campaign) ? { campaign } : {};
+  },
+});
 const campaignDetailRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/campaigns/$campaignId",

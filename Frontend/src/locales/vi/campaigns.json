@@ -124,5 +124,127 @@
       "refresh_creative": "Làm mới Creative",
       "hold": "Giữ nguyên"
     }
+  },
+  "drawer": {
+    "loadingTitle": "Campaign",
+    "openFull": "Mở trang đầy đủ",
+    "copyId": "Chép External ID",
+    "copied": "Đã chép External ID",
+    "copyFailed": "Không chép được External ID",
+    "tabsLabel": "Nội dung Campaign",
+    "tabOverview": "Tổng quan",
+    "tabDetail": "Chi tiết",
+    "range": "Khoảng {{range}}",
+    "deliverySynced": "Spend cập nhật {{time}}",
+    "cohortSynced": "Adjust cập nhật {{time}}",
+    "never": "chưa đồng bộ",
+    "freshnessUnknown": "Chưa rõ lần đồng bộ",
+    "campaignError": "Không tải được thông tin Campaign",
+    "dailyError": "Không tải được số liệu theo ngày",
+    "status": {
+      "ACTIVE": "Đang chạy",
+      "PAUSED": "Tạm dừng",
+      "ARCHIVED": "Lưu trữ",
+      "DELETED": "Đã xóa"
+    },
+    "empty": {
+      "title": "Không có Delivery trong khoảng này",
+      "hint": "Đổi khoảng ngày ở bộ lọc trên cùng"
+    },
+    "kpi": {
+      "group": "Spend và ROAS",
+      "spend": "Spend",
+      "spendDays": "{{count}} ngày có Delivery",
+      "revenueD0": "Doanh thu D0",
+      "roasD0": "ROAS D0",
+      "revenueDn": "Doanh thu Dn",
+      "roasDn": "ROAS Dn",
+      "d0Tip": "Doanh thu Cohort trong ngày install, chỉ phần được tính theo cài đặt App",
+      "dnTip": "Mỗi ngày install lấy tuổi Cohort lớn nhất đã có (D0 đến D30) rồi cộng lại",
+      "ad": "Ads",
+      "iap": "IAP",
+      "sub": "Sub",
+      "breakEven": "Vạch đậm là Break-even 100%",
+      "pendingRevenue": "Adjust chưa trả Cohort"
+    },
+    "delivery": {
+      "group": "Hiệu quả phân phối",
+      "installs": "Installs",
+      "cpi": "CPI",
+      "ipm": "IPM",
+      "ctr": "CTR",
+      "cpm": "CPM",
+      "platformInstalls": "Installs Meta báo",
+      "platformInstallsTip": "Số Meta báo (click-through và view-through), chỉ để đối chiếu với Adjust",
+      "pendingInstalls": "Installs còn Pending"
+    },
+    "chart": {
+      "title": "Theo ngày",
+      "aria": "Spend, ROAS D0 và ROAS Dn theo ngày",
+      "day": "Ngày",
+      "roasPane": "ROAS",
+      "pendingShade": "Adjust chưa có số",
+      "revenueD0": "Doanh thu D0",
+      "revenueDn": "Doanh thu Dn",
+      "revenueDnAge": "Doanh thu Dn ({{age}})"
+    },
+    "mix": {
+      "title": "Cơ cấu doanh thu",
+      "d0": "D0",
+      "dn": "Dn",
+      "empty": "Chưa có doanh thu",
+      "aria": "Cơ cấu doanh thu {{period}}: {{parts}}"
+    },
+    "country": {
+      "title": "Theo quốc gia",
+      "country": "Quốc gia",
+      "share": "Tỷ trọng Spend",
+      "caption": "Số liệu theo quốc gia, Spend giảm dần",
+      "topCaption": "{{count}} quốc gia Spend cao nhất",
+      "showAll": "Xem đủ {{count}} quốc gia",
+      "unknown": "Không xác định",
+      "loading": "Đang tải số liệu theo quốc gia",
+      "error": "Không tải được số liệu theo quốc gia",
+      "emptyTitle": "Chưa có dữ liệu theo quốc gia",
+      "emptyHint": "Số liệu quốc gia có sau lần backfill kế tiếp"
+    },
+    "evaluation": {
+      "title": "Đánh giá",
+      "label": "Label",
+      "score": "Score",
+      "trust": "Data Trust",
+      "gates": "Gates",
+      "gatesPassed": "{{passed}}/{{total}} đạt",
+      "recommendation": "Recommendation",
+      "noRecommendation": "Chưa có gợi ý",
+      "noneBecause": "Chưa có Evaluation vì Gate chưa đạt: {{gates}}",
+      "noneWaiting": "Chưa có Evaluation, chờ lần chạy kế tiếp"
+    },
+    "table": {
+      "title": "Số liệu theo ngày",
+      "caption": "Số liệu theo ngày của Campaign, mới nhất trước",
+      "date": "Ngày",
+      "total": "Tổng",
+      "groupDelivery": "Delivery",
+      "groupInstall": "Install",
+      "groupD0": "D0",
+      "groupDn": "Dn",
+      "spend": "Spend",
+      "impressions": "Impr",
+      "cpm": "CPM",
+      "clicks": "Clicks",
+      "ctr": "CTR",
+      "installs": "Installs",
+      "cpi": "CPI",
+      "ipm": "IPM",
+      "platformInstalls": "Meta báo",
+      "ads": "Ads",
+      "iap": "IAP",
+      "sub": "Sub",
+      "roas": "ROAS",
+      "revenue": "Doanh thu",
+      "age": "Tuổi",
+      "ageTip": "Tuổi Cohort lớn nhất đã có của ngày install"
+    }
   }
 }

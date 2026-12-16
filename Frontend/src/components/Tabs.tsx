@@ -19,12 +19,22 @@ interface TabsProps {
   trailing?: ReactNode | undefined;
   children?: ReactNode | undefined;
   className?: string | undefined;
+  barClassName?: string | undefined;
 }
 
-export function Tabs({ items, value, onValueChange, ariaLabel, trailing, children, className }: TabsProps) {
+export function Tabs({
+  items,
+  value,
+  onValueChange,
+  ariaLabel,
+  trailing,
+  children,
+  className,
+  barClassName,
+}: TabsProps) {
   return (
     <TabsPrimitive.Root value={value} onValueChange={onValueChange} className={className}>
-      <div className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border px-4">
+      <div className={cn("flex min-h-12 flex-wrap items-center gap-2 border-b border-border px-4", barClassName)}>
         <TabsPrimitive.List aria-label={ariaLabel} className="flex gap-1 self-stretch">
           {items.map((item) => (
             <TabsPrimitive.Trigger

@@ -1,5 +1,6 @@
+import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { LABELS } from "../../components/LabelBadge";
@@ -7,6 +8,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { Tabs } from "../../components/Tabs";
 
 import { CampaignTable } from "./CampaignTable";
+import { CampaignDrawer } from "./drawer/CampaignDrawer";
 import { DEFAULT_SORT, PAGE_SIZE, useCampaignList } from "./useCampaignList";
 import { useGlobalFilters } from "./useGlobalFilters";
 
@@ -16,6 +18,32 @@ import type { ListSort } from "./useCampaignList";
 type Tab = Label | "all";
 
 const SEARCH_DEBOUNCE_MS = 300;
+
+const useCampaignDrawer = () => {
+  const { campaign } = useSearch({ from: "/campaigns" });
+  const navigate = useNavigate({ from: "/campaigns" });
+  const router = useRouter();
+  const openedHere = useRef(false);
+  const [shownId, setShownId] = useState(campaign);
+  if (campaign !== undefined && campaign !== shownId) setShownId(campaign);
+
+  return {
+    openId: campaign,
+    shownId,
+    open: (id: string) => {
+      openedHere.current = true;
+      void navigate({ search: (previous) => ({ ...previous, campaign: id }) });
+    },
+    close: () => {
+      if (openedHere.current) {
+        openedHere.current = false;
+        router.history.back();
+        return;
+      }
+      void navigate({ search: (previous) => ({ ...previous, campaign: undefined }), replace: true });
+    },
+  };
+};
 
 const isTab = (value: string): value is Tab => value === "all" || LABELS.some((label) => label === value);
 
@@ -37,6 +65,7 @@ export function CampaignsPage() {
     };
   }, [draft]);
 
+  const drawer = useCampaignDrawer();
   const list = useCampaignList(filters, tab, sort, search);
   const { query } = list;
   const rows = query.data?.items ?? [];
@@ -86,6 +115,9 @@ export function CampaignsPage() {
           status={status}
           sort={sort}
           onSortChange={setSort}
+          onOpen={(row) => {
+            drawer.open(row.id);
+          }}
           onRetry={() => {
             void query.refetch();
           }}
@@ -99,6 +131,14 @@ export function CampaignsPage() {
           }}
         />
       </section>
+      {drawer.shownId === undefined ? null : (
+        <CampaignDrawer
+          key={drawer.shownId}
+          campaignId={drawer.shownId}
+          open={drawer.openId !== undefined}
+          onClose={drawer.close}
+        />
+      )}
     </div>
   );
 }

@@ -1,0 +1,106 @@
+import { useTranslation } from "react-i18next";
+
+import { EmptyState } from "../../../components/EmptyState";
+import { ErrorState } from "../../../components/ErrorState";
+import { Skeleton } from "../../../components/Skeleton";
+
+import { CountryTopPanel } from "./CountryBlocks";
+import { DailyChart } from "./DailyChart";
+import { DeliveryStrip } from "./DeliveryStrip";
+import { EvaluationStrip } from "./EvaluationStrip";
+import { PrimaryKpis } from "./PrimaryKpis";
+import { RevenueMix } from "./RevenueMix";
+
+import type { Schemas } from "../../../api/client";
+import type { ApiError } from "../../../app/api";
+import type { CountryReport, DailyReport } from "../api";
+import type { UseQueryResult } from "@tanstack/react-query";
+
+interface OverviewTabProps {
+  campaign: UseQueryResult<Schemas["CampaignDetail"], ApiError>;
+  daily: UseQueryResult<DailyReport, ApiError>;
+  countries: UseQueryResult<CountryReport, ApiError>;
+  onShowAllCountries: () => void;
+}
+
+function DailySkeleton() {
+  const { t } = useTranslation("common");
+  return (
+    <div role="status" aria-busy="true" data-testid="overview-skeleton" className="flex flex-col gap-4">
+      <span className="sr-only">{t("state.loading")}</span>
+      <Skeleton className="h-[148px] w-full rounded-panel" />
+      <Skeleton className="h-14 w-full rounded-panel" />
+      <div className="grid gap-4 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <Skeleton className="h-[360px] rounded-panel" />
+        <Skeleton className="h-[360px] rounded-panel" />
+      </div>
+    </div>
+  );
+}
+
+export function BlockError({ title, onRetry }: { title: string; onRetry: () => void }) {
+  return (
+    <div className="rounded-panel border border-border bg-surface">
+      <ErrorState title={title} onRetry={onRetry} />
+    </div>
+  );
+}
+
+export function NoDelivery() {
+  const { t } = useTranslation("campaigns");
+  return (
+    <div className="rounded-panel border border-border bg-surface">
+      <EmptyState title={t("drawer.empty.title")} description={t("drawer.empty.hint")} />
+    </div>
+  );
+}
+
+function DailyBlocks({ daily }: { daily: UseQueryResult<DailyReport, ApiError> }) {
+  const { t } = useTranslation("campaigns");
+  const report = daily.data;
+  if (report === undefined) {
+    if (!daily.isError) return <DailySkeleton />;
+    return (
+      <BlockError
+        title={t("drawer.dailyError")}
+        onRetry={() => {
+          void daily.refetch();
+        }}
+      />
+    );
+  }
+  if (report.days.length === 0) return <NoDelivery />;
+  return (
+    <>
+      <PrimaryKpis figures={report.totals} days={report.days.length} />
+      <DeliveryStrip figures={report.totals} />
+      <div className="grid gap-4 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <DailyChart report={report} />
+        <RevenueMix figures={report.totals} />
+      </div>
+    </>
+  );
+}
+
+export function OverviewTab({ campaign, daily, countries, onShowAllCountries }: OverviewTabProps) {
+  const { t } = useTranslation("campaigns");
+  let evaluation = <Skeleton className="h-28 w-full rounded-panel" />;
+  if (campaign.data !== undefined) evaluation = <EvaluationStrip campaign={campaign.data} />;
+  else if (campaign.isError) {
+    evaluation = (
+      <BlockError
+        title={t("drawer.campaignError")}
+        onRetry={() => {
+          void campaign.refetch();
+        }}
+      />
+    );
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      <DailyBlocks daily={daily} />
+      <CountryTopPanel query={countries} onShowAll={onShowAllCountries} />
+      {evaluation}
+    </div>
+  );
+}

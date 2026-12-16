@@ -2,6 +2,8 @@ import { delay, http, HttpResponse } from "msw";
 
 import { API_BASE_PATH } from "../../../api/client";
 
+import { buildCountryReport } from "./countries";
+import { buildDailyReport } from "./daily";
 import { buildCampaignDetail, findCampaign } from "./detail";
 import { createRecommendation, decideRecommendation } from "./recommendations";
 
@@ -28,6 +30,22 @@ const controls = async (request: Request): Promise<Response | null> => {
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
 export const campaignHandlers: HttpHandler[] = [
+  http.get(`${ROOT}/campaigns/:id/daily`, async ({ request, params }) => {
+    const forced = await controls(request);
+    if (forced) return forced;
+    const row = findCampaign(String(params["id"]));
+    if (row === undefined) return HttpResponse.json(errorBody("CAMPAIGN_NOT_FOUND"), { status: 404 });
+    const url = new URL(request.url);
+    return HttpResponse.json(buildDailyReport(row, url.searchParams.get("from"), url.searchParams.get("to")));
+  }),
+  http.get(`${ROOT}/campaigns/:id/countries`, async ({ request, params }) => {
+    const forced = await controls(request);
+    if (forced) return forced;
+    const row = findCampaign(String(params["id"]));
+    if (row === undefined) return HttpResponse.json(errorBody("CAMPAIGN_NOT_FOUND"), { status: 404 });
+    const url = new URL(request.url);
+    return HttpResponse.json(buildCountryReport(row, url.searchParams.get("from"), url.searchParams.get("to")));
+  }),
   http.get(`${ROOT}/campaigns/:id`, async ({ request, params }) => {
     const forced = await controls(request);
     if (forced) return forced;

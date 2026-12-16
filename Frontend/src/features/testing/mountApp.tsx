@@ -34,6 +34,6 @@ export const mountApp = async (url: string) => {
       <RouterProvider router={router} />
     </AppProviders>,
   );
-  await screen.findByRole("main");
+  await screen.findByRole("main", { hidden: true });
   return router;
 };
