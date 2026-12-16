@@ -5568,7 +5568,7 @@ components:
         cpi:
           $ref: "#/components/schemas/Metric"
         revenue_d0:
-          description: Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+          description: Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012)
           allOf:
             - $ref: "#/components/schemas/RevenueSplit"
         roas_d0:
@@ -5576,7 +5576,7 @@ components:
           allOf:
             - $ref: "#/components/schemas/RevenueSplit"
         revenue_dn:
-          description: Per install day the oldest Cohort Age that day has reached and has data for. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+          description: Oldest Cohort Age reached with data per install day. USD; ad + iap + sub = counted (ADR 0012)
           allOf:
             - $ref: "#/components/schemas/RevenueSplit"
         roas_dn:
@@ -5652,7 +5652,7 @@ components:
         cpi:
           $ref: "#/components/schemas/Metric"
         revenue_d0:
-          description: Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+          description: Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012)
           allOf:
             - $ref: "#/components/schemas/RevenueSplit"
         roas_d0:
@@ -5660,7 +5660,7 @@ components:
           allOf:
             - $ref: "#/components/schemas/RevenueSplit"
         revenue_dn:
-          description: Per install day the oldest Cohort Age that day has reached and has data for. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+          description: Oldest Cohort Age reached with data per install day. USD; ad + iap + sub = counted (ADR 0012)
           allOf:
             - $ref: "#/components/schemas/RevenueSplit"
         roas_dn:
@@ -6328,7 +6328,7 @@ components:
         cpi:
           $ref: "#/components/schemas/Metric"
         revenue_d0:
-          description: Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+          description: Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012)
           allOf:
             - $ref: "#/components/schemas/RevenueSplit"
         roas_d0:
@@ -6336,7 +6336,7 @@ components:
           allOf:
             - $ref: "#/components/schemas/RevenueSplit"
         revenue_dn:
-          description: Per install day the oldest Cohort Age that day has reached and has data for. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+          description: Oldest Cohort Age reached with data per install day. USD; ad + iap + sub = counted (ADR 0012)
           allOf:
             - $ref: "#/components/schemas/RevenueSplit"
         roas_dn:
@@ -6433,7 +6433,7 @@ components:
         cpi:
           $ref: "#/components/schemas/Metric"
         revenue_d0:
-          description: Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+          description: Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012)
           allOf:
             - $ref: "#/components/schemas/RevenueSplit"
         roas_d0:
@@ -6441,7 +6441,7 @@ components:
           allOf:
             - $ref: "#/components/schemas/RevenueSplit"
         revenue_dn:
-          description: Per install day the oldest Cohort Age that day has reached and has data for. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+          description: Oldest Cohort Age reached with data per install day. USD; ad + iap + sub = counted (ADR 0012)
           allOf:
             - $ref: "#/components/schemas/RevenueSplit"
         roas_dn:

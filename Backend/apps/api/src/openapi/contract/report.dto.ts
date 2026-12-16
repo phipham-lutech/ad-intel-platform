@@ -4,7 +4,7 @@ import { COHORT_AGE_VALUES, dateProperty, dateTimeProperty, decimalProperty, Met
 
 import type { CohortAge } from "./common.dto";
 
-const MONEY_DESCRIPTION = "USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0";
+const MONEY_DESCRIPTION = "USD; ad + iap + sub = counted (ADR 0012)";
 const ROAS_DESCRIPTION = "Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%";
 
 export class RevenueSplit {
@@ -62,7 +62,7 @@ export class CountryFigures {
 
   @ApiProperty({
     type: () => RevenueSplit,
-    description: `Per install day the oldest Cohort Age that day has reached and has data for. ${MONEY_DESCRIPTION}`,
+    description: `Oldest Cohort Age reached with data per install day. ${MONEY_DESCRIPTION}`,
   })
   revenue_dn!: RevenueSplit;
 

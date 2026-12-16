@@ -1320,9 +1320,9 @@ export interface components {
       link_clicks: components["schemas"]["Metric"];
       // @description Installs the Ad Platform reports (click-through + view-through)
       platform_installs: components["schemas"]["Metric"];
-      // @description Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+      // @description Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012)
       revenue_d0: components["schemas"]["RevenueSplit"];
-      // @description Per install day the oldest Cohort Age that day has reached and has data for. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+      // @description Oldest Cohort Age reached with data per install day. USD; ad + iap + sub = counted (ADR 0012)
       revenue_dn: components["schemas"]["RevenueSplit"];
       // @description Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
       roas_d0: components["schemas"]["RevenueSplit"];
@@ -1358,9 +1358,9 @@ export interface components {
       link_clicks: components["schemas"]["Metric"];
       // @description Installs the Ad Platform reports (click-through + view-through)
       platform_installs: components["schemas"]["Metric"];
-      // @description Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+      // @description Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012)
       revenue_d0: components["schemas"]["RevenueSplit"];
-      // @description Per install day the oldest Cohort Age that day has reached and has data for. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+      // @description Oldest Cohort Age reached with data per install day. USD; ad + iap + sub = counted (ADR 0012)
       revenue_dn: components["schemas"]["RevenueSplit"];
       // @description Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
       roas_d0: components["schemas"]["RevenueSplit"];
@@ -1666,9 +1666,9 @@ export interface components {
       platform_cpi: components["schemas"]["Metric"];
       // @description Installs the Ad Platform reports (click-through + view-through)
       platform_installs: components["schemas"]["Metric"];
-      // @description Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+      // @description Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012)
       revenue_d0: components["schemas"]["RevenueSplit"];
-      // @description Per install day the oldest Cohort Age that day has reached and has data for. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+      // @description Oldest Cohort Age reached with data per install day. USD; ad + iap + sub = counted (ADR 0012)
       revenue_dn: components["schemas"]["RevenueSplit"];
       // @description Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
       roas_d0: components["schemas"]["RevenueSplit"];
@@ -1712,9 +1712,9 @@ export interface components {
       platform_cpi: components["schemas"]["Metric"];
       // @description Installs the Ad Platform reports (click-through + view-through)
       platform_installs: components["schemas"]["Metric"];
-      // @description Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+      // @description Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012)
       revenue_d0: components["schemas"]["RevenueSplit"];
-      // @description Per install day the oldest Cohort Age that day has reached and has data for. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+      // @description Oldest Cohort Age reached with data per install day. USD; ad + iap + sub = counted (ADR 0012)
       revenue_dn: components["schemas"]["RevenueSplit"];
       // @description Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
       roas_d0: components["schemas"]["RevenueSplit"];
