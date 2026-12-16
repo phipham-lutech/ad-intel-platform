@@ -53,6 +53,10 @@ pub struct CohortTotals {
     pub ad_revenue: Reading,
     pub iap_revenue: Reading,
     pub sub_revenue: Reading,
+    // The revenue that counts as money (ADR 0012): Ad Revenue plus the IAP and Subscription Revenue the App's
+    // monetization has, net of store fee, tax and refunds. Postgres works it out per Cohort row (counted_revenue), as the
+    // share depends on the App and the install day.
+    pub counted_revenue: Reading,
 }
 
 impl CohortTotals {
@@ -61,6 +65,7 @@ impl CohortTotals {
         ad_revenue: Reading::ZERO,
         iap_revenue: Reading::ZERO,
         sub_revenue: Reading::ZERO,
+        counted_revenue: Reading::ZERO,
     };
 
     pub fn revenue(&self, kind: RevenueKind) -> Reading {
@@ -69,6 +74,7 @@ impl CohortTotals {
             RevenueKind::Iap => self.iap_revenue,
             RevenueKind::Sub => self.sub_revenue,
             RevenueKind::All => self.ad_revenue.plus(self.iap_revenue).plus(self.sub_revenue),
+            RevenueKind::Counted => self.counted_revenue,
         }
     }
 }
@@ -82,6 +88,7 @@ impl Add for CohortTotals {
             ad_revenue: self.ad_revenue.plus(other.ad_revenue),
             iap_revenue: self.iap_revenue.plus(other.iap_revenue),
             sub_revenue: self.sub_revenue.plus(other.sub_revenue),
+            counted_revenue: self.counted_revenue.plus(other.counted_revenue),
         }
     }
 }
@@ -92,10 +99,16 @@ impl Sum for CohortTotals {
     }
 }
 
+// The revenue ROAS, LTV and the Score count: the money the App keeps (ADR 0012). The gross Ad, IAP and Sub figures are
+// still stored and shown on their own.
+pub const COUNTED_REVENUE: RevenueKind = RevenueKind::Counted;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RevenueKind {
     All,
     Ad,
     Iap,
     Sub,
+    // Gross revenue of the three streams is All; Counted is the net money of the streams the App has.
+    Counted,
 }

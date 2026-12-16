@@ -6,23 +6,32 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "./AppShell";
 import { mockViewport, renderWithI18n } from "./test-utils";
 
-import type { NavItem } from "./AppShell";
+import type { NavGroup } from "./AppShell";
 
-const nav: NavItem[] = [
-  { key: "overview", label: "Tổng quan", to: "/", icon: LayoutDashboard },
-  { key: "health", label: "Sức khỏe dữ liệu", to: "/health", icon: Activity, badge: 6 },
+const groups: NavGroup[] = [
+  {
+    key: "analyze",
+    label: "Phân tích",
+    items: [
+      { key: "overview", label: "Tổng quan", to: "/", icon: LayoutDashboard, tone: "violet" },
+      { key: "health", label: "Sức khỏe dữ liệu", to: "/health", icon: Activity, tone: "emerald", badge: 6 },
+    ],
+  },
+  {
+    key: "system",
+    label: "Hệ thống",
+    items: [{ key: "settings", label: "Cài đặt", to: "/settings", icon: Settings, tone: "slate" }],
+  },
 ];
-const footerNav: NavItem[] = [{ key: "settings", label: "Cài đặt", to: "/settings", icon: Settings }];
 
 const renderShell = (props: Partial<React.ComponentProps<typeof AppShell>> = {}) =>
   renderWithI18n(
     <AppShell
-      navItems={nav}
-      footerItems={footerNav}
+      navGroups={groups}
       activeKey="overview"
-      user={{ name: "Trần Minh", role: "operator" }}
       filters={<div data-testid="filters">filters</div>}
       headerRight={<span data-testid="header-right">right</span>}
+      account={<span data-testid="account">account</span>}
       {...props}
     >
       <h1>Trang</h1>
@@ -41,6 +50,7 @@ describe("AppShell landmarks", () => {
     expect(screen.getAllByRole("navigation", { name: "Điều hướng chính" }).length).toBeGreaterThan(0);
     expect(screen.getByRole("banner")).toContainElement(screen.getByTestId("filters"));
     expect(screen.getByRole("banner")).toContainElement(screen.getByTestId("header-right"));
+    expect(screen.getByRole("banner")).toContainElement(screen.getByTestId("account"));
     expect(screen.getByRole("main")).toContainElement(screen.getByRole("heading", { name: "Trang" }));
   });
 
@@ -61,7 +71,7 @@ describe("AppShell navigation", () => {
   it("marks the active item with aria-current and links every item", () => {
     renderShell();
     const links = within(sidebar()).getAllByRole("link");
-    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/", "/health"]);
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/", "/health", "/settings"]);
     expect(within(sidebar()).getByRole("link", { name: /Tổng quan/ })).toHaveAttribute("aria-current", "page");
     expect(within(sidebar()).getByRole("link", { name: /Sức khỏe dữ liệu/ })).not.toHaveAttribute("aria-current");
   });
@@ -73,10 +83,12 @@ describe("AppShell navigation", () => {
     expect(link).toHaveAccessibleName("Sức khỏe dữ liệu, 6 mục cần xử lý");
   });
 
-  it("puts settings in its own group below the main navigation", () => {
+  it("labels each navigation group and shows the product brand", () => {
     renderShell();
-    const settings = screen.getAllByRole("link", { name: "Cài đặt" })[0] as HTMLElement;
-    expect(settings).toHaveAttribute("href", "/settings");
+    expect(within(sidebar()).getByRole("group", { name: "Phân tích" })).toBeInTheDocument();
+    const system = within(sidebar()).getByRole("group", { name: "Hệ thống" });
+    expect(within(system).getByRole("link", { name: "Cài đặt" })).toHaveAttribute("href", "/settings");
+    expect(screen.getAllByText("Ads Analytics").length).toBeGreaterThan(0);
   });
 
   it("uses a custom link renderer so the router can own navigation", () => {
@@ -88,18 +100,6 @@ describe("AppShell navigation", () => {
       ),
     });
     expect(screen.getAllByTestId("link-overview").length).toBeGreaterThan(0);
-  });
-
-  it("shows the signed-in user with initials", () => {
-    renderShell();
-    expect(within(sidebar().parentElement as HTMLElement).getByText("TM")).toBeInTheDocument();
-    expect(screen.getByText("Trần Minh")).toBeInTheDocument();
-    expect(screen.getByText("operator")).toBeInTheDocument();
-  });
-
-  it("omits the user block when there is no user", () => {
-    renderShell({ user: undefined });
-    expect(screen.queryByText("Trần Minh")).not.toBeInTheDocument();
   });
 });
 

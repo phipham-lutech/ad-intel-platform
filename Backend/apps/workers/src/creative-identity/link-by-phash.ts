@@ -27,7 +27,7 @@ export async function linkByPHash(
     const nearest = await tx.findNearest(phash, maxDistance, mediaId);
     if (nearest === null) {
       if (media.creativeId !== null) return { status: "unchanged", creativeId: media.creativeId };
-      const creativeId = await tx.createCreative(media.externalRef);
+      const creativeId = await tx.createCreative(media.displayName);
       await tx.linkMedia({ mediaId, creativeId, source: "phash", confidence: phashConfidence(0) });
       return { status: "created", creativeId };
     }

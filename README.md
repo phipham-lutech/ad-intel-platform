@@ -1,7 +1,7 @@
-# AdIntel
+# Ads Analytics
 
-AdIntel gom Spend, Attributed Install và doanh thu Cohort từ Ad Platform và MMP, chấm Score cho Campaign và Creative,
-rồi đưa ra gợi ý có căn cứ. Thuật ngữ theo [GLOSSARY.md](GLOSSARY.md).
+Ads Analytics (tên mã `adintel`) gom Spend, Attributed Install và doanh thu Cohort từ Ad Platform và MMP, chấm Score
+cho Campaign và Creative, rồi đưa ra gợi ý có căn cứ. Thuật ngữ theo [GLOSSARY.md](GLOSSARY.md).
 
 ## Cấu trúc repo
 
@@ -29,17 +29,19 @@ pnpm format:check     # kiểm tra định dạng file cấu hình ở gốc
 pnpm test:ci          # test workflow CI và các script kiểm tra commit, file sinh
 ```
 
-## Chạy bằng Docker
+## Chạy và vận hành
 
-| Mục đích              | File                             | Lệnh (trong `Backend/deploy`)                   |
-| --------------------- | -------------------------------- | ----------------------------------------------- |
-| Toàn bộ stack ở local | `compose.local.yml`              | `bash scripts/local.sh up`, mở `localhost:8080` |
-| Production trên VPS   | `compose.prod.yml` + `.env.prod` | `bash scripts/deploy.sh up`                     |
-| Chỉ Postgres và Redis | `Backend/docker-compose.yml`     | `docker compose up -d` (trong `Backend`)        |
+Hướng dẫn đầy đủ cho Development và Production nằm ở [Backend/deploy/RUNBOOK.md](Backend/deploy/RUNBOOK.md). Tóm tắt
+(các script nằm ở `Backend/deploy/scripts`, chạy bằng `bash scripts/<tên>` trong `Backend/deploy`):
 
-Hai stack đầu dùng chung Dockerfile. Tạo admin đầu tiên bằng `local.sh admin EMAIL "Tên"` hoặc
-`deploy.sh create-admin EMAIL "Tên"`. Chi tiết, cổng và biến môi trường ở
-[Backend/deploy/RUNBOOK.md](Backend/deploy/RUNBOOK.md).
+| Mục đích                               | Lệnh                                                 |
+| -------------------------------------- | ---------------------------------------------------- |
+| Dev hằng ngày: backend và web trên máy | `dev.sh infra`, rồi `dev.sh backend` và `dev.sh web` |
+| Toàn bộ stack trên Docker local        | `local.sh up`, mở `localhost:8080`                   |
+| Production trên VPS                    | `deploy.sh up`                                       |
+| Chỉ Postgres và Redis                  | `docker compose up -d` (trong `Backend`)             |
+
+Khi dev bằng `dev.sh`, chỉ web tự nạp lại khi lưu file; sửa backend thì Ctrl+C rồi chạy lại `dev.sh backend`.
 
 ## Quy ước commit
 

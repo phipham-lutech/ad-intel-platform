@@ -51,7 +51,7 @@ describe("settings access routes", () => {
 
   it("keeps the Settings item highlighted in the sidebar on a section page", async () => {
     await mount("/settings/roles");
-    const footer = screen.getAllByRole("navigation", { name: "Cài đặt" })[0] as HTMLElement;
-    expect(within(footer).getByRole("link", { name: /Cài đặt/ })).toHaveAttribute("aria-current", "page");
+    const system = screen.getAllByRole("group", { name: "Hệ thống" })[0] as HTMLElement;
+    expect(within(system).getByRole("link", { name: /Cài đặt/ })).toHaveAttribute("aria-current", "page");
   });
 });

@@ -4,7 +4,7 @@ const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const STEP_SECONDS = 30;
 const DIGITS = 6;
 const SECRET_BYTES = 20;
-const ISSUER = "AdIntel";
+const ISSUER = "Ads Analytics";
 const ACCEPTED_DRIFT_STEPS = 1;
 
 function alphabetChar(index: number): string {
@@ -85,7 +85,7 @@ export function otpauthUrl(email: string, secret: Buffer): string {
   const label = `${encodeURIComponent(ISSUER)}:${encodeURIComponent(email)}`;
   const parts = [
     `secret=${base32Encode(secret)}`,
-    `issuer=${ISSUER}`,
+    `issuer=${encodeURIComponent(ISSUER)}`,
     "algorithm=SHA1",
     `digits=${String(DIGITS)}`,
     `period=${String(STEP_SECONDS)}`,

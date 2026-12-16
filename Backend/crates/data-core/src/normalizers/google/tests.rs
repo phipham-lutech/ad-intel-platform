@@ -259,19 +259,19 @@ fn an_app_campaign_names_its_app_by_package_for_google_play() {
     );
     let app = campaign.app.as_ref().unwrap();
     assert_eq!(app.platform_app_id, "com.example.puzzle");
-    assert_eq!(app.bundle_id.as_deref(), Some("com.example.puzzle"));
+    assert_eq!(app.store_id.as_deref(), Some("com.example.puzzle"));
     assert_eq!(app.os, Some(Os::Android));
 }
 
 #[test]
-fn an_app_store_campaign_gives_the_os_but_not_a_bundle_id() {
+fn an_app_store_campaign_gives_the_os_but_not_a_store_id() {
     let found = structure_of(json!({"campaigns": [
         campaign_row("9900000022002", json!({"appId": "9900000017", "appStore": "APPLE_APP_STORE"}))
     ]}))
     .unwrap();
     let app = found.campaigns[0].app.as_ref().unwrap();
     assert_eq!(
-        (app.platform_app_id.as_str(), app.bundle_id.as_deref(), app.os),
+        (app.platform_app_id.as_str(), app.store_id.as_deref(), app.os),
         ("9900000017", None, Some(Os::Ios))
     );
 }

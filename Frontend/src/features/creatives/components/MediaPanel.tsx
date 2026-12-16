@@ -38,27 +38,29 @@ export function MediaPanel({ creativeId, media, canSplit }: MediaPanelProps) {
   const columns: DataTableColumn<Media>[] = [
     {
       id: "media",
-      header: t("media.title"),
+      header: t("media.ref"),
       cell: (row) => (
-        <span className="inline-flex items-center gap-2.5">
+        <span className="inline-flex min-w-0 items-center gap-2">
           <CreativeThumb src={row.thumbnail_url} size="sm" />
-          <span className="flex flex-col">
-            <PlatformTag platform={row.platform} />
+          <span className="flex min-w-0 flex-col">
+            <PlatformTag platform={row.platform} className="text-caption" />
             <span className="num !text-left text-caption font-normal text-foreground-muted">{row.external_ref}</span>
           </span>
         </span>
       ),
     },
     {
-      id: "source",
+      id: "link",
       header: t("media.linkSourceHeader"),
-      cell: (row) => t(`media.linkSource.${row.link_source}`),
-    },
-    {
-      id: "confidence",
-      header: t("attributes.confidence"),
       align: "right",
-      cell: (row) => Number(row.link_confidence).toFixed(2),
+      cell: (row) => (
+        <span className="flex flex-col items-end">
+          <span className="font-normal">{t(`media.linkSource.${row.link_source}`)}</span>
+          <span className="text-caption font-normal text-foreground-muted">
+            {t("media.linkConfidence", { value: Number(row.link_confidence).toFixed(2) })}
+          </span>
+        </span>
+      ),
     },
   ];
 

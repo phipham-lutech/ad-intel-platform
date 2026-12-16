@@ -13,7 +13,7 @@ if (!url) {
 
 suite("PgAdjustAppDirectory against Postgres", () => {
   let pool: Pool;
-  const bundle = `com.example.adjustdir${randomUUID().slice(0, 8)}`;
+  const storeId = `com.example.adjustdir${randomUUID().slice(0, 8)}`;
   const mapped = { android: randomUUID(), ios: randomUUID() };
   const unmapped = randomUUID();
   const tokens = { android: `tok_${randomUUID().slice(0, 12)}`, ios: `tok_${randomUUID().slice(0, 12)}` };
@@ -24,17 +24,17 @@ suite("PgAdjustAppDirectory against Postgres", () => {
       ["android", mapped.android],
       ["ios", mapped.ios],
     ] as const) {
-      await pool.query("INSERT INTO apps (id, bundle_id, os, name, monetization) VALUES ($1, $2, $3, $4, 'iaa')", [
+      await pool.query("INSERT INTO apps (id, store_id, os, name, monetization) VALUES ($1, $2, $3, $4, 'iaa')", [
         id,
-        bundle,
+        storeId,
         os,
         `Adjust directory ${os}`,
       ]);
       await pool.query("INSERT INTO adjust_app_map (app_id, adjust_app_token) VALUES ($1, $2)", [id, tokens[os]]);
     }
-    await pool.query("INSERT INTO apps (id, bundle_id, os, name, monetization) VALUES ($1, $2, 'android', $3, 'iaa')", [
+    await pool.query("INSERT INTO apps (id, store_id, os, name, monetization) VALUES ($1, $2, 'android', $3, 'iaa')", [
       unmapped,
-      `${bundle}.unmapped`,
+      `${storeId}.unmapped`,
       "Adjust directory unmapped",
     ]);
   });

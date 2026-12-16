@@ -1,4 +1,4 @@
-import { addDays, dateRange, reportingDay, reportingHourBucket } from "./dates";
+import { addDays, dateRange, reportingDay, reportingQuarterBucket } from "./dates";
 
 describe("reportingDay", () => {
   it("returns the UTC+7 calendar day of an instant", () => {
@@ -11,10 +11,13 @@ describe("reportingDay", () => {
   });
 });
 
-describe("reportingHourBucket", () => {
-  it("names the UTC+7 hour of an instant", () => {
-    expect(reportingHourBucket(new Date("2026-12-13T16:30:00Z"))).toBe("2026-12-13T23");
-    expect(reportingHourBucket(new Date("2026-12-13T17:00:00Z"))).toBe("2026-12-14T00");
+describe("reportingQuarterBucket", () => {
+  it("names the UTC+7 quarter hour of an instant", () => {
+    expect(reportingQuarterBucket(new Date("2026-12-13T16:30:00Z"))).toBe("2026-12-13T2330");
+    expect(reportingQuarterBucket(new Date("2026-12-13T16:44:59Z"))).toBe("2026-12-13T2330");
+    expect(reportingQuarterBucket(new Date("2026-12-13T16:45:00Z"))).toBe("2026-12-13T2345");
+    expect(reportingQuarterBucket(new Date("2026-12-13T17:00:00Z"))).toBe("2026-12-14T0000");
+    expect(reportingQuarterBucket(new Date("2026-12-13T17:14:00Z"))).toBe("2026-12-14T0000");
   });
 });
 

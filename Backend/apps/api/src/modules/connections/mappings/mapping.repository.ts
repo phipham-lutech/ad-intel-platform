@@ -1,3 +1,4 @@
+import type { AdjustTokenSource } from "../../../openapi/contract/catalog.contract";
 import type { AppScope } from "../../iam/rbac/app-scope";
 
 export const MAPPING_REPOSITORY = Symbol("MAPPING_REPOSITORY");
@@ -9,6 +10,7 @@ export interface AdjustMappingRecord {
   readonly appName: string;
   readonly os: "android" | "ios";
   readonly adjustAppToken: string | null;
+  readonly adjustTokenSource: AdjustTokenSource | null;
 }
 
 export interface CampaignMappingRow {
@@ -35,6 +37,5 @@ export interface MappingTransaction {
 export interface MappingRepository {
   listAdjustMappings(scope: AppScope): Promise<AdjustMappingRecord[]>;
   setAdjustToken(appId: string, token: string): Promise<SetAdjustTokenResult>;
-  adjustAppTokens(): Promise<string[]>;
   transaction<T>(work: (tx: MappingTransaction) => Promise<T>): Promise<T>;
 }

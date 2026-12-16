@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use rust_decimal::Decimal;
 
-use super::reading::{Derived, Ratio};
+use super::reading::{Derived, Ratio, Reading};
 use super::totals::{CohortTotals, DeliveryTotals, RevenueKind};
 
 const PERCENT: Decimal = Decimal::from_parts(100, 0, 0, false, 0);
@@ -23,6 +23,15 @@ pub fn link_ctr(delivery: &DeliveryTotals) -> Derived {
         denominator: delivery.impressions,
     }
     .evaluate(PERCENT)
+}
+
+// The same ratio as link_ctr as a fraction (0..1), the unit the daily reports carry.
+pub fn ctr(delivery: &DeliveryTotals) -> Derived {
+    Ratio {
+        numerator: delivery.link_clicks,
+        denominator: delivery.impressions,
+    }
+    .evaluate(UNIT)
 }
 
 pub fn cpc(delivery: &DeliveryTotals) -> Derived {
@@ -66,20 +75,28 @@ pub fn cpi(delivery: &DeliveryTotals, cohort: &CohortTotals) -> Derived {
     .evaluate(UNIT)
 }
 
+pub fn platform_installs(delivery: &DeliveryTotals) -> Reading {
+    delivery.click_through_installs.plus(delivery.view_through_installs)
+}
+
 pub fn platform_cpi(delivery: &DeliveryTotals) -> Derived {
-    let platform_installs = delivery.click_through_installs.plus(delivery.view_through_installs);
     Ratio {
         numerator: delivery.spend_usd,
-        denominator: platform_installs,
+        denominator: platform_installs(delivery),
     }
     .evaluate(UNIT)
 }
 
 // Revenue of the Cohort at Dx over the Spend of its install days; `install_day_delivery` must cover those days.
 pub fn roas(kind: RevenueKind, cohort: &CohortTotals, install_day_delivery: &DeliveryTotals) -> Derived {
+    return_on_spend(cohort.revenue(kind), install_day_delivery.spend_usd)
+}
+
+// ROAS of one revenue figure (a single stream, say) over the Spend of the install days it was earned on.
+pub fn return_on_spend(revenue: Reading, install_day_spend: Reading) -> Derived {
     Ratio {
-        numerator: cohort.revenue(kind),
-        denominator: install_day_delivery.spend_usd,
+        numerator: revenue,
+        denominator: install_day_spend,
     }
     .evaluate(UNIT)
 }
@@ -98,6 +115,15 @@ pub fn hook_rate(delivery: &DeliveryTotals) -> Derived {
         denominator: delivery.impressions,
     }
     .evaluate(PERCENT)
+}
+
+// hook_rate as a fraction (0..1), the unit the daily reports carry.
+pub fn hook_ratio(delivery: &DeliveryTotals) -> Derived {
+    Ratio {
+        numerator: delivery.hook_views,
+        denominator: delivery.impressions,
+    }
+    .evaluate(UNIT)
 }
 
 // Hook views are defined per Ad Platform (Meta 3s, TikTok 2s), so rows are summed and divided inside each key only.

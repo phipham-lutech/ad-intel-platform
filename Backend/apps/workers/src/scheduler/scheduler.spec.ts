@@ -24,7 +24,7 @@ function setup(): { store: MemorySchedulerStore; sink: MemoryJobSink; scheduler:
   const scheduler = createScheduler({
     store,
     sink,
-    config: loadSchedulerConfig({ SCHEDULER_BACKFILL_DAYS: "10" }),
+    config: loadSchedulerConfig({ SCHEDULER_BACKFILL_DAYS: "35" }),
     sources: {},
     now: () => NOW,
   });
@@ -38,26 +38,55 @@ function tickJob(queue: string): Job {
 const context = {} as PullContext;
 
 describe("createScheduler ticks", () => {
-  it("delivery-hot tick pushes T-0..T-2 for every tracked Ad Account", async () => {
+  it("delivery-hot tick pushes T-0..T-7 for every tracked Ad Account", async () => {
     const { sink, scheduler } = setup();
     await scheduler.tick("delivery-hot")(tickJob("delivery-hot"));
     expect(sink.jobs.map((job) => [job.queue, job.data.date])).toEqual([
       ["delivery-hot", "2026-12-13"],
       ["delivery-hot", "2026-12-12"],
       ["delivery-hot", "2026-12-11"],
+      ["delivery-hot", "2026-12-10"],
+      ["delivery-hot", "2026-12-09"],
+      ["delivery-hot", "2026-12-08"],
+      ["delivery-hot", "2026-12-07"],
+      ["delivery-hot", "2026-12-06"],
     ]);
   });
 
-  it("delivery-stabilize tick pushes T-3..T-7", async () => {
+  it("delivery-stabilize tick pushes T-8..T-30", async () => {
     const { sink, scheduler } = setup();
     await scheduler.tick("delivery-stabilize")(tickJob("delivery-stabilize"));
-    expect(sink.jobs.map((job) => job.data.date)).toEqual([
+    const dates = sink.jobs.filter((job) => job.data.kind === "delivery").map((job) => job.data.date);
+    expect(dates).toHaveLength(23);
+    expect([dates[0], dates.at(-1)]).toEqual(["2026-12-05", "2026-11-13"]);
+    const country = sink.jobs.filter((job) => job.data.kind === "delivery_country").map((job) => job.data.date);
+    expect(country).toEqual(dates);
+  });
+
+  it("delivery-hot tick adds T-0..T-7 by country on the first tick of an hour only", async () => {
+    const at = (iso: string) => {
+      const sink = new MemoryJobSink();
+      const { store } = setup();
+      const scheduler = createScheduler({ store, sink, config: loadSchedulerConfig({}), now: () => Date.parse(iso) });
+      return { sink, tick: () => scheduler.tick("delivery-hot")(tickJob("delivery-hot")) };
+    };
+    const first = at("2026-12-13T10:00:04+07:00");
+    await first.tick();
+    const country = first.sink.jobs.filter((job) => job.data.kind === "delivery_country");
+    expect(country.map((job) => job.data.date)).toEqual([
+      "2026-12-13",
+      "2026-12-12",
+      "2026-12-11",
       "2026-12-10",
       "2026-12-09",
       "2026-12-08",
       "2026-12-07",
       "2026-12-06",
     ]);
+    expect(country.every((job) => job.data.tier === "hot" && job.queue === "delivery-hot")).toBe(true);
+    const later = at("2026-12-13T10:15:02+07:00");
+    await later.tick();
+    expect(later.sink.jobs.some((job) => job.data.kind === "delivery_country")).toBe(false);
   });
 
   it("structure-sync tick pushes one structure job", async () => {
@@ -69,7 +98,7 @@ describe("createScheduler ticks", () => {
   it("gap-recovery tick fills Gaps and also drives the backfill of new Ad Accounts", async () => {
     const { store, sink, scheduler } = setup();
     const result: unknown = await scheduler.tick("gap-recovery")(tickJob("gap-recovery"));
-    expect(result).toMatchObject({ gaps: { gapHours: expect.any(Number) as unknown }, backfill: { planned: 1 } });
+    expect(result).toMatchObject({ gaps: { gapHours: expect.any(Number) as unknown }, backfill: { planned: 2 } });
     expect(sink.jobs.some((job) => job.queue === "backfill")).toBe(true);
     expect(sink.jobs.some((job) => job.data.hours !== undefined && job.queue !== "backfill")).toBe(true);
     expect(store.plans.has(ACCOUNT_ID)).toBe(true);
@@ -121,7 +150,7 @@ describe("createScheduler queue handlers", () => {
     const plan = scheduler.queueHandlers("backfill").jobs?.[PLAN_JOB_NAME];
     expect(plan).toBeDefined();
     const result: unknown = await plan?.({ name: PLAN_JOB_NAME, data: { adAccountId: ACCOUNT_ID } } as unknown as Job);
-    expect(result).toMatchObject({ planned: 1 });
+    expect(result).toMatchObject({ planned: 2 });
     expect(store.plans.has(ACCOUNT_ID)).toBe(true);
     expect(sink.jobs.length).toBeGreaterThan(0);
   });

@@ -1,9 +1,160 @@
-# Runbook triển khai AdIntel lên VPS
+# Runbook vận hành AdIntel: Development và Production
 
-Tài liệu cho người vận hành. Mọi thao tác trên production cần chủ dự án duyệt trước khi chạy. Thuật ngữ theo
+Tài liệu cho người phát triển và người vận hành. Phần Development dùng trên máy dev, không đụng tới VPS; phần Production
+áp dụng cho VPS, và mọi thao tác trên production cần chủ dự án duyệt trước khi chạy. Thuật ngữ theo
 [GLOSSARY.md](../../GLOSSARY.md); quyết định lưu trữ ở [ADR 0007](../../docs/adr/0007-raw-payloads-on-cloudflare-r2.md).
+Mọi lệnh `scripts/...` chạy trong thư mục `Backend/deploy`.
 
-## Tổng quan
+**Development**
+
+- [Chọn cách chạy](#development--chọn-cách-chạy)
+- [Chạy backend và web trên máy](#development--chạy-backend-và-web-trên-máy)
+- [Toàn bộ stack trên Docker local](#development--toàn-bộ-stack-trên-docker-local)
+- [Diễn tập quy trình production](#development--diễn-tập-quy-trình-production-không-cần-vps)
+
+**Production**
+
+- [Tổng quan](#production--tổng-quan) · [Cài mới](#production--cài-mới-trên-vps-trống) ·
+  [Triển khai bản mới](#production--triển-khai-bản-mới) · [Rollback](#production--rollback) ·
+  [Backup](#production--backup) · [Restore](#production--restore) ·
+  [Vận hành thường ngày](#production--vận-hành-thường-ngày) ·
+  [Chấp nhận trên VPS thật](#production--chấp-nhận-trên-vps-thật-chưa-thực-hiện)
+
+## Development — Chọn cách chạy
+
+Cả hai cách dùng chung project Compose `adintel-local`, nên dùng chung volume Postgres, Redis, Floci: tài khoản và dữ
+liệu tạo ở cách này vẫn còn khi chuyển sang cách kia.
+
+| Cách                              | Dùng khi                                   | Địa chỉ          |
+| --------------------------------- | ------------------------------------------ | ---------------- |
+| `dev.sh`: backend và web trên máy | Sửa code hằng ngày, không phải build image | `localhost:5173` |
+| `local.sh`: toàn bộ trên Docker   | Thử đúng image production, demo, test e2e  | `localhost:8080` |
+
+Không chạy hai cách cùng lúc: hai bộ `workers` sẽ cùng lấy job từ một hàng đợi. `dev.sh infra` tự dừng container
+`workers`, còn `local.sh up` bật nó lên lại.
+
+## Development — Chạy backend và web trên máy
+
+Postgres, Redis, Floci, `migrate` và `data-core` chạy trong Docker của `compose.local.yml`; `api`, `workers` và web
+chạy thẳng trên máy bằng Node. File `compose.dev.yml` chỉ mở thêm cổng `127.0.0.1:4566` (Floci) và `127.0.0.1:8081`
+(data-core) cho các process trên máy; `compose.local.yml` không đổi. Yêu cầu Node 26, pnpm 10.34.5 và `pnpm install` đã
+chạy ở `Backend` và `Frontend`.
+
+### Thứ tự chạy
+
+Lần đầu, và mỗi khi bật lại máy, chỉ cần ba lệnh `infra`, `backend`, `web` theo thứ tự dưới đây. `data-core`, `migrate`
+và `status` không thuộc thứ tự này: chỉ chạy khi cần (xem mục Khi code thay đổi). Mỗi bước một terminal:
+
+1. `bash scripts/dev.sh infra`: dựng hạ tầng, chờ healthy, rồi dừng container `api`, `workers`, `web`, `edge`. Lệnh chạy
+   xong thì thoát; chạy lại bao nhiêu lần cũng được.
+2. `bash scripts/dev.sh backend`: build `packages/*`, `api`, `workers` (khoảng 4 giây) rồi chạy `api` ở cổng 3000 và
+   `workers` ở cổng 3001. Để terminal này mở; Ctrl+C dừng cả hai.
+3. `bash scripts/dev.sh web`: Vite ở `http://localhost:5173`, tắt MSW mock (`VITE_USE_MOCKS=false`). Vite proxy
+   `/api/v1` tới `127.0.0.1:3000` và `/api/export` tới `127.0.0.1:8081`, cùng cách định tuyến với Caddy, nên cookie
+   phiên chạy như production.
+4. Mở `http://localhost:5173` và đăng nhập. Cookie không phân biệt cổng và phiên nằm trong Redis dùng chung, nên đã
+   đăng nhập ở `:8080` thì `:5173` cũng đang đăng nhập (phiên hết hạn sau 12 giờ không dùng).
+
+Chưa có tài khoản nào thì tạo admin bằng `local.sh admin` (mục Toàn bộ stack trên Docker local); lệnh chạy được cả khi
+container `api` đang dừng.
+
+### Khi code thay đổi
+
+Chỉ web tự nạp lại khi lưu file. Backend không theo dõi file: dừng rồi chạy lại khi muốn áp code mới.
+
+| Thay đổi                                         | Việc cần làm                                            |
+| ------------------------------------------------ | ------------------------------------------------------- |
+| `Frontend/src/**`                                | Không cần làm gì, trình duyệt tự cập nhật               |
+| `Frontend/vite.config.ts`                        | Không cần làm gì, Vite tự khởi động lại                 |
+| `Backend/apps/api`, `apps/workers`, `packages/*` | Ctrl+C ở terminal backend, chạy lại `dev.sh backend`    |
+| `deploy/host-dev.env`                            | Chạy lại `dev.sh backend`                               |
+| Migration mới trong `Backend/db/migrations`      | `dev.sh migrate`, rồi chạy lại `dev.sh backend`         |
+| Contract hoặc OpenAPI                            | Chạy lệnh sinh code (dưới bảng), rồi chạy lại backend   |
+| Thêm hoặc đổi package npm                        | `pnpm install`, rồi chạy lại terminal backend hoặc web  |
+| Code Rust ở `crates/data-core`                   | `dev.sh data-core` ở terminal riêng; Ctrl+C và chạy lại |
+
+Lệnh sinh code: `pnpm openapi:gen` và `pnpm contracts:gen` trong `Backend`, `pnpm api:gen` trong `Frontend`.
+
+`dev.sh data-core` dừng container `data-core` rồi chạy crate bằng `cargo run` với cùng cổng 8081; lần biên dịch đầu
+mất vài phút. Cần Rust toolchain (`brew install rustup && rustup default stable`). Rustup của Homebrew không đưa `cargo`
+vào PATH; script tự tìm ở `/opt/homebrew/opt/rustup/bin` và `~/.cargo/bin`, không thấy thì báo lỗi và giữ nguyên
+container. Khi lệnh kết thúc (Ctrl+C, lỗi biên dịch hay crash), script tự bật lại container `data-core`.
+
+Sửa `agg_creative_daily` đã lệch (Creative được gắn vào Platform Media sau khi fact đã rollup): chạy một lần, an toàn
+chạy lại, chỉ ghi bảng `agg_creative_daily` và dùng chung khóa với rollup đang chạy.
+
+```bash
+bash scripts/dev.sh migrate      # tạo hàng đợi rollup_creative_relinks và trigger, để link đổi về sau tự rollup lại
+cd .. && DATABASE_URL=postgresql://adintel:adintel_local@127.0.0.1:55432/adintel \
+  cargo run -p data-core -- rebuild-creative-rollup        # toàn bộ lịch sử
+# hoặc một khoảng ngày: ... rebuild-creative-rollup --from=2026-11-01 --to=2026-12-16
+```
+
+Lệnh in số dòng đã ghi và đã xóa; chạy lần hai phải in `0 rows written, 0 removed`.
+
+### Lệnh và cấu hình
+
+| Lệnh               | Việc                                                                         |
+| ------------------ | ---------------------------------------------------------------------------- |
+| `dev.sh infra`     | Dựng Postgres, Redis, Floci, `migrate`, `data-core`; dừng container ứng dụng |
+| `dev.sh backend`   | Build rồi chạy `api` (:3000) và `workers` (:3001)                            |
+| `dev.sh web`       | Vite (:5173) gọi API thật                                                    |
+| `dev.sh data-core` | Chạy `data-core` bằng cargo thay cho container                               |
+| `dev.sh migrate`   | Build lại image `migrate` với migration mới rồi áp                           |
+| `dev.sh status`    | Trạng thái các container                                                     |
+
+Biến môi trường của các process trên máy nằm ở `deploy/host-dev.env`. Mọi giá trị trùng giá trị mặc định của
+`compose.local.yml` (cổng Postgres 55432, Redis 56379, khóa mã hóa, bucket), nên credential và 2FA đã lưu ở stack Docker
+vẫn giải mã được. Test `deploy/tests/dev-stack.test.mjs` báo lỗi nếu hai file lệch nhau. Nếu đã đặt giá trị khác trong
+`deploy/.env.local`, sửa `host-dev.env` cho khớp. `LOCAL_DRY_RUN=1` in lệnh thay vì chạy.
+
+Quay lại toàn bộ stack Docker: Ctrl+C ở terminal backend và web, rồi `bash scripts/local.sh up`. Lệnh này build lại
+image từ code hiện tại; Floci và data-core được tạo lại không mở cổng ra máy, dữ liệu trong volume giữ nguyên.
+
+## Development — Toàn bộ stack trên Docker local
+
+`deploy/compose.local.yml` dựng đúng các image production (cùng Dockerfile) trên máy dev, không cần file env, không cần
+R2 hay tên miền. Khác production ở các điểm: Caddy phục vụ HTTP thuần ở `127.0.0.1`, cookie không gắn cờ `Secure`, Floci
+thay R2, không có service `backup`, Redis không đặt mật khẩu, và mọi khóa mã hóa có giá trị mặc định chỉ dùng cho local.
+Project Compose là `adintel-local`, nên không đụng tới `Backend/docker-compose.yml` (chỉ Postgres và Redis cho
+`pnpm dev`) hay stack diễn tập.
+
+```bash
+cd Backend/deploy
+bash scripts/local.sh up                                    # build và dựng, chờ mọi service healthy (lần đầu ~3-5 phút)
+ADMIN_PASSWORD='mat-khau-12-ky-tu' bash scripts/local.sh admin admin@lutech.vn "Local Admin"
+open http://localhost:8080                                  # đăng nhập bằng tài khoản vừa tạo
+```
+
+| Lệnh                     | Việc                                                                   |
+| ------------------------ | ---------------------------------------------------------------------- |
+| `local.sh up`            | Build image `adintel-local/*`, chạy migration, dựng stack, chờ healthy |
+| `local.sh ps` / `logs`   | Trạng thái; log (`local.sh logs -f api`)                               |
+| `local.sh down`          | Dừng stack, giữ dữ liệu                                                |
+| `local.sh reset`         | Dừng và xóa volume (Postgres, Redis, Floci)                            |
+| `local.sh config`        | In cấu hình Compose đã nội suy                                         |
+| `local.sh admin EMAIL N` | Tạo admin                                                              |
+
+Cổng trên máy host (đều chỉ bind `127.0.0.1`): web và API `8080` (`LOCAL_HTTP_PORT`), Postgres `55432`
+(`LOCAL_POSTGRES_PORT`, user và database `adintel`, mật khẩu `adintel_local`), Redis `56379` (`LOCAL_REDIS_PORT`). Muốn
+đổi giá trị nào, tạo `deploy/.env.local` (đã gitignore) với các biến cùng tên như `prod.env.example`, ví dụ
+`GEMINI_API_KEY=...` để bật AI Insight; `ENV_FILE=đường/dẫn` để dùng file khác. `LOCAL_DRY_RUN=1` in lệnh Docker thay vì
+chạy.
+
+## Development — Diễn tập quy trình production (không cần VPS)
+
+`Backend/deploy/tests/rehearsal.sh` (hoặc `pnpm -C Backend deploy:rehearsal`) diễn tập toàn bộ quy trình trên máy dev
+với Docker: build mọi image, dựng stack bằng `compose.prod.yml` cộng `compose.rehearsal.yml` (Floci thay R2), kiểm tra
+healthcheck và Caddy TLS, backup, restore thử và restore đè, lifecycle, deploy bản B kèm một migration mà bản dump
+predeploy không biết (bảng mới có khóa ngoại tới `apps`), restore lỗi giữa chừng (stack phải chạy lại trên dữ liệu cũ),
+rollback tầng 2 về bản A cùng bản predeploy, deploy lại bản B trên schema đã khôi phục, quét secret trong mọi image, rồi
+dọn sạch. Cần Docker, `openssl`, `curl`. Cổng mặc định 18480 và 18443; project Compose `adintel-ops003`.
+
+`scripts/check-image-secrets.sh [--env-file FILE] IMAGE...` quét image bằng `docker save`: mọi layer (kể cả file đã xóa
+ở layer sau), config và history; tìm file kiểu credential, khối PEM private key, AWS access key id, và từng giá trị
+secret trong file env. Chạy nó trong CI sau khi build image.
+
+## Production — Tổng quan
 
 Một VPS chạy toàn bộ stack bằng `deploy/compose.prod.yml`. Chỉ Caddy mở cổng ra ngoài (80, 443), mọi service khác nằm
 trong mạng Docker.
@@ -27,7 +178,7 @@ Raw Payload nằm ở bucket R2 `R2_BUCKET_RAW` (hết hạn sau 180 ngày); b�
 `R2_BUCKET_BACKUP`. Hai bucket dùng hai API token khác nhau: token ứng dụng chỉ có quyền trên bucket raw, token backup
 chỉ có quyền trên bucket backup, nên một ứng dụng bị chiếm không xóa được bản sao lưu.
 
-## Cài mới trên VPS trống
+## Production — Cài mới trên VPS trống
 
 Điều kiện: một VPS Linux x86_64 hoặc arm64 (chọn nhà cung cấp là việc của chủ dự án), tối thiểu 4 vCPU, 8 GB RAM, 80 GB
 đĩa; một tên miền trỏ bản ghi A/AAAA về IP của VPS; tài khoản Cloudflare có R2.
@@ -82,7 +233,7 @@ chỉ có quyền trên bucket backup, nên một ứng dụng bị chiếm khô
    Lệnh chạy CLI `create-admin` trong image `api` hiện tại và in id người dùng vừa tạo; email đã tồn tại thì báo lỗi,
    không ghi đè. Người dùng tiếp theo do admin mời trong màn Cài đặt.
 
-## Triển khai bản mới
+## Production — Triển khai bản mới
 
 ```bash
 cd /opt/adintel && git fetch && git checkout <tag hoặc commit đã duyệt>
@@ -97,7 +248,7 @@ tại và tag trước đó vào `~/.local/state/adintel-deploy/` để rollback
 Migration của dbmate chỉ nên là thay đổi tương thích ngược (thêm bảng/cột, không đổi tên hay xóa) để bản cũ còn chạy
 được trên schema mới; xem mục Rollback.
 
-## Rollback
+## Production — Rollback
 
 Hai tầng, chọn tầng nhẹ nhất đủ dùng.
 
@@ -140,7 +291,7 @@ khởi động lại cũng lỗi, script in lệnh `deploy.sh rollback <tag>` c�
 
 Sau rollback, kiểm tra `/healthz`, xem `deploy.sh ps`, và ghi lại sự cố cùng tag lỗi.
 
-## Backup
+## Production — Backup
 
 - Container `backup` chạy `pg_dump --format=custom` lúc `BACKUP_TIME` (mặc định 03:30, giờ Việt Nam), thử lại tối đa 3
   lần cách nhau 5 phút nếu lỗi, kiểm tra bản dump đọc được (`pg_restore --list`), tính SHA-256 và tải lên
@@ -154,7 +305,7 @@ Sau rollback, kiểm tra `/healthz`, xem `deploy.sh ps`, và ghi lại sự cố
 - Redis không được backup: dữ liệu trong đó dựng lại được (session, cache, hàng đợi BullMQ có thể bơm lại, Raw Payload
   nằm trên R2), nhưng Redis Stream `ingest.raw` chưa được data-core đọc sẽ mất nếu volume `redis-data` mất.
 
-## Restore
+## Production — Restore
 
 Luôn thử trước ở database tạm, chỉ khôi phục đè khi cần.
 
@@ -174,7 +325,7 @@ Dựng lại từ đầu sau khi mất VPS: thực hiện lại các bước ở
 chạy `deploy.sh restore --key <khóa> --production` và khôi phục `.env.prod` từ nơi lưu riêng (đặc biệt
 `CREDENTIAL_ENCRYPTION_KEY`).
 
-## Vận hành thường ngày
+## Production — Vận hành thường ngày
 
 | Việc               | Lệnh                                                                                   |
 | ------------------ | -------------------------------------------------------------------------------------- |
@@ -188,50 +339,7 @@ chạy `deploy.sh restore --key <khóa> --production` và khôi phục `.env.pro
 Log container xoay vòng 5 file x 10 MB. Không log secret: Caddy xóa `X-Api-Key`, `Authorization`, `Cookie` khỏi access
 log.
 
-## Chạy toàn bộ stack trên Docker local
-
-`deploy/compose.local.yml` dựng đúng các image production (cùng Dockerfile) trên máy dev, không cần file env, không cần
-R2 hay tên miền. Khác production ở các điểm: Caddy phục vụ HTTP thuần ở `127.0.0.1`, cookie không gắn cờ `Secure`, Floci
-thay R2, không có service `backup`, Redis không đặt mật khẩu, và mọi khóa mã hóa có giá trị mặc định chỉ dùng cho local.
-Project Compose là `adintel-local`, nên không đụng tới `Backend/docker-compose.yml` (chỉ Postgres và Redis cho
-`pnpm dev`) hay stack diễn tập.
-
-```bash
-cd Backend/deploy
-bash scripts/local.sh up                                    # build và dựng, chờ mọi service healthy (lần đầu ~3-5 phút)
-ADMIN_PASSWORD='mat-khau-12-ky-tu' bash scripts/local.sh admin admin@lutech.vn "Local Admin"
-open http://localhost:8080                                  # đăng nhập bằng tài khoản vừa tạo
-```
-
-| Lệnh                     | Việc                                                                   |
-| ------------------------ | ---------------------------------------------------------------------- |
-| `local.sh up`            | Build image `adintel-local/*`, chạy migration, dựng stack, chờ healthy |
-| `local.sh ps` / `logs`   | Trạng thái; log (`local.sh logs -f api`)                               |
-| `local.sh down`          | Dừng stack, giữ dữ liệu                                                |
-| `local.sh reset`         | Dừng và xóa volume (Postgres, Redis, Floci)                            |
-| `local.sh config`        | In cấu hình Compose đã nội suy                                         |
-| `local.sh admin EMAIL N` | Tạo admin                                                              |
-
-Cổng trên máy host (đều chỉ bind `127.0.0.1`): web và API `8080` (`LOCAL_HTTP_PORT`), Postgres `55432`
-(`LOCAL_POSTGRES_PORT`, user và database `adintel`, mật khẩu `adintel_local`), Redis `56379` (`LOCAL_REDIS_PORT`). Muốn
-đổi giá trị nào, tạo `deploy/.env.local` (đã gitignore) với các biến cùng tên như `prod.env.example`, ví dụ
-`GEMINI_API_KEY=...` để bật AI Insight; `ENV_FILE=đường/dẫn` để dùng file khác. `LOCAL_DRY_RUN=1` in lệnh Docker thay vì
-chạy.
-
-## Kiểm tra cục bộ (không cần VPS)
-
-`Backend/deploy/tests/rehearsal.sh` (hoặc `pnpm -C Backend deploy:rehearsal`) diễn tập toàn bộ quy trình trên máy dev
-với Docker: build mọi image, dựng stack bằng `compose.prod.yml` cộng `compose.rehearsal.yml` (Floci thay R2), kiểm tra
-healthcheck và Caddy TLS, backup, restore thử và restore đè, lifecycle, deploy bản B kèm một migration mà bản dump
-predeploy không biết (bảng mới có khóa ngoại tới `apps`), restore lỗi giữa chừng (stack phải chạy lại trên dữ liệu cũ),
-rollback tầng 2 về bản A cùng bản predeploy, deploy lại bản B trên schema đã khôi phục, quét secret trong mọi image, rồi
-dọn sạch. Cần Docker, `openssl`, `curl`. Cổng mặc định 18480 và 18443; project Compose `adintel-ops003`.
-
-`scripts/check-image-secrets.sh [--env-file FILE] IMAGE...` quét image bằng `docker save`: mọi layer (kể cả file đã xóa
-ở layer sau), config và history; tìm file kiểu credential, khối PEM private key, AWS access key id, và từng giá trị
-secret trong file env. Chạy nó trong CI sau khi build image.
-
-## Chấp nhận trên VPS thật (chưa thực hiện)
+## Production — Chấp nhận trên VPS thật (chưa thực hiện)
 
 Task OPS-003 được làm khi không có quyền truy cập VPS hay Cloudflare, nên tiêu chí "dựng từ đầu trên VPS trống theo
 runbook" mới được diễn tập cục bộ, chưa chạy trên VPS thật. Khi có VPS, chủ dự án (hoặc người được duyệt) làm theo mục

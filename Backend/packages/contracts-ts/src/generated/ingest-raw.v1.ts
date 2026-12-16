@@ -16,7 +16,16 @@ export type R2Key = z.infer<typeof R2Key>;
 export const IngestRawSource = z.enum(["meta", "google", "tiktok", "adjust"]);
 export type IngestRawSource = z.infer<typeof IngestRawSource>;
 
-export const IngestRawKind = z.enum(["delivery", "structure", "cohort", "active_ad_revenue", "skan"]);
+// delivery_country: daily Ad Platform delivery by country. cohort_country: Adjust Cohort by country.
+export const IngestRawKind = z.enum([
+  "delivery",
+  "structure",
+  "cohort",
+  "active_ad_revenue",
+  "skan",
+  "delivery_country",
+  "cohort_country",
+]);
 export type IngestRawKind = z.infer<typeof IngestRawKind>;
 
 // Message on Redis Stream ingest.raw: a Raw Payload is stored on R2 and ready for data-core.
@@ -25,6 +34,7 @@ export const IngestRaw = z.strictObject({
   source: IngestRawSource,
   // Ad Account external id on the Ad Platform, or the Adjust app token for source adjust.
   account_id: commonV1.ExternalId,
+  // delivery_country: daily Ad Platform delivery by country. cohort_country: Adjust Cohort by country.
   kind: IngestRawKind,
   reporting_date: commonV1.CalendarDate,
   // Reporting Hours covered by the payload; empty for daily or structure payloads.

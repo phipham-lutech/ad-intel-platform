@@ -40,6 +40,10 @@ pub struct CohortPoint {
     pub sub_rev: Option<common_v1::Money>,
     #[serde(deserialize_with = "Option::deserialize")]
     pub total_rev: Option<common_v1::Money>,
+    /// The revenue ROAS and LTV count (ADR 0012): Ad Revenue plus the IAP and Subscription Revenue the App's
+    /// monetization has, net of store fee, tax and refunds. total_rev is the gross sum of the three streams.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub counted_rev: Option<common_v1::Money>,
     #[serde(deserialize_with = "Option::deserialize")]
     pub roas: Option<common_v1::Decimal>,
     #[serde(deserialize_with = "Option::deserialize")]

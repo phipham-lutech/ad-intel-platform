@@ -1,9 +1,12 @@
+import { type AdjustAppListing, parseAdjustApps } from "./apps";
 import {
   ADJUST_DEFAULT_COHORT_DAYS,
   ADJUST_DIMENSIONS,
+  ADJUST_FILTERS_URL,
   ADJUST_METRICS,
   ADJUST_REPORT_URL,
   ADJUST_REQUEST_TIMEOUT_MS,
+  ADJUST_IAP_REVENUE_MODE,
   ADJUST_UTC_OFFSET,
   cohortMetricNames,
 } from "./config";
@@ -21,6 +24,7 @@ export interface AdjustReportQuery {
   readonly toDay: string;
   readonly cohortDays?: readonly number[];
   readonly includeCreative?: boolean;
+  readonly includeCountry?: boolean;
 }
 
 export interface AdjustSkanQuery {
@@ -33,6 +37,7 @@ export interface AdjustClientOptions {
   readonly fetch?: FetchLike;
   readonly timeoutMs?: number;
   readonly baseUrl?: string;
+  readonly filtersUrl?: string;
 }
 
 function assertQueryInputs(appTokens: readonly string[], fromDay: string, toDay: string): void {
@@ -57,6 +62,7 @@ export function reportParams(query: AdjustReportQuery): Record<string, string> {
     ADJUST_DIMENSIONS.campaign,
   ];
   if (query.includeCreative === true) dimensions.push(ADJUST_DIMENSIONS.creative);
+  if (query.includeCountry === true) dimensions.push(ADJUST_DIMENSIONS.country);
   const metrics: string[] = [
     ADJUST_METRICS.installs,
     ADJUST_METRICS.clicks,
@@ -73,6 +79,7 @@ export function reportParams(query: AdjustReportQuery): Record<string, string> {
     dimensions: dimensions.join(","),
     metrics: metrics.join(","),
     utc_offset: ADJUST_UTC_OFFSET,
+    iap_revenue_mode: ADJUST_IAP_REVENUE_MODE,
   };
 }
 
@@ -92,11 +99,25 @@ export class AdjustClient {
   private readonly fetchImpl: FetchLike;
   private readonly timeoutMs: number;
   private readonly baseUrl: string;
+  private readonly filtersUrl: string;
 
   constructor(options: AdjustClientOptions = {}) {
     this.fetchImpl = options.fetch ?? fetch;
     this.timeoutMs = options.timeoutMs ?? ADJUST_REQUEST_TIMEOUT_MS;
     this.baseUrl = options.baseUrl ?? ADJUST_REPORT_URL;
+    this.filtersUrl = options.filtersUrl ?? ADJUST_FILTERS_URL;
+  }
+
+  // Only the status decides: proving a token must not depend on the shape of the apps list.
+  async verifyToken(apiToken: string): Promise<void> {
+    const response = await this.request(this.filtersUrl, apiToken, { required_filters: "apps" });
+    await response.body?.cancel();
+  }
+
+  // Every app the API token can see, with its token and the stores it is set up for.
+  async listApps(apiToken: string): Promise<AdjustAppListing[]> {
+    const response = await this.request(this.filtersUrl, apiToken, { required_filters: "apps" });
+    return parseAdjustApps(await this.json(response));
   }
 
   async fetchReport(apiToken: string, query: AdjustReportQuery): Promise<AdjustReportRow[]> {
@@ -109,7 +130,19 @@ export class AdjustClient {
   }
 
   private async get(apiToken: string, params: Record<string, string>): Promise<unknown> {
-    const url = `${this.baseUrl}?${new URLSearchParams(params).toString()}`;
+    return this.json(await this.request(this.baseUrl, apiToken, params));
+  }
+
+  private async json(response: Response): Promise<unknown> {
+    try {
+      return await response.json();
+    } catch {
+      throw new AdjustPlatformError("ADJUST_RESPONSE_INVALID", { note: "body không phải JSON" });
+    }
+  }
+
+  private async request(baseUrl: string, apiToken: string, params: Record<string, string>): Promise<Response> {
+    const url = `${baseUrl}?${new URLSearchParams(params).toString()}`;
     let response: Response;
     try {
       response = await this.fetchImpl(url, {
@@ -123,10 +156,6 @@ export class AdjustClient {
     if (!response.ok) {
       throw new AdjustPlatformError(adjustFailureOfStatus(response.status), { httpStatus: response.status });
     }
-    try {
-      return await response.json();
-    } catch {
-      throw new AdjustPlatformError("ADJUST_RESPONSE_INVALID", { note: "body không phải JSON" });
-    }
+    return response;
   }
 }

@@ -43,7 +43,7 @@ describe("totp", () => {
   it("builds an otpauth url with an encoded label and issuer", () => {
     const url = otpauthUrl("a+b@lutech.vn", RFC_SECRET);
     expect(url).toBe(
-      "otpauth://totp/AdIntel:a%2Bb%40lutech.vn?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=AdIntel&algorithm=SHA1&digits=6&period=30",
+      "otpauth://totp/Ads%20Analytics:a%2Bb%40lutech.vn?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Ads%20Analytics&algorithm=SHA1&digits=6&period=30",
     );
   });
 });

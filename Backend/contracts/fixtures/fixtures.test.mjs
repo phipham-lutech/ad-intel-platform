@@ -79,7 +79,7 @@ const DECIMAL_KEYS = new Set([
   "component_scores",
   "effective_weights",
   "adjustment_abs_usd",
-  "spend_7d_usd",
+  "spend_window_usd",
   "revision_stability",
 ]);
 const SYNTHETIC_ID_PREFIX = "9900000";
@@ -304,7 +304,7 @@ function checkStrings(value, where) {
       assert.ok(run.startsWith(SYNTHETIC_ID_PREFIX), `${where}: digit run ${run} is outside the synthetic id block`);
     }
     if (/^com\.[a-z0-9_.]+$/.test(node)) {
-      assert.ok(node.startsWith("com.example."), `${where}: bundle id ${node} is not com.example.*`);
+      assert.ok(node.startsWith("com.example."), `${where}: Store ID ${node} is not com.example.*`);
     }
   });
 }
@@ -338,10 +338,10 @@ function checkFactRows(rows, context, where) {
     assert.ok(!seen.has(key), `${label}: duplicate primary key ${key}`);
     seen.add(key);
     assert.equal(row.platform_code, context.ad_account.platform_code, `${label}: platform_code`);
-    assert.equal(row.app_bundle_id === null, row.os === null, `${label}: app_bundle_id and os must be null together`);
+    assert.equal(row.app_store_id === null, row.os === null, `${label}: app_store_id and os must be null together`);
     const campaign = campaigns.get(row.campaign_external_id);
     assert.ok(campaign, `${label}: campaign ${row.campaign_external_id} is not in context.json`);
-    assert.equal(row.app_bundle_id, campaign.app_bundle_id, `${label}: app_bundle_id differs from context`);
+    assert.equal(row.app_store_id, campaign.app_store_id, `${label}: app_store_id differs from context`);
     assert.equal(row.os, campaign.os, `${label}: os differs from context`);
     assert.equal(row.original_currency, context.ad_account.currency, `${label}: original_currency`);
     const fx = expectedFx(context, row.original_currency, row.reporting_date);
@@ -402,13 +402,13 @@ function checkHourMapping(slug, caseDir) {
 }
 
 function rollupKey(row) {
-  return [row.reporting_date, row.reporting_hour, row.app_bundle_id, row.os, row.platform_code].join("|");
+  return [row.reporting_date, row.reporting_hour, row.app_store_id, row.os, row.platform_code].join("|");
 }
 
 function checkAggregate(facts, agg, where) {
   const groups = new Map();
   for (const row of facts) {
-    if (row.app_bundle_id === null) continue;
+    if (row.app_store_id === null) continue;
     const group = groups.get(rollupKey(row)) ?? { usd: scaled("0"), byCcy: new Map(), impressions: 0, clicks: 0 };
     group.usd = add(group.usd, scaled(row.spend_usd));
     const ccyTotal = group.byCcy.get(row.original_currency) ?? scaled("0");
@@ -497,7 +497,7 @@ function checkRevisionStability(rows, revisions, facts, where) {
     const adjustment = sumDecimals(mine.map((r) => abs(sub(scaled(r.new_spend_usd), scaled(r.old_spend_usd)))));
     assert.ok(equalDecimal(scaled(row.adjustment_abs_usd), adjustment), `${where}: adjustment_abs_usd`);
     const spend = sumDecimals(facts.map((fact) => scaled(fact.spend_usd)));
-    assert.ok(equalDecimal(scaled(row.spend_7d_usd), spend), `${where}: spend_7d_usd`);
+    assert.ok(equalDecimal(scaled(row.spend_window_usd), spend), `${where}: spend_window_usd`);
     const share = divideToScale4(multiply(adjustment, scaled("100")), spend);
     assert.ok(!share.midpoint, `${where}: sits on a rounding midpoint`);
     const stability = sub(scaled("100"), share);
@@ -535,7 +535,7 @@ function checkCohort(rows, report, context, where) {
     assert.ok(campaign, `${label}: campaign is not in context.json`);
     const row = rows.find((r) => r.install_date === src.day && r.campaign_external_id === src.campaign_id_network);
     assert.ok(row, `${label}: no expected cohort row`);
-    assert.equal(row.app_bundle_id, campaign.app_bundle_id, `${label}: app_bundle_id`);
+    assert.equal(row.app_store_id, campaign.app_store_id, `${label}: app_store_id`);
     assert.equal(row.os, campaign.os, `${label}: os`);
     assert.equal(row.is_skan, false, `${label}: is_skan`);
     assert.equal(row.creative_external_id, null, `${label}: creative_external_id`);
@@ -574,7 +574,7 @@ function checkSkan(rows, report, context, where) {
     const group = groups.get(key);
     assert.ok(group, `${where} ${key}: no SKAN source rows`);
     const campaign = context.campaigns.find((item) => item.external_id === row.campaign_external_id);
-    assert.equal(row.app_bundle_id, campaign.app_bundle_id, `${where} ${key}: app_bundle_id`);
+    assert.equal(row.app_store_id, campaign.app_store_id, `${where} ${key}: app_store_id`);
     assert.equal(row.installs, group.installs, `${where} ${key}: installs`);
     assert.deepEqual(row.conversion_values, group.values, `${where} ${key}: conversion_values`);
     assert.ok(equalDecimal(scaled(row.revenue_estimated), group.revenue), `${where} ${key}: revenue_estimated`);

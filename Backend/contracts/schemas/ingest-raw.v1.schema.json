@@ -32,7 +32,8 @@
     },
     "kind": {
       "type": "string",
-      "enum": ["delivery", "structure", "cohort", "active_ad_revenue", "skan"]
+      "description": "delivery_country: daily Ad Platform delivery by country. cohort_country: Adjust Cohort by country.",
+      "enum": ["delivery", "structure", "cohort", "active_ad_revenue", "skan", "delivery_country", "cohort_country"]
     },
     "reporting_date": {
       "$ref": "common.v1.schema.json#/$defs/CalendarDate"

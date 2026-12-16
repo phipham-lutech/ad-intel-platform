@@ -6,7 +6,7 @@ use sqlx::PgPool;
 use sqlx::types::Uuid;
 
 use super::evaluate::{EvaluateError, ScopeInput, evaluate_scope};
-use super::facts::{RevenueStreams, ScopeContext};
+use super::facts::ScopeContext;
 use super::load::{
     AppRow, LoadError, load_account_trust, load_active_formula, load_apps, load_previous_labels, load_subjects,
 };
@@ -19,6 +19,7 @@ pub struct RunSettings {
     pub sla: SlaConfig,
     pub window_days: u32,
     pub lookback_days: u32,
+    pub revision_window_days: u32,
 }
 
 impl Default for RunSettings {
@@ -27,6 +28,7 @@ impl Default for RunSettings {
             sla: SlaConfig::DEFAULT,
             window_days: super::window::DEFAULT_WINDOW_DAYS,
             lookback_days: super::window::DEFAULT_LOOKBACK_DAYS,
+            revision_window_days: crate::writer::config::DEFAULT_REVISION_WINDOW_DAYS,
         }
     }
 }
@@ -138,6 +140,7 @@ async fn run_scope(
     let mut window = EvalWindow::new(eval_date, app.cohort_age);
     window.window_days = settings.window_days;
     window.lookback_days = settings.lookback_days;
+    window.revision_days = settings.revision_window_days;
     let subjects = load_subjects(&mut tx, app, &window).await?;
     let accounts = load_account_trust(&mut tx, &subjects, &window, as_of).await?;
     let previous_labels = load_previous_labels(&mut tx, app, eval_date).await?;
@@ -148,7 +151,6 @@ async fn run_scope(
         formula_version_id: formula.id,
         weights: formula.weights,
         thresholds: formula.thresholds,
-        revenue_streams: RevenueStreams::of_monetization(&app.monetization),
     };
     let records = match evaluate_scope(&ScopeInput {
         scope: &scope,

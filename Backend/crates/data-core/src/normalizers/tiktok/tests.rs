@@ -249,7 +249,7 @@ fn a_campaign_names_its_app_by_the_platform_app_id_only() {
     );
     let app = campaign.app.as_ref().unwrap();
     assert_eq!(
-        (app.platform_app_id.as_str(), app.bundle_id.as_deref(), app.os),
+        (app.platform_app_id.as_str(), app.store_id.as_deref(), app.os),
         ("9900000115001", None, None)
     );
 }

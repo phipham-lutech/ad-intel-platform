@@ -41,6 +41,8 @@ export interface AnalyticsReadRepository {
   allAppIds(): Promise<string[]>;
   appNames(appIds: readonly string[]): Promise<Map<string, string>>;
   findCampaign(scope: AppScope, campaignId: string): Promise<CampaignHeader | null>;
+  // True when an Ad of an App inside the scope shows the Creative; a Creative of other Apps does not exist here.
+  creativeVisible(scope: AppScope, creativeId: string): Promise<boolean>;
   latestCampaignRecommendation(campaignId: string): Promise<RecommendationHeader | null>;
   formulaWeights(formulaVersionId: string): Promise<FormulaWeights | null>;
   creativeFacts(creativeIds: readonly string[]): Promise<Map<string, CreativeFacts>>;

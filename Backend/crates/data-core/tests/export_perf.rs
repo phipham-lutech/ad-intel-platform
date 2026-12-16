@@ -18,7 +18,7 @@ const BUDGET: Duration = Duration::from_millis(50);
 
 async fn seed_thirteen_months(db: &TestDb) {
     sqlx::query(
-        "INSERT INTO apps (bundle_id, os, name, monetization) \
+        "INSERT INTO apps (store_id, os, name, monetization) \
          SELECT 'com.noise' || n, os, 'Noise', 'iaa' FROM generate_series(1, 4) n, (VALUES ('android'), ('ios')) o(os)",
     )
     .execute(&db.pool)

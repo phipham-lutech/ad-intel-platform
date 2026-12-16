@@ -1,3 +1,5 @@
+import type { LookbackTier } from "../../runtime/lookback";
+
 export const GOOGLE_PLATFORM = "google";
 
 export type GoogleCredentialStatus = "active" | "error" | "disabled";
@@ -39,7 +41,7 @@ export interface WatermarkWriter {
   markPending(input: PendingWatermarks): Promise<void>;
 }
 
-export type LookbackTier = "hot" | "stabilization" | "backfill";
+export type { LookbackTier };
 
 export type GooglePullResult =
   | {

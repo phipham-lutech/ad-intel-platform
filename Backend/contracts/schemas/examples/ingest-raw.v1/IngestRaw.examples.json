@@ -25,6 +25,19 @@
       "sha256": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
       "fetched_at": "2026-12-13T02:05:00+07:00",
       "fx_provisional": true
+    },
+    "meta_delivery_country": {
+      "schema_version": 1,
+      "source": "meta",
+      "account_id": "act_1234567890",
+      "kind": "delivery_country",
+      "reporting_date": "2026-12-12",
+      "hours": [],
+      "hourly_unavailable": false,
+      "r2_key": "raw/meta/2026-12-12/act_1234567890_3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f.json.zst",
+      "sha256": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+      "fetched_at": "2026-12-13T00:10:00+07:00",
+      "fx_provisional": false
     }
   },
   "invalid": {

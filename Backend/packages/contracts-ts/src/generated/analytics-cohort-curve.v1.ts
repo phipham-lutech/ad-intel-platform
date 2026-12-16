@@ -26,6 +26,9 @@ export const CohortPoint = z.strictObject({
   iap_rev: commonV1.Money.nullable(),
   sub_rev: commonV1.Money.nullable(),
   total_rev: commonV1.Money.nullable(),
+  // The revenue ROAS and LTV count (ADR 0012): Ad Revenue plus the IAP and Subscription Revenue the App's monetization
+  // has, net of store fee, tax and refunds. total_rev is the gross sum of the three streams.
+  counted_rev: commonV1.Money.nullable(),
   roas: commonV1.Decimal.nullable(),
   ltv: commonV1.Decimal.nullable(),
   // True when every Cohort in range has reached this Cohort Age.

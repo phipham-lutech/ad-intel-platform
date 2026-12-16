@@ -159,6 +159,24 @@ pub async fn campaign_by_day(
         .await?)
 }
 
+// Kept by Ad Platform because a Creative's Hook Rate cannot be taken over platforms that count hook views differently.
+pub async fn creative_by_day_and_platform(
+    pool: &PgPool,
+    scope: &Scope,
+    window: Window,
+    creative_id: Uuid,
+) -> Result<Vec<DayPlatformDelivery>, ApiError> {
+    let sql = format!(
+        "SELECT d.reporting_date, d.platform_code, {SUMS} FROM agg_creative_daily d \
+         WHERE {DAILY_SCOPE} AND d.creative_id = $6 \
+         GROUP BY d.reporting_date, d.platform_code ORDER BY d.reporting_date, d.platform_code"
+    );
+    Ok(with_scope(sqlx::query_as(&sql), scope, window)
+        .bind(creative_id)
+        .fetch_all(pool)
+        .await?)
+}
+
 // What a Creative spent inside the range, over every Ad Platform, App and OS the scope allows. None when the Creative
 // has no Delivery row there.
 pub async fn creative_total(

@@ -1,7 +1,11 @@
 import {
   cohortDaysOf,
+  countryBackfillRange,
   planCohortMaturity,
+  planCohortMaturityCountry,
+  planCountryBackfill,
   planMmpHot,
+  planMmpHotCountry,
   type AdjustTrackedApp,
   type CohortBatchPlan,
   type PlannedPull,
@@ -41,14 +45,14 @@ describe("planMmpHot", () => {
     }
   });
 
-  it("gives every job an id without a colon, unique inside one UTC+7 hour and different in the next", () => {
+  it("gives every job an id without a colon, unique inside one 15 minute slot and different in the next", () => {
     const ids = (pulls: PlannedPull[]): string[] => pulls.map((pull) => pull.jobId);
     const first = ids(planMmpHot([ANDROID, IOS], NOW));
-    const sameHour = ids(planMmpHot([ANDROID, IOS], new Date("2026-12-13T05:59:00Z")));
-    const nextHour = ids(planMmpHot([ANDROID, IOS], new Date("2026-12-13T06:00:00Z")));
+    const sameSlot = ids(planMmpHot([ANDROID, IOS], new Date("2026-12-13T05:29:59Z")));
+    const nextSlot = ids(planMmpHot([ANDROID, IOS], new Date("2026-12-13T05:30:00Z")));
     expect(new Set(first).size).toBe(first.length);
-    expect(sameHour).toEqual(first);
-    expect(nextHour.some((id) => first.includes(id))).toBe(false);
+    expect(sameSlot).toEqual(first);
+    expect(nextSlot.some((id) => first.includes(id))).toBe(false);
     for (const id of first) {
       expect(id).not.toContain(":");
     }
@@ -56,7 +60,7 @@ describe("planMmpHot", () => {
 
   it("rewrites characters BullMQ does not accept in a job id", () => {
     const odd: AdjustTrackedApp = { ...ANDROID, appToken: "tok:with colon" };
-    expect(planMmpHot([odd], NOW)[0]?.jobId).toBe("adjust-mmp-hot-tok_with_colon-cohort-2026-12-13T12");
+    expect(planMmpHot([odd], NOW)[0]?.jobId).toBe("adjust-mmp-hot-tok_with_colon-cohort-2026-12-13T1215");
   });
 
   it("plans nothing without tracked apps", () => {
@@ -133,5 +137,72 @@ describe("cohortDaysOf", () => {
   it("asks mmp_hot for D0, D1, D3, D7 and cohort_maturity for every Cohort Age", () => {
     expect(cohortDaysOf("mmp_hot")).toEqual([0, 1, 3, 7]);
     expect(cohortDaysOf("cohort_maturity")).toEqual([0, 1, 3, 7, 14, 30]);
+  });
+});
+
+describe("by-country pulls", () => {
+  it("reads T-7..T-0 by country once per UTC+7 hour for every app", () => {
+    const pulls = planMmpHotCountry([ANDROID, IOS], NOW);
+    expect(pulls.map((pull) => pull.data)).toEqual([
+      {
+        platform: "adjust",
+        accountId: "tokandroid",
+        date: "2026-12-13",
+        fromDate: "2026-12-06",
+        kind: "cohort_country",
+        profile: "mmp_hot",
+      },
+      {
+        platform: "adjust",
+        accountId: "tokios",
+        date: "2026-12-13",
+        fromDate: "2026-12-06",
+        kind: "cohort_country",
+        profile: "mmp_hot",
+      },
+    ]);
+    const ids = (at: string): string[] => planMmpHotCountry([ANDROID], new Date(at)).map((pull) => pull.jobId);
+    expect(ids("2026-12-13T05:59:59Z")).toEqual(ids("2026-12-13T05:00:00Z"));
+    expect(ids("2026-12-13T06:00:00Z")).not.toEqual(ids("2026-12-13T05:59:59Z"));
+    expect(planMmpHot([ANDROID], NOW).some((pull) => ids("2026-12-13T05:20:00Z").includes(pull.jobId))).toBe(false);
+  });
+
+  it("reads T-8..D_max by country once per UTC+7 day, apart from the batch", () => {
+    const pulls = planCohortMaturityCountry([ANDROID], NOW, 60);
+    expect(pulls.map((pull) => pull.data)).toEqual([
+      {
+        platform: "adjust",
+        accountId: "tokandroid",
+        date: "2026-12-05",
+        fromDate: "2026-10-14",
+        kind: "cohort_country",
+        profile: "cohort_maturity",
+      },
+    ]);
+    const batch = required(planCohortMaturity([ANDROID], NOW, 60));
+    expect(batch.pulls.some((pull) => pull.jobId === pulls[0]?.jobId)).toBe(false);
+    expect(planCohortMaturityCountry([ANDROID], NOW, 7)).toEqual([]);
+  });
+
+  it("backfills the install days between D_max and 90 days back, once a day at most", () => {
+    const range = countryBackfillRange(NOW, 60);
+    expect(range).toEqual({ from: "2026-09-14", to: "2026-10-13" });
+    expect(countryBackfillRange(NOW, 90)).toBeNull();
+    const pulls = planCountryBackfill([IOS], { from: "2026-09-14", to: "2026-10-13" }, NOW);
+    expect(pulls.map((pull) => pull.data)).toEqual([
+      {
+        platform: "adjust",
+        accountId: "tokios",
+        date: "2026-10-13",
+        fromDate: "2026-09-14",
+        kind: "cohort_country",
+        profile: "backfill",
+      },
+    ]);
+    expect(pulls[0]?.jobId).toBe("adjust-country-backfill-tokios-2026-12-13");
+  });
+
+  it("reads every Cohort Age for a backfill", () => {
+    expect(cohortDaysOf("backfill")).toEqual([0, 1, 3, 7, 14, 30]);
   });
 });

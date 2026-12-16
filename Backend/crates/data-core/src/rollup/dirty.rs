@@ -187,6 +187,50 @@ pub(super) async fn mark_rolled_up_dates(
     })
 }
 
+// The Creatives a queued link change touched, on every Reporting Date the facts of the linked Ads cover: the Creative
+// the link left and the one it joined both lose or gain those days.
+pub(super) async fn mark_relinked(conn: &mut PgConnection, queue_ids: &[i64]) -> Result<u64, sqlx::Error> {
+    let marked = sqlx::query(
+        "INSERT INTO rollup_dirty_creatives (reporting_date, creative_id) \
+         SELECT f.reporting_date, q.creative_id FROM rollup_creative_relinks q \
+         JOIN ads d ON d.platform_media_id = q.platform_media_id \
+         JOIN fact_delivery_hourly f ON f.ad_id = d.id \
+         WHERE q.id = ANY($1) \
+         UNION \
+         SELECT f.reporting_date, q.creative_id FROM rollup_creative_relinks q \
+         JOIN fact_delivery_hourly f ON f.ad_id = q.ad_id \
+         WHERE q.id = ANY($1) \
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(queue_ids)
+    .execute(&mut *conn)
+    .await?;
+    Ok(marked.rows_affected())
+}
+
+// Every (Reporting Date, Creative) the facts of the dates feed through the current links, plus every one that already
+// has a row, so a stale row of a Creative that lost its days is recomputed and removed.
+pub(super) async fn mark_creatives_of_dates(
+    conn: &mut PgConnection,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<u64, sqlx::Error> {
+    let marked = sqlx::query(
+        "INSERT INTO rollup_dirty_creatives (reporting_date, creative_id) \
+         SELECT f.reporting_date, m.creative_id FROM fact_delivery_hourly f \
+         JOIN ads d ON d.id = f.ad_id JOIN platform_media m ON m.id = d.platform_media_id \
+         WHERE f.reporting_date BETWEEN $1 AND $2 AND m.creative_id IS NOT NULL \
+         UNION \
+         SELECT reporting_date, creative_id FROM agg_creative_daily WHERE reporting_date BETWEEN $1 AND $2 \
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(from)
+    .bind(to)
+    .execute(&mut *conn)
+    .await?;
+    Ok(marked.rows_affected())
+}
+
 // Adds `app_id` to every Reporting Hour the listed fact rows cover. A Campaign that left an App must have its hours
 // recomputed for that App too, even when a writer already moved some of its fact rows.
 pub(super) async fn mark_hours_of_app(conn: &mut PgConnection, app_id: Uuid) -> Result<u64, sqlx::Error> {

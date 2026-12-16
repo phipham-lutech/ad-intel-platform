@@ -66,6 +66,7 @@ fn cohort(token: &str, campaign: &str, creative: Option<&str>, installs: Option<
         os: None,
         campaign_external_id: campaign.to_owned(),
         creative_external_id: creative.map(str::to_owned),
+        country_code: None,
         attributed_installs: installs,
         ad_rev: AgeSeries::from_values([installs.map(Decimal::from), None, None, None, None, None]),
         iap_rev: AgeSeries::default(),
@@ -371,4 +372,42 @@ async fn delivery_rows_and_empty_batches_need_no_lookup() {
         .await
         .unwrap_err();
     assert_eq!(err.stage, "adjust_app_lookup");
+}
+
+#[tokio::test]
+async fn country_rows_keep_their_country_and_merge_only_within_it() {
+    let dir = directory().with_adjust_key("alias", campaign(1, Some(android())));
+    let in_country = |campaign: &str, country: &str, installs: i64| {
+        let mut fact = cohort(TOKEN_ANDROID, campaign, None, Some(installs));
+        fact.country_code = Some(country.to_owned());
+        row(fact)
+    };
+    let batch = resolved(
+        &dir,
+        vec![
+            in_country("net-1", "US", 2),
+            in_country("alias", "US", 3),
+            in_country("net-1", "ZZ", 4),
+        ],
+    )
+    .await;
+    let mut totals: Vec<_> = batch
+        .cohorts
+        .iter()
+        .map(|record| {
+            (
+                record.country_code.clone(),
+                record.campaign_id,
+                record.attributed_installs,
+            )
+        })
+        .collect();
+    totals.sort();
+    assert_eq!(
+        totals,
+        vec![
+            (Some("US".to_owned()), id(1), Some(5)),
+            (Some("ZZ".to_owned()), id(1), Some(4))
+        ]
+    );
 }

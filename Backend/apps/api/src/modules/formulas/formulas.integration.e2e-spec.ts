@@ -49,10 +49,10 @@ suite("formula versions against real Postgres", () => {
     try {
       await client.query("BEGIN");
       await client.query("SET LOCAL session_replication_role = replica");
-      await client.query("DELETE FROM formula_versions WHERE app_id IN (SELECT id FROM apps WHERE bundle_id LIKE $1)", [
+      await client.query("DELETE FROM formula_versions WHERE app_id IN (SELECT id FROM apps WHERE store_id LIKE $1)", [
         `${TAG}%`,
       ]);
-      await client.query("DELETE FROM apps WHERE bundle_id LIKE $1", [`${TAG}%`]);
+      await client.query("DELETE FROM apps WHERE store_id LIKE $1", [`${TAG}%`]);
       await client.query("DELETE FROM users WHERE email LIKE $1", [`${TAG}%`]);
       await client.query("DELETE FROM roles WHERE code = $1", ["api002_fv_role"]);
       await client.query("COMMIT");
@@ -83,7 +83,7 @@ suite("formula versions against real Postgres", () => {
     );
     userId = user.rows[0]?.id ?? "";
     const app = await pool.query<{ id: string }>(
-      "INSERT INTO apps (bundle_id, os, name, monetization) VALUES ($1, 'android', $2, 'iaa') RETURNING id",
+      "INSERT INTO apps (store_id, os, name, monetization) VALUES ($1, 'android', $2, 'iaa') RETURNING id",
       [`${TAG}${randomUUID()}`, `${TAG}app`],
     );
     appId = app.rows[0]?.id ?? "";

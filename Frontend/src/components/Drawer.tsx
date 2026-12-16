@@ -8,6 +8,8 @@ import { useReturnFocus } from "./useReturnFocus";
 
 import type { ReactNode } from "react";
 
+type DrawerSize = "default" | "wide";
+
 interface DrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -17,7 +19,23 @@ interface DrawerProps {
   children?: ReactNode | undefined;
   footer?: ReactNode | undefined;
   className?: string | undefined;
+  size?: DrawerSize | undefined;
+  actions?: ReactNode | undefined;
+  subheader?: ReactNode | undefined;
+  focusContentOnOpen?: boolean | undefined;
+  bodyClassName?: string | undefined;
 }
+
+const SIZE_STYLES: Record<DrawerSize, string> = {
+  default: "w-[480px] max-w-full",
+  wide: "w-full md:w-[min(1120px,calc(100vw-48px))]",
+};
+
+const SLIDE_STYLES = {
+  right:
+    "right-0 border-l motion-safe:data-[state=open]:animate-drawer-in-right motion-safe:data-[state=closed]:animate-drawer-out-right",
+  left: "left-0 border-r motion-safe:data-[state=open]:animate-drawer-in-left motion-safe:data-[state=closed]:animate-drawer-out-left",
+} as const;
 
 export function Drawer({
   open,
@@ -28,32 +46,60 @@ export function Drawer({
   children,
   footer,
   className,
+  size = "default",
+  actions,
+  subheader,
+  focusContentOnOpen = false,
+  bodyClassName,
 }: DrawerProps) {
   const { t } = useTranslation("components");
   const returnFocus = useReturnFocus();
+  const wide = size === "wide";
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-[90] bg-foreground/30" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-[90] bg-foreground/30 motion-safe:data-[state=closed]:animate-overlay-out motion-safe:data-[state=open]:animate-overlay-in" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
           {...returnFocus}
+          onOpenAutoFocus={(event) => {
+            returnFocus.onOpenAutoFocus();
+            if (!focusContentOnOpen) return;
+            event.preventDefault();
+            if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+          }}
           data-side={side}
           className={cn(
-            "fixed inset-y-0 z-[91] flex w-[480px] max-w-full flex-col bg-surface shadow-dialog",
-            side === "right" ? "right-0 border-l border-border" : "left-0 border-r border-border",
+            "fixed inset-y-0 z-[91] flex flex-col border-border bg-surface shadow-dialog outline-none",
+            SIZE_STYLES[size],
+            SLIDE_STYLES[side],
             className,
           )}
         >
-          <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-4">
-            <DialogPrimitive.Title className="text-section">{title}</DialogPrimitive.Title>
-            <DialogPrimitive.Close asChild>
-              <Button variant="ghost" iconOnly aria-label={t("overlay.close")} className="ml-auto">
-                <X aria-hidden="true" className="size-4" />
-              </Button>
-            </DialogPrimitive.Close>
+          <div
+            className={cn(
+              "flex shrink-0 gap-2 border-b border-border px-4",
+              subheader ? "flex-col gap-1.5 py-3" : "h-14 items-center",
+            )}
+          >
+            <div className={cn("flex w-full min-w-0 gap-2", wide ? "items-start" : "items-center")}>
+              <DialogPrimitive.Title
+                className={cn("min-w-0 text-section", wide && "line-clamp-2 pt-1.5 wrap-anywhere")}
+              >
+                {title}
+              </DialogPrimitive.Title>
+              <div className="ml-auto flex shrink-0 items-center gap-1">
+                {actions}
+                <DialogPrimitive.Close asChild>
+                  <Button variant="ghost" iconOnly aria-label={t("overlay.close")}>
+                    <X aria-hidden="true" className="size-4" />
+                  </Button>
+                </DialogPrimitive.Close>
+              </div>
+            </div>
+            {subheader}
           </div>
-          <div className={cn("min-h-0 flex-1 overflow-y-auto", flush ? "p-0" : "p-4")}>{children}</div>
+          <div className={cn("min-h-0 flex-1 overflow-y-auto", flush ? "p-0" : "p-4", bodyClassName)}>{children}</div>
           {footer ? <div className="flex shrink-0 justify-end gap-2 border-t border-border p-4">{footer}</div> : null}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

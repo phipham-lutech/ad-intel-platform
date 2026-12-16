@@ -1,7 +1,11 @@
-import { APPS } from "../../../app/mocks/fixtures";
+import { APPS, CAMPAIGNS } from "../../../app/mocks/fixtures";
 import { ATTRIBUTE_NAMES } from "../attributes";
 
+import { relativeDay, totalsFor } from "./delivery";
+
 import type { Schemas } from "../../../api/client";
+import type { AiAnalysis, CreativeAd, CreativeCampaign } from "../contract";
+import type { DeliveryProfile } from "./delivery";
 
 export interface CreativeRecord {
   id: string;
@@ -19,6 +23,10 @@ export interface CreativeRecord {
   attributes: Schemas["AttributeValue"][];
   media: Schemas["PlatformMedia"][];
   evaluations: Schemas["EvaluationSummary"][];
+  profile: DeliveryProfile;
+  campaigns: CreativeCampaign[];
+  ads: CreativeAd[];
+  aiAnalysis: AiAnalysis | null;
 }
 
 const CONCEPTS = [
@@ -183,6 +191,93 @@ const displayNameFor = (index: number, concept: string): string => {
   return `${app}_${concept}_v${version}_${date}_${String(index + 1).padStart(2, "0")}`;
 };
 
+const AI_MODEL = "gemini-2.5-flash";
+const PROMPT_VERSION = "creative-attributes@3";
+
+const syncedAt = (index: number): string => {
+  const minute = String(15 + (index % 40)).padStart(2, "0");
+  return `${relativeDay(-1)}T10:${minute}:00+07:00`;
+};
+
+const shareOf = (amount: number, weights: readonly number[], position: number): number => {
+  const total = weights.reduce((sum, weight) => sum + weight, 0) || 1;
+  return (amount * (weights[position] ?? 0)) / total;
+};
+
+const pickCampaigns = (index: number, appId: string, platforms: readonly string[]): Schemas["CampaignRow"][] => {
+  const sameApp = CAMPAIGNS.filter((campaign) => campaign.app_id === appId);
+  const matching = sameApp.filter((campaign) => platforms.includes(campaign.platform));
+  const pool = matching.length > 0 ? matching : sameApp.length > 0 ? sameApp : CAMPAIGNS;
+  const count = Math.min(pool.length, 1 + (index % 3));
+  return Array.from({ length: count }, (_, offset) => pool[(index + offset) % pool.length]).filter(
+    (campaign): campaign is Schemas["CampaignRow"] => campaign !== undefined,
+  );
+};
+
+const buildCampaigns = (
+  index: number,
+  appId: string,
+  platforms: readonly string[],
+  spend: number,
+  impressions: number,
+): CreativeCampaign[] => {
+  const picked = pickCampaigns(index, appId, platforms);
+  const weights = picked.map((_, position) => 1 / (position + 1));
+  return picked.map((campaign, position) => ({
+    id: campaign.id,
+    name: campaign.name,
+    platform: campaign.platform,
+    app_name: campaign.app_name,
+    os: campaign.os,
+    status: (index + position) % 5 === 4 ? "paused" : "active",
+    spend: shareOf(spend, weights, position).toFixed(4),
+    impressions: toMetric(Math.round(shareOf(impressions, weights, position)).toFixed(0)),
+  }));
+};
+
+const buildAds = (index: number, name: string, campaigns: readonly CreativeCampaign[]): CreativeAd[] =>
+  campaigns
+    .flatMap((campaign, position) => {
+      const count = 1 + ((index + position) % 3);
+      const weights = Array.from({ length: count }, (_, ad) => 1 / (ad + 1.5));
+      return weights.map((_, ad): CreativeAd => ({
+        id: uuid(5, index * 100 + position * 10 + ad),
+        external_id: `1202${String(index * 977 + position * 131 + ad * 17).padStart(14, "0")}`,
+        name: `${name}_${campaign.os}_ad${String(ad + 1)}`,
+        status: ad === count - 1 && count > 1 ? "paused" : campaign.status,
+        campaign_id: campaign.id,
+        campaign_name: campaign.name,
+        spend: shareOf(Number(campaign.spend), weights, ad).toFixed(4),
+      }));
+    })
+    .sort((left, right) => Number(right.spend) - Number(left.spend));
+
+const buildAiAnalysis = (index: number, attributes: readonly Schemas["AttributeValue"][]): AiAnalysis | null => {
+  const ai = attributes.filter((item) => item.source === "ai");
+  if (ai.length === 0) return null;
+  const discarded = index % 7 === 3 ? 2 : 0;
+  const valueOf = (name: string, fallback: string): string =>
+    attributes.find((item) => item.attribute === name)?.value ?? fallback;
+  const summary = [
+    `Opens on ${valueOf("opening_visual", "gameplay")} in the first seconds,`,
+    `${valueOf("pace_bucket", "medium")} pace, ends on a ${valueOf("cta", "play_now")} CTA.`,
+  ].join(" ");
+  const scores = ai.map((item) => [item.attribute, { value: item.value, confidence: item.confidence }] as const);
+  return {
+    model: AI_MODEL,
+    analyzed_at: `${relativeDay(2 + (index % 5))}T03:${String(10 + (index % 45)).padStart(2, "0")}:00+07:00`,
+    summary: index % 7 === 3 ? null : summary,
+    raw: {
+      status: "analyzed",
+      prompt_version: PROMPT_VERSION,
+      applied_count: ai.length,
+      queued_count: index % 3,
+      discarded_count: discarded,
+      attributes: Object.fromEntries(scores),
+    },
+  };
+};
+
 const buildRecord = (index: number): CreativeRecord => {
   const app = APPS[index % APPS.length] ?? APPS[0];
   const concept = CONCEPTS[index % CONCEPTS.length] ?? "Concept";
@@ -195,9 +290,24 @@ const buildRecord = (index: number): CreativeRecord => {
   const score = learning ? null : `${String(scoreFor(label, index))}.00`;
   const platformOnly = index % 4 === 2;
   const thumb = thumbnail(index, concept.slice(0, 2).toUpperCase());
+  const hookRate = kind === "video" && !learning ? (18 + ((index * 7) % 30)).toFixed(4) : null;
+  const lastOffset = index % 4 === 3 ? 6 + (index % 9) : index % 3;
+  const profile: DeliveryProfile = {
+    seed: index * 7 + 3,
+    spend: Number(spend),
+    firstDelivery: relativeDay(lastOffset + 8 + ((index * 5) % 21)),
+    lastDelivery: relativeDay(lastOffset),
+    hookRatio: kind === "video" ? (18 + ((index * 7) % 30)) / 100 : null,
+    hasCohort: index % 5 === 0,
+    syncedAt: syncedAt(index),
+  };
+  const attributes = buildAttributes(index);
+  const name = displayNameFor(index, concept);
+  const impressions = Number(totalsFor(profile).impressions.value ?? 0);
+  const campaigns = buildCampaigns(index, app?.id ?? "", platforms, Number(spend), impressions);
   return {
     id: uuid(1, index + 1),
-    displayName: displayNameFor(index, concept),
+    displayName: name,
     kind,
     appId: app?.id ?? "",
     os,
@@ -205,12 +315,16 @@ const buildRecord = (index: number): CreativeRecord => {
     platformOnly,
     spend,
     ipm: learning && index % 3 === 0 ? null : (0.8 + ((index * 13) % 40) / 10).toFixed(4),
-    hookRate: kind === "video" && !learning ? (18 + ((index * 7) % 30)).toFixed(4) : null,
+    hookRate,
     score,
     thumbnailUrl: thumb,
-    attributes: buildAttributes(index),
+    attributes,
     media: buildMedia(index, platforms, kind, thumb),
     evaluations: buildEvaluations(index, platforms, os, label, platformOnly, score),
+    profile,
+    campaigns,
+    ads: buildAds(index, name, campaigns),
+    aiAnalysis: buildAiAnalysis(index, attributes),
   };
 };
 

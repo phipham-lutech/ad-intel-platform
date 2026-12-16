@@ -1,12 +1,13 @@
 import { z } from "zod";
 
 import { dayDiff, localDateRange, reportingDateOf, startedReportingHours, type DateRange } from "./reporting-time";
+import { lookbackTierOfAge } from "../../runtime/lookback";
 import { pullJobDataSchema } from "../../runtime/pull-processor";
 
 export const TIER_NAMES = ["hot", "stabilization", "backfill"] as const;
 export type TierName = (typeof TIER_NAMES)[number];
 
-export const META_PULL_KINDS = ["delivery", "structure"] as const;
+export const META_PULL_KINDS = ["delivery", "delivery_country", "structure"] as const;
 export type MetaPullKind = (typeof META_PULL_KINDS)[number];
 
 export const metaJobDataSchema = pullJobDataSchema.safeExtend({
@@ -23,7 +24,7 @@ export interface TierParams {
   maxPages: number;
 }
 
-// Hot reads the last three Reporting Dates every 15 minutes, so it stays small and fails fast. Backfill reads one old
+// Hot reads the last eight Reporting Dates every 15 minutes, so it stays small and fails fast. Backfill reads one old
 // day at a time on the low priority queue and may take bigger and more pages.
 // UNVERIFIED(SPK-003): page size and page cap per tier are placeholders until a ~4,500 Campaign account is measured
 export const TIER_PARAMS: Readonly<Record<TierName, TierParams>> = {
@@ -34,9 +35,6 @@ export const TIER_PARAMS: Readonly<Record<TierName, TierParams>> = {
 
 export const STRUCTURE_PARAMS: TierParams = { pageLimit: 200, maxPages: 500 };
 
-const HOT_MAX_AGE_DAYS = 2;
-const STABILIZATION_MAX_AGE_DAYS = 7;
-
 // UNVERIFIED(SPK-003): how far back Meta keeps the hourly breakdown is unknown, 90 days is the backfill window
 export const META_HOURLY_RETENTION_DAYS = 90;
 
@@ -44,11 +42,7 @@ export function resolveTier(requested: TierName | undefined, date: string, now: 
   if (requested) {
     return requested;
   }
-  const age = dayDiff(reportingDateOf(now), date);
-  if (age <= HOT_MAX_AGE_DAYS) {
-    return "hot";
-  }
-  return age <= STABILIZATION_MAX_AGE_DAYS ? "stabilization" : "backfill";
+  return lookbackTierOfAge(dayDiff(reportingDateOf(now), date));
 }
 
 export interface DeliveryPlanInput {

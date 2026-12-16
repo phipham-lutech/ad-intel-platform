@@ -31,7 +31,7 @@ impl std::fmt::Display for TriggerError {
 impl std::error::Error for TriggerError {}
 
 // The Evaluation of a day follows the Cohort Maturity batch (spec 8.2, FR-EVA-02), so only a `cohort.batch.completed`
-// of that kind triggers one. An hourly `mmp_hot` or a `backfill` batch would rewrite the day on partial data before the
+// of that kind triggers one. An `mmp_hot` or a `backfill` batch would rewrite the day on partial data before the
 // day's Cohort pull; every other event of the stream is None too. A redelivered event converges on the same rows,
 // because the Evaluation of a day is written by upsert.
 pub fn trigger_of(event: &Event) -> Result<Option<EvalTrigger>, TriggerError> {

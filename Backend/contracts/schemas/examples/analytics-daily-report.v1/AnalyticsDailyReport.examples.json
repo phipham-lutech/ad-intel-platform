@@ -1,0 +1,291 @@
+{
+  "valid": {
+    "report": {
+      "schema_version": 1,
+      "range": {
+        "from": "2026-12-01",
+        "to": "2026-12-07"
+      },
+      "freshness": {
+        "delivery_synced_at": "2026-12-14T02:15:00.000Z",
+        "cohort_synced_at": null
+      },
+      "totals": {
+        "spend_usd": "100",
+        "impressions": {
+          "value": "20000",
+          "pending": false
+        },
+        "link_clicks": {
+          "value": "400",
+          "pending": false
+        },
+        "cpm": {
+          "value": "5",
+          "pending": false
+        },
+        "ctr": {
+          "value": "0.02",
+          "pending": false
+        },
+        "cpc": {
+          "value": "0.25",
+          "pending": false
+        },
+        "installs": {
+          "value": "50",
+          "pending": false
+        },
+        "platform_installs": {
+          "value": "50",
+          "pending": false
+        },
+        "cpi": {
+          "value": "2",
+          "pending": false
+        },
+        "ipm": {
+          "value": "2.5",
+          "pending": false
+        },
+        "platform_cpi": {
+          "value": "2",
+          "pending": false
+        },
+        "hook_rate": {
+          "value": null,
+          "pending": false
+        },
+        "earned_d0": {
+          "ad": {
+            "value": null,
+            "pending": true
+          },
+          "iap": {
+            "value": null,
+            "pending": true
+          },
+          "sub": {
+            "value": null,
+            "pending": true
+          },
+          "counted": {
+            "value": null,
+            "pending": true
+          }
+        },
+        "roas_d0": {
+          "ad": {
+            "value": null,
+            "pending": true
+          },
+          "iap": {
+            "value": null,
+            "pending": true
+          },
+          "sub": {
+            "value": null,
+            "pending": true
+          },
+          "counted": {
+            "value": null,
+            "pending": true
+          }
+        },
+        "earned_dn": {
+          "ad": {
+            "value": "100",
+            "pending": false
+          },
+          "iap": {
+            "value": "0",
+            "pending": false
+          },
+          "sub": {
+            "value": "15",
+            "pending": false
+          },
+          "counted": {
+            "value": "115",
+            "pending": false
+          }
+        },
+        "roas_dn": {
+          "ad": {
+            "value": "1",
+            "pending": false
+          },
+          "iap": {
+            "value": "0",
+            "pending": false
+          },
+          "sub": {
+            "value": "0.15",
+            "pending": false
+          },
+          "counted": {
+            "value": "1.15",
+            "pending": false
+          }
+        },
+        "dn_age": null
+      },
+      "days": [
+        {
+          "date": "2026-12-01",
+          "figures": {
+            "spend_usd": "100",
+            "impressions": {
+              "value": "20000",
+              "pending": false
+            },
+            "link_clicks": {
+              "value": "400",
+              "pending": false
+            },
+            "cpm": {
+              "value": "5",
+              "pending": false
+            },
+            "ctr": {
+              "value": "0.02",
+              "pending": false
+            },
+            "cpc": {
+              "value": "0.25",
+              "pending": false
+            },
+            "installs": {
+              "value": "50",
+              "pending": false
+            },
+            "platform_installs": {
+              "value": "50",
+              "pending": false
+            },
+            "cpi": {
+              "value": "2",
+              "pending": false
+            },
+            "ipm": {
+              "value": "2.5",
+              "pending": false
+            },
+            "platform_cpi": {
+              "value": "2",
+              "pending": false
+            },
+            "hook_rate": {
+              "value": "0.3",
+              "pending": false
+            },
+            "earned_d0": {
+              "ad": {
+                "value": null,
+                "pending": true
+              },
+              "iap": {
+                "value": null,
+                "pending": true
+              },
+              "sub": {
+                "value": null,
+                "pending": true
+              },
+              "counted": {
+                "value": null,
+                "pending": true
+              }
+            },
+            "roas_d0": {
+              "ad": {
+                "value": null,
+                "pending": true
+              },
+              "iap": {
+                "value": null,
+                "pending": true
+              },
+              "sub": {
+                "value": null,
+                "pending": true
+              },
+              "counted": {
+                "value": null,
+                "pending": true
+              }
+            },
+            "earned_dn": {
+              "ad": {
+                "value": "100",
+                "pending": false
+              },
+              "iap": {
+                "value": "0",
+                "pending": false
+              },
+              "sub": {
+                "value": "15",
+                "pending": false
+              },
+              "counted": {
+                "value": "115",
+                "pending": false
+              }
+            },
+            "roas_dn": {
+              "ad": {
+                "value": "1",
+                "pending": false
+              },
+              "iap": {
+                "value": "0",
+                "pending": false
+              },
+              "sub": {
+                "value": "0.15",
+                "pending": false
+              },
+              "counted": {
+                "value": "1.15",
+                "pending": false
+              }
+            },
+            "dn_age": "d7"
+          }
+        }
+      ]
+    }
+  },
+  "invalid": {
+    "spend_pending": {
+      "base": "report",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/totals/spend_usd",
+          "value": null
+        }
+      ]
+    },
+    "measure_without_pending": {
+      "base": "report",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/days/0/figures/cpi/pending"
+        }
+      ]
+    },
+    "dn_age_unknown": {
+      "base": "report",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/days/0/figures/dn_age",
+          "value": "d2"
+        }
+      ]
+    }
+  }
+}

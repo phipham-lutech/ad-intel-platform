@@ -4,6 +4,13 @@ import { AD_ACCOUNT_REPOSITORY } from "./ad-accounts/ad-account.repository";
 import { AdAccountService } from "./ad-accounts/ad-account.service";
 import { AdAccountsController } from "./ad-accounts/ad-accounts.controller";
 import { PgAdAccountRepository } from "./ad-accounts/pg-ad-account-repository";
+import { APP_REPOSITORY } from "./apps/app.repository";
+import { AppService } from "./apps/app.service";
+import { AppsController } from "./apps/apps.controller";
+import { PgAppRepository } from "./apps/pg-app-repository";
+import { PgRevenueSettingsRepository } from "./apps/pg-revenue-settings-repository";
+import { REVENUE_SETTINGS_REPOSITORY } from "./apps/revenue-settings.repository";
+import { RevenueSettingsService } from "./apps/revenue-settings.service";
 import { CONNECTIONS_CLOCK, SECRET_CIPHER, createCipher } from "./connections.tokens";
 import { createPlatformConnectors } from "./credentials/connectors/connectors.factory";
 import { CREDENTIAL_REPOSITORY } from "./credentials/credential.repository";
@@ -21,7 +28,6 @@ import { loadApiEnv } from "../../env";
 import { AuthModule, PG_POOL, REDIS_CLIENT } from "../iam/auth/auth.module";
 
 import type { Clock } from "./connections.tokens";
-import type { MappingRepository } from "./mappings/mapping.repository";
 import type { Redis } from "ioredis";
 import type { Pool } from "pg";
 
@@ -39,16 +45,24 @@ function createLogger(): { info(message: string): void; warn(message: string): v
 
 @Module({
   imports: [AuthModule],
-  controllers: [CredentialsController, AdAccountsController, MappingsController],
+  controllers: [CredentialsController, AdAccountsController, AppsController, MappingsController],
   providers: [
     CredentialService,
     AdAccountService,
+    AppService,
+    RevenueSettingsService,
     AdjustMappingService,
     CampaignMappingService,
     { provide: CONNECTIONS_CLOCK, useFactory: (): Clock => () => new Date() },
     { provide: SECRET_CIPHER, useFactory: () => createCipher(loadApiEnv().CREDENTIAL_ENCRYPTION_KEY) },
     { provide: CREDENTIAL_REPOSITORY, useFactory: (pool: Pool) => new PgCredentialRepository(pool), inject: [PG_POOL] },
     { provide: AD_ACCOUNT_REPOSITORY, useFactory: (pool: Pool) => new PgAdAccountRepository(pool), inject: [PG_POOL] },
+    { provide: APP_REPOSITORY, useFactory: (pool: Pool) => new PgAppRepository(pool), inject: [PG_POOL] },
+    {
+      provide: REVENUE_SETTINGS_REPOSITORY,
+      useFactory: (pool: Pool) => new PgRevenueSettingsRepository(pool),
+      inject: [PG_POOL],
+    },
     { provide: MAPPING_REPOSITORY, useFactory: (pool: Pool) => new PgMappingRepository(pool), inject: [PG_POOL] },
     {
       provide: MAPPING_EVENT_PUBLISHER,
@@ -57,14 +71,11 @@ function createLogger(): { info(message: string): void; warn(message: string): v
     },
     {
       provide: PLATFORM_CONNECTORS,
-      useFactory: (mappings: MappingRepository) =>
+      useFactory: () =>
         createPlatformConnectors({
           fetch: (url, init) => fetch(url, init),
           logger: createLogger(),
-          knownAdjustAppTokens: () => mappings.adjustAppTokens(),
-          now: () => new Date(),
         }),
-      inject: [MAPPING_REPOSITORY],
     },
   ],
   exports: [CampaignMappingService],

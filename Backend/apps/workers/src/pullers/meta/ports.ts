@@ -47,6 +47,11 @@ export interface WatermarkStore {
   markPending(input: PendingWatermark): Promise<void>;
 }
 
+// External ids of the Campaigns of an Ad Account that delivery created and no structure payload has named yet
+export interface UnlistedCampaignSource {
+  find(adAccountId: string, limit: number): Promise<string[]>;
+}
+
 export interface FxRateLookup {
   hasOfficialRate(currency: string, date: string): Promise<boolean>;
 }

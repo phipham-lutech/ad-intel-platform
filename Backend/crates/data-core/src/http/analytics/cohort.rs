@@ -1,4 +1,4 @@
-use chrono::NaiveDate;
+use chrono::{Days, NaiveDate};
 use contracts::common_v1::CohortAge;
 use rust_decimal::Decimal;
 use sqlx::types::Uuid;
@@ -8,7 +8,7 @@ use super::delivery::{Query, scalar_with_scope, with_scope};
 use super::error::ApiError;
 use super::evaluation::UnitKey;
 use super::input::{Lookback, Scope, Window};
-use crate::metrics::{CohortTotals, Reading};
+use crate::metrics::{COUNTED_SHARES_JOIN, CohortTotals, Reading, counted_revenue_sql};
 
 pub const AGES: [CohortAge; 6] = [
     CohortAge::D0,
@@ -30,6 +30,14 @@ pub fn age_days(age: CohortAge) -> i64 {
     }
 }
 
+// A Cohort has reached `age` once the UTC+7 day on which that age ends is over (install + age < today): d0 of today's
+// installs is still accumulating, so it is not reached. The one rule behind the cohort curve and the daily reports.
+pub fn age_reached(install_date: NaiveDate, age: CohortAge, today: NaiveDate) -> bool {
+    install_date
+        .checked_add_days(Days::new(u64::try_from(age_days(age)).unwrap_or(0)))
+        .is_some_and(|reached| reached < today)
+}
+
 // The Adjust side of the numerators, summed over Cohort rows at one Cohort Age. SKAN rows are left out: SKAN postbacks
 // are for reconciliation only (spec 7.5b) and never reach a metric. `$AGE` is replaced by the placeholder that holds
 // the Cohort Age text.
@@ -42,10 +50,13 @@ fn sums(age: &str) -> String {
     };
     format!(
         "count(*) AS cohort_rows, count(*) FILTER (WHERE f.attributed_installs IS NULL) AS installs_null, \
-         sum(f.attributed_installs) AS installs, {}, {}, {}, max(f.install_date) AS latest_install",
+         sum(f.attributed_installs) AS installs, {}, {}, {}, \
+         count(*) FILTER (WHERE {counted} IS NULL) AS counted_null, sum({counted}) AS counted_rev, \
+         max(f.install_date) AS latest_install",
         revenue("ad_rev", "ad"),
         revenue("iap_rev", "iap"),
         revenue("sub_rev", "sub"),
+        counted = counted_revenue_sql(age),
     )
 }
 
@@ -62,6 +73,8 @@ pub struct CohortCell {
     pub iap_rev: Option<Decimal>,
     pub sub_null: i64,
     pub sub_rev: Option<Decimal>,
+    pub counted_null: i64,
+    pub counted_rev: Option<Decimal>,
     pub latest_install: Option<NaiveDate>,
 }
 
@@ -76,6 +89,8 @@ impl CohortCell {
         self.iap_rev = add(self.iap_rev, other.iap_rev);
         self.sub_null += other.sub_null;
         self.sub_rev = add(self.sub_rev, other.sub_rev);
+        self.counted_null += other.counted_null;
+        self.counted_rev = add(self.counted_rev, other.counted_rev);
         self.latest_install = self.latest_install.max(other.latest_install);
     }
 
@@ -96,6 +111,7 @@ impl CohortCell {
             ad_revenue: reading(self.ad_null, self.ad_rev),
             iap_revenue: reading(self.iap_null, self.iap_rev),
             sub_revenue: reading(self.sub_null, self.sub_rev),
+            counted_revenue: reading(self.counted_null, self.counted_rev),
         }
     }
 }
@@ -128,7 +144,7 @@ pub async fn campaigns(
     age: CohortAge,
 ) -> Result<Vec<CampaignCohort>, ApiError> {
     let sql = format!(
-        "SELECT f.campaign_id, {} FROM fact_cohort_daily f \
+        "SELECT f.campaign_id, {} FROM fact_cohort_daily f {COUNTED_SHARES_JOIN} \
          WHERE f.app_id = ANY($1) AND ($2::text IS NULL OR f.os = $2) AND f.install_date BETWEEN $3 AND $4 \
            AND NOT f.is_skan GROUP BY f.campaign_id",
         sums("$5::text")
@@ -158,7 +174,7 @@ pub async fn by_day_and_platform(
     age: CohortAge,
 ) -> Result<Vec<DayPlatformCohort>, ApiError> {
     let sql = format!(
-        "SELECT f.install_date, c.platform_code, {} FROM fact_cohort_daily f \
+        "SELECT f.install_date, c.platform_code, {} FROM fact_cohort_daily f {COUNTED_SHARES_JOIN} \
          JOIN campaigns c ON c.id = f.campaign_id WHERE {COHORT_SCOPE} GROUP BY f.install_date, c.platform_code",
         sums("$6::text")
     );
@@ -183,7 +199,7 @@ pub async fn campaign_by_day(
     campaign_id: Uuid,
 ) -> Result<Vec<DayCohort>, ApiError> {
     let sql = format!(
-        "SELECT f.install_date, {} FROM fact_cohort_daily f JOIN campaigns c ON c.id = f.campaign_id \
+        "SELECT f.install_date, {} FROM fact_cohort_daily f {COUNTED_SHARES_JOIN} JOIN campaigns c ON c.id = f.campaign_id \
          WHERE {COHORT_SCOPE} AND f.campaign_id = $7 GROUP BY f.install_date",
         sums("$6::text")
     );
@@ -212,7 +228,7 @@ pub async fn creatives(
     age: CohortAge,
 ) -> Result<Vec<CreativeCohort>, ApiError> {
     let sql = format!(
-        "SELECT f.creative_id, c.platform_code, f.app_id, f.os, {} FROM fact_cohort_daily f \
+        "SELECT f.creative_id, c.platform_code, f.app_id, f.os, {} FROM fact_cohort_daily f {COUNTED_SHARES_JOIN} \
          JOIN campaigns c ON c.id = f.campaign_id WHERE {COHORT_SCOPE} AND f.creative_id IS NOT NULL \
          GROUP BY f.creative_id, c.platform_code, f.app_id, f.os",
         sums("$6::text")
@@ -243,7 +259,7 @@ pub async fn curve(pool: &PgPool, scope: &Scope, window: Window, subject: Subjec
         Subject::Creative(id) => ("creative_id", id),
     };
     let sql = format!(
-        "SELECT ages.age, {} FROM fact_cohort_daily f JOIN campaigns c ON c.id = f.campaign_id \
+        "SELECT ages.age, {} FROM fact_cohort_daily f {COUNTED_SHARES_JOIN} JOIN campaigns c ON c.id = f.campaign_id \
          CROSS JOIN unnest($6::text[]) AS ages (age) WHERE {COHORT_SCOPE} AND f.{column} = $7 GROUP BY ages.age",
         sums("ages.age")
     );
@@ -263,7 +279,7 @@ pub async fn campaign_installs_until(
         "SELECT count(*) AS cohort_rows, count(*) FILTER (WHERE f.attributed_installs IS NULL) AS installs_null, \
                 sum(f.attributed_installs) AS installs, 0::bigint AS ad_null, NULL::numeric AS ad_rev, \
                 0::bigint AS iap_null, NULL::numeric AS iap_rev, 0::bigint AS sub_null, NULL::numeric AS sub_rev, \
-                max(f.install_date) AS latest_install \
+                0::bigint AS counted_null, NULL::numeric AS counted_rev, max(f.install_date) AS latest_install \
          FROM fact_cohort_daily f \
          WHERE f.campaign_id = $1 AND f.app_id = $2 AND f.os = $3 AND f.install_date BETWEEN $4 AND $5 \
            AND NOT f.is_skan",

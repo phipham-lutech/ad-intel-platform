@@ -16,7 +16,12 @@ import type { DataTableColumn } from "../../../components/DataTable";
 
 type Evaluation = Schemas["EvaluationSummary"];
 
-export function EvaluationPanel({ evaluations }: { evaluations: readonly Evaluation[] }) {
+interface EvaluationPanelProps {
+  evaluations: readonly Evaluation[];
+  emptyReason?: string | undefined;
+}
+
+export function EvaluationPanel({ evaluations, emptyReason }: EvaluationPanelProps) {
   const { t } = useTranslation("creatives");
   const columns: DataTableColumn<Evaluation>[] = [
     { id: "platform", header: t("evaluations.platform"), cell: (row) => <PlatformTag platform={row.platform} /> },
@@ -42,7 +47,9 @@ export function EvaluationPanel({ evaluations }: { evaluations: readonly Evaluat
         columns={columns}
         rows={evaluations}
         getRowId={(row) => row.id}
-        emptyState={<EmptyState title={t("evaluations.empty")} description={t("evaluations.emptyHint")} />}
+        emptyState={
+          <EmptyState title={t("evaluations.empty")} description={emptyReason ?? t("evaluations.emptyHint")} />
+        }
         className="[&>div]:max-h-none"
       />
     </Panel>

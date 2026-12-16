@@ -47,7 +47,8 @@ function pageBody(pages: Row[][], index: number): unknown {
   };
 }
 
-// Serves each edge of the Graph API from a list of pages, following the `after` cursor the way Meta does.
+// Serves each edge of the Graph API from a list of pages, following the `after` cursor the way Meta does. An object
+// read by id is a `{ status: 200, body: object }` reply.
 export function fakeGraph(edges: Record<string, EdgeReply>, onCall: () => void = () => undefined): FakeGraph {
   const calls: Call[] = [];
   const fetchImpl: FetchLike = (url) => {
@@ -55,7 +56,8 @@ export function fakeGraph(edges: Record<string, EdgeReply>, onCall: () => void =
     const edge = parsed.pathname.split("/").pop() ?? "";
     calls.push({ path: parsed.pathname, edge, params: parsed.searchParams });
     onCall();
-    const reply = edges[edge];
+    // A key may name the whole path after the version ("123/adsets") or only its last segment ("adsets").
+    const reply = edges[parsed.pathname.split("/").slice(2).join("/")] ?? edges[edge];
     if (reply === undefined) {
       return Promise.resolve(json({ error: { message: `unexpected edge ${edge}`, code: 100 } }, 400));
     }

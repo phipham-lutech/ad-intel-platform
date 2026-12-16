@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { activeKeyFor, FOOTER_NAV, MAIN_NAV, toAppPath } from "./nav";
+import { activeKeyFor, NAV_GROUPS, toAppPath } from "./nav";
 
 describe("activeKeyFor", () => {
   it.each([
@@ -24,9 +24,13 @@ describe("activeKeyFor", () => {
 
 describe("nav definitions", () => {
   it("has unique keys and unique paths", () => {
-    const all = [...MAIN_NAV, ...FOOTER_NAV];
+    const all = NAV_GROUPS.flatMap((group) => group.items);
     expect(new Set(all.map((n) => n.key)).size).toBe(all.length);
     expect(new Set(all.map((n) => n.to)).size).toBe(all.length);
+  });
+
+  it("keeps settings in the last group", () => {
+    expect(NAV_GROUPS.at(-1)?.items.map((item) => item.key)).toEqual(["settings"]);
   });
 
   it("falls back to the root for an unknown path", () => {

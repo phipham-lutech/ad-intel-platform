@@ -13,6 +13,8 @@ export class MemoryAnalyticsRepository implements AnalyticsReadRepository {
   readonly weights = new Map<string, FormulaWeights>();
   readonly recommendations = new Map<string, RecommendationHeader>();
   readonly creatives = new Map<string, CreativeFacts>();
+  // Creative id to the App of the Ads that show it.
+  readonly creativeApps = new Map<string, string>();
 
   allAppIds(): Promise<string[]> {
     return Promise.resolve([...this.apps.keys()].sort());
@@ -30,6 +32,11 @@ export class MemoryAnalyticsRepository implements AnalyticsReadRepository {
   findCampaign(scope: AppScope, campaignId: string): Promise<CampaignHeader | null> {
     const header = this.campaigns.get(campaignId);
     return Promise.resolve(header !== undefined && scope.allows(header.appId) ? header : null);
+  }
+
+  creativeVisible(scope: AppScope, creativeId: string): Promise<boolean> {
+    const appId = this.creativeApps.get(creativeId);
+    return Promise.resolve(appId !== undefined && scope.allows(appId));
   }
 
   latestCampaignRecommendation(campaignId: string): Promise<RecommendationHeader | null> {

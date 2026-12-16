@@ -11,7 +11,6 @@ import { parseFilters } from "../../components/filters";
 import { LABELS } from "../../components/LabelBadge";
 import { PageHeader } from "../../components/PageHeader";
 import { SelectField } from "../../components/SelectField";
-import { Skeleton } from "../../components/Skeleton";
 import { Tabs } from "../../components/Tabs";
 import { useToast } from "../../components/Toast";
 import { Tooltip } from "../../components/Tooltip";
@@ -21,6 +20,7 @@ import { ATTRIBUTE_NAMES, MAX_VALUE_LENGTH, valueSuggestionsFor } from "./attrib
 import { SORT_BY_COLUMN, useCreativeColumns } from "./components/CreativeColumns";
 import { CreativeGrid } from "./components/CreativeGrid";
 import { MergeDialog } from "./components/MergeDialog";
+import { useSummaryMeta } from "./components/summaryMeta";
 import { errorTitle } from "./errors";
 import { useCreativePermissions } from "./permissions";
 import { useDebouncedValue } from "./useDebouncedValue";
@@ -91,6 +91,7 @@ export function CreativesPage() {
     limit: PAGE_SIZE,
   });
   const merge = useMergeCreatives();
+  const summaryMeta = useSummaryMeta(filters);
   const data = query.data;
   const rows = data?.items ?? [];
   const columns = useCreativeColumns(showHookRate);
@@ -325,13 +326,7 @@ export function CreativesPage() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title={t("page.title")}
-        meta={[
-          data ? (
-            t(data.next_cursor === null ? "page.count" : "page.countMore", { count: page * PAGE_SIZE + rows.length })
-          ) : (
-            <Skeleton key="count" className="h-3 w-16" />
-          ),
-        ]}
+        meta={summaryMeta}
         actions={
           canMerge ? (
             <Tooltip content={t("toolbar.mergeHint")}>
@@ -359,6 +354,7 @@ export function CreativesPage() {
             resetFilterView();
           }}
           ariaLabel={t("tabs.aria")}
+          barClassName="max-sm:flex-nowrap max-sm:overflow-x-auto [&_[role=tab]]:whitespace-nowrap"
           trailing={
             !showHookRate ? (
               <Tooltip content={t("toolbar.hookRateHidden")}>

@@ -4,8 +4,9 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use serde_json::{Map, Value};
 
+use super::country::is_country_code;
 use super::error::{Rejection, RowIssue, reason};
-use super::rows::{FactRow, Os, SourceRow};
+use super::rows::{FactRow, Os, SourceRow, Warning};
 use super::validate::code;
 
 pub mod mmp_code {
@@ -68,6 +69,7 @@ fn is_negative(value: Decimal) -> bool {
 
 // One Adjust Cohort row as read from the payload: the install day and the Campaign (and Creative when Adjust broke it
 // down) by the identifiers Adjust uses, still without any database id. SKAN postbacks never appear here.
+// `country_code` is set on the rows of a by-country payload (kind cohort_country) only.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SourceCohortRow {
     pub install_date: NaiveDate,
@@ -75,6 +77,7 @@ pub struct SourceCohortRow {
     pub os: Option<String>,
     pub campaign_external_id: String,
     pub creative_external_id: Option<String>,
+    pub country_code: Option<String>,
     pub attributed_installs: Option<i64>,
     pub ad_rev: AgeSeries,
     pub iap_rev: AgeSeries,
@@ -114,6 +117,7 @@ pub struct CohortFact {
     pub os: Option<Os>,
     pub campaign_external_id: String,
     pub creative_external_id: Option<String>,
+    pub country_code: Option<String>,
     pub attributed_installs: Option<i64>,
     pub ad_rev: AgeSeries,
     pub iap_rev: AgeSeries,
@@ -192,6 +196,11 @@ fn check_count(index: usize, field: &'static str, value: Option<i64>, issues: &m
     }
 }
 
+// What makes an MMP row unique in a payload: day, app token, OS and Campaign, plus the Creative and the country for a
+// Cohort. Adjust breaks a report down by os_name, so the same Campaign comes once per OS.
+type DayKey = (NaiveDate, String, Option<Os>, String);
+type CohortKey = (NaiveDate, String, Option<Os>, String, Option<String>, Option<String>);
+
 fn check_duplicate<K: std::hash::Hash + Eq>(index: usize, seen: &mut HashSet<K>, key: K, issues: &mut Vec<RowIssue>) {
     if !seen.insert(key) {
         issues.push(RowIssue::new(
@@ -206,7 +215,7 @@ fn check_duplicate<K: std::hash::Hash + Eq>(index: usize, seen: &mut HashSet<K>,
 fn cohort_fact(
     index: usize,
     row: Box<SourceCohortRow>,
-    seen: &mut HashSet<(NaiveDate, String, String, Option<String>)>,
+    seen: &mut HashSet<CohortKey>,
     issues: &mut Vec<RowIssue>,
 ) -> CohortFact {
     let os = check_identity(
@@ -227,11 +236,21 @@ fn cohort_fact(
             "retention has a negative figure",
         ));
     }
+    if let Some(country) = row.country_code.as_deref().filter(|country| !is_country_code(country)) {
+        issues.push(RowIssue::new(
+            index,
+            "country_code",
+            code::COUNTRY_INVALID,
+            format!("{country:?} is not an ISO 3166 alpha-2 code"),
+        ));
+    }
     let key = (
         row.install_date,
         row.adjust_app_token.clone(),
+        os,
         row.campaign_external_id.clone(),
         row.creative_external_id.clone(),
+        row.country_code.clone(),
     );
     check_duplicate(index, seen, key, issues);
     let row = *row;
@@ -241,6 +260,7 @@ fn cohort_fact(
         os,
         campaign_external_id: row.campaign_external_id,
         creative_external_id: row.creative_external_id,
+        country_code: row.country_code,
         attributed_installs: row.attributed_installs,
         ad_rev: row.ad_rev,
         iap_rev: row.iap_rev,
@@ -255,7 +275,7 @@ fn cohort_fact(
 fn active_revenue_fact(
     index: usize,
     row: SourceActiveRevenueRow,
-    seen: &mut HashSet<(NaiveDate, String, String)>,
+    seen: &mut HashSet<DayKey>,
     issues: &mut Vec<RowIssue>,
 ) -> ActiveRevenueFact {
     let os = check_identity(
@@ -276,6 +296,7 @@ fn active_revenue_fact(
     let key = (
         row.revenue_date,
         row.adjust_app_token.clone(),
+        os,
         row.campaign_external_id.clone(),
     );
     check_duplicate(index, seen, key, issues);
@@ -288,12 +309,7 @@ fn active_revenue_fact(
     }
 }
 
-fn skan_fact(
-    index: usize,
-    row: SourceSkanRow,
-    seen: &mut HashSet<(NaiveDate, String, String)>,
-    issues: &mut Vec<RowIssue>,
-) -> SkanFact {
+fn skan_fact(index: usize, row: SourceSkanRow, seen: &mut HashSet<DayKey>, issues: &mut Vec<RowIssue>) -> SkanFact {
     let os = check_identity(
         index,
         &row.adjust_app_token,
@@ -316,6 +332,7 @@ fn skan_fact(
     let key = (
         row.postback_date,
         row.adjust_app_token.clone(),
+        os,
         row.campaign_external_id.clone(),
     );
     check_duplicate(index, seen, key, issues);
@@ -331,18 +348,41 @@ fn skan_fact(
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct MmpFinalized {
+    pub rows: Vec<FactRow>,
+    pub warnings: Vec<Warning>,
+}
+
+// The os_name of an MMP row, as Adjust wrote it.
+fn os_of(row: &SourceRow) -> Option<&str> {
+    match row {
+        SourceRow::Cohort(row) => row.os.as_deref(),
+        SourceRow::ActiveRevenue(row) => row.os.as_deref(),
+        SourceRow::Skan(row) => row.os.as_deref(),
+        SourceRow::Delivery(_) | SourceRow::CountryDelivery(_) | SourceRow::Structure(_) => None,
+    }
+}
+
 // The FR-ING-06 checks for the rows of an MMP payload. There is no currency, FX Rate or hour to convert: Adjust is
-// asked for UTC+7 days (FR-ING-03), so the dates already are Reporting Dates. Like delivery, a batch is all or nothing
-// and every problem of the batch is reported together.
-pub fn finalize_mmp(rows: Vec<SourceRow>) -> Result<Vec<FactRow>, Rejection> {
+// asked for UTC+7 days (FR-ING-03), so the dates already are Reporting Dates. Adjust breaks a report down by os_name,
+// which also lists platforms an App is not on (android-tv, windows, ...): those rows are skipped and counted in a
+// warning, the same way a row of the App's other mobile OS is left out when it is matched. Otherwise a batch is all or
+// nothing and every problem of the batch is reported together.
+pub fn finalize_mmp(rows: Vec<SourceRow>) -> Result<MmpFinalized, Rejection> {
     let mut issues = Vec::new();
     let mut facts = Vec::with_capacity(rows.len());
+    let mut skipped: BTreeMap<String, usize> = BTreeMap::new();
     let mut cohort_seen = HashSet::new();
     let mut active_seen = HashSet::new();
     let mut skan_seen = HashSet::new();
     for (index, row) in rows.into_iter().enumerate() {
+        if let Some(os) = os_of(&row).filter(|os| Os::parse(os).is_none()) {
+            *skipped.entry(os.to_owned()).or_default() += 1;
+            continue;
+        }
         match row {
-            SourceRow::Delivery(_) => issues.push(RowIssue::new(
+            SourceRow::Delivery(_) | SourceRow::CountryDelivery(_) => issues.push(RowIssue::new(
                 index,
                 "kind",
                 mmp_code::MIXED_ROW_KINDS,
@@ -370,7 +410,11 @@ pub fn finalize_mmp(rows: Vec<SourceRow>) -> Result<Vec<FactRow>, Rejection> {
         }
     }
     if issues.is_empty() {
-        return Ok(facts);
+        let warnings = skipped
+            .into_iter()
+            .map(|(os, rows)| Warning::OtherPlatformRowsSkipped { os, rows })
+            .collect();
+        return Ok(MmpFinalized { rows: facts, warnings });
     }
     let detail = format!("{} invalid MMP row problem(s)", issues.len());
     Err(Rejection::with_issues(reason::VALIDATION_FAILED, detail, issues))
@@ -397,6 +441,7 @@ mod tests {
             os: Some("android".to_owned()),
             campaign_external_id: campaign.to_owned(),
             creative_external_id: None,
+            country_code: None,
             attributed_installs: Some(0),
             ad_rev: AgeSeries::from_values([Some(dec("0")), Some(dec("1.50")), None, None, None, None]),
             iap_rev: AgeSeries::default(),
@@ -438,7 +483,7 @@ mod tests {
 
     #[test]
     fn valid_rows_pass_through_with_pending_and_zero_intact() {
-        let facts = finalize_mmp(vec![cohort_row(cohort("c1"))]).unwrap();
+        let facts = finalize_mmp(vec![cohort_row(cohort("c1"))]).unwrap().rows;
         let FactRow::Cohort(fact) = &facts[0] else {
             panic!("cohort fact expected")
         };
@@ -450,17 +495,62 @@ mod tests {
     }
 
     #[test]
-    fn unknown_os_negative_counts_and_missing_ids_are_reported_together() {
+    fn negative_counts_and_missing_ids_are_reported_together() {
         let mut row = cohort("");
-        row.os = Some("windows".to_owned());
         row.adjust_app_token = String::new();
         row.attributed_installs = Some(-1);
         let err = rejection(vec![cohort_row(row)]);
         assert_eq!(err.code, reason::VALIDATION_FAILED);
         let codes: Vec<&str> = err.issues.iter().map(|issue| issue.code).collect();
-        assert!(codes.contains(&code::OS_INVALID));
         assert!(codes.contains(&code::COUNT_NEGATIVE));
         assert_eq!(codes.iter().filter(|c| **c == code::FIELD_MISSING).count(), 2);
+    }
+
+    #[test]
+    fn rows_of_another_platform_are_skipped_and_counted_instead_of_rejecting_the_batch() {
+        let mut tv = cohort("c1");
+        tv.os = Some("android-tv".to_owned());
+        let mut windows = cohort("c2");
+        windows.os = Some("windows".to_owned());
+        windows.attributed_installs = Some(-1);
+        let mut other_tv = cohort("c3");
+        other_tv.os = Some("android-tv".to_owned());
+
+        let finalized = finalize_mmp(vec![
+            cohort_row(cohort("c1")),
+            cohort_row(tv),
+            cohort_row(windows),
+            cohort_row(other_tv),
+        ])
+        .unwrap();
+
+        assert_eq!(finalized.rows.len(), 1);
+        assert_eq!(
+            finalized.warnings,
+            vec![
+                Warning::OtherPlatformRowsSkipped {
+                    os: "android-tv".to_owned(),
+                    rows: 2
+                },
+                Warning::OtherPlatformRowsSkipped {
+                    os: "windows".to_owned(),
+                    rows: 1
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn the_same_campaign_on_android_and_ios_is_not_a_duplicate() {
+        let mut ios = cohort("c1");
+        ios.os = Some("ios".to_owned());
+        assert_eq!(
+            finalize_mmp(vec![cohort_row(cohort("c1")), cohort_row(ios)])
+                .unwrap()
+                .rows
+                .len(),
+            2
+        );
     }
 
     #[test]
@@ -507,6 +597,25 @@ mod tests {
         let mut refund = cohort("c1");
         refund.iap_rev = AgeSeries::from_values([Some(dec("-2")), None, None, None, None, None]);
         assert!(finalize_mmp(vec![cohort_row(refund)]).is_ok());
+    }
+
+    #[test]
+    fn the_same_campaign_in_two_countries_is_not_a_duplicate_but_twice_in_one_is() {
+        let with_country = |country: &str| {
+            let mut row = cohort("c1");
+            row.country_code = Some(country.to_owned());
+            cohort_row(row)
+        };
+        assert!(finalize_mmp(vec![with_country("US"), with_country("ZZ")]).is_ok());
+        let err = rejection(vec![with_country("US"), with_country("US")]);
+        assert_eq!(err.issues[0].code, code::DUPLICATE_ROW);
+    }
+
+    #[test]
+    fn a_country_that_is_not_an_alpha_2_code_is_rejected() {
+        let mut row = cohort("c1");
+        row.country_code = Some("usa".to_owned());
+        assert_eq!(rejection(vec![cohort_row(row)]).issues[0].code, code::COUNTRY_INVALID);
     }
 
     #[test]

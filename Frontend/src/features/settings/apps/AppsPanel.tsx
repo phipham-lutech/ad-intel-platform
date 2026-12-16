@@ -6,16 +6,25 @@ import { Button } from "../../../components/Button";
 import { DataTable } from "../../../components/DataTable";
 import { EmptyState } from "../../../components/EmptyState";
 import { Panel } from "../../../components/Panel";
-import { tableStatus } from "../connections/form-kit";
+import { StatusPill, tableStatus } from "../connections/form-kit";
 
 import { AdjustTokenDialog } from "./AdjustTokenDialog";
 import { useAdjustMappings, useAllApps } from "./api";
 import { AppDrawer } from "./AppDrawer";
+import { RevenueDrawer } from "./RevenueDrawer";
 
 import type { Schemas } from "../../../api/client";
 import type { DataTableColumn } from "../../../components/DataTable";
 
-type Overlay = { kind: "app"; app: Schemas["App"] | null } | { kind: "token"; app: Schemas["App"] };
+interface AdjustToken {
+  token: string | null;
+  source: Schemas["AdjustTokenSource"] | null;
+}
+
+type Overlay =
+  | { kind: "app"; app: Schemas["App"] | null }
+  | { kind: "token"; app: Schemas["App"] }
+  | { kind: "revenue"; app: Schemas["App"] };
 
 export function AppsPanel({ canManage }: { canManage: boolean }) {
   const { t } = useTranslation("settingsApps");
@@ -25,36 +34,60 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
   const [overlay, setOverlay] = useState<Overlay | null>(null);
 
   const tokenOf = useMemo(() => {
-    const byApp = new Map((mappings.data ?? []).map((mapping) => [mapping.app_id, mapping.adjust_app_token]));
-    return (app: Schemas["App"]): string | null => byApp.get(app.id) ?? app.adjust_app_token;
+    const byApp = new Map((mappings.data ?? []).map((mapping) => [mapping.app_id, mapping]));
+    return (app: Schemas["App"]): AdjustToken => {
+      const mapping = byApp.get(app.id);
+      return mapping === undefined
+        ? { token: app.adjust_app_token, source: app.adjust_token_source }
+        : { token: mapping.adjust_app_token, source: mapping.adjust_token_source };
+    };
   }, [mappings.data]);
 
   const columns = useMemo<DataTableColumn<Schemas["App"]>[]>(
     () => [
       { id: "name", header: t("apps.columns.name"), cell: (row) => <span className="font-medium">{row.name}</span> },
       {
-        id: "bundle",
-        header: t("apps.columns.bundle"),
-        cell: (row) => <span className="font-mono text-caption">{row.bundle_id}</span>,
+        id: "storeId",
+        header: t("apps.columns.storeId"),
+        cell: (row) => <span className="font-mono text-caption">{row.store_id}</span>,
       },
       { id: "os", header: t("apps.columns.os"), cell: (row) => tc(`os.${row.os}`) },
       {
         id: "monetization",
         header: t("apps.columns.monetization"),
-        cell: (row) => t(`monetization.${row.monetization}`),
+        cell: (row) =>
+          row.monetization === null ? (
+            <span className="inline-flex items-center gap-2" title={t("apps.monetizationUnsetHint")}>
+              <StatusPill tone="warning">{t("apps.monetizationUnset")}</StatusPill>
+              <span className="sr-only">{t("apps.monetizationUnsetHint")}</span>
+            </span>
+          ) : (
+            t(`monetization.${row.monetization}`)
+          ),
       },
       { id: "cohortAge", header: t("apps.columns.cohortAge"), cell: (row) => row.cohort_primary_age.toUpperCase() },
       {
         id: "adjust",
         header: t("apps.columns.adjust"),
         cell: (row) => {
-          const token = tokenOf(row);
+          const { token, source } = tokenOf(row);
           return (
             <span className="inline-flex items-center gap-2">
               {token === null ? (
-                <span className="text-foreground-muted">{t("apps.noToken")}</span>
+                <span className="text-foreground-muted" title={t("apps.noTokenHint")}>
+                  {t("apps.noToken")}
+                  <span className="sr-only">. {t("apps.noTokenHint")}</span>
+                </span>
               ) : (
-                <span className="font-mono text-caption">{token}</span>
+                <>
+                  <span className="font-mono text-caption">{token}</span>
+                  {source === "auto" ? (
+                    <span title={t("apps.autoTokenHint")}>
+                      <StatusPill tone="neutral">{t("apps.autoToken")}</StatusPill>
+                      <span className="sr-only">. {t("apps.autoTokenHint")}</span>
+                    </span>
+                  ) : null}
+                </>
               )}
               {canManage ? (
                 <Button
@@ -78,15 +111,26 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
               header: t("apps.columns.actions"),
               align: "right" as const,
               cell: (row: Schemas["App"]) => (
-                <Button
-                  variant="ghost"
-                  aria-label={t("apps.editFor", { name: row.name })}
-                  onClick={() => {
-                    setOverlay({ kind: "app", app: row });
-                  }}
-                >
-                  {t("apps.edit")}
-                </Button>
+                <span className="inline-flex justify-end gap-1">
+                  <Button
+                    variant="ghost"
+                    aria-label={t("revenue.openFor", { name: row.name })}
+                    onClick={() => {
+                      setOverlay({ kind: "revenue", app: row });
+                    }}
+                  >
+                    {t("revenue.open")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    aria-label={t("apps.editFor", { name: row.name })}
+                    onClick={() => {
+                      setOverlay({ kind: "app", app: row });
+                    }}
+                  >
+                    {t("apps.edit")}
+                  </Button>
+                </span>
               ),
             },
           ]
@@ -138,6 +182,15 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
         <AppDrawer
           key={overlay.app?.id ?? "new"}
           existing={overlay.app}
+          onClose={() => {
+            setOverlay(null);
+          }}
+        />
+      ) : null}
+      {overlay?.kind === "revenue" ? (
+        <RevenueDrawer
+          key={overlay.app.id}
+          app={overlay.app}
           onClose={() => {
             setOverlay(null);
           }}

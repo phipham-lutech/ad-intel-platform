@@ -18,16 +18,22 @@ use crate::ingest::time::ReportingSlot;
 
 pub mod config;
 mod copy;
+mod country;
 mod facts;
 mod failure;
+mod mmp;
 pub mod outbox;
 pub mod release;
 mod structure;
+mod structure_watermark;
 mod watermark;
 
 pub use config::{Clock, WriterConfig, system_clock};
+pub use country::{CountryWriteReport, PgCountryWriter};
 pub use facts::RevisionDraft;
+pub use mmp::{MmpWriteReport, PgMmpWriter};
 pub use release::{HeldBatchLoader, ReleaseReport};
+pub use structure_watermark::PgStructureWatermark;
 
 use failure::Failure;
 
@@ -55,7 +61,7 @@ impl PgWriter {
     pub fn new(pool: PgPool) -> Self {
         Self {
             pool,
-            config: WriterConfig::default(),
+            config: WriterConfig::from_env(),
             clock: system_clock(),
         }
     }

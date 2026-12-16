@@ -9,7 +9,9 @@ use super::events::{EventPublisher, platform_mapping_changed};
 use super::rows::{FactRow, NormalizedBatch, Os, StructureFact};
 use super::sink::{BatchSink, SinkError};
 use super::structure::{SourceAd, SourceCampaign, SourceMedia};
-use super::structure_plan::{KnownApp, MappingPlan, MappingSource, StoredMapping, plan_mapping, resolve_app};
+use super::structure_plan::{
+    KnownApp, MappingPlan, MappingSource, StoredMapping, discoverable_apps, plan_mapping, resolve_app,
+};
 
 // Rows per statement: large enough that a 4,500 Campaign Ad Account is a handful of round trips, small enough to keep
 // each statement and its bind arrays modest.
@@ -151,7 +153,7 @@ async fn apply_in(
         .collect();
     raise_conflicts(tx, &conflicting).await?;
 
-    let ads_written = write_ads(tx, platform, &structure.ads, &media_ids).await?;
+    let ads_written = write_ads(tx, platform, ad_account_id, &structure.ads, &media_ids).await?;
     Ok(StructureReport {
         campaigns_written,
         ads_written,
@@ -175,17 +177,18 @@ async fn plan_campaigns(
     if campaigns.is_empty() {
         return Ok(Vec::new());
     }
-    let bundles: Vec<String> = campaigns
+    let store_ids: Vec<String> = campaigns
         .iter()
         .filter_map(|campaign| campaign.app.as_ref())
         .flat_map(|app| {
-            app.bundle_id
+            app.store_id
                 .iter()
                 .cloned()
                 .chain(std::iter::once(app.platform_app_id.clone()))
         })
         .collect();
-    let apps = load_apps(tx, &bundles).await?;
+    discover_apps(tx, campaigns).await?;
+    let apps = load_apps(tx, &store_ids).await?;
 
     let mut stored: HashMap<String, (Uuid, StoredMapping)> = HashMap::new();
     for chunk in campaigns.chunks(CHUNK) {
@@ -227,17 +230,39 @@ async fn plan_campaigns(
         .collect())
 }
 
-async fn load_apps(tx: &mut Transaction<'_, Postgres>, bundles: &[String]) -> Result<Vec<KnownApp>, SinkError> {
-    if bundles.is_empty() {
+// An App the payload names by store link and the catalog lacks is added, named by its store id and without
+// monetization, so its Campaigns are mapped in this same payload instead of waiting for an admin to register it. The
+// admin renames it and sets its monetization; until then Evaluation skips it. An App already there is left untouched.
+async fn discover_apps(tx: &mut Transaction<'_, Postgres>, campaigns: &[SourceCampaign]) -> Result<(), SinkError> {
+    let found = discoverable_apps(campaigns.iter().filter_map(|campaign| campaign.app.as_ref()));
+    if found.is_empty() {
+        return Ok(());
+    }
+    let store_ids: Vec<&str> = found.iter().map(|(id, _)| id.as_str()).collect();
+    let oses: Vec<&str> = found.iter().map(|(_, os)| os.as_str()).collect();
+    sqlx::query(
+        "INSERT INTO apps (store_id, os, name) SELECT id, os, id FROM UNNEST($1::text[], $2::text[]) AS f(id, os) \
+         ON CONFLICT (store_id, os) DO NOTHING",
+    )
+    .bind(&store_ids)
+    .bind(&oses)
+    .execute(&mut **tx)
+    .await
+    .map_err(classify)?;
+    Ok(())
+}
+
+async fn load_apps(tx: &mut Transaction<'_, Postgres>, store_ids: &[String]) -> Result<Vec<KnownApp>, SinkError> {
+    if store_ids.is_empty() {
         return Ok(Vec::new());
     }
-    let unique: Vec<&str> = bundles
+    let unique: Vec<&str> = store_ids
         .iter()
         .map(String::as_str)
         .collect::<HashSet<_>>()
         .into_iter()
         .collect();
-    let rows = sqlx::query("SELECT id, bundle_id, os FROM apps WHERE bundle_id = ANY($1)")
+    let rows = sqlx::query("SELECT id, store_id, os FROM apps WHERE store_id = ANY($1)")
         .bind(&unique)
         .fetch_all(&mut **tx)
         .await
@@ -248,7 +273,7 @@ async fn load_apps(tx: &mut Transaction<'_, Postgres>, bundles: &[String]) -> Re
             let os: String = row.get("os");
             Some(KnownApp {
                 id: row.get("id"),
-                bundle_id: row.get("bundle_id"),
+                store_id: row.get("store_id"),
                 os: Os::parse(&os)?,
             })
         })
@@ -405,9 +430,47 @@ async fn campaign_ids(
     Ok(ids)
 }
 
+// Placeholder of a Campaign an Ad names but the payload does not list, the same one the delivery writer makes. Meta's
+// /campaigns leaves out some Campaigns whose Ads /ads still lists (seen on live payloads); a later payload that lists the
+// Campaign replaces the placeholder with its real name, status and App.
+const PLACEHOLDER_STATUS: &str = "unknown";
+
+async fn add_placeholder_campaigns(
+    tx: &mut Transaction<'_, Postgres>,
+    platform: &str,
+    ad_account_id: Uuid,
+    external_ids: &[&str],
+) -> Result<(), SinkError> {
+    let created: Vec<Uuid> = sqlx::query_scalar(
+        "INSERT INTO campaigns (platform_code, ad_account_id, external_id, name, status) \
+         SELECT $1, $2, t.external_id, t.external_id, $4 FROM unnest($3::text[]) AS t(external_id) \
+         ON CONFLICT (platform_code, external_id) DO NOTHING RETURNING id",
+    )
+    .bind(platform)
+    .bind(ad_account_id)
+    .bind(external_ids)
+    .bind(PLACEHOLDER_STATUS)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(classify)?;
+    if !created.is_empty() {
+        sqlx::query(
+            "INSERT INTO data_health_alerts (kind, ref) \
+             SELECT 'unmapped_campaign', jsonb_build_object('campaign_id', c::text) FROM unnest($1::uuid[]) AS c \
+             ON CONFLICT (kind, ref) WHERE status = 'open' DO NOTHING",
+        )
+        .bind(&created)
+        .execute(&mut **tx)
+        .await
+        .map_err(classify)?;
+    }
+    Ok(())
+}
+
 async fn write_ads(
     tx: &mut Transaction<'_, Postgres>,
     platform: &str,
+    ad_account_id: Uuid,
     ads: &[SourceAd],
     media_ids: &HashMap<String, Uuid>,
 ) -> Result<u64, SinkError> {
@@ -420,10 +483,20 @@ async fn write_ads(
         .collect::<HashSet<_>>()
         .into_iter()
         .collect();
-    let campaigns = campaign_ids(tx, platform, &wanted).await?;
+    let mut campaigns = campaign_ids(tx, platform, &wanted).await?;
+    let mut missing: Vec<&str> = wanted
+        .iter()
+        .copied()
+        .filter(|id| !campaigns.contains_key(*id))
+        .collect();
+    if !missing.is_empty() {
+        missing.sort_unstable();
+        add_placeholder_campaigns(tx, platform, ad_account_id, &missing).await?;
+        campaigns.extend(campaign_ids(tx, platform, &missing).await?);
+    }
     if let Some(orphan) = ads.iter().find(|ad| !campaigns.contains_key(&ad.campaign_external_id)) {
         return Err(SinkError::Rejected(format!(
-            "ad {} names {platform} campaign {} which is not stored",
+            "ad {} names {platform} campaign {} which could not be stored",
             orphan.external_id, orphan.campaign_external_id
         )));
     }
@@ -434,6 +507,7 @@ async fn write_ads(
         let ids: Vec<&str> = chunk.iter().map(|ad| ad.external_id.as_str()).collect();
         let names: Vec<&str> = chunk.iter().map(|ad| ad.name.as_str()).collect();
         let statuses: Vec<&str> = chunk.iter().map(|ad| ad.status.as_str()).collect();
+        let previews: Vec<Option<&str>> = chunk.iter().map(|ad| ad.preview_url.as_deref()).collect();
         let media: Vec<Option<Uuid>> = chunk
             .iter()
             .map(|ad| {
@@ -443,22 +517,25 @@ async fn write_ads(
             })
             .collect();
         let result = sqlx::query(
-            "INSERT INTO ads (campaign_id, external_id, name, platform_media_id, status) \
-             SELECT t.campaign_id, t.external_id, t.name, t.media_id, t.status \
-             FROM UNNEST($1::uuid[], $2::text[], $3::text[], $4::uuid[], $5::text[]) \
-                  AS t(campaign_id, external_id, name, media_id, status) \
+            "INSERT INTO ads (campaign_id, external_id, name, platform_media_id, status, preview_url) \
+             SELECT t.campaign_id, t.external_id, t.name, t.media_id, t.status, t.preview_url \
+             FROM UNNEST($1::uuid[], $2::text[], $3::text[], $4::uuid[], $5::text[], $6::text[]) \
+                  AS t(campaign_id, external_id, name, media_id, status, preview_url) \
              ON CONFLICT (campaign_id, external_id) DO UPDATE SET \
                  name = EXCLUDED.name, status = EXCLUDED.status, \
-                 platform_media_id = COALESCE(EXCLUDED.platform_media_id, ads.platform_media_id) \
-             WHERE (ads.name, ads.status, ads.platform_media_id) \
+                 platform_media_id = COALESCE(EXCLUDED.platform_media_id, ads.platform_media_id), \
+                 preview_url = COALESCE(EXCLUDED.preview_url, ads.preview_url) \
+             WHERE (ads.name, ads.status, ads.platform_media_id, ads.preview_url) \
                    IS DISTINCT FROM (EXCLUDED.name, EXCLUDED.status, \
-                                     COALESCE(EXCLUDED.platform_media_id, ads.platform_media_id))",
+                                     COALESCE(EXCLUDED.platform_media_id, ads.platform_media_id), \
+                                     COALESCE(EXCLUDED.preview_url, ads.preview_url))",
         )
         .bind(&campaign_uuids)
         .bind(&ids)
         .bind(&names)
         .bind(&media)
         .bind(&statuses)
+        .bind(&previews)
         .execute(&mut **tx)
         .await
         .map_err(classify)?;

@@ -206,7 +206,7 @@ describe("credentials", () => {
           provider: "adjust",
           kind: "api_token",
           label: "Adjust",
-          secret: { api_token: "t", app_token: "abc" },
+          secret: { api_token: "t" },
         },
       });
       const missing = await t.request("PUT", "/credentials/3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", {

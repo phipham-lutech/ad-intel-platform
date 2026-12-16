@@ -181,7 +181,7 @@ migrations="$(psql_value 'SELECT count(*) FROM schema_migrations')"
 check "schema_migrations has rows ($migrations)" test "${migrations:-0}" -gt 0
 
 step "backup, then restore into a scratch database"
-psql_value "INSERT INTO apps (bundle_id, os, name, monetization)
+psql_value "INSERT INTO apps (store_id, os, name, monetization)
   VALUES ('com.rehearsal.app', 'android', 'Rehearsal', 'iaa')" >/dev/null
 backup_output="$(deploy backup)"
 printf '%s\n' "$backup_output" | tail -n 3
@@ -198,7 +198,7 @@ psql_value "DELETE FROM apps" >/dev/null
 check "live data is gone before the restore" test "$(psql_value 'SELECT count(*) FROM apps')" = "0"
 deploy restore --key "$key" --production
 check "restored row is back" \
-  test "$(psql_value "SELECT count(*) FROM apps WHERE bundle_id = 'com.rehearsal.app'")" = "1"
+  test "$(psql_value "SELECT count(*) FROM apps WHERE store_id = 'com.rehearsal.app'")" = "1"
 check "stack is healthy again after the restore" edge_has /healthz '"status":"ok"'
 
 step "R2 lifecycle rules"
@@ -224,7 +224,7 @@ psql_value "CREATE TABLE rehearsal_newer (id bigint PRIMARY KEY, app_id uuid NOT
   INSERT INTO rehearsal_newer SELECT 1, id FROM apps LIMIT 1;
   INSERT INTO schema_migrations (version) VALUES ('29991231000000')" >/dev/null
 check "the extra migration is applied" test "$(psql_value 'SELECT count(*) FROM rehearsal_newer')" = "1"
-psql_value "INSERT INTO apps (bundle_id, os, name, monetization)
+psql_value "INSERT INTO apps (store_id, os, name, monetization)
   VALUES ('com.rehearsal.after', 'android', 'After', 'iaa')" >/dev/null
 
 step "a failed production restore leaves the live database and the stack as they were"
@@ -235,22 +235,22 @@ else
 fi
 check "stack is healthy again after the failed restore" edge_has /healthz '"status":"ok"'
 check "live data untouched by the failed restore" \
-  test "$(psql_value "SELECT count(*) FROM apps WHERE bundle_id = 'com.rehearsal.after'")" = "1"
+  test "$(psql_value "SELECT count(*) FROM apps WHERE store_id = 'com.rehearsal.after'")" = "1"
 
 step "tier-2 rollback: image back to A, then the pre-deploy dump over the migrated schema"
 deploy rollback
 check "rollback runs release A again" running_image_has_tag api "$TAG_A"
 check "data survived the release switch" \
-  test "$(psql_value "SELECT count(*) FROM apps WHERE bundle_id = 'com.rehearsal.app'")" = "1"
+  test "$(psql_value "SELECT count(*) FROM apps WHERE store_id = 'com.rehearsal.app'")" = "1"
 deploy restore --key "$predeploy_key" --production
 check "the table from the newer migration is gone" \
   test "$(psql_value "SELECT count(*) FROM pg_tables WHERE tablename = 'rehearsal_newer'")" = "0"
 check "the newer migration is no longer recorded" \
   test "$(psql_value "SELECT count(*) FROM schema_migrations WHERE version = '29991231000000'")" = "0"
 check "rows written after the pre-deploy backup are gone" \
-  test "$(psql_value "SELECT count(*) FROM apps WHERE bundle_id = 'com.rehearsal.after'")" = "0"
+  test "$(psql_value "SELECT count(*) FROM apps WHERE store_id = 'com.rehearsal.after'")" = "0"
 check "rows from before the deploy are back" \
-  test "$(psql_value "SELECT count(*) FROM apps WHERE bundle_id = 'com.rehearsal.app'")" = "1"
+  test "$(psql_value "SELECT count(*) FROM apps WHERE store_id = 'com.rehearsal.app'")" = "1"
 check "the replaced database is kept for inspection" \
   test "$(psql_value "SELECT count(*) FROM pg_database WHERE datname LIKE '%_pre_restore'")" = "1"
 check "api is healthy after the tier-2 rollback" edge_has /healthz '"status":"ok"'

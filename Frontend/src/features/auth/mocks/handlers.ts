@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw";
 
 import { API_BASE_PATH } from "../../../api/client";
+import { SETTINGS_PERMISSIONS } from "../../settings/mocks/seed";
 
 import type { Schemas } from "../../../api/client";
 import type { HttpHandler } from "msw";
@@ -25,6 +26,8 @@ const baseUser: Schemas["CurrentUser"] = {
 
 const OPERATOR_EMAIL_PREFIX = "operator";
 const OPERATOR_PERMISSIONS = [...baseUser.permissions, "campaigns.request_recommendation", "insights.review"];
+const ADMIN_EMAIL_PREFIX = "admin";
+const ADMIN_PERMISSIONS = [...OPERATOR_PERMISSIONS, ...SETTINGS_PERMISSIONS];
 
 interface MockState {
   signedIn: boolean;
@@ -76,6 +79,7 @@ const login = async (request: Request): Promise<Response> => {
     user: {
       ...baseUser,
       ...(email.startsWith(OPERATOR_EMAIL_PREFIX) ? { roles: ["operator"], permissions: OPERATOR_PERMISSIONS } : {}),
+      ...(email.startsWith(ADMIN_EMAIL_PREFIX) ? { roles: ["admin"], permissions: ADMIN_PERMISSIONS } : {}),
       email,
       two_factor_enabled: twoFactor,
       two_factor_required: email.startsWith("forced"),
@@ -110,10 +114,16 @@ export const authHandlers: HttpHandler[] = [
     return new HttpResponse(null, { status: 204 });
   }),
   http.post(`${ROOT}/auth/step-up`, ({ request }) => stepUp(request)),
+  http.post(`${ROOT}/auth/password`, async ({ request }) => {
+    const body = (await request.json()) as { current_password?: string; new_password?: string };
+    if (body.current_password !== MOCK_PASSWORD) return error("CURRENT_PASSWORD_INVALID", 400);
+    if (body.new_password === body.current_password) return error("PASSWORD_UNCHANGED", 400);
+    return new HttpResponse(null, { status: 204 });
+  }),
   http.post(`${ROOT}/auth/2fa/setup`, () =>
     HttpResponse.json({
       secret: "JBSWY3DPEHPK3PXP",
-      otpauth_url: `otpauth://totp/AdIntel:${encodeURIComponent(state.user.email)}?secret=JBSWY3DPEHPK3PXP`,
+      otpauth_url: `otpauth://totp/Ads%20Analytics:${encodeURIComponent(state.user.email)}?secret=JBSWY3DPEHPK3PXP`,
     }),
   ),
   http.post(`${ROOT}/auth/2fa/verify`, async ({ request }) => {

@@ -22,13 +22,13 @@ impl MediaKind {
 }
 
 // The App an Ad Platform records in a Campaign. `platform_app_id` is exactly what the platform reports (Meta
-// promoted_object.application_id, Google App campaign app_id, TikTok app_id). `bundle_id` and `os` are filled only when
+// promoted_object.application_id, Google App campaign app_id, TikTok app_id). `store_id` and `os` are filled only when
 // the payload gives them away (a Play Store link, the app store of a Google App campaign); together they pick the row
 // of `apps`. Without both, the Campaign stays unmapped until an admin assigns the App (spec 7.5b).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlatformApp {
     pub platform_app_id: String,
-    pub bundle_id: Option<String>,
+    pub store_id: Option<String>,
     pub os: Option<Os>,
 }
 
@@ -48,6 +48,8 @@ pub struct SourceAd {
     pub name: String,
     pub status: String,
     pub media_ref: Option<String>,
+    // A page on the Ad Platform that previews the Ad, when the platform gives one.
+    pub preview_url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,6 +115,7 @@ impl StructureBuilder {
             Some(&at) => {
                 let known = &mut self.structure.ads[at];
                 known.media_ref = known.media_ref.take().or(ad.media_ref);
+                known.preview_url = known.preview_url.take().or(ad.preview_url);
             }
             None => {
                 self.ads.insert(ad.external_id.clone(), self.structure.ads.len());
@@ -230,6 +233,7 @@ mod tests {
             name: format!("Ad {id}"),
             status: "ACTIVE".to_owned(),
             media_ref: None,
+            preview_url: None,
         }
     }
 
@@ -250,7 +254,7 @@ mod tests {
         again.attribution_window = Some("7d_click".to_owned());
         again.app = Some(PlatformApp {
             platform_app_id: "app-1".to_owned(),
-            bundle_id: Some("com.example.puzzle".to_owned()),
+            store_id: Some("com.example.puzzle".to_owned()),
             os: Some(Os::Android),
         });
         builder.campaign(again);

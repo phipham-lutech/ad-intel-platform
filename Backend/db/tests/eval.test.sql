@@ -45,7 +45,7 @@ BEGIN
 END $$;
 
 -- Fixtures from the catalog schema
-INSERT INTO apps (id, bundle_id, os, name, monetization)
+INSERT INTO apps (id, store_id, os, name, monetization)
 VALUES ('00000000-0000-0000-0000-0000000000a0', 'com.acme.eval', 'android', 'Acme Eval', 'hybrid'),
        ('00000000-0000-0000-0000-0000000000a9', 'com.acme.eval', 'ios', 'Acme Eval iOS', 'hybrid');
 INSERT INTO ad_accounts (id, platform_code, external_id, name, currency, timezone)

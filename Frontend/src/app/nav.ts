@@ -1,5 +1,6 @@
 import { Activity, ChartLine, Image, LayoutDashboard, Lightbulb, Settings } from "lucide-react";
 
+import type { MenuTone } from "../components/activeNav";
 import type { LucideIcon } from "lucide-react";
 
 export type AppPath = "/" | "/campaigns" | "/creatives" | "/insights" | "/health" | "/settings";
@@ -8,22 +9,40 @@ export interface NavDefinition {
   key: string;
   to: AppPath;
   icon: LucideIcon;
+  tone: MenuTone;
   labelKey: string;
 }
 
-export const MAIN_NAV: readonly NavDefinition[] = [
-  { key: "overview", to: "/", icon: LayoutDashboard, labelKey: "nav.overview" },
-  { key: "campaigns", to: "/campaigns", icon: ChartLine, labelKey: "nav.campaigns" },
-  { key: "creatives", to: "/creatives", icon: Image, labelKey: "nav.creatives" },
-  { key: "insights", to: "/insights", icon: Lightbulb, labelKey: "nav.insights" },
-  { key: "health", to: "/health", icon: Activity, labelKey: "nav.dataHealth" },
+export interface NavGroupDefinition {
+  key: string;
+  labelKey: string;
+  items: readonly NavDefinition[];
+}
+
+export const NAV_GROUPS: readonly NavGroupDefinition[] = [
+  {
+    key: "analyze",
+    labelKey: "nav.groups.analyze",
+    items: [
+      { key: "overview", to: "/", icon: LayoutDashboard, tone: "violet", labelKey: "nav.overview" },
+      { key: "campaigns", to: "/campaigns", icon: ChartLine, tone: "sky", labelKey: "nav.campaigns" },
+      { key: "creatives", to: "/creatives", icon: Image, tone: "pink", labelKey: "nav.creatives" },
+      { key: "insights", to: "/insights", icon: Lightbulb, tone: "amber", labelKey: "nav.insights" },
+    ],
+  },
+  {
+    key: "data",
+    labelKey: "nav.groups.data",
+    items: [{ key: "health", to: "/health", icon: Activity, tone: "emerald", labelKey: "nav.dataHealth" }],
+  },
+  {
+    key: "system",
+    labelKey: "nav.groups.system",
+    items: [{ key: "settings", to: "/settings", icon: Settings, tone: "slate", labelKey: "nav.settings" }],
+  },
 ];
 
-export const FOOTER_NAV: readonly NavDefinition[] = [
-  { key: "settings", to: "/settings", icon: Settings, labelKey: "nav.settings" },
-];
-
-const ALL_NAV = [...MAIN_NAV, ...FOOTER_NAV];
+const ALL_NAV = NAV_GROUPS.flatMap((group) => group.items);
 
 export const toAppPath = (value: string): AppPath => ALL_NAV.find((item) => item.to === value)?.to ?? "/";
 

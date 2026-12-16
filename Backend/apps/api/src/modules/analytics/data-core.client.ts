@@ -8,8 +8,14 @@ import {
   AnalyticsCampaignListQuery,
   AnalyticsCohortCurve,
   AnalyticsCohortCurveQuery,
+  AnalyticsCountryReport,
+  AnalyticsCountryReportQuery,
+  AnalyticsCreativeDetail,
+  AnalyticsCreativeDetailQuery,
   AnalyticsCreativeList,
   AnalyticsCreativeListQuery,
+  AnalyticsDailyReport,
+  AnalyticsDailyReportQuery,
   AnalyticsOverview,
   AnalyticsOverviewQuery,
 } from "./analytics.types";
@@ -34,6 +40,10 @@ export interface DataCoreAnalytics {
   campaignDetail(query: AnalyticsCampaignDetailQuery): Promise<AnalyticsCampaignDetail | null>;
   creativeList(query: AnalyticsCreativeListQuery): Promise<AnalyticsCreativeList>;
   cohortCurve(query: AnalyticsCohortCurveQuery): Promise<AnalyticsCohortCurve>;
+  // null when data-core has no such Campaign or Creative inside the given App Scope.
+  dailyReport(query: AnalyticsDailyReportQuery): Promise<AnalyticsDailyReport | null>;
+  countryReport(query: AnalyticsCountryReportQuery): Promise<AnalyticsCountryReport | null>;
+  creativeDetail(query: AnalyticsCreativeDetailQuery): Promise<AnalyticsCreativeDetail | null>;
 }
 
 type Fetch = typeof fetch;
@@ -50,6 +60,9 @@ const ENDPOINTS = {
   campaignDetail: { path: "campaign-detail", query: AnalyticsCampaignDetailQuery, response: AnalyticsCampaignDetail },
   creativeList: { path: "creative-list", query: AnalyticsCreativeListQuery, response: AnalyticsCreativeList },
   cohortCurve: { path: "cohort-curve", query: AnalyticsCohortCurveQuery, response: AnalyticsCohortCurve },
+  dailyReport: { path: "daily-report", query: AnalyticsDailyReportQuery, response: AnalyticsDailyReport },
+  countryReport: { path: "country-report", query: AnalyticsCountryReportQuery, response: AnalyticsCountryReport },
+  creativeDetail: { path: "creative-detail", query: AnalyticsCreativeDetailQuery, response: AnalyticsCreativeDetail },
 } as const;
 
 type Outcome<R> = { kind: "ok"; value: R } | { kind: "not-found" };
@@ -70,9 +83,8 @@ export class HttpDataCoreAnalytics implements DataCoreAnalytics {
     return this.callOrFail(ENDPOINTS.campaignList, query);
   }
 
-  async campaignDetail(query: AnalyticsCampaignDetailQuery): Promise<AnalyticsCampaignDetail | null> {
-    const outcome = await this.call(ENDPOINTS.campaignDetail, query, true);
-    return outcome.kind === "ok" ? outcome.value : null;
+  campaignDetail(query: AnalyticsCampaignDetailQuery): Promise<AnalyticsCampaignDetail | null> {
+    return this.callOrNull(ENDPOINTS.campaignDetail, query);
   }
 
   creativeList(query: AnalyticsCreativeListQuery): Promise<AnalyticsCreativeList> {
@@ -81,6 +93,26 @@ export class HttpDataCoreAnalytics implements DataCoreAnalytics {
 
   cohortCurve(query: AnalyticsCohortCurveQuery): Promise<AnalyticsCohortCurve> {
     return this.callOrFail(ENDPOINTS.cohortCurve, query);
+  }
+
+  dailyReport(query: AnalyticsDailyReportQuery): Promise<AnalyticsDailyReport | null> {
+    return this.callOrNull(ENDPOINTS.dailyReport, query);
+  }
+
+  countryReport(query: AnalyticsCountryReportQuery): Promise<AnalyticsCountryReport | null> {
+    return this.callOrNull(ENDPOINTS.countryReport, query);
+  }
+
+  creativeDetail(query: AnalyticsCreativeDetailQuery): Promise<AnalyticsCreativeDetail | null> {
+    return this.callOrNull(ENDPOINTS.creativeDetail, query);
+  }
+
+  private async callOrNull<Q extends z.ZodType, R extends z.ZodType>(
+    endpoint: Endpoint<Q, R>,
+    query: z.input<Q>,
+  ): Promise<z.output<R> | null> {
+    const outcome = await this.call(endpoint, query, true);
+    return outcome.kind === "ok" ? outcome.value : null;
   }
 
   private async callOrFail<Q extends z.ZodType, R extends z.ZodType>(

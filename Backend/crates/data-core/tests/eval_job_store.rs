@@ -17,7 +17,7 @@ const APP_ID: &str = "00000000-0000-0000-0000-0000000000a1";
 const ACCOUNT_ID: &str = "00000000-0000-0000-0000-0000000000b1";
 const FORMULA_A: &str = "00000000-0000-0000-0000-0000000000f1";
 const FORMULA_B: &str = "00000000-0000-0000-0000-0000000000f2";
-const MIGRATIONS: [&str; 11] = [
+const MIGRATIONS: [&str; 13] = [
     "20261213000100_create_apps_and_ad_platforms.sql",
     "20261213000110_create_credentials_and_ad_accounts.sql",
     "20261213000120_create_creatives_and_platform_media.sql",
@@ -29,6 +29,8 @@ const MIGRATIONS: [&str; 11] = [
     "20261213000320_create_formula_versions.sql",
     "20261213000330_create_evaluations_and_label_history.sql",
     "20261213000370_create_ai_and_insights.sql",
+    "20261214170001_cat_004_allow_apps_without_monetization.sql",
+    "20261214170002_cat_005_rename_apps_bundle_id_to_store_id.sql",
 ];
 const WEIGHTS: &str = r#"{"rev": 0.35, "acq": 0.20, "conv": 0.15, "ret": 0.10, "stab": 0.10, "trust": 0.10}"#;
 
@@ -117,7 +119,7 @@ fn creative_id(index: usize) -> String {
 
 async fn seed_base(pool: &PgPool, monetization: &str) {
     sqlx::query(
-        "INSERT INTO apps (id, bundle_id, os, name, monetization) VALUES ($1::uuid, 'vn.demo', 'android', 'Demo', $2)",
+        "INSERT INTO apps (id, store_id, os, name, monetization) VALUES ($1::uuid, 'vn.demo', 'android', 'Demo', $2)",
     )
     .bind(APP_ID)
     .bind(monetization)
@@ -507,6 +509,37 @@ async fn evaluations_record_scores_gates_trust_and_the_label_history_reason() {
 }
 
 #[tokio::test]
+async fn a_spend_revision_older_than_a_week_still_counts_toward_revision_stability() {
+    let Some(url) = database_url("revision window") else {
+        return;
+    };
+    let db = Isolated::open(&url, "revwin").await;
+    seed_base(&db.pool, "iaa").await;
+    seed_formula(&db.pool, FORMULA_A, r#"{"winner_min_days": 7}"#).await;
+    seed_campaigns(&db.pool).await;
+    // T-18 on the eval day, inside the 30 day window and outside the old 7 day one: +4,500 over 30 days of 45,000.
+    sqlx::query(
+        "INSERT INTO spend_revisions (reporting_date, ad_account_id, old_spend_usd, new_spend_usd) \
+         VALUES ('2026-11-26', $1::uuid, 1000, 5500)",
+    )
+    .bind(ACCOUNT_ID)
+    .execute(&db.pool)
+    .await
+    .unwrap();
+
+    run(&db.pool, "2026-12-14").await;
+
+    let trust: String = sqlx::query_scalar("SELECT data_trust::text FROM evaluations WHERE subject_id = $1::uuid")
+        .bind(campaign_id(5))
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    // 0.5 x 100 + 0.3 x 100 + 0.2 x 90
+    assert_eq!(trust, "98.00");
+    db.close().await;
+}
+
+#[tokio::test]
 async fn creatives_without_adjust_rows_are_platform_only_and_never_winners() {
     let Some(url) = database_url("platform-only evaluation") else {
         return;
@@ -548,6 +581,28 @@ async fn an_app_without_an_active_formula_version_is_skipped_and_reported() {
     assert_eq!(summary.evaluations, 0);
     assert_eq!(summary.skipped.len(), 1);
     assert_eq!(summary.skipped[0].reason, SkipReason::NoActiveFormula);
+    assert_eq!(count(&db.pool, "SELECT count(*) FROM evaluations").await, 0);
+    db.close().await;
+}
+
+#[tokio::test]
+async fn an_app_discovered_without_monetization_is_not_evaluated() {
+    let Some(url) = database_url("app without monetization") else {
+        return;
+    };
+    let db = Isolated::open(&url, "nomonetization").await;
+    seed_base(&db.pool, "iaa").await;
+    seed_formula(&db.pool, FORMULA_A, r#"{"winner_min_days": 7}"#).await;
+    seed_campaigns(&db.pool).await;
+    sqlx::query("UPDATE apps SET monetization = NULL")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+
+    let summary = run(&db.pool, "2026-12-14").await;
+
+    assert_eq!(summary.scopes_evaluated, 0);
+    assert_eq!(summary.evaluations, 0);
     assert_eq!(count(&db.pool, "SELECT count(*) FROM evaluations").await, 0);
     db.close().await;
 }

@@ -19,6 +19,9 @@ export interface HashFailure {
 export interface MediaIdentity {
   id: string;
   externalRef: string;
+  // The name a new Creative takes: the oldest Ad that shows the media and has a name of its own, else the platform's
+  // media id.
+  displayName: string;
   phash: string | null;
   creativeId: string | null;
   linkSource: LinkSource | null;

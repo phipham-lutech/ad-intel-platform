@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
 import { toScore } from "../../app/adapters";
@@ -15,6 +15,7 @@ import { MetricCell, PlatformTag, toDisplayGates, useOsName } from "./display";
 import type { Schemas } from "../../api/client";
 import type { DataTableColumn, DataTablePagination, DataTableSort } from "../../components/DataTable";
 import type { ListSort } from "./useCampaignList";
+import type { MouseEvent } from "react";
 
 type Row = Schemas["CampaignRow"];
 
@@ -25,15 +26,18 @@ interface CampaignTableProps {
   onSortChange: (sort: ListSort) => void;
   pagination: DataTablePagination;
   onRetry: () => void;
+  onOpen: (row: Row) => void;
 }
 
 const SORTABLE = new Set<string>(["name", "spend", "cpi", "roas_d7", "score"]);
 
+const isPlainClick = (event: MouseEvent): boolean =>
+  event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+
 const isSortKey = (value: string): value is Schemas["CampaignSort"] => SORTABLE.has(value);
 
-export function CampaignTable({ rows, status, sort, onSortChange, pagination, onRetry }: CampaignTableProps) {
+export function CampaignTable({ rows, status, sort, onSortChange, pagination, onRetry, onOpen }: CampaignTableProps) {
   const { t } = useTranslation("campaigns");
-  const navigate = useNavigate();
   const osName = useOsName();
 
   const columns: DataTableColumn<Row>[] = [
@@ -46,12 +50,16 @@ export function CampaignTable({ rows, status, sort, onSortChange, pagination, on
       cell: (row) => (
         <div className="min-w-0">
           <Link
-            to="/campaigns/$campaignId"
-            params={{ campaignId: row.id }}
+            to="/campaigns"
+            search={(previous) => ({ ...previous, campaign: row.id })}
             title={row.name}
             aria-label={t("table.open", { name: row.name })}
             onClick={(event) => {
               event.stopPropagation();
+              if (isPlainClick(event)) {
+                event.preventDefault();
+                onOpen(row);
+              }
             }}
             className="block truncate font-medium text-foreground hover:text-primary"
           >
@@ -139,9 +147,7 @@ export function CampaignTable({ rows, status, sort, onSortChange, pagination, on
         if (next === null || !isSortKey(next.columnId)) return;
         onSortChange({ key: next.columnId, order: next.direction });
       }}
-      onRowClick={(row) => {
-        void navigate({ to: "/campaigns/$campaignId", params: { campaignId: row.id } });
-      }}
+      onRowClick={onOpen}
       pagination={pagination}
       emptyState={<EmptyState title={t("table.emptyTitle")} description={t("table.emptyHint")} />}
       onRetry={onRetry}

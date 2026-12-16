@@ -55,7 +55,7 @@ export type FxUpdated = z.infer<typeof FxUpdated>;
 export const SpendRevisedType = z.literal("spend.revised");
 export type SpendRevisedType = z.infer<typeof SpendRevisedType>;
 
-// Spend of a Reporting Date inside the 7 day window changed; consumers invalidate Cost Export cache.
+// Spend of a Reporting Date inside the Spend revision window (30 days) changed; consumers invalidate Cost Export cache.
 export const SpendRevised = z.strictObject({
   schema_version: z.literal(1),
   type: SpendRevisedType,

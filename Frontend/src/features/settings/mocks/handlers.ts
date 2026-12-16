@@ -31,6 +31,28 @@ const errorBody = (code: string, params: Record<string, unknown> = {}): Schemas[
 const fail = (status: number, code: string, params?: Record<string, unknown>): Response =>
   HttpResponse.json(errorBody(code, params), { status });
 
+// Mirrors SECRET_SHAPES in the API (connections.schemas.ts) so a form that drifts from it fails here too.
+const SECRET_SHAPES: Readonly<Record<string, Readonly<Record<string, { required: string[]; optional: string[] }>>>> = {
+  meta: { system_user_token: { required: ["access_token", "app_id", "app_secret"], optional: [] } },
+  google: {
+    service_account: { required: ["service_account_json", "login_customer_id"], optional: ["developer_token"] },
+  },
+  tiktok: { auth_code: { required: ["app_id", "app_secret", "auth_code"], optional: [] } },
+  adjust: { api_token: { required: ["api_token"], optional: ["app_token"] } },
+  ads_management: { api_key: { required: ["base_url", "api_key"], optional: [] } },
+};
+
+const invalidCredentialField = (body: Schemas["CredentialInput"]): string | null => {
+  const shape = SECRET_SHAPES[body.provider]?.[body.kind];
+  if (shape === undefined) return "kind";
+  if (body.label.trim() === "") return "label";
+  for (const name of Object.keys(body.secret)) {
+    if (!shape.required.includes(name) && !shape.optional.includes(name)) return `secret.${name}`;
+  }
+  const missing = shape.required.find((name) => (body.secret[name] ?? "").trim() === "");
+  return missing === undefined ? null : `secret.${missing}`;
+};
+
 const nextId = (() => {
   let counter = 0;
   return (): string => {
@@ -59,6 +81,7 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
   const formulas = SEED_FORMULAS();
   const fx = seedFxRates(now());
   let unmapped = SEED_UNMAPPED();
+  const revenueSettings = new Map<string, Schemas["RevenueSettings"]>();
 
   const needsStepUp = (): Response | null => (stepUpUntil > Date.now() ? null : fail(401, "STEP_UP_REQUIRED"));
 
@@ -78,6 +101,8 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
       const denied = needsStepUp();
       if (denied) return denied;
       const body = (await request.json()) as Schemas["CredentialInput"];
+      const invalidField = invalidCredentialField(body);
+      if (invalidField !== null) return fail(400, "VALIDATION_FAILED", { field: invalidField });
       if (Object.values(body.secret).some((value) => value.includes(SECRET_REJECTED))) {
         return fail(422, "CREDENTIAL_INVALID", { platform_code: "190" });
       }
@@ -98,6 +123,8 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
       const denied = needsStepUp();
       if (denied) return denied;
       const body = (await request.json()) as Schemas["CredentialInput"];
+      const invalidField = invalidCredentialField(body);
+      if (invalidField !== null) return fail(400, "VALIDATION_FAILED", { field: invalidField });
       if (Object.values(body.secret).some((value) => value.includes(SECRET_REJECTED))) {
         return fail(422, "CREDENTIAL_INVALID", { platform_code: "190" });
       }
@@ -145,12 +172,13 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
       const body = (await request.json()) as Schemas["AppInput"];
       const created: Schemas["App"] = {
         id: nextId(),
-        bundle_id: body.bundle_id,
+        store_id: body.store_id,
         os: body.os,
         name: body.name,
         monetization: body.monetization,
         cohort_primary_age: body.cohort_primary_age ?? "d7",
         adjust_app_token: null,
+        adjust_token_source: null,
       };
       apps.push(created);
       return HttpResponse.json(created, { status: 201 });
@@ -162,7 +190,7 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
       if (current === undefined) return fail(404, "NOT_FOUND");
       const next: Schemas["App"] = {
         ...current,
-        bundle_id: body.bundle_id,
+        store_id: body.store_id,
         os: body.os,
         name: body.name,
         monetization: body.monetization,
@@ -171,6 +199,30 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
       apps[index] = next;
       return HttpResponse.json(next);
     }),
+    http.get(`${ROOT}/apps/:id/revenue-settings`, async ({ request, params }) => {
+      const forced = await controls(request);
+      if (forced) return forced;
+      const id = String(params["id"]);
+      if (!apps.some((row) => row.id === id)) return fail(404, "APP_NOT_FOUND");
+      return HttpResponse.json(
+        revenueSettings.get(id) ?? {
+          app_id: id,
+          price_basis: "gross_incl_tax",
+          tax_rate: "0",
+          refund_rate: "0",
+          iap_verified: false,
+          fees: [],
+        },
+      );
+    }),
+    http.put(`${ROOT}/apps/:id/revenue-settings`, async ({ request, params }) => {
+      const id = String(params["id"]);
+      if (!apps.some((row) => row.id === id)) return fail(404, "APP_NOT_FOUND");
+      const body = (await request.json()) as Schemas["RevenueSettingsInput"];
+      const saved: Schemas["RevenueSettings"] = { ...body, app_id: id };
+      revenueSettings.set(id, saved);
+      return HttpResponse.json(saved);
+    }),
     http.get(`${ROOT}/adjust-mappings`, () =>
       HttpResponse.json({
         items: apps.map((app): Schemas["AdjustMapping"] => ({
@@ -178,6 +230,7 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
           app_name: app.name,
           os: app.os,
           adjust_app_token: app.adjust_app_token,
+          adjust_token_source: app.adjust_token_source,
         })),
       }),
     ),
@@ -186,12 +239,13 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
       const index = apps.findIndex((row) => row.id === params["app_id"]);
       const current = apps[index];
       if (current === undefined) return fail(404, "NOT_FOUND");
-      apps[index] = { ...current, adjust_app_token: body.adjust_app_token };
+      apps[index] = { ...current, adjust_app_token: body.adjust_app_token, adjust_token_source: "manual" };
       return HttpResponse.json({
         app_id: current.id,
         app_name: current.name,
         os: current.os,
         adjust_app_token: body.adjust_app_token,
+        adjust_token_source: "manual",
       });
     }),
     http.get(`${ROOT}/campaigns`, ({ request }) => {

@@ -1,0 +1,92 @@
+import type { AppRecord, AppRepository, AppWrite, AppWriteResult, Monetization } from "./app.repository";
+import type { AdjustTokenSource } from "../../../openapi/contract/catalog.contract";
+import type { CohortAge, Os } from "../../../openapi/contract/common.dto";
+import type { AppScope } from "../../iam/rbac/app-scope";
+import type { Pool } from "pg";
+
+const UNIQUE_VIOLATION = "23505";
+
+interface AppRow {
+  id: string;
+  store_id: string;
+  os: Os;
+  name: string;
+  monetization: Monetization | null;
+  cohort_primary_age: CohortAge;
+  adjust_app_token: string | null;
+  adjust_token_source: AdjustTokenSource | null;
+}
+
+const COLUMNS =
+  "a.id, a.store_id, a.os, a.name, a.monetization, a.cohort_primary_age, m.adjust_app_token, " +
+  "m.source AS adjust_token_source";
+
+function toRecord(row: AppRow): AppRecord {
+  return {
+    id: row.id,
+    storeId: row.store_id,
+    os: row.os,
+    name: row.name,
+    monetization: row.monetization,
+    cohortPrimaryAge: row.cohort_primary_age,
+    adjustAppToken: row.adjust_app_token,
+    adjustTokenSource: row.adjust_token_source,
+  };
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === UNIQUE_VIOLATION;
+}
+
+export class PgAppRepository implements AppRepository {
+  constructor(private readonly pool: Pool) {}
+
+  async list(scope: AppScope, offset: number, limit: number): Promise<AppRecord[]> {
+    const filter = scope.toSql("a.id", 3);
+    const result = await this.pool.query<AppRow>(
+      `SELECT ${COLUMNS}
+       FROM apps a LEFT JOIN adjust_app_map m ON m.app_id = a.id
+       WHERE ${filter.clause}
+       ORDER BY a.name, a.os, a.id
+       OFFSET $1 LIMIT $2`,
+      [offset, limit, ...filter.params],
+    );
+    return result.rows.map(toRecord);
+  }
+
+  create(write: AppWrite): Promise<AppWriteResult> {
+    return this.write(
+      `WITH saved AS (
+         INSERT INTO apps (store_id, os, name, monetization, cohort_primary_age)
+         VALUES ($1, $2, $3, $4, COALESCE($5, 'd7'))
+         RETURNING *
+       )
+       SELECT ${COLUMNS} FROM saved a LEFT JOIN adjust_app_map m ON m.app_id = a.id`,
+      [write.storeId, write.os, write.name, write.monetization, write.cohortPrimaryAge ?? null],
+    );
+  }
+
+  update(id: string, write: AppWrite): Promise<AppWriteResult> {
+    return this.write(
+      `WITH saved AS (
+         UPDATE apps SET store_id = $2, os = $3, name = $4, monetization = $5,
+                cohort_primary_age = COALESCE($6, cohort_primary_age)
+         WHERE id = $1
+         RETURNING *
+       )
+       SELECT ${COLUMNS} FROM saved a LEFT JOIN adjust_app_map m ON m.app_id = a.id`,
+      [id, write.storeId, write.os, write.name, write.monetization, write.cohortPrimaryAge ?? null],
+    );
+  }
+
+  private async write(sql: string, params: unknown[]): Promise<AppWriteResult> {
+    try {
+      const result = await this.pool.query<AppRow>(sql, params);
+      const row = result.rows[0];
+      return row === undefined ? { status: "missing" } : { status: "saved", app: toRecord(row) };
+    } catch (error) {
+      if (isUniqueViolation(error)) return { status: "duplicate" };
+      throw error;
+    }
+  }
+}

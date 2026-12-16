@@ -1,9 +1,11 @@
 import { RouterProvider } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { API_BASE_PATH } from "../api/client";
 import { mockViewport } from "../components/test-utils";
 
 import { AppProviders } from "./AppProviders";
@@ -52,6 +54,22 @@ describe("app router: pages", () => {
   ])("serves %s with a titled page", async (path, title) => {
     await mount(path);
     expect(await screen.findByRole("heading", { level: 1, name: title })).toBeInTheDocument();
+  });
+
+  it("keeps the layout when a page throws while rendering and recovers on retry", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    server.use(http.get(`*${API_BASE_PATH}/overview`, () => HttpResponse.json({})));
+    await mount("/");
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("Đã xảy ra lỗi")).toBeInTheDocument();
+    expect(within(alert).getByRole("button", { name: "Thử lại" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Điều hướng chính" })).toBeInTheDocument();
+    server.resetHandlers();
+    await userEvent.click(within(alert).getByRole("button", { name: "Thử lại" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Tổng quan" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    vi.restoreAllMocks();
   });
 
   it("serves the component gallery at /dev/components", async () => {

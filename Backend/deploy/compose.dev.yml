@@ -1,0 +1,12 @@
+# Override for host development, used only by `scripts/dev.sh` on top of compose.local.yml. Postgres, Redis, Floci,
+# the migrations and data-core keep running in Docker with the same volumes; api, workers and the web run on this
+# machine with hot reload. This file only publishes the two ports those processes need, on localhost only.
+
+services:
+  floci:
+    ports:
+      - "127.0.0.1:${LOCAL_FLOCI_PORT:-4566}:4566"
+
+  data-core:
+    ports:
+      - "127.0.0.1:${LOCAL_DATA_CORE_PORT:-8081}:8081"

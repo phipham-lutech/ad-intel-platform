@@ -7,7 +7,7 @@ import { Drawer } from "../../../components/Drawer";
 import { useToast } from "../../../components/Toast";
 
 import { useSaveCredential } from "./api";
-import { buildSecret, PROVIDER_SPECS, specFor, validateSecret } from "./credentialSpecs";
+import { buildSecret, PROVIDER_SPECS, serverFieldError, specFor, validateSecret } from "./credentialSpecs";
 import { errorMessage, FormSelect, isCancelled, TextField } from "./form-kit";
 
 import type { Schemas } from "../../../api/client";
@@ -67,6 +67,8 @@ export function CredentialDrawer({ open, onOpenChange, existing, stepUp }: Crede
   };
 
   const code = platformCode(submitError);
+  const rejectedField = serverFieldError(submitError);
+  const rejected = t("form.errors.rejected");
 
   return (
     <Drawer
@@ -113,7 +115,7 @@ export function CredentialDrawer({ open, onOpenChange, existing, stepUp }: Crede
           label={t("form.label")}
           hint={t("form.labelHint")}
           value={label}
-          error={labelError ? t("form.errors.label") : undefined}
+          error={labelError ? t("form.errors.label") : rejectedField === "label" ? rejected : undefined}
           onChange={setLabel}
         />
         <p className="rounded-control bg-surface-muted px-3 py-2 text-label font-normal text-foreground-muted">
@@ -132,7 +134,7 @@ export function CredentialDrawer({ open, onOpenChange, existing, stepUp }: Crede
               mono={field.mono === true}
               autoComplete="off"
               hint={t(hintKey, { defaultValue: "" }) || undefined}
-              error={code ? t(`form.errors.${code}`) : undefined}
+              error={code ? t(`form.errors.${code}`) : rejectedField === field.key ? rejected : undefined}
               onChange={(next) => {
                 setValues((current) => ({ ...current, [field.key]: next }));
               }}

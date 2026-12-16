@@ -7,17 +7,22 @@
     "edit": "Sửa",
     "editFor": "Sửa {{name}}",
     "empty": "Chưa có App nào",
-    "emptyHint": "Thêm App để gán Campaign và cấu hình Adjust token.",
+    "emptyHint": "App được tự thêm khi Campaign quảng cáo cho App đó; bạn cũng có thể thêm tay.",
     "columns": {
       "name": "App",
-      "bundle": "Bundle ID",
+      "storeId": "Store ID",
       "os": "OS",
       "monetization": "Monetization",
       "cohortAge": "Cohort chính",
       "adjust": "Adjust app token",
       "actions": "Thao tác"
     },
-    "noToken": "Chưa có token"
+    "noToken": "Chưa khớp",
+    "noTokenHint": "Hệ thống tự khớp mỗi giờ theo Store ID và OS từ danh sách app trên Adjust. Chưa khớp nghĩa là Adjust chưa có app này, hoặc có nhiều app cùng Store ID.",
+    "autoToken": "Tự khớp",
+    "autoTokenHint": "Khớp tự động từ Adjust theo Store ID và OS",
+    "monetizationUnset": "Chưa đặt",
+    "monetizationUnsetHint": "App tự phát hiện từ Campaign: chọn Monetization để bắt đầu Evaluation"
   },
   "monetization": {
     "iaa": "IAA",
@@ -29,8 +34,8 @@
     "addTitle": "Thêm App",
     "editTitle": "Sửa App",
     "name": "Tên App",
-    "bundleId": "Bundle ID",
-    "bundleHint": "Ví dụ: com.lutech.bubbleshooter",
+    "storeId": "Store ID",
+    "storeIdHint": "Android: package name (com.lutech.bubbleshooter). iOS: số App Store ID (6450000001)",
     "os": "OS",
     "monetization": "Monetization",
     "cohortAge": "Cohort Age chính",
@@ -38,16 +43,17 @@
     "saved": "Đã lưu App",
     "errors": {
       "name": "Nhập tên App",
-      "bundleId": "Bundle ID gồm chữ, số, dấu chấm, gạch ngang hoặc gạch dưới"
-    }
+      "storeId": "Store ID gồm chữ, số, dấu chấm, gạch ngang hoặc gạch dưới"
+    },
+    "monetizationUnsetHint": "App này được tự thêm từ Campaign. Chọn Monetization đúng để bắt đầu Evaluation."
   },
   "adjust": {
     "title": "Adjust app token",
     "dialogTitle": "Adjust app token của {{name}}",
-    "dialogDescription": "Mỗi App + OS ánh xạ tới một Adjust app token.",
+    "dialogDescription": "Token được tự khớp theo Store ID và OS từ Adjust. Chỉ đặt tay khi App không khớp hoặc khớp sai; token đặt tay không bị ghi đè.",
     "token": "Adjust app token",
-    "set": "Đặt token",
-    "change": "Đổi token",
+    "set": "Đặt tay",
+    "change": "Đổi",
     "tokenError": "Token chỉ gồm chữ và số",
     "saved": "Đã lưu Adjust token"
   },
@@ -67,5 +73,56 @@
     "choose": "Chọn App",
     "assignAction": "Gán",
     "assigned": "Đã gán {{name}} cho App"
+  },
+  "revenue": {
+    "open": "Doanh thu",
+    "openFor": "Doanh thu tính tiền của {{name}}",
+    "title": "Doanh thu tính tiền: {{name}}",
+    "intro": "ROAS, LTV và Score dùng Ad Revenue cộng phần IAP và Subscription mà App thực giữ sau phí store, thuế và refund. Ad Revenue không bị trừ phí store.",
+    "priceBasis": "Revenue event App gửi cho Adjust",
+    "priceBasisHint": "Hỏi team app: event gửi giá khách trả (gồm thuế), giá chưa thuế, hay số tiền thực nhận từ store.",
+    "basis": {
+      "gross_incl_tax": "Giá khách trả, gồm thuế",
+      "gross_excl_tax": "Giá chưa gồm thuế",
+      "net": "Số tiền thực nhận (đã trừ phí store)"
+    },
+    "tax": "Thuế bình quân (%)",
+    "taxUnused": "Chỉ dùng khi App gửi giá gồm thuế",
+    "refund": "Tỷ lệ refund (%)",
+    "iapVerified": "Đã xác minh revenue event IAP là giao dịch mua thật",
+    "iapVerifiedHint": "Chưa xác minh thì IAP không được tính. Kiểm tra trước: ở nhiều App, revenue event chỉ gửi lặp lại Ad Revenue.",
+    "fees": {
+      "title": "Lịch phí store",
+      "empty": "Chưa khai mức phí: dùng 30%, riêng Subscription trên Android 15%.",
+      "hint": "Phí áp theo ngày install của Cohort. Ví dụ 15% từ ngày tham gia Small Business Program.",
+      "add": "Thêm mức phí",
+      "row": "Mức phí {{n}}",
+      "remove": "Xoá",
+      "removeFor": "Xoá mức phí {{n}}",
+      "stream": "Nguồn",
+      "from": "Áp dụng từ",
+      "rate": "Phí (%)"
+    },
+    "stream": {
+      "ad": "Ad Revenue",
+      "iap": "IAP",
+      "sub": "Subscription"
+    },
+    "preview": {
+      "title": "Tỷ lệ giữ lại hôm nay",
+      "invalid": "Sửa các ô lỗi để xem tỷ lệ.",
+      "notCounted": "Không tính",
+      "noMonetization": "App chưa đặt Monetization",
+      "noStream": "Monetization của App không có nguồn này",
+      "unverified": "IAP chưa xác minh"
+    },
+    "errors": {
+      "percent": "Nhập số từ 0 đến 99.99",
+      "date": "Chọn ngày",
+      "duplicate": "Trùng nguồn và ngày với mức phí khác"
+    },
+    "submit": "Lưu cấu hình",
+    "saved": "Đã lưu cấu hình doanh thu của {{name}}",
+    "loadError": "Không tải được cấu hình doanh thu"
   }
 }

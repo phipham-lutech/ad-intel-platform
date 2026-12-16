@@ -22,6 +22,11 @@ test("login, overview, campaign detail and an accepted recommendation", async ({
   const table = page.getByRole("table", { name: "Danh sách Campaign" });
   await table.getByRole("row", { name: new RegExp(WINNER) }).click();
 
+  const drawer = page.getByRole("dialog", { name: WINNER });
+  await expect(page).toHaveURL(/\/campaigns\?.*campaign=[0-9a-f-]+/);
+  await expect(drawer.getByTestId("kpi-spend")).toBeVisible();
+  await drawer.getByRole("link", { name: "Mở trang đầy đủ" }).click();
+
   await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]+/);
   await expect(page.getByRole("heading", { name: WINNER })).toBeVisible();
   await expect(page.getByText("Gates", { exact: true })).toBeVisible();

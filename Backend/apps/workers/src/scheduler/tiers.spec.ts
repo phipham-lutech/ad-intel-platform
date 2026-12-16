@@ -1,4 +1,4 @@
-import { planTierJobs } from "./tiers";
+import { planTierJobs, tierCarriesCountry } from "./tiers";
 import { pullJobDataSchema } from "../runtime/pull-processor";
 import { account } from "./testing/fixtures";
 
@@ -7,14 +7,19 @@ const google = account("google", "202");
 const today = "2026-12-13";
 
 describe("planTierJobs", () => {
-  it("pushes the delivery of T-0 to T-2 for every tracked account on the hot tier (15 minutes)", () => {
+  it("pushes the delivery of T-0 to T-7 for every tracked account on the hot tier (15 minutes)", () => {
     const jobs = planTierJobs("delivery-hot", [meta, google], today);
-    expect(jobs).toHaveLength(6);
+    expect(jobs).toHaveLength(16);
     expect(jobs.every((job) => job.queue === "delivery-hot")).toBe(true);
     expect(jobs.filter((job) => job.data.platform === "meta").map((job) => job.data.date)).toEqual([
       "2026-12-13",
       "2026-12-12",
       "2026-12-11",
+      "2026-12-10",
+      "2026-12-09",
+      "2026-12-08",
+      "2026-12-07",
+      "2026-12-06",
     ]);
     expect(jobs[0]?.data).toEqual({
       platform: "meta",
@@ -26,15 +31,11 @@ describe("planTierJobs", () => {
     });
   });
 
-  it("pushes the delivery of T-3 to T-7 on the stabilization tier (4 hours)", () => {
+  it("pushes the delivery of T-8 to T-30 on the stabilization tier (4 hours)", () => {
     const jobs = planTierJobs("delivery-stabilize", [meta], today);
-    expect(jobs.map((job) => job.data.date)).toEqual([
-      "2026-12-10",
-      "2026-12-09",
-      "2026-12-08",
-      "2026-12-07",
-      "2026-12-06",
-    ]);
+    expect(jobs).toHaveLength(23);
+    expect(jobs[0]?.data.date).toBe("2026-12-05");
+    expect(jobs.at(-1)?.data.date).toBe("2026-11-13");
     expect(jobs.every((job) => job.queue === "delivery-stabilize" && job.data.tier === "stabilization")).toBe(true);
   });
 
@@ -60,10 +61,40 @@ describe("planTierJobs", () => {
 
   it("builds job data the pull processor accepts", () => {
     for (const queue of ["delivery-hot", "delivery-stabilize", "structure-sync"] as const) {
-      for (const job of planTierJobs(queue, [meta, google], today)) {
+      for (const job of planTierJobs(queue, [meta, google], today, { country: true })) {
         expect(pullJobDataSchema.safeParse(job.data).success).toBe(true);
       }
     }
+  });
+
+  it("adds the same days by country for a platform that has that pull, when asked to", () => {
+    const hot = planTierJobs("delivery-hot", [meta, google], today, { country: true });
+    const country = hot.filter((job) => job.data.kind === "delivery_country");
+    expect(country).toHaveLength(8);
+    expect(country[0]?.data).toEqual({
+      platform: "meta",
+      accountId: "101",
+      date: today,
+      kind: "delivery_country",
+      tier: "hot",
+    });
+    const stabilize = planTierJobs("delivery-stabilize", [meta], today, { country: true });
+    expect(stabilize.filter((job) => job.data.kind === "delivery_country").map((job) => job.data.date)).toEqual(
+      stabilize.filter((job) => job.data.kind === "delivery").map((job) => job.data.date),
+    );
+    const ids = [...hot, ...stabilize].map((job) => job.dedupeId);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(planTierJobs("structure-sync", [meta], today, { country: true })).toHaveLength(1);
+  });
+
+  it("carries country on every stabilization tick and on the hot tick of the first quarter of an hour", () => {
+    const hour = Date.parse("2026-12-13T03:00:00Z");
+    expect(tierCarriesCountry("delivery-hot", hour)).toBe(true);
+    expect(tierCarriesCountry("delivery-hot", hour + 14 * 60_000)).toBe(true);
+    expect(tierCarriesCountry("delivery-hot", hour + 15 * 60_000)).toBe(false);
+    expect(tierCarriesCountry("delivery-hot", hour + 45 * 60_000)).toBe(false);
+    expect(tierCarriesCountry("delivery-stabilize", hour + 45 * 60_000)).toBe(true);
+    expect(tierCarriesCountry("structure-sync", hour)).toBe(false);
   });
 
   it("plans nothing without tracked accounts", () => {

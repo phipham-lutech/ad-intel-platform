@@ -4,6 +4,7 @@ import {
   COHORT_AGE_VALUES,
   cursorPage,
   dateProperty,
+  dateTimeProperty,
   DECIMAL_PATTERN,
   decimalProperty,
   LABEL_VALUES,
@@ -17,6 +18,7 @@ import {
   UUID_EXAMPLE,
   uuidProperty,
 } from "./common.dto";
+import { DailyFigures } from "./report.dto";
 
 import type { CohortAge, Label, Os, SortOrder } from "./common.dto";
 
@@ -217,8 +219,47 @@ export class CreativeRow {
   @ApiProperty({ type: () => Metric })
   ipm!: Metric;
 
-  @ApiProperty({ type: () => Metric })
+  @ApiProperty({
+    type: () => Metric,
+    description: "Hook views over impressions in percent (24.5 = 24.5%). Not pending and null without video",
+  })
   hook_rate!: Metric;
+
+  @ApiProperty({ type: () => Metric })
+  impressions!: Metric;
+
+  @ApiProperty({ type: () => Metric, description: "Link clicks over impressions, 0..1" })
+  ctr!: Metric;
+
+  @ApiProperty({ type: () => Metric })
+  cpm!: Metric;
+
+  @ApiProperty({ type: () => Metric, description: "Installs the Ad Platform reports (click-through + view-through)" })
+  platform_installs!: Metric;
+
+  @ApiProperty({ type: () => Metric, description: "Spend over the installs the Ad Platform reports" })
+  platform_cpi!: Metric;
+
+  @ApiProperty({ type: Number, example: 3, description: "Campaigns with Delivery of this Creative in the range" })
+  campaign_count!: number;
+
+  @ApiProperty({
+    type: String,
+    format: "date",
+    nullable: true,
+    example: "2026-10-15",
+    description: "First day with Delivery ever, not bound to the range",
+  })
+  first_delivery_date!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: "date",
+    nullable: true,
+    example: "2026-12-16",
+    description: "Last day with Delivery ever, not bound to the range",
+  })
+  last_delivery_date!: string | null;
 
   @ApiProperty({ type: String, pattern: DECIMAL_PATTERN, nullable: true, example: "68.00" })
   score!: string | null;
@@ -330,9 +371,103 @@ export class CampaignDetail extends CampaignRow {
   latest_recommendation!: RecommendationRef | null;
 }
 
+export class CreativeCampaign {
+  @uuidProperty()
+  id!: string;
+
+  @ApiProperty({ type: String, example: "BS_AND_VN_AEO_1212" })
+  name!: string;
+
+  @platformProperty()
+  platform!: string;
+
+  @ApiProperty({ type: String, nullable: true, example: "Bubble Shooter" })
+  app_name!: string | null;
+
+  @osProperty()
+  os!: Os;
+
+  @ApiProperty({ type: String, example: "ACTIVE" })
+  status!: string;
+
+  @decimalProperty("120.5000")
+  spend!: string;
+
+  @ApiProperty({ type: () => Metric })
+  impressions!: Metric;
+}
+
+export class CreativeAd {
+  @uuidProperty()
+  id!: string;
+
+  @ApiProperty({ type: String, example: "120210000000000077" })
+  external_id!: string;
+
+  @ApiProperty({ type: String, example: "UGC hook question 9x16 v2 - ad 1" })
+  name!: string;
+
+  @ApiProperty({ type: String, example: "ACTIVE" })
+  status!: string;
+
+  @uuidProperty()
+  campaign_id!: string;
+
+  @ApiProperty({ type: String, example: "BS_AND_VN_AEO_1212" })
+  campaign_name!: string;
+
+  @decimalProperty("60.2500")
+  spend!: string;
+}
+
+export class CreativeAiAnalysis {
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: "gpt-5-mini",
+    description: "null when the AI run of the analysis is no longer recorded",
+  })
+  model!: string | null;
+
+  @dateTimeProperty("2026-12-15T06:08:58.320Z")
+  analyzed_at!: string;
+
+  @ApiProperty({ type: String, nullable: true, example: null })
+  summary!: string | null;
+
+  @ApiProperty({
+    type: "object",
+    additionalProperties: true,
+    example: { prompt_version: "attrs-v1", applied_count: 2, queued_count: 1, discarded_count: 1 },
+    description: "What the analysis recorded, as stored",
+  })
+  raw!: Record<string, unknown>;
+}
+
+export class PlatformHookRate {
+  @platformProperty()
+  platform!: string;
+
+  @ApiProperty({ type: () => Metric, description: "Hook views over impressions of this Ad Platform, in percent" })
+  hook_rate!: Metric;
+}
+
 export class CreativeDetail extends CreativeRow {
-  @ApiProperty({ type: String, format: "uri", nullable: true, example: "https://cdn.example.com/previews/ugc-q.mp4" })
+  @ApiProperty({
+    type: String,
+    format: "uri",
+    nullable: true,
+    example: "https://fb.me/example-preview",
+    description: "The Ad Platform's preview page of an Ad that shows this Creative: a page to open, not a media file",
+  })
   preview_url!: string | null;
+
+  @ApiPropertyOptional({
+    type: () => PlatformHookRate,
+    isArray: true,
+    description: "Per Ad Platform Hook Rate, only for a multi-platform Creative (its hook_rate is then null)",
+  })
+  hook_rate_by_platform?: PlatformHookRate[];
 
   @ApiProperty({ type: () => PlatformMedia, isArray: true })
   platform_media!: PlatformMedia[];
@@ -348,6 +483,34 @@ export class CreativeDetail extends CreativeRow {
 
   @ApiProperty({ type: () => RecommendationRef, nullable: true })
   latest_recommendation!: RecommendationRef | null;
+
+  @dateTimeProperty("2026-12-16T03:15:00.000Z", true)
+  last_synced_at!: string | null;
+
+  @ApiProperty({ type: () => DailyFigures, description: "Totals over the from/to range of the request" })
+  delivery!: DailyFigures;
+
+  @ApiProperty({ type: () => CreativeCampaign, isArray: true, description: "Highest Spend in the range first" })
+  campaigns!: CreativeCampaign[];
+
+  @ApiProperty({ type: () => CreativeAd, isArray: true, description: "At most 200, highest Spend in the range first" })
+  ads!: CreativeAd[];
+
+  @ApiProperty({ type: () => CreativeAiAnalysis, nullable: true })
+  ai_analysis!: CreativeAiAnalysis | null;
+}
+
+export class CreativeDetailQuery {
+  @ApiPropertyOptional({
+    type: String,
+    format: "date",
+    example: "2026-11-13",
+    description: "Start of the range of the figures. Default: 30 days ending today (UTC+7)",
+  })
+  from?: string;
+
+  @ApiPropertyOptional({ type: String, format: "date", example: "2026-12-12", description: "Required with from" })
+  to?: string;
 }
 
 export class OverviewQuery {

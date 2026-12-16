@@ -209,15 +209,21 @@ describe("Google delivery by Lookback Tier", () => {
     expect(google.adsCalls[0]?.query).toContain("segments.date BETWEEN '2026-12-12' AND '2026-12-12'");
   });
 
+  it("keeps the last day of the first week on Hot", async () => {
+    const { handler, harness } = buildPuller({ nowIso: "2026-12-12T13:30:00Z" });
+    const result = await handler(pullData({ date: "2026-12-05" }), harness.context());
+    expect(result).toMatchObject({ tier: "hot", hours: hoursUpTo(23) });
+  });
+
   it("pulls the whole day for a Stabilization day", async () => {
     const { handler, harness } = buildPuller({ nowIso: "2026-12-12T13:30:00Z" });
-    const result = await handler(pullData({ date: "2026-12-07" }), harness.context({ queue: "delivery-stabilize" }));
+    const result = await handler(pullData({ date: "2026-12-04" }), harness.context({ queue: "delivery-stabilize" }));
     expect(result).toMatchObject({ tier: "stabilization", hours: hoursUpTo(23) });
   });
 
   it("pulls a backfill day per hour while Google still keeps hourly data", async () => {
-    const { handler, harness, store } = buildPuller({ hourlyRetentionDays: 30 });
-    const result = await handler(pullData({ date: "2026-11-20" }), harness.context({ queue: "backfill" }));
+    const { handler, harness, store } = buildPuller({ hourlyRetentionDays: 60 });
+    const result = await handler(pullData({ date: "2026-11-01" }), harness.context({ queue: "backfill" }));
     expect(result).toMatchObject({ tier: "backfill", granularity: "hourly", hours: hoursUpTo(23) });
     expect(harness.published[0]?.hourly_unavailable).toBe(false);
     expect(store.events[0]).toMatchObject({ input: { hourlyUnavailable: false } });

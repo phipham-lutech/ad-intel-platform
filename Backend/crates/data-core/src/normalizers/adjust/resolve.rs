@@ -13,12 +13,14 @@ use crate::ingest::rows::{FactRow, Os};
 use super::directory::{AdjustDirectory, AppRef, CampaignRef, CreativeRef};
 
 // A row of fact_cohort_daily: the Adjust Cohort with the ids of our own tables. A NULL `creative_id` holds the installs
-// Adjust did not (or could not) break down by Creative Identity.
+// Adjust did not (or could not) break down by Creative Identity. With a `country_code` it is a row of
+// fact_cohort_country_daily instead.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CohortRecord {
     pub install_date: NaiveDate,
     pub campaign_id: Uuid,
     pub creative_id: Option<Uuid>,
+    pub country_code: Option<String>,
     pub app_id: Uuid,
     pub os: Os,
     pub is_skan: bool,
@@ -262,7 +264,7 @@ pub fn resolve(lookups: &Lookups, rows: &[FactRow]) -> ResolvedBatch {
     let mut unmatched = Vec::new();
     for row in rows {
         match row {
-            FactRow::Delivery(_) | FactRow::Structure(_) => {}
+            FactRow::Delivery(_) | FactRow::CountryDelivery(_) | FactRow::Structure(_) => {}
             FactRow::Cohort(fact) => {
                 match lookups.match_campaign(&fact.adjust_app_token, fact.os, &fact.campaign_external_id) {
                     Ok(found) => cohorts.push(CohortRecord {
@@ -270,6 +272,7 @@ pub fn resolve(lookups: &Lookups, rows: &[FactRow]) -> ResolvedBatch {
                         campaign_id: found.campaign.campaign_id,
                         creative_id: lookups
                             .match_creative(found.campaign.campaign_id, fact.creative_external_id.as_deref()),
+                        country_code: fact.country_code.clone(),
                         app_id: found.app.app_id,
                         os: found.app.os,
                         is_skan: false,
@@ -316,7 +319,14 @@ pub fn resolve(lookups: &Lookups, rows: &[FactRow]) -> ResolvedBatch {
     ResolvedBatch {
         cohorts: merge_by_key(
             cohorts,
-            |record| (record.install_date, record.campaign_id, record.creative_id),
+            |record| {
+                (
+                    record.install_date,
+                    record.campaign_id,
+                    record.creative_id,
+                    record.country_code.clone(),
+                )
+            },
             merge_cohort,
         ),
         active_revenue: merge_by_key(
@@ -344,7 +354,7 @@ pub async fn resolve_batch(directory: &dyn AdjustDirectory, rows: &[FactRow]) ->
     let mut creatives = Vec::new();
     for row in rows {
         match row {
-            FactRow::Delivery(_) | FactRow::Structure(_) => {}
+            FactRow::Delivery(_) | FactRow::CountryDelivery(_) | FactRow::Structure(_) => {}
             FactRow::Cohort(fact) => {
                 tokens.push(fact.adjust_app_token.clone());
                 campaigns.push(fact.campaign_external_id.clone());

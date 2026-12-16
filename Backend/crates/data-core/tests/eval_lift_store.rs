@@ -9,7 +9,7 @@ use sqlx::{Executor, PgPool};
 
 const APP_ID: &str = "00000000-0000-0000-0000-0000000000a1";
 const FORMULA_ID: &str = "00000000-0000-0000-0000-0000000000f1";
-const MIGRATIONS: [&str; 9] = [
+const MIGRATIONS: [&str; 11] = [
     "20261213000100_create_apps_and_ad_platforms.sql",
     "20261213000110_create_credentials_and_ad_accounts.sql",
     "20261213000120_create_creatives_and_platform_media.sql",
@@ -19,6 +19,8 @@ const MIGRATIONS: [&str; 9] = [
     "20261213000340_create_naming_conventions.sql",
     "20261213000350_create_creative_attributes.sql",
     "20261213000360_create_lift_results.sql",
+    "20261214170001_cat_004_allow_apps_without_monetization.sql",
+    "20261214170002_cat_005_rename_apps_bundle_id_to_store_id.sql",
 ];
 
 fn d(text: &str) -> Decimal {
@@ -189,7 +191,7 @@ async fn lift_is_computed_from_effective_attributes_per_basis_and_rerun_converge
         return;
     };
     let db = Isolated::open(&url).await;
-    sqlx::query("INSERT INTO apps (id, bundle_id, os, name, monetization) VALUES ($1::uuid, 'com.example.puzzle', 'android', 'Puzzle', 'iaa')")
+    sqlx::query("INSERT INTO apps (id, store_id, os, name, monetization) VALUES ($1::uuid, 'com.example.puzzle', 'android', 'Puzzle', 'iaa')")
         .bind(APP_ID)
         .execute(&db.pool)
         .await

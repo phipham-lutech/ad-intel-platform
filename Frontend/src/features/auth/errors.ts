@@ -15,6 +15,8 @@ const KNOWN_CODES = new Set([
   "INVALID_RECOVERY_CODE",
   STEP_UP_REQUIRED,
   "VALIDATION_FAILED",
+  "CURRENT_PASSWORD_INVALID",
+  "PASSWORD_UNCHANGED",
 ]);
 
 export const errorMessageKey = (error: unknown): string => {

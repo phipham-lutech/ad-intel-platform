@@ -5,6 +5,7 @@ import {
   SqlAccountDirectory,
   SqlCredentialSource,
   SqlFxLookup,
+  SqlUnlistedCampaigns,
   SqlWatermarkStore,
   WATERMARK_PENDING_SQL,
 } from "./sql-ports";
@@ -61,7 +62,9 @@ describe("SqlAccountDirectory", () => {
 });
 
 describe("SqlCredentialSource", () => {
-  const secret = cipher.encrypt(JSON.stringify({ token: "tok_live", app_secret: "app_secret_live" }));
+  const secret = cipher.encrypt(
+    JSON.stringify({ access_token: "tok_live", app_id: "9900000001", app_secret: "app_secret_live" }),
+  );
 
   function source(rows: Record<string, unknown>[]) {
     const run = executor(rows);
@@ -95,7 +98,7 @@ describe("SqlCredentialSource", () => {
       { status: "active", secret_enc: cipher.encrypt("not json"), meta: { app_id: "1" } },
       {
         status: "active",
-        secret_enc: cipher.encrypt(JSON.stringify({ token: "only a token" })),
+        secret_enc: cipher.encrypt(JSON.stringify({ access_token: "only a token" })),
         meta: { app_id: "1" },
       },
       { status: "active", secret_enc: secret, meta: {} },
@@ -165,5 +168,15 @@ describe("SqlFxLookup", () => {
     expect(await new SqlFxLookup(found.sql).hasOfficialRate("VND", "2026-12-12")).toBe(true);
     expect(found.calls[0]?.params).toEqual(["VND", "2026-12-12"]);
     expect(await new SqlFxLookup(executor().sql).hasOfficialRate("VND", "2026-12-12")).toBe(false);
+  });
+});
+
+describe("SqlUnlistedCampaigns", () => {
+  it("lists the placeholder Meta Campaigns of one Ad Account, capped", async () => {
+    const { sql, calls } = executor([{ external_id: "52539413716398" }, { external_id: "52539421079198" }]);
+    const ids = await new SqlUnlistedCampaigns(sql).find("11111111-1111-4111-8111-111111111111", 50);
+    expect(ids).toEqual(["52539413716398", "52539421079198"]);
+    expect(calls[0]?.params).toEqual(["11111111-1111-4111-8111-111111111111", 50]);
+    expect(calls[0]?.text).toContain("status = 'unknown'");
   });
 });

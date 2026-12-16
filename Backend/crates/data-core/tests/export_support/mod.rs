@@ -30,9 +30,9 @@ pub struct Reply {
 
 pub async fn seed(url: &str) -> Seed {
     let db = TestDb::create(url, 4).await;
-    let bundle = "com.lutech.export";
-    let android = db.seed_app(bundle, "android").await;
-    let ios = db.seed_app(bundle, "ios").await;
+    let store_id = "com.lutech.export";
+    let android = db.seed_app(store_id, "android").await;
+    let ios = db.seed_app(store_id, "ios").await;
     let key = add_key(&db, true, &[], "active", false).await;
     Seed { db, android, ios, key }
 }

@@ -30,6 +30,13 @@ const post = (path: string, body: object): Promise<Response> =>
 const roleBody = { name: "qa", require_2fa: false, permissions: ["overview.view"] };
 
 describe("browser mock wiring used by the end-to-end flows", () => {
+  it("signs an admin email in with the Settings permissions", async () => {
+    const reply = await post("/auth/login", { email: "admin@lutech.vn", password: MOCK_PASSWORD });
+    const session = (await reply.json()) as Schemas["Session"];
+    expect(session.user.roles).toEqual(["admin"]);
+    expect(session.user.permissions).toContain("connections.manage");
+  });
+
   it("signs an operator email in with the review and recommendation permissions", async () => {
     const reply = await post("/auth/login", { email: "operator@lutech.vn", password: MOCK_PASSWORD });
     const session = (await reply.json()) as Schemas["Session"];

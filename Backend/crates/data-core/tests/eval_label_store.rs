@@ -15,11 +15,13 @@ use sqlx::{Executor, PgPool};
 const APP_ID: &str = "00000000-0000-0000-0000-0000000000a1";
 const FORMULA_ID: &str = "00000000-0000-0000-0000-0000000000f1";
 const CAMPAIGN_ID: &str = "00000000-0000-0000-0000-0000000000c1";
-const MIGRATIONS: [&str; 4] = [
+const MIGRATIONS: [&str; 6] = [
     "20261213000100_create_apps_and_ad_platforms.sql",
     "20261213000300_create_iam_core.sql",
     "20261213000320_create_formula_versions.sql",
     "20261213000330_create_evaluations_and_label_history.sql",
+    "20261214170001_cat_004_allow_apps_without_monetization.sql",
+    "20261214170002_cat_005_rename_apps_bundle_id_to_store_id.sql",
 ];
 
 fn d(text: &str) -> Decimal {
@@ -101,7 +103,7 @@ impl Isolated {
 }
 
 async fn seed(pool: &PgPool, evaluations: &[(&str, &str)]) {
-    sqlx::query("INSERT INTO apps (id, bundle_id, os, name, monetization) VALUES ($1::uuid, 'com.example.puzzle', 'android', 'Puzzle', 'iaa')")
+    sqlx::query("INSERT INTO apps (id, store_id, os, name, monetization) VALUES ($1::uuid, 'com.example.puzzle', 'android', 'Puzzle', 'iaa')")
         .bind(APP_ID)
         .execute(pool)
         .await

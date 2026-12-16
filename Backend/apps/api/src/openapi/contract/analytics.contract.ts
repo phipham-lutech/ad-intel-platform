@@ -1,12 +1,6 @@
-import { Controller, Param } from "@nestjs/common";
 import { ApiProperty } from "@nestjs/swagger";
 
 import { UUID_EXAMPLE } from "./common.dto";
-import { ContractTag, Endpoint, notImplemented } from "./endpoint";
-import { CreativeDetail } from "./evaluation.dto";
-import { RequirePermission } from "../../modules/iam/rbac/access.decorators";
-
-const ID_PARAM = { id: { format: "uuid" as const } };
 
 export class AttributeAssignment {
   @ApiProperty({ type: String, example: "hook_type" })
@@ -42,19 +36,4 @@ export class CreativeSplitRequest {
     description: "Platform Media moved to a new Creative",
   })
   platform_media_ids!: string[];
-}
-
-@ContractTag("creatives")
-@Controller("creatives")
-export class CreativesContractController {
-  @RequirePermission("creatives.view")
-  @Endpoint.get(":id", {
-    operationId: "getCreative",
-    summary: "Creative with Attributes, Platform Media and Evaluations",
-    response: CreativeDetail,
-    params: ID_PARAM,
-  })
-  getCreative(@Param("id") id: string): CreativeDetail {
-    return notImplemented({ id });
-  }
 }

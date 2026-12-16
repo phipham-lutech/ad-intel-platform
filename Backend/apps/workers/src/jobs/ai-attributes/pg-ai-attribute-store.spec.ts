@@ -108,7 +108,7 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
     gateway = new DefaultLlmGateway({ config: FAKE_CONFIG, adapters: [provider], runs: sql, budgets: sql });
     appId = randomUUID();
     await pool.query(
-      "INSERT INTO apps (id, bundle_id, os, name, monetization) VALUES ($1, $2, 'android', 'ai005', 'iaa')",
+      "INSERT INTO apps (id, store_id, os, name, monetization) VALUES ($1, $2, 'android', 'ai005', 'iaa')",
       [appId, `com.ai005.${RUN}`],
     );
     accountId = randomUUID();

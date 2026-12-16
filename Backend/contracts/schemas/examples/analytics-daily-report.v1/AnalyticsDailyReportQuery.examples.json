@@ -1,0 +1,35 @@
+{
+  "valid": {
+    "campaign": {
+      "app_ids": ["1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e"],
+      "level": "campaign",
+      "subject_id": "3eb19f4b-6a5d-4c8e-8faa-4b5c6d7e8f90",
+      "range": {
+        "from": "2026-12-01",
+        "to": "2026-12-07"
+      }
+    }
+  },
+  "invalid": {
+    "level_unknown": {
+      "base": "campaign",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/level",
+          "value": "ad"
+        }
+      ]
+    },
+    "cohort_age_given": {
+      "base": "campaign",
+      "patch": [
+        {
+          "op": "add",
+          "path": "/cohort_age",
+          "value": "d7"
+        }
+      ]
+    }
+  }
+}

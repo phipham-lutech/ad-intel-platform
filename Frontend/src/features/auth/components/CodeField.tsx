@@ -1,5 +1,6 @@
 import { TextField } from "./TextField";
 
+import type { FieldTone } from "./TextField";
 import type { Ref } from "react";
 
 export const TOTP_LENGTH = 6;
@@ -16,9 +17,10 @@ interface CodeFieldProps {
   disabled?: boolean | undefined;
   autoFocus?: boolean | undefined;
   inputRef?: Ref<HTMLInputElement> | undefined;
+  tone?: FieldTone | undefined;
 }
 
-export function CodeField({ label, value, onChange, error, disabled, autoFocus, inputRef }: CodeFieldProps) {
+export function CodeField({ label, value, onChange, error, disabled, autoFocus, inputRef, tone }: CodeFieldProps) {
   return (
     <TextField
       label={label}
@@ -30,6 +32,7 @@ export function CodeField({ label, value, onChange, error, disabled, autoFocus, 
       disabled={disabled}
       autoFocus={autoFocus}
       inputRef={inputRef}
+      tone={tone}
       mono
       inputMode="numeric"
       autoComplete="one-time-code"

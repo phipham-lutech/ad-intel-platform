@@ -17,11 +17,11 @@ impl SpendRevision {
     }
 }
 
-// 100 x (1 - |net adjustment of the 7 days| / Spend of the 7 days), clamped to 0-100. The adjustment is the signed
-// sum of the revisions, as the spec defines it. No Spend in the window means there is nothing to compare against, so
-// the result is None.
-pub fn revision_stability(spend_7d_usd: Decimal, revisions: &[SpendRevision]) -> Derived {
-    if spend_7d_usd <= Decimal::ZERO {
+// 100 x (1 - |net adjustment of the revision window| / Spend of the revision window), clamped to 0-100. The
+// adjustment is the signed sum of the revisions, as the spec defines it. No Spend in the window means there is nothing
+// to compare against, so the result is None.
+pub fn revision_stability(spend_window_usd: Decimal, revisions: &[SpendRevision]) -> Derived {
+    if spend_window_usd <= Decimal::ZERO {
         return Derived::None;
     }
     let net = revisions
@@ -32,7 +32,7 @@ pub fn revision_stability(spend_7d_usd: Decimal, revisions: &[SpendRevision]) ->
     };
     let share = net
         .abs()
-        .checked_div(spend_7d_usd)
+        .checked_div(spend_window_usd)
         .and_then(|ratio| ratio.checked_mul(PERCENT));
     match share {
         Some(share) => Derived::Value((PERCENT - share).clamp(Decimal::ZERO, PERCENT)),

@@ -1,3 +1,5 @@
+import { pendingFigures, pendingMetric } from "../../analytics/report.mapper";
+
 import type { CreativeIdentityView } from "./identity.types";
 import type { CreativeDetail } from "../../../openapi/contract/evaluation.dto";
 
@@ -23,8 +25,16 @@ export function toCreativeDetail(view: CreativeIdentityView): CreativeDetailBody
     thumbnail_url: view.media.find((media) => media.thumbnailUrl !== null)?.thumbnailUrl ?? null,
     platforms: [...new Set(view.media.map((media) => media.platform))].sort(),
     spend: "0",
-    ipm: { value: null, pending: true },
-    hook_rate: { value: null, pending: true },
+    ipm: pendingMetric(),
+    hook_rate: pendingMetric(),
+    impressions: pendingMetric(),
+    ctr: pendingMetric(),
+    cpm: pendingMetric(),
+    platform_installs: pendingMetric(),
+    platform_cpi: pendingMetric(),
+    campaign_count: 0,
+    first_delivery_date: null,
+    last_delivery_date: null,
     score: null,
     label: null,
     platform_only: true,
@@ -44,5 +54,10 @@ export function toCreativeDetail(view: CreativeIdentityView): CreativeDetailBody
     cohort_curve: [],
     velocity: [],
     latest_recommendation: null,
+    last_synced_at: null,
+    delivery: pendingFigures(),
+    campaigns: [],
+    ads: [],
+    ai_analysis: null,
   };
 }

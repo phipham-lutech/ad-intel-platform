@@ -8,6 +8,7 @@ pub const APP_TOKEN: &[&str] = &["app_token"];
 pub const OS: &[&str] = &["os_name"];
 pub const CAMPAIGN: &[&str] = &["campaign_id_network"];
 pub const CREATIVE: &[&str] = &["creative_id_network"];
+pub const COUNTRY: &[&str] = &["country_code"];
 
 // UNVERIFIED(SPK-002): metric names follow the Report Service documentation, no recorded real response yet
 pub const INSTALLS: &[&str] = &["installs"];

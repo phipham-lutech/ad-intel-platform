@@ -12,7 +12,79 @@ describe("settings apps and mapping", () => {
     await mountSettings("/settings/apps");
     const table = await screen.findByRole("table", { name: "Danh sách App" });
     expect(await within(table).findByText("Block Jewel Puzzle")).toBeInTheDocument();
-    expect(within(table).getAllByText("Chưa có token")).toHaveLength(3);
+    expect(within(table).getAllByText("Chưa khớp")).toHaveLength(3);
+  });
+
+  it("labels a token the system matched from Adjust", async () => {
+    harness.server.use(
+      http.get("*/api/v1/adjust-mappings", () =>
+        HttpResponse.json({
+          items: [
+            {
+              app_id: "00000000-0000-4000-8000-0000000000d1",
+              app_name: "XDrama",
+              os: "android",
+              adjust_app_token: "27om3ac3widc",
+              adjust_token_source: "auto",
+            },
+          ],
+        }),
+      ),
+      http.get("*/api/v1/apps", () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "00000000-0000-4000-8000-0000000000d1",
+              store_id: "com.ts.movies.xdrama",
+              os: "android",
+              name: "XDrama",
+              monetization: "iaa",
+              cohort_primary_age: "d7",
+              adjust_app_token: "27om3ac3widc",
+              adjust_token_source: "auto",
+            },
+          ],
+          next_cursor: null,
+        }),
+      ),
+    );
+    await mountSettings("/settings/apps");
+    const table = await screen.findByRole("table", { name: "Danh sách App" });
+    expect(await within(table).findByText("27om3ac3widc")).toBeInTheDocument();
+    expect(within(table).getByText("Tự khớp")).toBeInTheDocument();
+    expect(within(table).getByRole("button", { name: "Adjust app token của XDrama (Android)" })).toHaveTextContent(
+      "Đổi",
+    );
+  });
+
+  it("marks an App discovered from a Campaign until its monetization is set", async () => {
+    const user = userEvent.setup();
+    harness.server.use(
+      http.get("*/api/v1/apps", () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "00000000-0000-4000-8000-0000000000d1",
+              store_id: "com.ts.movies.xdrama",
+              os: "android",
+              name: "com.ts.movies.xdrama",
+              monetization: null,
+              cohort_primary_age: "d7",
+              adjust_app_token: null,
+              adjust_token_source: null,
+            },
+          ],
+          next_cursor: null,
+        }),
+      ),
+    );
+    await mountSettings("/settings/apps");
+    const table = await screen.findByRole("table", { name: "Danh sách App" });
+    expect(await within(table).findByText("Chưa đặt")).toBeInTheDocument();
+
+    await user.click(within(table).getByRole("button", { name: "Sửa com.ts.movies.xdrama" }));
+    const drawer = await screen.findByRole("dialog", { name: "Sửa App" });
+    expect(within(drawer).getByText(/Chọn Monetization đúng để bắt đầu Evaluation/)).toBeInTheDocument();
   });
 
   it("shows an error state with retry when apps fail to load", async () => {
@@ -31,10 +103,10 @@ describe("settings apps and mapping", () => {
     const drawer = await screen.findByRole("dialog", { name: "Thêm App" });
     await user.click(within(drawer).getByRole("button", { name: "Lưu App" }));
     expect(within(drawer).getByText("Nhập tên App")).toBeInTheDocument();
-    expect(within(drawer).getByText(/Bundle ID gồm chữ/)).toBeInTheDocument();
+    expect(within(drawer).getByText(/Store ID gồm chữ/)).toBeInTheDocument();
 
     await user.type(within(drawer).getByLabelText("Tên App"), "Tile Match");
-    await user.type(within(drawer).getByLabelText("Bundle ID"), "com.lutech.tilematch");
+    await user.type(within(drawer).getByLabelText("Store ID"), "com.lutech.tilematch");
     await user.selectOptions(within(drawer).getByLabelText("OS"), "ios");
     await user.click(within(drawer).getByRole("button", { name: "Lưu App" }));
     expect(await screen.findByText("Đã lưu App")).toBeInTheDocument();
@@ -58,6 +130,7 @@ describe("settings apps and mapping", () => {
     expect(await screen.findByText("Đã lưu Adjust token")).toBeInTheDocument();
     const table = screen.getByRole("table", { name: "Danh sách App" });
     expect(await within(table).findByText("a1b2c3d4e5f6")).toBeInTheDocument();
+    expect(within(table).queryByText("Tự khớp")).not.toBeInTheDocument();
   });
 
   it("assigns an App to an unmapped campaign and removes it from the list", async () => {
@@ -76,6 +149,72 @@ describe("settings apps and mapping", () => {
         within(screen.getByRole("table", { name: "Campaign chưa gán App" })).queryByText("BS_AND_VN_AEO_1212"),
       ).not.toBeInTheDocument();
     });
+  });
+
+  it("sets the counted revenue of a sub App and previews the share it keeps", async () => {
+    const user = userEvent.setup();
+    await mountSettings("/settings/apps");
+    await user.click(await screen.findByRole("button", { name: "Doanh thu tính tiền của FitPlan: Home Workout" }));
+    const drawer = await screen.findByRole("dialog", { name: "Doanh thu tính tiền: FitPlan: Home Workout" });
+    const preview = await within(drawer).findByRole("region", { name: "Tỷ lệ giữ lại hôm nay" });
+    expect(within(preview).getByText("85.00%")).toBeInTheDocument();
+    expect(within(preview).getByText(/Monetization của App không có nguồn này/)).toBeInTheDocument();
+
+    await user.clear(within(drawer).getByLabelText("Thuế bình quân (%)"));
+    await user.type(within(drawer).getByLabelText("Thuế bình quân (%)"), "10");
+    expect(within(preview).getByText("77.27%")).toBeInTheDocument();
+
+    await user.click(within(drawer).getByRole("button", { name: "Thêm mức phí" }));
+    const fee = within(drawer).getByRole("group", { name: "Mức phí 1" });
+    await user.click(within(drawer).getByRole("button", { name: "Lưu cấu hình" }));
+    expect(within(fee).getByText("Nhập số từ 0 đến 99.99")).toBeInTheDocument();
+
+    await user.type(within(fee).getByLabelText("Phí (%)"), "30");
+    expect(within(preview).getByText("63.64%")).toBeInTheDocument();
+    await user.click(within(drawer).getByRole("button", { name: "Lưu cấu hình" }));
+    expect(await screen.findByText("Đã lưu cấu hình doanh thu của FitPlan: Home Workout")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Doanh thu tính tiền của FitPlan: Home Workout" }));
+    const reopened = await screen.findByRole("dialog", { name: "Doanh thu tính tiền: FitPlan: Home Workout" });
+    expect(await within(reopened).findByLabelText("Thuế bình quân (%)")).toHaveValue("10");
+    expect(within(within(reopened).getByRole("group", { name: "Mức phí 1" })).getByLabelText("Phí (%)")).toHaveValue(
+      "30",
+    );
+  });
+
+  it("rejects two fees for the same stream and day", async () => {
+    const user = userEvent.setup();
+    await mountSettings("/settings/apps");
+    await user.click(await screen.findByRole("button", { name: "Doanh thu tính tiền của Block Jewel Puzzle" }));
+    const drawer = await screen.findByRole("dialog", { name: "Doanh thu tính tiền: Block Jewel Puzzle" });
+    await user.click(await within(drawer).findByRole("button", { name: "Thêm mức phí" }));
+    await user.click(within(drawer).getByRole("button", { name: "Thêm mức phí" }));
+    for (const name of ["Mức phí 1", "Mức phí 2"]) {
+      await user.type(within(within(drawer).getByRole("group", { name })).getByLabelText("Phí (%)"), "15");
+    }
+    await user.click(within(drawer).getByRole("button", { name: "Lưu cấu hình" }));
+    const second = within(drawer).getByRole("group", { name: "Mức phí 2" });
+    expect(within(second).getByText("Trùng nguồn và ngày với mức phí khác")).toBeInTheDocument();
+    expect(screen.queryByText(/Đã lưu cấu hình doanh thu/)).not.toBeInTheDocument();
+
+    await user.click(within(drawer).getByRole("button", { name: "Xoá mức phí 2" }));
+    expect(within(drawer).queryByRole("group", { name: "Mức phí 2" })).not.toBeInTheDocument();
+  });
+
+  it("offers a retry when the revenue settings fail to load", async () => {
+    const user = userEvent.setup();
+    harness.server.use(
+      http.get("*/api/v1/apps/:id/revenue-settings", () =>
+        HttpResponse.json({ code: "BOOM", params: {} }, { status: 500 }),
+      ),
+    );
+    await mountSettings("/settings/apps");
+    await user.click(await screen.findByRole("button", { name: "Doanh thu tính tiền của Sort Master 3D" }));
+    const drawer = await screen.findByRole("dialog", { name: "Doanh thu tính tiền: Sort Master 3D" });
+    expect(
+      await within(drawer).findByText("Không tải được cấu hình doanh thu", {}, { timeout: SLOW_QUERY_MS }),
+    ).toBeInTheDocument();
+    expect(within(drawer).getByRole("button", { name: "Lưu cấu hình" })).toBeDisabled();
   });
 
   it("shows an empty state when every campaign has an App", async () => {

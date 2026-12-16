@@ -32,7 +32,8 @@
     "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này.",
     "CREDENTIAL_INVALID": "Nền tảng từ chối credential này. Kiểm tra lại secret rồi thử lại; chưa có gì được lưu.",
     "VALIDATION_FAILED": "Dữ liệu chưa hợp lệ. Kiểm tra các trường được đánh dấu.",
-    "MOCK_FORCED_ERROR": "Máy chủ giả lập trả lỗi."
+    "MOCK_FORCED_ERROR": "Máy chủ giả lập trả lỗi.",
+    "APP_EXISTS": "Đã có App với Store ID và OS này."
   },
   "actions": {
     "save": "Lưu",

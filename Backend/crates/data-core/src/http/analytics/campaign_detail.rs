@@ -105,7 +105,7 @@ struct CampaignHead {
     app_id: Uuid,
     os: String,
     status: String,
-    monetization: String,
+    monetization: Option<String>,
 }
 
 // The Campaign, only when its current App is inside the App Scope: a Campaign of another App does not exist here.
@@ -246,7 +246,7 @@ async fn evaluation_detail(
     lookback_days: u32,
 ) -> Result<EvaluationDetail, ApiError> {
     let os = if row.os == "ios" { Os::Ios } else { Os::Android };
-    let defaults = GateThresholds::spec_default(os, campaign.monetization == "sub");
+    let defaults = GateThresholds::spec_default(os, campaign.monetization.as_deref() == Some("sub"));
     let stored: Option<Value> = sqlx::query_scalar("SELECT thresholds FROM formula_versions WHERE id = $1")
         .bind(row.formula_version_id)
         .fetch_optional(pool)

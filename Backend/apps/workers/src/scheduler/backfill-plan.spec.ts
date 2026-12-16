@@ -9,19 +9,19 @@ const tiktok = account("tiktok", "301");
 const meta = account("meta", "101");
 
 describe("buildBackfillPlan", () => {
-  it("covers the 90 days before today, starting after the 7 day Gap window", () => {
+  it("covers the 90 days before today, starting after the 30 day Gap window", () => {
     const plan = buildBackfillPlan(meta, today, loadSchedulerConfig({}));
     expect(plan?.windowFrom).toBe("2026-09-14");
-    expect(plan?.windowTo).toBe("2026-12-05");
+    expect(plan?.windowTo).toBe("2026-11-12");
   });
 
   it("seeds 24 pending hours for a day inside the platform hourly retention", () => {
     const plan = buildBackfillPlan(
       tiktok,
       today,
-      loadSchedulerConfig({ SCHEDULER_HOURLY_RETENTION_DAYS_TIKTOK: "30" }),
+      loadSchedulerConfig({ SCHEDULER_HOURLY_RETENTION_DAYS_TIKTOK: "60" }),
     );
-    const hourly = plan?.seeds.filter((seed) => seed.reportingDate === "2026-11-20") ?? [];
+    const hourly = plan?.seeds.filter((seed) => seed.reportingDate === "2026-11-01") ?? [];
     expect(hourly.map((seed) => seed.reportingHour)).toEqual([...Array(24).keys()]);
     expect(hourly.every((seed) => !seed.hourlyUnavailable)).toBe(true);
   });
@@ -30,45 +30,52 @@ describe("buildBackfillPlan", () => {
     const plan = buildBackfillPlan(
       tiktok,
       today,
-      loadSchedulerConfig({ SCHEDULER_HOURLY_RETENTION_DAYS_TIKTOK: "30" }),
+      loadSchedulerConfig({ SCHEDULER_HOURLY_RETENTION_DAYS_TIKTOK: "60" }),
     );
     const daily = plan?.seeds.filter((seed) => seed.reportingDate === "2026-10-01") ?? [];
     expect(daily).toEqual([{ reportingDate: "2026-10-01", reportingHour: 0, hourlyUnavailable: true }]);
   });
 
   it("puts the retention boundary on the last hourly day", () => {
-    const config = loadSchedulerConfig({ SCHEDULER_HOURLY_RETENTION_DAYS_TIKTOK: "30" });
+    const config = loadSchedulerConfig({ SCHEDULER_HOURLY_RETENTION_DAYS_TIKTOK: "60" });
     const plan = buildBackfillPlan(tiktok, today, config);
-    const onBoundary = plan?.seeds.filter((seed) => seed.reportingDate === "2026-11-13") ?? [];
-    const pastBoundary = plan?.seeds.filter((seed) => seed.reportingDate === "2026-11-12") ?? [];
+    const onBoundary = plan?.seeds.filter((seed) => seed.reportingDate === "2026-10-14") ?? [];
+    const pastBoundary = plan?.seeds.filter((seed) => seed.reportingDate === "2026-10-13") ?? [];
     expect(onBoundary).toHaveLength(24);
     expect(pastBoundary).toHaveLength(1);
   });
 
-  it("counts 23 hourly days and 60 daily days for a 30 day retention", () => {
+  it("counts 30 hourly days and 30 daily days for a 60 day retention", () => {
     const plan = buildBackfillPlan(
       tiktok,
       today,
-      loadSchedulerConfig({ SCHEDULER_HOURLY_RETENTION_DAYS_TIKTOK: "30" }),
+      loadSchedulerConfig({ SCHEDULER_HOURLY_RETENTION_DAYS_TIKTOK: "60" }),
     );
-    expect(plan?.seeds).toHaveLength(23 * 24 + 60);
+    expect(plan?.seeds).toHaveLength(30 * 24 + 30);
   });
 
   it("honours a shorter backfill from configuration", () => {
-    const plan = buildBackfillPlan(meta, today, loadSchedulerConfig({ SCHEDULER_BACKFILL_DAYS: "10" }));
-    expect(plan?.windowFrom).toBe("2026-12-03");
-    expect(plan?.windowTo).toBe("2026-12-05");
+    const plan = buildBackfillPlan(meta, today, loadSchedulerConfig({ SCHEDULER_BACKFILL_DAYS: "35" }));
+    expect(plan?.windowFrom).toBe("2026-11-08");
+    expect(plan?.windowTo).toBe("2026-11-12");
   });
 });
 
 describe("backfillJobs", () => {
   const hourlyDay: BackfillDay = {
+    kind: "delivery",
     account: meta,
     reportingDate: "2026-12-04",
     hours: [3, 4],
     hourlyUnavailable: false,
   };
-  const dailyDay: BackfillDay = { account: meta, reportingDate: "2026-09-20", hours: [0], hourlyUnavailable: true };
+  const dailyDay: BackfillDay = {
+    kind: "delivery",
+    account: meta,
+    reportingDate: "2026-09-20",
+    hours: [0],
+    hourlyUnavailable: true,
+  };
 
   it("asks for exactly the pending hours of an hourly day, on the low priority backfill queue", () => {
     expect(backfillJobs([hourlyDay])[0]).toMatchObject({
@@ -101,6 +108,7 @@ describe("backfillJobs", () => {
 describe("interleaveByAccount", () => {
   it("takes at most the given number of days of each account", () => {
     const day = (acc: typeof meta, date: string): BackfillDay => ({
+      kind: "delivery",
       account: acc,
       reportingDate: date,
       hours: [0],
@@ -116,6 +124,7 @@ describe("interleaveByAccount", () => {
 
   it("serves accounts in turn so one big backfill does not starve the others", () => {
     const day = (acc: typeof meta, date: string): BackfillDay => ({
+      kind: "delivery",
       account: acc,
       reportingDate: date,
       hours: [0],

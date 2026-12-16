@@ -34,38 +34,47 @@ export function SpendRoasPanel({ daily, status, onRetry }: SpendRoasPanelProps) 
       title={t("chart.title")}
       status={status === "ready" && daily.length === 0 ? "empty" : status}
       onRetry={onRetry}
-      height={300}
+      height={340}
       legend={[
-        { label: tc("metric.spend"), color: "var(--primary)" },
-        { label: tc("metric.roasD7"), color: "var(--accent)" },
+        { label: tc("metric.roasD7"), color: "var(--chart-series-1)", shape: "line" },
+        { label: tc("metric.spend"), color: "var(--chart-series-2)" },
         { label: t("chart.immature"), color: "var(--surface-muted)", dashed: true },
       ]}
     >
       <SeriesChart
-        height={300}
+        height={340}
         ariaLabel={t("chart.aria")}
         tableHeader={t("chart.day")}
         pendingText={t("chart.pending")}
         categories={daily.map((point) => shortDate(point.date))}
         shades={pendingRanges(immature).map((range) => ({ from: range.from, to: range.to }))}
-        axisFormat={{ left: compactUsd, right: (value) => formatPercent(value, 0) }}
-        series={[
+        panes={[
           {
-            key: "spend",
-            label: tc("metric.spend"),
-            type: "bar",
-            color: "var(--primary)",
-            values: spend,
-            format: (value) => formatUsd(value),
+            label: tc("metric.roasD7"),
+            weight: 3,
+            format: (value) => formatPercent(value, 0),
+            references: [{ value: 1, label: t("chart.breakEven") }],
           },
+          { label: tc("metric.spend"), weight: 2, format: compactUsd },
+        ]}
+        series={[
           {
             key: "roas",
             label: tc("metric.roasD7"),
             type: "line",
-            color: "var(--accent)",
-            axis: "right",
+            color: "var(--chart-series-1)",
             values: roas,
             format: (value) => formatPercent(value),
+            annotate: true,
+          },
+          {
+            key: "spend",
+            label: tc("metric.spend"),
+            type: "bar",
+            color: "var(--chart-series-2)",
+            pane: 1,
+            values: spend,
+            format: (value) => formatUsd(value),
           },
         ]}
       />

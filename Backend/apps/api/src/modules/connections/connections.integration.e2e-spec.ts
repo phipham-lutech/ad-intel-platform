@@ -52,12 +52,12 @@ suite("connections against real Postgres and Redis", () => {
     await pool.query("DELETE FROM ad_accounts WHERE external_id LIKE $1", [`${TAG}%`]);
     await pool.query("DELETE FROM credentials WHERE meta ->> 'label' LIKE $1", [`${TAG}%`]);
     await pool.query("DELETE FROM adjust_app_map WHERE adjust_app_token LIKE $1", [`${TAG}%`]);
-    await pool.query("DELETE FROM apps WHERE bundle_id LIKE $1", [`${TAG}%`]);
+    await pool.query("DELETE FROM apps WHERE store_id LIKE $1", [`${TAG}%`]);
   }
 
   async function addApp(name: string): Promise<string> {
     const result = await pool.query<{ id: string }>(
-      "INSERT INTO apps (bundle_id, os, name, monetization) VALUES ($1, 'android', $2, 'iaa') RETURNING id",
+      "INSERT INTO apps (store_id, os, name, monetization) VALUES ($1, 'android', $2, 'iaa') RETURNING id",
       [`${TAG}${randomUUID()}`, name],
     );
     return result.rows[0]?.id ?? "";
@@ -159,7 +159,7 @@ suite("connections against real Postgres and Redis", () => {
       provider: "adjust",
       kind: "api_token",
       label: `${TAG}adjust`,
-      secret: { api_token: "t", app_token: "a" },
+      secret: { api_token: "t" },
     });
 
     expect(created.provider).toBe("adjust");
@@ -181,7 +181,22 @@ suite("connections against real Postgres and Redis", () => {
 
     expect(saved).toMatchObject({ app_id: one, adjust_app_token: `${TAG}tok`, os: "android" });
     expect(scoped.items.map((item) => item.app_id)).toEqual([two]);
-    expect(await mappings().adjustAppTokens()).toContain(`${TAG}tok`);
+  });
+
+  it("turns a token the worker matched into a manual one when an admin changes it", async () => {
+    const app = await addApp("Matched");
+    await pool.query("INSERT INTO adjust_app_map (app_id, adjust_app_token, source) VALUES ($1, $2, 'auto')", [
+      app,
+      `${TAG}auto`,
+    ]);
+    const service = new AdjustMappingService(mappings());
+    const listed = await service.list(AppScope.only([app]));
+    expect(listed.items).toEqual([
+      expect.objectContaining({ adjust_app_token: `${TAG}auto`, adjust_token_source: "auto" }),
+    ]);
+
+    const saved = await service.set(app, { adjust_app_token: `${TAG}hand` }, AppScope.all());
+    expect(saved).toMatchObject({ adjust_app_token: `${TAG}hand`, adjust_token_source: "manual" });
   });
 
   it("assigns an App by hand, publishes mapping.changed to the events stream and resolves the alert", async () => {

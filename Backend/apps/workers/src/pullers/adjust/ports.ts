@@ -1,7 +1,15 @@
+import type { AdjustTokenMatch, UnmappedApp } from "./app-match";
 import type { AdjustTrackedApp, CohortBatchPlan, PlannedPull } from "./plan";
 
 export interface AdjustAppDirectory {
   trackedApps(): Promise<AdjustTrackedApp[]>;
+}
+
+// Where matched Adjust app tokens land: only Apps without a token are offered, so a manual token is never replaced.
+export interface AdjustTokenStore {
+  unmappedApps(): Promise<UnmappedApp[]>;
+  heldTokens(): Promise<Set<string>>;
+  saveMatches(matches: readonly AdjustTokenMatch[]): Promise<number>;
 }
 
 export interface AdjustCredentialStore {
@@ -28,4 +36,9 @@ export interface PullEnqueuer {
 
 export interface BatchEnqueuer {
   enqueue(plan: CohortBatchPlan): Promise<"created" | "exists">;
+}
+
+// App tokens with no by-country Cohort stored on any install day of the range: the apps whose backfill is still due.
+export interface AdjustCountryCoverage {
+  uncovered(appTokens: readonly string[], range: { from: string; to: string }): Promise<string[]>;
 }

@@ -16,6 +16,7 @@ export interface AdjustReportRow {
   readonly os_name: string;
   readonly campaign_id_network: string;
   readonly creative_id_network: string | null;
+  readonly country_code: string | null;
   readonly attributed_installs: string | null;
   readonly mmp_clicks: string | null;
   readonly mmp_impressions: string | null;
@@ -76,6 +77,7 @@ export function parseAdjustReport(body: unknown, options: AdjustReportParseOptio
     os_name: dimension(row, ADJUST_DIMENSIONS.os).toLowerCase(),
     campaign_id_network: dimension(row, ADJUST_DIMENSIONS.campaign),
     creative_id_network: dimensionValueOf(row[ADJUST_DIMENSIONS.creative], ADJUST_DIMENSIONS.creative, false),
+    country_code: dimensionValueOf(row[ADJUST_DIMENSIONS.country], ADJUST_DIMENSIONS.country, false),
     attributed_installs: metric(row, ADJUST_METRICS.installs),
     mmp_clicks: metric(row, ADJUST_METRICS.clicks),
     mmp_impressions: metric(row, ADJUST_METRICS.impressions),

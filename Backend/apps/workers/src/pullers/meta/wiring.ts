@@ -1,7 +1,13 @@
 import { GraphApiClient, type ClientLogger, type FetchLike, type MetaGraphConfig } from "@adintel/platform-clients";
 
 import { createMetaPullHandler, type MetaPullOutcome } from "./handler";
-import { SqlAccountDirectory, SqlCredentialSource, SqlFxLookup, SqlWatermarkStore } from "./sql-ports";
+import {
+  SqlAccountDirectory,
+  SqlCredentialSource,
+  SqlFxLookup,
+  SqlUnlistedCampaigns,
+  SqlWatermarkStore,
+} from "./sql-ports";
 
 import type { SqlExecutor } from "./ports";
 import type { PullHandler } from "../../runtime/pull-processor";
@@ -30,6 +36,7 @@ export function buildMetaPullHandler(wiring: MetaPullWiring): PullHandler<MetaPu
     credentials: new SqlCredentialSource(wiring.sql, wiring.decrypt),
     watermarks: new SqlWatermarkStore(wiring.sql),
     fx: new SqlFxLookup(wiring.sql),
+    unlisted: new SqlUnlistedCampaigns(wiring.sql),
     ...(wiring.now === undefined ? {} : { now: wiring.now }),
     ...(wiring.logger === undefined ? {} : { logger: wiring.logger }),
   });

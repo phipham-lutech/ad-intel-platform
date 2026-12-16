@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -50,9 +51,13 @@ fn require(names: &[&str]) -> Option<Vec<String>> {
     None
 }
 
+// The clock alone is not enough: on macOS it ticks in microseconds, so two tests starting together got the same name.
+static NEXT_NAME: AtomicUsize = AtomicUsize::new(0);
+
 fn unique(prefix: &str) -> String {
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-    format!("{prefix}-{nanos}-{}", std::process::id())
+    let next = NEXT_NAME.fetch_add(1, Ordering::Relaxed);
+    format!("{prefix}-{nanos}-{}-{next}", std::process::id())
 }
 
 fn migration_up(file: &str) -> String {
@@ -96,6 +101,8 @@ impl TestSchema {
             "20261213000100_create_apps_and_ad_platforms.sql",
             "20261213000110_create_credentials_and_ad_accounts.sql",
             "20261213000230_create_fx_daily_rates.sql",
+            "20261214170001_cat_004_allow_apps_without_monetization.sql",
+            "20261214170002_cat_005_rename_apps_bundle_id_to_store_id.sql",
         ] {
             sqlx::raw_sql(&migration_up(file))
                 .execute(&pool)

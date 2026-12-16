@@ -1,13 +1,22 @@
+export { matchAdjustTokens, type AdjustMatchResult, type AdjustTokenMatch, type UnmappedApp } from "./app-match";
+export { createAdjustAppSync, type AdjustAppSyncDeps, type AppSyncOutcome } from "./app-sync";
 export { createBatchCompleteHandler, type BatchCompleteOutcome } from "./batch-complete";
 export { BullBatchEnqueuer, BullPullEnqueuer } from "./bull-enqueuers";
-export { addDays, dateRange, reportingDay, reportingHourBucket } from "./dates";
+export { addDays, dateRange, reportingDay, reportingQuarterBucket } from "./dates";
 export { PgAdjustAppDirectory } from "./pg-app-directory";
+export { PgAdjustCountryCoverage } from "./pg-country-coverage";
+export { PgAdjustCredentialStore } from "./pg-credential-store";
+export { PgAdjustTokenStore } from "./pg-token-store";
 export {
   COHORT_BATCH_JOB_NAME,
   DEFAULT_COHORT_MAX_WINDOW_DAYS,
   cohortDaysOf,
+  countryBackfillRange,
   planCohortMaturity,
+  planCohortMaturityCountry,
+  planCountryBackfill,
   planMmpHot,
+  planMmpHotCountry,
   type AdjustProfile,
   type AdjustPullData,
   type AdjustPullKind,
@@ -17,7 +26,9 @@ export {
 } from "./plan";
 export type {
   AdjustAppDirectory,
+  AdjustCountryCoverage,
   AdjustCredentialStore,
+  AdjustTokenStore,
   BatchEnqueuer,
   CohortBatchEvents,
   CohortBatchNotice,

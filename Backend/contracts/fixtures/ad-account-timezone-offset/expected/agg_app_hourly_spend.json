@@ -2,7 +2,7 @@
   {
     "reporting_date": "2026-12-12",
     "reporting_hour": 14,
-    "app_bundle_id": "com.example.puzzle",
+    "app_store_id": "com.example.puzzle",
     "os": "android",
     "platform_code": "meta",
     "spend_usd": "10.0000",
@@ -15,7 +15,7 @@
   {
     "reporting_date": "2026-12-12",
     "reporting_hour": 23,
-    "app_bundle_id": "com.example.puzzle",
+    "app_store_id": "com.example.puzzle",
     "os": "android",
     "platform_code": "meta",
     "spend_usd": "20.5000",
@@ -28,7 +28,7 @@
   {
     "reporting_date": "2026-12-13",
     "reporting_hour": 0,
-    "app_bundle_id": "com.example.puzzle",
+    "app_store_id": "com.example.puzzle",
     "os": "android",
     "platform_code": "meta",
     "spend_usd": "7.2500",
@@ -41,7 +41,7 @@
   {
     "reporting_date": "2026-12-13",
     "reporting_hour": 8,
-    "app_bundle_id": "com.example.puzzle",
+    "app_store_id": "com.example.puzzle",
     "os": "android",
     "platform_code": "meta",
     "spend_usd": "3.1000",
@@ -54,7 +54,7 @@
   {
     "reporting_date": "2026-12-13",
     "reporting_hour": 13,
-    "app_bundle_id": "com.example.puzzle",
+    "app_store_id": "com.example.puzzle",
     "os": "android",
     "platform_code": "meta",
     "spend_usd": "15.7500",

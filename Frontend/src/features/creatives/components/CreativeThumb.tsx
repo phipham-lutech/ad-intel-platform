@@ -5,14 +5,16 @@ import { cn } from "../../../components/cn";
 
 interface CreativeThumbProps {
   src: string | null;
-  size: "sm" | "md" | "fill";
+  size: "sm" | "row" | "md" | "fill" | "preview";
   className?: string | undefined;
 }
 
 const SIZES = {
   sm: "size-8",
+  row: "size-10",
   md: "size-12",
   fill: "aspect-square w-full",
+  preview: "aspect-square w-full",
 } as const;
 
 export function CreativeThumb({ src, size, className }: CreativeThumbProps) {
@@ -21,7 +23,7 @@ export function CreativeThumb({ src, size, className }: CreativeThumbProps) {
   if (src === null || failed) {
     return (
       <span aria-hidden="true" className={cn(shared, "grid place-items-center text-foreground-subtle")}>
-        <ImageIcon className={size === "fill" ? "size-8" : "size-4"} />
+        <ImageIcon className={size === "fill" || size === "preview" ? "size-8" : "size-4"} />
       </span>
     );
   }
@@ -33,7 +35,7 @@ export function CreativeThumb({ src, size, className }: CreativeThumbProps) {
       onError={() => {
         setFailed(true);
       }}
-      className={cn(shared, "object-cover")}
+      className={cn(shared, size === "preview" ? "object-contain" : "object-cover")}
     />
   );
 }

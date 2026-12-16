@@ -7,6 +7,7 @@ import { MemoryDigestIndex, MemoryObjectStore } from "../../../runtime/testing/m
 import type { AdjustTrackedApp, CohortBatchPlan, PlannedPull } from "../plan";
 import type {
   AdjustAppDirectory,
+  AdjustCountryCoverage,
   AdjustCredentialStore,
   BatchEnqueuer,
   CohortBatchEvents,
@@ -99,6 +100,17 @@ export class MemoryApps implements AdjustAppDirectory {
 
   trackedApps(): Promise<AdjustTrackedApp[]> {
     return Promise.resolve(this.apps);
+  }
+}
+
+export class MemoryCountryCoverage implements AdjustCountryCoverage {
+  asked: { tokens: string[]; from: string; to: string }[] = [];
+
+  constructor(public covered: string[] = []) {}
+
+  uncovered(appTokens: readonly string[], range: { from: string; to: string }): Promise<string[]> {
+    this.asked.push({ tokens: [...appTokens], ...range });
+    return Promise.resolve(appTokens.filter((token) => !this.covered.includes(token)));
   }
 }
 

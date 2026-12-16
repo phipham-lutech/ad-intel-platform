@@ -1,12 +1,12 @@
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 
-use super::facts::{CohortDay, DeliveryDay, RevenueStreams, SubjectFacts};
+use super::facts::{CohortDay, DeliveryDay, SubjectFacts};
 use super::window::EvalWindow;
 use crate::eval::label::{DailyPoint, GateInputs};
 use crate::eval::score::{Level, SubjectMetrics, stability_score};
 use crate::metrics::{
-    CohortTotals, DeliveryTotals, Derived, Ratio, Reading, RevenueKind, cpi, ct_cvr, hook_rate, ipm, link_ctr,
+    COUNTED_REVENUE, CohortTotals, DeliveryTotals, Derived, Ratio, Reading, cpi, ct_cvr, hook_rate, ipm, link_ctr,
     platform_cpi, roas,
 };
 
@@ -34,12 +34,12 @@ pub fn is_platform_only(facts: &SubjectFacts) -> bool {
     facts.level == Level::Creative && facts.cohort.is_empty()
 }
 
-pub fn measure(facts: &SubjectFacts, window: &EvalWindow, streams: RevenueStreams) -> Measured {
+pub fn measure(facts: &SubjectFacts, window: &EvalWindow) -> Measured {
     let platform_only = is_platform_only(facts);
     let dates = window.window_dates();
     let days: Vec<WindowDay> = dates
         .iter()
-        .map(|date| WindowDay::read(facts, *date, streams, platform_only))
+        .map(|date| WindowDay::read(facts, *date, platform_only))
         .collect();
 
     let window_delivery: DeliveryTotals = days.iter().map(|day| day.delivery).sum();
@@ -57,7 +57,7 @@ pub fn measure(facts: &SubjectFacts, window: &EvalWindow, streams: RevenueStream
         }
     } else {
         SubjectMetrics {
-            roas: roas(RevenueKind::All, &window_cohort, &window_delivery),
+            roas: roas(COUNTED_REVENUE, &window_cohort, &window_delivery),
             cpi: cpi(&window_delivery, &window_cohort),
             ipm: ipm(&window_delivery, &window_cohort),
             retention: retention(facts, &dates, &days, &window_cohort),
@@ -95,7 +95,7 @@ struct WindowDay {
 }
 
 impl WindowDay {
-    fn read(facts: &SubjectFacts, date: NaiveDate, streams: RevenueStreams, platform_only: bool) -> Self {
+    fn read(facts: &SubjectFacts, date: NaiveDate, platform_only: bool) -> Self {
         let delivery: DeliveryTotals = facts
             .delivery
             .iter()
@@ -104,7 +104,7 @@ impl WindowDay {
             .sum();
         let spent = delivery.spend_usd != Reading::ZERO;
         let cohort = match facts.cohort.iter().find(|row| row.install_date == date) {
-            Some(row) => cohort_totals(row, streams),
+            Some(row) => cohort_totals(row),
             // A day with Spend and no Cohort row is a day the MMP has not reported; a day with no Spend has nothing to
             // report.
             None if spent => PENDING_COHORT,
@@ -126,7 +126,7 @@ impl WindowDay {
             };
         }
         DailyPoint {
-            roas: roas(RevenueKind::All, &self.cohort, &self.delivery),
+            roas: roas(COUNTED_REVENUE, &self.cohort, &self.delivery),
             ipm: ipm(&self.delivery, &self.cohort),
             spend_usd: self.delivery.spend_usd,
         }
@@ -138,6 +138,7 @@ const PENDING_COHORT: CohortTotals = CohortTotals {
     ad_revenue: Reading::Pending,
     iap_revenue: Reading::Pending,
     sub_revenue: Reading::Pending,
+    counted_revenue: Reading::Pending,
 };
 
 fn count(value: i64) -> Reading {
@@ -159,19 +160,13 @@ fn delivery_totals(row: &DeliveryDay) -> DeliveryTotals {
     }
 }
 
-fn cohort_totals(row: &CohortDay, streams: RevenueStreams) -> CohortTotals {
-    let stream = |used: bool, value: Option<Decimal>| {
-        if used {
-            Reading::from_option(value)
-        } else {
-            Reading::ZERO
-        }
-    };
+fn cohort_totals(row: &CohortDay) -> CohortTotals {
     CohortTotals {
         attributed_installs: optional_count(row.attributed_installs),
-        ad_revenue: stream(streams.ad, row.ad_rev),
-        iap_revenue: stream(streams.iap, row.iap_rev),
-        sub_revenue: stream(streams.sub, row.sub_rev),
+        ad_revenue: Reading::from_option(row.ad_rev),
+        iap_revenue: Reading::from_option(row.iap_rev),
+        sub_revenue: Reading::from_option(row.sub_rev),
+        counted_revenue: Reading::from_option(row.counted_rev),
     }
 }
 
@@ -287,12 +282,6 @@ mod tests {
         EvalWindow::new(day("2026-12-14"), CohortAge::D7)
     }
 
-    const ALL: RevenueStreams = RevenueStreams {
-        ad: true,
-        iap: true,
-        sub: true,
-    };
-
     fn delivery(date: NaiveDate, spend: &str) -> DeliveryDay {
         DeliveryDay {
             date,
@@ -312,6 +301,7 @@ mod tests {
             ad_rev: revenue.map(d),
             iap_rev: Some(Decimal::ZERO),
             sub_rev: Some(Decimal::ZERO),
+            counted_rev: revenue.map(d),
             retained_users: None,
         }
     }
@@ -341,7 +331,7 @@ mod tests {
     #[test]
     fn roas_cpi_and_ipm_are_ratios_of_window_sums() {
         let (delivery, cohort) = full_window("100", 50, "70");
-        let measured = measure(&facts(Level::Campaign, delivery, cohort), &window(), ALL);
+        let measured = measure(&facts(Level::Campaign, delivery, cohort), &window());
 
         assert_eq!(measured.metrics.roas, Derived::Value(d("0.7")));
         assert_eq!(measured.metrics.cpi, Derived::Value(d("2")));
@@ -358,7 +348,7 @@ mod tests {
         delivery[0].spend_usd = d("900");
         let cohort: Vec<CohortDay> = dates.iter().map(|date| cohort(*date, Some(10), Some("50"))).collect();
 
-        let measured = measure(&facts(Level::Campaign, delivery, cohort), &window(), ALL);
+        let measured = measure(&facts(Level::Campaign, delivery, cohort), &window());
 
         // 700 revenue over 2,200 spend, not the mean of the daily ratios
         assert_eq!(measured.metrics.roas.value().unwrap().round_dp(4), d("0.3182"));
@@ -369,7 +359,7 @@ mod tests {
         let (delivery, mut cohort) = full_window("100", 50, "70");
         cohort.remove(3);
 
-        let measured = measure(&facts(Level::Campaign, delivery, cohort), &window(), ALL);
+        let measured = measure(&facts(Level::Campaign, delivery, cohort), &window());
 
         assert_eq!(measured.metrics.roas, Derived::Pending);
         assert_eq!(measured.metrics.stability, Derived::Pending);
@@ -380,34 +370,38 @@ mod tests {
     #[test]
     fn a_missing_revenue_figure_is_pending_not_zero() {
         let (delivery, mut cohort) = full_window("100", 50, "70");
+        // Postgres's counted_revenue is NULL as soon as a figure that counts is missing.
         cohort[5].ad_rev = None;
+        cohort[5].counted_rev = None;
 
-        let measured = measure(&facts(Level::Campaign, delivery, cohort), &window(), ALL);
+        let measured = measure(&facts(Level::Campaign, delivery, cohort), &window());
 
         assert_eq!(measured.metrics.roas, Derived::Pending);
         assert_eq!(measured.metrics.cpi, Derived::Value(d("2")));
     }
 
     #[test]
-    fn only_the_revenue_streams_of_the_monetization_are_read() {
+    fn roas_reads_the_money_the_database_worked_out_not_the_gross_streams() {
         let (delivery, mut cohort) = full_window("100", 50, "70");
-        cohort[2].iap_rev = None;
-        cohort[2].sub_rev = None;
-        let ads_only = RevenueStreams {
-            ad: true,
-            iap: false,
-            sub: false,
-        };
+        for row in &mut cohort {
+            row.iap_rev = Some(d("900"));
+            row.counted_rev = Some(d("35"));
+        }
+        cohort[4].sub_rev = None;
 
-        let measured = measure(&facts(Level::Campaign, delivery, cohort), &window(), ads_only);
+        let measured = measure(&facts(Level::Campaign, delivery.clone(), cohort.clone()), &window());
+        assert_eq!(measured.metrics.roas, Derived::Value(d("0.35")));
+        assert!(!measured.gates.has_pending);
 
-        assert_eq!(measured.metrics.roas, Derived::Value(d("0.7")));
+        cohort[2].counted_rev = None;
+        let pending = measure(&facts(Level::Campaign, delivery, cohort), &window());
+        assert_eq!(pending.metrics.roas, Derived::Pending);
     }
 
     #[test]
     fn a_creative_without_cohort_rows_is_platform_only() {
         let (delivery, _) = full_window("100", 50, "70");
-        let measured = measure(&facts(Level::Creative, delivery, Vec::new()), &window(), ALL);
+        let measured = measure(&facts(Level::Creative, delivery, Vec::new()), &window());
 
         assert!(measured.platform_only);
         assert_eq!(measured.metrics.roas, Derived::None);
@@ -423,7 +417,7 @@ mod tests {
     #[test]
     fn a_campaign_is_never_platform_only() {
         let (delivery, _) = full_window("100", 50, "70");
-        let measured = measure(&facts(Level::Campaign, delivery, Vec::new()), &window(), ALL);
+        let measured = measure(&facts(Level::Campaign, delivery, Vec::new()), &window());
 
         assert!(!measured.platform_only);
         assert_eq!(measured.metrics.roas, Derived::Pending);
@@ -435,7 +429,7 @@ mod tests {
         for row in &mut delivery {
             row.hook_views = None;
         }
-        let measured = measure(&facts(Level::Creative, delivery, Vec::new()), &window(), ALL);
+        let measured = measure(&facts(Level::Creative, delivery, Vec::new()), &window());
 
         assert_eq!(measured.metrics.hook_rate, Derived::None);
     }
@@ -443,27 +437,19 @@ mod tests {
     #[test]
     fn retention_is_none_until_adjust_returns_it_and_pending_when_partial() {
         let (delivery, mut cohort) = full_window("100", 50, "70");
-        let none = measure(
-            &facts(Level::Campaign, delivery.clone(), cohort.clone()),
-            &window(),
-            ALL,
-        );
+        let none = measure(&facts(Level::Campaign, delivery.clone(), cohort.clone()), &window());
         assert_eq!(none.metrics.retention, Derived::None);
 
         for row in cohort.iter_mut().take(7) {
             row.retained_users = Some(10);
         }
-        let partial = measure(
-            &facts(Level::Campaign, delivery.clone(), cohort.clone()),
-            &window(),
-            ALL,
-        );
+        let partial = measure(&facts(Level::Campaign, delivery.clone(), cohort.clone()), &window());
         assert_eq!(partial.metrics.retention, Derived::Pending);
 
         for row in &mut cohort {
             row.retained_users = Some(10);
         }
-        let complete = measure(&facts(Level::Campaign, delivery, cohort), &window(), ALL);
+        let complete = measure(&facts(Level::Campaign, delivery, cohort), &window());
         // 140 retained of 700 installs
         assert_eq!(complete.metrics.retention, Derived::Value(d("20")));
     }
@@ -478,7 +464,7 @@ mod tests {
             cohort.push(self::cohort(date, Some(50), Some("1")));
         }
 
-        let measured = measure(&facts(Level::Campaign, delivery, cohort), &window(), ALL);
+        let measured = measure(&facts(Level::Campaign, delivery, cohort), &window());
 
         assert_eq!(measured.gates.active_days, 21);
         assert_eq!(measured.gates.spend_usd, Reading::Known(d("2100")));
@@ -494,7 +480,7 @@ mod tests {
         let (delivery, mut cohort) = full_window("100", 50, "70");
         cohort[13].attributed_installs = None;
 
-        let measured = measure(&facts(Level::Campaign, delivery, cohort), &window(), ALL);
+        let measured = measure(&facts(Level::Campaign, delivery, cohort), &window());
 
         assert_eq!(measured.gates.installs, Reading::Pending);
     }
@@ -502,14 +488,14 @@ mod tests {
     #[test]
     fn a_platform_only_creative_counts_click_through_installs_for_g3() {
         let (delivery, _) = full_window("100", 50, "70");
-        let measured = measure(&facts(Level::Creative, delivery, Vec::new()), &window(), ALL);
+        let measured = measure(&facts(Level::Creative, delivery, Vec::new()), &window());
 
         assert_eq!(measured.gates.installs, Reading::Known(d("560")));
     }
 
     #[test]
     fn days_without_delivery_have_zero_spend_and_no_ratio() {
-        let measured = measure(&facts(Level::Campaign, Vec::new(), Vec::new()), &window(), ALL);
+        let measured = measure(&facts(Level::Campaign, Vec::new(), Vec::new()), &window());
 
         assert_eq!(measured.daily[0].spend_usd, Reading::ZERO);
         assert_eq!(measured.daily[0].roas, Derived::None);

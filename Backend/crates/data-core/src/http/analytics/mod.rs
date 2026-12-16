@@ -22,6 +22,7 @@ mod campaign_list;
 mod cohort;
 mod cohort_curve;
 pub mod config;
+mod creative_detail;
 mod creative_list;
 mod delivery;
 mod error;
@@ -31,6 +32,7 @@ mod input;
 mod output;
 mod overview;
 mod paging;
+mod report;
 
 pub use auth::InternalToken;
 pub use config::{AnalyticsConfig, Availability, ConfigError, Missing};
@@ -51,6 +53,9 @@ pub fn router(state: AnalyticsState, token: &str) -> Router {
         .route("/internal/analytics/campaign-detail", post(campaign_detail::handle))
         .route("/internal/analytics/creative-list", post(creative_list::handle))
         .route("/internal/analytics/cohort-curve", post(cohort_curve::handle))
+        .route("/internal/analytics/daily-report", post(report::daily::handle))
+        .route("/internal/analytics/country-report", post(report::country::handle))
+        .route("/internal/analytics/creative-detail", post(creative_detail::handle))
         .with_state(state)
         .layer(middleware::from_fn_with_state(
             InternalToken::new(token),

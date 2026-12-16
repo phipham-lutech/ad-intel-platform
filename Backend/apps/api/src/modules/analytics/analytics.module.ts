@@ -23,5 +23,6 @@ import type { Pool } from "pg";
       inject: [PG_POOL],
     },
   ],
+  exports: [AnalyticsService],
 })
 export class AnalyticsModule {}

@@ -1,0 +1,205 @@
+{
+  "valid": {
+    "detail": {
+      "schema_version": 1,
+      "creative_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c6d",
+      "first_delivery_date": "2026-10-15",
+      "last_delivery_date": "2026-12-07",
+      "last_synced_at": "2026-12-14T02:15:00.000Z",
+      "delivery": {
+        "spend_usd": "100",
+        "impressions": {
+          "value": "20000",
+          "pending": false
+        },
+        "link_clicks": {
+          "value": "400",
+          "pending": false
+        },
+        "cpm": {
+          "value": "5",
+          "pending": false
+        },
+        "ctr": {
+          "value": "0.02",
+          "pending": false
+        },
+        "cpc": {
+          "value": "0.25",
+          "pending": false
+        },
+        "installs": {
+          "value": "50",
+          "pending": false
+        },
+        "platform_installs": {
+          "value": "50",
+          "pending": false
+        },
+        "cpi": {
+          "value": "2",
+          "pending": false
+        },
+        "ipm": {
+          "value": "2.5",
+          "pending": false
+        },
+        "platform_cpi": {
+          "value": "2",
+          "pending": false
+        },
+        "hook_rate": {
+          "value": null,
+          "pending": false
+        },
+        "earned_d0": {
+          "ad": {
+            "value": null,
+            "pending": true
+          },
+          "iap": {
+            "value": null,
+            "pending": true
+          },
+          "sub": {
+            "value": null,
+            "pending": true
+          },
+          "counted": {
+            "value": null,
+            "pending": true
+          }
+        },
+        "roas_d0": {
+          "ad": {
+            "value": null,
+            "pending": true
+          },
+          "iap": {
+            "value": null,
+            "pending": true
+          },
+          "sub": {
+            "value": null,
+            "pending": true
+          },
+          "counted": {
+            "value": null,
+            "pending": true
+          }
+        },
+        "earned_dn": {
+          "ad": {
+            "value": "100",
+            "pending": false
+          },
+          "iap": {
+            "value": "0",
+            "pending": false
+          },
+          "sub": {
+            "value": "15",
+            "pending": false
+          },
+          "counted": {
+            "value": "115",
+            "pending": false
+          }
+        },
+        "roas_dn": {
+          "ad": {
+            "value": "1",
+            "pending": false
+          },
+          "iap": {
+            "value": "0",
+            "pending": false
+          },
+          "sub": {
+            "value": "0.15",
+            "pending": false
+          },
+          "counted": {
+            "value": "1.15",
+            "pending": false
+          }
+        },
+        "dn_age": null
+      },
+      "hook_rate_percent": {
+        "value": null,
+        "pending": false
+      },
+      "campaigns": [
+        {
+          "campaign_id": "3eb19f4b-6a5d-4c8e-8faa-4b5c6d7e8f90",
+          "name": "Puzzle Meta Winner",
+          "platform_code": "meta",
+          "app_id": "1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e",
+          "os": "android",
+          "status": "ACTIVE",
+          "spend_usd": "490",
+          "impressions": 98000
+        }
+      ],
+      "ads": [
+        {
+          "ad_id": "4fc2a05c-7b6e-4d9f-9abb-5c6d7e8f9012",
+          "external_id": "120210000000000077",
+          "name": "Ad 1",
+          "status": "ACTIVE",
+          "campaign_id": "3eb19f4b-6a5d-4c8e-8faa-4b5c6d7e8f90",
+          "campaign_name": "Puzzle Meta Winner",
+          "spend_usd": "490"
+        }
+      ],
+      "hook_rate_by_platform": [
+        {
+          "platform_code": "meta",
+          "hook_rate_percent": {
+            "value": "30",
+            "pending": false
+          }
+        },
+        {
+          "platform_code": "tiktok",
+          "hook_rate_percent": {
+            "value": "20",
+            "pending": false
+          }
+        }
+      ]
+    }
+  },
+  "invalid": {
+    "external_id_with_space": {
+      "base": "detail",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/ads/0/external_id",
+          "value": "12 34"
+        }
+      ]
+    },
+    "campaign_without_app": {
+      "base": "detail",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/campaigns/0/app_id",
+          "value": null
+        }
+      ]
+    },
+    "platform_hook_rate_without_platform": {
+      "base": "detail",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/hook_rate_by_platform/0/platform_code"
+        }
+      ]
+    }
+  }
+}

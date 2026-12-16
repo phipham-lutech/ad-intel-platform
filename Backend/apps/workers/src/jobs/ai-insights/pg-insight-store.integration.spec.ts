@@ -91,7 +91,7 @@ suite("PgInsightStore against Postgres", () => {
   beforeAll(async () => {
     pool = new Pool({ connectionString: url ?? "" });
     store = new PgInsightStore(pool);
-    await pool.query("INSERT INTO apps (id, bundle_id, os, name, monetization) VALUES ($1, $2, 'android', $3, 'iaa')", [
+    await pool.query("INSERT INTO apps (id, store_id, os, name, monetization) VALUES ($1, $2, 'android', $3, 'iaa')", [
       appId,
       `com.example.insight${randomUUID().slice(0, 8)}`,
       "Insight store test",

@@ -5,7 +5,10 @@ export type SchedulerTier = "hot" | "stabilization" | "backfill";
 
 export type PullGranularity = "hourly" | "daily";
 
-export type PullKind = "delivery" | "structure";
+export type PullKind = "delivery" | "delivery_country" | "structure";
+
+// The platforms with a by-country delivery pull.
+export const COUNTRY_PLATFORMS: ReadonlySet<string> = new Set(["meta"]);
 
 // The job data the scheduler hands to the pullers. platform, accountId, date and kind are the base of every pull job
 // (runtime pull-processor); the rest is the contract between the scheduler and ING-003..005:
@@ -55,6 +58,23 @@ export function deliveryJob(
     ...(extra.hours === undefined ? {} : { hours: [...extra.hours] }),
   };
   return { queue, data, dedupeId: dedupeIdOf(extra.scope ?? tier, data) };
+}
+
+// One day by country: the platform answers day totals only, so the job has no granularity nor hours.
+export function deliveryCountryJob(
+  queue: QueueName,
+  tier: SchedulerTier,
+  account: TrackedAccount,
+  date: string,
+): PullJobSpec {
+  const data: ScheduledPullData = {
+    platform: account.platform,
+    accountId: account.externalId,
+    date,
+    kind: "delivery_country",
+    tier,
+  };
+  return { queue, data, dedupeId: dedupeIdOf(tier, data) };
 }
 
 export function structureJob(account: TrackedAccount, date: string): PullJobSpec {

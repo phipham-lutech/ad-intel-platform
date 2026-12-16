@@ -10,6 +10,8 @@
 //     the event was handled.
 //   - `mapping.changed`: the fact rows of the Campaign take its App, then both Apps are rolled up again.
 //   - `spend.revised`: the revised date is rolled up at once, without waiting for the next pass.
+//   - A moved Creative link (platform media linked, re-linked, merged or split; an Ad pointed at another media): the
+//     database queues it and every pass recomputes the Creatives it touched (see `relink`).
 // Whatever changes an App's rollup also clears that App's Cost Export cache (see `cache`).
 //
 // Every transaction takes one advisory lock, so passes never interleave, and recomputes from the facts with
@@ -29,6 +31,8 @@ mod dirty;
 mod events;
 mod fx;
 mod mapping;
+mod relink;
+pub mod repair;
 mod report;
 pub mod runtime;
 mod watermark;
@@ -89,6 +93,7 @@ impl Rollup {
             .await?
             .map(|rolled_up| rolled_up - self.config.overlap);
         let mut report = self.reprice_stale(since).await?;
+        report.merge(self.refresh_relinked().await?);
         let days: Vec<(NaiveDate, DateTime<Utc>)> = sqlx::query_as(
             "SELECT reporting_date, max(observed_at) FROM fact_delivery_hourly \
              WHERE $1::timestamptz IS NULL OR observed_at > $1 GROUP BY reporting_date ORDER BY reporting_date",
@@ -112,7 +117,7 @@ impl Rollup {
             let changed = applied.changed_apps.clone();
             let mut chunk_report = applied.into_report(0);
             match self.clear_cache(&changed).await {
-                Ok(bundles) => chunk_report.invalidated_bundles = bundles,
+                Ok(store_ids) => chunk_report.invalidated_store_ids = store_ids,
                 Err(err) => tracing::warn!(%err, "rollup could not clear the Cost Export cache"),
             }
             report.merge(chunk_report);
@@ -169,7 +174,7 @@ impl Rollup {
         tx.commit().await?;
         extra_apps.extend(applied.changed_apps.iter().copied());
         let mut report = applied.into_report(facts_updated);
-        report.invalidated_bundles = self.clear_cache(&extra_apps).await?;
+        report.invalidated_store_ids = self.clear_cache(&extra_apps).await?;
         Ok(report)
     }
 
@@ -178,12 +183,12 @@ impl Rollup {
             return Ok(BTreeSet::new());
         }
         let ids: Vec<Uuid> = apps.iter().copied().collect();
-        let bundles: Vec<String> = sqlx::query_scalar("SELECT DISTINCT bundle_id FROM apps WHERE id = ANY($1)")
+        let store_ids: Vec<String> = sqlx::query_scalar("SELECT DISTINCT store_id FROM apps WHERE id = ANY($1)")
             .bind(&ids)
             .fetch_all(&self.pool)
             .await?;
-        self.cache.invalidate(&bundles).await?;
-        Ok(bundles.into_iter().collect())
+        self.cache.invalidate(&store_ids).await?;
+        Ok(store_ids.into_iter().collect())
     }
 }
 

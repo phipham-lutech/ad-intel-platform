@@ -1,4 +1,4 @@
-import { BrandMark } from "../../../components/BrandMark";
+import { Brand } from "../../../components/Brand";
 import { cn } from "../../../components/cn";
 
 import type { ReactNode } from "react";
@@ -13,10 +13,7 @@ interface AuthLayoutProps {
 export function AuthLayout({ title, subtitle, wide = false, children }: AuthLayoutProps) {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-background px-4 py-10">
-      <div className="flex items-center gap-2">
-        <BrandMark size={22} />
-        <span className="text-section">AdIntel</span>
-      </div>
+      <Brand />
       <div
         className={cn(
           "w-full rounded-panel border border-border bg-surface p-6",

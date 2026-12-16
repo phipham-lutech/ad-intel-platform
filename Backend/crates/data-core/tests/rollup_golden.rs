@@ -41,7 +41,7 @@ fn count(value: &Value, key: &str) -> Option<i64> {
     value[key].as_i64()
 }
 
-// Seeds the Ad Account, the Apps and Campaigns of the context and its FX Rates. Returns the App ids by bundle.
+// Seeds the Ad Account, the Apps and Campaigns of the context and its FX Rates. Returns the App ids by store_id.
 async fn seed_context(db: &TestDb, context: &Value) -> (AccountContext, BTreeMap<String, Uuid>) {
     let account = &context["ad_account"];
     let seeded = db
@@ -54,8 +54,8 @@ async fn seed_context(db: &TestDb, context: &Value) -> (AccountContext, BTreeMap
         .await;
     let mut apps = BTreeMap::new();
     for campaign in context["campaigns"].as_array().unwrap() {
-        let app = match campaign["app_bundle_id"].as_str() {
-            Some(bundle) => Some(seed_app_once(db, &mut apps, bundle, &text(campaign, "os")).await),
+        let app = match campaign["app_store_id"].as_str() {
+            Some(store_id) => Some(seed_app_once(db, &mut apps, store_id, &text(campaign, "os")).await),
             None => None,
         };
         db.seed_campaign(&seeded, &text(campaign, "external_id"), app).await;
@@ -64,12 +64,12 @@ async fn seed_context(db: &TestDb, context: &Value) -> (AccountContext, BTreeMap
     (seeded, apps)
 }
 
-async fn seed_app_once(db: &TestDb, apps: &mut BTreeMap<String, Uuid>, bundle: &str, os: &str) -> Uuid {
-    if let Some(id) = apps.get(bundle) {
+async fn seed_app_once(db: &TestDb, apps: &mut BTreeMap<String, Uuid>, store_id: &str, os: &str) -> Uuid {
+    if let Some(id) = apps.get(store_id) {
         return *id;
     }
-    let id = db.seed_app(bundle, os).await;
-    apps.insert(bundle.to_owned(), id);
+    let id = db.seed_app(store_id, os).await;
+    apps.insert(store_id.to_owned(), id);
     id
 }
 
@@ -152,7 +152,7 @@ type StoredFact = (
 // row takes the OS of its App when the rollup reads it: the fixtures' fact OS is compared as that effective OS.
 async fn assert_facts(db: &TestDb, expected: &Value) {
     let stored: Vec<StoredFact> = sqlx::query_as(
-        "SELECT f.reporting_date::text, f.reporting_hour, d.external_id, a.bundle_id, coalesce(f.os, a.os), \
+        "SELECT f.reporting_date::text, f.reporting_hour, d.external_id, a.store_id, coalesce(f.os, a.os), \
                     f.spend_original, \
                     f.fx_rate_applied, f.fx_provisional, f.spend_usd \
              FROM fact_delivery_hourly f JOIN ads d ON d.id = f.ad_id LEFT JOIN apps a ON a.id = f.app_id \
@@ -163,8 +163,8 @@ async fn assert_facts(db: &TestDb, expected: &Value) {
     .unwrap();
     let stored: Vec<(FactKey, FactMoney)> = stored
         .into_iter()
-        .map(|(day, hour, ad, bundle, os, original, rate, provisional, usd)| {
-            ((day, hour, ad, bundle, os), (original, rate, provisional, usd))
+        .map(|(day, hour, ad, store_id, os, original, rate, provisional, usd)| {
+            ((day, hour, ad, store_id, os), (original, rate, provisional, usd))
         })
         .collect();
     let wanted: Vec<(FactKey, FactMoney)> = expected
@@ -177,7 +177,7 @@ async fn assert_facts(db: &TestDb, expected: &Value) {
                     text(row, "reporting_date"),
                     i16::try_from(row["reporting_hour"].as_i64().unwrap()).unwrap(),
                     text(row, "ad_external_id"),
-                    row["app_bundle_id"].as_str().map(str::to_owned),
+                    row["app_store_id"].as_str().map(str::to_owned),
                     row["os"].as_str().map(str::to_owned),
                 ),
                 (
@@ -204,7 +204,7 @@ async fn assert_hourly(db: &TestDb, expected: &Value) {
                 .iter()
                 .map(|(currency, amount)| (currency.clone(), dec(amount.as_str().unwrap())))
                 .collect();
-            let key = (row.day, row.hour, row.bundle, row.os, row.platform);
+            let key = (row.day, row.hour, row.store_id, row.os, row.platform);
             (key, row.spend_usd, by_currency, row.impressions, row.link_clicks)
         })
         .collect();
@@ -222,7 +222,7 @@ async fn assert_hourly(db: &TestDb, expected: &Value) {
             let key = (
                 text(row, "reporting_date"),
                 i16::try_from(row["reporting_hour"].as_i64().unwrap()).unwrap(),
-                text(row, "app_bundle_id"),
+                text(row, "app_store_id"),
                 text(row, "os"),
                 text(row, "platform_code"),
             );
@@ -239,14 +239,14 @@ async fn assert_hourly(db: &TestDb, expected: &Value) {
     assert_eq!(stored, wanted);
 }
 
-// Cost Export caches are kept per bundle; every bundle the fixture lists must have been cleared by the step.
+// Cost Export caches are kept per Store ID; every Store ID the fixture lists must have been cleared by the step.
 fn assert_cleared(cache: &MemoryCostExportCacheHandle, before: &BTreeMap<String, u64>, expected: &Value) {
     for entry in expected.as_array().unwrap() {
-        let bundle = text(entry, "app_bundle_id");
-        let earlier = before.get(&bundle).copied().unwrap_or_default();
+        let store_id = text(entry, "app_store_id");
+        let earlier = before.get(&store_id).copied().unwrap_or_default();
         assert!(
-            cache.generation(&bundle) > earlier,
-            "the Cost Export cache of {bundle} was cleared"
+            cache.generation(&store_id) > earlier,
+            "the Cost Export cache of {store_id} was cleared"
         );
     }
 }
@@ -255,7 +255,7 @@ type MemoryCostExportCacheHandle = std::sync::Arc<data_core::rollup::MemoryCostE
 
 fn generations(cache: &MemoryCostExportCacheHandle, apps: &BTreeMap<String, Uuid>) -> BTreeMap<String, u64> {
     apps.keys()
-        .map(|bundle| (bundle.clone(), cache.generation(bundle)))
+        .map(|store_id| (store_id.clone(), cache.generation(store_id)))
         .collect()
 }
 
@@ -361,7 +361,7 @@ async fn campaign_without_app_id_stays_out_until_assigned_then_takes_the_app_and
 
     let event = fixture(case, "input/step-2/mapping_changed_event.json");
     let mut apps = BTreeMap::new();
-    let app = seed_app_once(&db, &mut apps, &text(&event, "app_bundle_id"), &text(&event, "os")).await;
+    let app = seed_app_once(&db, &mut apps, &text(&event, "app_store_id"), &text(&event, "os")).await;
     let before = generations(&cache, &apps);
     let campaign_external_id = text(&event, "campaign_external_id");
     assign_app(&db, &campaign_external_id, Some(app)).await;

@@ -25,7 +25,8 @@ pub struct TrustBasis {
 //   - Coverage: Watermark hours that are ok over the hours expected, summed over its Ad Accounts;
 //   - Freshness: the age of the latest sync of any of them, against the SLA of the tier of the subject's latest day of
 //     delivery;
-//   - Revision Stability: the Spend revisions of the last 7 days over the Spend of the same Ad Accounts.
+//   - Revision Stability: the Spend revisions of the Spend revision window over the Spend of the same Ad
+//     Accounts in that window.
 pub fn trust_basis(
     subject: &SubjectFacts,
     accounts: &BTreeMap<String, AccountTrustFacts>,
@@ -34,7 +35,7 @@ pub fn trust_basis(
 ) -> TrustBasis {
     let mut ok_hours = 0_u32;
     let mut expected_hours = 0_u32;
-    let mut spend_7d_usd = Decimal::ZERO;
+    let mut spend_window_usd = Decimal::ZERO;
     let mut revisions = Vec::new();
     let mut last_synced_at: Option<DateTime<Utc>> = None;
     for account_id in &subject.ad_account_ids {
@@ -43,7 +44,7 @@ pub fn trust_basis(
         };
         ok_hours = ok_hours.saturating_add(account.ok_hours);
         expected_hours = expected_hours.saturating_add(account.expected_hours);
-        spend_7d_usd = spend_7d_usd.saturating_add(account.spend_7d_usd);
+        spend_window_usd = spend_window_usd.saturating_add(account.spend_window_usd);
         revisions.extend(account.revisions.iter().copied());
         last_synced_at = last_synced_at.max(account.last_synced_at);
     }
@@ -56,7 +57,7 @@ pub fn trust_basis(
             expected_hours,
             tier: tier_of(subject, eval_date),
             last_sync_age,
-            spend_7d_usd,
+            spend_window_usd,
             revisions,
         },
         last_synced_at,
@@ -108,7 +109,7 @@ pub fn account_facts(
     days: &[WatermarkDay],
     window: &EvalWindow,
     as_of: DateTime<Utc>,
-    spend_7d_usd: Decimal,
+    spend_window_usd: Decimal,
     revisions: Vec<SpendRevision>,
 ) -> AccountTrustFacts {
     let mut ok_hours = 0_u32;
@@ -130,7 +131,7 @@ pub fn account_facts(
         ok_hours,
         expected_hours: expected,
         last_synced_at,
-        spend_7d_usd,
+        spend_window_usd,
         revisions,
     }
 }
@@ -177,7 +178,7 @@ mod tests {
             ok_hours: ok,
             expected_hours: expected,
             last_synced_at: synced,
-            spend_7d_usd: d(spend),
+            spend_window_usd: d(spend),
             revisions: vec![SpendRevision {
                 old_spend_usd: d("100"),
                 new_spend_usd: d("110"),
@@ -205,7 +206,7 @@ mod tests {
 
         assert_eq!(basis.inputs.ok_hours, 400);
         assert_eq!(basis.inputs.expected_hours, 672);
-        assert_eq!(basis.inputs.spend_7d_usd, d("750"));
+        assert_eq!(basis.inputs.spend_window_usd, d("750"));
         assert_eq!(basis.inputs.revisions.len(), 2);
         assert_eq!(basis.last_synced_at, Some(at(2)));
         assert_eq!(basis.inputs.last_sync_age, Duration::from_secs(3_600));
@@ -221,8 +222,10 @@ mod tests {
         };
 
         assert_eq!(tier("2026-12-13"), Tier::Hot);
-        assert_eq!(tier("2026-12-09"), Tier::Stabilization);
-        assert_eq!(tier("2026-11-01"), Tier::CohortMaturity);
+        assert_eq!(tier("2026-12-07"), Tier::Hot);
+        assert_eq!(tier("2026-12-06"), Tier::Stabilization);
+        assert_eq!(tier("2026-11-14"), Tier::Stabilization);
+        assert_eq!(tier("2026-11-13"), Tier::CohortMaturity);
     }
 
     #[test]

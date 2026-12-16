@@ -1,21 +1,28 @@
 :root {
-  --background: #f6f8fc;
+  --background: #f7f8fb;
   --surface: #ffffff;
-  --surface-muted: #eef1f5;
-  --border: #e4e7ec;
-  --border-strong: #d0d5dd;
+  --surface-muted: #eef1f8;
+  --border: #dfe3ee;
+  --border-strong: #c9d0e0;
 
-  --foreground: #111a2e;
-  --foreground-muted: #5b6678;
+  --foreground: #0f172a;
+  --foreground-muted: #55607a;
   --foreground-subtle: #8a94a6;
 
-  --primary: #2f5ec4;
-  --primary-hover: #244ba0;
+  --primary: #2547e8;
+  --primary-hover: #1d3bc7;
   --primary-foreground: #ffffff;
-  --primary-soft: #e8effc;
-  --primary-soft-fg: #1e3f8a;
+  --primary-soft: #e8edfc;
+  --primary-soft-fg: #1b338f;
   --accent: #4d8bf3;
   --accent-light: #77c3fc;
+
+  --logo-light: #74c4fc;
+  --logo-mid: #4a8cf3;
+  --logo-deep: #2f5dc4;
+  --brand-deep: #1e3f86;
+  --on-brand-accent-hover: #9ad4fd;
+  --on-brand-danger: #fda29b;
 
   --success: #11743a;
   --success-soft: #e7f6ec;
@@ -25,23 +32,35 @@
   --destructive-soft: #fdecec;
   --neutral-badge: #eef1f5;
   --neutral-badge-fg: #475467;
-  --focus-ring: #2f5ec4;
+  --focus-ring: #2547e8;
 
-  --platform-meta: #2f5ec4;
+  --chart-series-1: #2547e8;
+  --chart-series-2: #4d8bf3;
+  --chart-series-3: #7c3aed;
+  --chart-negative: #e0624f;
+
+  --platform-meta: #2563eb;
   --platform-google: #0e9384;
-  --platform-tiktok: #7a5af8;
+  --platform-tiktok: #c026d3;
+
+  --menu-violet: #7c3aed;
+  --menu-sky: #0284c7;
+  --menu-pink: #db2777;
+  --menu-emerald: #059669;
+  --menu-amber: #d97706;
+  --menu-slate: #64748b;
 
   --font-ui: "Be Vietnam Pro", system-ui, sans-serif;
   --font-code: ui-monospace, monospace;
 
-  --radius-panel: 8px;
-  --radius-control: 6px;
+  --radius-panel: 12px;
+  --radius-control: 8px;
   --radius-badge: 4px;
 
   --shadow-menu: 0 4px 12px rgb(17 26 46 / 0.08);
   --shadow-dialog: 0 12px 32px rgb(17 26 46 / 0.16);
 
-  --sidebar-width: 232px;
+  --sidebar-width: 248px;
   --sidebar-width-collapsed: 64px;
   --header-height: 56px;
   --table-row-height: 40px;

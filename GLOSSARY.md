@@ -14,8 +14,14 @@ Một tài khoản quảng cáo trên một Ad Platform, có tiền tệ và mú
 _Avoid_: Account (đứng một mình), advertiser, customer
 
 **App**:
-Một ứng dụng được quảng bá, định danh bằng bundle ID và tách theo OS (android | ios).
+Một ứng dụng được quảng bá, định danh bằng Store ID và tách theo OS (android | ios). App được tự thêm khi một Campaign
+quảng cáo cho nó qua link store, và chưa được đánh giá cho tới khi admin đặt monetization.
 _Avoid_: Product, game
+
+**Store ID**:
+Mã của App trên store: package name trên Google Play (com.lutech.game), số App Store ID trên iOS (6450000001). Là cột
+`apps.store_id` và trường `store_id` của API.
+_Avoid_: Bundle ID, bundle_id, platform app ID
 
 **Campaign**:
 Campaign trên Ad Platform, định danh bằng ID gốc của nền tảng; tên chỉ để hiển thị.
@@ -123,6 +129,12 @@ Spend chia cho tổng Install mà Ad Platform tự báo; chỉ dùng để đố
 
 **ROAS Dx**:
 Doanh thu Cohort tới Cohort Age Dx chia cho Spend của ngày cài đặt; có biến thể All, Ad, IAP, Sub.
+ROAS, LTV và Score dùng Counted Revenue (ADR 0012).
+
+**Counted Revenue**:
+Tiền App thực giữ: Ad Revenue cộng IAP/Subscription Revenue mà monetization của App có, sau phí store, thuế và
+refund. IAP chỉ được tính khi đã xác minh revenue event là giao dịch mua thật.
+_Avoid_: net revenue (mơ hồ: net của network hay của store)
 
 **LTV Dx**:
 Doanh thu Cohort tới Cohort Age Dx chia cho Attributed Install của Cohort đó.
@@ -230,7 +242,8 @@ _Avoid_: AI verdict, AI label
 ## Vận hành dữ liệu
 
 **Lookback Tier**:
-Một trong ba khung kéo lại dữ liệu: Hot (T-0…T-2), Stabilization (T-3…T-7), Cohort Maturity (T-8…D_max).
+Một khung kéo lại dữ liệu: Hot (T-0…T-7) và Stabilization (T-8…T-30) cho delivery Ad Platform; MMP Hot (T-0…T-7) và
+Cohort Maturity (T-8…D_max) cho Adjust.
 
 **Watermark**:
 Bản ghi trạng thái đồng bộ của một Ad Account cho một Reporting Hour.

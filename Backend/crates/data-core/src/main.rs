@@ -6,12 +6,17 @@ use data_core::config::{Config, Role};
 use data_core::http::analytics::{self, AnalyticsConfig, Availability};
 use data_core::http::export::{self, ExportConfig};
 use data_core::observability::{Metrics, logging};
+use data_core::rollup::repair;
 use data_core::server;
 
 #[tokio::main]
 async fn main() -> ExitCode {
     logging::init();
 
+    let mut args = std::env::args().skip(1);
+    if args.next().as_deref() == Some(repair::REBUILD_CREATIVE_COMMAND) {
+        return rebuild_creative_rollup(args).await;
+    }
     let role = match Role::from_args(std::env::args().skip(1)) {
         Ok(role) => role,
         Err(err) => {
@@ -80,6 +85,31 @@ fn analytics_routes(role: Role) -> Result<Option<Router>, String> {
         Availability::Disabled(missing) => {
             tracing::warn!(%missing, "internal analytics routes answer 503");
             Ok(Some(analytics::unavailable_router()))
+        }
+    }
+}
+
+// One-off repair of agg_creative_daily; it needs only DATABASE_URL.
+async fn rebuild_creative_rollup(args: impl Iterator<Item = String>) -> ExitCode {
+    let range = match repair::parse_range(args) {
+        Ok(range) => range,
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::from(2);
+        }
+    };
+    let Some(database_url) = std::env::var("DATABASE_URL").ok().filter(|value| !value.is_empty()) else {
+        eprintln!("DATABASE_URL is required");
+        return ExitCode::from(2);
+    };
+    match repair::run_rebuild_creative(&database_url, range).await {
+        Ok(summary) => {
+            println!("{summary}");
+            ExitCode::SUCCESS
+        }
+        Err(message) => {
+            eprintln!("{message}");
+            ExitCode::FAILURE
         }
     }
 }

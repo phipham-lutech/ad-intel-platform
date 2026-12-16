@@ -29,9 +29,9 @@ suite("admin API against real Postgres and Redis", () => {
         [SETTING_KEYS],
       )
     ).rows;
-    await h.pool.query("DELETE FROM apps WHERE bundle_id LIKE $1", [`${PREFIX}%`]);
+    await h.pool.query("DELETE FROM apps WHERE store_id LIKE $1", [`${PREFIX}%`]);
     const app = await h.pool.query<{ id: string }>(
-      "INSERT INTO apps (bundle_id, os, name, monetization) VALUES ($1, 'android', 'Int App', 'iaa') RETURNING id",
+      "INSERT INTO apps (store_id, os, name, monetization) VALUES ($1, 'android', 'Int App', 'iaa') RETURNING id",
       [`${PREFIX}app`],
     );
     appId = app.rows[0]?.id ?? "";

@@ -55,7 +55,7 @@ suite("PgAccessRepository and App Scope against Postgres", () => {
     await pool.query("DELETE FROM campaigns WHERE external_id LIKE $1", [`${PREFIX}%`]);
     await pool.query("DELETE FROM ad_accounts WHERE external_id LIKE $1", [`${PREFIX}%`]);
     await pool.query("DELETE FROM users WHERE email LIKE $1", [`${PREFIX}%`]);
-    await pool.query("DELETE FROM apps WHERE bundle_id LIKE $1", [`${PREFIX}%`]);
+    await pool.query("DELETE FROM apps WHERE store_id LIKE $1", [`${PREFIX}%`]);
     await pool.query("DELETE FROM roles WHERE code = $1", [ROLE]);
   }
 
@@ -71,11 +71,11 @@ suite("PgAccessRepository and App Scope against Postgres", () => {
       [roleId],
     );
     bj = await scalar(
-      "INSERT INTO apps (bundle_id, os, name, monetization) VALUES ($1, 'android', 'BJ', 'iaa') RETURNING id",
+      "INSERT INTO apps (store_id, os, name, monetization) VALUES ($1, 'android', 'BJ', 'iaa') RETURNING id",
       [`${PREFIX}bj`],
     );
     sm = await scalar(
-      "INSERT INTO apps (bundle_id, os, name, monetization) VALUES ($1, 'android', 'SM', 'iaa') RETURNING id",
+      "INSERT INTO apps (store_id, os, name, monetization) VALUES ($1, 'android', 'SM', 'iaa') RETURNING id",
       [`${PREFIX}sm`],
     );
     const account = await scalar(

@@ -139,6 +139,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/apps/{id}/revenue-settings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // How the App's IAP and Subscription Revenue becomes counted money
+    get: operations["getAppRevenueSettings"];
+    // Replace the App's revenue settings and store fee schedule
+    put: operations["replaceAppRevenueSettings"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/audit": {
     parameters: {
       query?: never;
@@ -343,6 +361,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/campaigns/{id}/countries": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Campaign figures per country
+    get: operations["getCampaignCountries"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/campaigns/{id}/daily": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Campaign figures per day with revenue D0 and Dn by stream
+    get: operations["getCampaignDaily"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/creatives": {
     parameters: {
       query?: never;
@@ -387,6 +439,23 @@ export interface paths {
     get?: never;
     // Set manual Creative Attributes
     put: operations["updateCreativeAttributes"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/creatives/{id}/daily": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Creative figures per day; revenue stays pending while Adjust has no Creative level
+    get: operations["getCreativeDaily"];
+    put?: never;
     post?: never;
     delete?: never;
     options?: never;
@@ -916,6 +985,8 @@ export interface components {
     AdjustMapping: {
       // @example a1b2c3d4e5f6
       adjust_app_token: string | null;
+      // @example auto
+      adjust_token_source: components["schemas"]["AdjustTokenSource"] | null;
       // Format: uuid
       // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
       app_id: string;
@@ -931,6 +1002,8 @@ export interface components {
     AdjustMappingList: {
       items: components["schemas"]["AdjustMapping"][];
     };
+    // @enum {string}
+    AdjustTokenSource: "auto" | "manual";
     AnomalyHold: {
       // Format: uuid
       // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
@@ -1030,23 +1103,24 @@ export interface components {
     App: {
       // @example a1b2c3d4e5f6
       adjust_app_token: string | null;
-      // @example com.lutech.bubbleshooter
-      bundle_id: string;
+      // @example auto
+      adjust_token_source: components["schemas"]["AdjustTokenSource"] | null;
       // @example d7
       cohort_primary_age: components["schemas"]["CohortAge"];
       // Format: uuid
       // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
       id: string;
       // @example iaa
-      monetization: components["schemas"]["Monetization"];
+      monetization: components["schemas"]["Monetization"] | null;
       // @example Bubble Shooter
       name: string;
       // @example android
       os: components["schemas"]["Os"];
+      // @description Store ID: the Google Play package on Android, the App Store number on iOS
+      // @example com.lutech.bubbleshooter
+      store_id: string;
     };
     AppInput: {
-      // @example com.lutech.bubbleshooter
-      bundle_id: string;
       // @example d7
       cohort_primary_age?: components["schemas"]["CohortAge"];
       // @example iaa
@@ -1055,6 +1129,9 @@ export interface components {
       name: string;
       // @example android
       os: components["schemas"]["Os"];
+      // @description Store ID: the Google Play package on Android, the App Store number on iOS
+      // @example com.lutech.bubbleshooter
+      store_id: string;
     };
     // @enum {string}
     AppMappingSource: "platform" | "manual";
@@ -1232,27 +1309,175 @@ export interface components {
       ltv: components["schemas"]["Metric"];
       roas: components["schemas"]["Metric"];
     };
+    CountryFigures: {
+      cpi: components["schemas"]["Metric"];
+      cpm: components["schemas"]["Metric"];
+      // @description Link clicks over impressions, 0..1
+      ctr: components["schemas"]["Metric"];
+      impressions: components["schemas"]["Metric"];
+      // @description Attributed Installs from Adjust
+      installs: components["schemas"]["Metric"];
+      link_clicks: components["schemas"]["Metric"];
+      // @description Installs the Ad Platform reports (click-through + view-through)
+      platform_installs: components["schemas"]["Metric"];
+      // @description Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+      revenue_d0: components["schemas"]["RevenueSplit"];
+      // @description Per install day the oldest Cohort Age that day has reached and has data for. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+      revenue_dn: components["schemas"]["RevenueSplit"];
+      // @description Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
+      roas_d0: components["schemas"]["RevenueSplit"];
+      // @description Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
+      roas_dn: components["schemas"]["RevenueSplit"];
+      // @example 320.4500
+      spend: string;
+    };
+    CountryReport: {
+      freshness: components["schemas"]["DataFreshness"];
+      // Format: date
+      // @example 2026-11-17
+      from: string;
+      // @description Highest Spend first
+      rows: components["schemas"]["CountryRow"][];
+      // Format: date
+      // @example 2026-12-16
+      to: string;
+      // @description Totals over the country tables; may differ slightly from the DailyReport
+      totals: components["schemas"]["CountryFigures"];
+    };
+    CountryRow: {
+      // @description ISO 3166-1 alpha-2; ZZ is unknown
+      // @example VN
+      country_code: string;
+      cpi: components["schemas"]["Metric"];
+      cpm: components["schemas"]["Metric"];
+      // @description Link clicks over impressions, 0..1
+      ctr: components["schemas"]["Metric"];
+      impressions: components["schemas"]["Metric"];
+      // @description Attributed Installs from Adjust
+      installs: components["schemas"]["Metric"];
+      link_clicks: components["schemas"]["Metric"];
+      // @description Installs the Ad Platform reports (click-through + view-through)
+      platform_installs: components["schemas"]["Metric"];
+      // @description Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+      revenue_d0: components["schemas"]["RevenueSplit"];
+      // @description Per install day the oldest Cohort Age that day has reached and has data for. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+      revenue_dn: components["schemas"]["RevenueSplit"];
+      // @description Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
+      roas_d0: components["schemas"]["RevenueSplit"];
+      // @description Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
+      roas_dn: components["schemas"]["RevenueSplit"];
+      // @example 320.4500
+      spend: string;
+    };
+    CreativeAd: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      campaign_id: string;
+      // @example BS_AND_VN_AEO_1212
+      campaign_name: string;
+      // @example 120210000000000077
+      external_id: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example UGC hook question 9x16 v2 - ad 1
+      name: string;
+      // @example 60.2500
+      spend: string;
+      // @example ACTIVE
+      status: string;
+    };
+    CreativeAiAnalysis: {
+      // Format: date-time
+      // @example 2026-12-15T06:08:58.320Z
+      analyzed_at: string;
+      // @description null when the AI run of the analysis is no longer recorded
+      // @example gpt-5-mini
+      model: string | null;
+      // @description What the analysis recorded, as stored
+      // @example {
+      //       "prompt_version": "attrs-v1",
+      //       "applied_count": 2,
+      //       "queued_count": 1,
+      //       "discarded_count": 1
+      //     }
+      raw: {
+        [key: string]: unknown;
+      };
+      // @example null
+      summary: string | null;
+    };
     CreativeAttributesUpdate: {
       // @description Manual values; they win over every other Attribute Source
       attributes: components["schemas"]["AttributeAssignment"][];
     };
+    CreativeCampaign: {
+      // @example Bubble Shooter
+      app_name: string | null;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      impressions: components["schemas"]["Metric"];
+      // @example BS_AND_VN_AEO_1212
+      name: string;
+      // @example android
+      os: components["schemas"]["Os"];
+      // @example meta
+      platform: string;
+      // @example 120.5000
+      spend: string;
+      // @example ACTIVE
+      status: string;
+    };
     CreativeDetail: {
+      // @description At most 200, highest Spend in the range first
+      ads: components["schemas"]["CreativeAd"][];
+      ai_analysis: components["schemas"]["CreativeAiAnalysis"] | null;
       attributes: components["schemas"]["AttributeValue"][];
+      // @description Campaigns with Delivery of this Creative in the range
+      // @example 3
+      campaign_count: number;
+      // @description Highest Spend in the range first
+      campaigns: components["schemas"]["CreativeCampaign"][];
       cohort_curve: components["schemas"]["CohortPoint"][];
+      cpm: components["schemas"]["Metric"];
+      // @description Link clicks over impressions, 0..1
+      ctr: components["schemas"]["Metric"];
+      // @description Totals over the from/to range of the request
+      delivery: components["schemas"]["DailyFigures"];
       // @example UGC hook question 9x16 v2
       display_name: string;
       // @description One per Ad Platform and OS
       evaluations: components["schemas"]["EvaluationSummary"][];
+      // Format: date
+      // @description First day with Delivery ever, not bound to the range
+      // @example 2026-10-15
+      first_delivery_date: string | null;
+      // @description Hook views over impressions in percent (24.5 = 24.5%). Not pending and null without video
       hook_rate: components["schemas"]["Metric"];
+      // @description Per Ad Platform Hook Rate, only for a multi-platform Creative (its hook_rate is then null)
+      hook_rate_by_platform?: components["schemas"]["PlatformHookRate"][];
       // Format: uuid
       // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
       id: string;
+      impressions: components["schemas"]["Metric"];
       ipm: components["schemas"]["Metric"];
       // @example video
       kind: components["schemas"]["MediaKind"];
       // @example candidate
       label: components["schemas"]["Label"] | null;
+      // Format: date
+      // @description Last day with Delivery ever, not bound to the range
+      // @example 2026-12-16
+      last_delivery_date: string | null;
+      // Format: date-time
+      // @example null
+      last_synced_at: string | null;
       latest_recommendation: components["schemas"]["RecommendationRef"] | null;
+      // @description Spend over the installs the Ad Platform reports
+      platform_cpi: components["schemas"]["Metric"];
+      // @description Installs the Ad Platform reports (click-through + view-through)
+      platform_installs: components["schemas"]["Metric"];
       platform_media: components["schemas"]["PlatformMedia"][];
       // @example true
       platform_only: boolean;
@@ -1262,7 +1487,8 @@ export interface components {
       //     ]
       platforms: string[];
       // Format: uri
-      // @example https://cdn.example.com/previews/ugc-q.mp4
+      // @description The Ad Platform's preview page of an Ad that shows this Creative: a page to open, not a media file
+      // @example https://fb.me/example-preview
       preview_url: string | null;
       // @example 68.00
       score: string | null;
@@ -1292,17 +1518,37 @@ export interface components {
     };
     CreativeRow: {
       attributes: components["schemas"]["AttributeValue"][];
+      // @description Campaigns with Delivery of this Creative in the range
+      // @example 3
+      campaign_count: number;
+      cpm: components["schemas"]["Metric"];
+      // @description Link clicks over impressions, 0..1
+      ctr: components["schemas"]["Metric"];
       // @example UGC hook question 9x16 v2
       display_name: string;
+      // Format: date
+      // @description First day with Delivery ever, not bound to the range
+      // @example 2026-10-15
+      first_delivery_date: string | null;
+      // @description Hook views over impressions in percent (24.5 = 24.5%). Not pending and null without video
       hook_rate: components["schemas"]["Metric"];
       // Format: uuid
       // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
       id: string;
+      impressions: components["schemas"]["Metric"];
       ipm: components["schemas"]["Metric"];
       // @example video
       kind: components["schemas"]["MediaKind"];
       // @example candidate
       label: components["schemas"]["Label"] | null;
+      // Format: date
+      // @description Last day with Delivery ever, not bound to the range
+      // @example 2026-12-16
+      last_delivery_date: string | null;
+      // @description Spend over the installs the Ad Platform reports
+      platform_cpi: components["schemas"]["Metric"];
+      // @description Installs the Ad Platform reports (click-through + view-through)
+      platform_installs: components["schemas"]["Metric"];
       // @example true
       platform_only: boolean;
       // @example [
@@ -1399,6 +1645,91 @@ export interface components {
       // @description Role or system flag forces 2FA for this user
       // @example false
       two_factor_required: boolean;
+    };
+    DailyFigures: {
+      cpc: components["schemas"]["Metric"];
+      cpi: components["schemas"]["Metric"];
+      cpm: components["schemas"]["Metric"];
+      // @description Link clicks over impressions, 0..1
+      ctr: components["schemas"]["Metric"];
+      // @description The Cohort Age revenue_dn of this day was read at; null on totals and when no age has data
+      // @example d7
+      dn_age: components["schemas"]["CohortAge"] | null;
+      // @description Hook views over impressions, 0..1. Not pending and null for a Creative without video
+      hook_rate: components["schemas"]["Metric"];
+      impressions: components["schemas"]["Metric"];
+      // @description Attributed Installs from Adjust
+      installs: components["schemas"]["Metric"];
+      ipm: components["schemas"]["Metric"];
+      link_clicks: components["schemas"]["Metric"];
+      // @description Spend over the installs the Ad Platform reports
+      platform_cpi: components["schemas"]["Metric"];
+      // @description Installs the Ad Platform reports (click-through + view-through)
+      platform_installs: components["schemas"]["Metric"];
+      // @description Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+      revenue_d0: components["schemas"]["RevenueSplit"];
+      // @description Per install day the oldest Cohort Age that day has reached and has data for. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+      revenue_dn: components["schemas"]["RevenueSplit"];
+      // @description Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
+      roas_d0: components["schemas"]["RevenueSplit"];
+      // @description Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
+      roas_dn: components["schemas"]["RevenueSplit"];
+      // @example 320.4500
+      spend: string;
+    };
+    DailyReport: {
+      // @description Every day with Delivery in the range, oldest first
+      days: components["schemas"]["DailyRow"][];
+      freshness: components["schemas"]["DataFreshness"];
+      // Format: date
+      // @example 2026-11-17
+      from: string;
+      // Format: date
+      // @example 2026-12-16
+      to: string;
+      totals: components["schemas"]["DailyFigures"];
+    };
+    DailyRow: {
+      cpc: components["schemas"]["Metric"];
+      cpi: components["schemas"]["Metric"];
+      cpm: components["schemas"]["Metric"];
+      // @description Link clicks over impressions, 0..1
+      ctr: components["schemas"]["Metric"];
+      // Format: date
+      // @example 2026-12-12
+      date: string;
+      // @description The Cohort Age revenue_dn of this day was read at; null on totals and when no age has data
+      // @example d7
+      dn_age: components["schemas"]["CohortAge"] | null;
+      // @description Hook views over impressions, 0..1. Not pending and null for a Creative without video
+      hook_rate: components["schemas"]["Metric"];
+      impressions: components["schemas"]["Metric"];
+      // @description Attributed Installs from Adjust
+      installs: components["schemas"]["Metric"];
+      ipm: components["schemas"]["Metric"];
+      link_clicks: components["schemas"]["Metric"];
+      // @description Spend over the installs the Ad Platform reports
+      platform_cpi: components["schemas"]["Metric"];
+      // @description Installs the Ad Platform reports (click-through + view-through)
+      platform_installs: components["schemas"]["Metric"];
+      // @description Cohort revenue at d0. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+      revenue_d0: components["schemas"]["RevenueSplit"];
+      // @description Per install day the oldest Cohort Age that day has reached and has data for. USD; ad + iap + sub = counted (ADR 0012), a stream the App does not count is 0
+      revenue_dn: components["schemas"]["RevenueSplit"];
+      // @description Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
+      roas_d0: components["schemas"]["RevenueSplit"];
+      // @description Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
+      roas_dn: components["schemas"]["RevenueSplit"];
+      // @example 320.4500
+      spend: string;
+    };
+    DataFreshness: {
+      // Format: date-time
+      // @example null
+      cohort_synced_at: string | null;
+      // Format: date-time
+      // @example null
+      delivery_synced_at: string | null;
     };
     DataHealthAlert: {
       // Format: date-time
@@ -1866,6 +2197,12 @@ export interface components {
       //     ]
       revoke: string[];
     };
+    PlatformHookRate: {
+      // @description Hook views over impressions of this Ad Platform, in percent
+      hook_rate: components["schemas"]["Metric"];
+      // @example meta
+      platform: string;
+    };
     PlatformMedia: {
       // Format: uuid
       // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
@@ -1893,6 +2230,9 @@ export interface components {
       // @example 30120.1000
       spend: string;
     };
+    // @description What the app sends to Adjust as revenue: the price with tax, without tax, or the proceeds it keeps
+    // @enum {string}
+    PriceBasis: "gross_incl_tax" | "gross_excl_tax" | "net";
     Recommendation: {
       actions: components["schemas"]["RecommendedAction"][];
       claims: components["schemas"]["EvidencedText"][];
@@ -1953,6 +2293,47 @@ export interface components {
       //     ]
       recovery_codes: string[];
     };
+    RevenueSettings: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      app_id: string;
+      // @description Store fee schedule. Before a stream's first row: 30%, or 15% for an Android subscription
+      fees: components["schemas"]["StoreFee"][];
+      // @description The app's Adjust revenue events were checked to be real purchases; IAP does not count until then
+      // @example false
+      iap_verified: boolean;
+      // @description What the app sends to Adjust as revenue: the price with tax, without tax, or the proceeds it keeps
+      // @example gross_incl_tax
+      price_basis: components["schemas"]["PriceBasis"];
+      // @example 0.02
+      refund_rate: string;
+      // @description Blended VAT/GST in the price
+      // @example 0.1
+      tax_rate: string;
+    };
+    RevenueSettingsInput: {
+      // @description Store fee schedule. Before a stream's first row: 30%, or 15% for an Android subscription
+      fees: components["schemas"]["StoreFee"][];
+      // @description The app's Adjust revenue events were checked to be real purchases; IAP does not count until then
+      // @example false
+      iap_verified: boolean;
+      // @description What the app sends to Adjust as revenue: the price with tax, without tax, or the proceeds it keeps
+      // @example gross_incl_tax
+      price_basis: components["schemas"]["PriceBasis"];
+      // @example 0.02
+      refund_rate: string;
+      // @description Blended VAT/GST in the price
+      // @example 0.1
+      tax_rate: string;
+    };
+    RevenueSplit: {
+      ad: components["schemas"]["Metric"];
+      counted: components["schemas"]["Metric"];
+      iap: components["schemas"]["Metric"];
+      sub: components["schemas"]["Metric"];
+    };
+    // @enum {string}
+    RevenueStream: "iap" | "sub";
     Role: {
       // Format: uuid
       // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
@@ -2024,12 +2405,22 @@ export interface components {
       // @example 123456
       totp_code?: string;
     };
+    StoreFee: {
+      // Format: date
+      // @example 2026-01-01
+      effective_from: string;
+      // @description Share kept by the store, 0 to < 1
+      // @example 0.15
+      rate: string;
+      // @example iap
+      stream: components["schemas"]["RevenueStream"];
+    };
     TotpCodeRequest: {
       // @example 123456
       code: string;
     };
     TwoFactorSetup: {
-      // @example otpauth://totp/AdIntel:analyst%40lutech.vn?secret=JBSWY3DPEHPK3PXP
+      // @example otpauth://totp/Ads%20Analytics:analyst%40lutech.vn?secret=JBSWY3DPEHPK3PXP
       otpauth_url: string;
       // @example JBSWY3DPEHPK3PXP
       secret: string;
@@ -2271,7 +2662,8 @@ export interface operations {
           //           "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //           "app_name": "Bubble Shooter",
           //           "os": "android",
-          //           "adjust_app_token": "a1b2c3d4e5f6"
+          //           "adjust_app_token": "a1b2c3d4e5f6",
+          //           "adjust_token_source": "auto"
           //         }
           //       ]
           //     }
@@ -2320,7 +2712,8 @@ export interface operations {
           //       "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //       "app_name": "Bubble Shooter",
           //       "os": "android",
-          //       "adjust_app_token": "a1b2c3d4e5f6"
+          //       "adjust_app_token": "a1b2c3d4e5f6",
+          //       "adjust_token_source": "auto"
           //     }
           "application/json": components["schemas"]["AdjustMapping"];
         };
@@ -2501,12 +2894,13 @@ export interface operations {
           //       "items": [
           //         {
           //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
-          //           "bundle_id": "com.lutech.bubbleshooter",
+          //           "store_id": "com.lutech.bubbleshooter",
           //           "os": "android",
           //           "name": "Bubble Shooter",
           //           "monetization": "iaa",
           //           "cohort_primary_age": "d7",
-          //           "adjust_app_token": "a1b2c3d4e5f6"
+          //           "adjust_app_token": "a1b2c3d4e5f6",
+          //           "adjust_token_source": "auto"
           //         }
           //       ],
           //       "next_cursor": null
@@ -2552,12 +2946,13 @@ export interface operations {
         content: {
           // @example {
           //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
-          //       "bundle_id": "com.lutech.bubbleshooter",
+          //       "store_id": "com.lutech.bubbleshooter",
           //       "os": "android",
           //       "name": "Bubble Shooter",
           //       "monetization": "iaa",
           //       "cohort_primary_age": "d7",
-          //       "adjust_app_token": "a1b2c3d4e5f6"
+          //       "adjust_app_token": "a1b2c3d4e5f6",
+          //       "adjust_token_source": "auto"
           //     }
           "application/json": components["schemas"]["App"];
         };
@@ -2602,14 +2997,121 @@ export interface operations {
         content: {
           // @example {
           //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
-          //       "bundle_id": "com.lutech.bubbleshooter",
+          //       "store_id": "com.lutech.bubbleshooter",
           //       "os": "android",
           //       "name": "Bubble Shooter",
           //       "monetization": "iaa",
           //       "cohort_primary_age": "d7",
-          //       "adjust_app_token": "a1b2c3d4e5f6"
+          //       "adjust_app_token": "a1b2c3d4e5f6",
+          //       "adjust_token_source": "auto"
           //     }
           "application/json": components["schemas"]["App"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getAppRevenueSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "price_basis": "gross_incl_tax",
+          //       "tax_rate": "0.1",
+          //       "refund_rate": "0.02",
+          //       "iap_verified": false,
+          //       "fees": [
+          //         {
+          //           "stream": "iap",
+          //           "effective_from": "2026-01-01",
+          //           "rate": "0.15"
+          //         }
+          //       ],
+          //       "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+          //     }
+          "application/json": components["schemas"]["RevenueSettings"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  replaceAppRevenueSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RevenueSettingsInput"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "price_basis": "gross_incl_tax",
+          //       "tax_rate": "0.1",
+          //       "refund_rate": "0.02",
+          //       "iap_verified": false,
+          //       "fees": [
+          //         {
+          //           "stream": "iap",
+          //           "effective_from": "2026-01-01",
+          //           "rate": "0.15"
+          //         }
+          //       ],
+          //       "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+          //     }
+          "application/json": components["schemas"]["RevenueSettings"];
         };
       };
       // @description Error: { code, params }
@@ -2748,7 +3250,7 @@ export interface operations {
         content: {
           // @example {
           //       "secret": "JBSWY3DPEHPK3PXP",
-          //       "otpauth_url": "otpauth://totp/AdIntel:analyst%40lutech.vn?secret=JBSWY3DPEHPK3PXP"
+          //       "otpauth_url": "otpauth://totp/Ads%20Analytics:analyst%40lutech.vn?secret=JBSWY3DPEHPK3PXP"
           //     }
           "application/json": components["schemas"]["TwoFactorSetup"];
         };
@@ -3257,6 +3759,29 @@ export interface operations {
           //             "value": "1.2345",
           //             "pending": false
           //           },
+          //           "impressions": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "ctr": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "cpm": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "platform_installs": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "platform_cpi": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "campaign_count": 3,
+          //           "first_delivery_date": "2026-10-15",
+          //           "last_delivery_date": "2026-12-16",
           //           "score": "68.00",
           //           "label": "candidate",
           //           "platform_only": true,
@@ -3342,6 +3867,558 @@ export interface operations {
       };
     };
   };
+  getCampaignCountries: {
+    parameters: {
+      query?: {
+        // @description Start of the range of the Totals, trend and Cohort curve. Default: 30 days ending today (UTC+7)
+        from?: string;
+        // @description Required with from
+        to?: string;
+      };
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "from": "2026-11-17",
+          //       "to": "2026-12-16",
+          //       "freshness": {
+          //         "delivery_synced_at": null,
+          //         "cohort_synced_at": null
+          //       },
+          //       "totals": {
+          //         "spend": "320.4500",
+          //         "impressions": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "link_clicks": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "cpm": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "ctr": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "installs": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "platform_installs": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "cpi": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "revenue_d0": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "roas_d0": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "revenue_dn": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "roas_dn": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         }
+          //       },
+          //       "rows": [
+          //         {
+          //           "spend": "320.4500",
+          //           "impressions": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "link_clicks": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "cpm": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "ctr": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "installs": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "platform_installs": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "cpi": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "revenue_d0": {
+          //             "ad": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "iap": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "sub": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "counted": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             }
+          //           },
+          //           "roas_d0": {
+          //             "ad": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "iap": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "sub": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "counted": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             }
+          //           },
+          //           "revenue_dn": {
+          //             "ad": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "iap": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "sub": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "counted": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             }
+          //           },
+          //           "roas_dn": {
+          //             "ad": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "iap": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "sub": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "counted": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             }
+          //           },
+          //           "country_code": "VN"
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["CountryReport"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getCampaignDaily: {
+    parameters: {
+      query?: {
+        // @description Start of the range of the Totals, trend and Cohort curve. Default: 30 days ending today (UTC+7)
+        from?: string;
+        // @description Required with from
+        to?: string;
+      };
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "from": "2026-11-17",
+          //       "to": "2026-12-16",
+          //       "freshness": {
+          //         "delivery_synced_at": null,
+          //         "cohort_synced_at": null
+          //       },
+          //       "totals": {
+          //         "spend": "320.4500",
+          //         "impressions": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "link_clicks": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "cpm": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "ctr": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "installs": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "platform_installs": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "cpi": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "revenue_d0": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "roas_d0": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "revenue_dn": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "roas_dn": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "cpc": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "ipm": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "platform_cpi": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "hook_rate": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "dn_age": "d7"
+          //       },
+          //       "days": [
+          //         {
+          //           "spend": "320.4500",
+          //           "impressions": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "link_clicks": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "cpm": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "ctr": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "installs": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "platform_installs": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "cpi": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "revenue_d0": {
+          //             "ad": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "iap": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "sub": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "counted": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             }
+          //           },
+          //           "roas_d0": {
+          //             "ad": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "iap": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "sub": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "counted": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             }
+          //           },
+          //           "revenue_dn": {
+          //             "ad": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "iap": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "sub": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "counted": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             }
+          //           },
+          //           "roas_dn": {
+          //             "ad": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "iap": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "sub": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "counted": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             }
+          //           },
+          //           "cpc": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "ipm": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "platform_cpi": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "hook_rate": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "dn_age": "d7",
+          //           "date": "2026-12-12"
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["DailyReport"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   listCreatives: {
     parameters: {
       query: {
@@ -3395,6 +4472,29 @@ export interface operations {
           //             "value": "1.2345",
           //             "pending": false
           //           },
+          //           "impressions": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "ctr": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "cpm": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "platform_installs": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "platform_cpi": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "campaign_count": 3,
+          //           "first_delivery_date": "2026-10-15",
+          //           "last_delivery_date": "2026-12-16",
           //           "score": "68.00",
           //           "label": "candidate",
           //           "platform_only": true,
@@ -3432,7 +4532,12 @@ export interface operations {
   };
   getCreative: {
     parameters: {
-      query?: never;
+      query?: {
+        // @description Start of the range of the figures. Default: 30 days ending today (UTC+7)
+        from?: string;
+        // @description Required with from
+        to?: string;
+      };
       header?: never;
       path: {
         id: string;
@@ -3465,6 +4570,29 @@ export interface operations {
           //         "value": "1.2345",
           //         "pending": false
           //       },
+          //       "impressions": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "ctr": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "cpm": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "platform_installs": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "platform_cpi": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "campaign_count": 3,
+          //       "first_delivery_date": "2026-10-15",
+          //       "last_delivery_date": "2026-12-16",
           //       "score": "68.00",
           //       "label": "candidate",
           //       "platform_only": true,
@@ -3476,7 +4604,16 @@ export interface operations {
           //           "confidence": "0.950"
           //         }
           //       ],
-          //       "preview_url": "https://cdn.example.com/previews/ugc-q.mp4",
+          //       "preview_url": "https://fb.me/example-preview",
+          //       "hook_rate_by_platform": [
+          //         {
+          //           "platform": "meta",
+          //           "hook_rate": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         }
+          //       ],
           //       "platform_media": [
           //         {
           //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
@@ -3548,6 +4685,164 @@ export interface operations {
           //         "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //         "verdict": "hold",
           //         "status": "shown"
+          //       },
+          //       "last_synced_at": null,
+          //       "delivery": {
+          //         "spend": "320.4500",
+          //         "impressions": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "link_clicks": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "cpm": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "ctr": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "installs": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "platform_installs": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "cpi": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "revenue_d0": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "roas_d0": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "revenue_dn": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "roas_dn": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "cpc": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "ipm": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "platform_cpi": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "hook_rate": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "dn_age": "d7"
+          //       },
+          //       "campaigns": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "name": "BS_AND_VN_AEO_1212",
+          //           "platform": "meta",
+          //           "app_name": "Bubble Shooter",
+          //           "os": "android",
+          //           "status": "ACTIVE",
+          //           "spend": "120.5000",
+          //           "impressions": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         }
+          //       ],
+          //       "ads": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "external_id": "120210000000000077",
+          //           "name": "UGC hook question 9x16 v2 - ad 1",
+          //           "status": "ACTIVE",
+          //           "campaign_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "campaign_name": "BS_AND_VN_AEO_1212",
+          //           "spend": "60.2500"
+          //         }
+          //       ],
+          //       "ai_analysis": {
+          //         "model": "gpt-5-mini",
+          //         "analyzed_at": "2026-12-15T06:08:58.320Z",
+          //         "summary": null,
+          //         "raw": {
+          //           "prompt_version": "attrs-v1",
+          //           "applied_count": 2,
+          //           "queued_count": 1,
+          //           "discarded_count": 1
+          //         }
           //       }
           //     }
           "application/json": components["schemas"]["CreativeDetail"];
@@ -3609,6 +4904,29 @@ export interface operations {
           //         "value": "1.2345",
           //         "pending": false
           //       },
+          //       "impressions": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "ctr": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "cpm": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "platform_installs": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "platform_cpi": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "campaign_count": 3,
+          //       "first_delivery_date": "2026-10-15",
+          //       "last_delivery_date": "2026-12-16",
           //       "score": "68.00",
           //       "label": "candidate",
           //       "platform_only": true,
@@ -3620,7 +4938,16 @@ export interface operations {
           //           "confidence": "0.950"
           //         }
           //       ],
-          //       "preview_url": "https://cdn.example.com/previews/ugc-q.mp4",
+          //       "preview_url": "https://fb.me/example-preview",
+          //       "hook_rate_by_platform": [
+          //         {
+          //           "platform": "meta",
+          //           "hook_rate": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         }
+          //       ],
           //       "platform_media": [
           //         {
           //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
@@ -3692,9 +5019,460 @@ export interface operations {
           //         "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //         "verdict": "hold",
           //         "status": "shown"
+          //       },
+          //       "last_synced_at": null,
+          //       "delivery": {
+          //         "spend": "320.4500",
+          //         "impressions": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "link_clicks": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "cpm": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "ctr": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "installs": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "platform_installs": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "cpi": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "revenue_d0": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "roas_d0": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "revenue_dn": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "roas_dn": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "cpc": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "ipm": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "platform_cpi": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "hook_rate": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "dn_age": "d7"
+          //       },
+          //       "campaigns": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "name": "BS_AND_VN_AEO_1212",
+          //           "platform": "meta",
+          //           "app_name": "Bubble Shooter",
+          //           "os": "android",
+          //           "status": "ACTIVE",
+          //           "spend": "120.5000",
+          //           "impressions": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         }
+          //       ],
+          //       "ads": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "external_id": "120210000000000077",
+          //           "name": "UGC hook question 9x16 v2 - ad 1",
+          //           "status": "ACTIVE",
+          //           "campaign_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "campaign_name": "BS_AND_VN_AEO_1212",
+          //           "spend": "60.2500"
+          //         }
+          //       ],
+          //       "ai_analysis": {
+          //         "model": "gpt-5-mini",
+          //         "analyzed_at": "2026-12-15T06:08:58.320Z",
+          //         "summary": null,
+          //         "raw": {
+          //           "prompt_version": "attrs-v1",
+          //           "applied_count": 2,
+          //           "queued_count": 1,
+          //           "discarded_count": 1
+          //         }
           //       }
           //     }
           "application/json": components["schemas"]["CreativeDetail"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getCreativeDaily: {
+    parameters: {
+      query?: {
+        // @description Start of the range of the Totals, trend and Cohort curve. Default: 30 days ending today (UTC+7)
+        from?: string;
+        // @description Required with from
+        to?: string;
+      };
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "from": "2026-11-17",
+          //       "to": "2026-12-16",
+          //       "freshness": {
+          //         "delivery_synced_at": null,
+          //         "cohort_synced_at": null
+          //       },
+          //       "totals": {
+          //         "spend": "320.4500",
+          //         "impressions": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "link_clicks": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "cpm": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "ctr": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "installs": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "platform_installs": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "cpi": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "revenue_d0": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "roas_d0": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "revenue_dn": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "roas_dn": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "cpc": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "ipm": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "platform_cpi": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "hook_rate": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "dn_age": "d7"
+          //       },
+          //       "days": [
+          //         {
+          //           "spend": "320.4500",
+          //           "impressions": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "link_clicks": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "cpm": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "ctr": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "installs": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "platform_installs": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "cpi": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "revenue_d0": {
+          //             "ad": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "iap": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "sub": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "counted": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             }
+          //           },
+          //           "roas_d0": {
+          //             "ad": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "iap": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "sub": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "counted": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             }
+          //           },
+          //           "revenue_dn": {
+          //             "ad": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "iap": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "sub": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "counted": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             }
+          //           },
+          //           "roas_dn": {
+          //             "ad": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "iap": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "sub": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "counted": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             }
+          //           },
+          //           "cpc": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "ipm": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "platform_cpi": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "hook_rate": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "dn_age": "d7",
+          //           "date": "2026-12-12"
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["DailyReport"];
         };
       };
       // @description Error: { code, params }
@@ -3753,6 +5531,29 @@ export interface operations {
           //         "value": "1.2345",
           //         "pending": false
           //       },
+          //       "impressions": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "ctr": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "cpm": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "platform_installs": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "platform_cpi": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "campaign_count": 3,
+          //       "first_delivery_date": "2026-10-15",
+          //       "last_delivery_date": "2026-12-16",
           //       "score": "68.00",
           //       "label": "candidate",
           //       "platform_only": true,
@@ -3764,7 +5565,16 @@ export interface operations {
           //           "confidence": "0.950"
           //         }
           //       ],
-          //       "preview_url": "https://cdn.example.com/previews/ugc-q.mp4",
+          //       "preview_url": "https://fb.me/example-preview",
+          //       "hook_rate_by_platform": [
+          //         {
+          //           "platform": "meta",
+          //           "hook_rate": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         }
+          //       ],
           //       "platform_media": [
           //         {
           //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
@@ -3836,6 +5646,164 @@ export interface operations {
           //         "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //         "verdict": "hold",
           //         "status": "shown"
+          //       },
+          //       "last_synced_at": null,
+          //       "delivery": {
+          //         "spend": "320.4500",
+          //         "impressions": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "link_clicks": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "cpm": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "ctr": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "installs": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "platform_installs": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "cpi": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "revenue_d0": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "roas_d0": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "revenue_dn": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "roas_dn": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "cpc": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "ipm": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "platform_cpi": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "hook_rate": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "dn_age": "d7"
+          //       },
+          //       "campaigns": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "name": "BS_AND_VN_AEO_1212",
+          //           "platform": "meta",
+          //           "app_name": "Bubble Shooter",
+          //           "os": "android",
+          //           "status": "ACTIVE",
+          //           "spend": "120.5000",
+          //           "impressions": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         }
+          //       ],
+          //       "ads": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "external_id": "120210000000000077",
+          //           "name": "UGC hook question 9x16 v2 - ad 1",
+          //           "status": "ACTIVE",
+          //           "campaign_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "campaign_name": "BS_AND_VN_AEO_1212",
+          //           "spend": "60.2500"
+          //         }
+          //       ],
+          //       "ai_analysis": {
+          //         "model": "gpt-5-mini",
+          //         "analyzed_at": "2026-12-15T06:08:58.320Z",
+          //         "summary": null,
+          //         "raw": {
+          //           "prompt_version": "attrs-v1",
+          //           "applied_count": 2,
+          //           "queued_count": 1,
+          //           "discarded_count": 1
+          //         }
           //       }
           //     }
           "application/json": components["schemas"]["CreativeDetail"];
@@ -3895,6 +5863,29 @@ export interface operations {
           //         "value": "1.2345",
           //         "pending": false
           //       },
+          //       "impressions": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "ctr": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "cpm": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "platform_installs": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "platform_cpi": {
+          //         "value": "1.2345",
+          //         "pending": false
+          //       },
+          //       "campaign_count": 3,
+          //       "first_delivery_date": "2026-10-15",
+          //       "last_delivery_date": "2026-12-16",
           //       "score": "68.00",
           //       "label": "candidate",
           //       "platform_only": true,
@@ -3906,7 +5897,16 @@ export interface operations {
           //           "confidence": "0.950"
           //         }
           //       ],
-          //       "preview_url": "https://cdn.example.com/previews/ugc-q.mp4",
+          //       "preview_url": "https://fb.me/example-preview",
+          //       "hook_rate_by_platform": [
+          //         {
+          //           "platform": "meta",
+          //           "hook_rate": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         }
+          //       ],
           //       "platform_media": [
           //         {
           //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
@@ -3978,6 +5978,164 @@ export interface operations {
           //         "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //         "verdict": "hold",
           //         "status": "shown"
+          //       },
+          //       "last_synced_at": null,
+          //       "delivery": {
+          //         "spend": "320.4500",
+          //         "impressions": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "link_clicks": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "cpm": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "ctr": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "installs": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "platform_installs": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "cpi": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "revenue_d0": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "roas_d0": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "revenue_dn": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "roas_dn": {
+          //           "ad": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "iap": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "sub": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "counted": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         },
+          //         "cpc": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "ipm": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "platform_cpi": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "hook_rate": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "dn_age": "d7"
+          //       },
+          //       "campaigns": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "name": "BS_AND_VN_AEO_1212",
+          //           "platform": "meta",
+          //           "app_name": "Bubble Shooter",
+          //           "os": "android",
+          //           "status": "ACTIVE",
+          //           "spend": "120.5000",
+          //           "impressions": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         }
+          //       ],
+          //       "ads": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "external_id": "120210000000000077",
+          //           "name": "UGC hook question 9x16 v2 - ad 1",
+          //           "status": "ACTIVE",
+          //           "campaign_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "campaign_name": "BS_AND_VN_AEO_1212",
+          //           "spend": "60.2500"
+          //         }
+          //       ],
+          //       "ai_analysis": {
+          //         "model": "gpt-5-mini",
+          //         "analyzed_at": "2026-12-15T06:08:58.320Z",
+          //         "summary": null,
+          //         "raw": {
+          //           "prompt_version": "attrs-v1",
+          //           "applied_count": 2,
+          //           "queued_count": 1,
+          //           "discarded_count": 1
+          //         }
           //       }
           //     }
           "application/json": components["schemas"]["CreativeDetail"];

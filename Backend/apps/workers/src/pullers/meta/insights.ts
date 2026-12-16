@@ -1,7 +1,13 @@
 import { paginate, type GraphGetter, type MetaCredential } from "@adintel/platform-clients";
 import { z } from "zod";
 
-import { ATTRIBUTION_WINDOWS, DAILY_ONLY_INSIGHT_FIELDS, DELIVERY_FIELDS, HOURLY_BREAKDOWN } from "./fields";
+import {
+  ATTRIBUTION_WINDOWS,
+  COUNTRY_BREAKDOWN,
+  DAILY_ONLY_INSIGHT_FIELDS,
+  DELIVERY_FIELDS,
+  HOURLY_BREAKDOWN,
+} from "./fields";
 import { accountPath } from "./graph-path";
 
 import type { DeliveryPlan, TierParams } from "./job-data";
@@ -35,7 +41,7 @@ function text(row: InsightRow, key: string): string {
 // Meta does not promise the page order between two calls. Sorting by day, hour and ad makes the bytes, and so the
 // SHA-256 that FR-ING-04 dedupes on, depend on the data only.
 function compareRows(left: InsightRow, right: InsightRow): number {
-  const keys = ["date_start", HOURLY_BREAKDOWN, "ad_id"];
+  const keys = ["date_start", HOURLY_BREAKDOWN, COUNTRY_BREAKDOWN, "ad_id"];
   for (const key of keys) {
     const a = text(left, key);
     const b = text(right, key);
@@ -73,6 +79,39 @@ export async function fetchDeliveryPayload(
     maxPages: input.params.maxPages,
     limit: input.params.pageLimit,
     params: requestParams(input.plan),
+    onTruncate: "throw",
+  });
+  const data = rows.toSorted(compareRows);
+  return { rowCount: data.length, payload: { data, paging: {} } };
+}
+
+export interface CountryFetchInput {
+  accountId: string;
+  date: string;
+  params: TierParams;
+  credential: MetaCredential;
+}
+
+// One calendar day of the Ad Account by country. Reach is unique people per country and is not stored, so it is not
+// asked for.
+export async function fetchDeliveryCountryPayload(
+  graph: GraphGetter,
+  input: CountryFetchInput,
+): Promise<DeliveryFetchResult> {
+  const rows = await paginate(graph, {
+    path: `${accountPath(input.accountId)}/insights`,
+    fields: DELIVERY_FIELDS,
+    item: rowSchema,
+    credential: input.credential,
+    maxPages: input.params.maxPages,
+    limit: input.params.pageLimit,
+    params: {
+      level: "ad",
+      time_increment: "1",
+      time_range: JSON.stringify({ since: input.date, until: input.date }),
+      action_attribution_windows: JSON.stringify(ATTRIBUTION_WINDOWS),
+      breakdowns: COUNTRY_BREAKDOWN,
+    },
     onTruncate: "throw",
   });
   const data = rows.toSorted(compareRows);

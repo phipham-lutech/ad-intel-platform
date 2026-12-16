@@ -1,0 +1,358 @@
+use contracts::analytics_country_report_v1::CountryFigures;
+use contracts::analytics_daily_report_v1::{DailyFigures, Measure, RevenueSplit};
+use contracts::common_v1::{self, CohortAge};
+use rust_decimal::Decimal;
+
+use super::super::delivery::DeliveryCell;
+use super::super::error::ApiError;
+use super::super::output;
+use super::cohort::{InstallDay, Streams};
+use crate::metrics::{self, CohortTotals, DeliveryTotals, Derived, Reading};
+
+// Revenue of some install days and the Spend of those same days, the two sides of their ROAS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Earned {
+    streams: Streams,
+    spend: Reading,
+}
+
+impl Earned {
+    fn plus(self, other: Self) -> Self {
+        Self {
+            streams: self.streams.plus(other.streams),
+            spend: self.spend.plus(other.spend),
+        }
+    }
+}
+
+fn add_earned(total: Option<Earned>, day: Earned) -> Option<Earned> {
+    Some(total.map_or(day, |total| total.plus(day)))
+}
+
+// The numerators and denominators of a day, a country or a whole range, summed before anything is divided (spec 7.2).
+// An install day Adjust has not said anything about adds its Spend to Spend only: its revenue is not known, so it stays
+// out of the ROAS, and its installs stay out of CPI and IPM, instead of counting as zero.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tally {
+    delivery: DeliveryCell,
+    cohort_delivery: DeliveryCell,
+    installs: Option<Reading>,
+    d0: Option<Earned>,
+    dn: Option<Earned>,
+}
+
+impl Default for Tally {
+    fn default() -> Self {
+        Self {
+            delivery: DeliveryCell::EMPTY,
+            cohort_delivery: DeliveryCell::EMPTY,
+            installs: None,
+            d0: None,
+            dn: None,
+        }
+    }
+}
+
+impl Tally {
+    pub fn add(&mut self, delivery: Option<&DeliveryCell>, cohort: Option<&InstallDay>) {
+        let delivery = delivery.copied().unwrap_or(DeliveryCell::EMPTY);
+        self.delivery.merge(&delivery);
+        let Some(cohort) = cohort else {
+            return;
+        };
+        let spend = Reading::Known(delivery.spend_usd);
+        if cohort.d0.has_rows() {
+            self.cohort_delivery.merge(&delivery);
+            let installs = cohort.d0.installs();
+            self.installs = Some(self.installs.map_or(installs, |total| total.plus(installs)));
+            self.d0 = add_earned(
+                self.d0,
+                Earned {
+                    streams: cohort.d0.streams(),
+                    spend,
+                },
+            );
+        }
+        if let Some((_, cell)) = cohort.dn {
+            self.dn = add_earned(
+                self.dn,
+                Earned {
+                    streams: cell.streams(),
+                    spend,
+                },
+            );
+        }
+    }
+
+    pub fn spend(&self) -> Decimal {
+        self.delivery.spend_usd
+    }
+
+    fn installs(&self) -> Reading {
+        self.installs.unwrap_or(Reading::Pending)
+    }
+
+    // A ranking key only: Pending ranks as none, it is never shown as zero.
+    pub fn ranked_installs(&self) -> Decimal {
+        match self.installs() {
+            Reading::Known(value) => value,
+            Reading::Pending => Decimal::ZERO,
+        }
+    }
+
+    fn installed(&self) -> (DeliveryTotals, CohortTotals) {
+        let cohort = CohortTotals {
+            attributed_installs: self.installs(),
+            ..CohortTotals::ZERO
+        };
+        (self.cohort_delivery.totals(), cohort)
+    }
+
+    pub fn country_figures(&self) -> Result<CountryFigures, ApiError> {
+        let delivery = self.delivery.totals();
+        let (installed, cohort) = self.installed();
+        Ok(CountryFigures {
+            spend_usd: output::money(self.spend())?,
+            impressions: count(delivery.impressions)?,
+            link_clicks: count(delivery.link_clicks)?,
+            cpm: derived(metrics::cpm(&delivery))?,
+            ctr: derived(metrics::ctr(&delivery))?,
+            installs: count(self.installs())?,
+            platform_installs: count(metrics::platform_installs(&delivery))?,
+            cpi: derived(metrics::cpi(&installed, &cohort))?,
+            earned_d0: revenue(self.d0)?,
+            roas_d0: roas(self.d0)?,
+            earned_dn: revenue(self.dn)?,
+            roas_dn: roas(self.dn)?,
+        })
+    }
+
+    // `video` is false for a Creative without video Platform Media: Hook Rate does not apply to it.
+    pub fn daily_figures(&self, video: bool, dn_age: Option<CohortAge>) -> Result<DailyFigures, ApiError> {
+        let delivery = self.delivery.totals();
+        let (installed, cohort) = self.installed();
+        let country = self.country_figures()?;
+        Ok(DailyFigures {
+            spend_usd: country.spend_usd,
+            impressions: country.impressions,
+            link_clicks: country.link_clicks,
+            cpm: country.cpm,
+            ctr: country.ctr,
+            cpc: derived(metrics::cpc(&delivery))?,
+            installs: country.installs,
+            platform_installs: country.platform_installs,
+            cpi: country.cpi,
+            ipm: derived(metrics::ipm(&installed, &cohort))?,
+            platform_cpi: derived(metrics::platform_cpi(&delivery))?,
+            hook_rate: derived(hook_rate(&delivery, video, metrics::hook_ratio))?,
+            earned_d0: country.earned_d0,
+            roas_d0: country.roas_d0,
+            earned_dn: country.earned_dn,
+            roas_dn: country.roas_dn,
+            dn_age,
+        })
+    }
+
+    pub fn delivery(&self) -> DeliveryTotals {
+        self.delivery.totals()
+    }
+}
+
+// Hook Rate applies to video only. Hook views no row reports mean the Ad Platform had nothing to report (image Ads,
+// hours with no 3-second view), so the rate is not defined rather than Pending.
+pub fn hook_rate(delivery: &DeliveryTotals, video: bool, formula: fn(&DeliveryTotals) -> Derived) -> Derived {
+    if !video || delivery.hook_views.is_pending() {
+        return Derived::None;
+    }
+    formula(delivery)
+}
+
+fn measure(value: Option<String>, pending: bool) -> Result<Measure, ApiError> {
+    Ok(Measure {
+        value: value
+            .map(common_v1::Decimal::try_from)
+            .transpose()
+            .map_err(ApiError::contract)?,
+        pending,
+    })
+}
+
+pub fn derived(value: Derived) -> Result<Measure, ApiError> {
+    match value {
+        Derived::Value(number) => Ok(Measure {
+            value: Some(output::ratio_value(number)?),
+            pending: false,
+        }),
+        Derived::Pending => measure(None, true),
+        Derived::None => measure(None, false),
+    }
+}
+
+pub fn count(value: Reading) -> Result<Measure, ApiError> {
+    match value {
+        Reading::Known(number) => measure(Some(output::plain(number.trunc())), false),
+        Reading::Pending => measure(None, true),
+    }
+}
+
+fn money(value: Reading) -> Result<Measure, ApiError> {
+    match value {
+        Reading::Known(number) => measure(Some(output::plain(number)), false),
+        Reading::Pending => measure(None, true),
+    }
+}
+
+fn revenue(earned: Option<Earned>) -> Result<RevenueSplit, ApiError> {
+    let streams = earned.map_or(Streams::PENDING, |earned| earned.streams);
+    Ok(RevenueSplit {
+        ad: money(streams.ad)?,
+        iap: money(streams.iap)?,
+        sub: money(streams.sub)?,
+        counted: money(streams.counted())?,
+    })
+}
+
+fn roas(earned: Option<Earned>) -> Result<RevenueSplit, ApiError> {
+    let Some(earned) = earned else {
+        return revenue(None);
+    };
+    let of = |stream: Reading| derived(metrics::return_on_spend(stream, earned.spend));
+    let streams = earned.streams;
+    Ok(RevenueSplit {
+        ad: of(streams.ad)?,
+        iap: of(streams.iap)?,
+        sub: of(streams.sub)?,
+        counted: of(streams.counted())?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::cohort::SplitCell;
+    use super::*;
+
+    fn d(text: &str) -> Decimal {
+        text.parse().unwrap()
+    }
+
+    fn delivered(spend: &str, impressions: i64) -> DeliveryCell {
+        DeliveryCell {
+            spend_usd: d(spend),
+            impressions: Decimal::from(impressions),
+            link_clicks: Decimal::from(impressions / 50),
+            click_through_installs: Some(Decimal::from(8)),
+            view_through_installs: Some(Decimal::from(2)),
+            hook_views: Some(Decimal::from(impressions / 4)),
+        }
+    }
+
+    fn cohort(installs: i64, ad: &str, iap: &str, sub: &str) -> SplitCell {
+        SplitCell {
+            cohort_rows: 1,
+            installs: Some(Decimal::from(installs)),
+            ad: Some(d(ad)),
+            iap: Some(d(iap)),
+            sub: Some(d(sub)),
+            ..SplitCell::default()
+        }
+    }
+
+    fn day(cell: SplitCell, dn: Option<(CohortAge, SplitCell)>) -> InstallDay {
+        InstallDay { d0: cell, dn }
+    }
+
+    fn value(measure: &Measure) -> Option<&str> {
+        measure.value.as_ref().map(|value| value.as_str())
+    }
+
+    #[test]
+    fn revenue_streams_sum_to_counted_and_roas_divides_each_by_the_same_spend() {
+        let mut tally = Tally::default();
+        let d7 = cohort(20, "30", "0", "15");
+        tally.add(
+            Some(&delivered("50", 10_000)),
+            Some(&day(cohort(20, "10", "0", "5"), Some((CohortAge::D7, d7)))),
+        );
+        let figures = tally.daily_figures(true, Some(CohortAge::D7)).unwrap();
+        assert_eq!(value(&figures.earned_d0.counted), Some("15"));
+        assert_eq!(value(&figures.earned_dn.ad), Some("30"));
+        assert_eq!(value(&figures.earned_dn.counted), Some("45"));
+        assert_eq!(value(&figures.roas_dn.counted), Some("0.9"));
+        assert_eq!(value(&figures.roas_dn.sub), Some("0.3"));
+        assert_eq!(value(&figures.roas_dn.iap), Some("0"));
+        assert_eq!(value(&figures.cpi), Some("2.5"));
+        assert_eq!(value(&figures.ctr), Some("0.02"));
+        assert_eq!(value(&figures.hook_rate), Some("0.25"));
+        assert_eq!(value(&figures.platform_cpi), Some("5"));
+        assert_eq!(figures.dn_age, Some(CohortAge::D7));
+    }
+
+    #[test]
+    fn a_day_adjust_has_not_reported_is_pending_alone_and_left_out_of_the_totals_roas() {
+        let mut today = Tally::default();
+        today.add(Some(&delivered("40", 8_000)), None);
+        let alone = today.daily_figures(true, None).unwrap();
+        assert!(alone.earned_d0.counted.pending && alone.roas_dn.ad.pending && alone.installs.pending);
+        assert!(alone.cpi.pending);
+        assert_eq!(alone.spend_usd.as_str(), "40");
+
+        let mut range = Tally::default();
+        range.add(
+            Some(&delivered("50", 10_000)),
+            Some(&day(cohort(20, "10", "0", "0"), None)),
+        );
+        range.add(Some(&delivered("40", 8_000)), None);
+        let totals = range.daily_figures(true, None).unwrap();
+        assert_eq!(range.spend(), d("90"));
+        assert_eq!(
+            value(&totals.roas_d0.counted),
+            Some("0.2"),
+            "10 over the 50 of the day Adjust reported"
+        );
+        assert_eq!(
+            value(&totals.cpi),
+            Some("2.5"),
+            "50 over 20 installs; today's Spend has no installs yet"
+        );
+        assert!(totals.earned_dn.counted.pending, "no install day has a complete Dn");
+    }
+
+    #[test]
+    fn one_pending_install_day_makes_the_range_revenue_pending() {
+        let mut waiting = cohort(20, "10", "0", "0");
+        waiting.sub = None;
+        waiting.sub_null = 1;
+        let mut range = Tally::default();
+        range.add(
+            Some(&delivered("50", 10_000)),
+            Some(&day(cohort(20, "10", "0", "0"), None)),
+        );
+        range.add(Some(&delivered("50", 10_000)), Some(&day(waiting, None)));
+        let totals = range.country_figures().unwrap();
+        assert!(totals.earned_d0.counted.pending);
+        assert!(totals.roas_d0.counted.pending);
+        assert_eq!(
+            value(&totals.earned_d0.ad),
+            Some("20"),
+            "the known streams still add up"
+        );
+    }
+
+    #[test]
+    fn hook_rate_is_not_defined_without_video_or_without_reported_hook_views() {
+        let mut tally = Tally::default();
+        tally.add(Some(&delivered("50", 10_000)), None);
+        let image = tally.daily_figures(false, None).unwrap();
+        assert_eq!((value(&image.hook_rate), image.hook_rate.pending), (None, false));
+
+        let mut silent = delivered("50", 10_000);
+        silent.hook_views = None;
+        let mut tally = Tally::default();
+        tally.add(Some(&silent), None);
+        let none_reported = tally.daily_figures(true, None).unwrap();
+        assert_eq!(
+            (value(&none_reported.hook_rate), none_reported.hook_rate.pending),
+            (None, false)
+        );
+    }
+}

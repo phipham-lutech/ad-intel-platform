@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 
 import { filtersToSearch, parseFilters } from "../components/filters";
+import { PROFILE_PATH } from "../features/account/paths";
 import { LOGIN_PATH, TWO_FACTOR_PATH } from "../features/auth/paths";
 import { CampaignDetailPage } from "../features/campaigns/CampaignDetailPage";
 import { CampaignsPage } from "../features/campaigns/CampaignsPage";
@@ -16,6 +17,7 @@ import { createAccessRoutes } from "../features/settings/access/routes";
 import { createSettingsRoutes } from "../features/settings/routes";
 
 import { RootLayout } from "./RootLayout";
+import { RouteError } from "./RouteError";
 
 import type { FilterSearch } from "../components/filters";
 import type { RouterHistory } from "@tanstack/react-router";
@@ -29,7 +31,17 @@ const rootRoute = createRootRoute({
 });
 
 const overviewRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: OverviewPage });
-const campaignsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/campaigns", component: CampaignsPage });
+const CAMPAIGN_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
+
+const campaignsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/campaigns",
+  component: CampaignsPage,
+  validateSearch: (search: Record<string, unknown>): { campaign?: string | undefined } => {
+    const campaign = search["campaign"];
+    return typeof campaign === "string" && CAMPAIGN_ID_PATTERN.test(campaign) ? { campaign } : {};
+  },
+});
 const campaignDetailRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/campaigns/$campaignId",
@@ -78,6 +90,12 @@ const stepUpDemoRoute = createRoute({
   component: lazyRouteComponent(() => import("../features/auth/dev/StepUpDemoPage"), "StepUpDemoPage"),
 });
 
+const profileRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: PROFILE_PATH,
+  component: lazyRouteComponent(() => import("../features/account/ProfilePage"), "ProfilePage"),
+});
+
 const dataHealthRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/health",
@@ -92,6 +110,7 @@ const routeTree = rootRoute.addChildren([
   creativeDetailRoute,
   insightsRoute,
   dataHealthRoute,
+  profileRoute,
   ...createSettingsRoutes(rootRoute),
   createAccessRoutes(rootRoute),
   devComponentsRoute,
@@ -108,7 +127,8 @@ export const createAppRouter = (options: RouterOptions = {}) => {
   const history: RouterHistory | undefined = options.initialEntries
     ? createMemoryHistory({ initialEntries: options.initialEntries })
     : undefined;
-  return createRouter(history ? { routeTree, history } : { routeTree });
+  const config = { routeTree, defaultErrorComponent: RouteError };
+  return createRouter(history ? { ...config, history } : config);
 };
 
 declare module "@tanstack/react-router" {

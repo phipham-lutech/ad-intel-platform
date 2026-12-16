@@ -1,5 +1,7 @@
-import type { CreativeDetailReader, EffectiveAttribute, Plain } from "./attributes.types";
+import type { CreativeDetailReader, CreativeDetailView, EffectiveAttribute, Plain } from "./attributes.types";
 import type { CreativeDetail, MediaKind } from "../../../openapi/contract/evaluation.dto";
+import type { CreativeAnalytics } from "../../analytics/creative-analytics.mapper";
+import type { AppScope } from "../../iam/rbac/app-scope";
 import type { Pool } from "pg";
 
 interface MediaRow {
@@ -21,43 +23,74 @@ const MEDIA_SQL = `
   WHERE cl.creative_id = $1::uuid
   ORDER BY pm.created_at, pm.id`;
 
-const PENDING = { value: null, pending: true } as const;
+// The platform's own preview page of the newest Ad that shows the Creative and has one; Ad ids are numeric, so the
+// longer id is the newer one. A page to open, not a media file: the ads token cannot read the video itself.
+const PREVIEW_SQL = `
+  SELECT a.preview_url
+  FROM creative_links cl
+  JOIN ads a ON a.platform_media_id = cl.platform_media_id
+  WHERE cl.creative_id = $1::uuid AND a.preview_url IS NOT NULL
+  ORDER BY length(a.external_id) DESC, a.external_id DESC
+  LIMIT 1`;
 
-// Identity and Attribute part of a Creative detail. The analytics part (Evaluations, Score, Label, Cohort curve,
-// Velocity, IPM, Hook Rate) is computed by the analytics API; until it provides its own reader through
-// CREATIVE_DETAIL_READER, those fields are returned as Pending or empty, never as a guessed number.
+// The AI attribute analysis of the Creative, once it finished. The analysis keeps counts, not the model's text, so
+// `raw` holds what was recorded and `summary` stays null.
+const AI_ANALYSIS_SQL = `
+  SELECT r.model, to_char(an.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS analyzed_at,
+         jsonb_build_object('prompt_version', an.prompt_version, 'attempts', an.attempts,
+           'applied_count', an.applied_count, 'queued_count', an.queued_count,
+           'discarded_count', an.discarded_count, 'ai_run_id', an.ai_run_id, 'provider', r.provider,
+           'input_tokens', r.input_tokens, 'output_tokens', r.output_tokens, 'cost_usd', r.cost_usd::text) AS raw
+  FROM creative_ai_analyses an
+  LEFT JOIN ai_runs r ON r.id = an.ai_run_id
+  WHERE an.creative_id = $1::uuid AND an.status = 'analyzed'`;
+
+interface AiAnalysisRow {
+  model: string | null;
+  analyzed_at: string;
+  raw: Record<string, unknown>;
+}
+
+// The figures of a Creative over the requested range; AnalyticsService (data-core) is the one implementation.
+export interface CreativeAnalyticsSource {
+  creativeAnalytics(scope: AppScope, creativeId: string, rawQuery: unknown): Promise<CreativeAnalytics>;
+}
+
+// Identity, Attributes and the AI analysis come from Postgres here; every figure comes from data-core through
+// `analytics`. Evaluations, Score, Label and the Cohort curve of a Creative are not served yet and stay empty.
 export class PgCreativeDetailReader implements CreativeDetailReader {
-  constructor(private readonly pool: Pool) {}
+  constructor(
+    private readonly pool: Pool,
+    private readonly analytics: CreativeAnalyticsSource,
+  ) {}
 
-  async read(creativeId: string): Promise<Plain<CreativeDetail> | null> {
+  async read(creativeId: string, view: CreativeDetailView): Promise<Plain<CreativeDetail> | null> {
     const creative = await this.pool.query<{ id: string; display_name: string }>(
       "SELECT id::text AS id, display_name FROM creatives WHERE id = $1::uuid",
       [creativeId],
     );
     const found = creative.rows[0];
     if (found === undefined) return null;
-    const [media, spend, attributes] = await Promise.all([
+    const [media, attributes, preview, analysis, figures] = await Promise.all([
       this.pool.query<MediaRow>(MEDIA_SQL, [creativeId]),
-      this.pool.query<{ spend: string }>(
-        "SELECT COALESCE(SUM(spend_usd), 0)::text AS spend FROM agg_creative_daily WHERE creative_id = $1::uuid",
-        [creativeId],
-      ),
       this.pool.query<EffectiveAttribute>(
         `SELECT attribute, value, source, confidence::text AS confidence
          FROM creative_attributes_effective WHERE creative_id = $1::uuid ORDER BY attribute`,
         [creativeId],
       ),
+      this.pool.query<{ preview_url: string }>(PREVIEW_SQL, [creativeId]),
+      this.pool.query<AiAnalysisRow>(AI_ANALYSIS_SQL, [creativeId]),
+      this.analytics.creativeAnalytics(view.scope, creativeId, view.query),
     ]);
     const first = media.rows[0];
+    const ai = analysis.rows[0];
     return {
       id: found.id,
       display_name: found.display_name,
       kind: first?.kind ?? "image",
       thumbnail_url: media.rows.find((row) => row.thumbnail_url !== null)?.thumbnail_url ?? null,
       platforms: [...new Set(media.rows.map((row) => row.platform_code))],
-      spend: spend.rows[0]?.spend ?? "0",
-      ipm: { ...PENDING },
-      hook_rate: { ...PENDING },
+      ...figures,
       score: null,
       label: null,
       platform_only: true,
@@ -67,7 +100,7 @@ export class PgCreativeDetailReader implements CreativeDetailReader {
         source: row.source,
         confidence: row.confidence,
       })),
-      preview_url: null,
+      preview_url: preview.rows[0]?.preview_url ?? null,
       platform_media: media.rows.map((row) => ({
         id: row.id,
         platform: row.platform_code,
@@ -82,6 +115,8 @@ export class PgCreativeDetailReader implements CreativeDetailReader {
       cohort_curve: [],
       velocity: [],
       latest_recommendation: null,
+      ai_analysis:
+        ai === undefined ? null : { model: ai.model, analyzed_at: ai.analyzed_at, summary: null, raw: ai.raw },
     };
   }
 }

@@ -127,7 +127,7 @@ pub async fn link_creative(db: &TestDb, account: &AccountContext, ad_external_id
 pub struct HourlyRow {
     pub day: String,
     pub hour: i16,
-    pub bundle: String,
+    pub store_id: String,
     pub os: String,
     pub platform: String,
     pub spend_usd: Decimal,
@@ -139,11 +139,11 @@ pub struct HourlyRow {
 
 pub async fn hourly(db: &TestDb) -> Vec<HourlyRow> {
     sqlx::query_as(
-        "SELECT g.reporting_date::text AS day, g.reporting_hour AS hour, a.bundle_id AS bundle, g.os, \
+        "SELECT g.reporting_date::text AS day, g.reporting_hour AS hour, a.store_id AS store_id, g.os, \
                 g.platform_code AS platform, g.spend_usd, g.spend_original_by_ccy AS by_currency, \
                 g.fx_provisional AS provisional, g.impressions, g.link_clicks \
          FROM agg_app_hourly_spend g JOIN apps a ON a.id = g.app_id \
-         ORDER BY g.reporting_date, g.reporting_hour, a.bundle_id, g.os, g.platform_code",
+         ORDER BY g.reporting_date, g.reporting_hour, a.store_id, g.os, g.platform_code",
     )
     .fetch_all(&db.pool)
     .await
@@ -154,7 +154,7 @@ pub async fn hourly_spend(db: &TestDb) -> Vec<(String, i16, String, Decimal)> {
     hourly(db)
         .await
         .into_iter()
-        .map(|row| (row.day, row.hour, row.bundle, row.spend_usd))
+        .map(|row| (row.day, row.hour, row.store_id, row.spend_usd))
         .collect()
 }
 
@@ -162,7 +162,7 @@ pub async fn hourly_spend(db: &TestDb) -> Vec<(String, i16, String, Decimal)> {
 pub struct CampaignDayRow {
     pub day: String,
     pub campaign: String,
-    pub bundle: Option<String>,
+    pub store_id: Option<String>,
     pub os: Option<String>,
     pub spend_usd: Decimal,
     pub provisional: bool,
@@ -172,7 +172,7 @@ pub struct CampaignDayRow {
 
 pub async fn campaign_days(db: &TestDb) -> Vec<CampaignDayRow> {
     sqlx::query_as(
-        "SELECT d.reporting_date::text AS day, c.external_id AS campaign, a.bundle_id AS bundle, d.os, d.spend_usd, \
+        "SELECT d.reporting_date::text AS day, c.external_id AS campaign, a.store_id AS store_id, d.os, d.spend_usd, \
                 d.fx_provisional AS provisional, d.impressions, d.click_through_installs \
          FROM agg_campaign_daily d JOIN campaigns c ON c.id = d.campaign_id LEFT JOIN apps a ON a.id = d.app_id \
          ORDER BY d.reporting_date, c.external_id",
@@ -184,9 +184,9 @@ pub async fn campaign_days(db: &TestDb) -> Vec<CampaignDayRow> {
 
 pub async fn creative_days(db: &TestDb) -> Vec<(String, String, String, String, Decimal)> {
     sqlx::query_as(
-        "SELECT d.reporting_date::text, c.display_name, a.bundle_id, d.os, d.spend_usd \
+        "SELECT d.reporting_date::text, c.display_name, a.store_id, d.os, d.spend_usd \
          FROM agg_creative_daily d JOIN creatives c ON c.id = d.creative_id JOIN apps a ON a.id = d.app_id \
-         ORDER BY d.reporting_date, c.display_name, a.bundle_id, d.os",
+         ORDER BY d.reporting_date, c.display_name, a.store_id, d.os",
     )
     .fetch_all(&db.pool)
     .await

@@ -41,7 +41,11 @@ pub const FORMULA_B: &str = "00000000-0000-4000-8000-0000000000f2";
 pub const NOW: &str = "2026-12-14T03:00:00Z";
 
 pub fn fixed_clock() -> data_core::writer::Clock {
-    let now: DateTime<Utc> = DateTime::parse_from_rfc3339(NOW).unwrap().with_timezone(&Utc);
+    clock_at(NOW)
+}
+
+pub fn clock_at(now: &str) -> data_core::writer::Clock {
+    let now: DateTime<Utc> = DateTime::parse_from_rfc3339(now).unwrap().with_timezone(&Utc);
     Arc::new(move || now)
 }
 
@@ -50,10 +54,14 @@ pub fn app(pool: PgPool) -> axum::Router {
 }
 
 pub fn app_with_lookback(pool: PgPool, lookback_days: u32) -> axum::Router {
+    app_at(pool, NOW, lookback_days)
+}
+
+pub fn app_at(pool: PgPool, now: &str, lookback_days: u32) -> axum::Router {
     router(
         AnalyticsState {
             pool,
-            clock: fixed_clock(),
+            clock: clock_at(now),
             lookback_days,
         },
         TOKEN,
@@ -137,7 +145,7 @@ async fn catalog(pool: &PgPool) {
         pool,
         &format!(
             "SELECT ensure_fact_partitions('2026-11-01', '2026-12-31'); \
-             INSERT INTO apps (id, bundle_id, os, name, monetization) VALUES \
+             INSERT INTO apps (id, store_id, os, name, monetization) VALUES \
                ('{APP_A}', 'com.example.puzzle', 'android', 'Puzzle', 'iaa'), \
                ('{APP_B}', 'com.example.racer', 'ios', 'Racer', 'sub'), \
                ('{APP_X}', 'com.example.foreign', 'android', 'Foreign', 'iaa'); \
@@ -330,10 +338,10 @@ const COMPONENTS: &str = r#"{"rev": 90, "acq": 80, "conv": "70.5", "ret": null, 
 
 // The scenario every analytics test reads. Numbers, range 2026-12-01..07, Cohort Age d7:
 //   C1 meta   App A  spend 100/day  impressions 20,000  clicks 400  ct 40 vt 10 hooks 6,000
-//             installs 50/day, revenue (ad 60..120 + iap 40) = 100..160/day   => ROAS 1.3, CPI 2, IPM 2.5
+//             installs 50/day, ad revenue 100..160/day (+ iap 40, never counted) => ROAS 1.3, CPI 2, IPM 2.5
 //   C2 tiktok App A  spend 200/day  impressions 50,000  clicks 1,000 ct 100 vt NULL hooks 10,000
 //             installs 110/day (100 by CR2, 10 not broken down), revenue 110/day => CPI 1.818182, ROAS 0.55
-//   C3 meta   App B  spend 300/day  installs 80/day except day 3 which is Pending (NULL)
+//   C3 meta   App B  spend 300/day  installs 80/day except day 3 which is Pending (NULL), ad revenue 30 + iap 10
 //   C4 meta   App X  spend 999/day  (never in scope)
 //   C5 meta   App A  spend 50/day   no Cohort row at all
 pub async fn seed_scenario(pool: &PgPool) {
@@ -425,7 +433,7 @@ pub async fn seed_scenario(pool: &PgPool) {
             app: APP_A,
             os: "android",
             installs: "50",
-            ad: "50 + 10 * i",
+            ad: "90 + 10 * i",
             iap: "40",
             sub: "0",
         },
@@ -467,7 +475,7 @@ pub async fn seed_scenario(pool: &PgPool) {
             app: APP_B,
             os: "ios",
             installs: "CASE WHEN i = 3 THEN NULL ELSE 80 END",
-            ad: "20",
+            ad: "30",
             iap: "10",
             sub: "0",
         },

@@ -49,6 +49,7 @@ describe("parseAdjustReport", () => {
       os_name: "android",
       campaign_id_network: "120001",
       creative_id_network: "9001",
+      country_code: null,
       attributed_installs: "42",
       mmp_clicks: "1000",
       mmp_impressions: "50000",

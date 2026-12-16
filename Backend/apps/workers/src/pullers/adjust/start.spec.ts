@@ -148,7 +148,7 @@ describeRedis("adjust pullers on Redis", () => {
     await cleanup(h);
   }, 40_000);
 
-  it("the hourly mmp-hot run pulls T-7..T-0 including SKAN for iOS and emits no event", async () => {
+  it("the 15 minute mmp-hot run pulls T-7..T-0 including SKAN for iOS and emits no event", async () => {
     const h = harness();
     const queue = h.runtime.queue("mmp-hot");
     const tick = await queue.add("tick", { queue: "mmp-hot" });
@@ -168,7 +168,9 @@ describeRedis("adjust pullers on Redis", () => {
     expect(count(h.androidToken, "active_ad_revenue")).toBe(8);
     expect(count(h.iosToken, "cohort")).toBe(8);
     expect(count(h.iosToken, "skan")).toBe(8);
-    expect(ingested).toHaveLength(8 * 5);
+    expect(count(h.androidToken, "cohort_country")).toBe(8);
+    expect(count(h.iosToken, "cohort_country")).toBe(8);
+    expect(ingested).toHaveLength(8 * 7);
     expect(await h.runtime.redis.xlen(h.eventsStream)).toBe(0);
     await cleanup(h);
   }, 40_000);

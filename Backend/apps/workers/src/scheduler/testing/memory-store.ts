@@ -1,6 +1,7 @@
 import type {
   AccountState,
   BackfillDay,
+  BackfillKind,
   BackfillPlan,
   CredentialStatus,
   DeliveryWatermark,
@@ -47,6 +48,8 @@ export class MemorySchedulerStore implements SchedulerStore {
   readonly credentials = new Map<string, MemoryCredential>();
   readonly watermarks = new Map<string, DeliveryWatermark>();
   readonly plans = new Map<string, MemoryPlan>();
+  readonly countryWatermarks = new Map<string, DeliveryWatermark>();
+  readonly countryPlans = new Map<string, MemoryPlan>();
   readonly alerts: MemoryAlert[] = [];
 
   addCredential(id: string, platform: string, status: CredentialStatus = "active"): void {
@@ -84,6 +87,14 @@ export class MemorySchedulerStore implements SchedulerStore {
 
   statusOf(adAccountId: string, date: string, hour: number): WatermarkStatus | undefined {
     return this.watermarks.get(watermarkKey(adAccountId, date, hour))?.status;
+  }
+
+  private watermarksOf(kind: BackfillKind): Map<string, DeliveryWatermark> {
+    return kind === "delivery" ? this.watermarks : this.countryWatermarks;
+  }
+
+  private plansOf(kind: BackfillKind): Map<string, MemoryPlan> {
+    return kind === "delivery" ? this.plans : this.countryPlans;
   }
 
   openAlerts(kind: string): MemoryAlert[] {
@@ -146,15 +157,17 @@ export class MemorySchedulerStore implements SchedulerStore {
     return Promise.resolve();
   }
 
-  plannedAccountIds(): Promise<ReadonlySet<string>> {
-    return Promise.resolve(new Set(this.plans.keys()));
+  plannedAccountIds(kind: BackfillKind): Promise<ReadonlySet<string>> {
+    return Promise.resolve(new Set(this.plansOf(kind).keys()));
   }
 
   createBackfillPlan(plan: BackfillPlan): Promise<void> {
+    const watermarks = this.watermarksOf(plan.kind);
+    const plans = this.plansOf(plan.kind);
     for (const seed of plan.seeds) {
       const key = watermarkKey(plan.account.id, seed.reportingDate, seed.reportingHour);
-      if (!this.watermarks.has(key)) {
-        this.setWatermark({
+      if (!watermarks.has(key)) {
+        watermarks.set(key, {
           adAccountId: plan.account.id,
           reportingDate: seed.reportingDate,
           reportingHour: seed.reportingHour,
@@ -163,8 +176,8 @@ export class MemorySchedulerStore implements SchedulerStore {
         });
       }
     }
-    const existing = this.plans.get(plan.account.id);
-    this.plans.set(plan.account.id, {
+    const existing = plans.get(plan.account.id);
+    plans.set(plan.account.id, {
       windowFrom: existing && existing.windowFrom < plan.windowFrom ? existing.windowFrom : plan.windowFrom,
       windowTo: existing && existing.windowTo > plan.windowTo ? existing.windowTo : plan.windowTo,
       completed: false,
@@ -175,42 +188,53 @@ export class MemorySchedulerStore implements SchedulerStore {
   async openBackfillDays(adAccountId?: string): Promise<BackfillDay[]> {
     const days: BackfillDay[] = [];
     for (const account of await this.trackedAccounts()) {
-      const plan = this.plans.get(account.id);
-      if (plan === undefined || plan.completed || (adAccountId !== undefined && adAccountId !== account.id)) {
-        continue;
-      }
-      const byDate = new Map<string, BackfillDay>();
-      for (const row of this.watermarks.values()) {
-        if (
-          row.adAccountId === account.id &&
-          row.reportingDate >= plan.windowFrom &&
-          row.reportingDate <= plan.windowTo &&
-          openStates.includes(row.status)
-        ) {
-          const day = byDate.get(row.reportingDate) ?? {
-            account,
-            reportingDate: row.reportingDate,
-            hours: [],
-            hourlyUnavailable: false,
-          };
-          day.hours.push(row.reportingHour);
-          day.hourlyUnavailable ||= row.hourlyUnavailable;
-          byDate.set(row.reportingDate, day);
+      for (const kind of ["delivery", "delivery_country"] as const) {
+        if (adAccountId === undefined || adAccountId === account.id) {
+          days.push(...this.openDays(account, kind));
         }
       }
-      days.push(
-        ...[...byDate.values()]
-          .map((day) => ({ ...day, hours: day.hours.sort((a, b) => a - b) }))
-          .sort((a, b) => b.reportingDate.localeCompare(a.reportingDate)),
-      );
     }
     return days;
   }
 
+  private openDays(account: TrackedAccount, kind: BackfillKind): BackfillDay[] {
+    const plan = this.plansOf(kind).get(account.id);
+    if (plan === undefined || plan.completed) {
+      return [];
+    }
+    const byDate = new Map<string, BackfillDay>();
+    for (const row of this.watermarksOf(kind).values()) {
+      if (
+        row.adAccountId === account.id &&
+        row.reportingDate >= plan.windowFrom &&
+        row.reportingDate <= plan.windowTo &&
+        openStates.includes(row.status)
+      ) {
+        const day = byDate.get(row.reportingDate) ?? {
+          kind,
+          account,
+          reportingDate: row.reportingDate,
+          hours: [],
+          hourlyUnavailable: false,
+        };
+        day.hours.push(row.reportingHour);
+        day.hourlyUnavailable ||= row.hourlyUnavailable;
+        byDate.set(row.reportingDate, day);
+      }
+    }
+    return [...byDate.values()]
+      .map((day) => ({ ...day, hours: day.hours.sort((a, b) => a - b) }))
+      .sort((a, b) => b.reportingDate.localeCompare(a.reportingDate));
+  }
+
   completeFinishedPlans(): Promise<number> {
+    return Promise.resolve(this.completeFinished("delivery") + this.completeFinished("delivery_country"));
+  }
+
+  private completeFinished(kind: BackfillKind): number {
     let completed = 0;
-    for (const [accountId, plan] of this.plans) {
-      const unfinished = [...this.watermarks.values()].some(
+    for (const [accountId, plan] of this.plansOf(kind)) {
+      const unfinished = [...this.watermarksOf(kind).values()].some(
         (row) =>
           row.adAccountId === accountId &&
           row.reportingDate >= plan.windowFrom &&
@@ -222,7 +246,7 @@ export class MemorySchedulerStore implements SchedulerStore {
         completed += 1;
       }
     }
-    return Promise.resolve(completed);
+    return completed;
   }
 
   activeCredentials(): Promise<DiscoveryCredential[]> {

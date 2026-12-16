@@ -8,7 +8,7 @@
   "campaigns": [
     {
       "external_id": "9900000142001",
-      "app_bundle_id": "com.example.puzzle",
+      "app_store_id": "com.example.puzzle",
       "os": "android"
     }
   ],

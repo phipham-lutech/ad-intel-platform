@@ -1,10 +1,10 @@
-import { Body, Controller, Param, Query } from "@nestjs/common";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 
 import {
   COHORT_AGE_VALUES,
   CursorQuery,
   cursorPage,
+  dateProperty,
   dateTimeProperty,
   itemList,
   OS_VALUES,
@@ -13,23 +13,25 @@ import {
   UUID_EXAMPLE,
   uuidProperty,
 } from "./common.dto";
-import { ContractTag, Endpoint, notImplemented } from "./endpoint";
-import { Authenticated, RequirePermission } from "../../modules/iam/rbac/access.decorators";
 
-import type { CohortAge, CursorPage, Os } from "./common.dto";
+import type { CohortAge, Os } from "./common.dto";
 
-const MONETIZATION_VALUES = ["iaa", "iap", "sub", "hybrid"] as const;
+export const MONETIZATION_VALUES = ["iaa", "iap", "sub", "hybrid"] as const;
+export type Monetization = (typeof MONETIZATION_VALUES)[number];
+export const ADJUST_TOKEN_SOURCE_VALUES = ["auto", "manual"] as const;
+export type AdjustTokenSource = (typeof ADJUST_TOKEN_SOURCE_VALUES)[number];
 const CREDENTIAL_STATUS_VALUES = ["active", "error", "disabled"] as const;
 const CREDENTIAL_PROVIDER_VALUES = ["meta", "google", "tiktok", "adjust", "ads_management"] as const;
 const NAMING_STATUS_VALUES = ["draft", "active", "retired"] as const;
-const ID_PARAM = { id: { format: "uuid" as const } };
+
+const STORE_ID_DESCRIPTION = "Store ID: the Google Play package on Android, the App Store number on iOS";
 
 export class App {
   @uuidProperty()
   id!: string;
 
-  @ApiProperty({ type: String, example: "com.lutech.bubbleshooter" })
-  bundle_id!: string;
+  @ApiProperty({ type: String, description: STORE_ID_DESCRIPTION, example: "com.lutech.bubbleshooter" })
+  store_id!: string;
 
   @osProperty()
   os!: Os;
@@ -37,21 +39,32 @@ export class App {
   @ApiProperty({ type: String, example: "Bubble Shooter" })
   name!: string;
 
-  @ApiProperty({ enum: MONETIZATION_VALUES, enumName: "Monetization", example: "iaa" })
-  monetization!: (typeof MONETIZATION_VALUES)[number];
+  // null for an App discovered from a Campaign until an admin sets it; Evaluation skips it until then. Not a schema
+  // description: swagger would copy it onto the shared Monetization enum.
+  @ApiProperty({
+    enum: MONETIZATION_VALUES,
+    enumName: "Monetization",
+    nullable: true,
+    example: "iaa",
+  })
+  monetization!: Monetization | null;
 
   @ApiProperty({ enum: COHORT_AGE_VALUES, enumName: "CohortAge", example: "d7" })
   cohort_primary_age!: CohortAge;
 
   @ApiProperty({ type: String, nullable: true, example: "a1b2c3d4e5f6" })
   adjust_app_token!: string | null;
+
+  // auto: matched from the Adjust app list by Store ID and OS; manual: set by an admin. null without a token.
+  @ApiProperty({ enum: ADJUST_TOKEN_SOURCE_VALUES, enumName: "AdjustTokenSource", nullable: true, example: "auto" })
+  adjust_token_source!: AdjustTokenSource | null;
 }
 
 export const AppPage = cursorPage(App, "AppPage");
 
 export class AppInput {
-  @ApiProperty({ type: String, example: "com.lutech.bubbleshooter" })
-  bundle_id!: string;
+  @ApiProperty({ type: String, description: STORE_ID_DESCRIPTION, example: "com.lutech.bubbleshooter" })
+  store_id!: string;
 
   @osProperty()
   os!: Os;
@@ -60,10 +73,66 @@ export class AppInput {
   name!: string;
 
   @ApiProperty({ enum: MONETIZATION_VALUES, enumName: "Monetization", example: "iaa" })
-  monetization!: (typeof MONETIZATION_VALUES)[number];
+  monetization!: Monetization;
 
   @ApiPropertyOptional({ enum: COHORT_AGE_VALUES, enumName: "CohortAge", example: "d7" })
   cohort_primary_age?: CohortAge;
+}
+
+const PRICE_BASIS_VALUES = ["gross_incl_tax", "gross_excl_tax", "net"] as const;
+const REVENUE_STREAM_VALUES = ["iap", "sub"] as const;
+const RATE_PATTERN = "^0(\\.\\d{1,4})?$";
+
+// One store fee of an App from an install day on (ADR 0012).
+export class StoreFee {
+  @ApiProperty({ enum: REVENUE_STREAM_VALUES, enumName: "RevenueStream", example: "iap" })
+  stream!: (typeof REVENUE_STREAM_VALUES)[number];
+
+  @dateProperty("2026-01-01")
+  effective_from!: string;
+
+  @ApiProperty({
+    type: String,
+    pattern: RATE_PATTERN,
+    description: "Share kept by the store, 0 to < 1",
+    example: "0.15",
+  })
+  rate!: string;
+}
+
+export class RevenueSettingsInput {
+  @ApiProperty({
+    enum: PRICE_BASIS_VALUES,
+    enumName: "PriceBasis",
+    description: "What the app sends to Adjust as revenue: the price with tax, without tax, or the proceeds it keeps",
+    example: "gross_incl_tax",
+  })
+  price_basis!: (typeof PRICE_BASIS_VALUES)[number];
+
+  @ApiProperty({ type: String, pattern: RATE_PATTERN, description: "Blended VAT/GST in the price", example: "0.1" })
+  tax_rate!: string;
+
+  @ApiProperty({ type: String, pattern: RATE_PATTERN, example: "0.02" })
+  refund_rate!: string;
+
+  @ApiProperty({
+    type: Boolean,
+    description: "The app's Adjust revenue events were checked to be real purchases; IAP does not count until then",
+    example: false,
+  })
+  iap_verified!: boolean;
+
+  @ApiProperty({
+    type: () => StoreFee,
+    isArray: true,
+    description: "Store fee schedule. Before a stream's first row: 30%, or 15% for an Android subscription",
+  })
+  fees!: StoreFee[];
+}
+
+export class RevenueSettings extends RevenueSettingsInput {
+  @uuidProperty()
+  app_id!: string;
 }
 
 export class AdAccount {
@@ -170,6 +239,10 @@ export class AdjustMapping {
 
   @ApiProperty({ type: String, nullable: true, example: "a1b2c3d4e5f6" })
   adjust_app_token!: string | null;
+
+  // auto: matched from the Adjust app list by Store ID and OS; manual: set by an admin. null without a token.
+  @ApiProperty({ enum: ADJUST_TOKEN_SOURCE_VALUES, enumName: "AdjustTokenSource", nullable: true, example: "auto" })
+  adjust_token_source!: AdjustTokenSource | null;
 }
 
 export const AdjustMappingList = itemList(AdjustMapping, "AdjustMappingList");
@@ -255,26 +328,4 @@ export class CampaignAppMapping {
 
   @ApiProperty({ enum: ["platform", "manual"], enumName: "AppMappingSource", example: "manual" })
   app_mapping_source!: "platform" | "manual";
-}
-
-@ContractTag("catalog")
-@Controller()
-export class CatalogContractController {
-  @Authenticated()
-  @Endpoint.get("apps", { operationId: "listApps", summary: "Apps in the user's App Scope", response: AppPage })
-  listApps(@Query() query: CursorQuery): CursorPage<App> {
-    return notImplemented({ query });
-  }
-
-  @RequirePermission("connections.manage")
-  @Endpoint.post("apps", { operationId: "createApp", summary: "Register an App", response: App })
-  createApp(@Body() body: AppInput): App {
-    return notImplemented({ body });
-  }
-
-  @RequirePermission("connections.manage")
-  @Endpoint.put("apps/:id", { operationId: "updateApp", summary: "Update an App", response: App, params: ID_PARAM })
-  updateApp(@Param("id") id: string, @Body() body: AppInput): App {
-    return notImplemented({ id, body });
-  }
 }

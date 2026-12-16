@@ -2,7 +2,7 @@
   {
     "postback_date": "2026-12-12",
     "campaign_external_id": "9900000042001",
-    "app_bundle_id": "com.example.puzzle",
+    "app_store_id": "com.example.puzzle",
     "installs": 7,
     "conversion_values": {
       "0": 2,

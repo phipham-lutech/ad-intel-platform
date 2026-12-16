@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::runtime::{Int, List, Text};
 
+use super::analytics_daily_report_v1;
 use super::common_v1;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -28,7 +29,7 @@ crate::runtime::string_enum! {
     }
 }
 
-/// Rows with null in the sort field always come last.
+/// Rows with null in the sort field always come last. hook_rate sorts only when the query filters one Ad Platform.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self", deny_unknown_fields)]
 pub struct CreativeSort {
@@ -85,6 +86,19 @@ pub struct CreativeRow {
     pub ipm: Option<common_v1::Decimal>,
     #[serde(deserialize_with = "Option::deserialize")]
     pub hook_rate: Option<common_v1::Decimal>,
+    pub impressions: common_v1::Count,
+    /// Link clicks over impressions, 0..1.
+    pub ctr: analytics_daily_report_v1::Measure,
+    pub cpm: analytics_daily_report_v1::Measure,
+    /// Click-through plus view-through installs the Ad Platform reports.
+    pub platform_installs: analytics_daily_report_v1::Measure,
+    pub platform_cpi: analytics_daily_report_v1::Measure,
+    /// Campaigns with Delivery of the Creative in the range.
+    pub campaign_count: common_v1::Count,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub first_delivery_date: Option<common_v1::CalendarDate>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub last_delivery_date: Option<common_v1::CalendarDate>,
     #[serde(deserialize_with = "Option::deserialize")]
     pub score: Option<common_v1::Percent>,
     #[serde(deserialize_with = "Option::deserialize")]

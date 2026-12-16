@@ -1,7 +1,8 @@
-import { HOT_MAX_AGE_DAYS, type SchedulerConfig } from "./config";
+import { type SchedulerConfig } from "./config";
 import { detectGaps, gapWindow, groupGapsByDate } from "./gap-detector";
 import { deliveryJob, type JobSink, type PullJobSpec } from "./pull-jobs";
 import { daysBetween, reportingDateOf } from "./reporting-time";
+import { lookbackTierOfAge } from "../runtime/lookback";
 
 import type { SchedulerStore } from "./types";
 
@@ -17,9 +18,10 @@ export interface GapRecoveryReport {
   jobs: number;
 }
 
-// Scans the Watermarks of the last 7 days (FR-ING-07). Every Gap hour is marked gap_retrying, so Data Health lists it,
-// and one job per Ad Account and day goes back to the tier queue that owns that age, carrying the missing hours. The
-// job has a dedupe id per account and day, so a job still waiting from the previous scan is not stacked.
+// Scans the Watermarks of T-0..T-30, the days the Hot and Stabilization tiers own (FR-ING-07). Every Gap hour is
+// marked gap_retrying, so Data Health lists it, and one job per Ad Account and day goes back to the tier queue that
+// owns that age, carrying the missing hours. The job has a dedupe id per account and day, so a job still waiting from
+// the previous scan is not stacked.
 export async function runGapRecovery(deps: GapRecoveryDeps): Promise<GapRecoveryReport> {
   const nowMs = deps.now();
   const today = reportingDateOf(nowMs);
@@ -35,7 +37,7 @@ export async function runGapRecovery(deps: GapRecoveryDeps): Promise<GapRecovery
   }
   await deps.store.markGapHours(gaps);
   const jobs: PullJobSpec[] = groupGapsByDate(gaps).map((day) => {
-    const hot = daysBetween(day.reportingDate, today) <= HOT_MAX_AGE_DAYS;
+    const hot = lookbackTierOfAge(daysBetween(day.reportingDate, today)) === "hot";
     return deliveryJob(
       hot ? "delivery-hot" : "delivery-stabilize",
       hot ? "hot" : "stabilization",

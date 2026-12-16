@@ -2,9 +2,9 @@ use contracts::ingest_raw_v1::IngestRawKind;
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
 
-use super::{MetaDeliveryNormalizer, MetaStructureNormalizer};
+use super::{MetaDeliveryCountryNormalizer, MetaDeliveryNormalizer, MetaStructureNormalizer};
 use crate::ingest::normalizer::NormalizeError;
-use crate::ingest::rows::{Os, SourceDeliveryRow, SourceTime};
+use crate::ingest::rows::{Os, SourceCountryDeliveryRow, SourceDeliveryRow, SourceRow, SourceTime};
 use crate::ingest::structure::{MediaKind, SourceStructure};
 use crate::normalizers::testing::{deliveries, hour, run, structure};
 
@@ -175,6 +175,32 @@ fn an_ad_without_video_metrics_has_null_hook_views_and_video_plays() {
 }
 
 #[test]
+fn hook_views_are_the_video_view_action_now_that_graph_dropped_the_3_second_field() {
+    let actions = json!([
+        {"action_type": "mobile_app_install", "value": "14", "7d_click": "11", "1d_view": "3"},
+        {"action_type": "video_view", "value": "2750", "7d_click": "2000", "1d_view": "750"}
+    ]);
+    let row = one(json!({"video_3_sec_watched_actions": null, "actions": actions}));
+    assert_eq!(row.hook_views, Some(2750));
+    assert_eq!(
+        (row.click_through_installs, row.view_through_installs),
+        (Some(11), Some(3))
+    );
+}
+
+#[test]
+fn the_3_second_field_of_an_older_payload_still_wins_over_the_video_view_action() {
+    let actions = json!([{"action_type": "video_view", "value": "1"}]);
+    assert_eq!(one(json!({"actions": actions})).hook_views, Some(2800));
+}
+
+#[test]
+fn an_ad_whose_actions_hold_no_video_view_has_null_hook_views() {
+    let row = one(json!({"video_3_sec_watched_actions": null}));
+    assert_eq!(row.hook_views, None);
+}
+
+#[test]
 fn an_absent_click_field_is_zero_clicks() {
     let row = one(json!({"inline_link_clicks": null, "clicks": null}));
     assert_eq!((row.link_clicks, row.all_clicks), (0, 0));
@@ -208,10 +234,18 @@ fn the_currency_of_the_row_wins_over_the_one_of_the_account() {
 }
 
 #[test]
+fn an_hour_without_spend_whose_impressions_meta_left_out_has_zero_impressions() {
+    // Meta drops zero metrics from a row it keeps for actions attributed to an hour without delivery.
+    let row = one(json!({"spend": "0", "impressions": null, "inline_link_clicks": "0"}));
+    assert_eq!(row.impressions, 0);
+    assert_eq!(row.spend, dec("0"));
+}
+
+#[test]
 fn required_fields_and_malformed_values_name_the_row_and_the_field() {
     for (overrides, needle) in [
         (json!({"spend": null}), "meta delivery row 0 has no spend"),
-        (json!({"impressions": null}), "has no impressions"),
+        (json!({"impressions": null}), "has spend but no impressions"),
         (json!({"ad_id": null}), "has no ad_id"),
         (json!({"campaign_id": null}), "has no campaign_id"),
         (json!({"date_start": null}), "has no date_start"),
@@ -308,14 +342,14 @@ fn a_campaign_names_its_app_through_the_promoted_object_and_the_store_link() {
     .unwrap();
     let app = found.campaigns[0].app.as_ref().unwrap();
     assert_eq!(app.platform_app_id, "9900000016001");
-    assert_eq!(app.bundle_id.as_deref(), Some("com.example.puzzle"));
+    assert_eq!(app.store_id.as_deref(), Some("com.example.puzzle"));
     assert_eq!(app.os, Some(Os::Android));
     assert_eq!(found.campaigns[0].status, "ACTIVE");
     assert_eq!(found.campaigns[0].name, "Puzzle Android Install");
 }
 
 #[test]
-fn an_app_store_link_gives_the_os_but_not_a_bundle_id() {
+fn an_app_store_link_gives_the_os_and_the_app_store_number_as_store_id() {
     let found = structure_of(json!({"campaigns": [campaign(json!({
         "promoted_object": {
             "application_id": "9900000016002",
@@ -324,7 +358,20 @@ fn an_app_store_link_gives_the_os_but_not_a_bundle_id() {
     }))]}))
     .unwrap();
     let app = found.campaigns[0].app.as_ref().unwrap();
-    assert_eq!((app.bundle_id.as_deref(), app.os), (None, Some(Os::Ios)));
+    assert_eq!((app.store_id.as_deref(), app.os), (Some("9900000017"), Some(Os::Ios)));
+}
+
+#[test]
+fn an_app_store_link_without_a_number_gives_the_os_only() {
+    let found = structure_of(json!({"campaigns": [campaign(json!({
+        "promoted_object": {
+            "application_id": "9900000016003",
+            "object_store_url": "https://apps.apple.com/us/app/example-puzzle/idfoo?mt=8"
+        }
+    }))]}))
+    .unwrap();
+    let app = found.campaigns[0].app.as_ref().unwrap();
+    assert_eq!((app.store_id.as_deref(), app.os), (None, Some(Os::Ios)));
 }
 
 #[test]
@@ -335,6 +382,46 @@ fn a_campaign_without_a_promoted_app_stays_without_one() {
     }
 }
 
+fn ad_set(id: &str, campaign_id: &str, promoted: Value) -> Value {
+    json!({"id": id, "campaign_id": campaign_id, "effective_status": "ACTIVE", "promoted_object": promoted})
+}
+
+#[test]
+fn an_app_promotion_campaign_takes_its_app_from_its_ad_sets() {
+    let found = structure_of(json!({
+        "campaigns": [campaign(json!({"objective": "OUTCOME_APP_PROMOTION"}))],
+        "adsets": [
+            ad_set("9900000018001", "9900000012001", json!({"custom_event_type": "AD_IMPRESSION"})),
+            ad_set("9900000018002", "9900000012001", json!({
+                "application_id": "9900000016004",
+                "object_store_url": "http://play.google.com/store/apps/details?id=com.example.drama",
+                "custom_event_type": "AD_IMPRESSION"
+            })),
+            ad_set("9900000018003", "9900000012999", json!({"application_id": "9900000016999"}))
+        ]
+    }))
+    .unwrap();
+    let app = found.campaigns[0].app.as_ref().unwrap();
+    assert_eq!(app.platform_app_id, "9900000016004");
+    assert_eq!(
+        (app.store_id.as_deref(), app.os),
+        (Some("com.example.drama"), Some(Os::Android))
+    );
+}
+
+#[test]
+fn the_promoted_object_of_the_campaign_wins_over_the_one_of_its_ad_sets() {
+    let found = structure_of(json!({
+        "campaigns": [campaign(json!({"promoted_object": {"application_id": "9900000016001"}}))],
+        "adsets": {"data": [ad_set("9900000018001", "9900000012001", json!({"application_id": "9900000016005"}))]}
+    }))
+    .unwrap();
+    assert_eq!(
+        found.campaigns[0].app.as_ref().unwrap().platform_app_id,
+        "9900000016001"
+    );
+}
+
 #[test]
 fn an_unknown_store_link_keeps_the_platform_app_id_only() {
     let found = structure_of(json!({"campaigns": [campaign(json!({
@@ -342,7 +429,7 @@ fn an_unknown_store_link_keeps_the_platform_app_id_only() {
     }))]}))
     .unwrap();
     let app = found.campaigns[0].app.as_ref().unwrap();
-    assert_eq!((app.bundle_id.as_deref(), app.os), (None, None));
+    assert_eq!((app.store_id.as_deref(), app.os), (None, None));
 }
 
 #[test]
@@ -364,6 +451,21 @@ fn the_attribution_spec_becomes_the_window_notation_of_the_install_split() {
             .attribution_window,
         None
     );
+}
+
+#[test]
+fn an_ad_keeps_its_shareable_preview_link() {
+    let found = structure_of(json!({
+        "campaigns": [campaign(json!({}))],
+        "ads": {"data": [
+            ad(json!({"preview_shareable_link": "https://fb.me/preview01"})),
+            ad(json!({"id": "9900000013002", "preview_shareable_link": ""})),
+            ad(json!({"id": "9900000013003"}))
+        ]}
+    }))
+    .unwrap();
+    let links: Vec<_> = found.ads.iter().map(|ad| ad.preview_url.as_deref()).collect();
+    assert_eq!(links, vec![Some("https://fb.me/preview01"), None, None]);
 }
 
 #[test]
@@ -463,4 +565,49 @@ fn a_structure_payload_without_entities_gives_no_row_and_missing_ids_are_errors(
     assert_eq!(error.detail, "meta campaign 0 has no id");
     let error = structure_of(json!({"ads": [ad(json!({"campaign_id": null}))]})).unwrap_err();
     assert_eq!(error.detail, "meta ad 0 has no campaign_id");
+}
+
+fn by_country(rows: Vec<Value>) -> Vec<SourceCountryDeliveryRow> {
+    let payload = json!({"data": rows, "paging": {}});
+    run(
+        &MetaDeliveryCountryNormalizer,
+        "meta",
+        IngestRawKind::DeliveryCountry,
+        false,
+        &payload,
+    )
+    .unwrap()
+    .into_iter()
+    .map(|row| match row {
+        SourceRow::CountryDelivery(row) => row,
+        other => panic!("expected a country delivery row, got {other:?}"),
+    })
+    .collect()
+}
+
+#[test]
+fn a_country_row_reads_the_delivery_fields_on_its_day_and_its_country() {
+    let daily = |country: Value| {
+        insights_row(json!({"hourly_stats_aggregated_by_advertiser_time_zone": null, "country": country}))
+    };
+    let rows = by_country(vec![daily(json!("US")), daily(json!("unknown")), daily(Value::Null)]);
+    let countries: Vec<&str> = rows.iter().map(|row| row.country_code.as_str()).collect();
+    assert_eq!(countries, vec!["US", "ZZ", "ZZ"]);
+    let first = &rows[0].delivery;
+    assert_eq!(
+        first.time,
+        SourceTime::Day {
+            date: "2026-12-12".parse().unwrap()
+        }
+    );
+    assert_eq!(first.spend, dec("1523000"));
+    assert_eq!(first.currency.as_deref(), Some("VND"));
+    assert_eq!(
+        (first.impressions, first.link_clicks, first.all_clicks),
+        (9000, 130, 190)
+    );
+    assert_eq!(
+        (first.click_through_installs, first.view_through_installs),
+        (Some(11), Some(3))
+    );
 }

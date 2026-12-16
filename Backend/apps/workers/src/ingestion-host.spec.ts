@@ -1,0 +1,99 @@
+import {
+  CREATIVE_IDENTITY_EVERY_MS,
+  ingestionEnabled,
+  PULL_QUEUES,
+  scheduleCreativeIdentity,
+  startPullQueues,
+} from "./ingestion-host";
+import { createSchedulerHost, type SchedulerRuntime } from "./scheduler/host";
+import { MemorySchedulerStore } from "./scheduler/testing/memory-store";
+
+import type { PullHandler } from "./runtime/pull-processor";
+import type { QueueWorkerHandlers } from "./runtime/worker-runtime";
+
+function fakeRuntime(): { runtime: SchedulerRuntime; started: Map<string, QueueWorkerHandlers> } {
+  const started = new Map<string, QueueWorkerHandlers>();
+  const runtime = {
+    registry: { syncSchedulers: () => Promise.resolve() },
+    queue: () => ({ addBulk: () => Promise.resolve([]) }),
+    startQueueWorker: (name: string, handlers: QueueWorkerHandlers) => {
+      if (started.has(name)) throw new Error(`queue ${name} already has a worker`);
+      started.set(name, handlers);
+      return {};
+    },
+  } as unknown as SchedulerRuntime;
+  return { runtime, started };
+}
+
+const meta: PullHandler<unknown> = () => Promise.resolve({ status: "done" });
+
+describe("startPullQueues", () => {
+  it("starts exactly one worker on every queue, scheduler and pull queues alike", async () => {
+    const { runtime, started } = fakeRuntime();
+    const host = createSchedulerHost(runtime, { source: {}, store: new MemorySchedulerStore() });
+
+    const workers = await startPullQueues(runtime, host, { meta });
+
+    expect([...started.keys()].sort()).toEqual(
+      ["account-discovery", "backfill", "delivery-hot", "delivery-stabilize", "gap-recovery", "structure-sync"].sort(),
+    );
+    expect(workers).toHaveLength(6);
+  });
+
+  it("gives every pull queue the meta handler next to the scheduler tick or plan job", async () => {
+    const { runtime, started } = fakeRuntime();
+    const host = createSchedulerHost(runtime, { source: {}, store: new MemorySchedulerStore() });
+
+    await startPullQueues(runtime, host, { meta });
+
+    for (const queue of PULL_QUEUES) {
+      const handlers = started.get(queue);
+      expect(handlers?.pull).toBeDefined();
+      expect(handlers?.pull).toHaveProperty("meta");
+    }
+    expect(started.get("delivery-hot")?.tick).toBeDefined();
+    expect(started.get("backfill")?.jobs).toHaveProperty("plan");
+    expect(started.get("gap-recovery")?.pull).toBeUndefined();
+  });
+});
+
+describe("startPullQueues extra jobs", () => {
+  it("adds the extra jobs of a queue next to its scheduler tick and pull handlers", async () => {
+    const { runtime, started } = fakeRuntime();
+    const host = createSchedulerHost(runtime, { source: {}, store: new MemorySchedulerStore() });
+    const identity = (): Promise<string> => Promise.resolve("ran");
+
+    await startPullQueues(runtime, host, { meta }, { "structure-sync": { "creative-identity": identity } });
+
+    const handlers = started.get("structure-sync");
+    expect(handlers?.jobs).toEqual({ "creative-identity": identity });
+    expect(handlers?.tick).toBeDefined();
+    expect(handlers?.pull).toHaveProperty("meta");
+    expect(started.get("backfill")?.jobs).not.toHaveProperty("creative-identity");
+  });
+});
+
+describe("scheduleCreativeIdentity", () => {
+  it("repeats the creative-identity job on the structure-sync queue", async () => {
+    const upsertJobScheduler = jest.fn(() => Promise.resolve());
+    const queue = jest.fn(() => ({ upsertJobScheduler }));
+
+    await scheduleCreativeIdentity({ queue } as never);
+
+    expect(queue).toHaveBeenCalledWith("structure-sync");
+    expect(upsertJobScheduler).toHaveBeenCalledWith(
+      "creative-identity-schedule",
+      { every: CREATIVE_IDENTITY_EVERY_MS },
+      { name: "creative-identity", data: {} },
+    );
+  });
+});
+
+describe("ingestionEnabled", () => {
+  it("is on only when both Redis and Postgres are configured", () => {
+    expect(ingestionEnabled({ REDIS_URL: "redis://r:6379", DATABASE_URL: "postgres://p/db" })).toBe(true);
+    expect(ingestionEnabled({ REDIS_URL: "redis://r:6379" })).toBe(false);
+    expect(ingestionEnabled({ DATABASE_URL: "postgres://p/db", REDIS_URL: "" })).toBe(false);
+    expect(ingestionEnabled({})).toBe(false);
+  });
+});

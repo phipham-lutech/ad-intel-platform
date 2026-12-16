@@ -302,3 +302,43 @@ fn skan_lines_without_a_figure_are_skipped_and_without_a_conversion_value_still_
 fn an_empty_skan_report_gives_no_rows() {
     assert!(skans(&json!({"rows": [], "warnings": []})).is_empty());
 }
+
+#[test]
+fn a_country_cohort_reads_the_country_code_and_files_an_unknown_one_under_zz() {
+    let payload = json!({"rows": [
+        {"day": "2026-12-12", "app_token": TOKEN, "os_name": "android", "campaign_id_network": "net-1",
+         "country_code": "us", "installs": "3", "ad_revenue_total_d0": "1.25"},
+        {"day": "2026-12-12", "app_token": TOKEN, "os_name": "android", "campaign_id_network": "net-1",
+         "country_code": "unknown", "installs": "0"},
+        {"day": "2026-12-12", "app_token": TOKEN, "os_name": "android", "campaign_id_network": "net-2"}
+    ]});
+    let rows = run(
+        &AdjustCohortNormalizer::by_country(AdjustSettings::default()),
+        "cohort_country",
+        "2026-12-13T00:10:00+07:00",
+        &payload,
+    )
+    .unwrap();
+    let countries: Vec<_> = rows
+        .iter()
+        .map(|row| match row {
+            SourceRow::Cohort(row) => (row.country_code.clone(), row.attributed_installs),
+            other => panic!("cohort row expected, got {other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        countries,
+        vec![
+            (Some("US".to_owned()), Some(3)),
+            (Some("ZZ".to_owned()), Some(0)),
+            (Some("ZZ".to_owned()), None)
+        ]
+    );
+}
+
+#[test]
+fn a_plain_cohort_never_carries_a_country() {
+    let payload = json!({"rows": [{"day": "2026-12-12", "app_token": TOKEN, "os_name": "android",
+        "campaign_id_network": "net-1", "country_code": "US", "installs": "3"}]});
+    assert_eq!(cohorts(&payload)[0].country_code, None);
+}

@@ -81,10 +81,10 @@ async fn serve(
         Currency::Usd => params.cache_identity(),
         Currency::Vnd => format!("{}|fx={}", params.cache_identity(), fx_identity(&rates)),
     };
-    let bundle_id = params.app_id.as_str();
-    let generation = state.cache.generation(bundle_id).await;
+    let store_id = params.app_id.as_str();
+    let generation = state.cache.generation(store_id).await;
     if let Some(generation) = generation
-        && let Some(body) = state.cache.get(bundle_id, generation, &identity).await
+        && let Some(body) = state.cache.get(store_id, generation, &identity).await
     {
         return Ok(json_response(StatusCode::OK, body, "HIT"));
     }
@@ -94,7 +94,7 @@ async fn serve(
     let export = build::assemble(&params, &spend, &rates, pending, Utc::now())?;
     let body = serde_json::to_string(&export).map_err(ExportError::internal)?;
     if let Some(generation) = generation {
-        state.cache.put(bundle_id, generation, &identity, &body).await;
+        state.cache.put(store_id, generation, &identity, &body).await;
     }
     Ok(json_response(StatusCode::OK, body, "MISS"))
 }

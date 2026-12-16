@@ -46,7 +46,8 @@
           "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           "app_name": "Bubble Shooter",
           "os": "android",
-          "adjust_app_token": "a1b2c3d4e5f6"
+          "adjust_app_token": "a1b2c3d4e5f6",
+          "adjust_token_source": "auto"
         }
       ]
     }
@@ -59,7 +60,8 @@
       "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
       "app_name": "Bubble Shooter",
       "os": "android",
-      "adjust_app_token": "a1b2c3d4e5f6"
+      "adjust_app_token": "a1b2c3d4e5f6",
+      "adjust_token_source": "auto"
     }
   },
   {
@@ -104,12 +106,13 @@
       "items": [
         {
           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
-          "bundle_id": "com.lutech.bubbleshooter",
+          "store_id": "com.lutech.bubbleshooter",
           "os": "android",
           "name": "Bubble Shooter",
           "monetization": "iaa",
           "cohort_primary_age": "d7",
-          "adjust_app_token": "a1b2c3d4e5f6"
+          "adjust_app_token": "a1b2c3d4e5f6",
+          "adjust_token_source": "auto"
         }
       ],
       "next_cursor": null
@@ -121,12 +124,13 @@
     "status": 201,
     "body": {
       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
-      "bundle_id": "com.lutech.bubbleshooter",
+      "store_id": "com.lutech.bubbleshooter",
       "os": "android",
       "name": "Bubble Shooter",
       "monetization": "iaa",
       "cohort_primary_age": "d7",
-      "adjust_app_token": "a1b2c3d4e5f6"
+      "adjust_app_token": "a1b2c3d4e5f6",
+      "adjust_token_source": "auto"
     }
   },
   {
@@ -135,12 +139,39 @@
     "status": 200,
     "body": {
       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
-      "bundle_id": "com.lutech.bubbleshooter",
+      "store_id": "com.lutech.bubbleshooter",
       "os": "android",
       "name": "Bubble Shooter",
       "monetization": "iaa",
       "cohort_primary_age": "d7",
-      "adjust_app_token": "a1b2c3d4e5f6"
+      "adjust_app_token": "a1b2c3d4e5f6",
+      "adjust_token_source": "auto"
+    }
+  },
+  {
+    "method": "get",
+    "path": "/apps/{id}/revenue-settings",
+    "status": 200,
+    "body": {
+      "price_basis": "gross_incl_tax",
+      "tax_rate": "0.1",
+      "refund_rate": "0.02",
+      "iap_verified": false,
+      "fees": [{ "stream": "iap", "effective_from": "2026-01-01", "rate": "0.15" }],
+      "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+    }
+  },
+  {
+    "method": "put",
+    "path": "/apps/{id}/revenue-settings",
+    "status": 200,
+    "body": {
+      "price_basis": "gross_incl_tax",
+      "tax_rate": "0.1",
+      "refund_rate": "0.02",
+      "iap_verified": false,
+      "fees": [{ "stream": "iap", "effective_from": "2026-01-01", "rate": "0.15" }],
+      "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
     }
   },
   {
@@ -171,7 +202,7 @@
     "status": 200,
     "body": {
       "secret": "JBSWY3DPEHPK3PXP",
-      "otpauth_url": "otpauth://totp/AdIntel:analyst%40lutech.vn?secret=JBSWY3DPEHPK3PXP"
+      "otpauth_url": "otpauth://totp/Ads%20Analytics:analyst%40lutech.vn?secret=JBSWY3DPEHPK3PXP"
     }
   },
   {
@@ -304,6 +335,14 @@
           "spend": "842.1000",
           "ipm": { "value": "1.2345", "pending": false },
           "hook_rate": { "value": "1.2345", "pending": false },
+          "impressions": { "value": "1.2345", "pending": false },
+          "ctr": { "value": "1.2345", "pending": false },
+          "cpm": { "value": "1.2345", "pending": false },
+          "platform_installs": { "value": "1.2345", "pending": false },
+          "platform_cpi": { "value": "1.2345", "pending": false },
+          "campaign_count": 3,
+          "first_delivery_date": "2026-10-15",
+          "last_delivery_date": "2026-12-16",
           "score": "68.00",
           "label": "candidate",
           "platform_only": true,
@@ -325,6 +364,178 @@
   },
   {
     "method": "get",
+    "path": "/campaigns/{id}/countries",
+    "status": 200,
+    "body": {
+      "from": "2026-11-17",
+      "to": "2026-12-16",
+      "freshness": { "delivery_synced_at": null, "cohort_synced_at": null },
+      "totals": {
+        "spend": "320.4500",
+        "impressions": { "value": "1.2345", "pending": false },
+        "link_clicks": { "value": "1.2345", "pending": false },
+        "cpm": { "value": "1.2345", "pending": false },
+        "ctr": { "value": "1.2345", "pending": false },
+        "installs": { "value": "1.2345", "pending": false },
+        "platform_installs": { "value": "1.2345", "pending": false },
+        "cpi": { "value": "1.2345", "pending": false },
+        "revenue_d0": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "roas_d0": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "revenue_dn": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "roas_dn": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        }
+      },
+      "rows": [
+        {
+          "spend": "320.4500",
+          "impressions": { "value": "1.2345", "pending": false },
+          "link_clicks": { "value": "1.2345", "pending": false },
+          "cpm": { "value": "1.2345", "pending": false },
+          "ctr": { "value": "1.2345", "pending": false },
+          "installs": { "value": "1.2345", "pending": false },
+          "platform_installs": { "value": "1.2345", "pending": false },
+          "cpi": { "value": "1.2345", "pending": false },
+          "revenue_d0": {
+            "ad": { "value": "1.2345", "pending": false },
+            "iap": { "value": "1.2345", "pending": false },
+            "sub": { "value": "1.2345", "pending": false },
+            "counted": { "value": "1.2345", "pending": false }
+          },
+          "roas_d0": {
+            "ad": { "value": "1.2345", "pending": false },
+            "iap": { "value": "1.2345", "pending": false },
+            "sub": { "value": "1.2345", "pending": false },
+            "counted": { "value": "1.2345", "pending": false }
+          },
+          "revenue_dn": {
+            "ad": { "value": "1.2345", "pending": false },
+            "iap": { "value": "1.2345", "pending": false },
+            "sub": { "value": "1.2345", "pending": false },
+            "counted": { "value": "1.2345", "pending": false }
+          },
+          "roas_dn": {
+            "ad": { "value": "1.2345", "pending": false },
+            "iap": { "value": "1.2345", "pending": false },
+            "sub": { "value": "1.2345", "pending": false },
+            "counted": { "value": "1.2345", "pending": false }
+          },
+          "country_code": "VN"
+        }
+      ]
+    }
+  },
+  {
+    "method": "get",
+    "path": "/campaigns/{id}/daily",
+    "status": 200,
+    "body": {
+      "from": "2026-11-17",
+      "to": "2026-12-16",
+      "freshness": { "delivery_synced_at": null, "cohort_synced_at": null },
+      "totals": {
+        "spend": "320.4500",
+        "impressions": { "value": "1.2345", "pending": false },
+        "link_clicks": { "value": "1.2345", "pending": false },
+        "cpm": { "value": "1.2345", "pending": false },
+        "ctr": { "value": "1.2345", "pending": false },
+        "installs": { "value": "1.2345", "pending": false },
+        "platform_installs": { "value": "1.2345", "pending": false },
+        "cpi": { "value": "1.2345", "pending": false },
+        "revenue_d0": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "roas_d0": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "revenue_dn": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "roas_dn": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "cpc": { "value": "1.2345", "pending": false },
+        "ipm": { "value": "1.2345", "pending": false },
+        "platform_cpi": { "value": "1.2345", "pending": false },
+        "hook_rate": { "value": "1.2345", "pending": false },
+        "dn_age": "d7"
+      },
+      "days": [
+        {
+          "spend": "320.4500",
+          "impressions": { "value": "1.2345", "pending": false },
+          "link_clicks": { "value": "1.2345", "pending": false },
+          "cpm": { "value": "1.2345", "pending": false },
+          "ctr": { "value": "1.2345", "pending": false },
+          "installs": { "value": "1.2345", "pending": false },
+          "platform_installs": { "value": "1.2345", "pending": false },
+          "cpi": { "value": "1.2345", "pending": false },
+          "revenue_d0": {
+            "ad": { "value": "1.2345", "pending": false },
+            "iap": { "value": "1.2345", "pending": false },
+            "sub": { "value": "1.2345", "pending": false },
+            "counted": { "value": "1.2345", "pending": false }
+          },
+          "roas_d0": {
+            "ad": { "value": "1.2345", "pending": false },
+            "iap": { "value": "1.2345", "pending": false },
+            "sub": { "value": "1.2345", "pending": false },
+            "counted": { "value": "1.2345", "pending": false }
+          },
+          "revenue_dn": {
+            "ad": { "value": "1.2345", "pending": false },
+            "iap": { "value": "1.2345", "pending": false },
+            "sub": { "value": "1.2345", "pending": false },
+            "counted": { "value": "1.2345", "pending": false }
+          },
+          "roas_dn": {
+            "ad": { "value": "1.2345", "pending": false },
+            "iap": { "value": "1.2345", "pending": false },
+            "sub": { "value": "1.2345", "pending": false },
+            "counted": { "value": "1.2345", "pending": false }
+          },
+          "cpc": { "value": "1.2345", "pending": false },
+          "ipm": { "value": "1.2345", "pending": false },
+          "platform_cpi": { "value": "1.2345", "pending": false },
+          "hook_rate": { "value": "1.2345", "pending": false },
+          "dn_age": "d7",
+          "date": "2026-12-12"
+        }
+      ]
+    }
+  },
+  {
+    "method": "get",
     "path": "/creatives",
     "status": 200,
     "body": {
@@ -338,6 +549,14 @@
           "spend": "842.1000",
           "ipm": { "value": "1.2345", "pending": false },
           "hook_rate": { "value": "1.2345", "pending": false },
+          "impressions": { "value": "1.2345", "pending": false },
+          "ctr": { "value": "1.2345", "pending": false },
+          "cpm": { "value": "1.2345", "pending": false },
+          "platform_installs": { "value": "1.2345", "pending": false },
+          "platform_cpi": { "value": "1.2345", "pending": false },
+          "campaign_count": 3,
+          "first_delivery_date": "2026-10-15",
+          "last_delivery_date": "2026-12-16",
           "score": "68.00",
           "label": "candidate",
           "platform_only": true,
@@ -360,11 +579,20 @@
       "spend": "842.1000",
       "ipm": { "value": "1.2345", "pending": false },
       "hook_rate": { "value": "1.2345", "pending": false },
+      "impressions": { "value": "1.2345", "pending": false },
+      "ctr": { "value": "1.2345", "pending": false },
+      "cpm": { "value": "1.2345", "pending": false },
+      "platform_installs": { "value": "1.2345", "pending": false },
+      "platform_cpi": { "value": "1.2345", "pending": false },
+      "campaign_count": 3,
+      "first_delivery_date": "2026-10-15",
+      "last_delivery_date": "2026-12-16",
       "score": "68.00",
       "label": "candidate",
       "platform_only": true,
       "attributes": [{ "attribute": "hook_type", "value": "question", "source": "naming", "confidence": "0.950" }],
-      "preview_url": "https://cdn.example.com/previews/ugc-q.mp4",
+      "preview_url": "https://fb.me/example-preview",
+      "hook_rate_by_platform": [{ "platform": "meta", "hook_rate": { "value": "1.2345", "pending": false } }],
       "platform_media": [
         {
           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
@@ -406,7 +634,76 @@
           "acceleration": "-0.0030"
         }
       ],
-      "latest_recommendation": { "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", "verdict": "hold", "status": "shown" }
+      "latest_recommendation": { "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", "verdict": "hold", "status": "shown" },
+      "last_synced_at": null,
+      "delivery": {
+        "spend": "320.4500",
+        "impressions": { "value": "1.2345", "pending": false },
+        "link_clicks": { "value": "1.2345", "pending": false },
+        "cpm": { "value": "1.2345", "pending": false },
+        "ctr": { "value": "1.2345", "pending": false },
+        "installs": { "value": "1.2345", "pending": false },
+        "platform_installs": { "value": "1.2345", "pending": false },
+        "cpi": { "value": "1.2345", "pending": false },
+        "revenue_d0": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "roas_d0": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "revenue_dn": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "roas_dn": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "cpc": { "value": "1.2345", "pending": false },
+        "ipm": { "value": "1.2345", "pending": false },
+        "platform_cpi": { "value": "1.2345", "pending": false },
+        "hook_rate": { "value": "1.2345", "pending": false },
+        "dn_age": "d7"
+      },
+      "campaigns": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "name": "BS_AND_VN_AEO_1212",
+          "platform": "meta",
+          "app_name": "Bubble Shooter",
+          "os": "android",
+          "status": "ACTIVE",
+          "spend": "120.5000",
+          "impressions": { "value": "1.2345", "pending": false }
+        }
+      ],
+      "ads": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "external_id": "120210000000000077",
+          "name": "UGC hook question 9x16 v2 - ad 1",
+          "status": "ACTIVE",
+          "campaign_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "campaign_name": "BS_AND_VN_AEO_1212",
+          "spend": "60.2500"
+        }
+      ],
+      "ai_analysis": {
+        "model": "gpt-5-mini",
+        "analyzed_at": "2026-12-15T06:08:58.320Z",
+        "summary": null,
+        "raw": { "prompt_version": "attrs-v1", "applied_count": 2, "queued_count": 1, "discarded_count": 1 }
+      }
     }
   },
   {
@@ -422,11 +719,20 @@
       "spend": "842.1000",
       "ipm": { "value": "1.2345", "pending": false },
       "hook_rate": { "value": "1.2345", "pending": false },
+      "impressions": { "value": "1.2345", "pending": false },
+      "ctr": { "value": "1.2345", "pending": false },
+      "cpm": { "value": "1.2345", "pending": false },
+      "platform_installs": { "value": "1.2345", "pending": false },
+      "platform_cpi": { "value": "1.2345", "pending": false },
+      "campaign_count": 3,
+      "first_delivery_date": "2026-10-15",
+      "last_delivery_date": "2026-12-16",
       "score": "68.00",
       "label": "candidate",
       "platform_only": true,
       "attributes": [{ "attribute": "hook_type", "value": "question", "source": "naming", "confidence": "0.950" }],
-      "preview_url": "https://cdn.example.com/previews/ugc-q.mp4",
+      "preview_url": "https://fb.me/example-preview",
+      "hook_rate_by_platform": [{ "platform": "meta", "hook_rate": { "value": "1.2345", "pending": false } }],
       "platform_media": [
         {
           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
@@ -468,7 +774,76 @@
           "acceleration": "-0.0030"
         }
       ],
-      "latest_recommendation": { "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", "verdict": "hold", "status": "shown" }
+      "latest_recommendation": { "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", "verdict": "hold", "status": "shown" },
+      "last_synced_at": null,
+      "delivery": {
+        "spend": "320.4500",
+        "impressions": { "value": "1.2345", "pending": false },
+        "link_clicks": { "value": "1.2345", "pending": false },
+        "cpm": { "value": "1.2345", "pending": false },
+        "ctr": { "value": "1.2345", "pending": false },
+        "installs": { "value": "1.2345", "pending": false },
+        "platform_installs": { "value": "1.2345", "pending": false },
+        "cpi": { "value": "1.2345", "pending": false },
+        "revenue_d0": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "roas_d0": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "revenue_dn": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "roas_dn": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "cpc": { "value": "1.2345", "pending": false },
+        "ipm": { "value": "1.2345", "pending": false },
+        "platform_cpi": { "value": "1.2345", "pending": false },
+        "hook_rate": { "value": "1.2345", "pending": false },
+        "dn_age": "d7"
+      },
+      "campaigns": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "name": "BS_AND_VN_AEO_1212",
+          "platform": "meta",
+          "app_name": "Bubble Shooter",
+          "os": "android",
+          "status": "ACTIVE",
+          "spend": "120.5000",
+          "impressions": { "value": "1.2345", "pending": false }
+        }
+      ],
+      "ads": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "external_id": "120210000000000077",
+          "name": "UGC hook question 9x16 v2 - ad 1",
+          "status": "ACTIVE",
+          "campaign_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "campaign_name": "BS_AND_VN_AEO_1212",
+          "spend": "60.2500"
+        }
+      ],
+      "ai_analysis": {
+        "model": "gpt-5-mini",
+        "analyzed_at": "2026-12-15T06:08:58.320Z",
+        "summary": null,
+        "raw": { "prompt_version": "attrs-v1", "applied_count": 2, "queued_count": 1, "discarded_count": 1 }
+      }
     }
   },
   {
@@ -484,11 +859,20 @@
       "spend": "842.1000",
       "ipm": { "value": "1.2345", "pending": false },
       "hook_rate": { "value": "1.2345", "pending": false },
+      "impressions": { "value": "1.2345", "pending": false },
+      "ctr": { "value": "1.2345", "pending": false },
+      "cpm": { "value": "1.2345", "pending": false },
+      "platform_installs": { "value": "1.2345", "pending": false },
+      "platform_cpi": { "value": "1.2345", "pending": false },
+      "campaign_count": 3,
+      "first_delivery_date": "2026-10-15",
+      "last_delivery_date": "2026-12-16",
       "score": "68.00",
       "label": "candidate",
       "platform_only": true,
       "attributes": [{ "attribute": "hook_type", "value": "question", "source": "naming", "confidence": "0.950" }],
-      "preview_url": "https://cdn.example.com/previews/ugc-q.mp4",
+      "preview_url": "https://fb.me/example-preview",
+      "hook_rate_by_platform": [{ "platform": "meta", "hook_rate": { "value": "1.2345", "pending": false } }],
       "platform_media": [
         {
           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
@@ -530,7 +914,167 @@
           "acceleration": "-0.0030"
         }
       ],
-      "latest_recommendation": { "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", "verdict": "hold", "status": "shown" }
+      "latest_recommendation": { "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", "verdict": "hold", "status": "shown" },
+      "last_synced_at": null,
+      "delivery": {
+        "spend": "320.4500",
+        "impressions": { "value": "1.2345", "pending": false },
+        "link_clicks": { "value": "1.2345", "pending": false },
+        "cpm": { "value": "1.2345", "pending": false },
+        "ctr": { "value": "1.2345", "pending": false },
+        "installs": { "value": "1.2345", "pending": false },
+        "platform_installs": { "value": "1.2345", "pending": false },
+        "cpi": { "value": "1.2345", "pending": false },
+        "revenue_d0": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "roas_d0": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "revenue_dn": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "roas_dn": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "cpc": { "value": "1.2345", "pending": false },
+        "ipm": { "value": "1.2345", "pending": false },
+        "platform_cpi": { "value": "1.2345", "pending": false },
+        "hook_rate": { "value": "1.2345", "pending": false },
+        "dn_age": "d7"
+      },
+      "campaigns": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "name": "BS_AND_VN_AEO_1212",
+          "platform": "meta",
+          "app_name": "Bubble Shooter",
+          "os": "android",
+          "status": "ACTIVE",
+          "spend": "120.5000",
+          "impressions": { "value": "1.2345", "pending": false }
+        }
+      ],
+      "ads": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "external_id": "120210000000000077",
+          "name": "UGC hook question 9x16 v2 - ad 1",
+          "status": "ACTIVE",
+          "campaign_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "campaign_name": "BS_AND_VN_AEO_1212",
+          "spend": "60.2500"
+        }
+      ],
+      "ai_analysis": {
+        "model": "gpt-5-mini",
+        "analyzed_at": "2026-12-15T06:08:58.320Z",
+        "summary": null,
+        "raw": { "prompt_version": "attrs-v1", "applied_count": 2, "queued_count": 1, "discarded_count": 1 }
+      }
+    }
+  },
+  {
+    "method": "get",
+    "path": "/creatives/{id}/daily",
+    "status": 200,
+    "body": {
+      "from": "2026-11-17",
+      "to": "2026-12-16",
+      "freshness": { "delivery_synced_at": null, "cohort_synced_at": null },
+      "totals": {
+        "spend": "320.4500",
+        "impressions": { "value": "1.2345", "pending": false },
+        "link_clicks": { "value": "1.2345", "pending": false },
+        "cpm": { "value": "1.2345", "pending": false },
+        "ctr": { "value": "1.2345", "pending": false },
+        "installs": { "value": "1.2345", "pending": false },
+        "platform_installs": { "value": "1.2345", "pending": false },
+        "cpi": { "value": "1.2345", "pending": false },
+        "revenue_d0": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "roas_d0": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "revenue_dn": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "roas_dn": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "cpc": { "value": "1.2345", "pending": false },
+        "ipm": { "value": "1.2345", "pending": false },
+        "platform_cpi": { "value": "1.2345", "pending": false },
+        "hook_rate": { "value": "1.2345", "pending": false },
+        "dn_age": "d7"
+      },
+      "days": [
+        {
+          "spend": "320.4500",
+          "impressions": { "value": "1.2345", "pending": false },
+          "link_clicks": { "value": "1.2345", "pending": false },
+          "cpm": { "value": "1.2345", "pending": false },
+          "ctr": { "value": "1.2345", "pending": false },
+          "installs": { "value": "1.2345", "pending": false },
+          "platform_installs": { "value": "1.2345", "pending": false },
+          "cpi": { "value": "1.2345", "pending": false },
+          "revenue_d0": {
+            "ad": { "value": "1.2345", "pending": false },
+            "iap": { "value": "1.2345", "pending": false },
+            "sub": { "value": "1.2345", "pending": false },
+            "counted": { "value": "1.2345", "pending": false }
+          },
+          "roas_d0": {
+            "ad": { "value": "1.2345", "pending": false },
+            "iap": { "value": "1.2345", "pending": false },
+            "sub": { "value": "1.2345", "pending": false },
+            "counted": { "value": "1.2345", "pending": false }
+          },
+          "revenue_dn": {
+            "ad": { "value": "1.2345", "pending": false },
+            "iap": { "value": "1.2345", "pending": false },
+            "sub": { "value": "1.2345", "pending": false },
+            "counted": { "value": "1.2345", "pending": false }
+          },
+          "roas_dn": {
+            "ad": { "value": "1.2345", "pending": false },
+            "iap": { "value": "1.2345", "pending": false },
+            "sub": { "value": "1.2345", "pending": false },
+            "counted": { "value": "1.2345", "pending": false }
+          },
+          "cpc": { "value": "1.2345", "pending": false },
+          "ipm": { "value": "1.2345", "pending": false },
+          "platform_cpi": { "value": "1.2345", "pending": false },
+          "hook_rate": { "value": "1.2345", "pending": false },
+          "dn_age": "d7",
+          "date": "2026-12-12"
+        }
+      ]
     }
   },
   {
@@ -546,11 +1090,20 @@
       "spend": "842.1000",
       "ipm": { "value": "1.2345", "pending": false },
       "hook_rate": { "value": "1.2345", "pending": false },
+      "impressions": { "value": "1.2345", "pending": false },
+      "ctr": { "value": "1.2345", "pending": false },
+      "cpm": { "value": "1.2345", "pending": false },
+      "platform_installs": { "value": "1.2345", "pending": false },
+      "platform_cpi": { "value": "1.2345", "pending": false },
+      "campaign_count": 3,
+      "first_delivery_date": "2026-10-15",
+      "last_delivery_date": "2026-12-16",
       "score": "68.00",
       "label": "candidate",
       "platform_only": true,
       "attributes": [{ "attribute": "hook_type", "value": "question", "source": "naming", "confidence": "0.950" }],
-      "preview_url": "https://cdn.example.com/previews/ugc-q.mp4",
+      "preview_url": "https://fb.me/example-preview",
+      "hook_rate_by_platform": [{ "platform": "meta", "hook_rate": { "value": "1.2345", "pending": false } }],
       "platform_media": [
         {
           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
@@ -592,7 +1145,76 @@
           "acceleration": "-0.0030"
         }
       ],
-      "latest_recommendation": { "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", "verdict": "hold", "status": "shown" }
+      "latest_recommendation": { "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", "verdict": "hold", "status": "shown" },
+      "last_synced_at": null,
+      "delivery": {
+        "spend": "320.4500",
+        "impressions": { "value": "1.2345", "pending": false },
+        "link_clicks": { "value": "1.2345", "pending": false },
+        "cpm": { "value": "1.2345", "pending": false },
+        "ctr": { "value": "1.2345", "pending": false },
+        "installs": { "value": "1.2345", "pending": false },
+        "platform_installs": { "value": "1.2345", "pending": false },
+        "cpi": { "value": "1.2345", "pending": false },
+        "revenue_d0": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "roas_d0": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "revenue_dn": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "roas_dn": {
+          "ad": { "value": "1.2345", "pending": false },
+          "iap": { "value": "1.2345", "pending": false },
+          "sub": { "value": "1.2345", "pending": false },
+          "counted": { "value": "1.2345", "pending": false }
+        },
+        "cpc": { "value": "1.2345", "pending": false },
+        "ipm": { "value": "1.2345", "pending": false },
+        "platform_cpi": { "value": "1.2345", "pending": false },
+        "hook_rate": { "value": "1.2345", "pending": false },
+        "dn_age": "d7"
+      },
+      "campaigns": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "name": "BS_AND_VN_AEO_1212",
+          "platform": "meta",
+          "app_name": "Bubble Shooter",
+          "os": "android",
+          "status": "ACTIVE",
+          "spend": "120.5000",
+          "impressions": { "value": "1.2345", "pending": false }
+        }
+      ],
+      "ads": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "external_id": "120210000000000077",
+          "name": "UGC hook question 9x16 v2 - ad 1",
+          "status": "ACTIVE",
+          "campaign_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "campaign_name": "BS_AND_VN_AEO_1212",
+          "spend": "60.2500"
+        }
+      ],
+      "ai_analysis": {
+        "model": "gpt-5-mini",
+        "analyzed_at": "2026-12-15T06:08:58.320Z",
+        "summary": null,
+        "raw": { "prompt_version": "attrs-v1", "applied_count": 2, "queued_count": 1, "discarded_count": 1 }
+      }
     }
   },
   {

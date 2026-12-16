@@ -36,7 +36,7 @@ async fn seed_sample(pool: &sqlx::PgPool) {
              INSERT INTO ad_accounts (id, platform_code, external_id, name, currency, timezone) VALUES \
                ('00000000-0000-4000-8000-000000000a01', 'meta', 'act_1', 'Meta', 'USD', 'Asia/Ho_Chi_Minh'), \
                ('00000000-0000-4000-8000-000000000a02', 'tiktok', 'adv_1', 'TikTok', 'USD', 'Asia/Ho_Chi_Minh'); \
-             INSERT INTO apps (id, bundle_id, os, name, monetization) \
+             INSERT INTO apps (id, store_id, os, name, monetization) \
                SELECT ('00000000-0000-4000-9000-' || lpad(n::text, 12, '0'))::uuid, 'com.sample.app' || n, \
                       CASE WHEN n % 2 = 0 THEN 'android' ELSE 'ios' END, 'App ' || n, 'iaa' \
                FROM generate_series(1, {APPS}) AS n; \

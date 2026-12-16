@@ -1,6 +1,7 @@
 use chrono::{Duration, NaiveDate};
 
 use crate::eval::score::CohortAge;
+use crate::writer::config::DEFAULT_REVISION_WINDOW_DAYS;
 
 pub const DEFAULT_WINDOW_DAYS: u32 = 14;
 pub const DEFAULT_LOOKBACK_DAYS: u32 = 60;
@@ -22,12 +23,14 @@ pub fn age_days(age: CohortAge) -> i64 {
 //     last one is `eval_date - age`. Every Cohort figure and ratio of the Score is read here.
 //   - Lookback: the `lookback_days` up to the eval date (cohort_max_window_days), for "has Spend in" and the cumulative
 //     Gate inputs (active days, Spend, installs).
+//   - Revision span: the `revision_days` up to the eval date, the Spend revision window Revision Stability reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EvalWindow {
     pub eval_date: NaiveDate,
     pub cohort_age: CohortAge,
     pub window_days: u32,
     pub lookback_days: u32,
+    pub revision_days: u32,
 }
 
 impl EvalWindow {
@@ -37,6 +40,7 @@ impl EvalWindow {
             cohort_age,
             window_days: DEFAULT_WINDOW_DAYS,
             lookback_days: DEFAULT_LOOKBACK_DAYS,
+            revision_days: DEFAULT_REVISION_WINDOW_DAYS,
         }
     }
 
@@ -50,6 +54,10 @@ impl EvalWindow {
 
     pub fn lookback_start(&self) -> NaiveDate {
         self.eval_date - Duration::days(i64::from(self.lookback_days.saturating_sub(1)))
+    }
+
+    pub fn revision_start(&self) -> NaiveDate {
+        self.eval_date - Duration::days(i64::from(self.revision_days.saturating_sub(1)))
     }
 
     // Oldest first.
@@ -89,6 +97,16 @@ mod tests {
         assert_eq!(window.window_dates().len(), 14);
         assert_eq!(window.window_dates().first().copied(), Some(day("2026-11-24")));
         assert_eq!(window.window_dates().last().copied(), Some(day("2026-12-07")));
+    }
+
+    #[test]
+    fn revision_stability_reads_the_30_day_revision_window_ending_on_the_eval_date() {
+        let mut window = EvalWindow::new(day("2026-12-14"), CohortAge::D7);
+
+        assert_eq!(window.revision_days, 30);
+        assert_eq!(window.revision_start(), day("2026-11-15"));
+        window.revision_days = 7;
+        assert_eq!(window.revision_start(), day("2026-12-08"));
     }
 
     #[test]

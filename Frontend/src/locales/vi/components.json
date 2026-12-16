@@ -78,12 +78,15 @@
   "shell": {
     "skip": "Bỏ qua điều hướng",
     "navLabel": "Điều hướng chính",
-    "footerNavLabel": "Cài đặt",
     "openMenu": "Mở menu",
     "collapse": "Thu gọn menu",
     "expand": "Mở rộng menu",
     "menuTitle": "Menu",
     "badge": "{{count}} mục cần xử lý",
-    "brand": "AdIntel"
+    "brand": "Ads Analytics"
+  },
+  "brand": {
+    "company": "LUTECH",
+    "product": "Ads Analytics"
   }
 }

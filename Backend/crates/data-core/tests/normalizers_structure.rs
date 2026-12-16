@@ -88,6 +88,9 @@ impl TestSchema {
             "20261213000120_create_creatives_and_platform_media.sql",
             "20261213000130_create_campaigns_ad_sets_and_ads.sql",
             "20261213000240_create_ingestion_operations_tables.sql",
+            "20261214170001_cat_004_allow_apps_without_monetization.sql",
+            "20261214170002_cat_005_rename_apps_bundle_id_to_store_id.sql",
+            "20261214180001_cre_007_add_ads_preview_url.sql",
         ] {
             sqlx::raw_sql(&migration_up(file))
                 .execute(&pool)
@@ -105,11 +108,11 @@ impl TestSchema {
             .unwrap();
     }
 
-    async fn insert_app(&self, bundle: &str, os: &str) -> sqlx::types::Uuid {
+    async fn insert_app(&self, store_id: &str, os: &str) -> sqlx::types::Uuid {
         sqlx::query_scalar(
-            "INSERT INTO apps (bundle_id, os, name, monetization) VALUES ($1, $2, $1, 'iaa') RETURNING id",
+            "INSERT INTO apps (store_id, os, name, monetization) VALUES ($1, $2, $1, 'iaa') RETURNING id",
         )
-        .bind(bundle)
+        .bind(store_id)
         .bind(os)
         .fetch_one(&self.pool)
         .await
@@ -393,6 +396,29 @@ async fn storing_the_same_payload_again_changes_no_row() {
 }
 
 #[tokio::test]
+async fn an_ad_stores_its_preview_link_and_a_later_payload_without_one_keeps_it() {
+    let Some(url) = database_url() else { return };
+    let harness = Harness::new(&url).await;
+    let mut payload = meta_payload("Puzzle Install", None);
+    payload["ads"]["data"][0]["preview_shareable_link"] = json!("https://fb.me/preview01");
+    harness.ingest("meta", "act_9900000011001", &payload).await.unwrap();
+    let preview = || async {
+        sqlx::query_scalar::<_, Option<String>>("SELECT preview_url FROM ads WHERE external_id = '9900000013001'")
+            .fetch_one(&harness.schema.pool)
+            .await
+            .unwrap()
+    };
+    assert_eq!(preview().await.as_deref(), Some("https://fb.me/preview01"));
+
+    harness
+        .ingest("meta", "act_9900000011001", &meta_payload("Puzzle Install", None))
+        .await
+        .unwrap();
+    assert_eq!(preview().await.as_deref(), Some("https://fb.me/preview01"));
+    harness.schema.drop_schema().await;
+}
+
+#[tokio::test]
 async fn a_renamed_campaign_updates_its_row_and_keeps_its_identity() {
     let Some(url) = database_url() else { return };
     let harness = Harness::new(&url).await;
@@ -430,7 +456,55 @@ async fn a_payload_that_no_longer_resolves_an_app_does_not_erase_the_one_an_earl
         .unwrap();
     assert_eq!(harness.app_of("9900000012001").await, Some(android));
 
-    // An App Store link names the OS only and Meta's own app id matches no bundle, so nothing resolves this time.
+    // An App Store link without its number names the OS only and Meta's own app id matches no App, so nothing resolves
+    // this time and nothing can be added to the catalog either.
+    harness
+        .ingest(
+            "meta",
+            "act_9900000011001",
+            &meta_payload("Puzzle", Some("https://apps.apple.com/us/app/puzzle")),
+        )
+        .await
+        .unwrap();
+    assert_eq!(harness.app_of("9900000012001").await, Some(android));
+    assert!(harness.mapping_events().is_empty(), "the App did not change");
+    assert_eq!(harness.schema.count("apps").await, 1);
+    harness.schema.drop_schema().await;
+}
+
+async fn app_row(harness: &Harness, store_id: &str, os: &str) -> (sqlx::types::Uuid, String, Option<String>) {
+    let row = sqlx::query("SELECT id, name, monetization FROM apps WHERE store_id = $1 AND os = $2")
+        .bind(store_id)
+        .bind(os)
+        .fetch_one(&harness.schema.pool)
+        .await
+        .unwrap();
+    (row.get("id"), row.get("name"), row.get("monetization"))
+}
+
+#[tokio::test]
+async fn a_store_app_missing_from_the_catalog_is_added_without_monetization_and_maps_its_campaign() {
+    let Some(url) = database_url() else { return };
+    let harness = Harness::new(&url).await;
+
+    harness
+        .ingest("meta", "act_9900000011001", &meta_payload("Puzzle", Some(PLAY_URL)))
+        .await
+        .unwrap();
+
+    let (android, name, monetization) = app_row(&harness, "com.example.puzzle", "android").await;
+    assert_eq!((name.as_str(), monetization), ("com.example.puzzle", None));
+    assert_eq!(harness.app_of("9900000012001").await, Some(android));
+    assert_eq!(
+        harness.app_of("9900000012002").await,
+        None,
+        "no store link: still unmapped"
+    );
+    assert!(
+        harness.mapping_events().is_empty(),
+        "a new Campaign is stored with its App directly"
+    );
+
     harness
         .ingest(
             "meta",
@@ -439,8 +513,37 @@ async fn a_payload_that_no_longer_resolves_an_app_does_not_erase_the_one_an_earl
         )
         .await
         .unwrap();
-    assert_eq!(harness.app_of("9900000012001").await, Some(android));
-    assert!(harness.mapping_events().is_empty(), "the App did not change");
+    let (ios, _, _) = app_row(&harness, "9900000017", "ios").await;
+    assert_eq!(
+        harness.app_of("9900000012001").await,
+        Some(ios),
+        "the platform now names the iOS App"
+    );
+    assert_eq!(harness.schema.count("apps").await, 2);
+    harness.schema.drop_schema().await;
+}
+
+#[tokio::test]
+async fn an_app_already_in_the_catalog_is_not_touched_by_discovery() {
+    let Some(url) = database_url() else { return };
+    let harness = Harness::new(&url).await;
+    let android = harness.schema.insert_app("com.example.puzzle", "android").await;
+    sqlx::query("UPDATE apps SET name = 'Puzzle' WHERE id = $1")
+        .bind(android)
+        .execute(&harness.schema.pool)
+        .await
+        .unwrap();
+
+    harness
+        .ingest("meta", "act_9900000011001", &meta_payload("Puzzle", Some(PLAY_URL)))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        app_row(&harness, "com.example.puzzle", "android").await,
+        (android, "Puzzle".to_owned(), Some("iaa".to_owned()))
+    );
+    assert_eq!(harness.schema.count("apps").await, 1);
     harness.schema.drop_schema().await;
 }
 
@@ -449,7 +552,7 @@ async fn an_unmapped_campaign_whose_app_joins_the_catalog_is_mapped_and_announce
     let Some(url) = database_url() else { return };
     let harness = Harness::new(&url).await;
     harness
-        .ingest("meta", "act_9900000011001", &meta_payload("Puzzle", Some(PLAY_URL)))
+        .ingest("meta", "act_9900000011001", &meta_payload("Puzzle", None))
         .await
         .unwrap();
     assert_eq!(harness.app_of("9900000012001").await, None);
@@ -481,10 +584,9 @@ async fn a_mapping_that_cannot_be_announced_is_not_stored_and_the_batch_is_retri
     let Some(url) = database_url() else { return };
     let harness = Harness::new(&url).await;
     harness
-        .ingest("meta", "act_9900000011001", &meta_payload("Puzzle", Some(PLAY_URL)))
+        .ingest("meta", "act_9900000011001", &meta_payload("Puzzle", None))
         .await
         .unwrap();
-    let android = harness.schema.insert_app("com.example.puzzle", "android").await;
 
     *harness.events.fail.lock().unwrap() = true;
     let result = harness
@@ -496,12 +598,18 @@ async fn a_mapping_that_cannot_be_announced_is_not_stored_and_the_batch_is_retri
         None,
         "the new mapping rolled back"
     );
+    assert_eq!(
+        harness.schema.count("apps").await,
+        0,
+        "the discovered App rolled back with it"
+    );
 
     *harness.events.fail.lock().unwrap() = false;
     harness
         .ingest("meta", "act_9900000011001", &meta_payload("Puzzle", Some(PLAY_URL)))
         .await
         .unwrap();
+    let (android, _, _) = app_row(&harness, "com.example.puzzle", "android").await;
     assert_eq!(harness.app_of("9900000012001").await, Some(android));
     assert_eq!(harness.mapping_events().len(), 1);
     harness.schema.drop_schema().await;
@@ -702,20 +810,35 @@ async fn tiktok_campaign_with_an_unknown_app_id_stays_unmapped_for_the_data_heal
 }
 
 #[tokio::test]
-async fn an_ad_of_a_campaign_that_is_not_stored_is_rejected_and_nothing_is_written() {
+async fn an_ad_of_a_campaign_the_payload_does_not_list_gets_a_placeholder_campaign_and_the_batch_is_stored() {
+    // Meta's /campaigns leaves out some Campaigns whose Ads /ads still lists (archived, deleted or with issues).
     let Some(url) = database_url() else { return };
     let harness = Harness::new(&url).await;
     let payload = json!({
         "campaigns": [{"id": "9900000012001", "name": "C", "effective_status": "ACTIVE"}],
-        "ads": [{"id": "9900000013001", "name": "Ad", "effective_status": "ACTIVE", "campaign_id": "9900000012999"}]
+        "ads": [
+            {"id": "9900000013001", "name": "Listed", "effective_status": "ACTIVE", "campaign_id": "9900000012001"},
+            {"id": "9900000013002", "name": "Hidden", "effective_status": "ARCHIVED", "campaign_id": "9900000012999"}
+        ]
     });
-    let result = harness.ingest("meta", "act_9900000011001", &payload).await;
-    assert!(matches!(result, Err(SinkError::Rejected(_))), "{result:?}");
-    assert_eq!(
-        harness.schema.count("campaigns").await,
-        0,
-        "the batch is one transaction"
-    );
+    harness.ingest("meta", "act_9900000011001", &payload).await.unwrap();
+
+    let placeholder: (String, String, Option<sqlx::types::Uuid>) =
+        sqlx::query_as("SELECT name, status, app_id FROM campaigns WHERE external_id = '9900000012999'")
+            .fetch_one(&harness.schema.pool)
+            .await
+            .unwrap();
+    assert_eq!(placeholder, ("9900000012999".to_owned(), "unknown".to_owned(), None));
+    assert_eq!(harness.schema.count("campaigns").await, 2);
+    assert_eq!(harness.schema.count("ads").await, 2);
+    let alerts: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM data_health_alerts a JOIN campaigns c ON a.ref->>'campaign_id' = c.id::text \
+         WHERE a.kind = 'unmapped_campaign' AND c.external_id = '9900000012999'",
+    )
+    .fetch_one(&harness.schema.pool)
+    .await
+    .unwrap();
+    assert_eq!(alerts, 1);
     harness.schema.drop_schema().await;
 }
 

@@ -3,7 +3,10 @@
 pub mod analytics_campaign_detail_v1;
 pub mod analytics_campaign_list_v1;
 pub mod analytics_cohort_curve_v1;
+pub mod analytics_country_report_v1;
+pub mod analytics_creative_detail_v1;
 pub mod analytics_creative_list_v1;
+pub mod analytics_daily_report_v1;
 pub mod analytics_overview_v1;
 pub mod common_v1;
 pub mod enrichment_creatives_v1;
@@ -25,9 +28,18 @@ crate::runtime::registry! {
     "analytics-cohort-curve.v1" => analytics_cohort_curve_v1 {
         AnalyticsCohortCurveQuery, CohortPoint, AnalyticsCohortCurve,
     },
+    "analytics-country-report.v1" => analytics_country_report_v1 {
+        AnalyticsCountryReportQuery, CountryCode, CountryFigures, CountryRow, AnalyticsCountryReport,
+    },
+    "analytics-creative-detail.v1" => analytics_creative_detail_v1 {
+        AnalyticsCreativeDetailQuery, CreativeCampaign, PlatformHookRate, CreativeAd, AnalyticsCreativeDetail,
+    },
     "analytics-creative-list.v1" => analytics_creative_list_v1 {
         AttributeFilter, CreativeSortField, CreativeSort, AnalyticsCreativeListQuery, CreativeRow,
         AnalyticsCreativeList,
+    },
+    "analytics-daily-report.v1" => analytics_daily_report_v1 {
+        AnalyticsDailyReportQuery, Freshness, Measure, RevenueSplit, DailyFigures, DailyRow, AnalyticsDailyReport,
     },
     "analytics-overview.v1" => analytics_overview_v1 {
         AnalyticsOverviewQuery, Kpis, DailyPoint, PlatformSplit, LabelChange, AnalyticsOverview,

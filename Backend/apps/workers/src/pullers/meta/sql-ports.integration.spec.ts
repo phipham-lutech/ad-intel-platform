@@ -23,7 +23,9 @@ suite("meta puller SQL adapters on a real Postgres (needs META_PULL_TEST_DATABAS
   const date = "2031-05-06";
 
   beforeAll(async () => {
-    const secret = cipher.encrypt(JSON.stringify({ token: "tok_it", app_secret: "secret_it" }));
+    const secret = cipher.encrypt(
+      JSON.stringify({ access_token: "tok_it", app_id: "9900000099", app_secret: "secret_it" }),
+    );
     const credential = await pool.query(
       `INSERT INTO credentials (platform_code, kind, secret_enc, meta)
        VALUES ('meta', 'system_user', $1, $2) RETURNING id::text AS id`,

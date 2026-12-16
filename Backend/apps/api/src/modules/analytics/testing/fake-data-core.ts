@@ -7,8 +7,14 @@ import type {
   AnalyticsCampaignListQuery,
   AnalyticsCohortCurve,
   AnalyticsCohortCurveQuery,
+  AnalyticsCountryReport,
+  AnalyticsCountryReportQuery,
+  AnalyticsCreativeDetail,
+  AnalyticsCreativeDetailQuery,
   AnalyticsCreativeList,
   AnalyticsCreativeListQuery,
+  AnalyticsDailyReport,
+  AnalyticsDailyReportQuery,
   AnalyticsOverview,
   AnalyticsOverviewQuery,
   CampaignRow,
@@ -21,6 +27,10 @@ export interface FakeDataCoreData {
   campaigns: CampaignRow[];
   creatives: CreativeRow[];
   details: AnalyticsCampaignDetail[];
+  // Served for any subject while app_ids is not empty; absent means data-core answers 404.
+  dailyReport?: AnalyticsDailyReport;
+  countryReport?: AnalyticsCountryReport;
+  creativeDetail?: AnalyticsCreativeDetail;
 }
 
 // Stands in for data-core: honors the contract rule that an empty app_ids list means no App and serves only rows
@@ -76,5 +86,20 @@ export class FakeDataCore implements DataCoreAnalytics {
   cohortCurve(query: AnalyticsCohortCurveQuery): Promise<AnalyticsCohortCurve> {
     this.record("cohort-curve", query);
     return Promise.resolve({ schema_version: 1, points: [] });
+  }
+
+  dailyReport(query: AnalyticsDailyReportQuery): Promise<AnalyticsDailyReport | null> {
+    this.record("daily-report", query);
+    return Promise.resolve(query.app_ids.length === 0 ? null : (this.data.dailyReport ?? null));
+  }
+
+  countryReport(query: AnalyticsCountryReportQuery): Promise<AnalyticsCountryReport | null> {
+    this.record("country-report", query);
+    return Promise.resolve(query.app_ids.length === 0 ? null : (this.data.countryReport ?? null));
+  }
+
+  creativeDetail(query: AnalyticsCreativeDetailQuery): Promise<AnalyticsCreativeDetail | null> {
+    this.record("creative-detail", query);
+    return Promise.resolve(query.app_ids.length === 0 ? null : (this.data.creativeDetail ?? null));
   }
 }

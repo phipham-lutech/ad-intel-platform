@@ -36,6 +36,7 @@ pub(super) fn structure_rows(input: &NormalizeInput<'_>) -> Result<Vec<SourceRow
                 .unwrap_or_else(|| external_id.clone()),
             status: row.opt_text(&["adGroupAd.status"])?.unwrap_or_default(),
             media_ref: media.as_ref().map(|media| media.external_ref.clone()),
+            preview_url: None,
             external_id,
         });
         if let Some(media) = media {
@@ -69,7 +70,7 @@ fn read_campaign(row: &Row<'_>) -> Result<SourceCampaign, NormalizeError> {
 }
 
 // An App campaign's `app_id` is the Play package name for the Google Play store and the numeric store id for the App
-// Store, so only the Play package is a bundle id.
+// Store, so only the Play package is a Store ID.
 fn app_of(row: &Row<'_>) -> Result<Option<PlatformApp>, NormalizeError> {
     let Some(platform_app_id) = row.opt_text(&["campaign.appCampaignSetting.appId"])? else {
         return Ok(None);
@@ -79,10 +80,10 @@ fn app_of(row: &Row<'_>) -> Result<Option<PlatformApp>, NormalizeError> {
         Some(APPLE_APP_STORE) => Some(Os::Ios),
         _ => None,
     };
-    let bundle_id = (os == Some(Os::Android)).then(|| platform_app_id.clone());
+    let store_id = (os == Some(Os::Android)).then(|| platform_app_id.clone());
     Ok(Some(PlatformApp {
         platform_app_id,
-        bundle_id,
+        store_id,
         os,
     }))
 }

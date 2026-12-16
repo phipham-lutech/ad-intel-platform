@@ -21,8 +21,8 @@ const adjustPullSchema = z
     accountId: z.string().min(1),
     date: day,
     fromDate: day,
-    kind: z.enum(["cohort", "skan"]),
-    profile: z.enum(["mmp_hot", "cohort_maturity"]),
+    kind: z.enum(["cohort", "skan", "cohort_country"]),
+    profile: z.enum(["mmp_hot", "cohort_maturity", "backfill"]),
   })
   .refine((job) => job.fromDate <= job.date, { error: "fromDate is after date" });
 
@@ -47,8 +47,8 @@ export interface AdjustPullHandlerDeps {
 }
 
 function ingestKindsOf(job: AdjustPullJob): IngestRawKind[] {
-  if (job.kind === "skan") {
-    return ["skan"];
+  if (job.kind === "skan" || job.kind === "cohort_country") {
+    return [job.kind];
   }
   // UNVERIFIED(SPK-002): active_ad_revenue is read from the cohort rows; Adjust may need its own query by activity day
   return job.profile === "mmp_hot" ? ["cohort", "active_ad_revenue"] : ["cohort"];
@@ -85,6 +85,17 @@ async function fetchSlices(job: AdjustPullJob, token: string, deps: AdjustPullHa
     keys = rows.map((row) => ({
       day: row.day,
       sortKey: [row.os_name, row.campaign_id_network, row.creative_id_network ?? ""].join("|"),
+    }));
+  } else if (job.kind === "cohort_country") {
+    // No Creative here: Creative times country multiplies the rows past what the report needs.
+    const rows = await client.fetchReport(token, {
+      ...query,
+      cohortDays: cohortDaysOf(job.profile),
+      includeCountry: true,
+    });
+    keys = rows.map((row) => ({
+      day: row.day,
+      sortKey: [row.os_name, row.campaign_id_network, row.country_code ?? ""].join("|"),
     }));
   } else {
     // UNVERIFIED(SPK-002): the day of a SKAN row is taken as the postback day, as the fixture ios-skan-late-48h assumes

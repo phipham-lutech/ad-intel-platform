@@ -31,6 +31,13 @@ function firstCall(fetchMock: FetchMock): { url: URL; init: RequestInit | undefi
 const QUERY = { appTokens: ["tok1", "tok2"], fromDay: "2026-12-01", toDay: "2026-12-07" };
 
 describe("AdjustClient.fetchReport", () => {
+  it("asks for 100% of the revenue so Adjust never takes a store fee off before data-core does", async () => {
+    const fetchMock = respond(() => json({ rows: [] }));
+    await new AdjustClient({ fetch: fetchMock }).fetchReport(TOKEN, { ...QUERY, cohortDays: [0] });
+
+    expect(firstCall(fetchMock).url.searchParams.get("iap_revenue_mode")).toBe("GROSS_100");
+  });
+
   it("gọi Report Service với utc_offset=+07:00, token ở header, parse hàng", async () => {
     const fetchMock = respond(() =>
       json({
@@ -62,6 +69,31 @@ describe("AdjustClient.fetchReport", () => {
     expect(rows[0]?.creative_id_network).toBeNull();
     expect(rows[0]?.cohort.d0?.ad_rev).toBe("1.5");
     expect(rows[0]?.cohort.d0?.iap_rev).toBeNull();
+  });
+
+  it("includeCountry adds country_code to the dimensions and reads it on every row", async () => {
+    const fetchMock = respond(() =>
+      json({
+        rows: [
+          { day: "2026-12-01", app_token: "tok1", os_name: "ios", campaign_id_network: "c1", country_code: "us" },
+          { day: "2026-12-01", app_token: "tok1", os_name: "ios", campaign_id_network: "c1" },
+        ],
+      }),
+    );
+    const rows = await new AdjustClient({ fetch: fetchMock }).fetchReport(TOKEN, { ...QUERY, includeCountry: true });
+    expect(firstCall(fetchMock).url.searchParams.get("dimensions")).toBe(
+      "day,app_token,os_name,campaign_id_network,country_code",
+    );
+    expect(rows.map((row) => row.country_code)).toEqual(["us", null]);
+  });
+
+  it("leaves the country out of the plain cohort query", async () => {
+    const fetchMock = respond(() =>
+      json({ rows: [{ day: "2026-12-01", app_token: "tok1", os_name: "ios", campaign_id_network: "c1" }] }),
+    );
+    const rows = await new AdjustClient({ fetch: fetchMock }).fetchReport(TOKEN, QUERY);
+    expect(firstCall(fetchMock).url.searchParams.get("dimensions")).not.toContain("country");
+    expect(rows[0]?.country_code).toBeNull();
   });
 
   it("includeCreative thêm creative_id_network vào dimensions", async () => {
@@ -107,6 +139,73 @@ describe("AdjustClient.fetchReport", () => {
   it("body không phải JSON ⇒ ADJUST_RESPONSE_INVALID", async () => {
     const fetchMock = respond(() => new Response("<html>", { status: 200 }));
     const error = await rejection(new AdjustClient({ fetch: fetchMock }).fetchReport(TOKEN, QUERY));
+    expect(error).toMatchObject({ reason: "ADJUST_RESPONSE_INVALID" });
+  });
+});
+
+describe("AdjustClient.verifyToken", () => {
+  it("hỏi filters_data danh sách app, chỉ cần API token ở header", async () => {
+    const fetchMock = respond(() => json([]));
+    await new AdjustClient({ fetch: fetchMock }).verifyToken(TOKEN);
+
+    const { url, init } = firstCall(fetchMock);
+    expect(url.origin + url.pathname).toBe("https://automate.adjust.com/reports-service/filters_data");
+    expect(url.searchParams.get("required_filters")).toBe("apps");
+    expect(url.searchParams.has("app_token__in")).toBe(false);
+    expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${TOKEN}`);
+    expect(url.toString()).not.toContain(TOKEN);
+  });
+
+  it("chấp nhận 204 và body không đọc được: chỉ mã trạng thái quyết định", async () => {
+    await expect(
+      new AdjustClient({ fetch: respond(() => new Response(null, { status: 204 })) }).verifyToken(TOKEN),
+    ).resolves.toBeUndefined();
+    await expect(
+      new AdjustClient({ fetch: respond(() => new Response("<html>", { status: 200 })) }).verifyToken(TOKEN),
+    ).resolves.toBeUndefined();
+  });
+
+  it.each([
+    [401, "ADJUST_TOKEN_REJECTED"],
+    [403, "ADJUST_TOKEN_REJECTED"],
+    [429, "ADJUST_RATE_LIMITED"],
+    [503, "ADJUST_UNAVAILABLE"],
+  ])("HTTP %i ⇒ %s", async (status, reason) => {
+    const fetchMock = respond(() => json({ message: `echo ${TOKEN}` }, status));
+    const error = await rejection(new AdjustClient({ fetch: fetchMock }).verifyToken(TOKEN));
+    expect(error).toMatchObject({ reason, httpStatus: status });
+    expect(String(error) + JSON.stringify(error)).not.toContain(TOKEN);
+  });
+});
+
+describe("AdjustClient.listApps", () => {
+  it("đọc danh sách app từ filters_data, token ở header", async () => {
+    const fetchMock = respond(() =>
+      json({
+        apps: [
+          {
+            id: "tok1",
+            name: "Game",
+            stores: { google_play: { configured: true, platform: "android", store_id: "com.g", bundle_id: "com.g" } },
+          },
+        ],
+      }),
+    );
+    const apps = await new AdjustClient({ fetch: fetchMock }).listApps(TOKEN);
+
+    const { url, init } = firstCall(fetchMock);
+    expect(url.origin + url.pathname).toBe("https://automate.adjust.com/reports-service/filters_data");
+    expect(url.searchParams.get("required_filters")).toBe("apps");
+    expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${TOKEN}`);
+    expect(apps).toEqual([
+      { appToken: "tok1", name: "Game", stores: [{ os: "android", storeId: "com.g", bundleId: "com.g" }] },
+    ]);
+  });
+
+  it("body không phải JSON ⇒ ADJUST_RESPONSE_INVALID", async () => {
+    const error = await rejection(
+      new AdjustClient({ fetch: respond(() => new Response("<html>", { status: 200 })) }).listApps(TOKEN),
+    );
     expect(error).toMatchObject({ reason: "ADJUST_RESPONSE_INVALID" });
   });
 });

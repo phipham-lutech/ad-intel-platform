@@ -51,15 +51,17 @@ export class AttributesService {
     return this.repository.listEffective(creativeId);
   }
 
+  // A Creative outside the caller's App Scope answers the same CREATIVE_NOT_FOUND as one that does not exist.
+  async assertVisible(creativeId: string, scope: AppScope): Promise<void> {
+    if (!uuidSchema.safeParse(creativeId).success || !(await this.repository.creativeVisible(creativeId, scope))) {
+      throw attributeErrors.creativeNotFound();
+    }
+  }
+
   // PUT creatives/:id/attributes. Writes source "manual", which wins over every other source in the effective view.
   // Nothing is written unless every entry is valid.
   async updateManual(creativeId: string, rawBody: unknown, actor: ManualActor): Promise<ManualResult> {
-    if (
-      !uuidSchema.safeParse(creativeId).success ||
-      !(await this.repository.creativeVisible(creativeId, actor.appScope))
-    ) {
-      throw attributeErrors.creativeNotFound();
-    }
+    await this.assertVisible(creativeId, actor.appScope);
     const body = parseBody(manualAttributesSchema, rawBody);
     const catalog = await this.catalog.activeCatalog();
     const seen = new Set<string>();

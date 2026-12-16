@@ -12,6 +12,7 @@ use crate::ingest::bus::{BusError, StreamBus};
 use crate::ingest::consumer::ConsumerSettings;
 use crate::ingest::events::EVENTS_STREAM;
 use crate::ingest::redis_bus::RedisStreamBus;
+use crate::writer::config::revision_window_days_from;
 
 pub const DEFAULT_GROUP: &str = "data-core-evaluation";
 pub const DEFAULT_DEAD_LETTER_STREAM: &str = "events.dead";
@@ -45,6 +46,8 @@ pub struct EvalJobConfig {
     pub window_days: u32,
     // cohort_max_window_days: how far back "has Spend" and the cumulative Gate inputs look.
     pub lookback_days: u32,
+    // The Spend revision window Revision Stability reads, shared with the writer through SPEND_REVISION_WINDOW_DAYS.
+    pub revision_window_days: u32,
 }
 
 impl fmt::Debug for EvalJobConfig {
@@ -104,6 +107,7 @@ impl EvalJobConfig {
             },
             window_days: number("EVAL_WINDOW_DAYS", DEFAULT_WINDOW_DAYS)?,
             lookback_days: number("COHORT_MAX_WINDOW_DAYS", DEFAULT_LOOKBACK_DAYS)?,
+            revision_window_days: revision_window_days_from(&lookup),
         })
     }
 
@@ -157,6 +161,7 @@ impl EvaluationRuntime {
         let settings = RunSettings {
             window_days: config.window_days,
             lookback_days: config.lookback_days,
+            revision_window_days: config.revision_window_days,
             ..RunSettings::default()
         };
         let runner: Arc<dyn EvaluationRunner> = Arc::new(PgEvaluationRunner::new(pool, settings));
@@ -273,6 +278,7 @@ mod tests {
         assert_eq!(config.group, "data-core-evaluation");
         assert_eq!(config.dead_letter_stream, "events.dead");
         assert_eq!((config.window_days, config.lookback_days), (14, 60));
+        assert_eq!(config.revision_window_days, 30);
         assert_eq!(config.consumer.max_deliveries, 5);
     }
 
@@ -295,6 +301,8 @@ mod tests {
         values.insert("COHORT_MAX_WINDOW_DAYS", "90");
         let config = load(&values).unwrap();
         assert_eq!((config.window_days, config.lookback_days), (21, 90));
+        values.insert("SPEND_REVISION_WINDOW_DAYS", "45");
+        assert_eq!(load(&values).unwrap().revision_window_days, 45);
         values.insert("EVAL_WINDOW_DAYS", "0");
         assert!(matches!(
             load(&values),

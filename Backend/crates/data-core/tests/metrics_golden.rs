@@ -38,6 +38,7 @@ fn cohort() -> CohortTotals {
         ad_revenue: k("120"),
         iap_revenue: k("80"),
         sub_revenue: k("50"),
+        counted_revenue: k("160"),
     }
 }
 
@@ -87,6 +88,7 @@ fn golden_roas_for_every_revenue_kind() {
     assert_eq!(roas(RevenueKind::Ad, &cohort(), &delivery()), v("0.48"));
     assert_eq!(roas(RevenueKind::Iap, &cohort(), &delivery()), v("0.32"));
     assert_eq!(roas(RevenueKind::Sub, &cohort(), &delivery()), v("0.2"));
+    assert_eq!(roas(RevenueKind::Counted, &cohort(), &delivery()), v("0.64"));
 }
 
 #[test]
@@ -194,12 +196,14 @@ fn aggregation_of_cohort_totals_sums_every_revenue_source() {
         ad_revenue: k("30"),
         iap_revenue: k("0"),
         sub_revenue: k("10"),
+        counted_revenue: k("38.5"),
     };
     let total: CohortTotals = [day1, day2].into_iter().sum();
     assert_eq!(total.attributed_installs, k("1000"));
     assert_eq!(ltv(RevenueKind::Ad, &total), v("0.15"));
     assert_eq!(ltv(RevenueKind::Iap, &total), v("0.08"));
     assert_eq!(ltv(RevenueKind::All, &total), v("0.29"));
+    assert_eq!(ltv(RevenueKind::Counted, &total), v("0.1985"));
 }
 
 #[test]

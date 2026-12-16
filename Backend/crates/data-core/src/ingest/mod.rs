@@ -4,6 +4,7 @@ pub mod config;
 pub mod consumer;
 #[cfg(test)]
 mod consumer_tests;
+pub mod country;
 pub mod decode;
 pub mod error;
 pub mod events;
@@ -36,7 +37,8 @@ pub use normalizer::{NormalizeError, NormalizeInput, Normalizer, NormalizerRegis
 pub use pipeline::{Pipeline, PipelineLimits};
 pub use redis_bus::RedisStreamBus;
 pub use rows::{
-    DeliveryFact, FactRow, NormalizedBatch, Os, SourceDeliveryRow, SourceRow, SourceTime, StructureFact, Warning,
+    CountryDeliveryFact, DeliveryFact, FactRow, NormalizedBatch, Os, SourceCountryDeliveryRow, SourceDeliveryRow,
+    SourceRow, SourceTime, StructureFact, Warning,
 };
 pub use runtime::IngestRuntime;
 pub use sink::{BatchSink, LogSink, SinkError};

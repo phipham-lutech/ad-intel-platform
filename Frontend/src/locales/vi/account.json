@@ -1,0 +1,48 @@
+{
+  "title": "Hồ sơ của tôi",
+  "context": "Tài khoản",
+  "loading": "Đang tải hồ sơ",
+  "menu": {
+    "label": "Menu tài khoản",
+    "profile": "Hồ sơ của tôi",
+    "twoFactor": "Xác thực 2 bước (2FA)",
+    "signOut": "Đăng xuất",
+    "signingOut": "Đang đăng xuất…"
+  },
+  "summary": {
+    "title": "Thông tin tài khoản",
+    "role": "Role",
+    "appScope": "Phạm vi App",
+    "allApps": "Tất cả App",
+    "someApps": "{{count}} App",
+    "twoFactor": "Xác thực 2 bước",
+    "permissions": "Quyền",
+    "permissionCount": "{{count}} quyền",
+    "none": "Chưa có"
+  },
+  "twoFactor": {
+    "title": "Xác thực 2 bước (2FA)",
+    "on": "Đang bật",
+    "off": "Chưa bật",
+    "onBody": "Mỗi lần đăng nhập cần mã từ ứng dụng xác thực.",
+    "offBody": "Bật 2FA để tài khoản an toàn hơn khi lộ mật khẩu.",
+    "required": "Role hoặc cấu hình hệ thống bắt buộc bật 2FA.",
+    "manage": "Quản lý 2FA",
+    "enable": "Bật 2FA"
+  },
+  "password": {
+    "title": "Đổi mật khẩu",
+    "body": "Đổi xong, các phiên đăng nhập khác của bạn sẽ bị đăng xuất.",
+    "current": "Mật khẩu hiện tại",
+    "next": "Mật khẩu mới",
+    "confirm": "Nhập lại mật khẩu mới",
+    "hint": "Tối thiểu {{count}} ký tự",
+    "submit": "Đổi mật khẩu",
+    "done": "Đã đổi mật khẩu",
+    "currentRequired": "Nhập mật khẩu hiện tại",
+    "currentInvalid": "Mật khẩu hiện tại chưa đúng",
+    "tooShort": "Mật khẩu mới cần tối thiểu {{count}} ký tự",
+    "unchanged": "Mật khẩu mới phải khác mật khẩu hiện tại",
+    "mismatch": "Mật khẩu nhập lại chưa khớp"
+  }
+}

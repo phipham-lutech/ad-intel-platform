@@ -114,7 +114,8 @@ describe("mapCampaignDetail", () => {
   it("emits only decimal strings for metrics: the only numbers are counts", () => {
     const mapped = mapCampaignDetail(detail, EXTRAS);
     expect(numbers(mapped)).toEqual(expect.arrayContaining(["$.evaluation.peer_size"]));
-    expect(numbers(mapped).every((path) => path.endsWith("peer_size"))).toBe(true);
+    const counts = numbers(mapped).filter((path) => !/(peer_size|campaign_count)$/.test(path));
+    expect(counts).toEqual([]);
   });
 
   it("falls back to zero weight only when the formula version cannot be read", () => {
@@ -125,8 +126,18 @@ describe("mapCampaignDetail", () => {
   it("shows Pending revenue or installs in the Cohort curve as pending, not zero", () => {
     const mapped = mapCampaignDetail(detail, EXTRAS);
     expect(mapped.cohort_curve.map((point) => point.roas.pending)).toEqual(
-      detail.cohort_curve.map((point) => point.total_rev === null || point.attributed_installs === null),
+      detail.cohort_curve.map((point) => point.counted_rev === null || point.attributed_installs === null),
     );
+  });
+
+  it("reads the counted revenue: a missing gross IAP figure does not hold the Cohort curve back", () => {
+    const [first] = detail.cohort_curve;
+    if (first === undefined) {
+      throw new Error("the example has a Cohort curve");
+    }
+    const point = { ...first, iap_rev: null, total_rev: null };
+    const mapped = mapCampaignDetail({ ...detail, cohort_curve: [point] }, EXTRAS);
+    expect(mapped.cohort_curve[0]?.roas.pending).toBe(false);
   });
 
   it("has no Evaluation, Gates, label or score for an unevaluated Campaign", () => {

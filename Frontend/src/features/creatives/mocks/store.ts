@@ -1,12 +1,15 @@
 import { ATTRIBUTE_NAMES, buildAttributeRows, isTrusted } from "../attributes";
 
+import { NOT_APPLICABLE, reportFor, totalsFor } from "./delivery";
 import { buildSeed, toMetric, uuid } from "./seed";
 
 import type { Schemas } from "../../../api/client";
+import type { DateWindow } from "../../../components/filters";
+import type { CreativeDetail, CreativePage, CreativeRow, DailyReport } from "../contract";
 import type { CreativeRecord } from "./seed";
 
-type Row = Schemas["CreativeRow"];
-type Detail = Schemas["CreativeDetail"];
+type Row = CreativeRow;
+type Detail = CreativeDetail;
 type Sort = Schemas["CreativeSort"];
 
 const DEFAULT_LIMIT = 24;
@@ -27,30 +30,53 @@ export class MockHttpError extends Error {
 
 const platformsOf = (record: CreativeRecord): string[] => [...new Set(record.media.map((media) => media.platform))];
 
-const toRow = (record: CreativeRecord): Row => ({
-  id: record.id,
-  display_name: record.displayName,
-  kind: record.kind,
-  thumbnail_url: record.thumbnailUrl,
-  platforms: platformsOf(record),
-  spend: record.spend,
-  ipm: toMetric(record.ipm),
-  hook_rate: toMetric(record.hookRate),
-  score: record.score,
-  label: record.label,
-  platform_only: record.platformOnly,
-  attributes: record.attributes,
-});
+const hasDelivery = (record: CreativeRecord): boolean => record.profile.spend > 0;
 
-const toDetail = (record: CreativeRecord): Detail => ({
-  ...toRow(record),
+const toRow = (record: CreativeRecord, window?: DateWindow): Row => {
+  const totals = totalsFor(record.profile, window);
+  return {
+    id: record.id,
+    display_name: record.displayName,
+    kind: record.kind,
+    thumbnail_url: record.thumbnailUrl,
+    platforms: platformsOf(record),
+    spend: record.spend,
+    ipm: toMetric(record.ipm),
+    hook_rate: record.kind === "video" ? toMetric(record.hookRate) : NOT_APPLICABLE,
+    score: record.score,
+    label: record.label,
+    platform_only: record.platformOnly,
+    attributes: record.attributes,
+    impressions: totals.impressions,
+    ctr: totals.ctr,
+    cpm: totals.cpm,
+    platform_installs: totals.platform_installs,
+    platform_cpi: totals.platform_cpi,
+    campaign_count: record.campaigns.length,
+    first_delivery_date: hasDelivery(record) ? record.profile.firstDelivery : null,
+    last_delivery_date: hasDelivery(record) ? record.profile.lastDelivery : null,
+  };
+};
+
+const previewOf = (record: CreativeRecord): string | null => {
+  const meta = record.media.find((media) => media.platform === "meta");
+  return meta === undefined ? null : `https://fb.me/adpreview-${meta.external_ref}`;
+};
+
+const toDetail = (record: CreativeRecord, window?: DateWindow): Detail => ({
+  ...toRow(record, window),
   attributes: record.attributes,
   cohort_curve: [],
   evaluations: record.evaluations,
   latest_recommendation: null,
   platform_media: record.media,
-  preview_url: null,
+  preview_url: previewOf(record),
   velocity: [],
+  last_synced_at: record.profile.syncedAt,
+  delivery: totalsFor(record.profile, window),
+  campaigns: record.campaigns,
+  ads: record.ads,
+  ai_analysis: record.aiAnalysis,
 });
 
 const sortValue = (record: CreativeRecord, key: Sort): string | number | null => {
@@ -89,8 +115,9 @@ const matches = (value: string, wanted: string | null): boolean =>
   wanted === null || wanted === "all" || value === wanted;
 
 export interface CreativeStore {
-  list: (params: URLSearchParams) => Schemas["CreativePage"];
-  get: (id: string) => Detail;
+  list: (params: URLSearchParams) => CreativePage;
+  get: (id: string, window?: DateWindow) => Detail;
+  daily: (id: string, window: DateWindow) => DailyReport;
   updateAttributes: (id: string, update: Schemas["AttributeAssignment"][]) => Detail;
   merge: (request: Schemas["CreativeMergeRequest"]) => Detail;
   split: (id: string, platformMediaIds: string[]) => Detail;
@@ -110,7 +137,7 @@ export const createCreativeStore = (seed: CreativeRecord[] = buildSeed()): Creat
     records = records.map((record) => (record.id === next.id ? next : record));
   };
 
-  const list = (params: URLSearchParams): Schemas["CreativePage"] => {
+  const list = (params: URLSearchParams): CreativePage => {
     const label = known(LABELS, params.get("label"));
     const sortKey = known(SORT_KEYS, params.get("sort"));
     const attribute = params.get("attribute");
@@ -144,7 +171,7 @@ export const createCreativeStore = (seed: CreativeRecord[] = buildSeed()): Creat
     const offset = decodeCursor(params.get("cursor"));
     const next = offset + limit;
     return {
-      items: sorted.slice(offset, next).map(toRow),
+      items: sorted.slice(offset, next).map((record) => toRow(record)),
       next_cursor: next < sorted.length ? btoa(String(next)) : null,
     };
   };
@@ -176,10 +203,14 @@ export const createCreativeStore = (seed: CreativeRecord[] = buildSeed()): Creat
     if (sources.length === 0 || request.source_ids.includes(request.target_id)) {
       throw new MockHttpError(400, "VALIDATION_FAILED");
     }
+    const spend = sources.reduce((sum, item) => sum + Number(item.spend), Number(target.spend));
     const merged: CreativeRecord = {
       ...target,
-      spend: sources.reduce((sum, item) => sum + Number(item.spend), Number(target.spend)).toFixed(4),
+      spend: spend.toFixed(4),
+      profile: { ...target.profile, spend },
       media: [...target.media, ...sources.flatMap((item) => item.media)],
+      campaigns: [...target.campaigns, ...sources.flatMap((item) => item.campaigns)],
+      ads: [...target.ads, ...sources.flatMap((item) => item.ads)],
     };
     const removed = new Set(request.source_ids);
     records = records
@@ -201,6 +232,7 @@ export const createCreativeStore = (seed: CreativeRecord[] = buildSeed()): Creat
       score: null,
       evaluations: [],
       attributes: [],
+      aiAnalysis: null,
     };
     nextId += 1;
     replace({ ...record, media: record.media.filter((media) => !platformMediaIds.includes(media.id)) });
@@ -208,5 +240,12 @@ export const createCreativeStore = (seed: CreativeRecord[] = buildSeed()): Creat
     return toDetail(created);
   };
 
-  return { list, get: (id) => toDetail(find(id)), updateAttributes, merge, split };
+  return {
+    list,
+    get: (id, window) => toDetail(find(id), window),
+    daily: (id, window) => reportFor(find(id).profile, window),
+    updateAttributes,
+    merge,
+    split,
+  };
 };

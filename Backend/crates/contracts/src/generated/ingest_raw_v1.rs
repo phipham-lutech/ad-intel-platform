@@ -27,12 +27,15 @@ crate::runtime::string_enum! {
 }
 
 crate::runtime::string_enum! {
+    /// delivery_country: daily Ad Platform delivery by country. cohort_country: Adjust Cohort by country.
     IngestRawKind {
         "delivery" => Delivery,
         "structure" => Structure,
         "cohort" => Cohort,
         "active_ad_revenue" => ActiveAdRevenue,
         "skan" => Skan,
+        "delivery_country" => DeliveryCountry,
+        "cohort_country" => CohortCountry,
     }
 }
 
@@ -44,6 +47,7 @@ pub struct IngestRaw {
     pub source: IngestRawSource,
     /// Ad Account external id on the Ad Platform, or the Adjust app token for source adjust.
     pub account_id: common_v1::ExternalId,
+    /// delivery_country: daily Ad Platform delivery by country. cohort_country: Adjust Cohort by country.
     pub kind: IngestRawKind,
     pub reporting_date: common_v1::CalendarDate,
     /// Reporting Hours covered by the payload; empty for daily or structure payloads.

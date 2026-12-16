@@ -1,10 +1,11 @@
 import { loadEnv } from "@adintel/shared";
 import { z } from "zod";
 
-// Lookback Tiers (spec 7.6): Hot is T-0..T-2 and Stabilization T-3..T-7. The Gap detector watches the same 7 days
-// (FR-ING-07), so backfill starts on the day before that window.
-export const HOT_MAX_AGE_DAYS = 2;
-export const GAP_WINDOW_DAYS = 7;
+import { STABILIZATION_MAX_AGE_DAYS } from "../runtime/lookback";
+
+// The Gap detector watches every day the Hot and Stabilization tiers own, T-0..T-30 (FR-ING-07), so backfill starts on
+// the day before that window and never pulls a day a tier already pulls.
+export const GAP_WINDOW_DAYS = STABILIZATION_MAX_AGE_DAYS;
 
 const DEFAULT_HOURLY_RETENTION_DAYS = 30;
 

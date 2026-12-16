@@ -17,7 +17,7 @@ interface AppDrawerProps {
 
 const MONETIZATIONS: readonly Schemas["Monetization"][] = ["iaa", "iap", "sub", "hybrid"];
 const COHORT_AGES: readonly Schemas["CohortAge"][] = ["d0", "d1", "d3", "d7", "d14", "d30"];
-const BUNDLE_PATTERN = /^[A-Za-z0-9._-]+$/;
+const STORE_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
 
 const pick = <T extends string>(values: readonly T[], raw: string, fallback: T): T =>
   values.find((value) => value === raw) ?? fallback;
@@ -29,22 +29,22 @@ export function AppDrawer({ existing, onClose }: AppDrawerProps) {
   const { toast } = useToast();
   const save = useSaveApp();
   const [name, setName] = useState(existing?.name ?? "");
-  const [bundleId, setBundleId] = useState(existing?.bundle_id ?? "");
+  const [storeId, setStoreId] = useState(existing?.store_id ?? "");
   const [os, setOs] = useState<Schemas["Os"]>(existing?.os ?? "android");
   const [monetization, setMonetization] = useState<Schemas["Monetization"]>(existing?.monetization ?? "iaa");
   const [cohortAge, setCohortAge] = useState<Schemas["CohortAge"]>(existing?.cohort_primary_age ?? "d7");
-  const [invalid, setInvalid] = useState<{ name: boolean; bundleId: boolean }>({ name: false, bundleId: false });
+  const [invalid, setInvalid] = useState<{ name: boolean; storeId: boolean }>({ name: false, storeId: false });
 
   const submit = (): void => {
-    const next = { name: name.trim() === "", bundleId: !BUNDLE_PATTERN.test(bundleId.trim()) };
+    const next = { name: name.trim() === "", storeId: !STORE_ID_PATTERN.test(storeId.trim()) };
     setInvalid(next);
-    if (next.name || next.bundleId) return;
+    if (next.name || next.storeId) return;
     save.mutate(
       {
         id: existing?.id ?? null,
         body: {
           name: name.trim(),
-          bundle_id: bundleId.trim(),
+          store_id: storeId.trim(),
           os,
           monetization,
           cohort_primary_age: cohortAge,
@@ -93,12 +93,12 @@ export function AppDrawer({ existing, onClose }: AppDrawerProps) {
           error={invalid.name ? t("form.errors.name") : undefined}
         />
         <TextField
-          label={t("form.bundleId")}
-          hint={t("form.bundleHint")}
-          value={bundleId}
+          label={t("form.storeId")}
+          hint={t("form.storeIdHint")}
+          value={storeId}
           mono
-          onChange={setBundleId}
-          error={invalid.bundleId ? t("form.errors.bundleId") : undefined}
+          onChange={setStoreId}
+          error={invalid.storeId ? t("form.errors.storeId") : undefined}
         />
         <div className="grid grid-cols-2 gap-3">
           <FormSelect
@@ -123,6 +123,7 @@ export function AppDrawer({ existing, onClose }: AppDrawerProps) {
         </div>
         <FormSelect
           label={t("form.monetization")}
+          hint={existing !== null && existing.monetization === null ? t("form.monetizationUnsetHint") : undefined}
           value={monetization}
           options={MONETIZATIONS.map((value) => ({ value, label: t(`monetization.${value}`) }))}
           onChange={(value) => {

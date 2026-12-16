@@ -45,6 +45,13 @@ interface AttributeRow {
   confidence: string;
 }
 
+const CREATIVE_IN_SCOPE_SQL =
+  "SELECT c.id FROM creatives c WHERE c.id = $1 AND EXISTS (" +
+  " SELECT 1 FROM platform_media pm JOIN ads a ON a.platform_media_id = pm.id" +
+  " JOIN campaigns ca ON ca.id = a.campaign_id" +
+  " WHERE (pm.creative_id = c.id OR EXISTS (SELECT 1 FROM creative_links cl" +
+  "   WHERE cl.creative_id = c.id AND cl.platform_media_id = pm.id)) AND {app_scope})";
+
 // The ids in one lookup come from a page data-core already scoped, so the creative queries filter by id only.
 export class PgAnalyticsReadRepository implements AnalyticsReadRepository {
   constructor(private readonly db: Queryable) {}
@@ -73,6 +80,11 @@ export class PgAnalyticsReadRepository implements AnalyticsReadRepository {
     );
     const row = rows[0];
     return row ? { id: row.id, adAccountId: row.ad_account_id, externalId: row.external_id, appId: row.app_id } : null;
+  }
+
+  async creativeVisible(scope: AppScope, creativeId: string): Promise<boolean> {
+    const rows = await scopedQuery<IdRow>(this.db, scope, "ca.app_id", CREATIVE_IN_SCOPE_SQL, [creativeId]);
+    return rows.length > 0;
   }
 
   async latestCampaignRecommendation(campaignId: string): Promise<RecommendationHeader | null> {

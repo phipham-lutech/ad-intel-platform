@@ -110,13 +110,15 @@ describePostgres("PgSchedulerStore on Postgres (needs TEST_DATABASE_URL with eve
     it("seeds pending Watermarks and the plan together, and reads the open days newest first", async () => {
       const account = await fixtures.account("tiktok");
       await store.createBackfillPlan({
+        kind: "delivery",
         account: trackedOf(account),
         windowFrom: "2026-12-01",
         windowTo: "2026-12-04",
         seeds,
       });
 
-      expect((await store.plannedAccountIds()).has(account.id)).toBe(true);
+      expect((await store.plannedAccountIds("delivery")).has(account.id)).toBe(true);
+      expect((await store.plannedAccountIds("delivery_country")).has(account.id)).toBe(false);
       expect(await fixtures.statuses(account, "2026-12-04")).toEqual(
         new Map([
           [0, "pending"],
@@ -132,7 +134,13 @@ describePostgres("PgSchedulerStore on Postgres (needs TEST_DATABASE_URL with eve
 
     it("does not overwrite a finished hour when the same window is planned again", async () => {
       const account = await fixtures.account("meta");
-      const plan = { account: trackedOf(account), windowFrom: "2026-12-01", windowTo: "2026-12-04", seeds };
+      const plan = {
+        kind: "delivery" as const,
+        account: trackedOf(account),
+        windowFrom: "2026-12-01",
+        windowTo: "2026-12-04",
+        seeds,
+      };
       await store.createBackfillPlan(plan);
       await pool.query(
         `UPDATE ingestion_watermarks SET status = 'ok', last_synced_at = now()
@@ -157,6 +165,7 @@ describePostgres("PgSchedulerStore on Postgres (needs TEST_DATABASE_URL with eve
     it("hides the days of an Ad Account with a revoked credential and shows them again with a new one", async () => {
       const account = await fixtures.account("meta");
       await store.createBackfillPlan({
+        kind: "delivery",
         account: trackedOf(account),
         windowFrom: "2026-12-01",
         windowTo: "2026-12-04",
@@ -180,6 +189,7 @@ describePostgres("PgSchedulerStore on Postgres (needs TEST_DATABASE_URL with eve
     it("completes a plan only when no hour of its window is pending or gap_retrying", async () => {
       const account = await fixtures.account("meta");
       await store.createBackfillPlan({
+        kind: "delivery",
         account: trackedOf(account),
         windowFrom: "2026-12-01",
         windowTo: "2026-12-04",
@@ -198,6 +208,42 @@ describePostgres("PgSchedulerStore on Postgres (needs TEST_DATABASE_URL with eve
       await store.completeFinishedPlans();
 
       expect(await open()).toBe(false);
+      expect(await store.openBackfillDays(account.id)).toEqual([]);
+    });
+
+    it("plans delivery_country next to a finished delivery plan, and opens and completes it on its own", async () => {
+      const account = await fixtures.account("meta");
+      await store.createBackfillPlan({
+        kind: "delivery",
+        account: trackedOf(account),
+        windowFrom: "2026-12-01",
+        windowTo: "2026-12-04",
+        seeds,
+      });
+      await pool.query("UPDATE ingestion_watermarks SET status = 'ok' WHERE ad_account_id = $1", [account.id]);
+      await store.completeFinishedPlans();
+
+      await store.createBackfillPlan({
+        kind: "delivery_country",
+        account: trackedOf(account),
+        windowFrom: "2026-12-01",
+        windowTo: "2026-12-02",
+        seeds: [
+          { reportingDate: "2026-12-02", reportingHour: 0, hourlyUnavailable: false },
+          { reportingDate: "2026-12-01", reportingHour: 0, hourlyUnavailable: false },
+        ],
+      });
+
+      expect((await store.plannedAccountIds("delivery_country")).has(account.id)).toBe(true);
+      const days = await store.openBackfillDays(account.id);
+      expect(days.map((day) => [day.kind, day.reportingDate, day.hours])).toEqual([
+        ["delivery_country", "2026-12-02", [0]],
+        ["delivery_country", "2026-12-01", [0]],
+      ]);
+      expect(await store.completeFinishedPlans()).toBe(0);
+
+      await pool.query("UPDATE ingestion_watermarks SET status = 'ok' WHERE ad_account_id = $1", [account.id]);
+      expect(await store.completeFinishedPlans()).toBe(1);
       expect(await store.openBackfillDays(account.id)).toEqual([]);
     });
   });

@@ -11,6 +11,8 @@ import type { ReactNode } from "react";
 export interface LegendItem {
   label: string;
   color: string;
+  shape?: "bar" | "line" | undefined;
+  negativeColor?: string | undefined;
   dashed?: boolean | undefined;
 }
 
@@ -28,6 +30,11 @@ interface ChartPanelProps {
   className?: string | undefined;
 }
 
+const swatchFill = (item: LegendItem): string =>
+  item.negativeColor === undefined
+    ? item.color
+    : `linear-gradient(135deg, ${item.color} 50%, ${item.negativeColor} 50%)`;
+
 function Legend({ items }: { items: readonly LegendItem[] }) {
   return (
     <ul className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-caption text-foreground-muted">
@@ -35,8 +42,12 @@ function Legend({ items }: { items: readonly LegendItem[] }) {
         <li key={item.label} className="inline-flex items-center gap-1.5">
           <span
             aria-hidden="true"
-            className={cn("size-2.5 rounded-[2px]", item.dashed && "border border-dashed border-foreground-subtle")}
-            style={{ background: item.color }}
+            data-shape={item.shape ?? "bar"}
+            className={cn(
+              item.shape === "line" ? "h-0.5 w-3.5 rounded-full" : "size-2.5 rounded-[2px]",
+              item.dashed && "border border-dashed border-foreground-subtle",
+            )}
+            style={{ background: swatchFill(item) }}
           />
           {item.label}
         </li>

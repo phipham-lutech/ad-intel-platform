@@ -19,7 +19,7 @@ export function Tooltip({ content, children, side = "top", delayDuration = 100 }
             side={side}
             sideOffset={6}
             collisionPadding={8}
-            className="z-[60] max-w-72 rounded-badge bg-foreground px-2 py-1 text-caption whitespace-pre-line text-white shadow-menu"
+            className="z-[95] max-w-72 rounded-badge bg-foreground px-2 py-1 text-caption whitespace-pre-line text-white shadow-menu"
           >
             {content}
           </TooltipPrimitive.Content>
