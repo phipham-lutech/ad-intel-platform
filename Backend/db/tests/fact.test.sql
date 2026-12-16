@@ -50,7 +50,8 @@ DECLARE
 BEGIN
   SELECT string_agg(t, ', ') INTO missing
   FROM unnest(ARRAY['fact_delivery_hourly', 'fact_delivery_daily_reach', 'fact_cohort_daily',
-                    'fact_active_ad_revenue', 'fact_skan_daily', 'agg_app_hourly_spend', 'agg_campaign_daily',
+                    'fact_active_ad_revenue', 'fact_skan_daily', 'fact_delivery_country_daily',
+                    'fact_cohort_country_daily', 'agg_app_hourly_spend', 'agg_campaign_daily',
                     'agg_creative_daily', 'fx_daily_rates', 'ingestion_watermarks', 'anomaly_holds',
                     'spend_revisions', 'data_health_alerts']) AS t
   WHERE to_regclass('public.' || t) IS NULL;
@@ -59,7 +60,8 @@ BEGIN
   END IF;
   SELECT string_agg(c.relname, ', ') INTO missing
   FROM unnest(ARRAY['fact_delivery_hourly', 'fact_delivery_daily_reach', 'fact_cohort_daily',
-                    'fact_active_ad_revenue', 'fact_skan_daily']) AS t
+                    'fact_active_ad_revenue', 'fact_skan_daily', 'fact_delivery_country_daily',
+                    'fact_cohort_country_daily']) AS t
   JOIN pg_class c ON c.oid = to_regclass('public.' || t)
   LEFT JOIN pg_partitioned_table pt ON pt.partrelid = c.oid AND pt.partstrat = 'r' AND pt.partnatts = 1
   WHERE pt.partrelid IS NULL;
@@ -80,7 +82,8 @@ BEGIN
   WHERE c.relnamespace = 'public'::regnamespace;
   PERFORM pg_temp.expect_equal(
     actual,
-    'fact_active_ad_revenue.reporting_date, fact_cohort_daily.install_date, fact_delivery_daily_reach.reporting_date, '
+    'fact_active_ad_revenue.reporting_date, fact_cohort_country_daily.install_date, fact_cohort_daily.install_date, '
+      || 'fact_delivery_country_daily.reporting_date, fact_delivery_daily_reach.reporting_date, '
       || 'fact_delivery_hourly.reporting_date, fact_skan_daily.postback_date',
     'partition keys');
 END $$;
@@ -94,7 +97,8 @@ BEGIN
   FROM information_schema.columns
   WHERE table_schema = 'public'
     AND table_name IN ('fact_delivery_hourly', 'fact_delivery_daily_reach', 'fact_cohort_daily',
-                       'fact_active_ad_revenue', 'fact_skan_daily', 'agg_app_hourly_spend', 'agg_campaign_daily',
+                       'fact_active_ad_revenue', 'fact_skan_daily', 'fact_delivery_country_daily',
+                       'fact_cohort_country_daily', 'agg_app_hourly_spend', 'agg_campaign_daily',
                        'agg_creative_daily', 'fx_daily_rates', 'spend_revisions', 'anomaly_holds')
     AND data_type IN ('real', 'double precision', 'money');
   IF offenders IS NOT NULL THEN
@@ -102,7 +106,9 @@ BEGIN
   END IF;
   SELECT string_agg(t || '.' || c, ', ') INTO offenders
   FROM (VALUES ('fact_delivery_hourly', 'spend_original'), ('fact_delivery_hourly', 'spend_usd'),
-               ('fact_delivery_hourly', 'fx_rate_applied'), ('fact_active_ad_revenue', 'ad_rev'),
+               ('fact_delivery_hourly', 'fx_rate_applied'), ('fact_delivery_country_daily', 'spend_original'),
+               ('fact_delivery_country_daily', 'spend_usd'), ('fact_delivery_country_daily', 'fx_rate_applied'),
+               ('fact_active_ad_revenue', 'ad_rev'),
                ('fact_skan_daily', 'revenue_estimated'), ('agg_app_hourly_spend', 'spend_usd'),
                ('agg_campaign_daily', 'spend_usd'), ('agg_creative_daily', 'spend_usd'), ('fx_daily_rates', 'rate'),
                ('spend_revisions', 'old_spend_usd'), ('spend_revisions', 'new_spend_usd')) AS v (t, c)
@@ -122,7 +128,8 @@ DECLARE
 BEGIN
   SELECT string_agg(p || '_p' || to_char(m, 'YYYYMM'), ', ') INTO missing
   FROM unnest(ARRAY['fact_delivery_hourly', 'fact_delivery_daily_reach', 'fact_cohort_daily',
-                    'fact_active_ad_revenue', 'fact_skan_daily']) AS p
+                    'fact_active_ad_revenue', 'fact_skan_daily', 'fact_delivery_country_daily',
+                    'fact_cohort_country_daily']) AS p
   CROSS JOIN generate_series(this_month, (this_month + interval '2 months')::date, interval '1 month') AS m
   WHERE to_regclass('public.' || p || '_p' || to_char(m, 'YYYYMM')) IS NULL;
   IF missing IS NOT NULL THEN
@@ -145,7 +152,7 @@ BEGIN
 END $$;
 
 -- ensure_fact_partitions: creates one partition per table and month, idempotent, correct bounds
-SELECT pg_temp.expect_equal(ensure_fact_partitions(date '2030-01-15', date '2030-03-02'), 15, 'ensure creates 5 x 3');
+SELECT pg_temp.expect_equal(ensure_fact_partitions(date '2030-01-15', date '2030-03-02'), 21, 'ensure creates 7 x 3');
 SELECT pg_temp.expect_equal(ensure_fact_partitions(date '2030-01-01', date '2030-03-31'), 0, 'ensure is idempotent');
 SELECT pg_temp.expect_equal(ensure_fact_partitions(date '2030-02-10', date '2030-02-10'), 0, 'ensure single day');
 SELECT pg_temp.expect_equal(
@@ -156,7 +163,7 @@ SELECT pg_temp.expect_equal(
   (SELECT pg_get_expr(c.relpartbound, c.oid) FROM pg_class c WHERE c.oid = 'fact_cohort_daily_p203003'::regclass),
   $b$FOR VALUES FROM ('2030-03-01') TO ('2030-04-01')$b$,
   'partition bounds Mar');
-SELECT pg_temp.expect_equal(ensure_fact_partitions(date '2030-12-20', date '2031-01-05'), 10, 'ensure crosses a year');
+SELECT pg_temp.expect_equal(ensure_fact_partitions(date '2030-12-20', date '2031-01-05'), 14, 'ensure crosses a year');
 SELECT pg_temp.expect_equal(
   (SELECT pg_get_expr(c.relpartbound, c.oid) FROM pg_class c WHERE c.oid = 'fact_skan_daily_p203012'::regclass),
   $b$FOR VALUES FROM ('2030-12-01') TO ('2031-01-01')$b$,
@@ -310,6 +317,64 @@ SELECT pg_temp.expect_error(
   $q$INSERT INTO fact_skan_daily (postback_date, campaign_id, app_id)
      VALUES ('2019-01-01', '00000000-0000-0000-0000-0000000000d0', '00000000-0000-0000-0000-0000000000a1')$q$,
   '23514', 'fact_skan_daily rejects out-of-range');
+
+-- Country facts: their own grain, ISO 3166 alpha-2 upper case with ZZ for an unknown country, rows route by month
+SELECT pg_temp.expect_ok(
+  $q$INSERT INTO fact_delivery_country_daily (reporting_date, ad_id, campaign_id, app_id, os, platform_code,
+       country_code, spend_original, original_currency, fx_rate_applied, spend_usd, impressions)
+     VALUES ('2026-12-05', '00000000-0000-0000-0000-0000000000e0', '00000000-0000-0000-0000-0000000000d0',
+             '00000000-0000-0000-0000-0000000000a0', 'android', 'meta', 'US', 254200, 'VND', 25420, 10, 900),
+            ('2026-12-05', '00000000-0000-0000-0000-0000000000e0', '00000000-0000-0000-0000-0000000000d0',
+             '00000000-0000-0000-0000-0000000000a0', 'android', 'meta', 'ZZ', 0, 'VND', 25420, 0, 3)$q$,
+  'delivery by country: one row per ad, day and country');
+SELECT pg_temp.expect_equal(
+  (SELECT tableoid::regclass::text FROM fact_delivery_country_daily WHERE country_code = 'US'),
+  'fact_delivery_country_daily_p202612', 'country delivery row routed to its month');
+SELECT pg_temp.expect_equal(
+  (SELECT (account_calendar_day, click_through_installs IS NULL)::text FROM fact_delivery_country_daily
+    WHERE country_code = 'US'),
+  '(f,t)', 'account_calendar_day defaults to false, unreported installs stay NULL');
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO fact_delivery_country_daily (reporting_date, ad_id, campaign_id, platform_code, country_code,
+       spend_original, original_currency, fx_rate_applied, spend_usd)
+     VALUES ('2026-12-05', '00000000-0000-0000-0000-0000000000e0', '00000000-0000-0000-0000-0000000000d0', 'meta',
+             'US', 1, 'USD', 1, 1)$q$,
+  '23505', 'fact_delivery_country_daily primary key (reporting_date, ad_id, country_code)');
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO fact_delivery_country_daily (reporting_date, ad_id, campaign_id, platform_code, country_code,
+       spend_original, original_currency, fx_rate_applied, spend_usd)
+     VALUES ('2026-12-05', '00000000-0000-0000-0000-0000000000e0', '00000000-0000-0000-0000-0000000000d0', 'meta',
+             'us', 1, 'USD', 1, 1)$q$,
+  '23514', 'country code is upper case alpha-2');
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO fact_delivery_country_daily (reporting_date, ad_id, campaign_id, platform_code, country_code,
+       spend_original, original_currency, fx_rate_applied, spend_usd)
+     VALUES ('2019-01-01', '00000000-0000-0000-0000-0000000000e0', '00000000-0000-0000-0000-0000000000d0', 'meta',
+             'US', 1, 'USD', 1, 1)$q$,
+  '23514', 'fact_delivery_country_daily rejects out-of-range');
+SELECT pg_temp.expect_ok(
+  $q$INSERT INTO fact_cohort_country_daily (install_date, campaign_id, app_id, os, country_code, attributed_installs,
+       ad_rev)
+     VALUES ('2026-12-05', '00000000-0000-0000-0000-0000000000d0', '00000000-0000-0000-0000-0000000000a0', 'android',
+             'VN', 12, '{"d0": "1.5", "d1": null}'),
+            ('2026-12-05', '00000000-0000-0000-0000-0000000000d0', '00000000-0000-0000-0000-0000000000a0', 'android',
+             'ZZ', NULL, '{}')$q$,
+  'cohort by country: Pending installs stay NULL');
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO fact_cohort_country_daily (install_date, campaign_id, app_id, os, country_code)
+     VALUES ('2026-12-05', '00000000-0000-0000-0000-0000000000d0', '00000000-0000-0000-0000-0000000000a0', 'android',
+             'VN')$q$,
+  '23505', 'fact_cohort_country_daily primary key (install_date, campaign_id, country_code)');
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO fact_cohort_country_daily (install_date, campaign_id, app_id, os, country_code, sub_rev)
+     VALUES ('2026-12-06', '00000000-0000-0000-0000-0000000000d0', '00000000-0000-0000-0000-0000000000a0', 'android',
+             'VN', '{"d2": "1"}')$q$,
+  '23514', 'country cohort revenue maps use the Cohort Age keys');
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO fact_cohort_country_daily (install_date, campaign_id, app_id, os, country_code)
+     VALUES ('2019-01-01', '00000000-0000-0000-0000-0000000000d0', '00000000-0000-0000-0000-0000000000a0', 'android',
+             'VN')$q$,
+  '23514', 'fact_cohort_country_daily rejects out-of-range');
 
 -- fact_delivery_hourly constraints
 SELECT pg_temp.expect_error(
@@ -667,7 +732,11 @@ SELECT pg_temp.expect_error(
 SELECT pg_temp.expect_error(
   $q$INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind)
      VALUES ('meta', '00000000-0000-0000-0000-0000000000c0', '2026-12-05', 8, 'cohort')$q$,
-  '23514', 'Ad Account rows only carry delivery and structure');
+  '23514', 'Ad Account rows only carry delivery, structure and delivery_country');
+SELECT pg_temp.expect_ok(
+  $q$INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind)
+     VALUES ('meta', '00000000-0000-0000-0000-0000000000c0', '2026-12-05', 0, 'delivery_country')$q$,
+  'delivery_country watermark of an Ad Account');
 SELECT pg_temp.expect_error(
   $q$INSERT INTO ingestion_watermarks (source, reporting_date, reporting_hour, kind)
      VALUES ('meta', '2026-12-05', 8, 'delivery')$q$,
@@ -701,7 +770,15 @@ SELECT pg_temp.expect_error(
 SELECT pg_temp.expect_error(
   $q$INSERT INTO ingestion_watermarks (source, adjust_app_token, reporting_date, reporting_hour, kind)
      VALUES ('adjust', 'abc123token', '2026-12-05', 1, 'delivery')$q$,
-  '23514', 'Adjust rows only carry cohort, active_ad_revenue and skan');
+  '23514', 'Adjust rows only carry cohort, active_ad_revenue, skan and cohort_country');
+SELECT pg_temp.expect_ok(
+  $q$INSERT INTO ingestion_watermarks (source, adjust_app_token, reporting_date, reporting_hour, kind)
+     VALUES ('adjust', 'abc123token', '2026-12-05', 0, 'cohort_country')$q$,
+  'Adjust cohort_country watermark');
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO ingestion_watermarks (source, adjust_app_token, reporting_date, reporting_hour, kind)
+     VALUES ('adjust', 'abc123token', '2026-12-05', 0, 'delivery_country')$q$,
+  '23514', 'delivery_country belongs to an Ad Account');
 SELECT pg_temp.expect_error(
   $q$INSERT INTO ingestion_watermarks (source, reporting_date, reporting_hour, kind)
      VALUES ('adjust', '2026-12-05', 1, 'cohort')$q$,
