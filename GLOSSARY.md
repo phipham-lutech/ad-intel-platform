@@ -242,7 +242,8 @@ _Avoid_: AI verdict, AI label
 ## Vận hành dữ liệu
 
 **Lookback Tier**:
-Một trong ba khung kéo lại dữ liệu: Hot (T-0…T-2), Stabilization (T-3…T-7), Cohort Maturity (T-8…D_max).
+Một khung kéo lại dữ liệu: Hot (T-0…T-7) và Stabilization (T-8…T-30) cho delivery Ad Platform; MMP Hot (T-0…T-7) và
+Cohort Maturity (T-8…D_max) cho Adjust.
 
 **Watermark**:
 Bản ghi trạng thái đồng bộ của một Ad Account cho một Reporting Hour.

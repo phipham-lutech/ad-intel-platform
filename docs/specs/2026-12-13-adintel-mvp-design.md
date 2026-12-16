@@ -123,7 +123,8 @@ ID dùng làm truy vết cho backlog.
   được theo dõi (chủ yếu VND): Vietcombank (tỷ giá bán) là nguồn chính, open.er-api.com dự phòng;
   admin ghi đè theo ngày. Chưa có tỷ giá thì dùng Provisional FX và tự tính lại khi có.
 - **FR-ING-06** Kiểm tra contract payload (spend âm, thiếu currency, OS sai, thiếu field bắt buộc) trước khi chuẩn hóa.
-- **FR-ING-07** Gap detector mỗi 30 phút trong khung 7 ngày, tự đẩy job chạy bù.
+- **FR-ING-07** Gap detector mỗi 30 phút trong khung 30 ngày (T-0…T-30, đúng các ngày của Hot và Stabilization), tự
+  đẩy job chạy bù về queue của tier sở hữu ngày đó.
 - **FR-ING-08** Anomaly Hold: Spend > 300% trung bình 7 ngày cùng giờ, hoặc Link Click/Install tụt > 80% bất thường →
   giữ lô, cảnh báo; operator nhả, hoặc lần kéo kế tiếp ra số nhất quán thì tự nhả. Lô đang bị giữ **chưa được ghi**
   vào fact; giờ đó tính là `pending_hours` trong Cost Export và không có Watermark `ok`.
@@ -163,7 +164,7 @@ ID dùng làm truy vết cho backlog.
 ### 6.6 Cost Export
 
 - **FR-EXP-01** `GET /api/export/cost` (mục 10.2), xác thực API key, đọc rollup, cache Redis 15 phút, xóa cache khi Spend
-  trong khung 7 ngày bị điều chỉnh, khi Provisional FX được thay bằng tỷ giá chính thức, và khi Anomaly Hold được nhả.
+  trong khung điều chỉnh Spend (30 ngày, mục 9.3) bị điều chỉnh, khi Provisional FX được thay bằng tỷ giá chính thức, và khi Anomaly Hold được nhả.
 
 ### 6.7 Truy cập
 
@@ -253,7 +254,7 @@ Trọng số mặc định **[Builder call]**: rev 0.35, acq 0.20, conv 0.15, re
 Data Trust = 0.5 × Coverage + 0.3 × Freshness + 0.2 × Revision Stability
 Coverage            = giờ có Watermark ok / giờ lẽ ra phải có (trong cửa sổ đánh giá) × 100
 Freshness           = 100 nếu tuổi lần sync cuối ≤ SLA của tier; giảm tuyến tính về 0 tại 4 × SLA
-Revision Stability  = 100 × (1 − |tổng điều chỉnh Spend 7 ngày| / Spend 7 ngày), kẹp 0–100
+Revision Stability  = 100 × (1 − |tổng điều chỉnh Spend 30 ngày| / Spend 30 ngày), kẹp 0–100
 ```
 
 SLA: Hot 30 phút, Stabilization 6 giờ, Cohort Maturity 26 giờ. Tham số nằm trong cấu hình.
@@ -299,8 +300,9 @@ Creative level **[Đã chốt]**: Attributed Install và doanh thu Cohort cấp 
   Google App campaign `app_id`, TikTok `app_id`); không có thì admin gán tay. Chưa gán được → Spend vẫn lưu với
   `app_id = NULL`, alert `unmapped_campaign` ở Data Health, **không** tính vào Cost Export; khi gán xong thì tự tính lại
   rollup và xóa cache.
-- **Backfill khi kết nối Ad Account**: 90 ngày, queue ưu tiên thấp (`backfill`), không tranh quota với Hot tier. Dữ liệu
-  theo giờ lấy trong giới hạn nền tảng còn giữ; cũ hơn lấy theo ngày, ghi `reporting_hour = 0` và cờ
+- **Backfill khi kết nối Ad Account**: 90 ngày, queue ưu tiên thấp (`backfill`), không tranh quota với Hot tier. Bắt
+  đầu từ T-31 vì T-0…T-30 đã do Hot và Stabilization kéo ngay khi Ad Account được theo dõi, không ngày nào bị kéo hai
+  lần. Dữ liệu theo giờ lấy trong giới hạn nền tảng còn giữ; cũ hơn lấy theo ngày, ghi `reporting_hour = 0` và cờ
   `hourly_unavailable`. Adjust backfill 90 ngày tương ứng.
 - **iOS SKAN**: Evaluation iOS dùng số liệu Adjust thông thường (ATT + phần Adjust ước lượng). SKAN lưu bảng riêng
   `fact_skan_daily` (theo ngày nhận postback, cấp Campaign), cờ `estimated`, chỉ để đối soát và hiển thị.
@@ -310,10 +312,13 @@ Creative level **[Đã chốt]**: Attributed Install và doanh thu Cohort cấp 
 
 | Tier | Khoảng | Tần suất | Nguồn |
 |---|---|---|---|
-| Hot | T-0…T-2 | 15–30 phút | Delivery Ad Platform |
-| Stabilization | T-3…T-7 | 4–6 giờ | Delivery Ad Platform |
+| Hot | T-0…T-7 | 15–30 phút | Delivery Ad Platform |
+| Stabilization | T-8…T-30 | 4–6 giờ | Delivery Ad Platform |
 | Cohort Maturity | T-8…D_max | 1 lần/ngày, 02:00 | Adjust |
-| MMP Hot | T-0…T-7 | 1 giờ | Adjust (Attributed Install, doanh thu D0/D1/D3/D7) **[Builder call]** |
+| MMP Hot | T-0…T-7 | 15 phút | Adjust (Attributed Install, doanh thu D0/D1/D3/D7) **[Builder call]** |
+
+Hot và MMP Hot cùng phủ 7 ngày đầu với nhịp 15 phút để số của tuần gần nhất luôn tươi nhất; Stabilization kéo lại
+T-8…T-30 để bắt điều chỉnh muộn của Ad Platform. Data Trust dùng cùng các khoảng này để chọn SLA (mục 7.4).
 
 Quá `cohort_max_window_days` (mặc định 60) → Finalized, không kéo nữa.
 
@@ -362,13 +367,13 @@ Cost Consumer ──HTTP (API key)──> data-core /api/export/cost
 | Queue | Lịch | Việc |
 |---|---|---|
 | `fx-daily` | 00:05 | Lấy FX Rate, ghi DB, đánh dấu Provisional nếu lỗi |
-| `delivery-hot` | 15 phút | Delivery T-0…T-2 theo Ad Account |
-| `delivery-stabilize` | 4 giờ | Delivery T-3…T-7 |
+| `delivery-hot` | 15 phút | Delivery T-0…T-7 theo Ad Account |
+| `delivery-stabilize` | 4 giờ | Delivery T-8…T-30 |
 | `structure-sync` | 1 giờ | Campaign/Ad/Platform Media + thumbnail |
 | `cohort-maturity` | 02:00 | Adjust cho Cohort chưa Finalized |
 | `account-discovery` | 1 ngày | Tìm Untracked Ad Account |
-| `mmp-hot` | 1 giờ | Adjust T-0…T-7 |
-| `backfill` | khi kết nối Ad Account, ưu tiên thấp | 90 ngày delivery + Adjust |
+| `mmp-hot` | 15 phút | Adjust T-0…T-7 |
+| `backfill` | khi kết nối Ad Account, ưu tiên thấp | 90 ngày delivery (từ T-31) + Adjust |
 | `enrichment-sync` | 15 phút | Ads Management |
 | `gap-recovery` | 30 phút | Quét Watermark, đẩy job bù |
 | `ai-attributes` | liên tục, giới hạn ngân sách | Gắn Creative Attribute bằng AI |
@@ -502,7 +507,9 @@ Tên cột chi tiết để task migration quyết; dưới đây là khóa và 
 ### 9.3 Ghi dữ liệu
 
 Rust COPY vào bảng UNLOGGED staging → `INSERT … ON CONFLICT DO UPDATE … WHERE (cột) IS DISTINCT FROM EXCLUDED.(cột)`.
-Spend thay đổi trong khung 7 ngày → ghi `spend_revisions`, phát `spend.revised`, xóa cache Cost Export tương ứng.
+Spend thay đổi trong khung điều chỉnh 30 ngày (T-1…T-30, phủ cả tier Stabilization, cấu hình `SPEND_REVISION_WINDOW_DAYS`)
+→ ghi `spend_revisions`, phát `spend.revised`, xóa cache Cost Export tương ứng. Revision Stability (mục 7.4) đọc cùng
+khung này.
 
 ### 9.4 Lưu trữ
 
