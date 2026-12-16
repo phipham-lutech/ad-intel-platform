@@ -10,6 +10,8 @@
 //     the event was handled.
 //   - `mapping.changed`: the fact rows of the Campaign take its App, then both Apps are rolled up again.
 //   - `spend.revised`: the revised date is rolled up at once, without waiting for the next pass.
+//   - A moved Creative link (platform media linked, re-linked, merged or split; an Ad pointed at another media): the
+//     database queues it and every pass recomputes the Creatives it touched (see `relink`).
 // Whatever changes an App's rollup also clears that App's Cost Export cache (see `cache`).
 //
 // Every transaction takes one advisory lock, so passes never interleave, and recomputes from the facts with
@@ -29,6 +31,8 @@ mod dirty;
 mod events;
 mod fx;
 mod mapping;
+mod relink;
+pub mod repair;
 mod report;
 pub mod runtime;
 mod watermark;
@@ -89,6 +93,7 @@ impl Rollup {
             .await?
             .map(|rolled_up| rolled_up - self.config.overlap);
         let mut report = self.reprice_stale(since).await?;
+        report.merge(self.refresh_relinked().await?);
         let days: Vec<(NaiveDate, DateTime<Utc>)> = sqlx::query_as(
             "SELECT reporting_date, max(observed_at) FROM fact_delivery_hourly \
              WHERE $1::timestamptz IS NULL OR observed_at > $1 GROUP BY reporting_date ORDER BY reporting_date",

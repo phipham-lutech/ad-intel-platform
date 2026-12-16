@@ -80,6 +80,18 @@ mất vài phút. Cần Rust toolchain (`brew install rustup && rustup default s
 vào PATH; script tự tìm ở `/opt/homebrew/opt/rustup/bin` và `~/.cargo/bin`, không thấy thì báo lỗi và giữ nguyên
 container. Khi lệnh kết thúc (Ctrl+C, lỗi biên dịch hay crash), script tự bật lại container `data-core`.
 
+Sửa `agg_creative_daily` đã lệch (Creative được gắn vào Platform Media sau khi fact đã rollup): chạy một lần, an toàn
+chạy lại, chỉ ghi bảng `agg_creative_daily` và dùng chung khóa với rollup đang chạy.
+
+```bash
+bash scripts/dev.sh migrate      # tạo hàng đợi rollup_creative_relinks và trigger, để link đổi về sau tự rollup lại
+cd .. && DATABASE_URL=postgresql://adintel:adintel_local@127.0.0.1:55432/adintel \
+  cargo run -p data-core -- rebuild-creative-rollup        # toàn bộ lịch sử
+# hoặc một khoảng ngày: ... rebuild-creative-rollup --from=2026-11-01 --to=2026-12-16
+```
+
+Lệnh in số dòng đã ghi và đã xóa; chạy lần hai phải in `0 rows written, 0 removed`.
+
 ### Lệnh và cấu hình
 
 | Lệnh               | Việc                                                                         |

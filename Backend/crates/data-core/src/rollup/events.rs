@@ -33,9 +33,9 @@ impl Rollup {
         }
     }
 
-    // The Spend of a Reporting Date inside the 7 day window moved. The writer committed the new fact rows before it
-    // announced the event, so the date is rolled up here without waiting for the next incremental pass, and the cache
-    // of every App the event names is cleared (spec 9.3).
+    // The Spend of a Reporting Date inside the Spend revision window moved. The writer committed the new fact rows
+    // before it announced the event, so the date is rolled up here without waiting for the next incremental pass, and
+    // the cache of every App the event names is cleared (spec 9.3).
     pub async fn apply_spend_revised(&self, event: &SpendRevised) -> Result<RollupReport, RollupError> {
         let date = parse_date(event.reporting_date.as_str())?;
         let ad_account_id = parse_uuid(event.ad_account_id.as_str())?;
