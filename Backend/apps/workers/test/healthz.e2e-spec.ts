@@ -7,8 +7,12 @@ import { WorkersModule } from "../src/workers.module";
 describe("workers GET /healthz", () => {
   let server: HealthServer;
   let close: () => Promise<void>;
+  const saved = { DATABASE_URL: process.env.DATABASE_URL, REDIS_URL: process.env.REDIS_URL };
 
   beforeAll(async () => {
+    // The probe does not need the ingestion pipeline, which CI would otherwise start from these two URLs.
+    delete process.env.DATABASE_URL;
+    delete process.env.REDIS_URL;
     const moduleRef = await Test.createTestingModule({ imports: [WorkersModule] })
       .overrideProvider(HealthServer)
       .useValue(new HealthServer(0))
@@ -20,6 +24,10 @@ describe("workers GET /healthz", () => {
 
   afterAll(async () => {
     await close();
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
   });
 
   it("returns 200 with status ok", async () => {

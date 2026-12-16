@@ -17,7 +17,7 @@ const APP_ID: &str = "00000000-0000-0000-0000-0000000000a1";
 const ACCOUNT_ID: &str = "00000000-0000-0000-0000-0000000000b1";
 const FORMULA_A: &str = "00000000-0000-0000-0000-0000000000f1";
 const FORMULA_B: &str = "00000000-0000-0000-0000-0000000000f2";
-const MIGRATIONS: [&str; 13] = [
+const MIGRATIONS: [&str; 14] = [
     "20261213000100_create_apps_and_ad_platforms.sql",
     "20261213000110_create_credentials_and_ad_accounts.sql",
     "20261213000120_create_creatives_and_platform_media.sql",
@@ -31,6 +31,7 @@ const MIGRATIONS: [&str; 13] = [
     "20261213000370_create_ai_and_insights.sql",
     "20261214170001_cat_004_allow_apps_without_monetization.sql",
     "20261214170002_cat_005_rename_apps_bundle_id_to_store_id.sql",
+    "20261215090001_rev_001_add_counted_revenue.sql",
 ];
 const WEIGHTS: &str = r#"{"rev": 0.35, "acq": 0.20, "conv": 0.15, "ret": 0.10, "stab": 0.10, "trust": 0.10}"#;
 
