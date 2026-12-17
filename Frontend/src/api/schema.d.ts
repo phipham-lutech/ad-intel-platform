@@ -1535,6 +1535,9 @@ export interface components {
       attributes: components["schemas"]["AttributeAssignment"][];
     };
     CreativeCampaign: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      app_id: string;
       // @example Bubble Shooter
       app_name: string | null;
       // Format: uuid
@@ -5286,6 +5289,7 @@ export interface operations {
           //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //           "name": "BS_AND_VN_AEO_1212",
           //           "platform": "meta",
+          //           "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //           "app_name": "Bubble Shooter",
           //           "os": "android",
           //           "status": "ACTIVE",
@@ -5621,6 +5625,7 @@ export interface operations {
           //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //           "name": "BS_AND_VN_AEO_1212",
           //           "platform": "meta",
+          //           "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //           "app_name": "Bubble Shooter",
           //           "os": "android",
           //           "status": "ACTIVE",
@@ -6249,6 +6254,7 @@ export interface operations {
           //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //           "name": "BS_AND_VN_AEO_1212",
           //           "platform": "meta",
+          //           "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //           "app_name": "Bubble Shooter",
           //           "os": "android",
           //           "status": "ACTIVE",
@@ -6582,6 +6588,7 @@ export interface operations {
           //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //           "name": "BS_AND_VN_AEO_1212",
           //           "platform": "meta",
+          //           "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //           "app_name": "Bubble Shooter",
           //           "os": "android",
           //           "status": "ACTIVE",

@@ -93,6 +93,7 @@ const VALUES: Record<string, readonly string[]> = {
   aspect_ratio: ["9x16", "1x1", "4x5"],
   audience: ["casual", "core", "women_25_45", "seniors"],
   proof: ["rating", "downloads", "award", "creator", "none"],
+  character: ["female_lead", "male_lead", "couple", "ceo"],
 };
 
 const pickValue = (name: string, index: number): string => {
@@ -228,6 +229,7 @@ const buildCampaigns = (
     id: campaign.id,
     name: campaign.name,
     platform: campaign.platform,
+    app_id: campaign.app_id ?? appId,
     app_name: campaign.app_name,
     os: campaign.os,
     status: (index + position) % 5 === 4 ? "paused" : "active",

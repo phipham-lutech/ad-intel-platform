@@ -393,6 +393,9 @@ export class CreativeCampaign {
   @platformProperty()
   platform!: string;
 
+  @uuidProperty()
+  app_id!: string;
+
   @ApiProperty({ type: String, nullable: true, example: "Bubble Shooter" })
   app_name!: string | null;
 
