@@ -122,6 +122,7 @@ fn sort_key(
         CampaignSortField::Roas => number(figures.roas().value()),
         CampaignSortField::Ipm => number(figures.ipm().value()),
         CampaignSortField::Score => number(evaluation.and_then(|found| found.score)),
+        CampaignSortField::Opportunity => number(evaluation.and_then(|found| found.opportunity)),
         CampaignSortField::Name => Some(SortValue::name(&row.name)),
     }
 }
@@ -142,6 +143,7 @@ fn campaign_row(item: &Item) -> Result<CampaignRow, ApiError> {
         roas: output::ratio(figures.roas())?,
         ipm: output::ratio(figures.ipm())?,
         score: evaluation.and_then(EvaluationRow::score),
+        opportunity: evaluation.and_then(EvaluationRow::opportunity),
         label: evaluation.and_then(EvaluationRow::label),
         gates: evaluation.map_or_else(evaluation::no_gates, EvaluationRow::gates),
         data_trust: evaluation.and_then(EvaluationRow::data_trust),

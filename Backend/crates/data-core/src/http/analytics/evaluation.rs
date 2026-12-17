@@ -25,6 +25,7 @@ pub struct EvaluationRow {
     pub peer_size: i32,
     pub component_scores: Value,
     pub score: Option<Decimal>,
+    pub opportunity: Option<Decimal>,
     pub gates: Value,
     pub label: String,
     pub data_trust: Option<Decimal>,
@@ -39,6 +40,10 @@ impl EvaluationRow {
 
     pub fn score(&self) -> Option<common_v1::Percent> {
         output::percent(self.score)
+    }
+
+    pub fn opportunity(&self) -> Option<common_v1::Percent> {
+        output::percent(self.opportunity)
     }
 
     pub fn data_trust(&self) -> Option<common_v1::Percent> {
@@ -131,7 +136,8 @@ async fn latest_with(
     let platforms: Vec<&str> = units.iter().map(|unit| unit.platform_code.as_str()).collect();
     let sql = format!(
         "SELECT e.id, e.subject_id, e.app_id, e.os, e.platform_code, e.eval_date, e.cohort_age, e.formula_version_id, \
-                e.peer_size, {} AS component_scores, e.score, e.gates, e.label, e.data_trust, e.platform_only \
+                e.peer_size, {} AS component_scores, e.score, e.opportunity, e.gates, e.label, e.data_trust, \
+                e.platform_only \
          FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::text[]) AS u (subject_id, app_id, os, platform_code) \
          CROSS JOIN LATERAL ( \
            SELECT * FROM evaluations x \
@@ -188,6 +194,7 @@ mod tests {
             peer_size: 9,
             component_scores: components,
             score: Some(Decimal::from(71)),
+            opportunity: Some(Decimal::from(64)),
             gates,
             label: "winner".to_owned(),
             data_trust: Some(Decimal::from(88)),

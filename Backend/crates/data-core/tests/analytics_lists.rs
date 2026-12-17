@@ -56,6 +56,7 @@ async fn a_campaign_row_carries_metrics_evaluation_and_pending_flags() {
     assert_eq!(c1["roas"], json!("1.3"));
     assert_eq!(c1["ipm"], json!("2.5"));
     assert_eq!(c1["score"], json!("82.5"));
+    assert_eq!(c1["opportunity"], json!("41.25"));
     assert_eq!(c1["label"], json!("winner"));
     assert_eq!(c1["data_trust"], json!("91"));
     assert_eq!(
@@ -67,6 +68,7 @@ async fn a_campaign_row_carries_metrics_evaluation_and_pending_flags() {
     let c2 = &rows[1];
     assert_eq!(c2["cpi"], json!("1.818182"));
     assert_eq!(c2["score"], Value::Null, "a Peer Group below 5 has no Score");
+    assert_eq!(c2["opportunity"], Value::Null, "no Score, no Opportunity");
     assert_eq!(c2["label"], json!("learning"));
     assert_eq!(c2["gates"]["g1_days"], json!(false));
 
@@ -98,6 +100,7 @@ async fn rows_without_a_value_sort_last_in_both_directions() {
         ("cpi", "desc", [C1, C2, C3, C5]),
         ("score", "desc", [C1, C2, C3, C5]),
         ("score", "asc", [C1, C2, C3, C5]),
+        ("opportunity", "desc", [C1, C2, C3, C5]),
         ("roas", "desc", [C1, C2, C3, C5]),
         ("name", "asc", [C5, C1, C2, C3]),
         ("name", "desc", [C3, C2, C1, C5]),

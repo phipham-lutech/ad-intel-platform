@@ -208,7 +208,7 @@ fn retention(facts: &SubjectFacts, dates: &[NaiveDate], days: &[WindowDay], coho
     .evaluate(PERCENT)
 }
 
-fn active_days(facts: &SubjectFacts, window: &EvalWindow) -> u32 {
+pub(super) fn active_days(facts: &SubjectFacts, window: &EvalWindow) -> u32 {
     let days = facts
         .delivery
         .iter()
@@ -221,7 +221,7 @@ fn in_lookback(date: NaiveDate, window: &EvalWindow) -> bool {
     date >= window.lookback_start() && date <= window.eval_date
 }
 
-fn cumulative_spend(facts: &SubjectFacts, window: &EvalWindow) -> Reading {
+pub(super) fn cumulative_spend(facts: &SubjectFacts, window: &EvalWindow) -> Reading {
     facts
         .delivery
         .iter()
@@ -230,7 +230,7 @@ fn cumulative_spend(facts: &SubjectFacts, window: &EvalWindow) -> Reading {
 }
 
 // Attributed Installs, or for a platform-only Creative the Click-through Installs the Ad Platform reports (G3).
-fn cumulative_installs(facts: &SubjectFacts, window: &EvalWindow, platform_only: bool) -> Reading {
+pub(super) fn cumulative_installs(facts: &SubjectFacts, window: &EvalWindow, platform_only: bool) -> Reading {
     if platform_only {
         return facts
             .delivery

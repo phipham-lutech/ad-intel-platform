@@ -150,6 +150,32 @@ pub async fn load_active_formula(
     }))
 }
 
+// Creates and activates the Formula Version an App and OS evaluate under when nobody has set one. It is a system
+// version (created_by NULL); a person's version made later in Settings retires it like any other.
+pub async fn insert_default_formula(
+    connection: &mut PgConnection,
+    app_id: &str,
+    os: Os,
+    weights: &Value,
+    thresholds: &Value,
+) -> Result<FormulaRow, LoadError> {
+    let id: String = sqlx::query_scalar(
+        "INSERT INTO formula_versions (app_id, os, weights, thresholds, status) \
+         VALUES ($1::uuid, $2, $3, $4, 'active') RETURNING id::text",
+    )
+    .bind(app_id)
+    .bind(os.as_str())
+    .bind(weights)
+    .bind(thresholds)
+    .fetch_one(connection)
+    .await?;
+    Ok(FormulaRow {
+        id,
+        weights: weights.clone(),
+        thresholds: thresholds.clone(),
+    })
+}
+
 type DeliveryRow = (
     String,
     String,

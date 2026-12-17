@@ -5,7 +5,16 @@ import { z } from "zod";
 import { int, text } from "../runtime";
 import * as commonV1 from "./common.v1";
 
-export const CampaignSortField = z.enum(["spend_usd", "attributed_installs", "cpi", "roas", "ipm", "score", "name"]);
+export const CampaignSortField = z.enum([
+  "spend_usd",
+  "attributed_installs",
+  "cpi",
+  "roas",
+  "ipm",
+  "score",
+  "opportunity",
+  "name",
+]);
 export type CampaignSortField = z.infer<typeof CampaignSortField>;
 
 // Rows with null in the sort field always come last.
@@ -43,6 +52,7 @@ export const CampaignRow = z.strictObject({
   roas: commonV1.Decimal.nullable(),
   ipm: commonV1.Decimal.nullable(),
   score: commonV1.Percent.nullable(),
+  opportunity: commonV1.Percent.nullable(),
   label: commonV1.Label.nullable(),
   gates: commonV1.Gates,
   data_trust: commonV1.Percent.nullable(),

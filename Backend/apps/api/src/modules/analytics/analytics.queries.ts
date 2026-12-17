@@ -66,7 +66,7 @@ export const campaignListQuerySchema = z
     to: DATE,
     label: LABEL.optional(),
     q: z.string().min(1).max(200).optional(),
-    sort: z.enum(["spend", "cpi", "roas_d7", "score", "name"]).default("spend"),
+    sort: z.enum(["spend", "cpi", "roas_d7", "score", "opportunity", "name"]).default("spend"),
     order: ORDER.default("desc"),
     cursor: z.string().min(1).max(512).optional(),
     limit: LIMIT,

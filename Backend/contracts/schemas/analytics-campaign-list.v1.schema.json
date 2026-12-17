@@ -136,7 +136,7 @@
       "properties": {
         "field": {
           "type": "string",
-          "enum": ["spend_usd", "attributed_installs", "cpi", "roas", "ipm", "score", "name"]
+          "enum": ["spend_usd", "attributed_installs", "cpi", "roas", "ipm", "score", "opportunity", "name"]
         },
         "order": {
           "$ref": "common.v1.schema.json#/$defs/SortOrder"
@@ -158,6 +158,7 @@
         "roas",
         "ipm",
         "score",
+        "opportunity",
         "label",
         "gates",
         "data_trust",
@@ -232,6 +233,17 @@
             {
               "$ref": "common.v1.schema.json#/$defs/Percent",
               "description": "null when not evaluated yet or the Peer Group is under 5."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "opportunity": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Percent",
+              "description": "null when there is no Score. 0.5 x Score + 0.3 x Spend headroom + 0.2 x ROAS momentum."
             },
             {
               "type": "null"

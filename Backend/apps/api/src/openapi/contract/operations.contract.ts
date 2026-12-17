@@ -201,8 +201,8 @@ export class FormulaVersion {
   @ApiProperty({ enum: FORMULA_STATUS_VALUES, enumName: "FormulaVersionStatus", example: "active" })
   status!: (typeof FORMULA_STATUS_VALUES)[number];
 
-  @uuidProperty()
-  created_by!: string;
+  @ApiProperty({ type: String, format: "uuid", nullable: true, example: UUID_EXAMPLE })
+  created_by!: string | null;
 
   @dateTimeProperty(undefined, true)
   activated_at!: string | null;

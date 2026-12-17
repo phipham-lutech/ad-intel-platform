@@ -92,6 +92,15 @@ cd .. && DATABASE_URL=postgresql://adintel:adintel_local@127.0.0.1:55432/adintel
 
 Lệnh in số dòng đã ghi và đã xóa; chạy lần hai phải in `0 rows written, 0 removed`.
 
+Chạy Evaluation một lần, không cần chờ event `cohort.batch.completed`. App có monetization mà chưa có Formula Version
+active tự nhận một version mặc định (ADR 0013). Ngày mặc định là hôm nay theo giờ báo cáo; danh sách Campaign chỉ đọc
+Evaluation có ngày không muộn hơn cuối khoảng ngày (hôm qua), nên chạy cho hôm qua để thấy ngay trên giao diện.
+
+```bash
+cd .. && DATABASE_URL=postgresql://adintel:adintel_local@127.0.0.1:55432/adintel \
+  cargo run -p data-core -- evaluate --date=2026-12-16      # thêm --app=<uuid> để giới hạn một App
+```
+
 ### Lệnh và cấu hình
 
 | Lệnh               | Việc                                                                         |

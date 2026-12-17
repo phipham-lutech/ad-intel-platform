@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use chrono::{DateTime, TimeZone, Utc};
 use data_core::eval::job::{
-    EvaluationListener, EvaluationRunner, PgEvaluationRunner, RunSettings, RunSummary, SkipReason, run_evaluation,
+    EvaluationListener, EvaluationRunner, PgEvaluationRunner, RunSettings, RunSummary, run_evaluation,
 };
 use data_core::ingest::bus::StreamBus;
 use data_core::ingest::consumer::ConsumerSettings;
@@ -17,7 +17,7 @@ const APP_ID: &str = "00000000-0000-0000-0000-0000000000a1";
 const ACCOUNT_ID: &str = "00000000-0000-0000-0000-0000000000b1";
 const FORMULA_A: &str = "00000000-0000-0000-0000-0000000000f1";
 const FORMULA_B: &str = "00000000-0000-0000-0000-0000000000f2";
-const MIGRATIONS: [&str; 14] = [
+const MIGRATIONS: [&str; 15] = [
     "20261213000100_create_apps_and_ad_platforms.sql",
     "20261213000110_create_credentials_and_ad_accounts.sql",
     "20261213000120_create_creatives_and_platform_media.sql",
@@ -32,6 +32,7 @@ const MIGRATIONS: [&str; 14] = [
     "20261214170001_cat_004_allow_apps_without_monetization.sql",
     "20261214170002_cat_005_rename_apps_bundle_id_to_store_id.sql",
     "20261215090001_rev_001_add_counted_revenue.sql",
+    "20261217100001_eva_001_add_evaluation_opportunity.sql",
 ];
 const WEIGHTS: &str = r#"{"rev": 0.35, "acq": 0.20, "conv": 0.15, "ret": 0.10, "stab": 0.10, "trust": 0.10}"#;
 
@@ -506,6 +507,17 @@ async fn evaluations_record_scores_gates_trust_and_the_label_history_reason() {
             .await
             .unwrap();
     assert_eq!(reason, ("underperform".to_owned(), None, "low_score".to_owned()));
+
+    // Equal Spend in the Peer Group leaves everyone at headroom 50, and the flat daily ROAS never falls (momentum 100):
+    // 0.5 x score + 0.3 x 50 + 0.2 x 100.
+    let opportunity_matches: Vec<(bool,)> = sqlx::query_as(
+        "SELECT opportunity = round(score * 0.5 + 35, 2) FROM evaluations WHERE level = 'campaign' ORDER BY subject_id",
+    )
+    .fetch_all(&db.pool)
+    .await
+    .unwrap();
+    assert_eq!(opportunity_matches.len(), 5);
+    assert!(opportunity_matches.iter().all(|row| row.0), "{opportunity_matches:?}");
     db.close().await;
 }
 
@@ -568,21 +580,41 @@ async fn creatives_without_adjust_rows_are_platform_only_and_never_winners() {
 }
 
 #[tokio::test]
-async fn an_app_without_an_active_formula_version_is_skipped_and_reported() {
-    let Some(url) = database_url("missing formula") else {
+async fn an_app_without_a_formula_version_gets_a_default_one_and_is_evaluated() {
+    let Some(url) = database_url("default formula") else {
         return;
     };
     let db = Isolated::open(&url, "noformula").await;
     seed_base(&db.pool, "iaa").await;
     seed_campaigns(&db.pool).await;
 
-    let summary = run(&db.pool, "2026-12-14").await;
+    let first = run(&db.pool, "2026-12-14").await;
+    let again = run(&db.pool, "2026-12-14").await;
 
-    assert_eq!(summary.scopes_evaluated, 0);
-    assert_eq!(summary.evaluations, 0);
-    assert_eq!(summary.skipped.len(), 1);
-    assert_eq!(summary.skipped[0].reason, SkipReason::NoActiveFormula);
-    assert_eq!(count(&db.pool, "SELECT count(*) FROM evaluations").await, 0);
+    assert_eq!(first.scopes_evaluated, 1);
+    assert_eq!(first.evaluations, 5);
+    assert!(first.skipped.is_empty(), "{:?}", first.skipped);
+    assert_eq!(again.scopes_evaluated, 1);
+    assert_eq!(count(&db.pool, "SELECT count(*) FROM formula_versions").await, 1);
+    let formula: (String, bool, String, String) = sqlx::query_as(
+        "SELECT status, created_by IS NULL, weights->>'rev', thresholds->>'winner_min_spend_usd' FROM formula_versions",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .unwrap();
+    // An iaa App weighs revenue 0.40; five Campaigns each spent 4,500 or more, so the Spend bar stays at the 2,500 cap.
+    assert_eq!(
+        formula,
+        ("active".to_owned(), true, "0.4".to_owned(), "2500".to_owned())
+    );
+    assert_eq!(
+        count(
+            &db.pool,
+            "SELECT count(*) FROM evaluations e JOIN formula_versions f ON f.id = e.formula_version_id"
+        )
+        .await,
+        5
+    );
     db.close().await;
 }
 

@@ -5,14 +5,22 @@ use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::PgPool;
 use sqlx::types::Uuid;
 
+use rust_decimal::Decimal;
+
 use super::evaluate::{EvaluateError, ScopeInput, evaluate_scope};
-use super::facts::ScopeContext;
+use super::facts::{ScopeContext, SubjectFacts};
 use super::load::{
-    AppRow, LoadError, load_account_trust, load_active_formula, load_apps, load_previous_labels, load_subjects,
+    AppRow, FormulaRow, LoadError, insert_default_formula, load_account_trust, load_active_formula, load_apps,
+    load_previous_labels, load_subjects,
 };
+use super::measure::{active_days, cumulative_installs, cumulative_spend};
+use super::preset::{MIN_CALIBRATION_SAMPLE, calibrated_thresholds, default_weights};
 use super::store::{StoreError, remove_unwritten, store_evaluation};
 use super::window::EvalWindow;
+use crate::eval::label::GateThresholds;
+use crate::eval::score::Level;
 use crate::eval::trust::SlaConfig;
+use crate::metrics::Reading;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RunSettings {
@@ -35,8 +43,6 @@ impl Default for RunSettings {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SkipReason {
-    // No active Formula Version for the App and OS: there is nothing to record as "the version used".
-    NoActiveFormula,
     // The active Formula Version cannot be read (bad weights or thresholds).
     InvalidFormula(String),
 }
@@ -92,11 +98,67 @@ impl From<StoreError> for RunError {
     }
 }
 
+#[derive(Default)]
+struct Sample {
+    spends: Vec<Decimal>,
+    installs: Vec<Decimal>,
+}
+
+impl Sample {
+    fn add(&mut self, spend: Decimal, installs: Option<Decimal>) {
+        self.spends.push(spend);
+        self.installs.extend(installs);
+    }
+}
+
+// The active Formula Version of the App and OS. With none, the App gets one built from its monetization and its own
+// scale (docs/specs/2026-12-17-campaign-evaluation-list.md), so every App with a monetization is evaluated. The
+// calibration reads Campaigns only: they have Adjust figures, and a Creative may share its Spend with them.
+async fn ensure_formula(
+    tx: &mut sqlx::PgConnection,
+    app: &AppRow,
+    window: &EvalWindow,
+    subjects: &[SubjectFacts],
+) -> Result<FormulaRow, LoadError> {
+    if let Some(formula) = load_active_formula(tx, &app.app_id, app.os).await? {
+        return Ok(formula);
+    }
+    let subscription = app.monetization == "sub";
+    let min_days = GateThresholds::spec_default(app.os, subscription).min_days;
+    let (mut established, mut everyone) = (Sample::default(), Sample::default());
+    for facts in subjects.iter().filter(|facts| facts.level == Level::Campaign) {
+        let Reading::Known(spend) = cumulative_spend(facts, window) else {
+            continue;
+        };
+        if spend <= Decimal::ZERO {
+            continue;
+        }
+        let installs = match cumulative_installs(facts, window, false) {
+            Reading::Known(count) => Some(count),
+            Reading::Pending => None,
+        };
+        everyone.add(spend, installs);
+        if active_days(facts, window) >= min_days {
+            established.add(spend, installs);
+        }
+    }
+    // A median of Campaigns that have run long enough, else of every Campaign that has spent, else the spec defaults.
+    let sample = if established.spends.len() >= MIN_CALIBRATION_SAMPLE {
+        established
+    } else {
+        everyone
+    };
+    let weights = default_weights(&app.monetization);
+    let thresholds = calibrated_thresholds(subscription, &sample.spends, &sample.installs);
+    tracing::info!(app_id = %app.app_id, os = app.os.as_str(), "no active formula version, a default one is created");
+    insert_default_formula(tx, &app.app_id, app.os, &weights, &thresholds).await
+}
+
 // Runs the daily Evaluation of `eval_date` for the given Apps (all Apps when None). One App and OS is one transaction
 // under an advisory lock, so two runs of the same day (a cohort-maturity and an mmp-hot event, a replayed event) take
 // turns and the second one converges on the first one's rows. A failure of one App's database work fails the run, and
-// the event that asked for it is delivered again; an App that cannot be evaluated by its own data (no active Formula
-// Version) is skipped and reported.
+// the event that asked for it is delivered again; an App whose active Formula Version cannot be read is skipped and
+// reported. An App and OS with no Formula Version at all gets a default one first (see ensure_formula).
 pub async fn run_evaluation(
     pool: &PgPool,
     eval_date: NaiveDate,
@@ -129,19 +191,12 @@ async fn run_scope(
         .execute(&mut *tx)
         .await?;
 
-    let Some(formula) = load_active_formula(&mut tx, &app.app_id, app.os).await? else {
-        tracing::warn!(app_id = %app.app_id, os = app.os.as_str(), "no active formula version, evaluation skipped");
-        summary.skipped.push(SkippedScope {
-            app_id: app.app_id.clone(),
-            reason: SkipReason::NoActiveFormula,
-        });
-        return Ok(());
-    };
     let mut window = EvalWindow::new(eval_date, app.cohort_age);
     window.window_days = settings.window_days;
     window.lookback_days = settings.lookback_days;
     window.revision_days = settings.revision_window_days;
     let subjects = load_subjects(&mut tx, app, &window).await?;
+    let formula = ensure_formula(&mut tx, app, &window, &subjects).await?;
     let accounts = load_account_trust(&mut tx, &subjects, &window, as_of).await?;
     let previous_labels = load_previous_labels(&mut tx, app, eval_date).await?;
     let scope = ScopeContext {

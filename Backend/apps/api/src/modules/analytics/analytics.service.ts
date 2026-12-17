@@ -36,6 +36,7 @@ const CAMPAIGN_SORT = {
   cpi: "cpi",
   roas_d7: "roas",
   score: "score",
+  opportunity: "opportunity",
   name: "name",
 } as const satisfies Record<CampaignListQueryInput["sort"], AnalyticsCampaignListQuery["sort"]["field"]>;
 

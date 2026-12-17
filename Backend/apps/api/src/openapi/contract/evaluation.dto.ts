@@ -26,7 +26,7 @@ const GATE_VALUES = ["g1_days", "g2_spend", "g3_installs", "g4_trust", "g5_stabi
 const SCORE_COMPONENT_VALUES = ["rev", "acq", "conv", "ret", "stab", "trust"] as const;
 const MEDIA_KIND_VALUES = ["video", "image", "playable"] as const;
 const ATTRIBUTE_SOURCE_VALUES = ["manual", "enrichment", "naming", "ai"] as const;
-const CAMPAIGN_SORT_VALUES = ["spend", "cpi", "roas_d7", "score", "name"] as const;
+const CAMPAIGN_SORT_VALUES = ["spend", "cpi", "roas_d7", "score", "opportunity", "name"] as const;
 const CREATIVE_SORT_VALUES = ["spend", "ipm", "hook_rate", "score", "name"] as const;
 
 export type MediaKind = (typeof MEDIA_KIND_VALUES)[number];
@@ -110,6 +110,9 @@ export class EvaluationSummary {
   @ApiProperty({ type: String, pattern: DECIMAL_PATTERN, nullable: true, example: "74.20" })
   score!: string | null;
 
+  @ApiProperty({ type: String, pattern: DECIMAL_PATTERN, nullable: true, example: "68.50" })
+  opportunity!: string | null;
+
   @labelProperty()
   label!: Label;
 
@@ -156,6 +159,15 @@ export class CampaignRow {
 
   @ApiProperty({ type: String, pattern: DECIMAL_PATTERN, nullable: true, example: "74.20" })
   score!: string | null;
+
+  @ApiProperty({
+    type: String,
+    pattern: DECIMAL_PATTERN,
+    nullable: true,
+    description: "0-100, how worth it is to add budget. Null when there is no score.",
+    example: "68.50",
+  })
+  opportunity!: string | null;
 
   @ApiProperty({ type: () => GateResult, isArray: true })
   gates!: GateResult[];

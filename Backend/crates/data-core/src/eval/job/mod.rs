@@ -1,9 +1,11 @@
+mod command;
 mod evaluate;
 mod facts;
 mod hash;
 mod listener;
 mod load;
 mod measure;
+mod preset;
 mod run;
 mod runtime;
 mod store;
@@ -11,11 +13,13 @@ mod trigger;
 mod trust;
 mod window;
 
+pub use command::{EVALUATE_COMMAND, EvaluateArgs, parse_args as parse_evaluate_args, run_evaluate};
 pub use evaluate::{EvaluateError, EvaluationRecord, ScopeInput, SubjectKey, evaluate_scope};
 pub use facts::{AccountTrustFacts, CohortDay, DeliveryDay, ScopeContext, SubjectFacts};
 pub use listener::{EvaluationListener, EvaluationRunner, INVALID_EVENT, PgEvaluationRunner};
 pub use load::LoadError;
 pub use measure::{Measured, is_platform_only, measure};
+pub use preset::{calibrated_thresholds, default_weights};
 pub use run::{RunError, RunSettings, RunSummary, SkipReason, SkippedScope, run_evaluation};
 pub use runtime::{EvalConfigError, EvalJobConfig, EvalRuntimeError, EvaluationRuntime, run_evaluation_job};
 pub use store::{StoreError, store_evaluation};

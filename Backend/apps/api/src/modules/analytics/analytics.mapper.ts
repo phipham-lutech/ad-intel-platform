@@ -98,6 +98,7 @@ export function mapCampaignRow(row: ContractCampaignRow, appName: string | null)
     cpi: metric(row.cpi, row.mmp_pending),
     roas_d7: metric(row.roas, row.mmp_pending),
     score: row.score,
+    opportunity: row.opportunity,
     gates: mapGateFlags(row.gates),
     label: row.label,
     // The Campaign list of the contract carries no platform_only flag; only Creative level Evaluations can be.
@@ -179,6 +180,7 @@ function mapEvaluation(
     formula_version_id: evaluation.formula_version_id,
     peer_size: evaluation.peer_size,
     score: evaluation.score,
+    opportunity: evaluation.opportunity,
     label: evaluation.label,
     data_trust: evaluation.data_trust,
     platform_only: evaluation.platform_only,
@@ -246,6 +248,7 @@ export function mapCampaignDetail(
     cpi: metric(totals.cpi, totals.mmp_pending),
     roas_d7: metric(totals.roas, totals.mmp_pending),
     score: evaluation?.score ?? null,
+    opportunity: evaluation?.opportunity ?? null,
     gates: evaluation?.gates ?? [],
     label: evaluation?.label ?? null,
     platform_only: evaluation?.platform_only ?? false,

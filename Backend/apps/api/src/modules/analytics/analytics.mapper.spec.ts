@@ -142,6 +142,13 @@ describe("mapCampaignDetail", () => {
 
   it("has no Evaluation, Gates, label or score for an unevaluated Campaign", () => {
     const mapped = mapCampaignDetail(unevaluated, EXTRAS);
-    expect(mapped).toMatchObject({ evaluation: null, gates: [], label: null, score: null, platform_only: false });
+    expect(mapped).toMatchObject({
+      evaluation: null,
+      gates: [],
+      label: null,
+      score: null,
+      opportunity: null,
+      platform_only: false,
+    });
   });
 });

@@ -13,14 +13,14 @@ pub async fn store_evaluation(connection: &mut PgConnection, record: &Evaluation
     sqlx::query(
         "INSERT INTO evaluations (eval_date, level, subject_id, app_id, os, platform_code, cohort_age, \
              formula_version_id, peer_group_key, peer_size, component_scores, score, gates, label, data_trust, \
-             platform_only, inputs_hash) \
-         VALUES ($1, $2, $3::uuid, $4::uuid, $5, $6, $7, $8::uuid, $9, $10, $11, $12, $13, $14, $15, $16, $17) \
+             platform_only, inputs_hash, opportunity) \
+         VALUES ($1, $2, $3::uuid, $4::uuid, $5, $6, $7, $8::uuid, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) \
          ON CONFLICT ON CONSTRAINT evaluations_unit_key DO UPDATE SET \
              cohort_age = EXCLUDED.cohort_age, formula_version_id = EXCLUDED.formula_version_id, \
              peer_group_key = EXCLUDED.peer_group_key, peer_size = EXCLUDED.peer_size, \
              component_scores = EXCLUDED.component_scores, score = EXCLUDED.score, gates = EXCLUDED.gates, \
              label = EXCLUDED.label, data_trust = EXCLUDED.data_trust, platform_only = EXCLUDED.platform_only, \
-             inputs_hash = EXCLUDED.inputs_hash",
+             inputs_hash = EXCLUDED.inputs_hash, opportunity = EXCLUDED.opportunity",
     )
     .bind(record.eval_date)
     .bind(record.subject.level.as_str())
@@ -39,6 +39,7 @@ pub async fn store_evaluation(connection: &mut PgConnection, record: &Evaluation
     .bind(record.data_trust)
     .bind(record.platform_only)
     .bind(&record.inputs_hash)
+    .bind(record.opportunity)
     .execute(&mut *connection)
     .await?;
     let changed = record_label_decision(&mut *connection, &record.subject, record.eval_date, &record.decision).await?;

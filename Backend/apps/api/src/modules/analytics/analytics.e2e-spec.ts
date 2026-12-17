@@ -313,6 +313,7 @@ describe("dashboard API reads through data-core", () => {
         cpi: { value: "2.0258", pending: false },
         roas_d7: { value: "0.5102", pending: false },
         score: "74.2",
+        opportunity: "68.5",
         gates: [
           { gate: "g1_days", passed: true, observed: null, threshold: null },
           { gate: "g2_spend", passed: true, observed: null, threshold: null },
@@ -398,6 +399,7 @@ describe("dashboard API reads through data-core", () => {
         evaluation: {
           id: evaluation.evaluation_id,
           score: "74.2",
+          opportunity: "68.5",
           score_breakdown: [
             { component: "rev", weight: "0.30", percentile: "80" },
             { component: "acq", weight: "0.20", percentile: "61.5" },

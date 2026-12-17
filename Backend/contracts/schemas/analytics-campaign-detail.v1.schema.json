@@ -118,6 +118,7 @@
         "formula_version_id",
         "cohort_age",
         "score",
+        "opportunity",
         "label",
         "peer_size",
         "data_trust",
@@ -139,6 +140,16 @@
           "$ref": "common.v1.schema.json#/$defs/CohortAge"
         },
         "score": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Percent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "opportunity": {
           "anyOf": [
             {
               "$ref": "common.v1.schema.json#/$defs/Percent"

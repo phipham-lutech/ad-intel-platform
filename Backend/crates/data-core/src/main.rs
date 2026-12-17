@@ -14,8 +14,10 @@ async fn main() -> ExitCode {
     logging::init();
 
     let mut args = std::env::args().skip(1);
-    if args.next().as_deref() == Some(repair::REBUILD_CREATIVE_COMMAND) {
-        return rebuild_creative_rollup(args).await;
+    match args.next().as_deref() {
+        Some(repair::REBUILD_CREATIVE_COMMAND) => return rebuild_creative_rollup(args).await,
+        Some(data_core::eval::job::EVALUATE_COMMAND) => return evaluate_once(args).await,
+        _ => {}
     }
     let role = match Role::from_args(std::env::args().skip(1)) {
         Ok(role) => role,
@@ -103,6 +105,30 @@ async fn rebuild_creative_rollup(args: impl Iterator<Item = String>) -> ExitCode
         return ExitCode::from(2);
     };
     match repair::run_rebuild_creative(&database_url, range).await {
+        Ok(summary) => {
+            println!("{summary}");
+            ExitCode::SUCCESS
+        }
+        Err(message) => {
+            eprintln!("{message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn evaluate_once(args: impl Iterator<Item = String>) -> ExitCode {
+    let args = match data_core::eval::job::parse_evaluate_args(args) {
+        Ok(args) => args,
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::from(2);
+        }
+    };
+    let Some(database_url) = std::env::var("DATABASE_URL").ok().filter(|value| !value.is_empty()) else {
+        eprintln!("DATABASE_URL is required");
+        return ExitCode::from(2);
+    };
+    match data_core::eval::job::run_evaluate(&database_url, args).await {
         Ok(summary) => {
             println!("{summary}");
             ExitCode::SUCCESS

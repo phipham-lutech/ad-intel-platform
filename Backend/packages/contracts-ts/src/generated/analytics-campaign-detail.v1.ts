@@ -52,6 +52,7 @@ export const EvaluationDetail = z.strictObject({
   formula_version_id: commonV1.Uuid,
   cohort_age: commonV1.CohortAge,
   score: commonV1.Percent.nullable(),
+  opportunity: commonV1.Percent.nullable(),
   label: commonV1.Label,
   peer_size: commonV1.Count,
   data_trust: commonV1.Percent.nullable(),

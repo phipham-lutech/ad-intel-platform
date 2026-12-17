@@ -14,10 +14,12 @@ use super::window::EvalWindow;
 use crate::eval::label::{
     GateThresholds, Label, LabelDecision, LabelInputs, LabelSubject, ThresholdsError, decide_label, good_time_ratio,
 };
+use crate::eval::opportunity::{headroom, opportunity};
 use crate::eval::score::{
     CohortAge, Component, ComponentScores, Level, PeerGroupKey, SubjectInputs, Weights, WeightsError, score_subjects,
 };
 use crate::eval::trust::{SlaConfig, data_trust};
+use crate::metrics::Reading;
 
 const TRUST_DECIMALS: u32 = 2;
 
@@ -69,6 +71,7 @@ pub struct EvaluationRecord {
     pub peer_size: i32,
     pub component_scores: Value,
     pub score: Option<Decimal>,
+    pub opportunity: Option<Decimal>,
     pub gates: Value,
     pub label: Label,
     pub data_trust: Option<Decimal>,
@@ -88,11 +91,21 @@ pub fn evaluate_scope(input: &ScopeInput<'_>) -> Result<Vec<EvaluationRecord>, E
     let prepared: Vec<Prepared> = input.subjects.iter().map(|facts| prepare(input, facts)).collect();
     let scoring: Vec<SubjectInputs> = prepared.iter().map(|item| item.scoring.clone()).collect();
     let outcomes = score_subjects(&weights, &scoring);
+    let keys: Vec<&PeerGroupKey> = scoring.iter().map(|subject| &subject.key).collect();
+    let spends: Vec<Option<Decimal>> = prepared
+        .iter()
+        .map(|item| match item.measured.window_delivery.spend_usd {
+            Reading::Known(spend) => Some(spend),
+            Reading::Pending => None,
+        })
+        .collect();
+    let headrooms = headroom(&keys, &spends);
 
     let records = prepared
         .into_iter()
         .zip(outcomes)
-        .map(|(item, outcome)| {
+        .zip(headrooms)
+        .map(|((item, outcome), headroom)| {
             let history: Vec<Option<Decimal>> = item
                 .facts
                 .past_scores
@@ -150,6 +163,12 @@ pub fn evaluate_scope(input: &ScopeInput<'_>) -> Result<Vec<EvaluationRecord>, E
                 peer_size: i32::try_from(outcome.peer_size).unwrap_or(i32::MAX),
                 component_scores: component_json(&outcome.components),
                 score: outcome.score,
+                opportunity: opportunity(
+                    outcome.score,
+                    headroom,
+                    &item.measured.daily,
+                    decision.label == Label::Fatigued,
+                ),
                 gates: decision.gates.to_json(),
                 label: decision.label,
                 data_trust: gates.data_trust.value().map(|trust| trust.round_dp(TRUST_DECIMALS)),

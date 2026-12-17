@@ -301,6 +301,7 @@ async fn evaluation_detail(
         formula_version_id: output::uuid(row.formula_version_id)?,
         cohort_age: output::closed_required(&row.cohort_age, "Cohort Age")?,
         score: row.score(),
+        opportunity: row.opportunity(),
         label: output::closed_required(&row.label, "Label")?,
         peer_size: output::count_i64(i64::from(row.peer_size))?,
         data_trust: row.data_trust(),

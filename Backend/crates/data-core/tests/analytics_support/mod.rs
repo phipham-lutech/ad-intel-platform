@@ -321,10 +321,10 @@ pub async fn seed_evaluation(pool: &PgPool, row: &Evaluation<'_>) {
         &format!(
             "INSERT INTO evaluations (id, eval_date, level, subject_id, app_id, os, platform_code, cohort_age, \
                formula_version_id, peer_group_key, peer_size, component_scores, score, gates, label, data_trust, \
-               platform_only, inputs_hash) \
+               platform_only, inputs_hash, opportunity) \
              VALUES ('{id}', '{}', '{}', '{}', '{APP_A}', 'android', '{}', 'd7', '{FORMULA_A}', 'peer', {peers}, \
-               '{}', {}, '{}', '{}', {trust}, {platform_only}, 'hash-{id}')",
-            row.date, row.level, row.subject, row.platform, row.components, row.score, row.gates, row.label
+               '{}', {}, '{}', '{}', {trust}, {platform_only}, 'hash-{id}', round(({})::numeric / 2, 2))",
+            row.date, row.level, row.subject, row.platform, row.components, row.score, row.gates, row.label, row.score
         ),
     )
     .await;

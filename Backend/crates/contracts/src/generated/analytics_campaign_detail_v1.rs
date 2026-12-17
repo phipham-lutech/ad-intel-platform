@@ -75,6 +75,8 @@ pub struct EvaluationDetail {
     pub cohort_age: common_v1::CohortAge,
     #[serde(deserialize_with = "Option::deserialize")]
     pub score: Option<common_v1::Percent>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub opportunity: Option<common_v1::Percent>,
     pub label: common_v1::Label,
     pub peer_size: common_v1::Count,
     #[serde(deserialize_with = "Option::deserialize")]

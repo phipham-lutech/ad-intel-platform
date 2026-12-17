@@ -14,6 +14,7 @@ crate::runtime::string_enum! {
         "roas" => Roas,
         "ipm" => Ipm,
         "score" => Score,
+        "opportunity" => Opportunity,
         "name" => Name,
     }
 }
@@ -71,6 +72,8 @@ pub struct CampaignRow {
     pub ipm: Option<common_v1::Decimal>,
     #[serde(deserialize_with = "Option::deserialize")]
     pub score: Option<common_v1::Percent>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub opportunity: Option<common_v1::Percent>,
     #[serde(deserialize_with = "Option::deserialize")]
     pub label: Option<common_v1::Label>,
     pub gates: common_v1::Gates,
