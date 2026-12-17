@@ -232,7 +232,7 @@ fn page_of(rows: Vec<CreativeRow>, next: Option<Position>, total: usize) -> Resu
     })
 }
 
-async fn names(pool: &PgPool, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, ApiError> {
+pub(super) async fn names(pool: &PgPool, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, ApiError> {
     let rows: Vec<(Uuid, String)> = sqlx::query_as("SELECT c.id, c.display_name FROM creatives c WHERE c.id = ANY($1)")
         .bind(ids)
         .fetch_all(pool)

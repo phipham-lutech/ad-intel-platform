@@ -1,0 +1,171 @@
+{
+  "valid": {
+    "ready": {
+      "schema_version": 1,
+      "status": "ready",
+      "reason": null,
+      "ranking": "roas",
+      "candidates": 12,
+      "top_n": 3,
+      "attributes": [
+        {
+          "attribute": "hook_type",
+          "typical": "cliffhanger",
+          "values": [
+            {
+              "value": "cliffhanger",
+              "top_count": 2,
+              "all_count": 3,
+              "top_share": "0.666667",
+              "all_share": "0.25",
+              "index": "2.666667",
+              "spend_usd": "640",
+              "roas": {
+                "value": "1.45",
+                "pending": false
+              }
+            },
+            {
+              "value": "conflict",
+              "top_count": 1,
+              "all_count": 4,
+              "top_share": "0.333333",
+              "all_share": "0.333333",
+              "index": "1",
+              "spend_usd": "210",
+              "roas": {
+                "value": "1.2",
+                "pending": false
+              }
+            },
+            {
+              "value": "unknown",
+              "top_count": 0,
+              "all_count": 5,
+              "top_share": "0",
+              "all_share": "0.416667",
+              "index": "0",
+              "spend_usd": "0",
+              "roas": {
+                "value": null,
+                "pending": false
+              }
+            }
+          ]
+        },
+        {
+          "attribute": "hook_seconds",
+          "typical": null,
+          "values": [
+            {
+              "value": "1-2",
+              "top_count": 1,
+              "all_count": 4,
+              "top_share": "0.333333",
+              "all_share": "0.333333",
+              "index": "1",
+              "spend_usd": "300",
+              "roas": {
+                "value": "1.3",
+                "pending": false
+              }
+            }
+          ]
+        }
+      ],
+      "hook_timing": {
+        "top": {
+          "creatives": 2,
+          "p25": "1.25",
+          "median": "1.5",
+          "p75": "1.75"
+        },
+        "all": {
+          "creatives": 6,
+          "p25": "1.5",
+          "median": "2.25",
+          "p75": "3"
+        }
+      },
+      "top_creatives": [
+        {
+          "creative_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c6d",
+          "display_name": "DRAMA_cliffhanger_v3",
+          "thumbnail_url": "https://p16-sign.example.com/t/abc.jpeg",
+          "metric": "1.62",
+          "spend_usd": "420",
+          "roas": {
+            "value": "1.62",
+            "pending": false
+          }
+        }
+      ]
+    },
+    "insufficient": {
+      "schema_version": 1,
+      "status": "insufficient",
+      "reason": "too_few_candidates",
+      "ranking": "roas",
+      "candidates": 5,
+      "top_n": 0,
+      "attributes": [],
+      "hook_timing": {
+        "top": {
+          "creatives": 0,
+          "p25": null,
+          "median": null,
+          "p75": null
+        },
+        "all": {
+          "creatives": 0,
+          "p25": null,
+          "median": null,
+          "p75": null
+        }
+      },
+      "top_creatives": []
+    }
+  },
+  "invalid": {
+    "ranking_unknown": {
+      "base": "ready",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/ranking",
+          "value": "cpi"
+        }
+      ]
+    },
+    "share_as_number": {
+      "base": "ready",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/attributes/0/values/0/top_share",
+          "value": 0.5
+        }
+      ]
+    },
+    "reason_unknown": {
+      "base": "insufficient",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/reason",
+          "value": "no_data"
+        }
+      ]
+    },
+    "metric_null": {
+      "base": "ready",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/top_creatives/0/metric",
+          "value": null
+        }
+      ]
+    }
+  }
+}

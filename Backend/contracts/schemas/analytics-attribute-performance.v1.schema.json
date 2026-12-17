@@ -1,0 +1,255 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.adintel.internal/schemas/analytics-attribute-performance.v1.schema.json",
+  "title": "AnalyticsAttributePerformance",
+  "description": "Attribute Performance: figures summed over every (Creative, App, OS, Ad Platform) unit that carries one trusted value of a Creative Attribute. Every ratio is the summed numerator over the summed denominator.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "total", "rows"],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "total": {
+      "$ref": "#/$defs/AttributeFigures"
+    },
+    "rows": {
+      "type": "array",
+      "description": "Per Attribute, the rows of its values plus unknown add up to total.",
+      "minItems": 0,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/AttributePerformanceRow"
+      }
+    }
+  },
+  "$defs": {
+    "AnalyticsAttributePerformanceQuery": {
+      "type": "object",
+      "description": "JSON body of POST /internal/analytics/attribute-performance, sent by api after Permission and App Scope checks.",
+      "additionalProperties": false,
+      "required": ["app_ids", "os", "platform_code", "range", "cohort_age", "attribute"],
+      "properties": {
+        "app_ids": {
+          "type": "array",
+          "description": "App Scope resolved by api. Empty means the user may see no App and the response has no rows, never all Apps.",
+          "minItems": 0,
+          "maxItems": 1000,
+          "items": {
+            "$ref": "common.v1.schema.json#/$defs/Uuid"
+          }
+        },
+        "os": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Os"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "platform_code": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/PlatformCode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "range": {
+          "$ref": "common.v1.schema.json#/$defs/DateRange"
+        },
+        "cohort_age": {
+          "$ref": "common.v1.schema.json#/$defs/CohortAge"
+        },
+        "attribute": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/CreativeAttribute",
+              "description": "Only the rows of this Attribute; null for every Attribute."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "AttributeGroupValue": {
+      "description": "A catalog slug, a hook_seconds band (0-1, 1-2, 2-3, 3-5, 5+) or unknown for units without a trusted value.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9_.+-]*$"
+    },
+    "AttributeFigures": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "creatives",
+        "spend_usd",
+        "spend_share",
+        "impressions",
+        "ctr",
+        "cpm",
+        "attributed_installs",
+        "cpi",
+        "ipm",
+        "roas",
+        "roas_coverage",
+        "hook_rate"
+      ],
+      "properties": {
+        "creatives": {
+          "$ref": "common.v1.schema.json#/$defs/Count",
+          "description": "Distinct Creatives with Delivery in the group."
+        },
+        "spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money"
+        },
+        "spend_share": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "Spend of the group over the Spend of the whole scope, 0..1; null when the scope spent nothing."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "impressions": {
+          "$ref": "common.v1.schema.json#/$defs/Count"
+        },
+        "ctr": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+          "description": "Link clicks over impressions, 0..1."
+        },
+        "cpm": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure"
+        },
+        "attributed_installs": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+          "description": "Attributed Installs from Adjust, over the units with Cohort rows."
+        },
+        "cpi": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+          "description": "Spend of the units with Cohort rows over their Attributed Installs."
+        },
+        "ipm": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+          "description": "Attributed Installs per 1000 impressions of the units with Cohort rows."
+        },
+        "roas": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+          "description": "Counted Revenue at cohort_age over the Spend of the units with Cohort rows."
+        },
+        "roas_coverage": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+          "description": "Spend of the units with Cohort rows over the Spend of the group, 0..1."
+        },
+        "hook_rate": {
+          "anyOf": [
+            {
+              "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+              "description": "Hook views over impressions of the video units in percent; null unless the query filters one Ad Platform."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "AttributePerformanceRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "attribute",
+        "value",
+        "creatives",
+        "spend_usd",
+        "spend_share",
+        "impressions",
+        "ctr",
+        "cpm",
+        "attributed_installs",
+        "cpi",
+        "ipm",
+        "roas",
+        "roas_coverage",
+        "hook_rate"
+      ],
+      "properties": {
+        "attribute": {
+          "$ref": "common.v1.schema.json#/$defs/CreativeAttribute"
+        },
+        "value": {
+          "$ref": "#/$defs/AttributeGroupValue"
+        },
+        "creatives": {
+          "$ref": "common.v1.schema.json#/$defs/Count",
+          "description": "Distinct Creatives with Delivery in the group."
+        },
+        "spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money"
+        },
+        "spend_share": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "Spend of the group over the Spend of the whole scope, 0..1; null when the scope spent nothing."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "impressions": {
+          "$ref": "common.v1.schema.json#/$defs/Count"
+        },
+        "ctr": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+          "description": "Link clicks over impressions, 0..1."
+        },
+        "cpm": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure"
+        },
+        "attributed_installs": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+          "description": "Attributed Installs from Adjust, over the units with Cohort rows."
+        },
+        "cpi": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+          "description": "Spend of the units with Cohort rows over their Attributed Installs."
+        },
+        "ipm": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+          "description": "Attributed Installs per 1000 impressions of the units with Cohort rows."
+        },
+        "roas": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+          "description": "Counted Revenue at cohort_age over the Spend of the units with Cohort rows."
+        },
+        "roas_coverage": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+          "description": "Spend of the units with Cohort rows over the Spend of the group, 0..1."
+        },
+        "hook_rate": {
+          "anyOf": [
+            {
+              "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+              "description": "Hook views over impressions of the video units in percent; null unless the query filters one Ad Platform."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

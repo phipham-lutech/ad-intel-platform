@@ -1,6 +1,8 @@
 import { AnalyticsUnavailableError } from "../analytics.errors";
 
 import type {
+  AnalyticsAttributePerformance,
+  AnalyticsAttributePerformanceQuery,
   AnalyticsCampaignDetail,
   AnalyticsCampaignDetailQuery,
   AnalyticsCampaignList,
@@ -17,6 +19,8 @@ import type {
   AnalyticsDailyReportQuery,
   AnalyticsOverview,
   AnalyticsOverviewQuery,
+  AnalyticsWinningPattern,
+  AnalyticsWinningPatternQuery,
   CampaignRow,
   CreativeRow,
 } from "../analytics.types";
@@ -31,6 +35,10 @@ export interface FakeDataCoreData {
   dailyReport?: AnalyticsDailyReport;
   countryReport?: AnalyticsCountryReport;
   creativeDetail?: AnalyticsCreativeDetail;
+  // Served while app_ids is not empty; an empty scope gets the same answer with no rows.
+  attributePerformance?: AnalyticsAttributePerformance;
+  // Served for an app_id inside app_ids.
+  winningPattern?: AnalyticsWinningPattern;
 }
 
 // Stands in for data-core: honors the contract rule that an empty app_ids list means no App and serves only rows
@@ -101,5 +109,18 @@ export class FakeDataCore implements DataCoreAnalytics {
   creativeDetail(query: AnalyticsCreativeDetailQuery): Promise<AnalyticsCreativeDetail | null> {
     this.record("creative-detail", query);
     return Promise.resolve(query.app_ids.length === 0 ? null : (this.data.creativeDetail ?? null));
+  }
+
+  attributePerformance(query: AnalyticsAttributePerformanceQuery): Promise<AnalyticsAttributePerformance> {
+    this.record("attribute-performance", query);
+    const answer = this.data.attributePerformance;
+    if (answer === undefined) throw new AnalyticsUnavailableError();
+    return Promise.resolve(query.app_ids.length === 0 ? { ...answer, rows: [] } : answer);
+  }
+
+  winningPattern(query: AnalyticsWinningPatternQuery): Promise<AnalyticsWinningPattern | null> {
+    this.record("winning-pattern", query);
+    if (!this.inScope(query.app_ids, query.app_id)) return Promise.resolve(null);
+    return Promise.resolve(this.data.winningPattern ?? null);
   }
 }

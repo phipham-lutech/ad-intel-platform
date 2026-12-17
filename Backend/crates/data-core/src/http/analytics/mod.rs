@@ -16,6 +16,8 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
 use crate::writer::{Clock, system_clock};
 
+mod attribute_performance;
+mod attributes;
 pub mod auth;
 mod campaign_detail;
 mod campaign_list;
@@ -33,6 +35,7 @@ mod output;
 mod overview;
 mod paging;
 mod report;
+mod winning_pattern;
 
 pub use auth::InternalToken;
 pub use config::{AnalyticsConfig, Availability, ConfigError, Missing};
@@ -56,6 +59,11 @@ pub fn router(state: AnalyticsState, token: &str) -> Router {
         .route("/internal/analytics/daily-report", post(report::daily::handle))
         .route("/internal/analytics/country-report", post(report::country::handle))
         .route("/internal/analytics/creative-detail", post(creative_detail::handle))
+        .route(
+            "/internal/analytics/attribute-performance",
+            post(attribute_performance::handle),
+        )
+        .route("/internal/analytics/winning-pattern", post(winning_pattern::handle))
         .with_state(state)
         .layer(middleware::from_fn_with_state(
             InternalToken::new(token),

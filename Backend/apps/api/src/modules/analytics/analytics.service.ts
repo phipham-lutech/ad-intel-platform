@@ -1,8 +1,14 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 
-import { AnalyticsUnavailableError, CampaignNotFoundError, CreativeNotFoundError } from "./analytics.errors";
+import {
+  AnalyticsUnavailableError,
+  AppNotFoundError,
+  CampaignNotFoundError,
+  CreativeNotFoundError,
+} from "./analytics.errors";
 import { mapCampaignDetail, mapCampaignPage, mapCreativePage, mapOverview } from "./analytics.mapper";
 import {
+  attributePerformanceQuerySchema,
   campaignDetailQuerySchema,
   campaignListQuerySchema,
   creativeListQuerySchema,
@@ -13,9 +19,11 @@ import {
   PRIMARY_COHORT_AGE,
   reportingToday,
   shiftDate,
+  winningPatternQuerySchema,
 } from "./analytics.queries";
 import { ANALYTICS_READ_REPOSITORY } from "./analytics.repository";
 import { mapCreativeAnalytics } from "./creative-analytics.mapper";
+import { mapAttributePerformance, mapWinningPattern } from "./creative-intelligence.mapper";
 import { DATA_CORE_ANALYTICS } from "./data-core.client";
 import { mapCountryReport, mapDailyReport } from "./report.mapper";
 
@@ -25,6 +33,7 @@ import type { AnalyticsCampaignListQuery, AnalyticsCreativeListQuery, Plain } fr
 import type { CreativeAnalytics } from "./creative-analytics.mapper";
 import type { DataCoreAnalytics } from "./data-core.client";
 import type { CursorPage } from "../../openapi/contract/common.dto";
+import type { AttributePerformance, WinningPattern } from "../../openapi/contract/creative-intelligence.dto";
 import type { CampaignDetail, CampaignRow, CreativeRow, Overview } from "../../openapi/contract/evaluation.dto";
 import type { CountryReport, DailyReport } from "../../openapi/contract/report.dto";
 import type { AppScope } from "../iam/rbac/app-scope";
@@ -253,5 +262,52 @@ export class AnalyticsService {
     );
     const appNames = await this.repository.appNames([...new Set(answer.campaigns.map((row) => row.app_id))]);
     return mapCreativeAnalytics(answer, appNames);
+  }
+
+  // Attribute Performance over the Apps of the scope (or the one asked for, if the user may see it).
+  async attributePerformance(scope: AppScope, rawQuery: unknown): Promise<Plain<AttributePerformance>> {
+    const query = parseQuery(attributePerformanceQuerySchema, rawQuery);
+    const answer = await this.core.attributePerformance({
+      app_ids: await this.allowedAppIds(scope, query.app_id),
+      os: query.os ?? null,
+      platform_code: query.platform ?? null,
+      range: { from: query.from, to: query.to },
+      cohort_age: query.cohort_age,
+      attribute: query.attribute ?? null,
+    });
+    return mapAttributePerformance(answer, {
+      app_id: query.app_id ?? null,
+      os: query.os ?? null,
+      platform: query.platform ?? null,
+      from: query.from,
+      to: query.to,
+      cohort_age: query.cohort_age,
+      attribute: query.attribute ?? null,
+    });
+  }
+
+  // Winning Pattern of one App. An App outside the scope is "not found", the same as one that does not exist.
+  async winningPattern(scope: AppScope, rawId: string, rawQuery: unknown): Promise<Plain<WinningPattern>> {
+    const query = parseQuery(winningPatternQuerySchema, rawQuery);
+    const appId = parseCampaignId(rawId);
+    const appIds = appId === null ? [] : await this.allowedAppIds(scope, appId);
+    if (appId === null || appIds.length === 0) throw new AppNotFoundError();
+    const answer = await this.core.winningPattern({
+      app_ids: appIds,
+      app_id: appId,
+      platform_code: query.platform ?? null,
+      range: { from: query.from, to: query.to },
+      cohort_age: query.cohort_age,
+      ranking: query.ranking,
+      min_spend_usd: query.min_spend,
+    });
+    if (answer === null) throw new AppNotFoundError();
+    return mapWinningPattern(answer, {
+      appId,
+      platform: query.platform ?? null,
+      from: query.from,
+      to: query.to,
+      minSpend: query.min_spend,
+    });
   }
 }

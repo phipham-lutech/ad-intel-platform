@@ -1,0 +1,47 @@
+{
+  "valid": {
+    "one_platform": {
+      "app_ids": ["1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e"],
+      "os": "android",
+      "platform_code": "meta",
+      "range": {
+        "from": "2026-11-18",
+        "to": "2026-12-17"
+      },
+      "cohort_age": "d7",
+      "attribute": null
+    },
+    "one_attribute": {
+      "app_ids": [],
+      "os": null,
+      "platform_code": null,
+      "range": {
+        "from": "2026-12-01",
+        "to": "2026-12-17"
+      },
+      "cohort_age": "d3",
+      "attribute": "hook_seconds"
+    }
+  },
+  "invalid": {
+    "attribute_unknown": {
+      "base": "one_platform",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/attribute",
+          "value": "mood"
+        }
+      ]
+    },
+    "missing_cohort_age": {
+      "base": "one_platform",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/cohort_age"
+        }
+      ]
+    }
+  }
+}

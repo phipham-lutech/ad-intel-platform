@@ -1,4 +1,5 @@
 import {
+  analyticsAttributePerformanceV1,
   analyticsCampaignDetailV1,
   analyticsCampaignListV1,
   analyticsCohortCurveV1,
@@ -7,6 +8,7 @@ import {
   analyticsCreativeListV1,
   analyticsDailyReportV1,
   analyticsOverviewV1,
+  analyticsWinningPatternV1,
   commonV1,
 } from "@adintel/contracts";
 
@@ -28,6 +30,11 @@ export const AnalyticsCountryReportQuery = analyticsCountryReportV1.AnalyticsCou
 export const AnalyticsCountryReport = analyticsCountryReportV1.AnalyticsCountryReport;
 export const AnalyticsCreativeDetailQuery = analyticsCreativeDetailV1.AnalyticsCreativeDetailQuery;
 export const AnalyticsCreativeDetail = analyticsCreativeDetailV1.AnalyticsCreativeDetail;
+export const AnalyticsAttributePerformanceQuery = analyticsAttributePerformanceV1.AnalyticsAttributePerformanceQuery;
+export const AnalyticsAttributePerformance = analyticsAttributePerformanceV1.AnalyticsAttributePerformance;
+export const AnalyticsWinningPatternQuery = analyticsWinningPatternV1.AnalyticsWinningPatternQuery;
+export const AnalyticsWinningPattern = analyticsWinningPatternV1.AnalyticsWinningPattern;
+export const RankingMetric = analyticsWinningPatternV1.RankingMetric;
 export const CreativeAttribute = commonV1.CreativeAttribute;
 export const AttributeValue = commonV1.AttributeValue;
 
@@ -54,6 +61,13 @@ export type AnalyticsCountryReport = analyticsCountryReportV1.AnalyticsCountryRe
 export type InternalCountryFigures = analyticsCountryReportV1.CountryFigures;
 export type AnalyticsCreativeDetailQuery = analyticsCreativeDetailV1.AnalyticsCreativeDetailQuery;
 export type AnalyticsCreativeDetail = analyticsCreativeDetailV1.AnalyticsCreativeDetail;
+export type AnalyticsAttributePerformanceQuery = analyticsAttributePerformanceV1.AnalyticsAttributePerformanceQuery;
+export type AnalyticsAttributePerformance = analyticsAttributePerformanceV1.AnalyticsAttributePerformance;
+export type InternalAttributeFigures = analyticsAttributePerformanceV1.AttributeFigures;
+export type AnalyticsWinningPatternQuery = analyticsWinningPatternV1.AnalyticsWinningPatternQuery;
+export type AnalyticsWinningPattern = analyticsWinningPatternV1.AnalyticsWinningPattern;
+export type InternalHookSpread = analyticsWinningPatternV1.HookSpread;
+export type RankingMetric = analyticsWinningPatternV1.RankingMetric;
 export type Gates = commonV1.Gates;
 export type CohortAge = commonV1.CohortAge;
 export type CreativeAttribute = commonV1.CreativeAttribute;
