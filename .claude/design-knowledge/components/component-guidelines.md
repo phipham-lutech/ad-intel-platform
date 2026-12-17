@@ -19,6 +19,14 @@ Document the components that are actually used in the product. Avoid designing a
 - Keep row actions discoverable without overwhelming the row.
 - Define sorting, selection, pagination, empty, loading, and error behavior.
 - Provide a deliberate small-screen strategy.
+- Column spacing (Ads Analytics rule, enforced by `DataTable` `layout="even"` via `useEvenColumns`):
+  - Measure each column's real content width, then lay the table out with `table-layout: fixed`.
+  - Left inset of the first column = right inset of the last column = 12px, aligned with toolbar and pagination.
+  - All remaining width is divided into equal gaps between neighbouring columns, with no upper cap. No column (and no
+    trailing area after the last column) may absorb the slack on its own.
+  - Minimum gap is 24px. When the content no longer fits, the `grow` column (name, max 480px) shrinks to 180px and
+    truncates; beyond that the table scrolls horizontally with the name column pinned.
+  - Do not give columns fixed widths (`w-[...]`) to "balance" a table; the layout ignores them.
 
 ## Cards and panels
 - Use cards when they represent a meaningful unit or interaction boundary.

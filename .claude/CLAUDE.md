@@ -11,7 +11,11 @@ When a task changes UI, follow these rules:
 7. **Respect information density.** Admin tools, developer tools, and data-heavy screens should optimize scanning, comparison, and task completion—not empty visual spectacle.
 8. **Implement real states.** Include loading, empty, error, disabled, hover, focus, active, and validation states where relevant.
 9. **Verify visually.** When browser access is available, inspect the rendered page at desktop and mobile/tablet sizes appropriate to the task. Fix meaningful visual defects before completion.
-10. **Report honestly.** State what was implemented, which routes/viewports were inspected, what remains uncertain, and whether visual QA was actually performed.
+10. **Balance table columns.** Every data table uses `DataTable`'s default `layout="even"`: the first column's left
+    inset equals the last column's right inset (12px), and all spare width is split into equal gaps between columns (at
+    least 24px). Never let one column, or the space after the last column, soak up the slack. Mark the name column with
+    `grow` (capped at 480px, truncates when space runs out). See `design-knowledge/components/component-guidelines.md`.
+11. **Report honestly.** State what was implemented, which routes/viewports were inspected, what remains uncertain, and whether visual QA was actually performed.
 
 For UI work, choose the smallest relevant skill:
 - Discovery and design direction: `design-intelligence`

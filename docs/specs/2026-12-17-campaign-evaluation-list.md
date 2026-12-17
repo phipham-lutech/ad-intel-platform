@@ -41,8 +41,10 @@ diện cũng dùng Tabs theo Label thay vì một bảng với bộ lọc đầy
    Lưu ở `evaluations.opportunity numeric(5,2)` NULL được. Cùng Peer Group với Score.
 
 5. **Giao diện**: bỏ Tabs; một bảng và một thanh bộ lọc đầy đủ phía trên (tìm kiếm, Label, App, OS, Platform, khoảng ngày,
-   nút xoá bộ lọc, đếm kết quả). Cột: Campaign | Label | Nền tảng | Spend | CPI | ROAS D7 | Score | Opportunity | Gates.
-   Cột số căn phải, độ rộng cố định, tên Campaign co giãn.
+   nút xoá bộ lọc, đếm kết quả). Cột: Campaign | Nền tảng | Spend | CPI | ROAS D7 | Score | Opportunity | Gates | Label.
+   Cột số căn phải; hai mép bảng cách 12px, phần trống chia đều thành khoảng giữa các cột (quy tắc chung của
+   `DataTable`), tên Campaign tối đa 480px và cắt chữ khi hẹp. Label hiển thị viết hoa chữ cái đầu. Khoảng ngày chọn preset hoặc Từ/Đến (tối đa 92 ngày,
+   `from`/`to` trên URL). Phân trang chọn 15/25/50/100 dòng (`size` trên URL), có nút về trang đầu.
 
 ## Hợp đồng API (giữ ổn định cho hai bên làm song song)
 
