@@ -34,7 +34,16 @@
     "stability": "Stability",
     "pass": "đạt",
     "fail": "chưa đạt",
-    "na": "chưa tính"
+    "na": "chưa tính",
+    "explain": "Giải thích {{name}}",
+    "current": "Thực tế {{actual}} · Ngưỡng {{threshold}}",
+    "about": {
+      "days": "Số ngày Campaign đã có Spend. Đạt khi không ít hơn ngưỡng (mặc định 7 ngày với Android; 10 ngày với iOS hoặc App subscription), để có đủ ngày mới kết luận.",
+      "spend": "Tổng Spend lũy kế (USD). Đạt khi không ít hơn ngưỡng của Formula Version đang áp dụng; Spend quá ít thì ROAS dễ tốt nhờ may mắn.",
+      "installs": "Tổng Attributed Install lũy kế từ Adjust. Đạt khi không ít hơn ngưỡng (mặc định 400). Creative không có số Adjust thì dùng Install do Ad Platform báo.",
+      "trust": "Data Trust 0–100: độ tin cậy của dữ liệu, gộp Coverage, Freshness và Revision Stability. Đạt khi Coverage ≥ 90, Data Trust không thấp hơn ngưỡng và không còn số Pending.",
+      "stability": "Good Time Ratio: tỷ lệ ngày chạy có Score đạt mức Good. Đạt khi không thấp hơn ngưỡng (mặc định 68%). \"chưa tính\" khi chưa đủ ngày được chấm Score."
+    }
   },
   "kpi": {
     "up": "tăng",

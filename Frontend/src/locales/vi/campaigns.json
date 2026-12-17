@@ -71,7 +71,69 @@
     "creativeHook": "Hook Rate",
     "creativeLabel": "Label",
     "creativesEmpty": "Chưa có Creative",
-    "refresh": "Tải lại"
+    "refresh": "Tải lại",
+    "velocityHow": "Cột: ROAS D7 của ngày đó trừ ngày trước (điểm %), xanh là tăng, đỏ là giảm. Đường: cột hôm nay trừ cột hôm trước, dương là đà đang tốt lên, âm là đà đang xấu đi.",
+    "velocityRead": "Đánh giá",
+    "velocityHide": "Ẩn đánh giá",
+    "reading": {
+      "title": "Đọc số Velocity · ROAS D7",
+      "insufficient": "Chưa đủ dữ liệu để đánh giá: cần ít nhất 3 ngày có Velocity.",
+      "tone": {
+        "good": "Tốt",
+        "watch": "Cần theo dõi",
+        "bad": "Xấu",
+        "neutral": "Trung tính"
+      },
+      "verdict": {
+        "accelerating": "Đang tăng tốc",
+        "slowing": "Tăng nhưng chậm lại",
+        "declining": "Đang giảm nhanh dần",
+        "easing": "Giảm nhưng chậm lại",
+        "volatile": "Dao động mạnh",
+        "steady": "Đi ngang ổn định"
+      },
+      "summary": {
+        "accelerating": "ROAS D7 đang đi lên và mỗi ngày tăng nhiều hơn ngày trước.",
+        "slowing": "ROAS D7 vẫn đi lên nhưng mức tăng đang nhỏ dần, đà có thể sắp chững.",
+        "declining": "ROAS D7 đang đi xuống và mỗi ngày giảm nhiều hơn ngày trước.",
+        "easing": "ROAS D7 vẫn đi xuống nhưng mức giảm đang nhỏ dần, có thể sắp chạm đáy.",
+        "volatile": "ROAS D7 lên xuống mạnh từng ngày, chưa có hướng rõ ràng.",
+        "steady": "ROAS D7 gần như đứng yên qua các ngày."
+      },
+      "fatigue": "Acceleration âm {{count}} ngày liên tiếp. Nếu Spend không giảm, đây là dấu hiệu Campaign đang mệt (fatigued).",
+      "advice": {
+        "accelerating": "nếu Gates đã đạt và ROAS D7 trên break-even, có thể tăng budget từng bước.",
+        "slowing": "theo dõi thêm 2–3 ngày, chưa nên tăng budget mạnh.",
+        "declining": "xem Creative và quốc gia nào kéo ROAS xuống; cân nhắc giảm budget nếu tiếp diễn.",
+        "easing": "chờ Velocity dương trở lại rồi mới tăng budget.",
+        "volatile": "số theo ngày còn nhiễu, nên nhìn theo tuần trước khi quyết định.",
+        "steady": "quyết định dựa vào mức ROAS D7 so với break-even hơn là xu hướng."
+      },
+      "note": "Nhận định tự động theo luật cố định từ các điểm trên biểu đồ, không thay cho Evaluation.",
+      "adviceLabel": "Gợi ý:",
+      "stat": {
+        "roas": "ROAS D7 · {{date}}",
+        "roasAbove": "trên break-even {{gap}}",
+        "roasBelow": "dưới break-even {{gap}}",
+        "roasPending": "còn Pending",
+        "velocity": {
+          "up": "tăng so với {{previous}}",
+          "down": "giảm so với {{previous}}",
+          "flat": "không đổi so với {{previous}}"
+        },
+        "acceleration": {
+          "up": "đà đang khá lên",
+          "down": "đà đang xấu đi",
+          "flat": "đà giữ nguyên"
+        },
+        "range": "Cả khoảng · {{days}} ngày",
+        "rangeNote": "{{up}} tăng · {{down}} giảm · dao động {{swing}}/ngày"
+      }
+    },
+    "creativeImpressions": "Impr",
+    "creativeCtr": "CTR",
+    "creativeIpm": "IPM",
+    "creativeScore": "Score"
   },
   "score": {
     "rev": "Revenue",
@@ -202,7 +264,7 @@
       "title": "Theo quốc gia",
       "country": "Quốc gia",
       "share": "Tỷ trọng Spend",
-      "caption": "Số liệu theo quốc gia, Spend giảm dần",
+      "caption": "Số liệu theo quốc gia",
       "topCaption": "{{count}} quốc gia Spend cao nhất",
       "showAll": "Xem đủ {{count}} quốc gia",
       "unknown": "Không xác định",
@@ -227,7 +289,7 @@
     },
     "table": {
       "title": "Số liệu theo ngày",
-      "caption": "Số liệu theo ngày của Campaign, mới nhất trước",
+      "caption": "Số liệu theo ngày của Campaign",
       "date": "Ngày",
       "total": "Tổng",
       "groupDelivery": "Delivery",
@@ -249,7 +311,15 @@
       "roas": "ROAS",
       "revenue": "Doanh thu",
       "age": "Tuổi",
-      "ageTip": "Tuổi Cohort lớn nhất đã có của ngày install"
+      "ageTip": "Tuổi Cohort lớn nhất đã có của ngày install",
+      "sortedCaption": "{{caption}}, sắp theo {{column}} {{direction}}",
+      "sortBy": "Sắp xếp theo {{column}}",
+      "sortAsc": "tăng dần",
+      "sortDesc": "giảm dần",
+      "expand": "Tách Ads, IAP, Sub của {{name}}",
+      "showing": "Đang hiện {{shown}}/{{total}}",
+      "more": "Xem thêm {{count}}",
+      "less": "Thu gọn"
     }
   },
   "toolbar": {

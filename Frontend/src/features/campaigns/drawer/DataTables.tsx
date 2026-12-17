@@ -1,45 +1,55 @@
 import { useTranslation } from "react-i18next";
 
-import { MetricCell } from "../display";
-
 import { CountryLabel } from "./CountryLabel";
-import { useFigureGroups } from "./figureColumns";
+import { useCountryName } from "./countryName";
+import { metricColumn, useFigureGroups } from "./figureColumns";
 import { integer, perMille, shortDate } from "./figures";
-import { GroupedTable } from "./GroupedTable";
+import { FigureTable } from "./SortableFigureTable";
 
 import type { CountryReport, DailyReport, DailyRow } from "../api";
+
+const AGE_ORDER = ["d0", "d1", "d3", "d7", "d14", "d30"];
 
 export function DailyTable({ report }: { report: DailyReport }) {
   const { t } = useTranslation("campaigns");
   const groups = useFigureGroups<DailyRow>({
     spend: (row) => ({ value: row.spend, pending: false }),
     install: [
-      {
+      metricColumn<DailyRow>({
         id: "ipm",
         header: t("drawer.table.ipm"),
-        cell: (row) => <MetricCell metric={row.ipm} format={perMille} reason={t("drawer.delivery.pendingInstalls")} />,
-      },
+        pick: (row) => row.ipm,
+        format: perMille,
+        priority: 8,
+        reason: t("drawer.delivery.pendingInstalls"),
+      }),
     ],
     dn: [
       {
         id: "dn-age",
         header: t("drawer.table.age"),
         tip: t("drawer.table.ageTip"),
+        priority: 12,
+        sortValue: (row) => (row.dn_age === null ? null : AGE_ORDER.indexOf(row.dn_age)),
         cell: (row) => (row.dn_age === null ? "" : row.dn_age.toUpperCase()),
       },
     ],
   });
-  const total: DailyRow = { date: "", ...report.totals };
-  const rows = [...report.days].reverse();
   return (
-    <GroupedTable
+    <FigureTable
+      key={`${report.from}-${report.to}`}
       caption={t("drawer.table.caption")}
-      firstHeader={t("drawer.table.date")}
-      firstCell={(row) => <span className="num">{shortDate(row.date)}</span>}
+      first={{
+        header: t("drawer.table.date"),
+        cell: (row) => <span className="num">{shortDate(row.date)}</span>,
+        sortValue: (row) => row.date,
+        direction: "desc",
+        name: (row) => shortDate(row.date),
+      }}
       totalLabel={t("drawer.table.total")}
       groups={groups}
-      total={total}
-      rows={rows}
+      total={{ date: "", ...report.totals }}
+      rows={report.days}
       getRowId={(row) => row.date}
     />
   );
@@ -47,22 +57,33 @@ export function DailyTable({ report }: { report: DailyReport }) {
 
 export function CountryTable({ report }: { report: CountryReport }) {
   const { t } = useTranslation("campaigns");
+  const nameOf = useCountryName();
   const groups = useFigureGroups<CountryReport["rows"][number]>({
     spend: (row) => row.spend,
     install: [
       {
-        id: "platform-installs",
-        header: t("drawer.table.platformInstalls"),
+        ...metricColumn<CountryReport["rows"][number]>({
+          id: "platform-installs",
+          header: t("drawer.table.platformInstalls"),
+          pick: (row) => row.platform_installs,
+          format: integer,
+          priority: 8,
+        }),
         tip: t("drawer.delivery.platformInstallsTip"),
-        cell: (row) => <MetricCell metric={row.platform_installs} format={integer} />,
       },
     ],
   });
   return (
-    <GroupedTable
+    <FigureTable
+      key={`${report.from}-${report.to}`}
       caption={t("drawer.country.caption")}
-      firstHeader={t("drawer.country.country")}
-      firstCell={(row) => <CountryLabel code={row.country_code} />}
+      first={{
+        header: t("drawer.country.country"),
+        cell: (row) => <CountryLabel code={row.country_code} />,
+        sortValue: (row) => nameOf(row.country_code),
+        direction: "asc",
+        name: (row) => nameOf(row.country_code),
+      }}
       totalLabel={t("drawer.table.total")}
       groups={groups}
       total={{ country_code: "", ...report.totals }}

@@ -53,6 +53,18 @@ describe("CampaignDetailPage", () => {
     expect(within(velocity).getAllByRole("row").length).toBeGreaterThan(10);
   });
 
+  it("reads the Velocity chart out loud on request", async () => {
+    const user = userEvent.setup();
+    await mountApp(WINNER);
+    const read = await screen.findByRole("button", { name: "Đánh giá" });
+    expect(screen.queryByRole("region", { name: "Đọc số Velocity · ROAS D7" })).not.toBeInTheDocument();
+    await user.click(read);
+    const reading = screen.getByRole("region", { name: "Đọc số Velocity · ROAS D7" });
+    expect(reading).toHaveTextContent(/break-even/);
+    expect(reading).toHaveTextContent(/Acceleration/);
+    expect(screen.getByRole("button", { name: "Ẩn đánh giá" })).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("keeps cohort ages the campaign has not reached as Pending instead of zero", async () => {
     await mountApp("/campaigns/5e9d0c00-0000-4000-8000-000000000003");
     const cohort = await screen.findByRole("table", { name: "Cohort ROAS theo tuổi Cohort từ D0 đến D30" });

@@ -1,3 +1,4 @@
+import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useMe } from "../../../app/api";
@@ -9,6 +10,8 @@ import { GatesPanel } from "../detail/GatesPanel";
 import { RecommendationPanel } from "../detail/RecommendationPanel";
 import { ScorePanel } from "../detail/ScorePanel";
 import { VelocityPanel } from "../detail/VelocityPanel";
+import { VelocityReadingView } from "../detail/VelocityReadout";
+import { readVelocity } from "../detail/velocityVerdict";
 
 import { CountryTablePanel } from "./CountryBlocks";
 import { DailyTable } from "./DataTables";
@@ -63,22 +66,38 @@ function DailyBlock({ daily }: { daily: DetailTabProps["daily"] }) {
 }
 
 function CampaignPanels({ campaign }: { campaign: Schemas["CampaignDetail"] }) {
+  const { t } = useTranslation("campaigns");
   const me = useMe();
   const canRequest = me.data?.permissions.includes(REQUEST_PERMISSION) ?? false;
+  const readingId = useId();
+  const [readingOpen, setReadingOpen] = useState(false);
+  const reading = useMemo(() => readVelocity(campaign.velocity), [campaign.velocity]);
   return (
     <>
       <div className="grid gap-4 @4xl:grid-cols-2">
         <CohortPanel curve={campaign.cohort_curve} />
-        <VelocityPanel velocity={campaign.velocity} />
+        <VelocityPanel
+          velocity={campaign.velocity}
+          readingControl={{
+            id: readingId,
+            open: readingOpen,
+            onToggle: () => {
+              setReadingOpen((current) => !current);
+            },
+          }}
+        />
       </div>
+      {readingOpen ? (
+        <Panel title={t("detail.reading.title")}>
+          <VelocityReadingView id={readingId} reading={reading} />
+        </Panel>
+      ) : null}
       <div className="grid gap-4 @4xl:grid-cols-2">
         <GatesPanel gates={campaign.evaluation?.gates ?? campaign.gates} />
         <ScorePanel evaluation={campaign.evaluation} />
       </div>
-      <div className="grid gap-4 @4xl:grid-cols-2">
-        <CreativesPanel creatives={campaign.creatives} />
-        <RecommendationPanel campaign={campaign} canRequest={canRequest} />
-      </div>
+      <CreativesPanel creatives={campaign.creatives} />
+      <RecommendationPanel campaign={campaign} canRequest={canRequest} />
     </>
   );
 }

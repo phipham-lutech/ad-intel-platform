@@ -70,7 +70,7 @@ describe("CampaignDrawer", () => {
     expect(await screen.findByRole("dialog", { name: WINNER_NAME })).toBeInTheDocument();
   });
 
-  it("switches to the detail tab with a pinned total row and the newest day first", async () => {
+  it("switches to the detail tab with a pinned total row, the top Spend day first and a date sort", async () => {
     const user = userEvent.setup();
     await mountApp(`/campaigns?campaign=${WINNER_ID}`);
     const drawer = await screen.findByRole("dialog", { name: WINNER_NAME });
@@ -78,14 +78,21 @@ describe("CampaignDrawer", () => {
     const table = await within(drawer).findByRole("table", { name: /Số liệu theo ngày của Campaign/ });
     const total = within(table).getByTestId("total-row");
     expect(total).toHaveTextContent("Tổng");
-    const bodyRows = within(table)
-      .getAllByRole("row")
-      .filter((row) => row.closest("tbody") !== null);
-    const dates = bodyRows.map((row) => within(row).getAllByRole("rowheader")[0]?.textContent ?? "");
-    expect(dates.length).toBeGreaterThan(1);
+    const dates = (): string[] =>
+      within(table)
+        .getAllByRole("row")
+        .filter((row) => row.closest("tbody") !== null)
+        .map((row) => within(row).getAllByRole("rowheader")[0]?.textContent ?? "");
+    const label = (iso: string): string => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
     const report = winnerReport();
+    expect(dates().length).toBeGreaterThan(1);
+    expect(dates().length).toBeLessThanOrEqual(10);
+    const topSpend = [...report.days].sort((left, right) => Number(right.spend) - Number(left.spend))[0]?.date ?? "";
+    expect(dates()[0]).toBe(label(topSpend));
+    await user.click(within(table).getByRole("button", { name: "Sắp xếp theo Ngày" }));
     const newest = report.days[report.days.length - 1]?.date ?? "";
-    expect(dates[0]).toBe(`${newest.slice(8, 10)}/${newest.slice(5, 7)}`);
+    expect(dates()[0]).toBe(label(newest));
+    expect(within(table).getByRole("columnheader", { name: /Ngày/ })).toHaveAttribute("aria-sort", "descending");
     expect(within(drawer).getByRole("heading", { name: "Cohort ROAS" })).toBeInTheDocument();
   });
 
@@ -161,7 +168,7 @@ describe("CampaignDrawer", () => {
     expect(rows[0]).toHaveTextContent("US");
     expect(rows[0]).toHaveTextContent("Hoa Kỳ");
     await user.click(within(drawer).getByRole("button", { name: "Xem đủ 10 quốc gia" }));
-    const full = await within(drawer).findByRole("table", { name: "Số liệu theo quốc gia, Spend giảm dần" });
+    const full = await within(drawer).findByRole("table", { name: /^Số liệu theo quốc gia, sắp theo/ });
     expect(within(full).getByText("Không xác định")).toBeInTheDocument();
   });
 

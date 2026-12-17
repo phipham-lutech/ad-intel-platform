@@ -57,4 +57,21 @@ describe("GateChecklist list", () => {
     expect(row).not.toBeNull();
     expect(row).toHaveTextContent("chưa tính");
   });
+
+  it("explains each gate from an info button on click", async () => {
+    const user = userEvent.setup();
+    renderWithI18n(<GateChecklist gates={gates} variant="list" />);
+    await user.click(screen.getByRole("button", { name: "Giải thích G3 Installs" }));
+    const tip = await screen.findByRole("tooltip");
+    expect(tip).toHaveTextContent("Attributed Install");
+    expect(tip).toHaveTextContent("Thực tế 310 · Ngưỡng 400");
+  });
+
+  it("explains a gate on keyboard focus", async () => {
+    const user = userEvent.setup();
+    renderWithI18n(<GateChecklist gates={gates} variant="list" />);
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Giải thích G1 Days" })).toHaveFocus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Số ngày Campaign đã có Spend");
+  });
 });

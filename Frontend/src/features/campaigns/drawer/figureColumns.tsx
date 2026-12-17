@@ -4,11 +4,14 @@ import { cn } from "../../../components/cn";
 import { MetricCell } from "../display";
 import { metricState } from "../metricState";
 
-import { integer, percent, usd, usdCents } from "./figures";
+import { integer, numberOf, percent, usd, usdCents } from "./figures";
 
 import type { Schemas } from "../../../api/client";
-import type { CountryFigures } from "../api";
-import type { ColumnGroup, FigureColumn } from "./GroupedTable";
+import type { CountryFigures, RevenueSplit } from "../api";
+import type { Stream } from "./figures";
+import type { ColumnGroup, FigureColumn } from "./SortableFigureTable";
+
+type Cohort = "d0" | "dn";
 
 interface RoasValueProps {
   metric: Schemas["Metric"];
@@ -40,6 +43,30 @@ interface Extras<T> {
   dn?: readonly FigureColumn<T>[] | undefined;
 }
 
+interface MetricOptions<T> {
+  id: string;
+  header: string;
+  pick: (row: T) => Schemas["Metric"];
+  format: (value: string) => string;
+  priority?: number | undefined;
+  reason?: Reason<T> | undefined;
+}
+
+export const metricColumn = <T,>({
+  id,
+  header,
+  pick,
+  format,
+  priority,
+  reason,
+}: MetricOptions<T>): FigureColumn<T> => ({
+  id,
+  header,
+  priority,
+  sortValue: (row) => numberOf(pick(row)),
+  cell: (row) => <MetricCell metric={pick(row)} format={format} reason={reasonOf(reason, row)} />,
+});
+
 export const useFigureGroups = <T extends SharedFigures>(extras: Extras<T>): ColumnGroup<T>[] => {
   const { t } = useTranslation("campaigns");
   const spendReason = t("drawer.country.pendingSpend");
@@ -50,16 +77,30 @@ export const useFigureGroups = <T extends SharedFigures>(extras: Extras<T>): Col
       extras.spend(row).pending ? spendReason : reason;
   const cohortReason = t("drawer.kpi.pendingRevenue");
   const installReason = t("drawer.delivery.pendingInstalls");
-  const metricColumn = (
-    id: string,
-    header: string,
-    pick: (row: T) => Schemas["Metric"],
-    format: (value: string) => string,
-    reason?: Reason<T>,
-  ): FigureColumn<T> => ({
-    id,
-    header,
-    cell: (row) => <MetricCell metric={pick(row)} format={format} reason={reasonOf(reason, row)} />,
+  const revenueOf = (row: T, cohort: Cohort): RevenueSplit => (cohort === "d0" ? row.revenue_d0 : row.revenue_dn);
+  const roasOf = (row: T, cohort: Cohort): RevenueSplit => (cohort === "d0" ? row.roas_d0 : row.roas_dn);
+  const revenueColumn = (cohort: Cohort, priority: number): FigureColumn<T> => ({
+    ...metricColumn<T>({
+      id: `${cohort}-revenue`,
+      header: t("drawer.table.revenue"),
+      pick: (row) => revenueOf(row, cohort).counted,
+      format: usd,
+      priority,
+      reason: cohortReason,
+    }),
+    split: (row, stream: Stream) => (
+      <MetricCell metric={revenueOf(row, cohort)[stream]} format={usd} reason={cohortReason} />
+    ),
+  });
+  const roasColumn = (cohort: Cohort, priority: number): FigureColumn<T> => ({
+    id: `${cohort}-roas`,
+    header: t("drawer.table.roas"),
+    priority,
+    sortValue: (row) => numberOf(roasOf(row, cohort).counted),
+    cell: (row) => <RoasValue metric={roasOf(row, cohort).counted} reason={unlessSpend(cohortReason)(row)} />,
+    split: (row, stream: Stream) => (
+      <RoasValue metric={roasOf(row, cohort)[stream]} reason={unlessSpend(cohortReason)(row)} toned={false} />
+    ),
   });
 
   return [
@@ -67,54 +108,80 @@ export const useFigureGroups = <T extends SharedFigures>(extras: Extras<T>): Col
       id: "delivery",
       label: t("drawer.table.groupDelivery"),
       columns: [
-        metricColumn("spend", t("drawer.table.spend"), extras.spend, usd, spendReason),
-        metricColumn("impressions", t("drawer.table.impressions"), (row) => row.impressions, integer, unlessSpend()),
-        metricColumn("cpm", t("drawer.table.cpm"), (row) => row.cpm, usdCents, unlessSpend()),
-        metricColumn("clicks", t("drawer.table.clicks"), (row) => row.link_clicks, integer, unlessSpend()),
-        metricColumn(
-          "ctr",
-          t("drawer.table.ctr"),
-          (row) => row.ctr,
-          (value) => percent(value),
-          unlessSpend(),
-        ),
+        metricColumn<T>({
+          id: "spend",
+          header: t("drawer.table.spend"),
+          pick: extras.spend,
+          format: usd,
+          priority: 1,
+          reason: spendReason,
+        }),
+        metricColumn<T>({
+          id: "impressions",
+          header: t("drawer.table.impressions"),
+          pick: (row) => row.impressions,
+          format: integer,
+          priority: 11,
+          reason: unlessSpend(),
+        }),
+        metricColumn<T>({
+          id: "cpm",
+          header: t("drawer.table.cpm"),
+          pick: (row) => row.cpm,
+          format: usdCents,
+          priority: 10,
+          reason: unlessSpend(),
+        }),
+        metricColumn<T>({
+          id: "clicks",
+          header: t("drawer.table.clicks"),
+          pick: (row) => row.link_clicks,
+          format: integer,
+          priority: 13,
+          reason: unlessSpend(),
+        }),
+        metricColumn<T>({
+          id: "ctr",
+          header: t("drawer.table.ctr"),
+          pick: (row) => row.ctr,
+          format: (value) => percent(value),
+          priority: 7,
+          reason: unlessSpend(),
+        }),
       ],
     },
     {
       id: "install",
       label: t("drawer.table.groupInstall"),
       columns: [
-        metricColumn("installs", t("drawer.table.installs"), (row) => row.installs, integer, installReason),
-        metricColumn("cpi", t("drawer.table.cpi"), (row) => row.cpi, usdCents, unlessSpend(installReason)),
+        metricColumn<T>({
+          id: "installs",
+          header: t("drawer.table.installs"),
+          pick: (row) => row.installs,
+          format: integer,
+          priority: 4,
+          reason: installReason,
+        }),
+        metricColumn<T>({
+          id: "cpi",
+          header: t("drawer.table.cpi"),
+          pick: (row) => row.cpi,
+          format: usdCents,
+          priority: 5,
+          reason: unlessSpend(installReason),
+        }),
         ...(extras.install ?? []),
       ],
     },
     {
       id: "d0",
       label: t("drawer.table.groupD0"),
-      columns: [
-        metricColumn("d0-ad", t("drawer.table.ads"), (row) => row.revenue_d0.ad, usd, cohortReason),
-        metricColumn("d0-iap", t("drawer.table.iap"), (row) => row.revenue_d0.iap, usd, cohortReason),
-        metricColumn("d0-sub", t("drawer.table.sub"), (row) => row.revenue_d0.sub, usd, cohortReason),
-        {
-          id: "d0-roas",
-          header: t("drawer.table.roas"),
-          cell: (row) => <RoasValue metric={row.roas_d0.counted} reason={unlessSpend(cohortReason)(row)} />,
-        },
-      ],
+      columns: [revenueColumn("d0", 9), roasColumn("d0", 3)],
     },
     {
       id: "dn",
       label: t("drawer.table.groupDn"),
-      columns: [
-        metricColumn("dn-revenue", t("drawer.table.revenue"), (row) => row.revenue_dn.counted, usd, cohortReason),
-        {
-          id: "dn-roas",
-          header: t("drawer.table.roas"),
-          cell: (row) => <RoasValue metric={row.roas_dn.counted} reason={unlessSpend(cohortReason)(row)} />,
-        },
-        ...(extras.dn ?? []),
-      ],
+      columns: [revenueColumn("dn", 6), roasColumn("dn", 2), ...(extras.dn ?? [])],
     },
   ];
 };

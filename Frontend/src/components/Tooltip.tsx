@@ -7,12 +7,14 @@ interface TooltipProps {
   children: ReactElement;
   side?: "top" | "right" | "bottom" | "left" | undefined;
   delayDuration?: number | undefined;
+  open?: boolean | undefined;
+  onOpenChange?: ((open: boolean) => void) | undefined;
 }
 
-export function Tooltip({ content, children, side = "top", delayDuration = 100 }: TooltipProps) {
+export function Tooltip({ content, children, side = "top", delayDuration = 100, open, onOpenChange }: TooltipProps) {
   return (
     <TooltipPrimitive.Provider delayDuration={delayDuration}>
-      <TooltipPrimitive.Root>
+      <TooltipPrimitive.Root {...(open === undefined ? {} : { open })} onOpenChange={onOpenChange}>
         <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
         <TooltipPrimitive.Portal>
           <TooltipPrimitive.Content

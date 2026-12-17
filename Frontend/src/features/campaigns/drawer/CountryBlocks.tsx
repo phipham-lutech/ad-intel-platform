@@ -86,16 +86,16 @@ function TopTable({ report }: { report: CountryReport }) {
             <th scope="col" className={`${head} text-right`}>
               {t("drawer.table.spend")}
             </th>
-            <th scope="col" className={`${head} w-[22%] min-w-24 text-left`}>
+            <th scope="col" className={`${head} hidden w-[22%] min-w-24 text-left @md:table-cell`}>
               {t("drawer.country.share")}
             </th>
-            <th scope="col" className={`${head} text-right`}>
+            <th scope="col" className={`${head} hidden text-right @xl:table-cell`}>
               {t("drawer.kpi.roasD0")}
             </th>
             <th scope="col" className={`${head} text-right`}>
               {t("drawer.kpi.roasDn")}
             </th>
-            <th scope="col" className={`${head} text-right`}>
+            <th scope="col" className={`${head} hidden text-right @2xl:table-cell`}>
               {t("drawer.table.installs")}
             </th>
           </tr>
@@ -111,7 +111,7 @@ function TopTable({ report }: { report: CountryReport }) {
                 <td className={`${cell} num`}>
                   <MetricCell metric={row.spend} format={usd} reason={spendReason} />
                 </td>
-                <td className={cell}>
+                <td className={`${cell} hidden @md:table-cell`}>
                   {share === undefined ? (
                     <PendingValue value={null} reason={spendReason} />
                   ) : (
@@ -128,13 +128,13 @@ function TopTable({ report }: { report: CountryReport }) {
                     </span>
                   )}
                 </td>
-                <td className={`${cell} num`}>
+                <td className={`${cell} num hidden @xl:table-cell`}>
                   <RoasValue metric={row.roas_d0.counted} reason={reasonFor(row)} />
                 </td>
                 <td className={`${cell} num`}>
                   <RoasValue metric={row.roas_dn.counted} reason={reasonFor(row)} />
                 </td>
-                <td className={`${cell} num`}>
+                <td className={`${cell} num hidden @2xl:table-cell`}>
                   <MetricCell metric={row.installs} format={integer} reason={t("drawer.delivery.pendingInstalls")} />
                 </td>
               </tr>

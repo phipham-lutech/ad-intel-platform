@@ -2,6 +2,7 @@ import { Check, Minus, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "./cn";
+import { InfoTip } from "./InfoTip";
 import { Tooltip } from "./Tooltip";
 
 import type { LucideIcon } from "lucide-react";
@@ -54,6 +55,20 @@ function GateMark({ status, size = "sm" }: GateMarkProps) {
 const detailOf = (gate: GateResult): string | null =>
   gate.actual !== undefined && gate.threshold !== undefined ? `${gate.actual} / ${gate.threshold}` : null;
 
+function GateExplanation({ gate, index }: { gate: GateResult; index: number }) {
+  const { t } = useTranslation("components");
+  const hasFigures = gate.actual !== undefined && gate.threshold !== undefined;
+  return (
+    <span className="flex flex-col gap-1 py-0.5 whitespace-normal">
+      <span className="font-semibold">{`G${String(index + 1)} ${t(`gate.${gate.key}`)} · ${t(`gate.${gate.status}`)}`}</span>
+      <span>{t(`gate.about.${gate.key}`)}</span>
+      {hasFigures ? (
+        <span className="num !text-left">{t("gate.current", { actual: gate.actual, threshold: gate.threshold })}</span>
+      ) : null}
+    </span>
+  );
+}
+
 export function GateChecklist({ gates, variant = "chips", className }: GateChecklistProps) {
   const { t } = useTranslation("components");
   const nameOf = (gate: GateResult): string => t(`gate.${gate.key}`);
@@ -68,7 +83,14 @@ export function GateChecklist({ gates, variant = "chips", className }: GateCheck
             className="grid grid-cols-[22px_1fr_auto] items-center gap-2.5 border-b border-border py-2.5 last:border-b-0"
           >
             <GateMark status={gate.status} size="md" />
-            <span className="text-body font-medium">{`G${String(index + 1)} ${nameOf(gate)}`}</span>
+            <span className="flex min-w-0 items-center gap-1">
+              <span className="text-body font-medium">{`G${String(index + 1)} ${nameOf(gate)}`}</span>
+              <InfoTip
+                label={t("gate.explain", { name: `G${String(index + 1)} ${nameOf(gate)}` })}
+                content={<GateExplanation gate={gate} index={index} />}
+                side="right"
+              />
+            </span>
             <span className="num text-label font-normal text-foreground-muted">
               {detailOf(gate) ?? <span aria-hidden="true">{statusOf(gate)}</span>}
               <span className="sr-only">{statusOf(gate)}</span>
