@@ -27,8 +27,13 @@ afterAll(() => {
   server.close();
 });
 
-const mount = async (url = "/insights") => {
-  const router = createAppRouter({ initialEntries: [url] });
+const withTab = (url: string): string => {
+  if (url.includes("tab=")) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}tab=lift`;
+};
+
+const mount = async (url = "/insights", tab = true) => {
+  const router = createAppRouter({ initialEntries: [tab ? withTab(url) : url] });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <I18nextProvider i18n={i18n}>
@@ -214,7 +219,7 @@ describe("insight review queue", () => {
   it("scopes the queue to the App filter in the URL", async () => {
     const router = await mount("/insights?app=7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b12");
     await within(queuePanel()).findByRole("list");
-    expect(router.state.location.search).toEqual({ app: "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b12" });
+    expect(router.state.location.search).toEqual({ app: "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b12", tab: "lift" });
     expect(tabCount("Chờ duyệt")).toBe("1");
   });
 });

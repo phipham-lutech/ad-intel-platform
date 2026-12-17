@@ -112,5 +112,95 @@
     "sample": "Mẫu {{withN}} có / {{withoutN}} không",
     "winRate": "Win Rate {{with}} so với {{without}}",
     "created": "Ngày tạo"
+  },
+  "tabs": {
+    "label": "Nội dung Insight",
+    "attributes": "Attribute Performance",
+    "pattern": "Winning Pattern",
+    "lift": "Insight & Lift"
+  },
+  "performance": {
+    "title": "Attribute Performance",
+    "description": "Spend và ROAS cộng dồn theo từng giá trị của Attribute, trên mọi Creative trong phạm vi lọc.",
+    "attributePicker": "Chọn Attribute",
+    "scopeSummary": "{{creatives}} Creative · Spend {{spend}} · ROAS {{roas}} (phủ {{coverage}}% Spend)",
+    "scopeSummaryPending": "{{creatives}} Creative · Spend {{spend}} · ROAS chưa có Cohort",
+    "tableCaption": "Hiệu quả theo giá trị của Attribute {{attribute}}",
+    "column": {
+      "value": "Giá trị",
+      "creatives": "Creative",
+      "spend": "Spend",
+      "roas": "ROAS",
+      "cpi": "CPI",
+      "ipm": "IPM",
+      "ctr": "CTR",
+      "hookRate": "Hook Rate"
+    },
+    "coverage": "phủ {{percent}}%",
+    "roasAbove": "ROAS cao hơn mức chung của phạm vi",
+    "roasBelow": "ROAS thấp hơn mức chung của phạm vi",
+    "roasPending": "Chưa có Cohort để tính ROAS",
+    "unknownTip": "Creative chưa có giá trị đủ tin cậy cho Attribute này (nhập tay hoặc Confidence từ 0.90)",
+    "empty": "Chưa có Creative có Spend trong phạm vi này",
+    "emptyHint": "Thử đổi khoảng ngày hoặc bộ lọc App, OS, Ad Platform.",
+    "unknownHeavy": "Phần lớn Spend chưa có giá trị tin cậy cho {{attribute}}",
+    "unknownHeavyHint": "{{percent}}% Spend nằm ở nhóm Chưa xác định. Chỉ giá trị nhập tay hoặc Confidence từ 0.90 được tính.",
+    "openRow": "Xem Creative có {{attribute}} là {{value}}"
+  },
+  "pattern": {
+    "title": "Winning Pattern",
+    "note": "Mô tả, không phải kiểm định: so tỷ lệ ở Top Creative với toàn bộ Creative của App.",
+    "needApp": "Chọn một App để xem Winning Pattern",
+    "needAppHint": "Winning Pattern so Top Creative với toàn bộ Creative của một App (Store ID).",
+    "appPicker": "App",
+    "appPlaceholder": "Chọn App",
+    "rankingLabel": "Xếp theo",
+    "minSpend": "Spend tối thiểu",
+    "summary": "Top {{topN}} / {{candidates}} Creative theo {{metric}}",
+    "tableCaption": "Giá trị điển hình của từng Attribute ở Top Creative",
+    "column": {
+      "attribute": "Attribute",
+      "typical": "Giá trị điển hình",
+      "top": "Ở Top",
+      "all": "Ở toàn bộ",
+      "index": "Index",
+      "roas": "ROAS nhóm Top"
+    },
+    "none": "Không nổi bật",
+    "share": "{{count}}/{{total}} · {{percent}}%",
+    "detail": {
+      "title": "Mọi giá trị của {{attribute}}",
+      "hint": "Chọn một dòng Attribute để xem mọi giá trị của nó.",
+      "caption": "Top so với toàn bộ cho từng giá trị của {{attribute}}",
+      "value": "Giá trị",
+      "top": "Top",
+      "all": "Toàn bộ",
+      "index": "Index",
+      "typicalMark": "điển hình"
+    },
+    "hook": {
+      "title": "Hook Timing",
+      "caption": "Hook xuất hiện ở giây thứ mấy: khoảng p25–p75 và trung vị",
+      "top": "Top",
+      "all": "Toàn bộ",
+      "summary": "Top: {{topMedian}}s ({{topRange}}) · Toàn bộ: {{allMedian}}s ({{allRange}})",
+      "none": "Chưa đủ Creative có Hook Timing đáng tin",
+      "axis": "Trục giây từ 0 đến {{max}}",
+      "interval": "{{group}}: trung vị {{median}}s, từ {{low}}s đến {{high}}s"
+    },
+    "topCreatives": {
+      "title": "Top Creative",
+      "empty": "Chưa có Creative nào để hiển thị",
+      "open": "Mở Creative {{name}}",
+      "spend": "Spend {{spend}}",
+      "list": "Top Creative theo {{metric}}"
+    },
+    "insufficient": {
+      "title": "Chưa đủ Creative để so sánh",
+      "too_few_candidates": "Chỉ có {{candidates}} Creative đạt Spend tối thiểu và có {{metric}}, cần ít nhất 8.",
+      "hook_rate_needs_one_platform": "Hook Rate chỉ tính khi lọc đúng một Ad Platform.",
+      "rankBySpend": "Xếp theo Spend"
+    },
+    "notFound": "Không tìm thấy App này"
   }
 }
