@@ -67,6 +67,7 @@ export interface DataTableProps<T extends RowData> {
   sort?: DataTableSort | null | undefined;
   onSortChange?: ((sort: DataTableSort | null) => void) | undefined;
   onRowClick?: ((row: T) => void) | undefined;
+  isRowClickable?: ((row: T) => boolean) | undefined;
   busy?: boolean | undefined;
   layout?: "fill" | "even" | undefined;
   selection?: DataTableSelection | undefined;
@@ -148,6 +149,7 @@ export function DataTable<T extends RowData>({
   sort,
   onSortChange,
   onRowClick,
+  isRowClickable,
   busy = false,
   layout = "even",
   selection,
@@ -243,61 +245,64 @@ export function DataTable<T extends RowData>({
       </tr>
     );
   } else {
-    body = tableRows.map((row) => (
-      <tr
-        key={row.id}
-        tabIndex={onRowClick ? 0 : undefined}
-        onClick={
-          onRowClick
-            ? () => {
-                onRowClick(row.original);
-              }
-            : undefined
-        }
-        onKeyDown={
-          onRowClick
-            ? (event) => {
-                onRowKeyDown(event, row.original);
-              }
-            : undefined
-        }
-        aria-selected={selection ? selection.selectedIds.has(row.id) : undefined}
-        className={cn("group transition-opacity", onRowClick && "cursor-pointer", busy && "opacity-60")}
-      >
-        {selection ? (
-          <td className="sticky left-0 z-[1] h-[var(--table-row-height)] w-9 border-b border-border bg-surface px-2.5 group-hover:bg-background">
-            <input
-              type="checkbox"
-              aria-label={t("table.selectRow", { name: nameOf(row.original, row.id) })}
-              checked={selection.selectedIds.has(row.id)}
-              onChange={() => {
-                toggleRow(row.id);
-              }}
-              onClick={(event) => {
-                event.stopPropagation();
-              }}
-              className="size-[15px] accent-primary"
-            />
-          </td>
-        ) : null}
-        {row.getAllCells().map((cell) => {
-          const column = columnById.get(cell.column.id);
-          return (
-            <td
-              key={cell.id}
-              className={cn(
-                "h-[var(--table-row-height)] border-b border-border px-2.5 text-table whitespace-nowrap group-hover:bg-background",
-                column?.align === "right" && "num",
-                column?.sticky && cn("sticky z-[1] bg-surface", stickyLeft),
-                column?.className,
-              )}
-            >
-              <table.FlexRender cell={cell} />
+    body = tableRows.map((row) => {
+      const clickable = onRowClick !== undefined && (isRowClickable?.(row.original) ?? true);
+      return (
+        <tr
+          key={row.id}
+          tabIndex={clickable ? 0 : undefined}
+          onClick={
+            clickable
+              ? () => {
+                  onRowClick(row.original);
+                }
+              : undefined
+          }
+          onKeyDown={
+            clickable
+              ? (event) => {
+                  onRowKeyDown(event, row.original);
+                }
+              : undefined
+          }
+          aria-selected={selection ? selection.selectedIds.has(row.id) : undefined}
+          className={cn("group transition-opacity", clickable && "cursor-pointer", busy && "opacity-60")}
+        >
+          {selection ? (
+            <td className="sticky left-0 z-[1] h-[var(--table-row-height)] w-9 border-b border-border bg-surface px-2.5 group-hover:bg-background">
+              <input
+                type="checkbox"
+                aria-label={t("table.selectRow", { name: nameOf(row.original, row.id) })}
+                checked={selection.selectedIds.has(row.id)}
+                onChange={() => {
+                  toggleRow(row.id);
+                }}
+                onClick={(event) => {
+                  event.stopPropagation();
+                }}
+                className="size-[15px] accent-primary"
+              />
             </td>
-          );
-        })}
-      </tr>
-    ));
+          ) : null}
+          {row.getAllCells().map((cell) => {
+            const column = columnById.get(cell.column.id);
+            return (
+              <td
+                key={cell.id}
+                className={cn(
+                  "h-[var(--table-row-height)] border-b border-border px-2.5 text-table whitespace-nowrap group-hover:bg-background",
+                  column?.align === "right" && "num",
+                  column?.sticky && cn("sticky z-[1] bg-surface", stickyLeft),
+                  column?.className,
+                )}
+              >
+                <table.FlexRender cell={cell} />
+              </td>
+            );
+          })}
+        </tr>
+      );
+    });
   }
 
   return (
