@@ -308,6 +308,20 @@ const SEEDS: Seed[] = [
   },
 ];
 
+const LABEL_MOMENTUM: Record<Schemas["Label"], number> = {
+  winner: 100,
+  candidate: 67,
+  learning: 33,
+  fatigued: 0,
+  underperform: 0,
+};
+
+const opportunityOf = (seed: Seed): string | null => {
+  if (seed.score === null) return null;
+  const headroom = Math.max(0, 100 - Math.min(100, Number(seed.spend) / 450));
+  return (0.5 * seed.score + 0.3 * headroom + 0.2 * LABEL_MOMENTUM[seed.label]).toFixed(2);
+};
+
 export const CAMPAIGNS: Schemas["CampaignRow"][] = SEEDS.map((seed) => ({
   id: `5e9d0c00-0000-4000-8000-0000000000${seed.id.slice(1)}`,
   name: seed.name,
@@ -319,6 +333,7 @@ export const CAMPAIGNS: Schemas["CampaignRow"][] = SEEDS.map((seed) => ({
   cpi: metric(seed.cpi),
   roas_d7: metric(seed.roasD7),
   score: seed.score === null ? null : seed.score.toFixed(2),
+  opportunity: opportunityOf(seed),
   gates: buildGates(seed.gates, [
     String(seed.activeDays),
     money(seed.spend),

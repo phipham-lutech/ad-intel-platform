@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 
 import { filtersToSearch, parseFilters } from "../components/filters";
+import { isLabel } from "../components/LabelBadge";
 import { PROFILE_PATH } from "../features/account/paths";
 import { LOGIN_PATH, TWO_FACTOR_PATH } from "../features/auth/paths";
 import { CampaignDetailPage } from "../features/campaigns/CampaignDetailPage";
@@ -20,6 +21,7 @@ import { RootLayout } from "./RootLayout";
 import { RouteError } from "./RouteError";
 
 import type { FilterSearch } from "../components/filters";
+import type { Label } from "../components/LabelBadge";
 import type { RouterHistory } from "@tanstack/react-router";
 
 const FILTER_KEYS: (keyof FilterSearch)[] = ["app", "os", "platform", "range"];
@@ -32,14 +34,25 @@ const rootRoute = createRootRoute({
 
 const overviewRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: OverviewPage });
 const CAMPAIGN_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
+const MAX_QUERY_LENGTH = 120;
+
+interface CampaignsSearch {
+  campaign?: string | undefined;
+  label?: Label | undefined;
+  q?: string | undefined;
+}
 
 const campaignsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/campaigns",
   component: CampaignsPage,
-  validateSearch: (search: Record<string, unknown>): { campaign?: string | undefined } => {
-    const campaign = search["campaign"];
-    return typeof campaign === "string" && CAMPAIGN_ID_PATTERN.test(campaign) ? { campaign } : {};
+  validateSearch: (search: Record<string, unknown>): CampaignsSearch => {
+    const { campaign, label, q } = search;
+    return {
+      ...(typeof campaign === "string" && CAMPAIGN_ID_PATTERN.test(campaign) ? { campaign } : {}),
+      ...(isLabel(label) ? { label } : {}),
+      ...(typeof q === "string" && q.trim() !== "" ? { q: q.slice(0, MAX_QUERY_LENGTH) } : {}),
+    };
   },
 });
 const campaignDetailRoute = createRoute({

@@ -80,7 +80,14 @@ export function FormulaPage() {
       {
         id: "scope",
         header: t("versions.columns.scope"),
-        cell: (row) => <span className="font-medium">{scopeLabel(row)}</span>,
+        cell: (row) => (
+          <span className="flex flex-col items-start gap-0.5">
+            <span className="font-medium">{scopeLabel(row)}</span>
+            {row.created_by === null ? (
+              <span className="text-caption text-foreground-muted">{t("versions.systemPreset")}</span>
+            ) : null}
+          </span>
+        ),
       },
       {
         id: "status",

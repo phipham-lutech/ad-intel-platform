@@ -217,6 +217,7 @@ export const SEED_UNMAPPED = (): Schemas["CampaignRow"][] => {
     roas_d7: empty,
     gates: [],
     label: null,
+    opportunity: null,
     platform_only: false,
     score: null,
     spend: "0.0000",

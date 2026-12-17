@@ -1,21 +1,20 @@
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
-import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { LABELS } from "../../components/LabelBadge";
+import { useApps } from "../../app/api";
+import { DEFAULT_FILTERS, filtersToSearch } from "../../components/filters";
 import { PageHeader } from "../../components/PageHeader";
-import { Tabs } from "../../components/Tabs";
 
 import { CampaignTable } from "./CampaignTable";
+import { CampaignToolbar } from "./CampaignToolbar";
 import { CampaignDrawer } from "./drawer/CampaignDrawer";
 import { DEFAULT_SORT, PAGE_SIZE, useCampaignList } from "./useCampaignList";
 import { useGlobalFilters } from "./useGlobalFilters";
 
+import type { FilterSearch, FilterState } from "../../components/filters";
 import type { Label } from "../../components/LabelBadge";
 import type { ListSort } from "./useCampaignList";
-
-type Tab = Label | "all";
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -45,28 +44,62 @@ const useCampaignDrawer = () => {
   };
 };
 
-const isTab = (value: string): value is Tab => value === "all" || LABELS.some((label) => label === value);
-
-export function CampaignsPage() {
-  const { t } = useTranslation("campaigns");
-  const { t: tc } = useTranslation("components");
+const useListFilters = () => {
+  const { label, q } = useSearch({ from: "/campaigns" });
+  const navigate = useNavigate({ from: "/campaigns" });
   const filters = useGlobalFilters();
-  const [tab, setTab] = useState<Tab>("all");
-  const [sort, setSort] = useState<ListSort>(DEFAULT_SORT);
-  const [draft, setDraft] = useState("");
-  const [search, setSearch] = useState("");
+  const activeLabel: Label | "all" = label ?? "all";
+  const [draft, setDraft] = useState(q ?? "");
+  const [search, setSearch] = useState(q ?? "");
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      setSearch(draft.trim());
+      const next = draft.trim();
+      setSearch(next);
+      void navigate({
+        search: (previous) => ({ ...previous, q: next === "" ? undefined : next }),
+        replace: true,
+      });
     }, SEARCH_DEBOUNCE_MS);
     return () => {
       clearTimeout(timer);
     };
-  }, [draft]);
+  }, [draft, navigate]);
+
+  const filterSearch = (next: FilterState): FilterSearch => filtersToSearch(next);
+  const filtersAreDefault = JSON.stringify(filters) === JSON.stringify(DEFAULT_FILTERS);
+
+  return {
+    filters,
+    label: activeLabel,
+    draft,
+    search,
+    setDraft,
+    canClear: !filtersAreDefault || label !== undefined || draft !== "",
+    setFilters: (next: FilterState) => {
+      void navigate({ search: (previous) => ({ ...previous, ...filterSearch(next) }) });
+    },
+    setLabel: (next: Label | "all") => {
+      void navigate({ search: (previous) => ({ ...previous, label: next === "all" ? undefined : next }) });
+    },
+    clear: () => {
+      setDraft("");
+      setSearch("");
+      void navigate({
+        search: (previous) => ({ ...previous, ...filterSearch(DEFAULT_FILTERS), label: undefined, q: undefined }),
+      });
+    },
+  };
+};
+
+export function CampaignsPage() {
+  const { t } = useTranslation("campaigns");
+  const apps = useApps();
+  const toolbar = useListFilters();
+  const [sort, setSort] = useState<ListSort>(DEFAULT_SORT);
 
   const drawer = useCampaignDrawer();
-  const list = useCampaignList(filters, tab, sort, search);
+  const list = useCampaignList(toolbar.filters, toolbar.label, sort, toolbar.search);
   const { query } = list;
   const rows = query.data?.items ?? [];
 
@@ -75,40 +108,20 @@ export function CampaignsPage() {
 
   const from = rows.length === 0 ? 0 : list.page * PAGE_SIZE + 1;
 
-  const tabs = [
-    { value: "all", label: t("tabs.all") },
-    ...LABELS.map((label) => ({ value: label, label: tc(`label.${label}`) })),
-  ];
-
   return (
     <div className="flex flex-col gap-4">
       <PageHeader title={t("title")} meta={[t("meta.cohort")]} />
       <section aria-label={t("table.caption")} className="min-w-0 rounded-panel border border-border bg-surface">
-        <Tabs
-          items={tabs}
-          value={tab}
-          ariaLabel={t("tabs.label")}
-          onValueChange={(value) => {
-            if (isTab(value)) setTab(value);
-          }}
-          trailing={
-            <label className="relative block">
-              <span className="sr-only">{t("search.label")}</span>
-              <Search
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-foreground-muted"
-              />
-              <input
-                type="search"
-                value={draft}
-                placeholder={t("search.placeholder")}
-                onChange={(event) => {
-                  setDraft(event.target.value);
-                }}
-                className="h-8 w-52 rounded-control border border-border-strong bg-surface pr-2.5 pl-8 text-table placeholder:text-foreground-subtle hover:border-foreground-subtle"
-              />
-            </label>
-          }
+        <CampaignToolbar
+          filters={toolbar.filters}
+          onFiltersChange={toolbar.setFilters}
+          apps={apps.data ?? []}
+          label={toolbar.label}
+          onLabelChange={toolbar.setLabel}
+          search={toolbar.draft}
+          onSearchChange={toolbar.setDraft}
+          canClear={toolbar.canClear}
+          onClear={toolbar.clear}
         />
         <CampaignTable
           rows={rows}

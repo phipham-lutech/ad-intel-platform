@@ -7,6 +7,8 @@ export type Label = "winner" | "candidate" | "learning" | "fatigued" | "underper
 
 export const LABELS: readonly Label[] = ["winner", "candidate", "learning", "fatigued", "underperform"];
 
+export const isLabel = (value: unknown): value is Label => LABELS.some((label) => label === value);
+
 const LABEL_STYLES: Record<Label, string> = {
   winner: "bg-success-soft text-success",
   candidate: "bg-primary-soft text-primary-soft-fg",

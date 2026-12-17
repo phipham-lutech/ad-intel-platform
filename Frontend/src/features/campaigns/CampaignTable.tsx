@@ -29,7 +29,7 @@ interface CampaignTableProps {
   onOpen: (row: Row) => void;
 }
 
-const SORTABLE = new Set<string>(["name", "spend", "cpi", "roas_d7", "score"]);
+const SORTABLE = new Set<string>(["name", "spend", "cpi", "roas_d7", "score", "opportunity"]);
 
 const isPlainClick = (event: MouseEvent): boolean =>
   event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
@@ -46,7 +46,7 @@ export function CampaignTable({ rows, status, sort, onSortChange, pagination, on
       header: t("table.name"),
       sortable: true,
       sticky: true,
-      className: "max-w-[240px] min-w-[200px]",
+      className: "w-full max-w-0 min-w-[180px] lg:min-w-[260px]",
       cell: (row) => (
         <div className="min-w-0">
           <Link
@@ -74,17 +74,18 @@ export function CampaignTable({ rows, status, sort, onSortChange, pagination, on
     {
       id: "label",
       header: t("table.label"),
-      className: "max-w-[120px]",
+      className: "w-[132px]",
       cell: (row) =>
         row.label === null ? (
-          <PendingValue value={null} />
+          <PendingValue value={null} reason={t("table.pendingLabel")} />
         ) : (
-          <LabelBadge label={row.label} platformOnly={row.platform_only} className="flex-wrap" />
+          <LabelBadge label={row.label} platformOnly={row.platform_only} />
         ),
     },
     {
       id: "platform",
       header: t("table.platform"),
+      className: "w-[104px]",
       cell: (row) => (
         <div className="min-w-0">
           <PlatformTag platform={row.platform} />
@@ -95,6 +96,7 @@ export function CampaignTable({ rows, status, sort, onSortChange, pagination, on
     {
       id: "spend",
       header: t("table.spend"),
+      className: "w-[96px]",
       align: "right",
       sortable: true,
       cell: (row) => formatUsd(row.spend),
@@ -102,6 +104,7 @@ export function CampaignTable({ rows, status, sort, onSortChange, pagination, on
     {
       id: "cpi",
       header: t("table.cpi"),
+      className: "w-[84px]",
       align: "right",
       sortable: true,
       cell: (row) => (
@@ -111,6 +114,7 @@ export function CampaignTable({ rows, status, sort, onSortChange, pagination, on
     {
       id: "roas_d7",
       header: t("table.roasD7"),
+      className: "w-[96px]",
       align: "right",
       sortable: true,
       cell: (row) => (
@@ -120,14 +124,36 @@ export function CampaignTable({ rows, status, sort, onSortChange, pagination, on
     {
       id: "score",
       header: t("table.score"),
+      className: "w-[120px]",
       sortable: true,
-      cell: (row) => <ScoreBar score={toScore(row.score)} />,
+      cell: (row) => <ScoreBar score={toScore(row.score)} pendingReason={t("table.pendingScore")} />,
+    },
+    {
+      id: "opportunity",
+      header: t("table.opportunity"),
+      headerTip: t("table.opportunityTip"),
+      className: "w-[132px]",
+      sortable: true,
+      cell: (row) => (
+        <ScoreBar
+          score={toScore(row.opportunity)}
+          label={t("table.opportunityLabel")}
+          fillClassName="bg-accent"
+          pendingReason={t("table.pendingOpportunity")}
+        />
+      ),
     },
     {
       id: "gates",
       header: t("table.gates"),
       headerTip: t("table.gatesTip"),
-      cell: (row) => <GateChecklist gates={toDisplayGates(row.gates)} />,
+      className: "w-[132px]",
+      cell: (row) =>
+        row.gates.length === 0 ? (
+          <PendingValue value={null} reason={t("table.pendingGates")} />
+        ) : (
+          <GateChecklist gates={toDisplayGates(row.gates)} />
+        ),
     },
   ];
 

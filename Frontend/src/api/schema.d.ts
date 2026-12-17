@@ -1244,6 +1244,9 @@ export interface components {
       latest_recommendation: components["schemas"]["RecommendationRef"] | null;
       // @example BS_AND_VN_AEO_1212
       name: string;
+      // @description 0-100, how worth it is to add budget. Null when there is no score.
+      // @example 68.50
+      opportunity: string | null;
       // @example android
       os: components["schemas"]["Os"];
       // @example meta
@@ -1279,6 +1282,9 @@ export interface components {
       label: components["schemas"]["Label"] | null;
       // @example BS_AND_VN_AEO_1212
       name: string;
+      // @description 0-100, how worth it is to add budget. Null when there is no score.
+      // @example 68.50
+      opportunity: string | null;
       // @example android
       os: components["schemas"]["Os"];
       // @example meta
@@ -1292,7 +1298,7 @@ export interface components {
       spend: string;
     };
     // @enum {string}
-    CampaignSort: "spend" | "cpi" | "roas_d7" | "score" | "name";
+    CampaignSort: "spend" | "cpi" | "roas_d7" | "score" | "opportunity" | "name";
     ChangePasswordRequest: {
       // Format: password
       // @example old password
@@ -1796,6 +1802,8 @@ export interface components {
       id: string;
       // @example candidate
       label: components["schemas"]["Label"];
+      // @example 68.50
+      opportunity: string | null;
       // @example android
       os: components["schemas"]["Os"];
       // @example 18
@@ -1844,7 +1852,7 @@ export interface components {
       app_id: string | null;
       // Format: uuid
       // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
-      created_by: string;
+      created_by: string | null;
       // Format: uuid
       // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
       id: string;
@@ -3601,6 +3609,7 @@ export interface operations {
           //             "pending": false
           //           },
           //           "score": "74.20",
+          //           "opportunity": "68.50",
           //           "gates": [
           //             {
           //               "gate": "g2_spend",
@@ -3674,6 +3683,7 @@ export interface operations {
           //         "pending": false
           //       },
           //       "score": "74.20",
+          //       "opportunity": "68.50",
           //       "gates": [
           //         {
           //           "gate": "g2_spend",
@@ -3696,6 +3706,7 @@ export interface operations {
           //         "formula_version_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //         "peer_size": 18,
           //         "score": "74.20",
+          //         "opportunity": "68.50",
           //         "label": "candidate",
           //         "data_trust": "91.4",
           //         "platform_only": false,
@@ -4636,6 +4647,7 @@ export interface operations {
           //           "formula_version_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //           "peer_size": 18,
           //           "score": "74.20",
+          //           "opportunity": "68.50",
           //           "label": "candidate",
           //           "data_trust": "91.4",
           //           "platform_only": false,
@@ -4970,6 +4982,7 @@ export interface operations {
           //           "formula_version_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //           "peer_size": 18,
           //           "score": "74.20",
+          //           "opportunity": "68.50",
           //           "label": "candidate",
           //           "data_trust": "91.4",
           //           "platform_only": false,
@@ -5597,6 +5610,7 @@ export interface operations {
           //           "formula_version_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //           "peer_size": 18,
           //           "score": "74.20",
+          //           "opportunity": "68.50",
           //           "label": "candidate",
           //           "data_trust": "91.4",
           //           "platform_only": false,
@@ -5929,6 +5943,7 @@ export interface operations {
           //           "formula_version_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //           "peer_size": 18,
           //           "score": "74.20",
+          //           "opportunity": "68.50",
           //           "label": "candidate",
           //           "data_trust": "91.4",
           //           "platform_only": false,

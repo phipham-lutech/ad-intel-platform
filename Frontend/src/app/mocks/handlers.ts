@@ -25,7 +25,7 @@ const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
 const MAX_DELAY_MS = 3000;
 const LABELS: readonly Schemas["Label"][] = ["winner", "candidate", "learning", "fatigued", "underperform"];
-const SORT_KEYS: readonly CampaignSort[] = ["spend", "cpi", "roas_d7", "score", "name"];
+const SORT_KEYS: readonly CampaignSort[] = ["spend", "cpi", "roas_d7", "score", "opportunity", "name"];
 const ME_ID = "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b01";
 
 const errorBody = (code: string): Schemas["ErrorResponse"] => ({ code, params: {} });
@@ -68,6 +68,8 @@ const sortValue = (row: CampaignRow, key: CampaignSort): string | number | null 
       return row.roas_d7.pending ? null : Number(row.roas_d7.value);
     case "score":
       return row.score === null ? null : Number(row.score);
+    case "opportunity":
+      return row.opportunity === null ? null : Number(row.opportunity);
   }
 };
 

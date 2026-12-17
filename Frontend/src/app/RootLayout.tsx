@@ -16,6 +16,8 @@ import type { NavGroup, NavLinkRenderer } from "../components/AppShell";
 import type { FilterSearch, FilterState } from "../components/filters";
 import type { NavGroupDefinition } from "./nav";
 
+const CAMPAIGNS_PATH = "/campaigns";
+
 const renderRouterLink: NavLinkRenderer = ({ item, className, ariaLabel, onClick, children }) => (
   <Link
     to={toAppPath(item.to)}
@@ -57,7 +59,11 @@ function ShellLayout() {
       navGroups={NAV_GROUPS.map(toGroup)}
       activeKey={activeKeyFor(pathname)}
       renderLink={renderRouterLink}
-      filters={<FilterBar value={filters} onChange={onFiltersChange} apps={apps.data ?? []} />}
+      filters={
+        pathname === CAMPAIGNS_PATH ? null : (
+          <FilterBar value={filters} onChange={onFiltersChange} apps={apps.data ?? []} />
+        )
+      }
       headerRight={<HeaderStatus filters={filters} />}
       account={<AccountMenu />}
     >

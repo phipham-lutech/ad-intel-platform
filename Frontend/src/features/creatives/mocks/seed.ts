@@ -159,6 +159,7 @@ const buildEvaluations = (
         threshold: ["7", "2500", "400", "82", "68"][gateIndex] ?? null,
       })),
       label,
+      opportunity: null,
       os,
       peer_size: 12 + position * 6 + (index % 5),
       platform,

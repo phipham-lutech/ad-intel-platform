@@ -3,10 +3,6 @@
   "meta": {
     "cohort": "Cohort D7"
   },
-  "tabs": {
-    "label": "Lọc theo Label",
-    "all": "Tất cả"
-  },
   "search": {
     "label": "Tìm campaign",
     "placeholder": "Tìm campaign…"
@@ -19,6 +15,9 @@
     "cpi": "CPI",
     "roasD7": "ROAS D7",
     "score": "Score",
+    "opportunity": "Opportunity",
+    "opportunityTip": "50% Score + 30% Headroom + 20% Momentum. Headroom: chi ít hơn Peer Group thì còn nhiều dư địa. Momentum: 3 ngày gần nhất ROAS không giảm.",
+    "opportunityLabel": "Opportunity",
     "gates": "Gates",
     "gatesTip": "Days · Spend · Installs · Trust · Stability",
     "label": "Label",
@@ -26,9 +25,13 @@
     "pendingRoas": "Cohort chưa đủ D7",
     "nullTip": "Không tính được vì mẫu số bằng 0",
     "emptyTitle": "Không có Campaign",
-    "emptyHint": "Đổi bộ lọc App, OS, nền tảng hoặc Label",
+    "emptyHint": "Đổi bộ lọc hoặc xoá bộ lọc để xem lại toàn bộ Campaign",
     "emptyUnmapped": "Chưa gán App",
-    "open": "Mở {{name}}"
+    "open": "Mở {{name}}",
+    "pendingLabel": "Evaluation chưa chạy: App chưa có Formula Version active hoặc chưa đủ dữ liệu",
+    "pendingScore": "Chưa có Evaluation hoặc Peer Group < 5 · chưa chấm",
+    "pendingOpportunity": "Opportunity chỉ tính khi đã có Score",
+    "pendingGates": "Chưa có Evaluation nên chưa có kết quả Gate"
   },
   "detail": {
     "back": "Chiến dịch",
@@ -246,5 +249,11 @@
       "age": "Tuổi",
       "ageTip": "Tuổi Cohort lớn nhất đã có của ngày install"
     }
+  },
+  "toolbar": {
+    "group": "Bộ lọc Campaign",
+    "label": "Label",
+    "allLabels": "Mọi Label",
+    "clear": "Xoá bộ lọc"
   }
 }

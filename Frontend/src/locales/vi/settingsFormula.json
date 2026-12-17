@@ -14,6 +14,7 @@
       "actions": "Thao tác"
     },
     "scopeAll": "Mặc định (mọi App)",
+    "systemPreset": "Preset hệ thống",
     "status": {
       "draft": "Nháp",
       "active": "Đang dùng",

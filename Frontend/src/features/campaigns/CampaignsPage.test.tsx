@@ -73,16 +73,102 @@ describe("CampaignsPage", () => {
     expect(cell).not.toHaveTextContent("Pending");
   });
 
-  it("filters by Label tab through the API", async () => {
-    const user = userEvent.setup();
+  it("has no Label tabs and puts every filter in one toolbar above the table", async () => {
     await mountApp("/campaigns");
     await table();
-    await user.click(screen.getByRole("tab", { name: "fatigued" }));
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    const toolbar = screen.getByRole("search", { name: "Bộ lọc Campaign" });
+    for (const name of ["Tìm campaign", "Label", "App", "OS", "Ad Platform", "Khoảng ngày"]) {
+      expect(within(toolbar).getByRole(name === "Tìm campaign" ? "searchbox" : "combobox", { name })).toBeVisible();
+    }
+    expect(within(toolbar).queryByRole("button", { name: "Xoá bộ lọc" })).not.toBeInTheDocument();
+  });
+
+  it("filters by Label through the API and clears every filter again", async () => {
+    const user = userEvent.setup();
+    const labels: (string | null)[] = [];
+    server.use(
+      http.get("*/api/v1/campaigns", ({ request }) => {
+        labels.push(new URL(request.url).searchParams.get("label"));
+        return undefined;
+      }),
+    );
+    await mountApp("/campaigns");
+    await table();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Label" }), "fatigued");
     await waitFor(() => {
       const rows = screen.getAllByRole("row").slice(1);
       expect(rows).toHaveLength(2);
       for (const row of rows) expect(row).toHaveTextContent("fatigued");
     });
+    expect(labels).toContain("fatigued");
+
+    await user.click(screen.getByRole("button", { name: "Xoá bộ lọc" }));
+    await waitFor(() => {
+      expect(screen.getByRole("combobox", { name: "Label" })).toHaveValue("all");
+      expect(screen.getAllByRole("row").slice(1).length).toBeGreaterThan(2);
+    });
+    expect(screen.queryByRole("button", { name: "Xoá bộ lọc" })).not.toBeInTheDocument();
+  });
+
+  it("restores the Label and the search text from the URL", async () => {
+    await mountApp("/campaigns?label=winner&q=BJ_");
+    await table();
+    expect(screen.getByRole("combobox", { name: "Label" })).toHaveValue("winner");
+    expect(screen.getByRole("searchbox", { name: "Tìm campaign" })).toHaveValue("BJ_");
+    expect(screen.getByRole("button", { name: "Xoá bộ lọc" })).toBeInTheDocument();
+  });
+
+  it("shows Opportunity next to Score and a dash with a reason when there is no Evaluation", async () => {
+    server.use(
+      http.get("*/api/v1/campaigns", () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "5e9d0c00-0000-4000-8000-000000000001",
+              name: "EVALUATED_ROW",
+              platform: "meta",
+              os: "android",
+              app_id: null,
+              app_name: null,
+              spend: "10.0000",
+              cpi: { pending: true, value: null },
+              roas_d7: { pending: true, value: null },
+              score: "82.00",
+              opportunity: "64.50",
+              gates: [],
+              label: "candidate",
+              platform_only: false,
+            },
+            {
+              id: "5e9d0c00-0000-4000-8000-000000000002",
+              name: "NOT_EVALUATED_ROW",
+              platform: "meta",
+              os: "android",
+              app_id: null,
+              app_name: null,
+              spend: "10.0000",
+              cpi: { pending: true, value: null },
+              roas_d7: { pending: true, value: null },
+              score: null,
+              opportunity: null,
+              gates: [],
+              label: null,
+              platform_only: false,
+            },
+          ],
+          next_cursor: null,
+        }),
+      ),
+    );
+    await mountApp("/campaigns");
+    const element = await table();
+    const [evaluated, missing] = dataRows(element) as [HTMLElement, HTMLElement];
+    expect(within(evaluated).getByRole("meter", { name: "Opportunity" })).toHaveAttribute("aria-valuenow", "64.5");
+    expect(within(evaluated).getByRole("meter", { name: "Score" })).toHaveAttribute("aria-valuenow", "82");
+    expect(evaluated).toHaveTextContent("candidate");
+    expect(within(missing).queryByRole("meter")).not.toBeInTheDocument();
+    expect(within(missing).getAllByText("Pending").length).toBeGreaterThanOrEqual(4);
   });
 
   it("asks the API for the clicked sort column and flips the order on the second click", async () => {
@@ -106,6 +192,10 @@ describe("CampaignsPage", () => {
     await user.click(screen.getByRole("button", { name: "Sắp xếp CPI" }));
     await waitFor(() => {
       expect(seen).toContain("cpi:desc");
+    });
+    await user.click(screen.getByRole("button", { name: "Sắp xếp Opportunity" }));
+    await waitFor(() => {
+      expect(seen).toContain("opportunity:asc");
     });
   });
 
