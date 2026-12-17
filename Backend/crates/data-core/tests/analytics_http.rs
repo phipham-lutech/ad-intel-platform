@@ -14,12 +14,14 @@ use contracts::analytics_overview_v1::AnalyticsOverview;
 use data_core::http::analytics::{AnalyticsConfig, Availability, connect_pool, unavailable_router};
 use serde_json::json;
 
-const ENDPOINTS: [&str; 5] = [
+const ENDPOINTS: [&str; 7] = [
     "overview",
     "campaign-list",
     "campaign-detail",
     "creative-list",
     "cohort-curve",
+    "attribute-performance",
+    "winning-pattern",
 ];
 
 async fn scenario() -> Option<(TestDb, axum::Router)> {

@@ -75,13 +75,7 @@ fn parse_cohort_age(text: &str) -> Result<CohortAge, LiftStoreError> {
 }
 
 fn parse_source(text: &str) -> Result<AttributeSource, LiftStoreError> {
-    match text {
-        "manual" => Ok(AttributeSource::Manual),
-        "enrichment" => Ok(AttributeSource::Enrichment),
-        "naming" => Ok(AttributeSource::Naming),
-        "ai" => Ok(AttributeSource::Ai),
-        _ => Err(unknown("source", text)),
-    }
+    AttributeSource::parse(text).ok_or_else(|| unknown("source", text))
 }
 
 fn unknown(column: &'static str, value: &str) -> LiftStoreError {
