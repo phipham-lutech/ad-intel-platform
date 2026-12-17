@@ -224,8 +224,17 @@ _Avoid_: Potential, scale score
 ## Tri thức Creative
 
 **Creative Attribute**:
-Một đặc điểm của Creative (format, concept, hook type, hook length, pace, CTA, ratio, audience, proof, opening visual).
+Một đặc điểm của Creative (format, concept, hook type, Hook Timing, character, pace, CTA, ratio, audience, proof,
+opening visual).
 _Avoid_: Tag, feature, DNA
+
+**Hook Timing**:
+Giây mà hook chính xuất hiện, tính từ đầu video (Creative Attribute `hook_seconds`).
+_Avoid_: hook length, hook duration
+
+**Character**:
+Kiểu nhân vật chính mà Creative xoay quanh, ví dụ nữ chính, tổng tài, người sói, game thủ.
+_Avoid_: persona (trùng audience), actor
 
 **Attribute Source**:
 Nơi một Creative Attribute đến từ, theo thứ tự ưu tiên: manual, enrichment, naming, ai.
@@ -235,6 +244,24 @@ Quy ước đặt tên có phiên bản, dùng để tách Creative Attribute t�
 
 **Lift**:
 Tỷ lệ thắng của Creative có một Creative Attribute chia cho tỷ lệ thắng của Creative không có nó.
+
+**Attribute Performance**:
+Số liệu cộng dồn của mọi Creative mang cùng một giá trị Creative Attribute trong một phạm vi App, OS, Ad Platform và
+khoảng ngày; mọi tỷ lệ (ROAS, CTR, CPI…) là tổng tử chia tổng mẫu, không phải trung bình của từng Creative.
+_Avoid_: tag report, attribute stats
+
+**Ranking Metric**:
+Chỉ số dùng để xếp hạng Creative của một App khi tìm Top Creative: ROAS, Spend, IPM, CTR hoặc Hook Rate.
+
+**Top Creative**:
+Creative thuộc nhóm một phần tư đứng đầu của một App theo Ranking Metric, trong các Creative đạt Spend tối thiểu của
+khoảng ngày.
+_Avoid_: winner (là Label), best creative
+
+**Winning Pattern**:
+Với một App, giá trị của từng Creative Attribute xuất hiện ở Top Creative nhiều hơn hẳn so với toàn bộ Creative của App,
+kèm Hook Timing điển hình của Top Creative.
+_Avoid_: winning formula (trùng Formula), creative DNA
 
 **Insight**:
 Một phát hiện về Creative Attribute có Lift nổi bật, kèm bằng chứng; đi qua các trạng thái proposed, confirmed, retired.
