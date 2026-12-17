@@ -2,6 +2,7 @@ import { SecretCipher, type ClientLogger } from "@adintel/platform-clients";
 import { Pool } from "pg";
 
 import { CREATIVE_IDENTITY_JOB, createCreativeIdentityHandler, liveCreativeIdentityDeps } from "./creative-identity";
+import { AI_ATTRIBUTES_QUEUE, liveAiAttributesTick } from "./jobs/ai-attributes";
 import { createFxDailyTick, liveFxFetchers, PgFxRateStore, RedisFxEventPublisher } from "./jobs/fx";
 import {
   createAdjustAppSync,
@@ -21,7 +22,7 @@ import type { WorkersObservability } from "./observability/workers-observability
 import type { JobHandlers } from "./runtime/job-router";
 import type { PlatformPullHandlers } from "./runtime/pull-processor";
 import type { QueueName } from "./runtime/queue-registry";
-import type { Worker } from "bullmq";
+import type { Processor, Worker } from "bullmq";
 
 // Queues that carry the pull jobs of the pullers next to the scheduler tick (or the backfill plan job). A queue has one
 // worker, so every platform handler of a queue is passed in the same startQueueWorker call.
@@ -81,6 +82,20 @@ export async function scheduleCreativeIdentity(runtime: Pick<WorkerRuntime, "que
   );
 }
 
+// Runs the ai-attributes tick on its queue (every 5 minutes, spec 8.2). Without an LLM key the job stays off and says
+// so once at start, so the rest of the pipeline runs without it.
+export function startAiAttributes(
+  runtime: Pick<WorkerRuntime, "startQueueWorker">,
+  tick: Processor | null,
+  logger: { warn(message: string): void },
+): Worker | null {
+  if (tick === null) {
+    logger.warn("ai-attributes is off: set GEMINI_API_KEY or OPENAI_API_KEY to label Creatives");
+    return null;
+  }
+  return runtime.startQueueWorker(AI_ATTRIBUTES_QUEUE, { tick });
+}
+
 export interface IngestionHost {
   start(): Promise<void>;
   close(): Promise<void>;
@@ -99,7 +114,8 @@ function clientLogger(observability: WorkersObservability): ClientLogger {
 }
 
 // The ingestion pipeline of the workers process, wired to Redis, R2 and Postgres: the Meta pulls, the two Adjust queues
-// (whose cohort-maturity batch triggers the Evaluation in data-core), the daily FX rates and Creative Identity.
+// (whose cohort-maturity batch triggers the Evaluation in data-core), the daily FX rates, Creative Identity and the AI
+// Creative Attributes.
 // Credential secrets are decrypted with the CREDENTIAL_ENCRYPTION_KEY the api encrypts them with.
 export function createIngestionHost(observability: WorkersObservability, source: Source = process.env): IngestionHost {
   const key = source.CREDENTIAL_ENCRYPTION_KEY;
@@ -151,6 +167,17 @@ export function createIngestionHost(observability: WorkersObservability, source:
         },
       });
       workers.push(runtime.startQueueWorker("fx-daily", { tick: fx }));
+      const attributesLogger = observability.logger.child({ component: "ai-attributes" });
+      const attributesLog = {
+        info: (message: string) => {
+          attributesLogger.info(message);
+        },
+        warn: (message: string) => {
+          attributesLogger.warn(message);
+        },
+      };
+      const attributes = startAiAttributes(runtime, liveAiAttributesTick(pool, source, attributesLog), attributesLog);
+      if (attributes !== null) workers.push(attributes);
       observability.logger.info({ queues: workers.map((worker) => worker.name) }, "ingestion pipeline started");
     },
     close: async () => {
