@@ -157,6 +157,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/apps/{id}/winning-pattern": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Creative Attribute values the Top Creatives of an App share more often than all its Creatives
+    get: operations["getWinningPattern"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/audit": {
     parameters: {
       query?: never;
@@ -387,6 +404,23 @@ export interface paths {
     };
     // Campaign figures per day with revenue D0 and Dn by stream
     get: operations["getCampaignDaily"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/creative-attributes/performance": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Spend, ROAS and the other figures summed per Creative Attribute value
+    get: operations["getAttributePerformance"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1154,6 +1188,88 @@ export interface components {
       attribute: string;
       // @example question
       value: string;
+    };
+    AttributeFigures: {
+      // @description Attributed Installs of the Creatives with Cohort rows
+      attributed_installs: components["schemas"]["Metric"];
+      // @description Spend of the Creatives with Cohort rows over their Attributed Installs
+      cpi: components["schemas"]["Metric"];
+      cpm: components["schemas"]["Metric"];
+      // @description Distinct Creatives with Delivery in the group
+      // @example 5
+      creatives: number;
+      // @description Link clicks over impressions, 0..1
+      ctr: components["schemas"]["Metric"];
+      // @description Hook views over impressions of the video Creatives in percent; null unless one platform is chosen
+      hook_rate: components["schemas"]["Metric"] | null;
+      // @example 300000
+      impressions: number;
+      ipm: components["schemas"]["Metric"];
+      // @description Counted Revenue at cohort_age over the Spend of the Creatives with Cohort rows; 1.0 is 100%
+      roas: components["schemas"]["Metric"];
+      // @description Spend with Cohort rows over all Spend of the group, 0..1: how much of the Spend ROAS covers
+      roas_coverage: components["schemas"]["Metric"];
+      // @description Spend of the group over the Spend of the scope, 0..1; null when the scope spent nothing
+      // @example 0.6
+      spend_share: string | null;
+      // @example 900
+      spend_usd: string;
+    };
+    AttributePerformance: {
+      // @description Per Attribute, values by Spend; the rows of one Attribute add up to total
+      items: components["schemas"]["AttributePerformanceRow"][];
+      scope: components["schemas"]["AttributePerformanceScope"];
+      total: components["schemas"]["AttributeFigures"];
+    };
+    AttributePerformanceRow: {
+      // @example hook_type
+      attribute: string;
+      // @description Attributed Installs of the Creatives with Cohort rows
+      attributed_installs: components["schemas"]["Metric"];
+      // @description Spend of the Creatives with Cohort rows over their Attributed Installs
+      cpi: components["schemas"]["Metric"];
+      cpm: components["schemas"]["Metric"];
+      // @description Distinct Creatives with Delivery in the group
+      // @example 5
+      creatives: number;
+      // @description Link clicks over impressions, 0..1
+      ctr: components["schemas"]["Metric"];
+      // @description Hook views over impressions of the video Creatives in percent; null unless one platform is chosen
+      hook_rate: components["schemas"]["Metric"] | null;
+      // @example 300000
+      impressions: number;
+      ipm: components["schemas"]["Metric"];
+      // @description Counted Revenue at cohort_age over the Spend of the Creatives with Cohort rows; 1.0 is 100%
+      roas: components["schemas"]["Metric"];
+      // @description Spend with Cohort rows over all Spend of the group, 0..1: how much of the Spend ROAS covers
+      roas_coverage: components["schemas"]["Metric"];
+      // @description Spend of the group over the Spend of the scope, 0..1; null when the scope spent nothing
+      // @example 0.6
+      spend_share: string | null;
+      // @example 900
+      spend_usd: string;
+      // @description Catalog slug, a hook_seconds band (0-1, 1-2, 2-3, 3-5, 5+) or unknown for Creatives without a trusted value
+      // @example cliffhanger
+      value: string;
+    };
+    AttributePerformanceScope: {
+      // Format: uuid
+      // @example null
+      app_id: string | null;
+      // @example null
+      attribute: string | null;
+      // @example d7
+      cohort_age: components["schemas"]["CohortAge"];
+      // Format: date
+      // @example 2026-11-18
+      from: string;
+      // @example android
+      os: components["schemas"]["Os"] | null;
+      // @example meta
+      platform: string | null;
+      // Format: date
+      // @example 2026-12-17
+      to: string;
     };
     // @enum {string}
     AttributeSource: "manual" | "enrichment" | "naming" | "ai";
@@ -1963,6 +2079,21 @@ export interface components {
       // @example 2500
       threshold: string | null;
     };
+    HookSpread: {
+      // @description Creatives with a trusted hook_seconds
+      // @example 2
+      creatives: number;
+      // @example 1.5
+      median: string | null;
+      // @example 1.25
+      p25: string | null;
+      // @example 1.75
+      p75: string | null;
+    };
+    HookTiming: {
+      all: components["schemas"]["HookSpread"];
+      top: components["schemas"]["HookSpread"];
+    };
     Insight: {
       // @example Hook dạng câu hỏi có Win Rate cao hơn 1,42 lần.
       ai_text_vi: string | null;
@@ -2242,6 +2373,8 @@ export interface components {
     // @description What the app sends to Adjust as revenue: the price with tax, without tax, or the proceeds it keeps
     // @enum {string}
     PriceBasis: "gross_incl_tax" | "gross_excl_tax" | "net";
+    // @enum {string}
+    RankingMetric: "roas" | "spend" | "ipm" | "ctr" | "hook_rate";
     Recommendation: {
       actions: components["schemas"]["RecommendedAction"][];
       claims: components["schemas"]["EvidencedText"][];
@@ -2424,6 +2557,21 @@ export interface components {
       // @example iap
       stream: components["schemas"]["RevenueStream"];
     };
+    TopCreative: {
+      // @example DRAMA_cliffhanger_v3
+      display_name: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example 1.62
+      metric: string;
+      roas: components["schemas"]["Metric"];
+      // @example 420
+      spend_usd: string;
+      // Format: uri
+      // @example https://cdn.example.com/thumbs/drama.jpg
+      thumbnail_url: string | null;
+    };
     TotpCodeRequest: {
       // @example 123456
       code: string;
@@ -2531,6 +2679,71 @@ export interface components {
     Verdict: "scale" | "hold" | "cut" | "refresh_creative" | "insufficient_evidence";
     // @enum {string}
     VerifierResult: "passed" | "rejected";
+    WinningAttribute: {
+      // @example hook_type
+      attribute: string;
+      // @description Highest top_share with index >= 1.2 and top_count >= 2; null when nothing stands out
+      // @example cliffhanger
+      typical: string | null;
+      values: components["schemas"]["WinningValue"][];
+    };
+    WinningPattern: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      app_id: string;
+      attributes: components["schemas"]["WinningAttribute"][];
+      // @description Creatives with min_spend and a known Ranking Metric
+      // @example 12
+      candidates: number;
+      // Format: date
+      // @example 2026-11-18
+      from: string;
+      hook_timing: components["schemas"]["HookTiming"];
+      // @example 100
+      min_spend: string;
+      // @example null
+      platform: string | null;
+      // @example roas
+      ranking: components["schemas"]["RankingMetric"];
+      // @description Why the status is insufficient
+      // @example null
+      reason: components["schemas"]["WinningPatternReason"] | null;
+      // @example ready
+      status: components["schemas"]["WinningPatternStatus"];
+      // Format: date
+      // @example 2026-12-17
+      to: string;
+      // @description The Top Creatives, best first, at most 100
+      top_creatives: components["schemas"]["TopCreative"][];
+      // @description ceil(candidates / 4); 0 when insufficient
+      // @example 3
+      top_n: number;
+    };
+    // @description Why the status is insufficient
+    // @enum {string}
+    WinningPatternReason: "too_few_candidates" | "hook_rate_needs_one_platform";
+    // @enum {string}
+    WinningPatternStatus: "ready" | "insufficient";
+    WinningValue: {
+      // @example 3
+      all_count: number;
+      // @example 0.25
+      all_share: string;
+      // @example 2.666667
+      index: string | null;
+      // @description ROAS of the Top Creatives with the value
+      roas: components["schemas"]["Metric"];
+      // @description Spend of the Top Creatives
+      // @example 640
+      spend_usd: string;
+      // @example 2
+      top_count: number;
+      // @example 0.666667
+      top_share: string;
+      // @description Catalog slug, a hook_seconds band (0-1, 1-2, 2-3, 3-5, 5+) or unknown for Creatives without a trusted value
+      // @example cliffhanger
+      value: string;
+    };
   };
   responses: never;
   parameters: never;
@@ -3121,6 +3334,112 @@ export interface operations {
           //       "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
           //     }
           "application/json": components["schemas"]["RevenueSettings"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getWinningPattern: {
+    parameters: {
+      query: {
+        cohort_age?: components["schemas"]["CohortAge"];
+        from: string;
+        // @description Spend in USD a Creative needs in the range to be a candidate
+        min_spend?: string;
+        // @description Only this Ad Platform; required for ranking=hook_rate
+        platform?: string;
+        ranking?: components["schemas"]["RankingMetric"];
+        to: string;
+      };
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "status": "ready",
+          //       "reason": null,
+          //       "ranking": "roas",
+          //       "platform": null,
+          //       "from": "2026-11-18",
+          //       "to": "2026-12-17",
+          //       "min_spend": "100",
+          //       "candidates": 12,
+          //       "top_n": 3,
+          //       "attributes": [
+          //         {
+          //           "attribute": "hook_type",
+          //           "typical": "cliffhanger",
+          //           "values": [
+          //             {
+          //               "value": "cliffhanger",
+          //               "top_count": 2,
+          //               "all_count": 3,
+          //               "top_share": "0.666667",
+          //               "all_share": "0.25",
+          //               "index": "2.666667",
+          //               "spend_usd": "640",
+          //               "roas": {
+          //                 "value": "1.2345",
+          //                 "pending": false
+          //               }
+          //             }
+          //           ]
+          //         }
+          //       ],
+          //       "hook_timing": {
+          //         "top": {
+          //           "creatives": 2,
+          //           "p25": "1.25",
+          //           "median": "1.5",
+          //           "p75": "1.75"
+          //         },
+          //         "all": {
+          //           "creatives": 2,
+          //           "p25": "1.25",
+          //           "median": "1.5",
+          //           "p75": "1.75"
+          //         }
+          //       },
+          //       "top_creatives": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "display_name": "DRAMA_cliffhanger_v3",
+          //           "thumbnail_url": "https://cdn.example.com/thumbs/drama.jpg",
+          //           "metric": "1.62",
+          //           "spend_usd": "420",
+          //           "roas": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["WinningPattern"];
         };
       };
       // @description Error: { code, params }
@@ -4418,6 +4737,142 @@ export interface operations {
           //       ]
           //     }
           "application/json": components["schemas"]["DailyReport"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getAttributePerformance: {
+    parameters: {
+      query: {
+        app_id?: string;
+        // @description Only the rows of this Creative Attribute
+        attribute?: string;
+        cohort_age?: components["schemas"]["CohortAge"];
+        from: string;
+        os?: components["schemas"]["Os"];
+        // @description Hook Rate is answered only with one platform
+        platform?: string;
+        to: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "scope": {
+          //         "app_id": null,
+          //         "os": "android",
+          //         "platform": "meta",
+          //         "from": "2026-11-18",
+          //         "to": "2026-12-17",
+          //         "cohort_age": "d7",
+          //         "attribute": null
+          //       },
+          //       "total": {
+          //         "creatives": 5,
+          //         "spend_usd": "900",
+          //         "spend_share": "0.6",
+          //         "impressions": 300000,
+          //         "ctr": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "cpm": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "attributed_installs": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "cpi": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "ipm": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "roas": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "roas_coverage": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "hook_rate": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         }
+          //       },
+          //       "items": [
+          //         {
+          //           "creatives": 5,
+          //           "spend_usd": "900",
+          //           "spend_share": "0.6",
+          //           "impressions": 300000,
+          //           "ctr": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "cpm": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "attributed_installs": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "cpi": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "ipm": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "roas": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "roas_coverage": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "hook_rate": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "attribute": "hook_type",
+          //           "value": "cliffhanger"
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["AttributePerformance"];
         };
       };
       // @description Error: { code, params }
