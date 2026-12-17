@@ -1,7 +1,8 @@
 import { useTranslation } from "react-i18next";
 
 import { cn } from "./cn";
-import { formatRangeCaption, OS_VALUES, PLATFORM_VALUES, RANGE_VALUES, resolveRange } from "./filters";
+import { DateRangeField } from "./DateRangeField";
+import { DEFAULT_FILTERS, filterWindow, OS_VALUES, PLATFORM_VALUES } from "./filters";
 import { SelectField } from "./SelectField";
 
 import type { FilterState } from "./filters";
@@ -41,8 +42,7 @@ export function FilterBar({ value, onChange, apps, disabled, now, className }: F
     value: platform,
     label: platform === "all" ? t("filters.allPlatforms") : t(`filters.${platform}`),
   }));
-  const rangeOptions = RANGE_VALUES.map((range) => ({ value: range, label: t(`filters.range${range}`) }));
-  const window = resolveRange(value.range, now);
+  const window = filterWindow(value, now);
 
   return (
     <div
@@ -55,6 +55,7 @@ export function FilterBar({ value, onChange, apps, disabled, now, className }: F
         value={value.app}
         options={appOptions}
         disabled={disabled}
+        active={value.app !== DEFAULT_FILTERS.app}
         className={FIELD}
         onChange={(app) => {
           onChange({ ...value, app });
@@ -65,6 +66,7 @@ export function FilterBar({ value, onChange, apps, disabled, now, className }: F
         value={value.os}
         options={osOptions}
         disabled={disabled}
+        active={value.os !== DEFAULT_FILTERS.os}
         className={FIELD}
         onChange={(os) => {
           onChange({ ...value, os: OS_VALUES.find((v) => v === os) ?? value.os });
@@ -75,27 +77,23 @@ export function FilterBar({ value, onChange, apps, disabled, now, className }: F
         value={value.platform}
         options={platformOptions}
         disabled={disabled}
+        active={value.platform !== DEFAULT_FILTERS.platform}
         className={FIELD}
         onChange={(platform) => {
           onChange({ ...value, platform: PLATFORM_VALUES.find((v) => v === platform) ?? value.platform });
         }}
       />
-      <SelectField
-        label={t("filters.range")}
-        value={value.range}
-        options={rangeOptions}
+      <DateRangeField
+        range={value.range}
+        window={window}
+        now={now}
         disabled={disabled}
+        active={value.range !== DEFAULT_FILTERS.range}
         className={FIELD}
-        onChange={(range) => {
-          onChange({ ...value, range: RANGE_VALUES.find((v) => v === range) ?? value.range });
+        onChange={(next) => {
+          onChange({ ...value, range: next.range, window: next.range === "custom" ? next.window : undefined });
         }}
       />
-      <span
-        title={t("filters.window", { from: window.from, to: window.to })}
-        className="num hidden text-caption font-normal text-foreground-muted lg:inline"
-      >
-        {formatRangeCaption(window)}
-      </span>
     </div>
   );
 }

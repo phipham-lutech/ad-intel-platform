@@ -85,11 +85,11 @@ describe("Creatives list", () => {
     const user = userEvent.setup();
     await mount("/creatives");
     await waitForRows();
-    await user.click(screen.getByRole("tab", { name: "winner" }));
+    await user.click(screen.getByRole("tab", { name: "Winner" }));
     await waitFor(() => {
       const rows = rowsOf();
       expect(rows.length).toBeGreaterThan(0);
-      for (const row of rows) expect(within(row).getByText("winner")).toBeInTheDocument();
+      for (const row of rows) expect(within(row).getByText("Winner")).toBeInTheDocument();
     });
   });
 
@@ -272,7 +272,7 @@ describe("Creatives merge", () => {
     await user.click(within(rows[0] as HTMLElement).getByRole("checkbox"));
     await user.click(within(rows[1] as HTMLElement).getByRole("checkbox"));
     expect(screen.getByRole("button", { name: "Gộp 2 creative" })).toBeEnabled();
-    await user.click(screen.getByRole("tab", { name: "winner" }));
+    await user.click(screen.getByRole("tab", { name: "Winner" }));
     expect(screen.getByRole("button", { name: "Gộp creative" })).toBeDisabled();
   });
 

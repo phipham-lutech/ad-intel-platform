@@ -115,7 +115,7 @@ describe("app router: global filters in the URL", () => {
     await mount("/campaigns?os=ios&platform=tiktok&range=7d");
     expect(screen.getByRole("combobox", { name: "OS" })).toHaveDisplayValue("iOS");
     expect(screen.getByRole("combobox", { name: "Ad Platform" })).toHaveDisplayValue("TikTok");
-    expect(screen.getByRole("combobox", { name: "Khoảng ngày" })).toHaveDisplayValue("7 ngày");
+    expect(screen.getByRole("button", { name: /^Khoảng ngày: 7 ngày/ })).toBeInTheDocument();
   });
 
   it("loads app names from the API into the App filter", async () => {
@@ -152,7 +152,7 @@ describe("app router: global filters in the URL", () => {
   it("falls back to defaults for invalid URL values instead of failing", async () => {
     await mount("/?os=windows&range=1y&platform=<script>");
     expect(screen.getByRole("combobox", { name: "OS" })).toHaveDisplayValue("Android + iOS");
-    expect(screen.getByRole("combobox", { name: "Khoảng ngày" })).toHaveDisplayValue("30 ngày");
+    expect(screen.getByRole("button", { name: /^Khoảng ngày: 30 ngày/ })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Ad Platform" })).toHaveDisplayValue("Mọi nền tảng");
   });
 });

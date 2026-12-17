@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { cn } from "../../components/cn";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
-import { parseFilters, resolveRange } from "../../components/filters";
+import { filterWindow, parseFilters } from "../../components/filters";
 import { LabelBadge } from "../../components/LabelBadge";
 import { PageHeader } from "../../components/PageHeader";
 import { Panel } from "../../components/Panel";
@@ -119,7 +119,7 @@ export function CreativeDetailPage() {
   const { t } = useTranslation("creatives");
   const { creativeId } = useParams({ strict: false });
   const search: Record<string, unknown> = useSearch({ strict: false });
-  const range = resolveRange(parseFilters(search).range);
+  const range = filterWindow(parseFilters(search));
   const id = creativeId ?? "";
   const query = useCreative(id, range);
   const daily = useCreativeDaily(id, range);

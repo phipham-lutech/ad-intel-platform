@@ -67,6 +67,7 @@ export function CampaignToolbar({
         label={t("toolbar.label")}
         value={label}
         options={labelOptions}
+        active={label !== "all"}
         className="max-lg:flex-[1_1_calc(50%-0.25rem)]"
         onChange={(value) => {
           onLabelChange(isLabel(value) ? value : "all");

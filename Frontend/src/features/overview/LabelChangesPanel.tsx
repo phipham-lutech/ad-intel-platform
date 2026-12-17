@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { cn } from "../../components/cn";
 import { DataTable } from "../../components/DataTable";
 import { EmptyState } from "../../components/EmptyState";
 import { LabelBadge } from "../../components/LabelBadge";
@@ -15,6 +16,11 @@ interface LabelChangesPanelProps {
   status: "ready" | "loading" | "error";
   onRetry: () => void;
 }
+
+const NEW_BADGE = cn(
+  "inline-flex h-[22px] w-fit items-center rounded-badge border border-dashed border-border-strong px-2",
+  "text-label text-foreground-muted",
+);
 
 const formatDay = (iso: string): string => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
@@ -56,9 +62,9 @@ export function LabelChangesPanel({ changes, status, onRetry }: LabelChangesPane
       id: "change",
       header: t("changes.change"),
       cell: (row) => (
-        <span className="inline-flex items-center gap-1.5">
+        <span className="inline-grid grid-cols-[7.5rem_auto_auto] items-center gap-2">
           {row.from_label === null ? (
-            <span className="text-label text-foreground-muted">{t("changes.new")}</span>
+            <span className={NEW_BADGE}>{t("changes.new")}</span>
           ) : (
             <LabelBadge label={row.from_label} className="opacity-75" />
           )}

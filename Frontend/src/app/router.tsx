@@ -13,6 +13,7 @@ import { PROFILE_PATH } from "../features/account/paths";
 import { LOGIN_PATH, TWO_FACTOR_PATH } from "../features/auth/paths";
 import { CampaignDetailPage } from "../features/campaigns/CampaignDetailPage";
 import { CampaignsPage } from "../features/campaigns/CampaignsPage";
+import { isPageSize } from "../features/campaigns/useCampaignList";
 import { OverviewPage } from "../features/overview/OverviewPage";
 import { createAccessRoutes } from "../features/settings/access/routes";
 import { createSettingsRoutes } from "../features/settings/routes";
@@ -24,7 +25,7 @@ import type { FilterSearch } from "../components/filters";
 import type { Label } from "../components/LabelBadge";
 import type { RouterHistory } from "@tanstack/react-router";
 
-const FILTER_KEYS: (keyof FilterSearch)[] = ["app", "os", "platform", "range"];
+const FILTER_KEYS: (keyof FilterSearch)[] = ["app", "os", "platform", "range", "from", "to"];
 
 const rootRoute = createRootRoute({
   component: RootLayout,
@@ -40,6 +41,7 @@ interface CampaignsSearch {
   campaign?: string | undefined;
   label?: Label | undefined;
   q?: string | undefined;
+  size?: number | undefined;
 }
 
 const campaignsRoute = createRoute({
@@ -48,10 +50,12 @@ const campaignsRoute = createRoute({
   component: CampaignsPage,
   validateSearch: (search: Record<string, unknown>): CampaignsSearch => {
     const { campaign, label, q } = search;
+    const size = Number(search["size"]);
     return {
       ...(typeof campaign === "string" && CAMPAIGN_ID_PATTERN.test(campaign) ? { campaign } : {}),
       ...(isLabel(label) ? { label } : {}),
       ...(typeof q === "string" && q.trim() !== "" ? { q: q.slice(0, MAX_QUERY_LENGTH) } : {}),
+      ...(isPageSize(size) ? { size } : {}),
     };
   },
 });

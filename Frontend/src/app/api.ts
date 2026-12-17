@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { API_BASE_PATH, ApiError, createApiClient, toApiError } from "../api/client";
-import { DEFAULT_FILTERS, resolveRange } from "../components/filters";
+import { DEFAULT_FILTERS, filterWindow } from "../components/filters";
 
 import type { ApiClient, Schemas } from "../api/client";
 import type { FilterState } from "../components/filters";
@@ -51,7 +51,7 @@ const scope = (filters: FilterState): { os?: Schemas["Os"]; platform?: string } 
 };
 
 export const buildCampaignQuery = (filters: FilterState, options: CampaignQueryOptions, now?: Date): CampaignQuery => ({
-  ...resolveRange(filters.range, now),
+  ...filterWindow(filters, now),
   ...scope(filters),
   ...(filters.app === DEFAULT_FILTERS.app ? {} : { app_id: filters.app }),
   ...(options.label === undefined ? {} : { label: options.label }),
@@ -63,7 +63,7 @@ export const buildCampaignQuery = (filters: FilterState, options: CampaignQueryO
 });
 
 export const buildOverviewQuery = (filters: FilterState, now?: Date): OverviewQuery => ({
-  ...resolveRange(filters.range, now),
+  ...filterWindow(filters, now),
   ...scope(filters),
   ...(filters.app === DEFAULT_FILTERS.app ? {} : { app: filters.app }),
 });

@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
 import { toScore } from "../../app/adapters";
+import { cn } from "../../components/cn";
 import { DataTable } from "../../components/DataTable";
 import { EmptyState } from "../../components/EmptyState";
 import { formatPercent, formatUsd } from "../../components/format";
@@ -25,9 +26,13 @@ interface CampaignTableProps {
   sort: ListSort;
   onSortChange: (sort: ListSort) => void;
   pagination: DataTablePagination;
+  busy?: boolean | undefined;
   onRetry: () => void;
   onOpen: (row: Row) => void;
 }
+
+const CELL = "px-3";
+const FIT = "w-px px-3";
 
 const SORTABLE = new Set<string>(["name", "spend", "cpi", "roas_d7", "score", "opportunity"]);
 
@@ -36,7 +41,16 @@ const isPlainClick = (event: MouseEvent): boolean =>
 
 const isSortKey = (value: string): value is Schemas["CampaignSort"] => SORTABLE.has(value);
 
-export function CampaignTable({ rows, status, sort, onSortChange, pagination, onRetry, onOpen }: CampaignTableProps) {
+export function CampaignTable({
+  rows,
+  status,
+  sort,
+  onSortChange,
+  pagination,
+  busy,
+  onRetry,
+  onOpen,
+}: CampaignTableProps) {
   const { t } = useTranslation("campaigns");
   const osName = useOsName();
 
@@ -46,9 +60,10 @@ export function CampaignTable({ rows, status, sort, onSortChange, pagination, on
       header: t("table.name"),
       sortable: true,
       sticky: true,
-      className: "w-full max-w-0 min-w-[180px] lg:min-w-[260px]",
+      grow: true,
+      className: cn(CELL, "w-full max-w-0 min-w-[180px] lg:min-w-[260px]"),
       cell: (row) => (
-        <div className="min-w-0">
+        <div className="min-w-0 max-w-[480px]">
           <Link
             to="/campaigns"
             search={(previous) => ({ ...previous, campaign: row.id })}
@@ -72,20 +87,9 @@ export function CampaignTable({ rows, status, sort, onSortChange, pagination, on
       ),
     },
     {
-      id: "label",
-      header: t("table.label"),
-      className: "w-[132px]",
-      cell: (row) =>
-        row.label === null ? (
-          <PendingValue value={null} reason={t("table.pendingLabel")} />
-        ) : (
-          <LabelBadge label={row.label} platformOnly={row.platform_only} />
-        ),
-    },
-    {
       id: "platform",
       header: t("table.platform"),
-      className: "w-[104px]",
+      className: FIT,
       cell: (row) => (
         <div className="min-w-0">
           <PlatformTag platform={row.platform} />
@@ -96,7 +100,7 @@ export function CampaignTable({ rows, status, sort, onSortChange, pagination, on
     {
       id: "spend",
       header: t("table.spend"),
-      className: "w-[96px]",
+      className: FIT,
       align: "right",
       sortable: true,
       cell: (row) => formatUsd(row.spend),
@@ -104,7 +108,7 @@ export function CampaignTable({ rows, status, sort, onSortChange, pagination, on
     {
       id: "cpi",
       header: t("table.cpi"),
-      className: "w-[84px]",
+      className: FIT,
       align: "right",
       sortable: true,
       cell: (row) => (
@@ -114,7 +118,7 @@ export function CampaignTable({ rows, status, sort, onSortChange, pagination, on
     {
       id: "roas_d7",
       header: t("table.roasD7"),
-      className: "w-[96px]",
+      className: FIT,
       align: "right",
       sortable: true,
       cell: (row) => (
@@ -124,7 +128,7 @@ export function CampaignTable({ rows, status, sort, onSortChange, pagination, on
     {
       id: "score",
       header: t("table.score"),
-      className: "w-[120px]",
+      className: FIT,
       sortable: true,
       cell: (row) => <ScoreBar score={toScore(row.score)} pendingReason={t("table.pendingScore")} />,
     },
@@ -132,7 +136,7 @@ export function CampaignTable({ rows, status, sort, onSortChange, pagination, on
       id: "opportunity",
       header: t("table.opportunity"),
       headerTip: t("table.opportunityTip"),
-      className: "w-[132px]",
+      className: FIT,
       sortable: true,
       cell: (row) => (
         <ScoreBar
@@ -147,12 +151,23 @@ export function CampaignTable({ rows, status, sort, onSortChange, pagination, on
       id: "gates",
       header: t("table.gates"),
       headerTip: t("table.gatesTip"),
-      className: "w-[132px]",
+      className: FIT,
       cell: (row) =>
         row.gates.length === 0 ? (
           <PendingValue value={null} reason={t("table.pendingGates")} />
         ) : (
           <GateChecklist gates={toDisplayGates(row.gates)} />
+        ),
+    },
+    {
+      id: "label",
+      header: t("table.label"),
+      className: FIT,
+      cell: (row) =>
+        row.label === null ? (
+          <PendingValue value={null} reason={t("table.pendingLabel")} />
+        ) : (
+          <LabelBadge label={row.label} platformOnly={row.platform_only} />
         ),
     },
   ];
@@ -174,6 +189,7 @@ export function CampaignTable({ rows, status, sort, onSortChange, pagination, on
         onSortChange({ key: next.columnId, order: next.direction });
       }}
       onRowClick={onOpen}
+      busy={busy}
       pagination={pagination}
       emptyState={<EmptyState title={t("table.emptyTitle")} description={t("table.emptyHint")} />}
       onRetry={onRetry}

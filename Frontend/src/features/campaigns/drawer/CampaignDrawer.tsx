@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError } from "../../../app/api";
 import { Drawer } from "../../../components/Drawer";
 import { EmptyState } from "../../../components/EmptyState";
-import { resolveRange } from "../../../components/filters";
+import { filterWindow } from "../../../components/filters";
 import { TabPanel, Tabs } from "../../../components/Tabs";
 import { useCampaign, useCampaignCountries, useCampaignDaily } from "../api";
 import { useGlobalFilters } from "../useGlobalFilters";
@@ -33,7 +33,7 @@ interface CampaignDrawerProps {
 export function CampaignDrawer({ campaignId, open, onClose }: CampaignDrawerProps) {
   const { t } = useTranslation("campaigns");
   const filters = useGlobalFilters();
-  const range = useMemo(() => resolveRange(filters.range), [filters.range]);
+  const range = useMemo(() => filterWindow(filters), [filters]);
   const campaign = useCampaign(campaignId, range);
   const daily = useCampaignDaily(campaignId, range);
   const countries = useCampaignCountries(campaignId, range);

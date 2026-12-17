@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { getClient, unwrap } from "../../app/api";
-import { DEFAULT_FILTERS, resolveRange } from "../../components/filters";
+import { DEFAULT_FILTERS, filterWindow } from "../../components/filters";
 
 import type { ApiClient, ApiError, Schemas } from "../../api/client";
 import type { DateWindow, FilterState } from "../../components/filters";
@@ -46,7 +46,7 @@ export const buildCreativeQuery = (filters: FilterState, options: CreativeQueryO
   const attribute = options.attribute ?? "";
   const attributeValue = options.attributeValue?.trim() ?? "";
   return {
-    ...resolveRange(filters.range, now),
+    ...filterWindow(filters, now),
     ...(filters.os === "all" ? {} : { os: filters.os }),
     ...(filters.platform === DEFAULT_FILTERS.platform ? {} : { platform: filters.platform }),
     ...(filters.app === DEFAULT_FILTERS.app ? {} : { app_id: filters.app }),

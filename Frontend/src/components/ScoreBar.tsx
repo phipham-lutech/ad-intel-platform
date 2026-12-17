@@ -21,7 +21,7 @@ export function ScoreBar({ score, pendingReason, label, fillClassName, className
   const value = clampScore(score);
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>
-      <span className="num text-table">{Math.round(value)}</span>
+      <span className="num inline-block min-w-[3ch] text-right text-table">{Math.round(value)}</span>
       <span
         role="meter"
         aria-label={label ?? t("score.label")}

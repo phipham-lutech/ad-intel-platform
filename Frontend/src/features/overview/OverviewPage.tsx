@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 
 import { useOverview } from "../../app/api";
 import { ErrorState } from "../../components/ErrorState";
-import { formatRangeCaption, resolveRange } from "../../components/filters";
+import { filterWindow, formatRangeCaption } from "../../components/filters";
 import { KpiStrip } from "../../components/KpiStrip";
 import { PageHeader } from "../../components/PageHeader";
 import { useGlobalFilters } from "../campaigns/useGlobalFilters";
@@ -36,7 +36,7 @@ export function OverviewPage() {
         title={t("title")}
         meta={[
           <span key="range" className="num">
-            {formatRangeCaption(resolveRange(filters.range))}
+            {formatRangeCaption(filterWindow(filters))}
           </span>,
           t("meta.timezone"),
           t("meta.currency"),

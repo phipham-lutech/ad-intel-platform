@@ -1,5 +1,5 @@
 import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, ChevronsLeft, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -7,8 +7,10 @@ import { Button } from "./Button";
 import { cn } from "./cn";
 import { EmptyState } from "./EmptyState";
 import { ErrorState } from "./ErrorState";
+import { SelectField } from "./SelectField";
 import { Skeleton } from "./Skeleton";
 import { Tooltip } from "./Tooltip";
+import { useEvenColumns } from "./useEvenColumns";
 
 import type { RowData } from "@tanstack/react-table";
 import type { KeyboardEvent, ReactNode } from "react";
@@ -21,6 +23,7 @@ export interface DataTableColumn<T extends RowData> {
   align?: "left" | "right" | undefined;
   sortable?: boolean | undefined;
   sticky?: boolean | undefined;
+  grow?: boolean | undefined;
   className?: string | undefined;
 }
 
@@ -34,14 +37,23 @@ export interface DataTableSelection {
   onChange: (ids: ReadonlySet<string>) => void;
 }
 
+export interface DataTablePageSize {
+  value: number;
+  options: readonly number[];
+  onChange: (size: number) => void;
+}
+
 export interface DataTablePagination {
   from: number;
   to: number;
   total?: number | undefined;
+  page?: number | undefined;
   hasPrevious: boolean;
   hasNext: boolean;
   onPrevious: () => void;
   onNext: () => void;
+  onFirst?: (() => void) | undefined;
+  pageSize?: DataTablePageSize | undefined;
 }
 
 export interface DataTableProps<T extends RowData> {
@@ -55,6 +67,8 @@ export interface DataTableProps<T extends RowData> {
   sort?: DataTableSort | null | undefined;
   onSortChange?: ((sort: DataTableSort | null) => void) | undefined;
   onRowClick?: ((row: T) => void) | undefined;
+  busy?: boolean | undefined;
+  layout?: "fill" | "even" | undefined;
   selection?: DataTableSelection | undefined;
   pagination?: DataTablePagination | undefined;
   emptyState?: ReactNode | undefined;
@@ -134,6 +148,8 @@ export function DataTable<T extends RowData>({
   sort,
   onSortChange,
   onRowClick,
+  busy = false,
+  layout = "even",
   selection,
   pagination,
   emptyState,
@@ -143,6 +159,9 @@ export function DataTable<T extends RowData>({
   const { t } = useTranslation("components");
   const { t: tc } = useTranslation("common");
   const headerCheckbox = useRef<HTMLInputElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const tableElement = useRef<HTMLTableElement>(null);
+  const firstRow = pagination?.from;
 
   const tableColumns = useMemo(() => {
     const helper = createColumnHelper<typeof features, T>();
@@ -160,6 +179,20 @@ export function DataTable<T extends RowData>({
   useEffect(() => {
     if (headerCheckbox.current) headerCheckbox.current.indeterminate = someSelected;
   }, [someSelected]);
+
+  useEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0;
+  }, [firstRow]);
+
+  const flagged = columns.findIndex((column) => column.grow === true);
+  const pinned = columns.findIndex((column) => column.sticky === true);
+  useEvenColumns({
+    enabled: layout === "even" && status === "ready" && rows.length > 0,
+    scroller,
+    table: tableElement,
+    growIndex: flagged >= 0 ? flagged : Math.max(0, pinned),
+    leadingColumns: selection ? 1 : 0,
+  });
 
   const stickyLeft = selection ? "left-9" : "left-0";
   const columnCount = columns.length + (selection ? 1 : 0);
@@ -229,7 +262,7 @@ export function DataTable<T extends RowData>({
             : undefined
         }
         aria-selected={selection ? selection.selectedIds.has(row.id) : undefined}
-        className={cn("group", onRowClick && "cursor-pointer")}
+        className={cn("group transition-opacity", onRowClick && "cursor-pointer", busy && "opacity-60")}
       >
         {selection ? (
           <td className="sticky left-0 z-[1] h-[var(--table-row-height)] w-9 border-b border-border bg-surface px-2.5 group-hover:bg-background">
@@ -274,8 +307,12 @@ export function DataTable<T extends RowData>({
           {tc("state.loading")}
         </span>
       ) : null}
-      <div className="relative max-h-[70vh] overflow-auto">
-        <table aria-busy={status === "loading" || undefined} className="w-full border-separate border-spacing-0">
+      <div ref={scroller} className="relative max-h-[70vh] overflow-auto">
+        <table
+          ref={tableElement}
+          aria-busy={status === "loading" || busy || undefined}
+          className="w-full border-separate border-spacing-0"
+        >
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr>
@@ -309,21 +346,86 @@ export function DataTable<T extends RowData>({
           <tbody>{body}</tbody>
         </table>
       </div>
-      {pagination ? (
-        <div className="flex items-center gap-2 px-4 py-2.5 text-label font-normal text-foreground-muted">
-          <span className="num !text-left">
-            {`${String(pagination.from)}–${String(pagination.to)}${pagination.total === undefined ? "" : ` / ${String(pagination.total)}`}`}
-          </span>
-          <div className="ml-auto flex gap-1">
-            <Button variant="ghost" disabled={!pagination.hasPrevious} onClick={pagination.onPrevious}>
-              {t("table.previous")}
-            </Button>
-            <Button variant="ghost" disabled={!pagination.hasNext} onClick={pagination.onNext}>
-              {t("table.next")}
-            </Button>
-          </div>
-        </div>
-      ) : null}
+      {pagination ? <PaginationBar pagination={pagination} busy={busy} /> : null}
     </div>
+  );
+}
+
+interface PaginationBarProps {
+  pagination: DataTablePagination;
+  busy: boolean;
+}
+
+function PaginationBar({ pagination, busy }: PaginationBarProps) {
+  const { t } = useTranslation("components");
+  const { from, to, total, page, pageSize, onFirst } = pagination;
+  const range = `${String(from)}–${String(to)}${total === undefined ? "" : ` / ${String(total)}`}`;
+
+  return (
+    <nav
+      aria-label={t("table.pagination")}
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 text-label font-normal text-foreground-muted"
+    >
+      <span className="inline-flex items-center gap-2">
+        {page === undefined ? null : (
+          <span className="font-medium text-foreground">{t("table.page", { page: page + 1 })}</span>
+        )}
+        <span className="num !text-left">{range}</span>
+        {busy ? (
+          <Loader2
+            role="status"
+            aria-label={t("table.loadingPage")}
+            className="size-3.5 text-foreground-muted motion-safe:animate-spin"
+          />
+        ) : null}
+      </span>
+      <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
+        {pageSize ? (
+          <span className="inline-flex items-center gap-2">
+            <span aria-hidden="true">{t("table.rowsPerPage")}</span>
+            <SelectField
+              label={t("table.pageSize")}
+              value={String(pageSize.value)}
+              options={pageSize.options.map((size) => ({ value: String(size), label: String(size) }))}
+              onChange={(value) => {
+                pageSize.onChange(Number(value));
+              }}
+            />
+          </span>
+        ) : null}
+        <div className="flex items-center gap-1">
+          {onFirst ? (
+            <Button
+              variant="secondary"
+              iconOnly
+              aria-label={t("table.first")}
+              title={t("table.first")}
+              disabled={busy || !pagination.hasPrevious}
+              onClick={onFirst}
+            >
+              <ChevronsLeft aria-hidden="true" className="size-4" />
+            </Button>
+          ) : null}
+          <Button
+            variant="secondary"
+            className="pr-3 pl-2"
+            disabled={busy || !pagination.hasPrevious}
+            onClick={pagination.onPrevious}
+          >
+            <ChevronLeft aria-hidden="true" className="size-4" />
+            {t("table.previous")}
+          </Button>
+          <Button
+            variant="secondary"
+            className="pr-2 pl-3"
+            disabled={busy || !pagination.hasNext}
+            onClick={pagination.onNext}
+          >
+            {t("table.next")}
+            <ChevronRight aria-hidden="true" className="size-4" />
+          </Button>
+        </div>
+      </div>
+    </nav>
   );
 }

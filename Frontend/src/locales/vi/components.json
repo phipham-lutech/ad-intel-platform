@@ -3,12 +3,12 @@
     "label": "Pending"
   },
   "label": {
-    "winner": "winner",
-    "candidate": "candidate",
-    "learning": "learning",
-    "fatigued": "fatigued",
-    "underperform": "underperform",
-    "platformOnly": "platform-only",
+    "winner": "Winner",
+    "candidate": "Candidate",
+    "learning": "Learning",
+    "fatigued": "Fatigued",
+    "underperform": "Underperform",
+    "platformOnly": "Platform-only",
     "platformOnlyTip": "Platform-only · Adjust chưa có số liệu cấp creative"
   },
   "score": {
@@ -46,7 +46,13 @@
     "next": "Sau",
     "selectAll": "Chọn tất cả",
     "selectRow": "Chọn {{name}}",
-    "sort": "Sắp xếp {{column}}"
+    "sort": "Sắp xếp {{column}}",
+    "first": "Trang đầu",
+    "page": "Trang {{page}}",
+    "pageSize": "Số dòng mỗi trang",
+    "rowsPerPage": "Dòng / trang",
+    "loadingPage": "Đang tải trang",
+    "pagination": "Phân trang"
   },
   "overlay": {
     "close": "Đóng",
@@ -73,7 +79,21 @@
     "range14d": "14 ngày",
     "range30d": "30 ngày",
     "range90d": "90 ngày",
-    "window": "Từ {{from}} đến {{to}}"
+    "window": "Từ {{from}} đến {{to}}",
+    "rangeCustom": "Tùy chọn",
+    "rangeQuick": "Chọn nhanh",
+    "rangeFrom": "Từ ngày",
+    "rangeTo": "Đến ngày",
+    "rangeApply": "Áp dụng",
+    "rangeDays": "{{count}} ngày",
+    "rangeHint": "Tối đa {{max}} ngày, tính theo giờ UTC+7",
+    "rangeTrigger": "Khoảng ngày: {{label}}, từ {{from}} đến {{to}}",
+    "rangeError": {
+      "required": "Chọn đủ ngày bắt đầu và ngày kết thúc",
+      "order": "Ngày bắt đầu phải trước hoặc trùng ngày kết thúc",
+      "future": "Ngày kết thúc muộn nhất là {{latest}}",
+      "tooLong": "Đang chọn {{days}} ngày, tối đa {{max}} ngày"
+    }
   },
   "shell": {
     "skip": "Bỏ qua điều hướng",

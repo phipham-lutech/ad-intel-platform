@@ -13,10 +13,11 @@ interface SelectFieldProps {
   options: readonly SelectOption[];
   onChange: (value: string) => void;
   disabled?: boolean | undefined;
+  active?: boolean | undefined;
   className?: string | undefined;
 }
 
-export function SelectField({ label, value, options, onChange, disabled, className }: SelectFieldProps) {
+export function SelectField({ label, value, options, onChange, disabled, active, className }: SelectFieldProps) {
   return (
     <span className={cn("relative inline-flex min-w-0", className)}>
       <select
@@ -30,6 +31,7 @@ export function SelectField({ label, value, options, onChange, disabled, classNa
           "h-8 w-full min-w-0 cursor-pointer appearance-none truncate rounded-control border border-border-strong bg-surface",
           "pr-7 pl-2.5 text-table font-medium text-foreground hover:border-foreground-subtle",
           "disabled:cursor-not-allowed disabled:bg-surface-muted disabled:opacity-60",
+          active && "border-primary/50 bg-primary-soft text-primary-soft-fg hover:border-primary",
         )}
       >
         {options.map((option) => (

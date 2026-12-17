@@ -27,7 +27,7 @@ describe("CampaignsPage", () => {
     expect(first).toHaveTextContent("$1.44");
     expect(first).toHaveTextContent("83.1%");
     expect(first).toHaveTextContent("91");
-    expect(first).toHaveTextContent("winner");
+    expect(first).toHaveTextContent("Winner");
     expect(within(first).getAllByRole("img", { name: /: đạt$/ })).toHaveLength(5);
   });
 
@@ -78,9 +78,10 @@ describe("CampaignsPage", () => {
     await table();
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
     const toolbar = screen.getByRole("search", { name: "Bộ lọc Campaign" });
-    for (const name of ["Tìm campaign", "Label", "App", "OS", "Ad Platform", "Khoảng ngày"]) {
+    for (const name of ["Tìm campaign", "Label", "App", "OS", "Ad Platform"]) {
       expect(within(toolbar).getByRole(name === "Tìm campaign" ? "searchbox" : "combobox", { name })).toBeVisible();
     }
+    expect(within(toolbar).getByRole("button", { name: /^Khoảng ngày/ })).toBeVisible();
     expect(within(toolbar).queryByRole("button", { name: "Xoá bộ lọc" })).not.toBeInTheDocument();
   });
 
@@ -99,7 +100,7 @@ describe("CampaignsPage", () => {
     await waitFor(() => {
       const rows = screen.getAllByRole("row").slice(1);
       expect(rows).toHaveLength(2);
-      for (const row of rows) expect(row).toHaveTextContent("fatigued");
+      for (const row of rows) expect(row).toHaveTextContent("Fatigued");
     });
     expect(labels).toContain("fatigued");
 
@@ -166,7 +167,7 @@ describe("CampaignsPage", () => {
     const [evaluated, missing] = dataRows(element) as [HTMLElement, HTMLElement];
     expect(within(evaluated).getByRole("meter", { name: "Opportunity" })).toHaveAttribute("aria-valuenow", "64.5");
     expect(within(evaluated).getByRole("meter", { name: "Score" })).toHaveAttribute("aria-valuenow", "82");
-    expect(evaluated).toHaveTextContent("candidate");
+    expect(evaluated).toHaveTextContent("Candidate");
     expect(within(missing).queryByRole("meter")).not.toBeInTheDocument();
     expect(within(missing).getAllByText("Pending").length).toBeGreaterThanOrEqual(4);
   });
@@ -253,8 +254,60 @@ describe("CampaignsPage", () => {
     expect(await screen.findByText("PAGE_TWO_ROW")).toBeInTheDocument();
     expect(cursors).toContain("c2");
     expect(screen.getByRole("button", { name: "Sau" })).toBeDisabled();
+    expect(screen.getByText("Trang 2")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Trước" }));
     expect(await screen.findByText("PAGE_ONE_ROW")).toBeInTheDocument();
+    expect(screen.getByText("Trang 1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Trang đầu" })).toBeDisabled();
+  });
+
+  it("jumps back to the first page and restarts paging when the page size changes", async () => {
+    const user = userEvent.setup();
+    const requests: URLSearchParams[] = [];
+    server.use(
+      http.get("*/api/v1/campaigns", ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        requests.push(params);
+        const cursor = params.get("cursor");
+        const next = cursor === null ? "c2" : cursor === "c2" ? "c3" : null;
+        return HttpResponse.json({
+          items: [
+            {
+              id: "5e9d0c00-0000-4000-8000-000000000001",
+              name: `ROW_${cursor ?? "c1"}`,
+              platform: "meta",
+              os: "android",
+              app_id: null,
+              app_name: null,
+              spend: "10.0000",
+              cpi: { pending: true, value: null },
+              roas_d7: { pending: true, value: null },
+              score: null,
+              gates: [],
+              label: "learning",
+              platform_only: false,
+            },
+          ],
+          next_cursor: next,
+        });
+      }),
+    );
+    await mountApp("/campaigns");
+    expect(await screen.findByText("ROW_c1")).toBeInTheDocument();
+    expect(requests.at(-1)?.get("limit")).toBe("25");
+    await user.click(screen.getByRole("button", { name: "Sau" }));
+    expect(await screen.findByText("ROW_c2")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Sau" }));
+    expect(await screen.findByText("ROW_c3")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Trang đầu" }));
+    expect(await screen.findByText("ROW_c1")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Sau" }));
+    expect(await screen.findByText("ROW_c2")).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Số dòng mỗi trang" }), "50");
+    expect(await screen.findByText("ROW_c1")).toBeInTheDocument();
+    const last = requests.at(-1);
+    expect(last?.get("limit")).toBe("50");
+    expect(last?.get("cursor")).toBeNull();
   });
 
   it("shows the empty state when nothing matches", async () => {

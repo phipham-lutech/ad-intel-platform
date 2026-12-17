@@ -67,7 +67,7 @@ export function CreativesPage() {
   const [mergeOpen, setMergeOpen] = useState(false);
 
   const showHookRate = filters.platform !== "all";
-  const filterKey = [filters.app, filters.os, filters.platform, filters.range].join("|");
+  const filterKey = JSON.stringify(filters);
   const [seenFilterKey, setSeenFilterKey] = useState(filterKey);
   if (seenFilterKey !== filterKey) {
     setSeenFilterKey(filterKey);
