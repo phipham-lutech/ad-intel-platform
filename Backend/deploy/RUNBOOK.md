@@ -47,10 +47,10 @@ và `status` không thuộc thứ tự này: chỉ chạy khi cần (xem mục K
 
 1. `bash scripts/dev.sh infra`: dựng hạ tầng, chờ healthy, rồi dừng container `api`, `workers`, `web`, `edge`. Lệnh chạy
    xong thì thoát; chạy lại bao nhiêu lần cũng được.
-2. `bash scripts/dev.sh backend`: build `packages/*`, `api`, `workers` (khoảng 4 giây) rồi chạy `api` ở cổng 3000 và
+2. `bash scripts/dev.sh backend`: build `packages/*`, `api`, `workers` (khoảng 4 giây) rồi chạy `api` ở cổng 3102 và
    `workers` ở cổng 3001. Để terminal này mở; Ctrl+C dừng cả hai.
 3. `bash scripts/dev.sh web`: Vite ở `http://localhost:5173`, tắt MSW mock (`VITE_USE_MOCKS=false`). Vite proxy
-   `/api/v1` tới `127.0.0.1:3000` và `/api/export` tới `127.0.0.1:8081`, cùng cách định tuyến với Caddy, nên cookie
+   `/api/v1` tới `127.0.0.1:3102` và `/api/export` tới `127.0.0.1:8081`, cùng cách định tuyến với Caddy, nên cookie
    phiên chạy như production.
 4. Mở `http://localhost:5173` và đăng nhập. Cookie không phân biệt cổng và phiên nằm trong Redis dùng chung, nên đã
    đăng nhập ở `:8080` thì `:5173` cũng đang đăng nhập (phiên hết hạn sau 12 giờ không dùng).
@@ -106,7 +106,7 @@ cd .. && DATABASE_URL=postgresql://adintel:adintel_local@127.0.0.1:55432/adintel
 | Lệnh               | Việc                                                                         |
 | ------------------ | ---------------------------------------------------------------------------- |
 | `dev.sh infra`     | Dựng Postgres, Redis, Floci, `migrate`, `data-core`; dừng container ứng dụng |
-| `dev.sh backend`   | Build rồi chạy `api` (:3000) và `workers` (:3001)                            |
+| `dev.sh backend`   | Build rồi chạy `api` (:3102) và `workers` (:3001)                            |
 | `dev.sh web`       | Vite (:5173) gọi API thật                                                    |
 | `dev.sh data-core` | Chạy `data-core` bằng cargo thay cho container                               |
 | `dev.sh migrate`   | Build lại image `migrate` với migration mới rồi áp                           |

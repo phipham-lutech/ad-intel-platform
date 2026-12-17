@@ -4,7 +4,7 @@
 # Usage: dev.sh infra | backend | web | data-core | migrate | status
 # infra     starts the Docker services above and stops the api, workers, web and edge containers, so the host processes
 #           are the only ones consuming the queues. `local.sh up` brings the full Docker stack back.
-# backend   builds the packages and apps, then runs api (:3000) and workers (:3001). No reload on save: Ctrl+C and run
+# backend   builds the packages and apps, then runs api (:3102) and workers (:3001). No reload on save: Ctrl+C and run
 #           it again to apply a change.
 # web       runs Vite against the host api (http://localhost:5173), with the MSW mocks off.
 # data-core stops the data-core container and runs it with cargo, for work on the Rust crate.

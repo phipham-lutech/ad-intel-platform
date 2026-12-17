@@ -57,6 +57,11 @@ describe("host-dev.env", () => {
     const redisPort = localDefault(local.services.redis.ports[0]).split(":")[1];
     assert.equal(hostEnv.REDIS_URL, `redis://127.0.0.1:${redisPort}`);
   });
+
+  it("serves the api on the port the Vite proxy targets", () => {
+    const vite = read(join(deployDir, "../../Frontend/vite.config.ts"));
+    assert.match(vite, new RegExp(`"http://127\\.0\\.0\\.1:${hostEnv.API_PORT}"`));
+  });
 });
 
 describe("dev.sh", () => {
