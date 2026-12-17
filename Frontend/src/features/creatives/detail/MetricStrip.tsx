@@ -18,20 +18,24 @@ interface StripItem {
   value: ReactNode;
 }
 
-const CELL_CLASS = "min-w-0 px-4 py-3 shadow-[1px_0_0_0_var(--border),0_1px_0_0_var(--border)]";
+const CELL_CLASS = "min-w-0 px-3 py-2 shadow-[1px_0_0_0_var(--border),0_1px_0_0_var(--border)]";
 const TAG_CLASS = "inline-flex h-4 items-center rounded-badge bg-neutral-badge px-1 text-caption text-neutral-badge-fg";
 
 function Strip({ items, ariaLabel }: { items: readonly StripItem[]; ariaLabel: string }) {
   return (
-    <div role="group" aria-label={ariaLabel} className="overflow-hidden rounded-panel border border-border bg-surface">
-      <dl className={cn("grid grid-cols-2 sm:grid-cols-4", items.length > 8 ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      className="@container overflow-hidden rounded-panel border border-border bg-surface"
+    >
+      <dl className={cn("grid grid-cols-2 @lg:grid-cols-4", items.length > 8 && "@2xl:grid-cols-5")}>
         {items.map((item) => (
           <div key={item.key} data-testid={`kpi-${item.key}`} className={CELL_CLASS}>
             <dt className="flex items-center gap-1.5 text-label text-foreground-muted">
               {item.label}
               {item.tag === undefined ? null : <span className={TAG_CLASS}>{item.tag}</span>}
             </dt>
-            <dd className="num mt-1 truncate text-left text-page">{item.value}</dd>
+            <dd className="num mt-0.5 truncate text-left text-section">{item.value}</dd>
           </div>
         ))}
       </dl>
@@ -41,12 +45,12 @@ function Strip({ items, ariaLabel }: { items: readonly StripItem[]; ariaLabel: s
 
 export function MetricStripSkeleton() {
   return (
-    <div aria-hidden="true" className="overflow-hidden rounded-panel border border-border bg-surface">
-      <div className="grid grid-cols-2 sm:grid-cols-4">
+    <div aria-hidden="true" className="@container overflow-hidden rounded-panel border border-border bg-surface">
+      <div className="grid grid-cols-2 @lg:grid-cols-4">
         {Array.from({ length: 8 }, (_, index) => (
           <div key={index} className={CELL_CLASS}>
             <Skeleton className="h-3 w-16" />
-            <Skeleton className="mt-2 h-6 w-24" />
+            <Skeleton className="mt-1.5 h-5 w-20" />
           </div>
         ))}
       </div>

@@ -48,7 +48,11 @@ export function EvaluationPanel({ evaluations, emptyReason }: EvaluationPanelPro
         rows={evaluations}
         getRowId={(row) => row.id}
         emptyState={
-          <EmptyState title={t("evaluations.empty")} description={emptyReason ?? t("evaluations.emptyHint")} />
+          <EmptyState
+            title={t("evaluations.empty")}
+            description={emptyReason ?? t("evaluations.emptyHint")}
+            className="py-6"
+          />
         }
         className="[&>div]:max-h-none"
       />

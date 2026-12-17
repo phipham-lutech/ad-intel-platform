@@ -15,7 +15,7 @@ const SHOWN_AD_IDS = 3;
 
 function Row({ term, children }: { term: string; children: ReactNode }) {
   return (
-    <div className="grid gap-x-4 gap-y-0.5 border-b border-border py-2.5 last:border-b-0 sm:grid-cols-[11rem_minmax(0,1fr)]">
+    <div className="grid gap-x-4 gap-y-0.5 border-b border-border py-1.5 last:border-b-0 sm:grid-cols-[9rem_minmax(0,1fr)]">
       <dt className="text-label text-foreground-muted">{term}</dt>
       <dd className="min-w-0 text-table">{children}</dd>
     </div>

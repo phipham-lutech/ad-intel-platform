@@ -98,6 +98,7 @@
     "save": "Lưu",
     "cancel": "Hủy",
     "empty": "Chưa có",
+    "coverage": "{{filled}}/{{total}} có giá trị",
     "lowConfidence": "Dưới 0.90, không được dùng để tính Lift",
     "lowConfidenceLabel": "Confidence thấp",
     "manualHint": "Giá trị nhập tay có ưu tiên cao nhất",
@@ -200,7 +201,7 @@
     "scopeLabel": "Phạm vi số tổng hợp"
   },
   "campaigns": {
-    "title": "Chạy trong Campaign",
+    "title": "Campaigns",
     "caption": "Campaign có dùng Creative này",
     "campaign": "Campaign",
     "status": "Trạng thái",

@@ -40,7 +40,7 @@ const SOURCE_STYLES: Record<Schemas["AttributeSource"], string> = {
 const confirmClass = "inline-flex cursor-pointer items-center gap-1 text-caption text-foreground-muted";
 
 const headerClass = cn(
-  "h-9 border-b border-border bg-surface-muted px-3 text-left text-label whitespace-nowrap",
+  "h-8 border-b border-border bg-surface-muted px-3 text-left text-label whitespace-nowrap",
   "text-foreground-muted",
 );
 
@@ -82,6 +82,7 @@ export function AttributePanel({ creativeId, attributes, canEdit }: AttributePan
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [confirmed, setConfirmed] = useState<ReadonlySet<string>>(new Set());
   const rows = buildAttributeRows(attributes);
+  const filled = rows.filter((row) => row.current !== null).length;
 
   const issues = new Map<string, string>();
   for (const row of rows) {
@@ -121,12 +122,17 @@ export function AttributePanel({ creativeId, attributes, canEdit }: AttributePan
       headingLevel={2}
       bodyClassName="p-0"
       actions={
-        canEdit && !editing ? (
-          <Button variant="secondary" onClick={startEdit}>
-            <Pencil aria-hidden="true" className="size-3.5" />
-            {t("attributes.edit")}
-          </Button>
-        ) : undefined
+        <>
+          <span data-testid="attribute-coverage" className="num text-label font-normal text-foreground-muted">
+            {t("attributes.coverage", { filled, total: rows.length })}
+          </span>
+          {canEdit && !editing ? (
+            <Button variant="secondary" onClick={startEdit}>
+              <Pencil aria-hidden="true" className="size-3.5" />
+              {t("attributes.edit")}
+            </Button>
+          ) : null}
+        </>
       }
     >
       <div className="overflow-x-auto">
@@ -150,11 +156,11 @@ export function AttributePanel({ creativeId, attributes, canEdit }: AttributePan
                 <tr key={row.name}>
                   <th
                     scope="row"
-                    className="h-10 border-b border-border px-3 text-left text-table font-medium whitespace-nowrap"
+                    className="h-8 border-b border-border px-3 text-left text-table font-medium whitespace-nowrap"
                   >
                     {nameOf(row)}
                   </th>
-                  <td className="h-10 border-b border-border px-3 text-table">
+                  <td className="h-8 border-b border-border px-3 text-table">
                     {editing ? (
                       <div className="flex flex-col gap-0.5 py-1">
                         <input
@@ -190,7 +196,7 @@ export function AttributePanel({ creativeId, attributes, canEdit }: AttributePan
                       row.current.value
                     )}
                   </td>
-                  <td className="h-10 border-b border-border px-3">
+                  <td className="h-8 border-b border-border px-3">
                     <span className="inline-flex items-center gap-2 whitespace-nowrap">
                       {row.current === null ? null : <SourceBadge source={row.current.source} />}
                       {editing && canConfirm(row) && drafts[row.name]?.trim() === row.current?.value ? (
@@ -209,7 +215,7 @@ export function AttributePanel({ creativeId, attributes, canEdit }: AttributePan
                       ) : null}
                     </span>
                   </td>
-                  <td className="h-10 border-b border-border px-3">
+                  <td className="h-8 border-b border-border px-3">
                     {row.current === null ? null : <ConfidenceCell attribute={row.current} />}
                   </td>
                 </tr>

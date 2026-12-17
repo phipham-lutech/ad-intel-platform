@@ -35,29 +35,26 @@ export function MediaPanel({ creativeId, media, canSplit }: MediaPanelProps) {
   const chosen = [...selected].filter((id) => ids.has(id));
   const canSubmit = chosen.length > 0 && chosen.length < media.length;
 
+  // One column: the panel sits in the narrow media column, where a second column for the link source gets clipped.
   const columns: DataTableColumn<Media>[] = [
     {
       id: "media",
       header: t("media.ref"),
+      grow: true,
       cell: (row) => (
         <span className="inline-flex min-w-0 items-center gap-2">
           <CreativeThumb src={row.thumbnail_url} size="sm" />
           <span className="flex min-w-0 flex-col">
-            <PlatformTag platform={row.platform} className="text-caption" />
-            <span className="num !text-left text-caption font-normal text-foreground-muted">{row.external_ref}</span>
-          </span>
-        </span>
-      ),
-    },
-    {
-      id: "link",
-      header: t("media.linkSourceHeader"),
-      align: "right",
-      cell: (row) => (
-        <span className="flex flex-col items-end">
-          <span className="font-normal">{t(`media.linkSource.${row.link_source}`)}</span>
-          <span className="text-caption font-normal text-foreground-muted">
-            {t("media.linkConfidence", { value: Number(row.link_confidence).toFixed(2) })}
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <PlatformTag platform={row.platform} className="text-caption" />
+              <span className="num !text-left truncate text-caption font-normal text-foreground-muted">
+                {row.external_ref}
+              </span>
+            </span>
+            <span className="truncate text-caption font-normal text-foreground-muted">
+              {t(`media.linkSource.${row.link_source}`)} ·{" "}
+              {t("media.linkConfidence", { value: Number(row.link_confidence).toFixed(2) })}
+            </span>
           </span>
         </span>
       ),
