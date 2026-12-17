@@ -9,6 +9,8 @@ import type {
   AnalysisWrite,
   CandidateQuery,
   ClaimRequest,
+  NameRatioWrite,
+  NamedCreative,
   RetryPolicy,
 } from "../types";
 import type { AttributeCatalog } from "@adintel/shared";
@@ -21,21 +23,25 @@ export interface StoredAnalysis {
   leaseUntil?: Date;
   write?: AnalysisWrite;
   reason?: AnalysisFailureReason;
+  // What was there before the current claim, given back by release.
+  previous?: StoredAnalysis;
 }
 
-// In-memory AiAttributeStore for unit tests. `candidates` plays the Spend, Label and thumbnail rule of the SQL store;
-// the retry and lease rule mirrors the SQL one.
+// In-memory AiAttributeStore for unit tests. `candidates` plays the Spend, Label and thumbnail rule of the SQL store
+// and `ratioNames` the name token prefilter; the retry, lease and prompt version rule mirrors the SQL one.
 export class MemoryAiAttributeStore implements AiAttributeStore {
   candidates: AiAttributeCandidate[] = [];
+  ratioNames: NamedCreative[] = [];
   catalog: AttributeCatalog = {};
   readonly analyses = new Map<string, StoredAnalysis>();
+  readonly nameRatios = new Map<string, string>();
 
   private eligible(creativeId: string, policy: RetryPolicy): boolean {
     const existing = this.analyses.get(creativeId);
     if (existing === undefined) return true;
     const now = policy.now.getTime();
     if (existing.status === "in_progress") return (existing.leaseUntil?.getTime() ?? 0) <= now;
-    if (existing.status !== "failed") return false;
+    if (existing.status === "analyzed") return existing.write?.promptVersion !== policy.promptVersion;
     const waited = now - existing.updatedAt.getTime();
     if (existing.reason === PROVIDER_WIDE_FAILURE) return waited >= policy.providerRetryAfterMs;
     return existing.attempts < policy.maxFailedAttempts && waited >= policy.retryAfterMs;
@@ -45,8 +51,23 @@ export class MemoryAiAttributeStore implements AiAttributeStore {
     return [...this.analyses.entries()].find(([, analysis]) => analysis.claimId === claimId);
   }
 
+  ratioNameCandidates(): Promise<NamedCreative[]> {
+    return Promise.resolve(this.ratioNames.filter((creative) => !this.nameRatios.has(creative.creativeId)));
+  }
+
+  saveNameRatios(writes: readonly NameRatioWrite[]): Promise<number> {
+    for (const write of writes) this.nameRatios.set(write.creativeId, write.value);
+    return Promise.resolve(writes.length);
+  }
+
   pickCandidates(query: CandidateQuery): Promise<AiAttributeCandidate[]> {
-    const eligible = this.candidates.filter((candidate) => this.eligible(candidate.creativeId, query));
+    const eligible = this.candidates
+      .filter((candidate) => this.eligible(candidate.creativeId, query))
+      .map((candidate) =>
+        this.nameRatios.has(candidate.creativeId)
+          ? { ...candidate, wanted: candidate.wanted.filter((attribute) => attribute !== "aspect_ratio") }
+          : candidate,
+      );
     return Promise.resolve(eligible.slice(0, query.limit));
   }
 
@@ -63,6 +84,7 @@ export class MemoryAiAttributeStore implements AiAttributeStore {
       status: "in_progress",
       claimId,
       leaseUntil: new Date(request.now.getTime() + request.leaseMs),
+      ...(existing === undefined || existing.status === "in_progress" ? {} : { previous: existing }),
     });
     return Promise.resolve(claimId);
   }
@@ -96,16 +118,8 @@ export class MemoryAiAttributeStore implements AiAttributeStore {
     const found = this.byClaim(claimId);
     if (found === undefined) return Promise.resolve();
     const [creativeId, existing] = found;
-    if (existing.reason === undefined) {
-      this.analyses.delete(creativeId);
-      return Promise.resolve();
-    }
-    this.analyses.set(creativeId, {
-      status: "failed",
-      attempts: existing.attempts,
-      updatedAt: existing.updatedAt,
-      reason: existing.reason,
-    });
+    if (existing.previous === undefined) this.analyses.delete(creativeId);
+    else this.analyses.set(creativeId, existing.previous);
     return Promise.resolve();
   }
 }

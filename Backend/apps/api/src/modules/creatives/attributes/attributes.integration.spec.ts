@@ -435,4 +435,17 @@ suite("Creative Attributes on real Postgres (needs ATTRIBUTES_TEST_DATABASE_URL 
     );
     expect((await detail.read(id, VIEW))?.preview_url).toBe("https://fb.me/newer");
   });
+
+  it("returns the summary the AI analysis stored, and no analysis before one finished", async () => {
+    const id = await newCreative("FF_summary", stableAccountId);
+    expect((await reader().read(id, VIEW))?.ai_analysis).toBeNull();
+    await pool.query(
+      `INSERT INTO creative_ai_analyses (creative_id, status, attempts, prompt_version, summary, applied_count)
+       VALUES ($1, 'analyzed', 0, 'attrs-v2', 'Nữ chính bị tát giữa tiệc cưới.', 3)`,
+      [id],
+    );
+    const analysis = (await reader().read(id, VIEW))?.ai_analysis;
+    expect(analysis).toMatchObject({ model: null, summary: "Nữ chính bị tát giữa tiệc cưới." });
+    expect(analysis?.raw).toMatchObject({ prompt_version: "attrs-v2", applied_count: 3 });
+  });
 });

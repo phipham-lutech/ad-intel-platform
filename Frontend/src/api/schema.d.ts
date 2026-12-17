@@ -1396,7 +1396,7 @@ export interface components {
       model: string | null;
       // @description What the analysis recorded, as stored
       // @example {
-      //       "prompt_version": "attrs-v1",
+      //       "prompt_version": "attrs-v2",
       //       "applied_count": 2,
       //       "queued_count": 1,
       //       "discarded_count": 1
@@ -1404,7 +1404,8 @@ export interface components {
       raw: {
         [key: string]: unknown;
       };
-      // @example null
+      // @description At most two Vietnamese sentences the model wrote about the creative; null before prompt attrs-v2
+      // @example Nữ chính bị tát giữa tiệc cưới, rồi tổng tài xuất hiện.
       summary: string | null;
     };
     CreativeAttributesUpdate: {
@@ -4836,9 +4837,9 @@ export interface operations {
           //       "ai_analysis": {
           //         "model": "gpt-5-mini",
           //         "analyzed_at": "2026-12-15T06:08:58.320Z",
-          //         "summary": null,
+          //         "summary": "Nữ chính bị tát giữa tiệc cưới, rồi tổng tài xuất hiện.",
           //         "raw": {
-          //           "prompt_version": "attrs-v1",
+          //           "prompt_version": "attrs-v2",
           //           "applied_count": 2,
           //           "queued_count": 1,
           //           "discarded_count": 1
@@ -5170,9 +5171,9 @@ export interface operations {
           //       "ai_analysis": {
           //         "model": "gpt-5-mini",
           //         "analyzed_at": "2026-12-15T06:08:58.320Z",
-          //         "summary": null,
+          //         "summary": "Nữ chính bị tát giữa tiệc cưới, rồi tổng tài xuất hiện.",
           //         "raw": {
-          //           "prompt_version": "attrs-v1",
+          //           "prompt_version": "attrs-v2",
           //           "applied_count": 2,
           //           "queued_count": 1,
           //           "discarded_count": 1
@@ -5797,9 +5798,9 @@ export interface operations {
           //       "ai_analysis": {
           //         "model": "gpt-5-mini",
           //         "analyzed_at": "2026-12-15T06:08:58.320Z",
-          //         "summary": null,
+          //         "summary": "Nữ chính bị tát giữa tiệc cưới, rồi tổng tài xuất hiện.",
           //         "raw": {
-          //           "prompt_version": "attrs-v1",
+          //           "prompt_version": "attrs-v2",
           //           "applied_count": 2,
           //           "queued_count": 1,
           //           "discarded_count": 1
@@ -6129,9 +6130,9 @@ export interface operations {
           //       "ai_analysis": {
           //         "model": "gpt-5-mini",
           //         "analyzed_at": "2026-12-15T06:08:58.320Z",
-          //         "summary": null,
+          //         "summary": "Nữ chính bị tát giữa tiệc cưới, rồi tổng tài xuất hiện.",
           //         "raw": {
-          //           "prompt_version": "attrs-v1",
+          //           "prompt_version": "attrs-v2",
           //           "applied_count": 2,
           //           "queued_count": 1,
           //           "discarded_count": 1

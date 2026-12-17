@@ -701,8 +701,8 @@
       "ai_analysis": {
         "model": "gpt-5-mini",
         "analyzed_at": "2026-12-15T06:08:58.320Z",
-        "summary": null,
-        "raw": { "prompt_version": "attrs-v1", "applied_count": 2, "queued_count": 1, "discarded_count": 1 }
+        "summary": "Nữ chính bị tát giữa tiệc cưới, rồi tổng tài xuất hiện.",
+        "raw": { "prompt_version": "attrs-v2", "applied_count": 2, "queued_count": 1, "discarded_count": 1 }
       }
     }
   },
@@ -841,8 +841,8 @@
       "ai_analysis": {
         "model": "gpt-5-mini",
         "analyzed_at": "2026-12-15T06:08:58.320Z",
-        "summary": null,
-        "raw": { "prompt_version": "attrs-v1", "applied_count": 2, "queued_count": 1, "discarded_count": 1 }
+        "summary": "Nữ chính bị tát giữa tiệc cưới, rồi tổng tài xuất hiện.",
+        "raw": { "prompt_version": "attrs-v2", "applied_count": 2, "queued_count": 1, "discarded_count": 1 }
       }
     }
   },
@@ -981,8 +981,8 @@
       "ai_analysis": {
         "model": "gpt-5-mini",
         "analyzed_at": "2026-12-15T06:08:58.320Z",
-        "summary": null,
-        "raw": { "prompt_version": "attrs-v1", "applied_count": 2, "queued_count": 1, "discarded_count": 1 }
+        "summary": "Nữ chính bị tát giữa tiệc cưới, rồi tổng tài xuất hiện.",
+        "raw": { "prompt_version": "attrs-v2", "applied_count": 2, "queued_count": 1, "discarded_count": 1 }
       }
     }
   },
@@ -1212,8 +1212,8 @@
       "ai_analysis": {
         "model": "gpt-5-mini",
         "analyzed_at": "2026-12-15T06:08:58.320Z",
-        "summary": null,
-        "raw": { "prompt_version": "attrs-v1", "applied_count": 2, "queued_count": 1, "discarded_count": 1 }
+        "summary": "Nữ chính bị tát giữa tiệc cưới, rồi tổng tài xuất hiện.",
+        "raw": { "prompt_version": "attrs-v2", "applied_count": 2, "queued_count": 1, "discarded_count": 1 }
       }
     }
   },

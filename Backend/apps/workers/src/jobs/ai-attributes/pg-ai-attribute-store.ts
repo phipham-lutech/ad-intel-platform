@@ -16,6 +16,9 @@ import type {
   AnalysisWrite,
   CandidateQuery,
   ClaimRequest,
+  MediaKind,
+  NameRatioWrite,
+  NamedCreative,
 } from "./types";
 import type { Pool } from "pg";
 
@@ -23,20 +26,23 @@ const APPLY_MIN_CONFIDENCE = (APPLY_MIN_THOUSANDTHS / 1000).toFixed(3);
 
 interface CandidateRow {
   creative_id: string;
+  display_name: string;
+  media_kind: MediaKind | null;
   spend_usd: string;
   is_label_candidate: boolean;
   thumbnail_url: string;
 }
 
-// Whether the analysis row `an` lets a run (re)claim the Creative at $now: no row, an expired lease, a provider-wide
-// failure past its short cool-down, or a Creative-specific failure under the cap and past its cool-down. Shared by
-// the candidate query and the claim so both apply the same rule.
+// Whether the analysis row `an` lets a run (re)claim the Creative at $now: no row, an analysis by another prompt
+// version, an expired lease, a provider-wide failure past its short cool-down, or a Creative-specific failure under
+// the cap and past its cool-down. Shared by the candidate query and the claim so both apply the same rule.
 function claimable(
   an: string,
-  p: { now: string; maxAttempts: string; retrySecs: string; providerSecs: string },
+  p: { now: string; version: string; maxAttempts: string; retrySecs: string; providerSecs: string },
 ): string {
   const since = (secs: string): string => `${p.now}::timestamptz - make_interval(secs => ${secs}::double precision)`;
   return `(${an}.creative_id IS NULL
+          OR (${an}.status = 'analyzed' AND ${an}.prompt_version IS DISTINCT FROM ${p.version}::text)
           OR (${an}.status = 'in_progress' AND ${an}.lease_until <= ${p.now}::timestamptz)
           OR (${an}.status = 'failed' AND ${an}.failure_reason = '${PROVIDER_WIDE_FAILURE}'
               AND ${an}.updated_at <= ${since(p.providerSecs)})
@@ -46,10 +52,12 @@ function claimable(
 }
 
 // Candidate rule (FR-AI-03): lifetime Spend from agg_creative_daily at or above the threshold, or the latest creative
-// Evaluation labelled candidate; at least one of the 10 Attributes has no effective value with confidence >= 0.9; no
-// analysis row that is final, leased or still cooling down; and a thumbnail to show the model.
+// Evaluation labelled candidate; at least one Attribute has no effective value with confidence >= 0.9; no analysis
+// row by the current prompt version, leased or still cooling down; and a thumbnail to show the model.
 const CANDIDATES_SQL = `
   SELECT c.id AS creative_id,
+         c.display_name,
+         k.kind AS media_kind,
          COALESCE(s.spend_usd, 0)::text AS spend_usd,
          COALESCE(l.is_candidate, false) AS is_label_candidate,
          t.thumbnail_url
@@ -61,6 +69,13 @@ const CANDIDATES_SQL = `
        ORDER BY (pm.kind = 'image') DESC, pm.created_at DESC, pm.id
        LIMIT 1
     ) t
+    LEFT JOIN LATERAL (
+      SELECT pm.kind
+        FROM platform_media pm
+       WHERE pm.creative_id = c.id
+       ORDER BY CASE pm.kind WHEN 'video' THEN 0 WHEN 'playable' THEN 1 ELSE 2 END, pm.created_at DESC, pm.id
+       LIMIT 1
+    ) k ON true
     LEFT JOIN LATERAL (
       SELECT SUM(a.spend_usd) AS spend_usd FROM agg_creative_daily a WHERE a.creative_id = c.id
     ) s ON true
@@ -74,15 +89,50 @@ const CANDIDATES_SQL = `
     ) l ON true
     LEFT JOIN creative_ai_analyses an ON an.creative_id = c.id
    WHERE (COALESCE(s.spend_usd, 0) >= $1::numeric OR COALESCE(l.is_candidate, false))
-     AND ${claimable("an", { now: "$4", maxAttempts: "$3", retrySecs: "$5", providerSecs: "$6" })}
+     AND ${claimable("an", { now: "$4", version: "$7", maxAttempts: "$3", retrySecs: "$5", providerSecs: "$6" })}
      AND (SELECT COUNT(*) FROM creative_attributes_effective e
            WHERE e.creative_id = c.id AND e.confidence >= ${APPLY_MIN_CONFIDENCE})
          < ${String(CREATIVE_ATTRIBUTES.length)}
    ORDER BY COALESCE(s.spend_usd, 0) DESC, c.id
    LIMIT $2`;
 
+const NAME_RATIO_CONFIDENCE = "0.950";
+
+// Every Creative, whatever its Spend, whose name holds a width x height token and that has no aspect_ratio from a
+// source that outranks or equals naming. Names whose token is not an active catalog value come back each tick; there
+// are few of them, and reading them again is cheaper than remembering them.
+const RATIO_NAMES_SQL = `
+  SELECT c.id::text AS creative_id, c.display_name
+    FROM creatives c
+   WHERE c.display_name ~* '(^|[^0-9])[0-9]{1,4} ?[x:×] ?[0-9]{1,4}([^0-9]|$)'
+     AND NOT EXISTS (
+       SELECT 1 FROM creative_attributes ca
+        WHERE ca.creative_id = c.id AND ca.attribute = 'aspect_ratio'
+          AND ca.source IN ('manual', 'enrichment', 'naming')
+     )`;
+
+// A naming row without a convention version; an active Naming Convention that matches the name replaces it later.
+const SAVE_RATIOS_SQL = `
+  INSERT INTO creative_attributes (creative_id, attribute, source, value, confidence)
+  SELECT entry.creative_id, 'aspect_ratio', 'naming', entry.value, ${NAME_RATIO_CONFIDENCE}
+    FROM unnest($1::uuid[], $2::text[]) AS entry (creative_id, value)
+  ON CONFLICT (creative_id, attribute, source) DO NOTHING`;
+
 export class PgAiAttributeStore implements AiAttributeStore {
   constructor(private readonly pool: Pool) {}
+
+  async ratioNameCandidates(): Promise<NamedCreative[]> {
+    const result = await this.pool.query<{ creative_id: string; display_name: string }>(RATIO_NAMES_SQL);
+    return result.rows.map((row) => ({ creativeId: row.creative_id, displayName: row.display_name }));
+  }
+
+  async saveNameRatios(writes: readonly NameRatioWrite[]): Promise<number> {
+    const result = await this.pool.query(SAVE_RATIOS_SQL, [
+      writes.map((write) => write.creativeId),
+      writes.map((write) => write.value),
+    ]);
+    return result.rowCount ?? 0;
+  }
 
   async pickCandidates(query: CandidateQuery): Promise<AiAttributeCandidate[]> {
     const picked = await this.pool.query<CandidateRow>(CANDIDATES_SQL, [
@@ -92,6 +142,7 @@ export class PgAiAttributeStore implements AiAttributeStore {
       query.now,
       query.retryAfterMs / 1000,
       query.providerRetryAfterMs / 1000,
+      query.promptVersion,
     ]);
     if (picked.rows.length === 0) return [];
     const reliable = await this.pool.query<{ creative_id: string; attribute: string }>(
@@ -107,6 +158,8 @@ export class PgAiAttributeStore implements AiAttributeStore {
     }
     return picked.rows.map((row) => ({
       creativeId: row.creative_id,
+      displayName: row.display_name,
+      mediaKind: row.media_kind,
       spendUsd: row.spend_usd,
       isLabelCandidate: row.is_label_candidate,
       thumbnailUrl: row.thumbnail_url,
@@ -133,7 +186,7 @@ export class PgAiAttributeStore implements AiAttributeStore {
                $2::timestamptz + make_interval(secs => $3::double precision), $2)
        ON CONFLICT (creative_id) DO UPDATE
          SET status = 'in_progress', claim_id = EXCLUDED.claim_id, lease_until = EXCLUDED.lease_until
-       WHERE ${claimable("an", { now: "$2", maxAttempts: "$4", retrySecs: "$5", providerSecs: "$6" })}
+       WHERE ${claimable("an", { now: "$2", version: "$7", maxAttempts: "$4", retrySecs: "$5", providerSecs: "$6" })}
        RETURNING claim_id::text`,
       [
         request.creativeId,
@@ -142,6 +195,7 @@ export class PgAiAttributeStore implements AiAttributeStore {
         request.maxFailedAttempts,
         request.retryAfterMs / 1000,
         request.providerRetryAfterMs / 1000,
+        request.promptVersion,
       ],
     );
     return claimed.rows[0]?.claim_id ?? null;
@@ -155,7 +209,7 @@ export class PgAiAttributeStore implements AiAttributeStore {
         `UPDATE creative_ai_analyses
             SET status = 'analyzed', failure_reason = NULL, claim_id = NULL, lease_until = NULL,
                 ai_run_id = $3, prompt_version = $4, applied_count = $5, queued_count = $6, discarded_count = $7,
-                updated_at = now()
+                summary = $8, updated_at = now()
           WHERE creative_id = $1 AND claim_id = $2 AND status = 'in_progress'
           RETURNING creative_id`,
         [
@@ -166,6 +220,7 @@ export class PgAiAttributeStore implements AiAttributeStore {
           write.applied,
           write.queued,
           write.discarded,
+          write.summary,
         ],
       );
       if (claimed.rowCount === 0) {
@@ -201,18 +256,20 @@ export class PgAiAttributeStore implements AiAttributeStore {
     );
   }
 
-  // A row that never failed before was created by the claim, so it is removed; an earlier failure is restored with
-  // its reason and cool-down untouched.
+  // A row with neither a failure nor a prompt version was created by the claim, so it is removed; an earlier failure
+  // is restored with its reason and cool-down untouched, and an earlier analysis (by an older prompt version) as it
+  // was. saveAnalysis clears failure_reason and recordFailure sets it, so failure_reason tells which came last.
   async release(claimId: string): Promise<void> {
     await this.pool.query(
       `WITH gone AS (
          DELETE FROM creative_ai_analyses
-          WHERE claim_id = $1 AND status = 'in_progress' AND failure_reason IS NULL
+          WHERE claim_id = $1 AND status = 'in_progress' AND failure_reason IS NULL AND prompt_version IS NULL
           RETURNING creative_id
        )
        UPDATE creative_ai_analyses
-          SET status = 'failed', claim_id = NULL, lease_until = NULL
-        WHERE claim_id = $1 AND status = 'in_progress' AND failure_reason IS NOT NULL`,
+          SET status = CASE WHEN failure_reason IS NULL THEN 'analyzed' ELSE 'failed' END,
+              claim_id = NULL, lease_until = NULL
+        WHERE claim_id = $1 AND status = 'in_progress' AND (failure_reason IS NOT NULL OR prompt_version IS NOT NULL)`,
       [claimId],
     );
   }

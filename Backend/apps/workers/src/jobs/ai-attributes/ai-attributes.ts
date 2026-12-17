@@ -1,7 +1,13 @@
 import { LlmBudgetExceededError, LlmUnavailableError, type LlmGateway } from "@adintel/llm-gateway";
+import { aspectRatioFromName } from "@adintel/shared";
 
 import { applyConfidencePolicy } from "./policy";
-import { ATTRIBUTES_OUTPUT_SCHEMA, askableAttributes, buildAttributesInput } from "./prompt";
+import {
+  ATTRIBUTES_OUTPUT_SCHEMA,
+  CREATIVE_ATTRIBUTES_PROMPT_VERSION,
+  askableAttributes,
+  buildAttributesInput,
+} from "./prompt";
 
 import type {
   AiAttributeCandidate,
@@ -10,6 +16,7 @@ import type {
   AiAttributesOutcome,
   AiAttributesStop,
   AnalysisFailureReason,
+  NameRatioWrite,
   RetryPolicy,
   ThumbnailFetcher,
 } from "./types";
@@ -55,9 +62,28 @@ function narrowToCatalog(candidate: AiAttributeCandidate, catalog: AttributeCata
   return { ...candidate, wanted: askableAttributes(candidate.wanted, catalog) };
 }
 
-// One tick of the ai-attributes queue (spec 8.2). It picks Creatives that deserve a label (Spend at or above the
-// threshold or Label candidate) and lack a reliable Attribute, claims each one before asking the model, asks once per
-// Creative Identity, and keeps the answer by confidence band. A spent daily budget ends the tick normally: the claim
+const MAX_SUMMARY_LENGTH = 600;
+
+function summaryOf(text: string | null): string | null {
+  const trimmed = text?.trim() ?? "";
+  return trimmed === "" ? null : trimmed.slice(0, MAX_SUMMARY_LENGTH);
+}
+
+// Ratio tokens in Ad names ("..._9x16 (3)") give aspect_ratio for free and before the Spend threshold, so every
+// Creative gets it, not only the ones the model is asked about.
+async function labelRatiosFromNames(store: AiAttributeStore, catalog: AttributeCatalog): Promise<number> {
+  const named = await store.ratioNameCandidates();
+  const writes = named.flatMap((creative): NameRatioWrite[] => {
+    const value = aspectRatioFromName(creative.displayName, catalog);
+    return value === null ? [] : [{ creativeId: creative.creativeId, value }];
+  });
+  return writes.length === 0 ? 0 : store.saveNameRatios(writes);
+}
+
+// One tick of the ai-attributes queue (spec 8.2). It first reads aspect_ratio from ratio tokens in Creative names, then
+// picks Creatives that deserve a label (Spend at or above the threshold or Label candidate) and lack a reliable
+// Attribute, claims each one before asking the model, asks once per Creative Identity and prompt version, and keeps
+// the answer by confidence band. A spent daily budget ends the tick normally: the claim
 // is released untouched, so the Creative is picked again after the budget resets.
 export async function runAiAttributes(deps: AiAttributesDeps): Promise<AiAttributesOutcome> {
   const config: AiAttributesConfig = { ...DEFAULT_AI_ATTRIBUTES_CONFIG, ...deps.config };
@@ -71,21 +97,24 @@ export async function runAiAttributes(deps: AiAttributesDeps): Promise<AiAttribu
     applied: 0,
     queued: 0,
     discarded: 0,
+    named: 0,
     stopped: "completed",
   };
   const retry = (): RetryPolicy => ({
     now: clock(),
+    promptVersion: CREATIVE_ATTRIBUTES_PROMPT_VERSION,
     maxFailedAttempts: config.maxFailedAttempts,
     retryAfterMs: config.retryAfterMs,
     providerRetryAfterMs: config.providerRetryAfterMs,
   });
+  const catalog = await deps.store.activeCatalog();
+  outcome.named = await labelRatiosFromNames(deps.store, catalog);
   const candidates = await deps.store.pickCandidates({
     ...retry(),
     minSpendUsd: config.minSpendUsd,
     limit: config.batchSize,
   });
   if (candidates.length === 0) return outcome;
-  const catalog = await deps.store.activeCatalog();
   let consecutiveProviderFailures = 0;
 
   async function fail(claimId: string, reason: AnalysisFailureReason): Promise<void> {
@@ -106,7 +135,7 @@ export async function runAiAttributes(deps: AiAttributesDeps): Promise<AiAttribu
     try {
       generated = await deps.gateway.generate({
         purpose: "CREATIVE_ATTRIBUTES",
-        input: buildAttributesInput(candidate.wanted, catalog, image),
+        input: buildAttributesInput(candidate, catalog, image),
         schema: ATTRIBUTES_OUTPUT_SCHEMA,
       });
     } catch (error) {
@@ -131,7 +160,9 @@ export async function runAiAttributes(deps: AiAttributesDeps): Promise<AiAttribu
       creativeId: candidate.creativeId,
       claimId,
       aiRunId: generated.usage.runId,
-      promptVersion: generated.usage.promptVersion,
+      // The version of the prompt this build sent, which is what the re-claim rule compares against.
+      promptVersion: CREATIVE_ATTRIBUTES_PROMPT_VERSION,
+      summary: summaryOf(generated.output.summary_vi),
       rows: policy.rows,
       applied: policy.applied,
       queued: policy.queued,

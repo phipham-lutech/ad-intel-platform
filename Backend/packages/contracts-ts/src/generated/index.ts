@@ -14,6 +14,7 @@ import * as eventsV1 from "./events.v1";
 import * as evidencePackV1 from "./evidence-pack.v1";
 import * as ingestRawV1 from "./ingest-raw.v1";
 import * as llmCreativeAttributesOutputV1 from "./llm-creative-attributes-output.v1";
+import * as llmCreativeAttributesOutputV2 from "./llm-creative-attributes-output.v2";
 import * as llmInsightOutputV1 from "./llm-insight-output.v1";
 import * as llmRecommendationOutputV1 from "./llm-recommendation-output.v1";
 
@@ -32,6 +33,7 @@ export {
   evidencePackV1,
   ingestRawV1,
   llmCreativeAttributesOutputV1,
+  llmCreativeAttributesOutputV2,
   llmInsightOutputV1,
   llmRecommendationOutputV1,
 };
@@ -51,6 +53,7 @@ export const registry = {
   "evidence-pack.v1": evidencePackV1,
   "ingest-raw.v1": ingestRawV1,
   "llm-creative-attributes-output.v1": llmCreativeAttributesOutputV1,
+  "llm-creative-attributes-output.v2": llmCreativeAttributesOutputV2,
   "llm-insight-output.v1": llmInsightOutputV1,
   "llm-recommendation-output.v1": llmRecommendationOutputV1,
 } as const;

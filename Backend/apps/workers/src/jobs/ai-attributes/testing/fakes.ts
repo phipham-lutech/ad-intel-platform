@@ -31,7 +31,7 @@ export const FAKE_CONFIG: LlmGatewayConfig = {
       model: "fake-model",
       temperature: 0,
       maxTokens: 512,
-      promptVersion: "attrs-v1",
+      promptVersion: "attrs-v2",
     },
   },
   pricing: { "gemini:fake-model": { inputUsdPerMillionTokens: "0.30", outputUsdPerMillionTokens: "2.50" } },
@@ -40,7 +40,8 @@ export const FAKE_CONFIG: LlmGatewayConfig = {
 // Each call costs 100000 input tokens = 0.03 USD with the prices above.
 export const COST_PER_CALL_USD = "0.030000";
 
-export type ScriptedAnswer = { attributes: { attribute: string; value: string; confidence: number }[] } | "http500";
+export type ScriptedAnswer =
+  { attributes: { attribute: string; value: string; confidence: number }[]; summary_vi?: string | null } | "http500";
 
 export class ScriptedProvider implements LlmProviderAdapter {
   readonly provider = "gemini" as const;
@@ -50,7 +51,8 @@ export class ScriptedProvider implements LlmProviderAdapter {
   call(params: ProviderCallParams): Promise<ProviderCallResult> {
     this.calls.push(params);
     if (this.answer === "http500") return Promise.reject(new LlmProviderError("HTTP_5XX", 503));
-    return Promise.resolve({ text: JSON.stringify(this.answer), inputTokens: 100_000, outputTokens: 0 });
+    const text = JSON.stringify({ summary_vi: null, ...this.answer });
+    return Promise.resolve({ text, inputTokens: 100_000, outputTokens: 0 });
   }
 }
 
@@ -73,6 +75,8 @@ export const okThumbnail: ThumbnailFetcher = () => Promise.resolve({ mimeType: "
 export function candidate(id: string, overrides: Partial<AiAttributeCandidate> = {}): AiAttributeCandidate {
   return {
     creativeId: id,
+    displayName: `ad-${id}`,
+    mediaKind: "image",
     spendUsd: "250.000000",
     isLabelCandidate: false,
     thumbnailUrl: `https://cdn.example/${id}.png`,

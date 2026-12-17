@@ -1,0 +1,95 @@
+{
+  "valid": {
+    "guesses": {
+      "attributes": [
+        {
+          "attribute": "format",
+          "value": "film",
+          "confidence": 0.96
+        },
+        {
+          "attribute": "character",
+          "value": "female_lead",
+          "confidence": 0.91
+        },
+        {
+          "attribute": "hook_seconds",
+          "value": "1.5",
+          "confidence": 0.72
+        }
+      ],
+      "summary_vi": "Cảnh nữ chính bị tát giữa tiệc cưới, rồi tổng tài xuất hiện. Chữ phụ đề mời xem tập tiếp theo."
+    },
+    "no_summary": {
+      "attributes": [
+        {
+          "attribute": "aspect_ratio",
+          "value": "9x16",
+          "confidence": 0.99
+        }
+      ],
+      "summary_vi": null
+    }
+  },
+  "invalid": {
+    "summary_missing": {
+      "base": "guesses",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/summary_vi"
+        }
+      ]
+    },
+    "summary_empty": {
+      "base": "guesses",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/summary_vi",
+          "value": ""
+        }
+      ]
+    },
+    "summary_number": {
+      "base": "guesses",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/summary_vi",
+          "value": 3
+        }
+      ]
+    },
+    "confidence_over_one": {
+      "base": "guesses",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/attributes/0/confidence",
+          "value": 1.2
+        }
+      ]
+    },
+    "unknown_attribute": {
+      "base": "guesses",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/attributes/1/attribute",
+          "value": "mood"
+        }
+      ]
+    },
+    "extra_reasoning": {
+      "base": "guesses",
+      "patch": [
+        {
+          "op": "add",
+          "path": "/attributes/0/reasoning",
+          "value": "looks like a film"
+        }
+      ]
+    }
+  }
+}

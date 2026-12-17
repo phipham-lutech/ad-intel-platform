@@ -1,6 +1,7 @@
 import { LlmUnavailableError } from "@adintel/llm-gateway";
 
 import { runAiAttributes, type AiAttributesDeps } from "./ai-attributes";
+import { CREATIVE_ATTRIBUTES_PROMPT_VERSION } from "./prompt";
 import { COST_PER_CALL_USD, candidate, gatewayRig, okThumbnail, type GatewayRig } from "./testing/fakes";
 import { MemoryAiAttributeStore } from "./testing/memory-store";
 
@@ -48,6 +49,7 @@ describe("runAiAttributes", () => {
       applied: 1,
       queued: 1,
       discarded: 1,
+      named: 0,
       stopped: "completed",
     });
     const saved = store.analyses.get("c1")?.write;
@@ -56,7 +58,7 @@ describe("runAiAttributes", () => {
       { attribute: "hook_type", value: "question", confidence: "0.800" },
     ]);
     expect(saved?.aiRunId).toBe(rig.ledger.runs[0]?.id);
-    expect(saved?.promptVersion).toBe("attrs-v1");
+    expect(saved?.promptVersion).toBe("attrs-v2");
     expect(rig.ledger.runs.map((run) => run.purpose)).toEqual(["CREATIVE_ATTRIBUTES"]);
   });
 
@@ -67,6 +69,98 @@ describe("runAiAttributes", () => {
     expect(call?.input.images).toEqual([{ mimeType: "image/png", dataBase64: "AAAA" }]);
     expect(call?.input.user).toContain("- format: one of ugc, motion");
     expect(call?.input.user).not.toContain("hook_type");
+  });
+
+  it("sends the Creative name and media kind and lets the model read the name tokens", async () => {
+    const name = "DRAMAX-JN_Film_WW_en_211026_9x16 (3)";
+    store.candidates = [candidate("c1", { displayName: name, mediaKind: "video", wanted: ["format"] })];
+    await runAiAttributes(deps());
+    const input = rig.provider.calls[0]?.input;
+    expect(input?.user).toContain(`Creative name: ${name}`);
+    expect(input?.user).toContain("Media kind: video");
+    expect(input?.system).toMatch(/name tokens/i);
+    expect(input?.system).toContain("summary_vi");
+  });
+
+  it("keeps the Vietnamese summary the model wrote, trimmed", async () => {
+    store.candidates = [candidate("c1")];
+    rig.provider.answer = {
+      attributes: [{ attribute: "format", value: "ugc", confidence: 0.95 }],
+      summary_vi: "  Nữ chính bị tát giữa tiệc cưới. Tổng tài xuất hiện.  ",
+    };
+    await runAiAttributes(deps());
+    expect(store.analyses.get("c1")?.write?.summary).toBe("Nữ chính bị tát giữa tiệc cưới. Tổng tài xuất hiện.");
+  });
+
+  it("stores no summary when the model gives none or only spaces", async () => {
+    store.candidates = [candidate("c1"), candidate("c2")];
+    rig.provider.answer = { attributes: [], summary_vi: "   " };
+    await runAiAttributes(deps({ config: { batchSize: 1 } }));
+    rig.provider.answer = { attributes: [], summary_vi: null };
+    await runAiAttributes(deps());
+    expect(store.analyses.get("c1")?.write?.summary).toBeNull();
+    expect(store.analyses.get("c2")?.write?.summary).toBeNull();
+  });
+
+  it("asks again about a Creative analyzed by an older prompt version, once per version", async () => {
+    store.candidates = [candidate("c1")];
+    store.analyses.set("c1", {
+      status: "analyzed",
+      attempts: 0,
+      updatedAt: NOW,
+      write: {
+        creativeId: "c1",
+        claimId: "old",
+        aiRunId: "run-old",
+        promptVersion: "attrs-v1",
+        summary: null,
+        rows: [],
+        applied: 0,
+        queued: 0,
+        discarded: 0,
+      },
+    });
+    const first = await runAiAttributes(deps());
+    const second = await runAiAttributes(deps());
+    expect(first.analyzed).toBe(1);
+    expect(second.considered).toBe(0);
+    expect(rig.provider.calls).toHaveLength(1);
+    expect(store.analyses.get("c1")?.write?.promptVersion).toBe(CREATIVE_ATTRIBUTES_PROMPT_VERSION);
+  });
+
+  it("gives a re-asked Creative its earlier analysis back when the budget runs out", async () => {
+    rig = gatewayRig("0");
+    store.candidates = [candidate("c1")];
+    const earlier = {
+      creativeId: "c1",
+      claimId: "old",
+      aiRunId: "run-old",
+      promptVersion: "attrs-v1",
+      summary: "Cũ.",
+      rows: [],
+      applied: 0,
+      queued: 0,
+      discarded: 0,
+    };
+    store.analyses.set("c1", { status: "analyzed", attempts: 0, updatedAt: NOW, write: earlier });
+    const outcome = await runAiAttributes(deps());
+    expect(outcome.stopped).toBe("budget_exhausted");
+    expect(store.analyses.get("c1")).toMatchObject({ status: "analyzed", write: earlier });
+  });
+
+  it("labels aspect_ratio from a ratio token in the Creative name and never asks the model for it", async () => {
+    store.catalog = { ...CATALOG, aspect_ratio: ["9x16", "1x1"] };
+    store.ratioNames = [
+      { creativeId: "c1", displayName: "DRAMAX-JN_Film_WW_en_211026_9x16 (3)" },
+      { creativeId: "n2", displayName: "Promo_4x3" },
+    ];
+    store.candidates = [candidate("c1", { wanted: ["format", "aspect_ratio"] })];
+    const outcome = await runAiAttributes(deps());
+    expect(outcome.named).toBe(1);
+    expect(store.nameRatios).toEqual(new Map([["c1", "9x16"]]));
+    const user = rig.provider.calls[0]?.input.user ?? "";
+    expect(user).toContain("- format:");
+    expect(user).not.toContain("- aspect_ratio:");
   });
 
   it("never calls the model twice for one Creative, even when every value was dropped", async () => {
@@ -110,6 +204,7 @@ describe("runAiAttributes", () => {
       store.candidates = [candidate("c1")];
       const other = await store.claim({
         creativeId: "c1",
+        promptVersion: CREATIVE_ATTRIBUTES_PROMPT_VERSION,
         now: NOW,
         leaseMs: 60_000,
         maxFailedAttempts: 3,
@@ -130,6 +225,7 @@ describe("runAiAttributes", () => {
           const later = new Date(NOW.getTime() + 60 * 60 * 1000);
           await store.claim({
             creativeId: "c1",
+            promptVersion: CREATIVE_ATTRIBUTES_PROMPT_VERSION,
             now: later,
             leaseMs: 60_000,
             maxFailedAttempts: 3,
