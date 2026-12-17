@@ -42,13 +42,19 @@ const UPSERT_MANUAL_SQL = `
   ON CONFLICT (creative_id, attribute, source)
   DO UPDATE SET value = EXCLUDED.value, confidence = 1, decided_by = EXCLUDED.decided_by, updated_at = now()`;
 
-const HAS_NAMING_SQL = "SELECT 1 FROM creative_attributes WHERE creative_id = $1::uuid AND source = 'naming' LIMIT 1";
+// A naming row without a version was read from a ratio token by the workers, not split by a convention: it never
+// counts as "already parsed" and a convention value replaces it.
+const HAS_NAMING_SQL = `
+  SELECT 1 FROM creative_attributes
+  WHERE creative_id = $1::uuid AND source = 'naming' AND naming_version_id IS NOT NULL LIMIT 1`;
 
 const WRITE_NAMING_SQL = `
   INSERT INTO creative_attributes (creative_id, attribute, source, value, confidence, naming_version_id)
   SELECT $1::uuid, entry.attribute, 'naming', entry.value, 1, $2::uuid
   FROM unnest($3::text[], $4::text[]) AS entry (attribute, value)
-  ON CONFLICT (creative_id, attribute, source) DO NOTHING`;
+  ON CONFLICT (creative_id, attribute, source) DO UPDATE
+    SET value = EXCLUDED.value, confidence = 1, naming_version_id = EXCLUDED.naming_version_id, updated_at = now()
+    WHERE creative_attributes.naming_version_id IS NULL`;
 
 const CONVENTIONS_SQL = `
   SELECT nc.id::text AS id, nc.fields
@@ -67,7 +73,8 @@ const QUEUE_SQL = `
   SELECT c.id::text AS creative_id, c.display_name
   FROM creatives c
   WHERE NOT EXISTS (
-      SELECT 1 FROM creative_attributes ca WHERE ca.creative_id = c.id AND (NOT $4::boolean OR ca.source = 'naming')
+      SELECT 1 FROM creative_attributes ca
+      WHERE ca.creative_id = c.id AND (NOT $4::boolean OR (ca.source = 'naming' AND ca.naming_version_id IS NOT NULL))
     )
     AND ($1::uuid IS NULL OR c.id > $1::uuid)
     AND ($2::uuid IS NULL OR EXISTS (

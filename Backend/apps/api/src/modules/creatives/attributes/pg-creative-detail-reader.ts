@@ -33,10 +33,11 @@ const PREVIEW_SQL = `
   ORDER BY length(a.external_id) DESC, a.external_id DESC
   LIMIT 1`;
 
-// The AI attribute analysis of the Creative, once it finished. The analysis keeps counts, not the model's text, so
-// `raw` holds what was recorded and `summary` stays null.
+// The AI attribute analysis of the Creative, once it finished: the short Vietnamese summary the model wrote (prompt
+// attrs-v2 onwards) and, in `raw`, the counts and run that were recorded.
 const AI_ANALYSIS_SQL = `
   SELECT r.model, to_char(an.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS analyzed_at,
+         an.summary,
          jsonb_build_object('prompt_version', an.prompt_version, 'attempts', an.attempts,
            'applied_count', an.applied_count, 'queued_count', an.queued_count,
            'discarded_count', an.discarded_count, 'ai_run_id', an.ai_run_id, 'provider', r.provider,
@@ -48,6 +49,7 @@ const AI_ANALYSIS_SQL = `
 interface AiAnalysisRow {
   model: string | null;
   analyzed_at: string;
+  summary: string | null;
   raw: Record<string, unknown>;
 }
 
@@ -116,7 +118,7 @@ export class PgCreativeDetailReader implements CreativeDetailReader {
       velocity: [],
       latest_recommendation: null,
       ai_analysis:
-        ai === undefined ? null : { model: ai.model, analyzed_at: ai.analyzed_at, summary: null, raw: ai.raw },
+        ai === undefined ? null : { model: ai.model, analyzed_at: ai.analyzed_at, summary: ai.summary, raw: ai.raw },
     };
   }
 }

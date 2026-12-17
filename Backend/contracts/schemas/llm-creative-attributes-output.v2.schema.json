@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.adintel.internal/schemas/llm-creative-attributes-output.v2.schema.json",
+  "title": "LlmCreativeAttributesOutputV2",
+  "description": "JSON the model returns for purpose CREATIVE_ATTRIBUTES from prompt attrs-v2: one guess per asked Attribute plus a short Vietnamese summary of the creative. confidence >= 0.9 applies, 0.7..0.9 goes to review, below 0.7 is dropped. Values outside the admin catalog are rejected by the caller.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["attributes", "summary_vi"],
+  "properties": {
+    "attributes": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 11,
+      "items": {
+        "$ref": "#/$defs/AttributeGuess"
+      }
+    },
+    "summary_vi": {
+      "description": "At most two Vietnamese sentences on what the creative shows; null when the model cannot tell.",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "AttributeGuess": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attribute", "value", "confidence"],
+      "properties": {
+        "attribute": {
+          "$ref": "common.v1.schema.json#/$defs/CreativeAttribute"
+        },
+        "value": {
+          "$ref": "common.v1.schema.json#/$defs/AttributeValue"
+        },
+        "confidence": {
+          "$ref": "common.v1.schema.json#/$defs/Confidence"
+        }
+      }
+    }
+  }
+}

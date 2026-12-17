@@ -15,6 +15,6 @@ export type {
   NamingConventionSpec,
   NamingField,
 } from "./convention";
-export { normalizeName, valueKey } from "./normalize";
-export { parseCreativeName, resolveAttributeValue } from "./parse";
+export { normalizeName, stripCopySuffix, valueKey } from "./normalize";
+export { aspectRatioFromName, parseCreativeName, resolveAttributeValue } from "./parse";
 export type { ParseFailureReason, ParseResult, ValueResult } from "./parse";

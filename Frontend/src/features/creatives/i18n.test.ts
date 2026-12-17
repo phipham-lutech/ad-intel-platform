@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 
 import { i18n } from "../../i18n";
 
+import { ATTRIBUTE_NAMES } from "./attributes";
+
 const ROOT = join(process.cwd(), "src/features/creatives");
 const VIETNAMESE = new RegExp(
   ["[àáảãạăằắẳẵặâầấẩẫậ", "èéẻẽẹêềếểễệìíỉĩị", "òóỏõọôồốổỗộơờớởỡợ", "ùúủũụưừứửữựỳýỷỹỵđ]"].join(""),
@@ -39,9 +41,11 @@ describe("creatives i18n", () => {
   });
 
   it("resolves every attribute, source and link-source label", () => {
-    for (const name of ["format", "hook_seconds", "pace_bucket", "proof"]) {
+    for (const name of ATTRIBUTE_NAMES) {
       expect(i18n.exists(`attributes.names.${name}`, { ns: "creatives" })).toBe(true);
     }
+    expect(ATTRIBUTE_NAMES).toContain("character");
+    expect(i18n.t("attributes.names.character", { ns: "creatives" })).toBe("Character");
     for (const key of ["manual", "enrichment", "naming", "ai"])
       expect(i18n.exists(`source.${key}`, { ns: "creatives" })).toBe(true);
     for (const key of ["enrichment", "phash", "manual"])

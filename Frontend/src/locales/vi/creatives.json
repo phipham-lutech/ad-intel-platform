@@ -121,7 +121,8 @@
       "cta": "CTA",
       "aspect_ratio": "Aspect ratio",
       "audience": "Audience",
-      "proof": "Proof"
+      "proof": "Proof",
+      "character": "Character"
     },
     "confirm": "Xác nhận",
     "confirmLabel": "Xác nhận {{name}} là nhập tay"

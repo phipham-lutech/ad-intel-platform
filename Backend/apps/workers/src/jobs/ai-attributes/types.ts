@@ -2,8 +2,13 @@ import type { AttributeCatalog, CreativeAttribute } from "@adintel/shared";
 
 export type ConfidenceBand = "applied" | "queued" | "discarded";
 
+export type MediaKind = "video" | "image" | "playable";
+
 export interface AiAttributeCandidate {
   creativeId: string;
+  // The Ad name the Creative was named after; tokens such as 9x16, Film, VID or en help the model.
+  displayName: string;
+  mediaKind: MediaKind | null;
   spendUsd: string;
   isLabelCandidate: boolean;
   thumbnailUrl: string;
@@ -13,6 +18,8 @@ export interface AiAttributeCandidate {
 
 export interface RetryPolicy {
   now: Date;
+  // An analysis by another prompt version makes the Creative claimable again, once per version.
+  promptVersion: string;
   // Creative-specific failures (THUMBNAIL_UNAVAILABLE, AI_OUTPUT_INVALID) count toward this cap; AI_UNAVAILABLE never
   // does, because a provider-wide outage says nothing about the Creative.
   maxFailedAttempts: number;
@@ -41,24 +48,40 @@ export interface AnalysisWrite {
   claimId: string;
   aiRunId: string;
   promptVersion: string;
+  summary: string | null;
   rows: AiAttributeWrite[];
   applied: number;
   queued: number;
   discarded: number;
 }
 
+export interface NamedCreative {
+  creativeId: string;
+  displayName: string;
+}
+
+export interface NameRatioWrite {
+  creativeId: string;
+  value: string;
+}
+
 export interface AiAttributeStore {
+  // Creatives with no aspect_ratio from manual, enrichment or naming whose name holds a width x height token.
+  ratioNameCandidates(): Promise<NamedCreative[]>;
+  // Writes each value as a naming row without a convention version, confidence 0.95; returns how many landed.
+  saveNameRatios(writes: readonly NameRatioWrite[]): Promise<number>;
   pickCandidates(query: CandidateQuery): Promise<AiAttributeCandidate[]>;
   // Active catalog values per enum Attribute; hook_seconds is numeric and has none.
   activeCatalog(): Promise<AttributeCatalog>;
   // Takes a lease on the Creative before any provider call, so overlapping ticks or worker replicas never pay twice
-  // for one Creative. Returns the claim id, or null when the Creative is analyzed, leased by another run, or not yet
-  // due for a retry.
+  // for one Creative. Returns the claim id, or null when the Creative is analyzed by this prompt version, leased by
+  // another run, or not yet due for a retry.
   claim(request: ClaimRequest): Promise<string | null>;
   // false when the claim was lost (lease expired and taken over), in which case nothing is written.
   saveAnalysis(write: AnalysisWrite): Promise<boolean>;
   recordFailure(claimId: string, reason: AnalysisFailureReason, now: Date): Promise<void>;
-  // Gives the Creative back untouched, as if it was never claimed (budget spent, unexpected error).
+  // Gives the Creative back untouched, as if it was never claimed (budget spent, unexpected error): an earlier
+  // analysis or failure is restored as it was.
   release(claimId: string): Promise<void>;
 }
 
@@ -94,5 +117,7 @@ export interface AiAttributesOutcome {
   applied: number;
   queued: number;
   discarded: number;
+  // aspect_ratio values read from a ratio token in the Creative name, without the model.
+  named: number;
   stopped: AiAttributesStop;
 }

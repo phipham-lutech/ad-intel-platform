@@ -6,6 +6,7 @@ import { Pool } from "pg";
 
 import { runAiAttributes, type AiAttributesDeps } from "./ai-attributes";
 import { PgAiAttributeStore } from "./pg-ai-attribute-store";
+import { CREATIVE_ATTRIBUTES_PROMPT_VERSION } from "./prompt";
 import { FAKE_CONFIG, ScriptedProvider, okThumbnail } from "./testing/fakes";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -30,12 +31,21 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
 
   async function creative(
     key: string,
-    options: { spend?: string; thumbnail?: boolean; manual?: string[]; ai?: [string, string, string][] } = {},
+    options: {
+      spend?: string;
+      thumbnail?: boolean;
+      manual?: string[];
+      ai?: [string, string, string][];
+      name?: string;
+    } = {},
   ): Promise<void> {
     const id = randomUUID();
     ids[key] = id;
     creativeIds.push(id);
-    await pool.query("INSERT INTO creatives (id, display_name) VALUES ($1, $2)", [id, `ai005-${RUN}-${key}`]);
+    await pool.query("INSERT INTO creatives (id, display_name) VALUES ($1, $2)", [
+      id,
+      options.name ?? `ai005-${RUN}-${key}`,
+    ]);
     if (options.thumbnail !== false) {
       await pool.query(
         `INSERT INTO platform_media (platform_code, ad_account_id, external_ref, kind, thumbnail_url, creative_id)
@@ -51,7 +61,7 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
       );
     }
     for (const attribute of options.manual ?? []) {
-      const value = attribute === "hook_seconds" ? "2" : "ugc";
+      const value = attribute === "hook_seconds" ? "2" : attribute === "aspect_ratio" ? "1x1" : "ugc";
       await pool.query(
         `INSERT INTO creative_attributes (creative_id, attribute, source, value, confidence)
          VALUES ($1, $2, 'manual', $3, 1)`,
@@ -92,6 +102,7 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
       minSpendUsd: "200",
       limit: 1000,
       now: NOW,
+      promptVersion: CREATIVE_ATTRIBUTES_PROMPT_VERSION,
       maxFailedAttempts: 3,
       retryAfterMs: 6 * 3600_000,
       providerRetryAfterMs: 30 * 60_000,
@@ -168,6 +179,7 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
       minSpendUsd: "200",
       limit: 1000,
       now: NOW,
+      promptVersion: CREATIVE_ATTRIBUTES_PROMPT_VERSION,
       maxFailedAttempts: 3,
       retryAfterMs: 1000,
       providerRetryAfterMs: 1000,
@@ -180,6 +192,7 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
     const labelled = candidates.find((candidate) => candidate.creativeId === ids.labelled);
     expect(labelled?.isLabelCandidate).toBe(true);
     expect(labelled?.thumbnailUrl).toBe(`https://cdn.example/${RUN}/labelled.png`);
+    expect(labelled).toMatchObject({ displayName: `ai005-${RUN}-labelled`, mediaKind: "image" });
   });
 
   it("reads only active catalog values for the enum attributes", async () => {
@@ -282,6 +295,7 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
       claimId: randomUUID(),
       aiRunId: run.rows[0]?.ai_run_id ?? "",
       promptVersion: "attrs-v2",
+      summary: null,
       rows: [{ attribute: "cta", value: "play_now", confidence: "0.990" }],
       applied: 1,
       queued: 0,
@@ -294,8 +308,58 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
     expect(cta.rowCount).toBe(0);
   });
 
+  it("asks again about a Creative analyzed by an older prompt version, once, and keeps the summary", async () => {
+    await creative("reasked", { spend: "800" });
+    await pool.query(
+      `INSERT INTO creative_ai_analyses (creative_id, status, attempts, prompt_version, updated_at)
+       VALUES ($1, 'analyzed', 0, 'attrs-v1', $2)`,
+      [ids.reasked, NOW],
+    );
+    expect(await mine()).toContain("reasked");
+    provider.answer = {
+      attributes: [{ attribute: "format", value: "ugc", confidence: 0.97 }],
+      summary_vi: "Nữ chính bị tát giữa tiệc cưới.",
+    };
+    await runAiAttributes(deps());
+    const analysis = await pool.query<{ status: string; prompt_version: string; summary: string }>(
+      "SELECT status, prompt_version, summary FROM creative_ai_analyses WHERE creative_id = $1",
+      [ids.reasked],
+    );
+    expect(analysis.rows[0]).toEqual({
+      status: "analyzed",
+      prompt_version: CREATIVE_ATTRIBUTES_PROMPT_VERSION,
+      summary: "Nữ chính bị tát giữa tiệc cưới.",
+    });
+    expect(await mine()).not.toContain("reasked");
+  });
+
+  it("reads aspect_ratio from a ratio token in the name as a naming row without a convention version", async () => {
+    await creative("ratioToken", { spend: "5", name: `DRAMAX-${RUN}_Film_WW_en_211026_9x16 (3)` });
+    await creative("ratioPixels", { spend: "5", name: `ai005-${RUN}_1080x1920_hook` });
+    await creative("ratioUnknown", { spend: "5", name: `ai005-${RUN}_4x3` });
+    await creative("ratioManual", { spend: "5", name: `ai005-${RUN}_16x9`, manual: ["aspect_ratio"] });
+    await runAiAttributes(deps());
+    const rows = await pool.query<{ creative_id: string; value: string; confidence: string; version: string | null }>(
+      `SELECT creative_id::text, value, confidence::text, naming_version_id::text AS version FROM creative_attributes
+        WHERE creative_id = ANY($1::uuid[]) AND attribute = 'aspect_ratio' AND source = 'naming'
+        ORDER BY value`,
+      [[ids.ratioToken, ids.ratioPixels, ids.ratioUnknown, ids.ratioManual]],
+    );
+    expect(rows.rows).toEqual([
+      { creative_id: ids.ratioToken, value: "9x16", confidence: "0.950", version: null },
+      { creative_id: ids.ratioPixels, value: "9x16", confidence: "0.950", version: null },
+    ]);
+    const again = await runAiAttributes(deps());
+    expect(again.named).toBe(0);
+  });
+
   describe("claims", () => {
-    const policy = { maxFailedAttempts: 3, retryAfterMs: 6 * 3600_000, providerRetryAfterMs: 30 * 60_000 };
+    const policy = {
+      promptVersion: CREATIVE_ATTRIBUTES_PROMPT_VERSION,
+      maxFailedAttempts: 3,
+      retryAfterMs: 6 * 3600_000,
+      providerRetryAfterMs: 30 * 60_000,
+    };
     const row = (key: string) =>
       pool.query<{ status: string; attempts: number; failure_reason: string | null }>(
         "SELECT status, attempts, failure_reason FROM creative_ai_analyses WHERE creative_id = $1",
@@ -325,6 +389,7 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
         claimId: winners[0] ?? "",
         aiRunId: randomUUID(),
         promptVersion: "attrs-v1",
+        summary: null,
         rows: [{ attribute: "cta", value: "play_now", confidence: "0.990" }],
         applied: 1,
         queued: 0,
@@ -352,6 +417,23 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
       });
       const tooSoon = await store.claim({ ...policy, creativeId, now: new Date(at - 30 * 60_000), leaseMs: 60_000 });
       expect(tooSoon).toBeNull();
+    });
+
+    it("gives a re-claimed Creative its earlier analysis back when the claim is released", async () => {
+      await creative("reclaimed", { spend: "630" });
+      await pool.query(
+        `INSERT INTO creative_ai_analyses (creative_id, status, attempts, prompt_version, summary, updated_at)
+         VALUES ($1, 'analyzed', 0, 'attrs-v1', 'Cũ.', $2)`,
+        [ids.reclaimed, NOW],
+      );
+      const claim = await store.claim({ ...policy, creativeId: ids.reclaimed ?? "", now: NOW, leaseMs: 60_000 });
+      expect(claim).not.toBeNull();
+      await store.release(claim ?? "");
+      const after = await pool.query(
+        "SELECT status, prompt_version, summary, claim_id FROM creative_ai_analyses WHERE creative_id = $1",
+        [ids.reclaimed],
+      );
+      expect(after.rows[0]).toEqual({ status: "analyzed", prompt_version: "attrs-v1", summary: "Cũ.", claim_id: null });
     });
 
     it("restores an earlier failure untouched when a claim is released", async () => {

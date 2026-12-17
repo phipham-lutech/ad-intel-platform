@@ -444,13 +444,18 @@ export class CreativeAiAnalysis {
   @dateTimeProperty("2026-12-15T06:08:58.320Z")
   analyzed_at!: string;
 
-  @ApiProperty({ type: String, nullable: true, example: null })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: "Nữ chính bị tát giữa tiệc cưới, rồi tổng tài xuất hiện.",
+    description: "At most two Vietnamese sentences the model wrote about the creative; null before prompt attrs-v2",
+  })
   summary!: string | null;
 
   @ApiProperty({
     type: "object",
     additionalProperties: true,
-    example: { prompt_version: "attrs-v1", applied_count: 2, queued_count: 1, discarded_count: 1 },
+    example: { prompt_version: "attrs-v2", applied_count: 2, queued_count: 1, discarded_count: 1 },
     description: "What the analysis recorded, as stored",
   })
   raw!: Record<string, unknown>;
