@@ -5577,7 +5577,7 @@ components:
         value:
           type: string
           example: cliffhanger
-          description: Catalog slug, a hook_seconds band (0-1, 1-2, 2-3, 3-5, 5+) or unknown for Creatives without a trusted value
+          description: Catalog slug, a hook_seconds band (0-1 to 5+) or unknown when no value is trusted
       required:
         - creatives
         - spend_usd
@@ -8928,7 +8928,7 @@ components:
         value:
           type: string
           example: cliffhanger
-          description: Catalog slug, a hook_seconds band (0-1, 1-2, 2-3, 3-5, 5+) or unknown for Creatives without a trusted value
+          description: Catalog slug, a hook_seconds band (0-1 to 5+) or unknown when no value is trusted
         top_count:
           type: number
           example: 2

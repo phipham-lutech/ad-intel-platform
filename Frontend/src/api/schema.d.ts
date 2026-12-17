@@ -1248,7 +1248,7 @@ export interface components {
       spend_share: string | null;
       // @example 900
       spend_usd: string;
-      // @description Catalog slug, a hook_seconds band (0-1, 1-2, 2-3, 3-5, 5+) or unknown for Creatives without a trusted value
+      // @description Catalog slug, a hook_seconds band (0-1 to 5+) or unknown when no value is trusted
       // @example cliffhanger
       value: string;
     };
@@ -2743,7 +2743,7 @@ export interface components {
       top_count: number;
       // @example 0.666667
       top_share: string;
-      // @description Catalog slug, a hook_seconds band (0-1, 1-2, 2-3, 3-5, 5+) or unknown for Creatives without a trusted value
+      // @description Catalog slug, a hook_seconds band (0-1 to 5+) or unknown when no value is trusted
       // @example cliffhanger
       value: string;
     };
