@@ -41,9 +41,10 @@ function mapFreshness(freshness: InternalFreshness): Plain<DataFreshness> {
   return { delivery_synced_at: freshness.delivery_synced_at, cohort_synced_at: freshness.cohort_synced_at };
 }
 
-export function mapCountryFigures(figures: InternalCountryFigures): Plain<CountryFigures> {
+type SharedFigures = Omit<CountryFigures, "spend">;
+
+function mapSharedFigures(figures: Omit<InternalCountryFigures, "spend_usd">): Plain<SharedFigures> {
   return {
-    spend: figures.spend_usd,
     impressions: mapMeasure(figures.impressions),
     link_clicks: mapMeasure(figures.link_clicks),
     cpm: mapMeasure(figures.cpm),
@@ -58,9 +59,14 @@ export function mapCountryFigures(figures: InternalCountryFigures): Plain<Countr
   };
 }
 
+export function mapCountryFigures(figures: InternalCountryFigures): Plain<CountryFigures> {
+  return { spend: mapMeasure(figures.spend_usd), ...mapSharedFigures(figures) };
+}
+
 export function mapDailyFigures(figures: InternalDailyFigures): Plain<DailyFigures> {
   return {
-    ...mapCountryFigures(figures),
+    spend: figures.spend_usd,
+    ...mapSharedFigures(figures),
     cpc: mapMeasure(figures.cpc),
     ipm: mapMeasure(figures.ipm),
     platform_cpi: mapMeasure(figures.platform_cpi),

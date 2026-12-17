@@ -29,10 +29,8 @@ export class DataFreshness {
   cohort_synced_at!: string | null;
 }
 
-export class CountryFigures {
-  @decimalProperty("320.4500")
-  spend!: string;
-
+// The figures a day and a country share. Spend differs: a day always knows its Spend, a country waits for its own pull.
+abstract class ReportFigures {
   @ApiProperty({ type: () => Metric })
   impressions!: Metric;
 
@@ -70,7 +68,18 @@ export class CountryFigures {
   roas_dn!: RevenueSplit;
 }
 
-export class DailyFigures extends CountryFigures {
+export class CountryFigures extends ReportFigures {
+  @ApiProperty({
+    type: () => Metric,
+    description: "USD. Pending while a day of the range has not had its by-country delivery pulled, never zero",
+  })
+  spend!: Metric;
+}
+
+export class DailyFigures extends ReportFigures {
+  @decimalProperty("320.4500")
+  spend!: string;
+
   @ApiProperty({ type: () => Metric })
   cpc!: Metric;
 

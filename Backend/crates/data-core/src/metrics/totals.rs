@@ -23,6 +23,15 @@ impl DeliveryTotals {
         view_through_installs: Reading::ZERO,
         hook_views: Reading::ZERO,
     };
+
+    pub const PENDING: Self = Self {
+        spend_usd: Reading::Pending,
+        impressions: Reading::Pending,
+        link_clicks: Reading::Pending,
+        click_through_installs: Reading::Pending,
+        view_through_installs: Reading::Pending,
+        hook_views: Reading::Pending,
+    };
 }
 
 impl Add for DeliveryTotals {

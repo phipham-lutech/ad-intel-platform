@@ -1248,7 +1248,6 @@ paths:
                   delivery_synced_at: null
                   cohort_synced_at: null
                 totals:
-                  spend: "320.4500"
                   impressions:
                     value: "1.2345"
                     pending: false
@@ -1322,9 +1321,11 @@ paths:
                     counted:
                       value: "1.2345"
                       pending: false
+                  spend:
+                    value: "1.2345"
+                    pending: false
                 rows:
-                  - spend: "320.4500"
-                    impressions:
+                  - impressions:
                       value: "1.2345"
                       pending: false
                     link_clicks:
@@ -1397,6 +1398,9 @@ paths:
                       counted:
                         value: "1.2345"
                         pending: false
+                    spend:
+                      value: "1.2345"
+                      pending: false
                     country_code: VN
         default:
           description: "Error: { code, params }"
@@ -1453,7 +1457,6 @@ paths:
                   delivery_synced_at: null
                   cohort_synced_at: null
                 totals:
-                  spend: "320.4500"
                   impressions:
                     value: "1.2345"
                     pending: false
@@ -1527,6 +1530,7 @@ paths:
                     counted:
                       value: "1.2345"
                       pending: false
+                  spend: "320.4500"
                   cpc:
                     value: "1.2345"
                     pending: false
@@ -1541,8 +1545,7 @@ paths:
                     pending: false
                   dn_age: d7
                 days:
-                  - spend: "320.4500"
-                    impressions:
+                  - impressions:
                       value: "1.2345"
                       pending: false
                     link_clicks:
@@ -1615,6 +1618,7 @@ paths:
                       counted:
                         value: "1.2345"
                         pending: false
+                    spend: "320.4500"
                     cpc:
                       value: "1.2345"
                       pending: false
@@ -1914,7 +1918,6 @@ paths:
                   status: shown
                 last_synced_at: null
                 delivery:
-                  spend: "320.4500"
                   impressions:
                     value: "1.2345"
                     pending: false
@@ -1988,6 +1991,7 @@ paths:
                     counted:
                       value: "1.2345"
                       pending: false
+                  spend: "320.4500"
                   cpc:
                     value: "1.2345"
                     pending: false
@@ -2178,7 +2182,6 @@ paths:
                   status: shown
                 last_synced_at: null
                 delivery:
-                  spend: "320.4500"
                   impressions:
                     value: "1.2345"
                     pending: false
@@ -2252,6 +2255,7 @@ paths:
                     counted:
                       value: "1.2345"
                       pending: false
+                  spend: "320.4500"
                   cpc:
                     value: "1.2345"
                     pending: false
@@ -2431,7 +2435,6 @@ paths:
                   status: shown
                 last_synced_at: null
                 delivery:
-                  spend: "320.4500"
                   impressions:
                     value: "1.2345"
                     pending: false
@@ -2505,6 +2508,7 @@ paths:
                     counted:
                       value: "1.2345"
                       pending: false
+                  spend: "320.4500"
                   cpc:
                     value: "1.2345"
                     pending: false
@@ -2602,7 +2606,6 @@ paths:
                   delivery_synced_at: null
                   cohort_synced_at: null
                 totals:
-                  spend: "320.4500"
                   impressions:
                     value: "1.2345"
                     pending: false
@@ -2676,6 +2679,7 @@ paths:
                     counted:
                       value: "1.2345"
                       pending: false
+                  spend: "320.4500"
                   cpc:
                     value: "1.2345"
                     pending: false
@@ -2690,8 +2694,7 @@ paths:
                     pending: false
                   dn_age: d7
                 days:
-                  - spend: "320.4500"
-                    impressions:
+                  - impressions:
                       value: "1.2345"
                       pending: false
                     link_clicks:
@@ -2764,6 +2767,7 @@ paths:
                       counted:
                         value: "1.2345"
                         pending: false
+                    spend: "320.4500"
                     cpc:
                       value: "1.2345"
                       pending: false
@@ -2916,7 +2920,6 @@ paths:
                   status: shown
                 last_synced_at: null
                 delivery:
-                  spend: "320.4500"
                   impressions:
                     value: "1.2345"
                     pending: false
@@ -2990,6 +2993,7 @@ paths:
                     counted:
                       value: "1.2345"
                       pending: false
+                  spend: "320.4500"
                   cpc:
                     value: "1.2345"
                     pending: false
@@ -5567,10 +5571,6 @@ components:
     CountryFigures:
       type: object
       properties:
-        spend:
-          type: string
-          pattern: ^-?\d+(\.\d+)?$
-          example: "320.4500"
         impressions:
           $ref: "#/components/schemas/Metric"
         link_clicks:
@@ -5607,8 +5607,11 @@ components:
           description: Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
           allOf:
             - $ref: "#/components/schemas/RevenueSplit"
+        spend:
+          description: USD. Pending while a day of the range has not had its by-country delivery pulled, never zero
+          allOf:
+            - $ref: "#/components/schemas/Metric"
       required:
-        - spend
         - impressions
         - link_clicks
         - cpm
@@ -5620,6 +5623,7 @@ components:
         - roas_d0
         - revenue_dn
         - roas_dn
+        - spend
     CountryReport:
       type: object
       properties:
@@ -5651,10 +5655,6 @@ components:
     CountryRow:
       type: object
       properties:
-        spend:
-          type: string
-          pattern: ^-?\d+(\.\d+)?$
-          example: "320.4500"
         impressions:
           $ref: "#/components/schemas/Metric"
         link_clicks:
@@ -5691,13 +5691,16 @@ components:
           description: Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
           allOf:
             - $ref: "#/components/schemas/RevenueSplit"
+        spend:
+          description: USD. Pending while a day of the range has not had its by-country delivery pulled, never zero
+          allOf:
+            - $ref: "#/components/schemas/Metric"
         country_code:
           type: string
           pattern: ^[A-Z]{2}$
           example: VN
           description: ISO 3166-1 alpha-2; ZZ is unknown
       required:
-        - spend
         - impressions
         - link_clicks
         - cpm
@@ -5709,6 +5712,7 @@ components:
         - roas_d0
         - revenue_dn
         - roas_dn
+        - spend
         - country_code
     CreativeAd:
       type: object
@@ -6327,10 +6331,6 @@ components:
     DailyFigures:
       type: object
       properties:
-        spend:
-          type: string
-          pattern: ^-?\d+(\.\d+)?$
-          example: "320.4500"
         impressions:
           $ref: "#/components/schemas/Metric"
         link_clicks:
@@ -6367,6 +6367,10 @@ components:
           description: Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
           allOf:
             - $ref: "#/components/schemas/RevenueSplit"
+        spend:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "320.4500"
         cpc:
           $ref: "#/components/schemas/Metric"
         ipm:
@@ -6386,7 +6390,6 @@ components:
           example: d7
           description: The Cohort Age revenue_dn of this day was read at; null on totals and when no age has data
       required:
-        - spend
         - impressions
         - link_clicks
         - cpm
@@ -6398,6 +6401,7 @@ components:
         - roas_d0
         - revenue_dn
         - roas_dn
+        - spend
         - cpc
         - ipm
         - platform_cpi
@@ -6432,10 +6436,6 @@ components:
     DailyRow:
       type: object
       properties:
-        spend:
-          type: string
-          pattern: ^-?\d+(\.\d+)?$
-          example: "320.4500"
         impressions:
           $ref: "#/components/schemas/Metric"
         link_clicks:
@@ -6472,6 +6472,10 @@ components:
           description: Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
           allOf:
             - $ref: "#/components/schemas/RevenueSplit"
+        spend:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "320.4500"
         cpc:
           $ref: "#/components/schemas/Metric"
         ipm:
@@ -6495,7 +6499,6 @@ components:
           format: date
           example: 2026-12-12
       required:
-        - spend
         - impressions
         - link_clicks
         - cpm
@@ -6507,6 +6510,7 @@ components:
         - roas_d0
         - revenue_dn
         - roas_dn
+        - spend
         - cpc
         - ipm
         - platform_cpi

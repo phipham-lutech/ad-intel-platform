@@ -30,7 +30,8 @@ crate::runtime::pattern_type! {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self", deny_unknown_fields)]
 pub struct CountryFigures {
-    pub spend_usd: common_v1::Money,
+    /// USD, never negative. Pending while a day of the range has not had its by-country delivery pulled.
+    pub spend_usd: analytics_daily_report_v1::Measure,
     pub impressions: analytics_daily_report_v1::Measure,
     pub link_clicks: analytics_daily_report_v1::Measure,
     pub cpm: analytics_daily_report_v1::Measure,

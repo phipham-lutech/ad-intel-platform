@@ -20,7 +20,8 @@ export const CountryCode = pattern("^[A-Z][A-Z]$", 0, null);
 export type CountryCode = z.infer<typeof CountryCode>;
 
 export const CountryFigures = z.strictObject({
-  spend_usd: commonV1.Money,
+  // USD, never negative. Pending while a day of the range has not had its by-country delivery pulled.
+  spend_usd: analyticsDailyReportV1.Measure,
   impressions: analyticsDailyReportV1.Measure,
   link_clicks: analyticsDailyReportV1.Measure,
   cpm: analyticsDailyReportV1.Measure,

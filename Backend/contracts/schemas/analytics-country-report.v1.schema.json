@@ -77,7 +77,8 @@
       ],
       "properties": {
         "spend_usd": {
-          "$ref": "common.v1.schema.json#/$defs/Money"
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+          "description": "USD, never negative. Pending while a day of the range has not had its by-country delivery pulled."
         },
         "impressions": {
           "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure"

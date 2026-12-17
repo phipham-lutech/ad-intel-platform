@@ -31,9 +31,11 @@ fn add_earned(total: Option<Earned>, day: Earned) -> Option<Earned> {
 
 // The numerators and denominators of a day, a country or a whole range, summed before anything is divided (spec 7.2).
 // An install day Adjust has not said anything about adds its Spend to Spend only: its revenue is not known, so it stays
-// out of the ROAS, and its installs stay out of CPI and IPM, instead of counting as zero.
+// out of the ROAS, and its installs stay out of CPI and IPM, instead of counting as zero. A day whose delivery has not
+// been pulled yet makes Spend and everything divided by it Pending, instead of counting as zero Spend.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Tally {
+    delivery_pending: bool,
     delivery: DeliveryCell,
     cohort_delivery: DeliveryCell,
     installs: Option<Reading>,
@@ -44,6 +46,7 @@ pub struct Tally {
 impl Default for Tally {
     fn default() -> Self {
         Self {
+            delivery_pending: false,
             delivery: DeliveryCell::EMPTY,
             cohort_delivery: DeliveryCell::EMPTY,
             installs: None,
@@ -56,13 +59,22 @@ impl Default for Tally {
 impl Tally {
     pub fn add(&mut self, delivery: Option<&DeliveryCell>, cohort: Option<&InstallDay>) {
         let delivery = delivery.copied().unwrap_or(DeliveryCell::EMPTY);
-        self.delivery.merge(&delivery);
+        self.add_day(&delivery, Reading::Known(delivery.spend_usd), cohort);
+    }
+
+    // A day whose delivery pull has not landed: what Adjust says about it still counts, its Spend is not known.
+    pub fn add_unpulled(&mut self, cohort: Option<&InstallDay>) {
+        self.delivery_pending = true;
+        self.add_day(&DeliveryCell::EMPTY, Reading::Pending, cohort);
+    }
+
+    fn add_day(&mut self, delivery: &DeliveryCell, spend: Reading, cohort: Option<&InstallDay>) {
+        self.delivery.merge(delivery);
         let Some(cohort) = cohort else {
             return;
         };
-        let spend = Reading::Known(delivery.spend_usd);
         if cohort.d0.has_rows() {
-            self.cohort_delivery.merge(&delivery);
+            self.cohort_delivery.merge(delivery);
             let installs = cohort.d0.installs();
             self.installs = Some(self.installs.map_or(installs, |total| total.plus(installs)));
             self.d0 = add_earned(
@@ -84,8 +96,17 @@ impl Tally {
         }
     }
 
+    // A ranking key only: Pending Spend ranks as the Spend of the days that are in, it is never shown as that.
     pub fn spend(&self) -> Decimal {
         self.delivery.spend_usd
+    }
+
+    fn totals_of(&self, cell: &DeliveryCell) -> DeliveryTotals {
+        if self.delivery_pending {
+            DeliveryTotals::PENDING
+        } else {
+            cell.totals()
+        }
     }
 
     fn installs(&self) -> Reading {
@@ -105,14 +126,14 @@ impl Tally {
             attributed_installs: self.installs(),
             ..CohortTotals::ZERO
         };
-        (self.cohort_delivery.totals(), cohort)
+        (self.totals_of(&self.cohort_delivery), cohort)
     }
 
     pub fn country_figures(&self) -> Result<CountryFigures, ApiError> {
-        let delivery = self.delivery.totals();
+        let delivery = self.delivery();
         let (installed, cohort) = self.installed();
         Ok(CountryFigures {
-            spend_usd: output::money(self.spend())?,
+            spend_usd: money(delivery.spend_usd)?,
             impressions: count(delivery.impressions)?,
             link_clicks: count(delivery.link_clicks)?,
             cpm: derived(metrics::cpm(&delivery))?,
@@ -129,11 +150,11 @@ impl Tally {
 
     // `video` is false for a Creative without video Platform Media: Hook Rate does not apply to it.
     pub fn daily_figures(&self, video: bool, dn_age: Option<CohortAge>) -> Result<DailyFigures, ApiError> {
-        let delivery = self.delivery.totals();
+        let delivery = self.delivery();
         let (installed, cohort) = self.installed();
         let country = self.country_figures()?;
         Ok(DailyFigures {
-            spend_usd: country.spend_usd,
+            spend_usd: output::money(self.spend())?,
             impressions: country.impressions,
             link_clicks: country.link_clicks,
             cpm: country.cpm,
@@ -154,7 +175,7 @@ impl Tally {
     }
 
     pub fn delivery(&self) -> DeliveryTotals {
-        self.delivery.totals()
+        self.totals_of(&self.delivery)
     }
 }
 

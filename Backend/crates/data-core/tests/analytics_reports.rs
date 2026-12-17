@@ -386,15 +386,65 @@ async fn a_campaign_by_country_ranks_by_spend_with_zz_for_unknown() {
     let rows = at(&reply.body, "/rows").as_array().unwrap();
     let codes: Vec<&str> = rows.iter().map(|row| row["country_code"].as_str().unwrap()).collect();
     assert_eq!(codes, ["VN", "US", "ZZ"]);
-    assert_eq!(at(&rows[0], "/figures/spend_usd"), &json!("420"));
+    assert_eq!(at(&rows[0], "/figures/spend_usd"), &measure("420"));
     assert_eq!(at(&rows[0], "/figures/roas_d0/counted"), &measure("0.5"));
     assert_eq!(at(&rows[0], "/figures/roas_dn/counted"), &measure("1.5"));
     assert_eq!(at(&rows[0], "/figures/cpi"), &measure("3"));
     assert_eq!(at(&rows[2], "/figures/earned_d0/counted"), &pending());
     let totals = at(&reply.body, "/totals");
-    assert_eq!(at(totals, "/spend_usd"), &json!("700"));
+    assert_eq!(at(totals, "/spend_usd"), &measure("700"));
     // (90 + 45) x 7 over the Spend of VN and US only: ZZ has no Cohort.
     assert_eq!(at(totals, "/earned_dn/counted"), &measure("945"));
     assert_eq!(at(totals, "/roas_dn/counted"), &measure("1.5"));
+    db.drop_database().await;
+}
+
+#[tokio::test]
+async fn a_country_adjust_reports_before_the_country_pull_lands_has_pending_spend_not_zero() {
+    let Some((db, router)) = scenario().await else { return };
+    let watermark = |day: &str| {
+        format!(
+            "INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind, status, \
+               last_synced_at) VALUES ('meta', '00000000-0000-4000-8000-000000000a01', '{day}', 0, \
+               'delivery_country', 'ok', '2026-12-14T02:15:00Z')"
+        )
+    };
+    run(
+        &db.pool,
+        &format!(
+            "INSERT INTO fact_cohort_country_daily (install_date, campaign_id, app_id, os, country_code, \
+               attributed_installs, ad_rev, iap_rev, sub_rev) \
+             SELECT day::date, '{C1}', '{APP_A}', 'android', 'NG', 20, '{{\"d0\": \"5\"}}', '{{}}', '{{}}' \
+             FROM generate_series('2026-12-01'::date, '2026-12-02'::date, '1 day') AS day; {}",
+            watermark("2026-12-01")
+        ),
+    )
+    .await;
+    let body = json!({"app_ids": [APP_A], "campaign_id": C1, "range": range()});
+    let reply = call(&router, "country-report", body.clone()).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    let _: AnalyticsCountryReport = reply.contract();
+    let ng = at(&reply.body, "/rows/0/figures");
+    for field in ["spend_usd", "impressions", "cpm", "ctr", "cpi"] {
+        assert_eq!(
+            at(ng, &format!("/{field}")),
+            &pending(),
+            "{field}: 12-02 is not pulled by country yet"
+        );
+    }
+    assert_eq!(at(ng, "/roas_d0/counted"), &pending());
+    assert_eq!(at(ng, "/installs"), &measure("40"));
+    assert_eq!(at(ng, "/earned_d0/counted"), &measure("10"));
+    assert_eq!(at(&reply.body, "/totals/spend_usd"), &pending());
+
+    run(&db.pool, &watermark("2026-12-02")).await;
+    let reply = call(&router, "country-report", body).await;
+    let ng = at(&reply.body, "/rows/0/figures");
+    assert_eq!(
+        at(ng, "/spend_usd"),
+        &measure("0"),
+        "both days pulled, Meta placed no Spend in NG"
+    );
+    assert_eq!(at(ng, "/cpi"), &measure("0"));
     db.drop_database().await;
 }

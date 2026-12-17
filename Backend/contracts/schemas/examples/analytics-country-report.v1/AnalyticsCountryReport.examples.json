@@ -11,7 +11,7 @@
         "cohort_synced_at": null
       },
       "totals": {
-        "spend_usd": "100",
+        "spend_usd": { "value": "100", "pending": false },
         "impressions": {
           "value": "20000",
           "pending": false
@@ -117,7 +117,7 @@
         {
           "country_code": "VN",
           "figures": {
-            "spend_usd": "100",
+            "spend_usd": { "value": "100", "pending": false },
             "impressions": {
               "value": "20000",
               "pending": false
@@ -223,7 +223,7 @@
         {
           "country_code": "ZZ",
           "figures": {
-            "spend_usd": "100",
+            "spend_usd": { "value": "100", "pending": false },
             "impressions": {
               "value": "20000",
               "pending": false

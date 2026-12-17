@@ -564,9 +564,9 @@ describe("dashboard API reads through data-core", () => {
       const response = await get(`/campaigns/${BJ_CAMPAIGN}/countries`, bj);
       expect(response.status).toBe(200);
       expect(core.queries[0]?.endpoint).toBe("country-report");
-      const body = response.body as { rows: { country_code: string; spend: string }[] };
+      const body = response.body as { rows: { country_code: string; spend: unknown }[] };
       expect(body.rows.map((row) => row.country_code)).toEqual(countryExample.rows.map((row) => row.country_code));
-      expect(body.rows[0]?.spend).toBe(firstOf(countryExample.rows).figures.spend_usd);
+      expect(body.rows[0]?.spend).toEqual(firstOf(countryExample.rows).figures.spend_usd);
     });
 
     it("asks for a Creative's days at the Creative level", async () => {
