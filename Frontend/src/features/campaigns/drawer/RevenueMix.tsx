@@ -3,12 +3,13 @@ import { useTranslation } from "react-i18next";
 import { Panel } from "../../../components/Panel";
 import { PendingValue } from "../../../components/PendingValue";
 
+import { dnAgeSpan } from "./cohortAges";
 import { STREAM_COLORS, STREAMS, streamAmounts, usd } from "./figures";
 import { sharesOf } from "./shares";
 
-import type { DailyFigures, RevenueSplit } from "../api";
+import type { DailyReport, RevenueSplit } from "../api";
 
-function MixRow({ period, split }: { period: string; split: RevenueSplit }) {
+function MixRow({ period, label, split }: { period: string; label: string; split: RevenueSplit }) {
   const { t } = useTranslation("campaigns");
   const amounts = streamAmounts(split);
   const shares = amounts === null ? null : sharesOf(amounts);
@@ -20,7 +21,7 @@ function MixRow({ period, split }: { period: string; split: RevenueSplit }) {
   return (
     <div className="flex flex-col gap-2" data-testid={`mix-${period}`}>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-label">{t(`drawer.mix.${period}`)}</span>
+        <span className="text-label">{label}</span>
         <span className="num text-table">
           {split.counted.pending || split.counted.value === null ? (
             <PendingValue value={null} reason={t("drawer.kpi.pendingRevenue")} />
@@ -37,7 +38,7 @@ function MixRow({ period, split }: { period: string; split: RevenueSplit }) {
         <>
           <div
             role="img"
-            aria-label={t("drawer.mix.aria", { period: t(`drawer.mix.${period}`), parts: summary })}
+            aria-label={t("drawer.mix.aria", { period: label, parts: summary })}
             className="flex h-3 gap-px overflow-hidden rounded-badge bg-surface-muted"
           >
             {STREAMS.map((stream, index) =>
@@ -70,12 +71,14 @@ function MixRow({ period, split }: { period: string; split: RevenueSplit }) {
   );
 }
 
-export function RevenueMix({ figures }: { figures: DailyFigures }) {
+export function RevenueMix({ report }: { report: DailyReport }) {
   const { t } = useTranslation("campaigns");
+  const age = dnAgeSpan(report.days);
+  const dnLabel = age === null ? t("drawer.mix.dn") : t("drawer.mix.dnAge", { age });
   return (
     <Panel title={t("drawer.mix.title")} headingLevel={3} bodyClassName="flex flex-col gap-5">
-      <MixRow period="d0" split={figures.revenue_d0} />
-      <MixRow period="dn" split={figures.revenue_dn} />
+      <MixRow period="d0" label={t("drawer.mix.d0")} split={report.totals.revenue_d0} />
+      <MixRow period="dn" label={dnLabel} split={report.totals.revenue_dn} />
     </Panel>
   );
 }

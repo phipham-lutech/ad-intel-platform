@@ -257,6 +257,7 @@
       "title": "Cơ cấu doanh thu",
       "d0": "D0",
       "dn": "Dn",
+      "dnAge": "Dn · {{age}}",
       "empty": "Chưa có doanh thu",
       "aria": "Cơ cấu doanh thu {{period}}: {{parts}}"
     },

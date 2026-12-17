@@ -76,7 +76,7 @@ function DailyBlocks({ daily }: { daily: UseQueryResult<DailyReport, ApiError> }
       <DeliveryStrip figures={report.totals} />
       <div className="grid gap-4 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <DailyChart report={report} />
-        <RevenueMix figures={report.totals} />
+        <RevenueMix report={report} />
       </div>
     </>
   );

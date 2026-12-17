@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 
+import { ageRank } from "./cohortAges";
 import { CountryLabel } from "./CountryLabel";
 import { useCountryName } from "./countryName";
 import { metricColumn, useFigureGroups } from "./figureColumns";
@@ -7,8 +8,6 @@ import { integer, perMille, shortDate } from "./figures";
 import { FigureTable } from "./SortableFigureTable";
 
 import type { CountryReport, DailyReport, DailyRow } from "../api";
-
-const AGE_ORDER = ["d0", "d1", "d3", "d7", "d14", "d30"];
 
 export function DailyTable({ report }: { report: DailyReport }) {
   const { t } = useTranslation("campaigns");
@@ -30,7 +29,7 @@ export function DailyTable({ report }: { report: DailyReport }) {
         header: t("drawer.table.age"),
         tip: t("drawer.table.ageTip"),
         priority: 12,
-        sortValue: (row) => (row.dn_age === null ? null : AGE_ORDER.indexOf(row.dn_age)),
+        sortValue: (row) => ageRank(row.dn_age),
         cell: (row) => (row.dn_age === null ? "" : row.dn_age.toUpperCase()),
       },
     ],
