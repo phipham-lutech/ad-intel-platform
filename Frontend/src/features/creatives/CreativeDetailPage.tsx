@@ -20,7 +20,7 @@ import { MediaPanel } from "./components/MediaPanel";
 import { DailyChart } from "./detail/DailyChart";
 import { AiAnalysisPanel, ProvenancePanel } from "./detail/EvidencePanels";
 import { MetricStrip, MetricStripSkeleton } from "./detail/MetricStrip";
-import { AdsPanel, CampaignsPanel } from "./detail/RelatedTables";
+import { CampaignsPanel } from "./detail/RelatedTables";
 import { formatDateTime, formatDayRange } from "./display";
 import { errorCodeOf, errorTitle } from "./errors";
 import { useCreativePermissions } from "./permissions";
@@ -28,20 +28,24 @@ import { useCreativePermissions } from "./permissions";
 import type { CreativeDetail } from "./contract";
 import type { TFunction } from "i18next";
 
-const STICKY_COLUMN = cn(
-  "flex min-w-0 flex-col gap-4 lg:sticky lg:top-[calc(var(--header-height)+1rem)]",
-  "lg:max-h-[calc(100vh-var(--header-height)-2rem)] lg:overflow-y-auto",
+// The first screen is three columns of two rows: Preview | Attributes | KPIs and the daily chart on top, then
+// Platform Media and AI analysis | Evaluation | provenance. Each column is a subgrid of the same two rows, so panels
+// side by side share their top and bottom edges. Narrower, the media column sits beside the other two stacked;
+// narrower still, everything stacks.
+const FIRST_SCREEN = cn(
+  "grid gap-4 @3xl:grid-cols-[17rem_minmax(0,1fr)]",
+  "@5xl:grid-cols-[17rem_minmax(0,1fr)_minmax(0,1fr)]",
 );
-const LAYOUT = "grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]";
-// Two columns once the main area is wide enough for the Attribute table and four KPI cells side by side.
-const FIRST_SCREEN = "grid items-start gap-4 @3xl:grid-cols-2";
+const MEDIA_COLUMN = "@3xl:row-span-2";
+const ROW_ALIGNED = "@5xl:row-span-2 @5xl:grid @5xl:grid-rows-subgrid";
+const LAST_PANEL = "flex-1";
 const COLUMN = "flex min-w-0 flex-col gap-4";
 
 function PreviewPanel({ creative }: { creative: CreativeDetail }) {
   const { t } = useTranslation("creatives");
   return (
     <Panel title={t("detail.preview")} headingLevel={2}>
-      <div className="mx-auto max-w-64 lg:max-w-none">
+      <div className="mx-auto max-w-64 @3xl:max-w-none">
         <CreativeThumb src={creative.thumbnail_url} size="preview" />
         {creative.preview_url === null ? (
           <p className="mt-2 text-caption text-foreground-muted">{t("detail.noPreviewPage")}</p>
@@ -68,25 +72,25 @@ function PreviewPanel({ creative }: { creative: CreativeDetail }) {
 function DetailSkeleton() {
   const { t: tc } = useTranslation("common");
   return (
-    <div className={LAYOUT} aria-busy="true">
+    <div className="@container" aria-busy="true">
       <span role="status" className="sr-only">
         {tc("state.loading")}
       </span>
-      <div className={COLUMN}>
-        <Skeleton className="mx-auto aspect-square w-full max-w-64 lg:max-w-none" />
-        <Skeleton className="h-32 w-full" />
-      </div>
-      <div className="@container min-w-0">
-        <div className={FIRST_SCREEN}>
-          <div className={COLUMN}>
-            <Skeleton className="h-96 w-full" />
-            <Skeleton className="h-40 w-full" />
-          </div>
+      <div className={FIRST_SCREEN}>
+        <div className={cn(COLUMN, MEDIA_COLUMN, ROW_ALIGNED)}>
+          <Skeleton className="mx-auto aspect-square w-full max-w-64 @3xl:max-w-none" />
+          <Skeleton className="h-32 w-full" />
+        </div>
+        <div className={cn(COLUMN, ROW_ALIGNED)}>
+          <Skeleton className="h-96 w-full" />
+          <Skeleton className="h-40 w-full" />
+        </div>
+        <div className={cn(COLUMN, ROW_ALIGNED)}>
           <div className={COLUMN}>
             <MetricStripSkeleton />
             <Skeleton className="h-72 w-full" />
-            <Skeleton className="h-56 w-full" />
           </div>
+          <Skeleton className="h-56 w-full" />
         </div>
       </div>
     </div>
@@ -178,18 +182,24 @@ export function CreativeDetailPage() {
         meta={creative ? headerMeta(t, creative) : undefined}
       />
       {creative ? (
-        <div className={LAYOUT}>
-          <aside aria-label={t("detail.mediaColumn")} className={STICKY_COLUMN}>
-            <PreviewPanel creative={creative} />
-            <MediaPanel creativeId={creative.id} media={creative.platform_media} canSplit={canMerge} />
-            <AiAnalysisPanel analysis={creative.ai_analysis} />
-          </aside>
-          <div className={cn(COLUMN, "@container")}>
-            <div className={FIRST_SCREEN}>
+        <div className={cn(COLUMN, "@container")}>
+          <div className={FIRST_SCREEN}>
+            <aside aria-label={t("detail.mediaColumn")} className={cn(COLUMN, MEDIA_COLUMN, ROW_ALIGNED)}>
+              <PreviewPanel creative={creative} />
               <div className={COLUMN}>
-                <AttributePanel creativeId={creative.id} attributes={creative.attributes} canEdit={canEdit} />
-                <EvaluationPanel evaluations={creative.evaluations} emptyReason={evaluationReason(t, creative)} />
+                <MediaPanel creativeId={creative.id} media={creative.platform_media} canSplit={canMerge} />
+                <AiAnalysisPanel analysis={creative.ai_analysis} className={LAST_PANEL} />
               </div>
+            </aside>
+            <div className={cn(COLUMN, ROW_ALIGNED)}>
+              <AttributePanel creativeId={creative.id} attributes={creative.attributes} canEdit={canEdit} />
+              <EvaluationPanel
+                evaluations={creative.evaluations}
+                emptyReason={evaluationReason(t, creative)}
+                className={LAST_PANEL}
+              />
+            </div>
+            <div className={cn(COLUMN, ROW_ALIGNED)}>
               <div className={COLUMN}>
                 <MetricStrip
                   figures={creative.delivery}
@@ -202,13 +212,13 @@ export function CreativeDetailPage() {
                   crossPlatform={creative.platforms.length > 1}
                   status={dailyStatus}
                   onRetry={() => void daily.refetch()}
+                  className={LAST_PANEL}
                 />
-                <ProvenancePanel creative={creative} freshness={daily.data?.freshness} />
               </div>
+              <ProvenancePanel creative={creative} freshness={daily.data?.freshness} className={LAST_PANEL} />
             </div>
-            <CampaignsPanel campaigns={creative.campaigns} />
-            <AdsPanel ads={creative.ads} />
           </div>
+          <CampaignsPanel campaigns={creative.campaigns} ads={creative.ads} />
         </div>
       ) : (
         <DetailSkeleton />

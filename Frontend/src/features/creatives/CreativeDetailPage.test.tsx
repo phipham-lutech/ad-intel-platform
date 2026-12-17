@@ -189,7 +189,7 @@ describe("Creative detail: campaigns, ads and provenance", () => {
   it("links every campaign to the campaign drawer on the Campaigns page", async () => {
     const user = userEvent.setup();
     const router = await mount(`/creatives/${RICH_ID}?os=android`);
-    const table = await screen.findByRole("table", { name: "Campaign có dùng Creative này" });
+    const table = await screen.findByRole("table", { name: "Campaign và Ad dùng Creative này" });
     const links = within(table).getAllByRole("link", { name: /^Mở Campaign / });
     expect(links.length).toBeGreaterThan(0);
     await user.click(links[0] as HTMLElement);
@@ -201,12 +201,12 @@ describe("Creative detail: campaigns, ads and provenance", () => {
     expect(search["campaign"]).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  it("lists the ads with their Ad Platform ids, highest Spend first", async () => {
+  it("lists each campaign followed by its ads with their Ad Platform ids", async () => {
     await mount(`/creatives/${RICH_ID}`);
-    const table = await screen.findByRole("table", { name: "Ads dùng Creative này" });
+    const table = await screen.findByRole("table", { name: "Campaign và Ad dùng Creative này" });
     const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows.length).toBeGreaterThan(0);
-    expect(within(rows[0] as HTMLElement).getByText(/^1202\d{14}$/)).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).getByRole("link", { name: /^Mở Campaign / })).toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByText(/^1202\d{14}$/)).toBeInTheDocument();
   });
 
   it("shows the AI analysis with its model and the raw result", async () => {

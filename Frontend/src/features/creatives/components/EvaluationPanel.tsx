@@ -19,9 +19,10 @@ type Evaluation = Schemas["EvaluationSummary"];
 interface EvaluationPanelProps {
   evaluations: readonly Evaluation[];
   emptyReason?: string | undefined;
+  className?: string | undefined;
 }
 
-export function EvaluationPanel({ evaluations, emptyReason }: EvaluationPanelProps) {
+export function EvaluationPanel({ evaluations, emptyReason, className }: EvaluationPanelProps) {
   const { t } = useTranslation("creatives");
   const columns: DataTableColumn<Evaluation>[] = [
     { id: "platform", header: t("evaluations.platform"), cell: (row) => <PlatformTag platform={row.platform} /> },
@@ -41,7 +42,7 @@ export function EvaluationPanel({ evaluations, emptyReason }: EvaluationPanelPro
     { id: "gates", header: t("evaluations.gates"), cell: (row) => <GateChecklist gates={toGateResults(row.gates)} /> },
   ];
   return (
-    <Panel title={t("evaluations.title")} headingLevel={2} bodyClassName="p-0">
+    <Panel title={t("evaluations.title")} headingLevel={2} bodyClassName="p-0" className={className}>
       <DataTable
         caption={t("evaluations.caption")}
         columns={columns}

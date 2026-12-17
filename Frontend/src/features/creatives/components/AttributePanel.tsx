@@ -1,5 +1,5 @@
 import { Pencil } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../../../components/Button";
@@ -8,6 +8,7 @@ import { Panel } from "../../../components/Panel";
 import { PendingValue } from "../../../components/PendingValue";
 import { useToast } from "../../../components/Toast";
 import { Tooltip } from "../../../components/Tooltip";
+import { useEvenColumns } from "../../../components/useEvenColumns";
 import { useUpdateAttributes } from "../api";
 import {
   ATTRIBUTE_SUGGESTIONS,
@@ -83,6 +84,9 @@ export function AttributePanel({ creativeId, attributes, canEdit }: AttributePan
   const [confirmed, setConfirmed] = useState<ReadonlySet<string>>(new Set());
   const rows = buildAttributeRows(attributes);
   const filled = rows.filter((row) => row.current !== null).length;
+  const scroller = useRef<HTMLDivElement>(null);
+  const table = useRef<HTMLTableElement>(null);
+  useEvenColumns({ enabled: true, scroller, table, growIndex: 0 });
 
   const issues = new Map<string, string>();
   for (const row of rows) {
@@ -135,13 +139,13 @@ export function AttributePanel({ creativeId, attributes, canEdit }: AttributePan
         </>
       }
     >
-      <div className="overflow-x-auto">
-        <table className="w-full border-separate border-spacing-0">
+      <div ref={scroller} className="overflow-x-auto">
+        <table ref={table} className="w-full border-separate border-spacing-0">
           <caption className="sr-only">{t("attributes.caption")}</caption>
           <thead>
             <tr>
               {(["name", "value", "source", "confidence"] as const).map((key) => (
-                <th key={key} scope="col" className={headerClass}>
+                <th key={key} scope="col" className={cn(headerClass, key === "confidence" && "text-right")}>
                   {t(`attributes.${key}`)}
                 </th>
               ))}
@@ -215,7 +219,7 @@ export function AttributePanel({ creativeId, attributes, canEdit }: AttributePan
                       ) : null}
                     </span>
                   </td>
-                  <td className="h-8 border-b border-border px-3">
+                  <td className="h-8 border-b border-border px-3 text-right">
                     {row.current === null ? null : <ConfidenceCell attribute={row.current} />}
                   </td>
                 </tr>

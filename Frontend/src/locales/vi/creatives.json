@@ -202,23 +202,31 @@
   },
   "campaigns": {
     "title": "Campaigns",
-    "caption": "Campaign có dùng Creative này",
+    "caption": "Campaign và Ad dùng Creative này",
     "campaign": "Campaign",
+    "name": "Campaign / Ad",
+    "count": "{{campaigns}} Campaign · {{ads}} Ad",
     "status": "Trạng thái",
     "open": "Mở Campaign {{name}}",
     "empty": "Chưa thấy Campaign nào",
     "emptyHint": "Chưa có Ad nào dùng Creative này"
   },
   "ads": {
-    "title": "Ads",
-    "caption": "Ads dùng Creative này",
-    "ad": "Ad",
-    "campaign": "Campaign",
     "empty": "Chưa có Ad"
   },
   "status": {
     "active": "Đang chạy",
-    "paused": "Tạm dừng"
+    "paused": "Tạm dừng",
+    "campaign_paused": "Campaign tạm dừng",
+    "adset_paused": "Ad set tạm dừng",
+    "archived": "Đã lưu trữ",
+    "deleted": "Đã xóa",
+    "in_process": "Đang xử lý",
+    "with_issues": "Có lỗi",
+    "pending_review": "Chờ duyệt",
+    "disapproved": "Bị từ chối",
+    "preapproved": "Đã duyệt trước",
+    "pending_billing_info": "Thiếu thanh toán"
   },
   "ai": {
     "title": "Phân tích AI",

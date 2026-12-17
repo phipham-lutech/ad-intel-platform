@@ -26,11 +26,16 @@ function Muted({ children }: { children: ReactNode }) {
   return <span className="text-foreground-muted">{children}</span>;
 }
 
-export function AiAnalysisPanel({ analysis }: { analysis: AiAnalysis | null }) {
+interface AiAnalysisPanelProps {
+  analysis: AiAnalysis | null;
+  className?: string | undefined;
+}
+
+export function AiAnalysisPanel({ analysis, className }: AiAnalysisPanelProps) {
   const { t } = useTranslation("creatives");
   if (analysis === null) {
     return (
-      <Panel title={t("ai.title")} headingLevel={2}>
+      <Panel title={t("ai.title")} headingLevel={2} className={className}>
         <p className="text-table text-foreground-muted">{t("ai.none")}</p>
       </Panel>
     );
@@ -39,6 +44,7 @@ export function AiAnalysisPanel({ analysis }: { analysis: AiAnalysis | null }) {
     <Panel
       title={t("ai.title")}
       headingLevel={2}
+      className={className}
       actions={
         <span className="inline-flex items-center gap-1.5 text-label font-normal text-foreground-muted">
           <Sparkles aria-hidden="true" className="size-3.5" />
@@ -72,9 +78,10 @@ const countBySource = (attributes: readonly Schemas["AttributeValue"][]): Map<st
 interface ProvenanceProps {
   creative: CreativeDetail;
   freshness: DailyReport["freshness"] | undefined;
+  className?: string | undefined;
 }
 
-export function ProvenancePanel({ creative, freshness }: ProvenanceProps) {
+export function ProvenancePanel({ creative, freshness, className }: ProvenanceProps) {
   const { t } = useTranslation("creatives");
   const counts = countBySource(creative.attributes);
   const deliverySync = freshness?.delivery_synced_at ?? creative.last_synced_at;
@@ -84,7 +91,7 @@ export function ProvenancePanel({ creative, freshness }: ProvenanceProps) {
   const time = (iso: string | null): ReactNode =>
     iso === null ? <PendingValue value={null} /> : <span className="num !text-left">{formatDateTime(iso)}</span>;
   return (
-    <Panel title={t("provenance.title")} headingLevel={2} bodyClassName="px-4 py-1">
+    <Panel title={t("provenance.title")} headingLevel={2} bodyClassName="px-4 py-1" className={className}>
       <dl>
         <Row term={t("provenance.delivery")}>
           <span className="inline-flex flex-wrap items-center gap-x-2">

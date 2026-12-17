@@ -27,9 +27,10 @@ interface DailyChartProps {
   crossPlatform: boolean;
   status: "loading" | "error" | "ready";
   onRetry: () => void;
+  className?: string | undefined;
 }
 
-export function DailyChart({ report, crossPlatform, status, onRetry }: DailyChartProps) {
+export function DailyChart({ report, crossPlatform, status, onRetry, className }: DailyChartProps) {
   const { t } = useTranslation("creatives");
   const { t: tc } = useTranslation("components");
   const days = report?.days ?? [];
@@ -77,6 +78,7 @@ export function DailyChart({ report, crossPlatform, status, onRetry }: DailyChar
       onRetry={onRetry}
       height={height}
       legend={empty ? undefined : legend}
+      className={className}
     >
       {empty ? (
         <EmptyState title={t("detail.noDelivery")} description={t("detail.noDeliveryHint")} />
