@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { i18n } from "../../i18n";
+
 import { ATTRIBUTE_NAMES } from "./attributes";
 
 const ROOT = join(process.cwd(), "src/features/creatives");
