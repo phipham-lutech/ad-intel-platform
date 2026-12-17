@@ -392,10 +392,10 @@ SELECT pg_temp.expect_error(
   $q$INSERT INTO creative_attributes (creative_id, attribute, source, value, confidence)
      VALUES ('00000000-0000-0000-0000-0000000000c3', 'cta', 'ai', 'x', 1.5)$q$,
   '23514', 'creative_attributes confidence range');
-SELECT pg_temp.expect_error(
-  $q$INSERT INTO creative_attributes (creative_id, attribute, source, value, confidence)
-     VALUES ('00000000-0000-0000-0000-0000000000c3', 'cta', 'naming', 'x', 1)$q$,
-  '23514', 'naming source needs naming_version_id');
+-- A naming row read from a name token without a convention (cre_010) has no version.
+INSERT INTO creative_attributes (creative_id, attribute, source, value, confidence)
+VALUES ('00000000-0000-0000-0000-0000000000c3', 'aspect_ratio', 'naming', '9x16', 0.95);
+DELETE FROM creative_attributes WHERE creative_id = '00000000-0000-0000-0000-0000000000c3';
 SELECT pg_temp.expect_error(
   $q$INSERT INTO creative_attributes (creative_id, attribute, source, value, confidence, naming_version_id)
      VALUES ('00000000-0000-0000-0000-0000000000c3', 'cta', 'ai', 'x', 0.9, '00000000-0000-0000-0000-0000000000f9')$q$,

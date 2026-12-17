@@ -367,6 +367,37 @@ suite("Creative Attributes on real Postgres (needs ATTRIBUTES_TEST_DATABASE_URL 
     ]);
   });
 
+  it("splits a creative whose only naming row was read from a ratio token, and the convention value wins", async () => {
+    const id = await newCreative("JJ_motion_question_9x16 (2)");
+    await pool.query(
+      `INSERT INTO creative_attributes (creative_id, attribute, source, value, confidence)
+       VALUES ($1, 'aspect_ratio', 'naming', '1x1', 0.95)`,
+      [id],
+    );
+    const v4 = await naming.create(
+      {
+        ad_account_id: accountId,
+        separator: "_",
+        fields: [
+          { attribute: "format", position: 1 },
+          { attribute: "hook_type", position: 2 },
+          { attribute: "aspect_ratio", position: 3 },
+        ],
+      },
+      userId,
+    );
+    const rows = await pool.query<{ attribute: string; value: string; confidence: string; version: string }>(
+      `SELECT attribute, value, confidence::text, naming_version_id::text AS version FROM creative_attributes
+       WHERE creative_id = $1 AND source = 'naming' ORDER BY attribute`,
+      [id],
+    );
+    expect(rows.rows).toEqual([
+      { attribute: "aspect_ratio", value: "9x16", confidence: "1.000", version: v4.id },
+      { attribute: "format", value: "motion", confidence: "1.000", version: v4.id },
+      { attribute: "hook_type", value: "question", confidence: "1.000", version: v4.id },
+    ]);
+  });
+
   it("reads the detail of a creative with its effective attributes and linked media", async () => {
     const id = await newCreative("FF_ugc_shock", stableAccountId);
     await attributes.applyNaming(id);

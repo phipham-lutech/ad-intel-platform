@@ -4,9 +4,17 @@ export function normalizeName(name: string): string {
   return name.normalize("NFC").trim();
 }
 
-// Comparison key for catalog values: NFC, lower case, runs of spaces and dashes folded to one underscore.
+// Duplicating an Ad in Ads Manager appends " (2)", " (3)", ... to its name; the copy number is never a value.
+const COPY_SUFFIX = /\s*\(\d+\)$/u;
+
+export function stripCopySuffix(token: string): string {
+  return normalizeName(token).replace(COPY_SUFFIX, "");
+}
+
+// Comparison key for catalog values: NFC, copy suffix dropped, lower case, runs of spaces and dashes folded to one
+// underscore.
 export function valueKey(value: string): string {
-  return normalizeName(value)
+  return stripCopySuffix(value)
     .toLowerCase()
     .replace(/[\s-]+/g, "_");
 }
