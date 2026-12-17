@@ -52,6 +52,7 @@ export function mapCreativeAnalytics(
       id: campaign.campaign_id,
       name: campaign.name,
       platform: campaign.platform_code,
+      app_id: campaign.app_id,
       app_name: appNames.get(campaign.app_id) ?? null,
       os: campaign.os,
       status: campaign.status,

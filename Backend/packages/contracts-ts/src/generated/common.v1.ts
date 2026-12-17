@@ -99,6 +99,7 @@ export const CreativeAttribute = z.enum([
   "aspect_ratio",
   "audience",
   "proof",
+  "character",
 ]);
 export type CreativeAttribute = z.infer<typeof CreativeAttribute>;
 

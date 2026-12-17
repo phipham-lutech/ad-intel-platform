@@ -138,3 +138,44 @@ pub fn hook_rates_by_platform<K: Ord>(rows: impl IntoIterator<Item = (K, Deliver
         .map(|(platform, total)| (platform, hook_rate(&total)))
         .collect()
 }
+
+// A part of a whole, 0..1: the Spend of one Attribute value over the Spend of its scope, the Top Creatives with a value
+// over all Top Creatives.
+pub fn share(part: Reading, whole: Reading) -> Derived {
+    Ratio {
+        numerator: part,
+        denominator: whole,
+    }
+    .evaluate(UNIT)
+}
+
+// How many times more often something appears in a group than in its base: 2 means twice as often.
+pub fn share_index(group_share: Reading, base_share: Reading) -> Derived {
+    Ratio {
+        numerator: group_share,
+        denominator: base_share,
+    }
+    .evaluate(UNIT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn k(text: &str) -> Reading {
+        Reading::Known(text.parse().unwrap())
+    }
+
+    #[test]
+    fn a_share_is_the_part_over_the_whole() {
+        assert_eq!(share(k("300"), k("1200")), Derived::Value("0.25".parse().unwrap()));
+        assert_eq!(share(k("0"), k("0")), Derived::None);
+        assert_eq!(share(Reading::Pending, k("10")), Derived::Pending);
+    }
+
+    #[test]
+    fn a_share_index_compares_a_share_with_its_base() {
+        assert_eq!(share_index(k("0.5"), k("0.25")), Derived::Value(Decimal::TWO));
+        assert_eq!(share_index(k("0.5"), k("0")), Derived::None);
+    }
+}

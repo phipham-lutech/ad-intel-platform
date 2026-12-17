@@ -179,6 +179,7 @@ crate::runtime::string_enum! {
         "aspect_ratio" => AspectRatio,
         "audience" => Audience,
         "proof" => Proof,
+        "character" => Character,
     }
 }
 

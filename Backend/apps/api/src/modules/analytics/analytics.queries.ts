@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AttributeValue, CreativeAttribute } from "./analytics.types";
+import { AttributeValue, CreativeAttribute, RankingMetric } from "./analytics.types";
 import { parseBody } from "../iam/auth/auth.schemas";
 
 import type { CohortAge } from "./analytics.types";
@@ -10,6 +10,8 @@ export const PRIMARY_COHORT_AGE: CohortAge = "d7";
 export const MAX_RANGE_DAYS = 92;
 export const DEFAULT_RANGE_DAYS = 30;
 export const DEFAULT_LIMIT = 50;
+// Spend in USD a Creative needs in the range to be a Winning Pattern candidate (spec Creative Attribute Intelligence).
+export const DEFAULT_MIN_SPEND = "100";
 export const MAX_LIMIT = 200;
 const VIETNAM_OFFSET_MS = 7 * 3_600_000;
 const DAY_MS = 86_400_000;
@@ -30,6 +32,11 @@ const PLATFORM = z.string().regex(/^[a-z][a-z0-9_]{0,31}$/);
 const OS = z.enum(["android", "ios"]);
 const LABEL = z.enum(["learning", "candidate", "winner", "fatigued", "underperform"]);
 const ORDER = z.enum(["asc", "desc"]);
+const COHORT_AGE = z.enum(["d0", "d1", "d3", "d7", "d14", "d30"]);
+const MONEY = z
+  .string()
+  .max(40)
+  .regex(/^(0|[1-9][0-9]*)(\.[0-9]+)?$/);
 const LIMIT = z.coerce.number().int().min(1).max(MAX_LIMIT).default(DEFAULT_LIMIT);
 
 export function shiftDate(date: string, days: number): string {
@@ -104,6 +111,29 @@ export const campaignDetailQuerySchema = z
     (query) => query.from === undefined || query.to === undefined || withinRange({ from: query.from, to: query.to }),
     RANGE_ISSUE,
   );
+
+export const attributePerformanceQuerySchema = z
+  .object({
+    app_id: GUID.optional(),
+    os: OS.optional(),
+    platform: PLATFORM.optional(),
+    from: DATE,
+    to: DATE,
+    cohort_age: COHORT_AGE.default(PRIMARY_COHORT_AGE),
+    attribute: CreativeAttribute.optional(),
+  })
+  .refine(withinRange, RANGE_ISSUE);
+
+export const winningPatternQuerySchema = z
+  .object({
+    from: DATE,
+    to: DATE,
+    ranking: RankingMetric.default("roas"),
+    min_spend: MONEY.default(DEFAULT_MIN_SPEND),
+    platform: PLATFORM.optional(),
+    cohort_age: COHORT_AGE.default(PRIMARY_COHORT_AGE),
+  })
+  .refine(withinRange, RANGE_ISSUE);
 
 export type OverviewQueryInput = z.output<typeof overviewQuerySchema>;
 export type CampaignListQueryInput = z.output<typeof campaignListQuerySchema>;

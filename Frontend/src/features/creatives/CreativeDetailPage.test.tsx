@@ -240,17 +240,17 @@ describe("Creative detail: campaigns, ads and provenance", () => {
 });
 
 describe("Creative detail: attributes", () => {
-  it("lists all 10 attributes with source and confidence, and an empty marker for missing ones", async () => {
+  it("lists all 11 attributes with source and confidence, and an empty marker for missing ones", async () => {
     await mount(`/creatives/${PLAIN_ID}`);
     const table = await screen.findByRole("table", { name: "Attribute của creative" });
     const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows).toHaveLength(10);
+    expect(rows).toHaveLength(11);
     expect(within(rows[0] as HTMLElement).getByText("Pending")).toBeInTheDocument();
   });
 
   it("flags low-confidence attributes", async () => {
     await mount(`/creatives/${LOW_CONFIDENCE_ID}`);
-    const row = await attributeRow("Hook seconds");
+    const row = await attributeRow("Hook Timing");
     expect(within(row).getByText("Confidence thấp")).toBeInTheDocument();
   });
 
@@ -260,7 +260,7 @@ describe("Creative detail: attributes", () => {
     await user.click(await screen.findByRole("button", { name: "Sửa" }));
     const save = screen.getByRole("button", { name: "Lưu" });
     expect(save).toBeDisabled();
-    const hook = screen.getByRole("combobox", { name: "Giá trị Hook seconds" });
+    const hook = screen.getByRole("combobox", { name: "Giá trị Hook Timing" });
     await user.clear(hook);
     await user.type(hook, "abc");
     expect(await screen.findByText("Nhập số không âm")).toBeInTheDocument();
@@ -270,9 +270,10 @@ describe("Creative detail: attributes", () => {
     expect(save).toBeEnabled();
     await user.click(save);
     expect(await screen.findByText("Đã lưu attribute")).toBeInTheDocument();
-    const row = await attributeRow("Hook seconds");
-    expect(within(row).getByText("4")).toBeInTheDocument();
-    expect(within(row).getByText("Nhập tay")).toBeInTheDocument();
+    const row = await attributeRow("Hook Timing");
+    const valueCell = within(row).getAllByRole("cell")[0] as HTMLElement;
+    expect(within(valueCell).getByText("4")).toBeInTheDocument();
+    expect(within(valueCell).getByText("Nhập tay")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Lưu" })).not.toBeInTheDocument();
   });
 
@@ -282,11 +283,11 @@ describe("Creative detail: attributes", () => {
     await user.click(await screen.findByRole("button", { name: "Sửa" }));
     const save = screen.getByRole("button", { name: "Lưu" });
     expect(save).toBeDisabled();
-    await user.click(screen.getByRole("checkbox", { name: "Xác nhận Hook seconds là nhập tay" }));
+    await user.click(screen.getByRole("checkbox", { name: "Xác nhận Hook Timing là nhập tay" }));
     expect(save).toBeEnabled();
     await user.click(save);
     expect(await screen.findByText("Đã lưu attribute")).toBeInTheDocument();
-    const row = await attributeRow("Hook seconds");
+    const row = await attributeRow("Hook Timing");
     expect(within(row).getByText("Nhập tay")).toBeInTheDocument();
     expect(within(row).queryByText("Confidence thấp")).not.toBeInTheDocument();
   });

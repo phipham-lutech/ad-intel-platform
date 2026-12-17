@@ -7,6 +7,7 @@ import type { CreativeAd, CreativeCampaign } from "../contract";
 const campaign = (id: string): CreativeCampaign => ({
   id,
   name: `Campaign ${id}`,
+  app_id: "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
   app_name: "XDrama",
   os: "android",
   platform: "meta",

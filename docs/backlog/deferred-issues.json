@@ -1562,7 +1562,8 @@
       "recommendation": "Đăng ký queue ai-attributes (tick 5 phút) trong main.ts với PgAiAttributeStore, LlmGateway và createThumbnailFetcher",
       "linked_task": "AI-005",
       "estimated_effort": 1,
-      "status": "open"
+      "status": "resolved",
+      "resolution": "Nối trong ingestion-host.ts: queue ai-attributes chạy tick với SqlLlmStore, LlmGateway và thumbnail fetcher; không có key LLM thì job tắt và ghi log một lần (2026-12-17)"
     },
     {
       "id": "DEF-AI005-03",
@@ -1577,7 +1578,8 @@
       "recommendation": "Phân giải DNS trước khi gọi và từ chối địa chỉ loopback, private, link-local (hoặc chỉ cho phép allowlist CDN của Ad Platform)",
       "linked_task": "AI-005",
       "estimated_effort": 1,
-      "status": "open"
+      "status": "resolved",
+      "resolution": "thumbnail.ts phân giải DNS trước mỗi hop và từ chối loopback, private, CGNAT, link-local, multicast, reserved (IPv4 và IPv6); còn khoảng hở DNS rebinding giữa lần phân giải và lúc fetch kết nối (2026-12-17)"
     },
     {
       "id": "DEF-AI005-04",

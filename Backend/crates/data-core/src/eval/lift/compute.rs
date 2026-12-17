@@ -36,13 +36,26 @@ pub struct AttributeReading {
     pub confidence: Decimal,
 }
 
+impl AttributeSource {
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "manual" => Some(Self::Manual),
+            "enrichment" => Some(Self::Enrichment),
+            "naming" => Some(Self::Naming),
+            "ai" => Some(Self::Ai),
+            _ => None,
+        }
+    }
+}
+
 impl AttributeReading {
-    fn is_usable(&self) -> bool {
+    // Trusted: set by hand, or at or above MIN_ATTRIBUTE_CONFIDENCE. Lift and Attribute Performance use no other value.
+    pub fn is_usable(&self) -> bool {
         self.source == AttributeSource::Manual || self.confidence >= MIN_ATTRIBUTE_CONFIDENCE
     }
 
-    // The value Lift groups by: hook_seconds is a number and is banded; None when it cannot be.
-    fn lift_value(&self) -> Option<String> {
+    // The value Lift and Attribute Performance group by: hook_seconds is a number and is banded; None when it cannot be.
+    pub fn grouped_value(&self) -> Option<String> {
         if self.attribute == HOOK_SECONDS {
             hook_seconds_bucket(&self.value).map(str::to_owned)
         } else {
@@ -129,7 +142,7 @@ pub fn compute_lift(samples: &[LiftSample]) -> Vec<LiftRow> {
             if !seen.insert(reading.attribute.as_str()) {
                 continue;
             }
-            let Some(value) = reading.lift_value() else { continue };
+            let Some(value) = reading.grouped_value() else { continue };
             let key = GroupKey {
                 basis,
                 app_id: sample.app_id.clone(),

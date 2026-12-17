@@ -16,7 +16,7 @@ import { useToast } from "../../components/Toast";
 import { Tooltip } from "../../components/Tooltip";
 
 import { useCreatives, useMergeCreatives } from "./api";
-import { ATTRIBUTE_NAMES, MAX_VALUE_LENGTH, valueSuggestionsFor } from "./attributes";
+import { ATTRIBUTE_NAMES, isKnownAttribute, MAX_VALUE_LENGTH, valueSuggestionsFor } from "./attributes";
 import { SORT_BY_COLUMN, useCreativeColumns } from "./components/CreativeColumns";
 import { CreativeGrid } from "./components/CreativeGrid";
 import { MergeDialog } from "./components/MergeDialog";
@@ -47,6 +47,16 @@ const fieldClass = cn(
   "placeholder:text-foreground-subtle hover:border-foreground-subtle",
 );
 
+const presetAttribute = (search: Record<string, unknown>): string => {
+  const { attribute } = search;
+  return typeof attribute === "string" && isKnownAttribute(attribute) ? attribute : "";
+};
+
+const presetAttributeValue = (search: Record<string, unknown>): string => {
+  const value = search["attribute_value"];
+  return presetAttribute(search) !== "" && typeof value === "string" ? value.slice(0, MAX_VALUE_LENGTH) : "";
+};
+
 export function CreativesPage() {
   const { t } = useTranslation("creatives");
   const { t: tl } = useTranslation("components");
@@ -58,8 +68,8 @@ export function CreativesPage() {
 
   const [tab, setTab] = useState<string>("all");
   const [text, setText] = useState("");
-  const [attribute, setAttribute] = useState("");
-  const [attributeValue, setAttributeValue] = useState("");
+  const [attribute, setAttribute] = useState(() => presetAttribute(search));
+  const [attributeValue, setAttributeValue] = useState(() => presetAttributeValue(search));
   const [view, setView] = useState<View>("table");
   const [sort, setSort] = useState<DataTableSort | null>(DEFAULT_SORT);
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);

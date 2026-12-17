@@ -1,4 +1,15 @@
-import { createThumbnailFetcher, ThumbnailError } from "./thumbnail";
+import { createThumbnailFetcher as createFetcher, ThumbnailError, type ThumbnailFetcherOptions } from "./thumbnail";
+
+import type { ThumbnailFetcher } from "./types";
+
+type Lookup = NonNullable<ThumbnailFetcherOptions["lookup"]>;
+
+const publicHost: Lookup = () => Promise.resolve([{ address: "157.240.1.35", family: 4 }]);
+
+// Every test host resolves to a public address unless the test says otherwise; no test touches real DNS.
+function createThumbnailFetcher(options: ThumbnailFetcherOptions = {}): ThumbnailFetcher {
+  return createFetcher({ lookup: publicHost, ...options });
+}
 
 function respond(body: Uint8Array | string, init: ResponseInit): typeof fetch {
   return () => Promise.resolve(new Response(body, init));
@@ -84,5 +95,59 @@ describe("createThumbnailFetcher", () => {
     });
     await expect(fetcher("https://cdn.example/a")).rejects.toMatchObject({ reason: "TOO_LARGE" });
     expect(pulled).toBeLessThan(10);
+  });
+
+  it.each([
+    "https://127.0.0.1/a.png",
+    "https://localhost/a.png",
+    "https://169.254.169.254/latest/meta-data",
+    "https://10.0.0.5/a.png",
+    "https://172.16.4.2/a.png",
+    "https://192.168.1.10/a.png",
+    "https://100.100.100.200/a.png",
+    "https://0.0.0.0/a.png",
+    "https://[::1]/a.png",
+    "https://[fd00:ec2::254]/a.png",
+    "https://[fe80::1]/a.png",
+    "https://[::ffff:127.0.0.1]/a.png",
+  ])("never fetches the internal address %s", async (url) => {
+    const fetchSpy = jest.fn();
+    const lookup: Lookup = (host) =>
+      Promise.resolve(host === "localhost" ? [{ address: "127.0.0.1", family: 4 }] : [{ address: host, family: 4 }]);
+    const fetcher = createFetcher({ fetch: fetchSpy, lookup });
+    await expect(fetcher(url)).rejects.toMatchObject({ reason: "BLOCKED_HOST" });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("never fetches a host name when any of its addresses is internal", async () => {
+    const fetchSpy = jest.fn();
+    const fetcher = createFetcher({
+      fetch: fetchSpy,
+      lookup: () =>
+        Promise.resolve([
+          { address: "157.240.1.35", family: 4 },
+          { address: "10.1.2.3", family: 4 },
+        ]),
+    });
+    await expect(fetcher("https://cdn.example/a.png")).rejects.toMatchObject({ reason: "BLOCKED_HOST" });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("refuses a redirect hop to a host that resolves inside the network", async () => {
+    const fetchSpy = jest.fn(() =>
+      Promise.resolve(new Response(null, { status: 302, headers: { location: "https://internal.example/x" } })),
+    );
+    const fetcher = createFetcher({
+      fetch: fetchSpy,
+      lookup: (host) =>
+        Promise.resolve([{ address: host === "internal.example" ? "192.168.0.7" : "157.240.1.35", family: 4 }]),
+    });
+    await expect(fetcher("https://cdn.example/a")).rejects.toMatchObject({ reason: "BLOCKED_HOST" });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats a host name that does not resolve as a network failure", async () => {
+    const fetcher = createFetcher({ fetch: jest.fn(), lookup: () => Promise.reject(new Error("ENOTFOUND")) });
+    await expect(fetcher("https://cdn.example/a")).rejects.toMatchObject({ reason: "NETWORK" });
   });
 });

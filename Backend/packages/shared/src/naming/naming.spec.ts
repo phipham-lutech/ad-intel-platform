@@ -1,5 +1,6 @@
 import {
   CREATIVE_ATTRIBUTES,
+  aspectRatioFromName,
   isCreativeAttribute,
   normalizeName,
   parseCreativeName,
@@ -141,6 +142,13 @@ describe("parseCreativeName", () => {
     ).toBe(false);
   });
 
+  it("reads a token that carries an Ad copy suffix such as ' (3)' as the bare value", () => {
+    expect(parseCreativeName(CONVENTION, "BS_UGC_question_9x16 (3)_2 (12)", CATALOG)).toEqual({
+      matched: true,
+      attributes: { format: "ugc", hook_type: "question", aspect_ratio: "9x16", hook_seconds: "2" },
+    });
+  });
+
   it("rejects values longer than 64 characters", () => {
     const long = "a".repeat(65);
     expect(parseCreativeName(CONVENTION, `BS_${long}_question_9x16_3`)).toEqual({
@@ -148,6 +156,31 @@ describe("parseCreativeName", () => {
       reason: "VALUE_TOO_LONG",
       attribute: "format",
     });
+  });
+});
+
+describe("aspectRatioFromName", () => {
+  const ratios: AttributeCatalog = { aspect_ratio: ["9x16", "1x1", "4x5", "16x9"] };
+
+  it.each([
+    ["DRAMAX-JN_Film_WW_en_211026_9x16 (3)", "9x16"],
+    ["Promo 16:9 final", "16x9"],
+    ["VID_1X1_v2", "1x1"],
+    ["export_1080x1920_hook", "9x16"],
+    ["4x5", "4x5"],
+  ])("reads %s as %s", (name, ratio) => {
+    expect(aspectRatioFromName(name, ratios)).toBe(ratio);
+  });
+
+  it.each(["DRAMAX-JN_Film_WW_en_211026", "Promo_4x3", "version 2x", "1x0_test", "12345x16"])(
+    "finds nothing in %s",
+    (name) => {
+      expect(aspectRatioFromName(name, ratios)).toBeNull();
+    },
+  );
+
+  it("finds nothing when the catalog has no aspect_ratio values", () => {
+    expect(aspectRatioFromName("ad_9x16", {})).toBeNull();
   });
 });
 
@@ -201,9 +234,10 @@ describe("checkConvention", () => {
 });
 
 describe("attribute constants", () => {
-  it("lists the ten attributes of spec 7.7", () => {
-    expect(CREATIVE_ATTRIBUTES).toHaveLength(10);
+  it("lists the ten attributes of spec 7.7 and character", () => {
+    expect(CREATIVE_ATTRIBUTES).toHaveLength(11);
     expect(isCreativeAttribute("hook_type")).toBe(true);
+    expect(isCreativeAttribute("character")).toBe(true);
     expect(isCreativeAttribute("color")).toBe(false);
   });
 

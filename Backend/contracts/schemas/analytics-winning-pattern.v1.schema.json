@@ -1,0 +1,282 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.adintel.internal/schemas/analytics-winning-pattern.v1.schema.json",
+  "title": "AnalyticsWinningPattern",
+  "description": "Winning Pattern of one App (ADR 0014): how often each Creative Attribute value appears among the Top Creatives by a Ranking Metric compared with all candidate Creatives. Descriptive, not a statistical test.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "status",
+    "reason",
+    "ranking",
+    "candidates",
+    "top_n",
+    "attributes",
+    "hook_timing",
+    "top_creatives"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": ["ready", "insufficient"]
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string",
+          "description": "Why the status is insufficient.",
+          "enum": ["too_few_candidates", "hook_rate_needs_one_platform"]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "ranking": {
+      "$ref": "#/$defs/RankingMetric"
+    },
+    "candidates": {
+      "$ref": "common.v1.schema.json#/$defs/Count",
+      "description": "Creatives with Spend at or above min_spend_usd and a known Ranking Metric."
+    },
+    "top_n": {
+      "$ref": "common.v1.schema.json#/$defs/Count",
+      "description": "ceil(candidates / 4) when ready, 0 when insufficient."
+    },
+    "attributes": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/WinningAttribute"
+      }
+    },
+    "hook_timing": {
+      "$ref": "#/$defs/HookTiming"
+    },
+    "top_creatives": {
+      "type": "array",
+      "description": "The Top Creatives best first, at most 100.",
+      "minItems": 0,
+      "maxItems": 100,
+      "items": {
+        "$ref": "#/$defs/TopCreative"
+      }
+    }
+  },
+  "$defs": {
+    "AnalyticsWinningPatternQuery": {
+      "type": "object",
+      "description": "JSON body of POST /internal/analytics/winning-pattern, sent by api after Permission and App Scope checks. 404 when app_id is not in app_ids.",
+      "additionalProperties": false,
+      "required": ["app_ids", "app_id", "platform_code", "range", "cohort_age", "ranking", "min_spend_usd"],
+      "properties": {
+        "app_ids": {
+          "type": "array",
+          "description": "App Scope resolved by api.",
+          "minItems": 0,
+          "maxItems": 1000,
+          "items": {
+            "$ref": "common.v1.schema.json#/$defs/Uuid"
+          }
+        },
+        "app_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "platform_code": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/PlatformCode",
+              "description": "Only Delivery of this Ad Platform; null sums every Ad Platform. hook_rate ranking needs it."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "range": {
+          "$ref": "common.v1.schema.json#/$defs/DateRange"
+        },
+        "cohort_age": {
+          "$ref": "common.v1.schema.json#/$defs/CohortAge"
+        },
+        "ranking": {
+          "$ref": "#/$defs/RankingMetric"
+        },
+        "min_spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money"
+        }
+      }
+    },
+    "RankingMetric": {
+      "type": "string",
+      "enum": ["roas", "spend", "ipm", "ctr", "hook_rate"]
+    },
+    "WinningAttribute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attribute", "typical", "values"],
+      "properties": {
+        "attribute": {
+          "$ref": "common.v1.schema.json#/$defs/CreativeAttribute"
+        },
+        "typical": {
+          "anyOf": [
+            {
+              "$ref": "analytics-attribute-performance.v1.schema.json#/$defs/AttributeGroupValue",
+              "description": "The value with the highest top_share among those with index >= 1.2 and top_count >= 2."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "values": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/WinningValue"
+          }
+        }
+      }
+    },
+    "WinningValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "top_count", "all_count", "top_share", "all_share", "index", "spend_usd", "roas"],
+      "properties": {
+        "value": {
+          "$ref": "analytics-attribute-performance.v1.schema.json#/$defs/AttributeGroupValue"
+        },
+        "top_count": {
+          "$ref": "common.v1.schema.json#/$defs/Count"
+        },
+        "all_count": {
+          "$ref": "common.v1.schema.json#/$defs/Count"
+        },
+        "top_share": {
+          "$ref": "common.v1.schema.json#/$defs/Decimal",
+          "description": "top_count / top_n, 0..1."
+        },
+        "all_share": {
+          "$ref": "common.v1.schema.json#/$defs/Decimal",
+          "description": "all_count / candidates, 0..1."
+        },
+        "index": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "top_share / all_share."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money",
+          "description": "Spend of the Top Creatives with the value."
+        },
+        "roas": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+          "description": "ROAS of the Top Creatives with the value."
+        }
+      }
+    },
+    "HookTiming": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["top", "all"],
+      "properties": {
+        "top": {
+          "$ref": "#/$defs/HookSpread"
+        },
+        "all": {
+          "$ref": "#/$defs/HookSpread"
+        }
+      }
+    },
+    "HookSpread": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["creatives", "p25", "median", "p75"],
+      "properties": {
+        "creatives": {
+          "$ref": "common.v1.schema.json#/$defs/Count",
+          "description": "Creatives with a trusted numeric hook_seconds."
+        },
+        "p25": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "median": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "p75": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "description": "Quartiles of the trusted hook_seconds, in seconds (linear interpolation)."
+    },
+    "TopCreative": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["creative_id", "display_name", "thumbnail_url", "metric", "spend_usd", "roas"],
+      "properties": {
+        "creative_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "thumbnail_url": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/HttpUrl"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "metric": {
+          "$ref": "common.v1.schema.json#/$defs/Decimal",
+          "description": "The Ranking Metric of the Creative."
+        },
+        "spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money"
+        },
+        "roas": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure"
+        }
+      }
+    }
+  }
+}

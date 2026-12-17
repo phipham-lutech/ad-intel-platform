@@ -1,18 +1,22 @@
 // hook_seconds is a number, and a number has no "Creatives with the same value" worth comparing at every second, so
-// Lift groups it into these bands (spec 7.7). The band is the stored value of lift_results.value. [Builder call]
+// Lift and Attribute Performance group it into these bands (spec 7.7, Creative Attribute Intelligence 3B). The band is
+// the stored value of lift_results.value and the value of a hook_seconds row. Most hooks land in the first 3 seconds,
+// so those get a band per second. [Builder call]
 pub fn hook_seconds_bucket(raw: &str) -> Option<&'static str> {
     let seconds: f64 = raw.trim().parse().ok()?;
     if !seconds.is_finite() || seconds < 0.0 {
         return None;
     }
-    Some(if seconds < 3.0 {
-        "0-3"
-    } else if seconds < 6.0 {
-        "3-6"
-    } else if seconds < 10.0 {
-        "6-10"
+    Some(if seconds < 1.0 {
+        "0-1"
+    } else if seconds < 2.0 {
+        "1-2"
+    } else if seconds < 3.0 {
+        "2-3"
+    } else if seconds < 5.0 {
+        "3-5"
     } else {
-        "10+"
+        "5+"
     })
 }
 
@@ -22,13 +26,16 @@ mod tests {
 
     #[test]
     fn seconds_fall_into_half_open_bands() {
-        assert_eq!(hook_seconds_bucket("0"), Some("0-3"));
-        assert_eq!(hook_seconds_bucket("2.9"), Some("0-3"));
-        assert_eq!(hook_seconds_bucket("3"), Some("3-6"));
-        assert_eq!(hook_seconds_bucket("5"), Some("3-6"));
-        assert_eq!(hook_seconds_bucket("6"), Some("6-10"));
-        assert_eq!(hook_seconds_bucket("10"), Some("10+"));
-        assert_eq!(hook_seconds_bucket("45"), Some("10+"));
+        assert_eq!(hook_seconds_bucket("0"), Some("0-1"));
+        assert_eq!(hook_seconds_bucket("0.9"), Some("0-1"));
+        assert_eq!(hook_seconds_bucket("1"), Some("1-2"));
+        assert_eq!(hook_seconds_bucket("1.5"), Some("1-2"));
+        assert_eq!(hook_seconds_bucket("2"), Some("2-3"));
+        assert_eq!(hook_seconds_bucket("2.99"), Some("2-3"));
+        assert_eq!(hook_seconds_bucket("3"), Some("3-5"));
+        assert_eq!(hook_seconds_bucket("4.9"), Some("3-5"));
+        assert_eq!(hook_seconds_bucket("5"), Some("5+"));
+        assert_eq!(hook_seconds_bucket("45"), Some("5+"));
     }
 
     #[test]

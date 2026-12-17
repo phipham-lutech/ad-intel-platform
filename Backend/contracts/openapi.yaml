@@ -534,6 +534,122 @@ paths:
       summary: Replace the App's revenue settings and store fee schedule
       tags:
         - catalog
+  /apps/{id}/winning-pattern:
+    get:
+      operationId: getWinningPattern
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          required: true
+          in: query
+          schema:
+            format: date
+            example: 2026-11-18
+            type: string
+        - name: to
+          required: true
+          in: query
+          schema:
+            format: date
+            example: 2026-12-17
+            type: string
+        - name: ranking
+          required: false
+          in: query
+          schema:
+            $ref: "#/components/schemas/RankingMetric"
+        - name: min_spend
+          required: false
+          in: query
+          description: Spend in USD a Creative needs in the range to be a candidate
+          schema:
+            pattern: ^-?\d+(\.\d+)?$
+            default: "100"
+            type: string
+        - name: platform
+          required: false
+          in: query
+          description: Only this Ad Platform; required for ranking=hook_rate
+          schema:
+            example: meta
+            type: string
+        - name: cohort_age
+          required: false
+          in: query
+          schema:
+            $ref: "#/components/schemas/CohortAge"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WinningPattern"
+              example:
+                app_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                status: ready
+                reason: null
+                ranking: roas
+                platform: null
+                from: 2026-11-18
+                to: 2026-12-17
+                min_spend: "100"
+                candidates: 12
+                top_n: 3
+                attributes:
+                  - attribute: hook_type
+                    typical: cliffhanger
+                    values:
+                      - value: cliffhanger
+                        top_count: 2
+                        all_count: 3
+                        top_share: "0.666667"
+                        all_share: "0.25"
+                        index: "2.666667"
+                        spend_usd: "640"
+                        roas:
+                          value: "1.2345"
+                          pending: false
+                hook_timing:
+                  top:
+                    creatives: 2
+                    p25: "1.25"
+                    median: "1.5"
+                    p75: "1.75"
+                  all:
+                    creatives: 2
+                    p25: "1.25"
+                    median: "1.5"
+                    p75: "1.75"
+                top_creatives:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    display_name: DRAMA_cliffhanger_v3
+                    thumbnail_url: https://cdn.example.com/thumbs/drama.jpg
+                    metric: "1.62"
+                    spend_usd: "420"
+                    roas:
+                      value: "1.2345"
+                      pending: false
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Creative Attribute values the Top Creatives of an App share more often than all its Creatives
+      tags:
+        - creatives
   /audit:
     get:
       operationId: listAuditLog
@@ -1648,6 +1764,145 @@ paths:
       summary: Campaign figures per day with revenue D0 and Dn by stream
       tags:
         - analytics
+  /creative-attributes/performance:
+    get:
+      operationId: getAttributePerformance
+      parameters:
+        - name: from
+          required: true
+          in: query
+          schema:
+            format: date
+            example: 2026-11-18
+            type: string
+        - name: to
+          required: true
+          in: query
+          schema:
+            format: date
+            example: 2026-12-17
+            type: string
+        - name: app_id
+          required: false
+          in: query
+          schema:
+            format: uuid
+            type: string
+        - name: os
+          required: false
+          in: query
+          schema:
+            $ref: "#/components/schemas/Os"
+        - name: platform
+          required: false
+          in: query
+          description: Hook Rate is answered only with one platform
+          schema:
+            example: meta
+            type: string
+        - name: cohort_age
+          required: false
+          in: query
+          schema:
+            $ref: "#/components/schemas/CohortAge"
+        - name: attribute
+          required: false
+          in: query
+          description: Only the rows of this Creative Attribute
+          schema:
+            example: hook_type
+            type: string
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AttributePerformance"
+              example:
+                scope:
+                  app_id: null
+                  os: android
+                  platform: meta
+                  from: 2026-11-18
+                  to: 2026-12-17
+                  cohort_age: d7
+                  attribute: null
+                total:
+                  creatives: 5
+                  spend_usd: "900"
+                  spend_share: "0.6"
+                  impressions: 300000
+                  ctr:
+                    value: "1.2345"
+                    pending: false
+                  cpm:
+                    value: "1.2345"
+                    pending: false
+                  attributed_installs:
+                    value: "1.2345"
+                    pending: false
+                  cpi:
+                    value: "1.2345"
+                    pending: false
+                  ipm:
+                    value: "1.2345"
+                    pending: false
+                  roas:
+                    value: "1.2345"
+                    pending: false
+                  roas_coverage:
+                    value: "1.2345"
+                    pending: false
+                  hook_rate:
+                    value: "1.2345"
+                    pending: false
+                items:
+                  - creatives: 5
+                    spend_usd: "900"
+                    spend_share: "0.6"
+                    impressions: 300000
+                    ctr:
+                      value: "1.2345"
+                      pending: false
+                    cpm:
+                      value: "1.2345"
+                      pending: false
+                    attributed_installs:
+                      value: "1.2345"
+                      pending: false
+                    cpi:
+                      value: "1.2345"
+                      pending: false
+                    ipm:
+                      value: "1.2345"
+                      pending: false
+                    roas:
+                      value: "1.2345"
+                      pending: false
+                    roas_coverage:
+                      value: "1.2345"
+                      pending: false
+                    hook_rate:
+                      value: "1.2345"
+                      pending: false
+                    attribute: hook_type
+                    value: cliffhanger
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Spend, ROAS and the other figures summed per Creative Attribute value
+      tags:
+        - creatives
   /creatives:
     get:
       operationId: listCreatives
@@ -2009,6 +2264,7 @@ paths:
                   - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                     name: BS_AND_VN_AEO_1212
                     platform: meta
+                    app_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                     app_name: Bubble Shooter
                     os: android
                     status: ACTIVE
@@ -2027,9 +2283,9 @@ paths:
                 ai_analysis:
                   model: gpt-5-mini
                   analyzed_at: 2026-12-15T06:08:58.320Z
-                  summary: null
+                  summary: Nữ chính bị tát giữa tiệc cưới, rồi tổng tài xuất hiện.
                   raw:
-                    prompt_version: attrs-v1
+                    prompt_version: attrs-v2
                     applied_count: 2
                     queued_count: 1
                     discarded_count: 1
@@ -2273,6 +2529,7 @@ paths:
                   - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                     name: BS_AND_VN_AEO_1212
                     platform: meta
+                    app_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                     app_name: Bubble Shooter
                     os: android
                     status: ACTIVE
@@ -2291,9 +2548,9 @@ paths:
                 ai_analysis:
                   model: gpt-5-mini
                   analyzed_at: 2026-12-15T06:08:58.320Z
-                  summary: null
+                  summary: Nữ chính bị tát giữa tiệc cưới, rồi tổng tài xuất hiện.
                   raw:
-                    prompt_version: attrs-v1
+                    prompt_version: attrs-v2
                     applied_count: 2
                     queued_count: 1
                     discarded_count: 1
@@ -2526,6 +2783,7 @@ paths:
                   - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                     name: BS_AND_VN_AEO_1212
                     platform: meta
+                    app_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                     app_name: Bubble Shooter
                     os: android
                     status: ACTIVE
@@ -2544,9 +2802,9 @@ paths:
                 ai_analysis:
                   model: gpt-5-mini
                   analyzed_at: 2026-12-15T06:08:58.320Z
-                  summary: null
+                  summary: Nữ chính bị tát giữa tiệc cưới, rồi tổng tài xuất hiện.
                   raw:
-                    prompt_version: attrs-v1
+                    prompt_version: attrs-v2
                     applied_count: 2
                     queued_count: 1
                     discarded_count: 1
@@ -3011,6 +3269,7 @@ paths:
                   - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                     name: BS_AND_VN_AEO_1212
                     platform: meta
+                    app_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                     app_name: Bubble Shooter
                     os: android
                     status: ACTIVE
@@ -3029,9 +3288,9 @@ paths:
                 ai_analysis:
                   model: gpt-5-mini
                   analyzed_at: 2026-12-15T06:08:58.320Z
-                  summary: null
+                  summary: Nữ chính bị tát giữa tiệc cưới, rồi tổng tài xuất hiện.
                   raw:
-                    prompt_version: attrs-v1
+                    prompt_version: attrs-v2
                     applied_count: 2
                     queued_count: 1
                     discarded_count: 1
@@ -5183,6 +5442,201 @@ components:
       required:
         - attribute
         - value
+    AttributeFigures:
+      type: object
+      properties:
+        creatives:
+          type: number
+          example: 5
+          description: Distinct Creatives with Delivery in the group
+        spend_usd:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "900"
+        spend_share:
+          type:
+            - string
+            - "null"
+          pattern: ^-?\d+(\.\d+)?$
+          example: "0.6"
+          description: Spend of the group over the Spend of the scope, 0..1; null when the scope spent nothing
+        impressions:
+          type: number
+          example: 300000
+        ctr:
+          description: Link clicks over impressions, 0..1
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        cpm:
+          $ref: "#/components/schemas/Metric"
+        attributed_installs:
+          description: Attributed Installs of the Creatives with Cohort rows
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        cpi:
+          description: Spend of the Creatives with Cohort rows over their Attributed Installs
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        ipm:
+          $ref: "#/components/schemas/Metric"
+        roas:
+          description: Counted Revenue at cohort_age over the Spend of the Creatives with Cohort rows; 1.0 is 100%
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        roas_coverage:
+          description: "Spend with Cohort rows over all Spend of the group, 0..1: how much of the Spend ROAS covers"
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        hook_rate:
+          anyOf:
+            - $ref: "#/components/schemas/Metric"
+            - type: "null"
+          description: Hook views over impressions of the video Creatives in percent; null unless one platform is chosen
+      required:
+        - creatives
+        - spend_usd
+        - spend_share
+        - impressions
+        - ctr
+        - cpm
+        - attributed_installs
+        - cpi
+        - ipm
+        - roas
+        - roas_coverage
+        - hook_rate
+    AttributePerformance:
+      type: object
+      properties:
+        scope:
+          $ref: "#/components/schemas/AttributePerformanceScope"
+        total:
+          $ref: "#/components/schemas/AttributeFigures"
+        items:
+          description: Per Attribute, values by Spend; the rows of one Attribute add up to total
+          type: array
+          items:
+            $ref: "#/components/schemas/AttributePerformanceRow"
+      required:
+        - scope
+        - total
+        - items
+    AttributePerformanceRow:
+      type: object
+      properties:
+        creatives:
+          type: number
+          example: 5
+          description: Distinct Creatives with Delivery in the group
+        spend_usd:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "900"
+        spend_share:
+          type:
+            - string
+            - "null"
+          pattern: ^-?\d+(\.\d+)?$
+          example: "0.6"
+          description: Spend of the group over the Spend of the scope, 0..1; null when the scope spent nothing
+        impressions:
+          type: number
+          example: 300000
+        ctr:
+          description: Link clicks over impressions, 0..1
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        cpm:
+          $ref: "#/components/schemas/Metric"
+        attributed_installs:
+          description: Attributed Installs of the Creatives with Cohort rows
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        cpi:
+          description: Spend of the Creatives with Cohort rows over their Attributed Installs
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        ipm:
+          $ref: "#/components/schemas/Metric"
+        roas:
+          description: Counted Revenue at cohort_age over the Spend of the Creatives with Cohort rows; 1.0 is 100%
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        roas_coverage:
+          description: "Spend with Cohort rows over all Spend of the group, 0..1: how much of the Spend ROAS covers"
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        hook_rate:
+          anyOf:
+            - $ref: "#/components/schemas/Metric"
+            - type: "null"
+          description: Hook views over impressions of the video Creatives in percent; null unless one platform is chosen
+        attribute:
+          type: string
+          example: hook_type
+        value:
+          type: string
+          example: cliffhanger
+          description: Catalog slug, a hook_seconds band (0-1 to 5+) or unknown when no value is trusted
+      required:
+        - creatives
+        - spend_usd
+        - spend_share
+        - impressions
+        - ctr
+        - cpm
+        - attributed_installs
+        - cpi
+        - ipm
+        - roas
+        - roas_coverage
+        - hook_rate
+        - attribute
+        - value
+    AttributePerformanceScope:
+      type: object
+      properties:
+        app_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          example: null
+        os:
+          anyOf:
+            - $ref: "#/components/schemas/Os"
+            - type: "null"
+          example: android
+        platform:
+          type:
+            - string
+            - "null"
+          example: meta
+        from:
+          type: string
+          format: date
+          example: 2026-11-18
+        to:
+          type: string
+          format: date
+          example: 2026-12-17
+        cohort_age:
+          example: d7
+          allOf:
+            - $ref: "#/components/schemas/CohortAge"
+        attribute:
+          type:
+            - string
+            - "null"
+          example: null
+      required:
+        - app_id
+        - os
+        - platform
+        - from
+        - to
+        - cohort_age
+        - attribute
     AttributeSource:
       type: string
       enum:
@@ -5766,12 +6220,13 @@ components:
           type:
             - string
             - "null"
-          example: null
+          example: Nữ chính bị tát giữa tiệc cưới, rồi tổng tài xuất hiện.
+          description: At most two Vietnamese sentences the model wrote about the creative; null before prompt attrs-v2
         raw:
           type: object
           additionalProperties: true
           example:
-            prompt_version: attrs-v1
+            prompt_version: attrs-v2
             applied_count: 2
             queued_count: 1
             discarded_count: 1
@@ -5805,6 +6260,10 @@ components:
           type: string
           pattern: ^[a-z][a-z0-9_]*$
           example: meta
+        app_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
         app_name:
           type:
             - string
@@ -5827,6 +6286,7 @@ components:
         - id
         - name
         - platform
+        - app_id
         - app_name
         - os
         - status
@@ -7039,6 +7499,46 @@ components:
         - passed
         - observed
         - threshold
+    HookSpread:
+      type: object
+      properties:
+        creatives:
+          type: number
+          example: 2
+          description: Creatives with a trusted hook_seconds
+        p25:
+          type:
+            - string
+            - "null"
+          pattern: ^-?\d+(\.\d+)?$
+          example: "1.25"
+        median:
+          type:
+            - string
+            - "null"
+          pattern: ^-?\d+(\.\d+)?$
+          example: "1.5"
+        p75:
+          type:
+            - string
+            - "null"
+          pattern: ^-?\d+(\.\d+)?$
+          example: "1.75"
+      required:
+        - creatives
+        - p25
+        - median
+        - p75
+    HookTiming:
+      type: object
+      properties:
+        top:
+          $ref: "#/components/schemas/HookSpread"
+        all:
+          $ref: "#/components/schemas/HookSpread"
+      required:
+        - top
+        - all
     Insight:
       type: object
       properties:
@@ -7661,6 +8161,14 @@ components:
         - gross_excl_tax
         - net
       description: "What the app sends to Adjust as revenue: the price with tax, without tax, or the proceeds it keeps"
+    RankingMetric:
+      type: string
+      enum:
+        - roas
+        - spend
+        - ipm
+        - ctr
+        - hook_rate
     Recommendation:
       type: object
       properties:
@@ -8048,6 +8556,39 @@ components:
         - stream
         - effective_from
         - rate
+    TopCreative:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        display_name:
+          type: string
+          example: DRAMA_cliffhanger_v3
+        thumbnail_url:
+          type:
+            - string
+            - "null"
+          format: uri
+          example: https://cdn.example.com/thumbs/drama.jpg
+        metric:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "1.62"
+        spend_usd:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "420"
+        roas:
+          $ref: "#/components/schemas/Metric"
+      required:
+        - id
+        - display_name
+        - thumbnail_url
+        - metric
+        - spend_usd
+        - roas
     TotpCodeRequest:
       type: object
       properties:
@@ -8279,3 +8820,150 @@ components:
       enum:
         - passed
         - rejected
+    WinningAttribute:
+      type: object
+      properties:
+        attribute:
+          type: string
+          example: hook_type
+        typical:
+          type:
+            - string
+            - "null"
+          example: cliffhanger
+          description: Highest top_share with index >= 1.2 and top_count >= 2; null when nothing stands out
+        values:
+          type: array
+          items:
+            $ref: "#/components/schemas/WinningValue"
+      required:
+        - attribute
+        - typical
+        - values
+    WinningPattern:
+      type: object
+      properties:
+        app_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        status:
+          example: ready
+          allOf:
+            - $ref: "#/components/schemas/WinningPatternStatus"
+        reason:
+          anyOf:
+            - $ref: "#/components/schemas/WinningPatternReason"
+            - type: "null"
+          example: null
+          description: Why the status is insufficient
+        ranking:
+          example: roas
+          allOf:
+            - $ref: "#/components/schemas/RankingMetric"
+        platform:
+          type:
+            - string
+            - "null"
+          example: null
+        from:
+          type: string
+          format: date
+          example: 2026-11-18
+        to:
+          type: string
+          format: date
+          example: 2026-12-17
+        min_spend:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "100"
+        candidates:
+          type: number
+          example: 12
+          description: Creatives with min_spend and a known Ranking Metric
+        top_n:
+          type: number
+          example: 3
+          description: ceil(candidates / 4); 0 when insufficient
+        attributes:
+          type: array
+          items:
+            $ref: "#/components/schemas/WinningAttribute"
+        hook_timing:
+          $ref: "#/components/schemas/HookTiming"
+        top_creatives:
+          description: The Top Creatives, best first, at most 100
+          type: array
+          items:
+            $ref: "#/components/schemas/TopCreative"
+      required:
+        - app_id
+        - status
+        - reason
+        - ranking
+        - platform
+        - from
+        - to
+        - min_spend
+        - candidates
+        - top_n
+        - attributes
+        - hook_timing
+        - top_creatives
+    WinningPatternReason:
+      type: string
+      enum:
+        - too_few_candidates
+        - hook_rate_needs_one_platform
+      description: Why the status is insufficient
+    WinningPatternStatus:
+      type: string
+      enum:
+        - ready
+        - insufficient
+    WinningValue:
+      type: object
+      properties:
+        value:
+          type: string
+          example: cliffhanger
+          description: Catalog slug, a hook_seconds band (0-1 to 5+) or unknown when no value is trusted
+        top_count:
+          type: number
+          example: 2
+        all_count:
+          type: number
+          example: 3
+        top_share:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "0.666667"
+        all_share:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "0.25"
+        index:
+          type:
+            - string
+            - "null"
+          pattern: ^-?\d+(\.\d+)?$
+          example: "2.666667"
+        spend_usd:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "640"
+          description: Spend of the Top Creatives
+        roas:
+          description: ROAS of the Top Creatives with the value
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+      required:
+        - value
+        - top_count
+        - all_count
+        - top_share
+        - all_share
+        - index
+        - spend_usd
+        - roas

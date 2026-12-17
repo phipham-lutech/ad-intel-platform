@@ -1,0 +1,260 @@
+{
+  "valid": {
+    "one_platform": {
+      "schema_version": 1,
+      "total": {
+        "creatives": 12,
+        "spend_usd": "1500",
+        "spend_share": "1",
+        "impressions": 500000,
+        "ctr": {
+          "value": "0.012",
+          "pending": false
+        },
+        "cpm": {
+          "value": "3",
+          "pending": false
+        },
+        "attributed_installs": {
+          "value": "600",
+          "pending": false
+        },
+        "cpi": {
+          "value": "2.5",
+          "pending": false
+        },
+        "ipm": {
+          "value": "1.2",
+          "pending": false
+        },
+        "roas": {
+          "value": "0.84",
+          "pending": false
+        },
+        "roas_coverage": {
+          "value": "0.8",
+          "pending": false
+        },
+        "hook_rate": {
+          "value": "28.5",
+          "pending": false
+        }
+      },
+      "rows": [
+        {
+          "attribute": "hook_type",
+          "value": "cliffhanger",
+          "creatives": 5,
+          "spend_usd": "900",
+          "spend_share": "0.6",
+          "impressions": 300000,
+          "ctr": {
+            "value": "0.013",
+            "pending": false
+          },
+          "cpm": {
+            "value": "3",
+            "pending": false
+          },
+          "attributed_installs": {
+            "value": "400",
+            "pending": false
+          },
+          "cpi": {
+            "value": "2",
+            "pending": false
+          },
+          "ipm": {
+            "value": "1.333333",
+            "pending": false
+          },
+          "roas": {
+            "value": "1.1",
+            "pending": false
+          },
+          "roas_coverage": {
+            "value": "0.9",
+            "pending": false
+          },
+          "hook_rate": {
+            "value": "31.2",
+            "pending": false
+          }
+        },
+        {
+          "attribute": "hook_type",
+          "value": "unknown",
+          "creatives": 7,
+          "spend_usd": "600",
+          "spend_share": "0.4",
+          "impressions": 200000,
+          "ctr": {
+            "value": "0.0105",
+            "pending": false
+          },
+          "cpm": {
+            "value": "3",
+            "pending": false
+          },
+          "attributed_installs": {
+            "value": "200",
+            "pending": false
+          },
+          "cpi": {
+            "value": "3",
+            "pending": false
+          },
+          "ipm": {
+            "value": "1",
+            "pending": false
+          },
+          "roas": {
+            "value": "0.4",
+            "pending": false
+          },
+          "roas_coverage": {
+            "value": "0.666667",
+            "pending": false
+          },
+          "hook_rate": {
+            "value": "24.4",
+            "pending": false
+          }
+        },
+        {
+          "attribute": "hook_seconds",
+          "value": "1-2",
+          "creatives": 3,
+          "spend_usd": "500",
+          "spend_share": "0.333333",
+          "impressions": 150000,
+          "ctr": {
+            "value": "0.012",
+            "pending": false
+          },
+          "cpm": {
+            "value": "3.333333",
+            "pending": false
+          },
+          "attributed_installs": {
+            "value": null,
+            "pending": true
+          },
+          "cpi": {
+            "value": null,
+            "pending": true
+          },
+          "ipm": {
+            "value": null,
+            "pending": true
+          },
+          "roas": {
+            "value": null,
+            "pending": true
+          },
+          "roas_coverage": {
+            "value": "0.5",
+            "pending": false
+          },
+          "hook_rate": {
+            "value": null,
+            "pending": false
+          }
+        }
+      ]
+    },
+    "no_app": {
+      "schema_version": 1,
+      "total": {
+        "creatives": 0,
+        "spend_usd": "0",
+        "spend_share": null,
+        "impressions": 0,
+        "ctr": {
+          "value": null,
+          "pending": false
+        },
+        "cpm": {
+          "value": null,
+          "pending": false
+        },
+        "attributed_installs": {
+          "value": null,
+          "pending": true
+        },
+        "cpi": {
+          "value": null,
+          "pending": true
+        },
+        "ipm": {
+          "value": null,
+          "pending": true
+        },
+        "roas": {
+          "value": null,
+          "pending": true
+        },
+        "roas_coverage": {
+          "value": null,
+          "pending": false
+        },
+        "hook_rate": null
+      },
+      "rows": []
+    }
+  },
+  "invalid": {
+    "value_with_space": {
+      "base": "one_platform",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/rows/0/value",
+          "value": "cliff hanger"
+        }
+      ]
+    },
+    "spend_as_number": {
+      "base": "one_platform",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/total/spend_usd",
+          "value": 1500
+        }
+      ]
+    },
+    "attribute_unknown": {
+      "base": "one_platform",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/rows/0/attribute",
+          "value": "mood"
+        }
+      ]
+    },
+    "roas_without_pending": {
+      "base": "one_platform",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/rows/0/roas/pending"
+        }
+      ]
+    },
+    "share_as_measure": {
+      "base": "one_platform",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/rows/0/spend_share",
+          "value": {
+            "value": "0.6",
+            "pending": false
+          }
+        }
+      ]
+    }
+  }
+}

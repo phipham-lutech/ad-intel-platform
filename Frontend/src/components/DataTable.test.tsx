@@ -130,6 +130,16 @@ describe("DataTable rows", () => {
     expect(onRowClick).toHaveBeenLastCalledWith(rows[1]);
   });
 
+  it("leaves rows the predicate rejects out of the tab order and ignores clicks on them", async () => {
+    const user = userEvent.setup();
+    const onRowClick = vi.fn();
+    renderWithI18n(<DataTable {...baseProps} onRowClick={onRowClick} isRowClickable={(row) => row.id !== "c2"} />);
+    expect(screen.getByText("Alpha campaign").closest("tr")).toHaveAttribute("tabindex", "0");
+    expect(screen.getByText("Beta campaign").closest("tr")).not.toHaveAttribute("tabindex");
+    await user.click(screen.getByText("Beta campaign"));
+    expect(onRowClick).not.toHaveBeenCalled();
+  });
+
   it("does not make rows interactive without a handler", () => {
     renderWithI18n(<DataTable {...baseProps} />);
     expect(screen.getByText("Alpha campaign").closest("tr")).not.toHaveAttribute("tabindex");

@@ -125,7 +125,8 @@
         "cta",
         "aspect_ratio",
         "audience",
-        "proof"
+        "proof",
+        "character"
       ]
     },
     "AttributeValue": {

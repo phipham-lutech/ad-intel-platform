@@ -14,6 +14,8 @@ import { LOGIN_PATH, TWO_FACTOR_PATH } from "../features/auth/paths";
 import { CampaignDetailPage } from "../features/campaigns/CampaignDetailPage";
 import { CampaignsPage } from "../features/campaigns/CampaignsPage";
 import { isPageSize } from "../features/campaigns/useCampaignList";
+import { isKnownAttribute } from "../features/creatives/attributes";
+import { DEFAULT_INSIGHTS_TAB, parseInsightsTab } from "../features/insights/tabs";
 import { OverviewPage } from "../features/overview/OverviewPage";
 import { createAccessRoutes } from "../features/settings/access/routes";
 import { createSettingsRoutes } from "../features/settings/routes";
@@ -23,6 +25,7 @@ import { RouteError } from "./RouteError";
 
 import type { FilterSearch } from "../components/filters";
 import type { Label } from "../components/LabelBadge";
+import type { InsightsTab } from "../features/insights/tabs";
 import type { RouterHistory } from "@tanstack/react-router";
 
 const FILTER_KEYS: (keyof FilterSearch)[] = ["app", "os", "platform", "range", "from", "to"];
@@ -65,9 +68,17 @@ const campaignDetailRoute = createRoute({
   component: CampaignDetailPage,
 });
 
+interface InsightsSearch {
+  tab?: InsightsTab | undefined;
+}
+
 const insightsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/insights",
+  validateSearch: (search: Record<string, unknown>): InsightsSearch => {
+    const tab = parseInsightsTab(search["tab"]);
+    return tab === DEFAULT_INSIGHTS_TAB ? {} : { tab };
+  },
   component: lazyRouteComponent(() => import("../features/insights/InsightsPage"), "InsightsPage"),
 });
 
@@ -77,9 +88,26 @@ const devComponentsRoute = createRoute({
   component: lazyRouteComponent(() => import("./dev/ComponentGallery"), "ComponentGallery"),
 });
 
+interface CreativesSearch {
+  attribute?: string | undefined;
+  attribute_value?: string | undefined;
+}
+
+const MAX_ATTRIBUTE_VALUE_LENGTH = 64;
+
 const creativesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/creatives",
+  validateSearch: (search: Record<string, unknown>): CreativesSearch => {
+    const { attribute, attribute_value: value } = search;
+    if (typeof attribute !== "string" || !isKnownAttribute(attribute)) return {};
+    return {
+      attribute,
+      ...(typeof value === "string" && value.trim() !== ""
+        ? { attribute_value: value.slice(0, MAX_ATTRIBUTE_VALUE_LENGTH) }
+        : {}),
+    };
+  },
   component: lazyRouteComponent(() => import("../features/creatives/CreativesPage"), "CreativesPage"),
 });
 

@@ -331,17 +331,17 @@ fn rows_are_split_by_app_os_platform_and_cohort_age() {
 fn hook_seconds_are_compared_by_band_not_by_exact_value() {
     let hook = |seconds: &str| vec![reading("hook_seconds", seconds, AttributeSource::Naming, "1")];
     let mut samples = batch(false, &hook("1"), 10, 5, Label::Winner, Label::Underperform);
-    samples.extend(batch(false, &hook("2.5"), 10, 5, Label::Winner, Label::Underperform));
+    samples.extend(batch(false, &hook("1.9"), 10, 5, Label::Winner, Label::Underperform));
     samples.extend(batch(false, &hook("4"), 25, 5, Label::Winner, Label::Underperform));
     samples.extend(batch(false, &hook("soon"), 40, 40, Label::Winner, Label::Underperform));
     let rows = compute_lift(&samples);
     assert_eq!(rows.len(), 2);
-    let short = find(&rows, Basis::Mmp, "hook_seconds", "0-3").unwrap();
+    let short = find(&rows, Basis::Mmp, "hook_seconds", "1-2").unwrap();
     assert_eq!((short.with_n, short.without_n), (20, 25));
     assert_eq!((short.win_rate_with, short.win_rate_without), (d("0.5"), d("0.2")));
     assert_eq!(short.lift, Some(d("2.5")));
-    assert!(find(&rows, Basis::Mmp, "hook_seconds", "3-6").is_some());
-    assert_eq!(hook_seconds_bucket("4"), Some("3-6"));
+    assert!(find(&rows, Basis::Mmp, "hook_seconds", "3-5").is_some());
+    assert_eq!(hook_seconds_bucket("4"), Some("3-5"));
 }
 
 #[test]

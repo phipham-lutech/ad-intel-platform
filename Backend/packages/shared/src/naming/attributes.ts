@@ -9,6 +9,7 @@ export const CREATIVE_ATTRIBUTES = [
   "aspect_ratio",
   "audience",
   "proof",
+  "character",
 ] as const;
 
 export type CreativeAttribute = (typeof CREATIVE_ATTRIBUTES)[number];

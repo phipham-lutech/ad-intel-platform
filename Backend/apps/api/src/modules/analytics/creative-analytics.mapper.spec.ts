@@ -25,4 +25,12 @@ describe("mapCreativeAnalytics", () => {
 
     expect(mapped.hook_rate_by_platform).toEqual([]);
   });
+
+  it("gives each Campaign its App id so the page can scope the Attribute numbers", () => {
+    const campaign = detail.campaigns[0];
+    expect(campaign).toBeDefined();
+    const mapped = mapCreativeAnalytics(detail, new Map([[campaign?.app_id ?? "", "Bubble Jam"]]));
+
+    expect(mapped.campaigns[0]).toMatchObject({ app_id: campaign?.app_id, app_name: "Bubble Jam" });
+  });
 });
