@@ -2,6 +2,7 @@ import { delay, http, HttpResponse } from "msw";
 
 import { API_BASE_PATH } from "../../api/client";
 import { createMockHandlers } from "../../api/mocks/handlers";
+import { attributeIntelHandlers } from "../../features/attribute-intel/mocks";
 import { MOCK_PASSWORD, MOCK_TOTP } from "../../features/auth/mocks/handlers";
 import { campaignHandlers } from "../../features/campaigns/mocks/handlers";
 import { creativeHandlers } from "../../features/creatives/mocks/handlers";
@@ -193,5 +194,6 @@ export const handlers: HttpHandler[] = [
   ...campaignHandlers,
   ...creativeHandlers,
   ...insightsHandlers,
+  ...attributeIntelHandlers,
   ...createMockHandlers(ROOT),
 ];

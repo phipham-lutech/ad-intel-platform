@@ -10,6 +10,7 @@ import { LabelBadge } from "../../components/LabelBadge";
 import { PageHeader } from "../../components/PageHeader";
 import { Panel } from "../../components/Panel";
 import { Skeleton } from "../../components/Skeleton";
+import { pickDetailScope } from "../attribute-intel/model";
 
 import { useCreative, useCreativeDaily } from "./api";
 import { AttributePanel } from "./components/AttributePanel";
@@ -133,7 +134,8 @@ export function CreativeDetailPage() {
   const { t } = useTranslation("creatives");
   const { creativeId } = useParams({ strict: false });
   const search: Record<string, unknown> = useSearch({ strict: false });
-  const range = filterWindow(parseFilters(search));
+  const filters = parseFilters(search);
+  const range = filterWindow(filters);
   const id = creativeId ?? "";
   const query = useCreative(id, range);
   const daily = useCreativeDaily(id, range);
@@ -192,7 +194,17 @@ export function CreativeDetailPage() {
               </div>
             </aside>
             <div className={cn(COLUMN, ROW_ALIGNED)}>
-              <AttributePanel creativeId={creative.id} attributes={creative.attributes} canEdit={canEdit} />
+              <AttributePanel
+                creativeId={creative.id}
+                attributes={creative.attributes}
+                canEdit={canEdit}
+                scope={pickDetailScope({
+                  filterApp: filters.app,
+                  filterOs: filters.os,
+                  campaigns: creative.campaigns,
+                })}
+                window={range}
+              />
               <EvaluationPanel
                 evaluations={creative.evaluations}
                 emptyReason={evaluationReason(t, creative)}

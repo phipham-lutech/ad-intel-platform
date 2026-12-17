@@ -2,6 +2,7 @@ import { Pencil } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useApps } from "../../../app/api";
 import { Button } from "../../../components/Button";
 import { cn } from "../../../components/cn";
 import { Panel } from "../../../components/Panel";
@@ -9,6 +10,8 @@ import { PendingValue } from "../../../components/PendingValue";
 import { useToast } from "../../../components/Toast";
 import { Tooltip } from "../../../components/Tooltip";
 import { useEvenColumns } from "../../../components/useEvenColumns";
+import { useAttributePerformance, useWinningPattern } from "../../attribute-intel/api";
+import { findRow, performanceValueOf, totalRoas, typicalValueOf } from "../../attribute-intel/model";
 import { useUpdateAttributes } from "../api";
 import {
   ATTRIBUTE_SUGGESTIONS,
@@ -20,15 +23,23 @@ import {
   isTrusted,
   validateAttributeValue,
 } from "../attributes";
+import { formatDayRange } from "../display";
 import { errorTitle } from "../errors";
 
+import { NumberCells, NUMBER_COLUMNS, numberColumnClass, TypicalMark } from "./AttributeNumbers";
+
 import type { Schemas } from "../../../api/client";
+import type { DateWindow } from "../../../components/filters";
+import type { DetailScope } from "../../attribute-intel/model";
 import type { AttributeRow } from "../attributes";
+import type { NumbersState } from "./AttributeNumbers";
 
 interface AttributePanelProps {
   creativeId: string;
   attributes: readonly Schemas["AttributeValue"][];
   canEdit: boolean;
+  scope: DetailScope | null;
+  window: DateWindow;
 }
 
 const SOURCE_STYLES: Record<Schemas["AttributeSource"], string> = {
@@ -59,24 +70,23 @@ function SourceBadge({ source }: { source: Schemas["AttributeSource"] }) {
   );
 }
 
-function ConfidenceCell({ attribute }: { attribute: Schemas["AttributeValue"] }) {
+function LowConfidenceDot({ attribute }: { attribute: Schemas["AttributeValue"] }) {
   const { t } = useTranslation("creatives");
-  const value = Number(attribute.confidence).toFixed(2);
-  if (isTrusted(attribute)) return <span className="num text-table">{value}</span>;
+  if (isTrusted(attribute)) return null;
   return (
-    <Tooltip content={t("attributes.lowConfidence")}>
-      <span tabIndex={0} className="inline-flex items-center gap-1.5">
+    <Tooltip content={t("attributes.lowConfidence", { value: Number(attribute.confidence).toFixed(2) })}>
+      <span tabIndex={0} className="inline-flex items-center">
         <span aria-hidden="true" className="size-2 rounded-full bg-warning" />
-        <span className="num text-table">{value}</span>
         <span className="sr-only">{t("attributes.lowConfidenceLabel")}</span>
       </span>
     </Tooltip>
   );
 }
 
-export function AttributePanel({ creativeId, attributes, canEdit }: AttributePanelProps) {
+export function AttributePanel({ creativeId, attributes, canEdit, scope, window }: AttributePanelProps) {
   const { t } = useTranslation("creatives");
   const { t: tc } = useTranslation("components");
+  const { t: tm } = useTranslation("common");
   const { toast } = useToast();
   const update = useUpdateAttributes(creativeId);
   const [editing, setEditing] = useState(false);
@@ -87,6 +97,24 @@ export function AttributePanel({ creativeId, attributes, canEdit }: AttributePan
   const scroller = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLTableElement>(null);
   useEvenColumns({ enabled: true, scroller, table, growIndex: 0 });
+
+  const apps = useApps();
+  const performance = useAttributePerformance({ window, appId: scope?.appId, os: scope?.os }, scope !== null);
+  const pattern = useWinningPattern(scope?.appId ?? null, { window });
+  const appRoas = totalRoas(performance.data);
+  let numbers: NumbersState = "ready";
+  if (scope === null) numbers = "idle";
+  else if (performance.isError) numbers = "error";
+  else if (performance.data === undefined) numbers = "loading";
+  const items = performance.data?.items ?? [];
+  const typicalOf = (name: string, value: string): boolean => {
+    const typical = typicalValueOf(pattern.data, name);
+    return typical !== null && typical === performanceValueOf(name, value);
+  };
+  const appName =
+    scope === null
+      ? ""
+      : (scope.appName ?? apps.data?.find((app) => app.id === scope.appId)?.name ?? t("attributes.scopeApp"));
 
   const issues = new Map<string, string>();
   for (const row of rows) {
@@ -139,16 +167,32 @@ export function AttributePanel({ creativeId, attributes, canEdit }: AttributePan
         </>
       }
     >
-      <div ref={scroller} className="overflow-x-auto">
+      {scope === null || editing ? null : (
+        <p className="border-b border-border px-4 py-2 text-caption text-foreground-muted">
+          {t("attributes.scope", {
+            app: appName,
+            os: scope.os === null ? "" : ` · ${tc(`filters.${scope.os}`)}`,
+            window: formatDayRange(window.from, window.to) ?? "",
+          })}
+        </p>
+      )}
+      <div ref={scroller} className="@container overflow-x-auto">
         <table ref={table} className="w-full border-separate border-spacing-0">
           <caption className="sr-only">{t("attributes.caption")}</caption>
           <thead>
             <tr>
-              {(["name", "value", "source", "confidence"] as const).map((key) => (
-                <th key={key} scope="col" className={cn(headerClass, key === "confidence" && "text-right")}>
+              {(["name", "value"] as const).map((key) => (
+                <th key={key} scope="col" className={headerClass}>
                   {t(`attributes.${key}`)}
                 </th>
               ))}
+              {editing
+                ? null
+                : NUMBER_COLUMNS.map((column) => (
+                    <th key={column} scope="col" className={cn(headerClass, "text-right", numberColumnClass(column))}>
+                      {t(`attributes.numbers.${column}`)}
+                    </th>
+                  ))}
             </tr>
           </thead>
           <tbody>
@@ -193,41 +237,72 @@ export function AttributePanel({ creativeId, attributes, canEdit }: AttributePan
                         {isClearedValue(row, drafts[row.name] ?? "") ? (
                           <span className="text-caption text-foreground-muted">{t("attributes.clearHint")}</span>
                         ) : null}
+                        {row.current === null ? null : (
+                          <span className="inline-flex items-center gap-2 whitespace-nowrap">
+                            <SourceBadge source={row.current.source} />
+                            <LowConfidenceDot attribute={row.current} />
+                            {canConfirm(row) && drafts[row.name]?.trim() === row.current.value ? (
+                              <label className={confirmClass}>
+                                <input
+                                  type="checkbox"
+                                  aria-label={t("attributes.confirmLabel", { name: nameOf(row) })}
+                                  checked={confirmed.has(row.name)}
+                                  onChange={() => {
+                                    toggleConfirm(row.name);
+                                  }}
+                                  className="size-[15px] accent-primary"
+                                />
+                                {t("attributes.confirm")}
+                              </label>
+                            ) : null}
+                          </span>
+                        )}
                       </div>
                     ) : row.current === null ? (
                       <PendingValue value={null} reason={t("attributes.empty")} />
                     ) : (
-                      row.current.value
+                      <span className="inline-flex items-center gap-2 whitespace-nowrap">
+                        {row.current.value}
+                        {typicalOf(row.name, row.current.value) ? <TypicalMark /> : null}
+                        <SourceBadge source={row.current.source} />
+                        <LowConfidenceDot attribute={row.current} />
+                      </span>
                     )}
                   </td>
-                  <td className="h-8 border-b border-border px-3">
-                    <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                      {row.current === null ? null : <SourceBadge source={row.current.source} />}
-                      {editing && canConfirm(row) && drafts[row.name]?.trim() === row.current?.value ? (
-                        <label className={confirmClass}>
-                          <input
-                            type="checkbox"
-                            aria-label={t("attributes.confirmLabel", { name: nameOf(row) })}
-                            checked={confirmed.has(row.name)}
-                            onChange={() => {
-                              toggleConfirm(row.name);
-                            }}
-                            className="size-[15px] accent-primary"
-                          />
-                          {t("attributes.confirm")}
-                        </label>
-                      ) : null}
-                    </span>
-                  </td>
-                  <td className="h-8 border-b border-border px-3 text-right">
-                    {row.current === null ? null : <ConfidenceCell attribute={row.current} />}
-                  </td>
+                  {editing ? null : (
+                    <NumberCells
+                      state={row.current === null ? "idle" : numbers}
+                      row={row.current === null ? undefined : findRow(items, row.name, row.current.value)}
+                      appRoas={appRoas}
+                    />
+                  )}
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
+      {numbers === "loading" && !editing ? (
+        <span role="status" className="sr-only">
+          {tm("state.loading")}
+        </span>
+      ) : null}
+      {numbers === "error" && !editing ? (
+        <div
+          role="alert"
+          className="flex items-center gap-2 border-t border-border px-4 py-2 text-caption text-destructive"
+        >
+          {t("attributes.numbersError")}
+          <Button
+            variant="secondary"
+            onClick={() => {
+              void performance.refetch();
+            }}
+          >
+            {tm("state.retry")}
+          </Button>
+        </div>
+      ) : null}
       {editing ? (
         <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3">
           {update.isError ? (

@@ -1,0 +1,18 @@
+{
+  "unknown": "Chưa xác định",
+  "unknownTip": "Creative chưa có giá trị đủ tin cậy cho Attribute này (nhập tay hoặc Confidence từ 0.90)",
+  "band": {
+    "0-1": "0–1s",
+    "1-2": "1–2s",
+    "2-3": "2–3s",
+    "3-5": "3–5s",
+    "5+": "≥ 5s"
+  },
+  "ranking": {
+    "roas": "ROAS",
+    "spend": "Spend",
+    "ipm": "IPM",
+    "ctr": "CTR",
+    "hook_rate": "Hook Rate"
+  }
+}

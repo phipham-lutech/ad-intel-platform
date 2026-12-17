@@ -49,7 +49,7 @@ const SEEDS: readonly Seed[] = [
   [0, "android", "meta", "mmp", "format", "video", 90, 22, 56, 14],
   [0, "android", "meta", "mmp", "cta", "soft", 30, 7, 116, 29],
   [0, "android", "meta", "mmp", "pace_bucket", "fast", 46, 17, 100, 19],
-  [0, "android", "meta", "mmp", "hook_seconds", "0-3", 38, 15, 108, 21],
+  [0, "android", "meta", "mmp", "hook_seconds", "0-1", 38, 15, 108, 21],
   [0, "android", "tiktok", "mmp", "hook_type", "ugc", 61, 24, 45, 8],
   [0, "android", "tiktok", "mmp", "format", "video", 70, 20, 36, 10],
   [0, "android", "tiktok", "mmp", "concept", "before_after", 33, 14, 73, 14],
