@@ -212,6 +212,15 @@ Từng là winner nhưng hiệu quả đang suy giảm liên tiếp.
 **Formula Version**:
 Bộ trọng số và ngưỡng Gate có phiên bản, áp dụng cho một App và OS.
 
+**Default Formula Version**:
+Formula Version hệ thống tự cấp cho một App và OS khi chưa có version active: trọng số theo monetization, ngưỡng Spend và
+Install theo quy mô Campaign của chính App (ADR 0013). Người dùng thay bằng version mới trong Settings.
+
+**Opportunity**:
+Điểm 0–100 cho biết một Campaign hay Creative đáng đẩy thêm ngân sách đến đâu: 0.5 Score, 0.3 Headroom (còn nhiều dư địa
+so với Spend của Peer Group), 0.2 Momentum (ROAS vài ngày gần đây không giảm). Không có Score thì không có Opportunity.
+_Avoid_: Potential, scale score
+
 ## Tri thức Creative
 
 **Creative Attribute**:
