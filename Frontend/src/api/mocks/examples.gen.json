@@ -374,7 +374,6 @@
       "to": "2026-12-16",
       "freshness": { "delivery_synced_at": null, "cohort_synced_at": null },
       "totals": {
-        "spend": "320.4500",
         "impressions": { "value": "1.2345", "pending": false },
         "link_clicks": { "value": "1.2345", "pending": false },
         "cpm": { "value": "1.2345", "pending": false },
@@ -405,11 +404,11 @@
           "iap": { "value": "1.2345", "pending": false },
           "sub": { "value": "1.2345", "pending": false },
           "counted": { "value": "1.2345", "pending": false }
-        }
+        },
+        "spend": { "value": "1.2345", "pending": false }
       },
       "rows": [
         {
-          "spend": "320.4500",
           "impressions": { "value": "1.2345", "pending": false },
           "link_clicks": { "value": "1.2345", "pending": false },
           "cpm": { "value": "1.2345", "pending": false },
@@ -441,6 +440,7 @@
             "sub": { "value": "1.2345", "pending": false },
             "counted": { "value": "1.2345", "pending": false }
           },
+          "spend": { "value": "1.2345", "pending": false },
           "country_code": "VN"
         }
       ]
@@ -455,7 +455,6 @@
       "to": "2026-12-16",
       "freshness": { "delivery_synced_at": null, "cohort_synced_at": null },
       "totals": {
-        "spend": "320.4500",
         "impressions": { "value": "1.2345", "pending": false },
         "link_clicks": { "value": "1.2345", "pending": false },
         "cpm": { "value": "1.2345", "pending": false },
@@ -487,6 +486,7 @@
           "sub": { "value": "1.2345", "pending": false },
           "counted": { "value": "1.2345", "pending": false }
         },
+        "spend": "320.4500",
         "cpc": { "value": "1.2345", "pending": false },
         "ipm": { "value": "1.2345", "pending": false },
         "platform_cpi": { "value": "1.2345", "pending": false },
@@ -495,7 +495,6 @@
       },
       "days": [
         {
-          "spend": "320.4500",
           "impressions": { "value": "1.2345", "pending": false },
           "link_clicks": { "value": "1.2345", "pending": false },
           "cpm": { "value": "1.2345", "pending": false },
@@ -527,6 +526,7 @@
             "sub": { "value": "1.2345", "pending": false },
             "counted": { "value": "1.2345", "pending": false }
           },
+          "spend": "320.4500",
           "cpc": { "value": "1.2345", "pending": false },
           "ipm": { "value": "1.2345", "pending": false },
           "platform_cpi": { "value": "1.2345", "pending": false },
@@ -641,7 +641,6 @@
       "latest_recommendation": { "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", "verdict": "hold", "status": "shown" },
       "last_synced_at": null,
       "delivery": {
-        "spend": "320.4500",
         "impressions": { "value": "1.2345", "pending": false },
         "link_clicks": { "value": "1.2345", "pending": false },
         "cpm": { "value": "1.2345", "pending": false },
@@ -673,6 +672,7 @@
           "sub": { "value": "1.2345", "pending": false },
           "counted": { "value": "1.2345", "pending": false }
         },
+        "spend": "320.4500",
         "cpc": { "value": "1.2345", "pending": false },
         "ipm": { "value": "1.2345", "pending": false },
         "platform_cpi": { "value": "1.2345", "pending": false },
@@ -782,7 +782,6 @@
       "latest_recommendation": { "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", "verdict": "hold", "status": "shown" },
       "last_synced_at": null,
       "delivery": {
-        "spend": "320.4500",
         "impressions": { "value": "1.2345", "pending": false },
         "link_clicks": { "value": "1.2345", "pending": false },
         "cpm": { "value": "1.2345", "pending": false },
@@ -814,6 +813,7 @@
           "sub": { "value": "1.2345", "pending": false },
           "counted": { "value": "1.2345", "pending": false }
         },
+        "spend": "320.4500",
         "cpc": { "value": "1.2345", "pending": false },
         "ipm": { "value": "1.2345", "pending": false },
         "platform_cpi": { "value": "1.2345", "pending": false },
@@ -923,7 +923,6 @@
       "latest_recommendation": { "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", "verdict": "hold", "status": "shown" },
       "last_synced_at": null,
       "delivery": {
-        "spend": "320.4500",
         "impressions": { "value": "1.2345", "pending": false },
         "link_clicks": { "value": "1.2345", "pending": false },
         "cpm": { "value": "1.2345", "pending": false },
@@ -955,6 +954,7 @@
           "sub": { "value": "1.2345", "pending": false },
           "counted": { "value": "1.2345", "pending": false }
         },
+        "spend": "320.4500",
         "cpc": { "value": "1.2345", "pending": false },
         "ipm": { "value": "1.2345", "pending": false },
         "platform_cpi": { "value": "1.2345", "pending": false },
@@ -1001,7 +1001,6 @@
       "to": "2026-12-16",
       "freshness": { "delivery_synced_at": null, "cohort_synced_at": null },
       "totals": {
-        "spend": "320.4500",
         "impressions": { "value": "1.2345", "pending": false },
         "link_clicks": { "value": "1.2345", "pending": false },
         "cpm": { "value": "1.2345", "pending": false },
@@ -1033,6 +1032,7 @@
           "sub": { "value": "1.2345", "pending": false },
           "counted": { "value": "1.2345", "pending": false }
         },
+        "spend": "320.4500",
         "cpc": { "value": "1.2345", "pending": false },
         "ipm": { "value": "1.2345", "pending": false },
         "platform_cpi": { "value": "1.2345", "pending": false },
@@ -1041,7 +1041,6 @@
       },
       "days": [
         {
-          "spend": "320.4500",
           "impressions": { "value": "1.2345", "pending": false },
           "link_clicks": { "value": "1.2345", "pending": false },
           "cpm": { "value": "1.2345", "pending": false },
@@ -1073,6 +1072,7 @@
             "sub": { "value": "1.2345", "pending": false },
             "counted": { "value": "1.2345", "pending": false }
           },
+          "spend": "320.4500",
           "cpc": { "value": "1.2345", "pending": false },
           "ipm": { "value": "1.2345", "pending": false },
           "platform_cpi": { "value": "1.2345", "pending": false },
@@ -1155,7 +1155,6 @@
       "latest_recommendation": { "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21", "verdict": "hold", "status": "shown" },
       "last_synced_at": null,
       "delivery": {
-        "spend": "320.4500",
         "impressions": { "value": "1.2345", "pending": false },
         "link_clicks": { "value": "1.2345", "pending": false },
         "cpm": { "value": "1.2345", "pending": false },
@@ -1187,6 +1186,7 @@
           "sub": { "value": "1.2345", "pending": false },
           "counted": { "value": "1.2345", "pending": false }
         },
+        "spend": "320.4500",
         "cpc": { "value": "1.2345", "pending": false },
         "ipm": { "value": "1.2345", "pending": false },
         "platform_cpi": { "value": "1.2345", "pending": false },

@@ -4,13 +4,14 @@ import { Button } from "../../../components/Button";
 import { EmptyState } from "../../../components/EmptyState";
 import { ErrorState } from "../../../components/ErrorState";
 import { Panel } from "../../../components/Panel";
+import { PendingValue } from "../../../components/PendingValue";
 import { Skeleton } from "../../../components/Skeleton";
 import { MetricCell } from "../display";
 
 import { CountryLabel } from "./CountryLabel";
 import { CountryTable } from "./DataTables";
 import { RoasValue } from "./figureColumns";
-import { integer, usd } from "./figures";
+import { integer, numberOf, usd } from "./figures";
 import { sharesOf } from "./shares";
 
 import type { ApiError } from "../../../app/api";
@@ -51,10 +52,25 @@ function CountryEmpty() {
   );
 }
 
+// Meta answers by country once a day, apart from the hourly Delivery: until a day of the range is in, its Spend and
+// every figure divided by it wait, while Adjust's Installs and revenue already show.
+function SpendPendingNote({ report }: { report: CountryReport }) {
+  const { t } = useTranslation("campaigns");
+  if (!report.totals.spend.pending) return null;
+  return (
+    <p role="note" className="border-b border-border bg-surface-muted px-3 py-2 text-table text-foreground-muted">
+      {t("drawer.country.spendPendingNote")}
+    </p>
+  );
+}
+
 function TopTable({ report }: { report: CountryReport }) {
   const { t } = useTranslation("campaigns");
-  const reason = t("drawer.kpi.pendingRevenue");
-  const shares = sharesOf(report.rows.map((row) => Number(row.spend))) ?? [];
+  const spendReason = t("drawer.country.pendingSpend");
+  const reasonFor = (row: CountryReport["rows"][number]) =>
+    row.spend.pending ? spendReason : t("drawer.kpi.pendingRevenue");
+  const spends = report.rows.map((row) => numberOf(row.spend));
+  const shares = (spends.every((spend) => spend !== null) ? sharesOf(spends) : null) ?? [];
   const top = report.rows.slice(0, TOP_COUNT);
   const head = "h-8 border-b border-border px-3 text-label font-normal whitespace-nowrap text-foreground-muted";
   const cell = "h-10 border-b border-border px-3 text-table whitespace-nowrap";
@@ -86,30 +102,37 @@ function TopTable({ report }: { report: CountryReport }) {
         </thead>
         <tbody>
           {top.map((row, index) => {
-            const share = shares[index] ?? 0;
-            const shareText = `${share.toFixed(1)}%`;
+            const share = shares[index];
             return (
               <tr key={row.country_code}>
                 <th scope="row" className={`${cell} text-left font-medium`}>
                   <CountryLabel code={row.country_code} />
                 </th>
-                <td className={`${cell} num`}>{usd(row.spend)}</td>
+                <td className={`${cell} num`}>
+                  <MetricCell metric={row.spend} format={usd} reason={spendReason} />
+                </td>
                 <td className={cell}>
-                  <span className="flex items-center gap-2">
-                    <span aria-hidden="true" className="h-1.5 flex-1 rounded-full bg-surface-muted">
-                      <span
-                        className="block h-full rounded-full"
-                        style={{ width: `${String(share)}%`, background: "var(--chart-series-2)" }}
-                      />
+                  {share === undefined ? (
+                    <PendingValue value={null} reason={spendReason} />
+                  ) : (
+                    <span className="flex items-center gap-2">
+                      <span aria-hidden="true" className="h-1.5 flex-1 rounded-full bg-surface-muted">
+                        <span
+                          className="block h-full rounded-full"
+                          style={{ width: `${String(share)}%`, background: "var(--chart-series-2)" }}
+                        />
+                      </span>
+                      <span className="num w-11 text-caption font-normal text-foreground-muted">
+                        {`${share.toFixed(1)}%`}
+                      </span>
                     </span>
-                    <span className="num w-11 text-caption font-normal text-foreground-muted">{shareText}</span>
-                  </span>
+                  )}
                 </td>
                 <td className={`${cell} num`}>
-                  <RoasValue metric={row.roas_d0.counted} reason={reason} />
+                  <RoasValue metric={row.roas_d0.counted} reason={reasonFor(row)} />
                 </td>
                 <td className={`${cell} num`}>
-                  <RoasValue metric={row.roas_dn.counted} reason={reason} />
+                  <RoasValue metric={row.roas_dn.counted} reason={reasonFor(row)} />
                 </td>
                 <td className={`${cell} num`}>
                   <MetricCell metric={row.installs} format={integer} reason={t("drawer.delivery.pendingInstalls")} />
@@ -127,7 +150,17 @@ export function CountryTopPanel({ query, onShowAll }: { query: CountryQuery; onS
   const { t } = useTranslation("campaigns");
   const report = query.data;
   let body = <CountryState query={query} rows={TOP_COUNT} />;
-  if (report !== undefined) body = report.rows.length === 0 ? <CountryEmpty /> : <TopTable report={report} />;
+  if (report !== undefined) {
+    body =
+      report.rows.length === 0 ? (
+        <CountryEmpty />
+      ) : (
+        <>
+          <SpendPendingNote report={report} />
+          <TopTable report={report} />
+        </>
+      );
+  }
   const more = report !== undefined && report.rows.length > TOP_COUNT;
   return (
     <Panel
@@ -151,7 +184,17 @@ export function CountryTablePanel({ query, id }: { query: CountryQuery; id?: str
   const { t } = useTranslation("campaigns");
   const report = query.data;
   let body = <CountryState query={query} rows={6} />;
-  if (report !== undefined) body = report.rows.length === 0 ? <CountryEmpty /> : <CountryTable report={report} />;
+  if (report !== undefined) {
+    body =
+      report.rows.length === 0 ? (
+        <CountryEmpty />
+      ) : (
+        <>
+          <SpendPendingNote report={report} />
+          <CountryTable report={report} />
+        </>
+      );
+  }
   return (
     <Panel id={id} title={t("drawer.country.title")} headingLevel={3} bodyClassName="p-0" className="scroll-mt-16">
       {body}

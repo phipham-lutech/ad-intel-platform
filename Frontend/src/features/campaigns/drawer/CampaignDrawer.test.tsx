@@ -141,7 +141,7 @@ describe("CampaignDrawer", () => {
           from: report.from,
           to: report.to,
           freshness: report.freshness,
-          totals: report.totals,
+          totals: buildCountryReport(winnerRow()).totals,
           rows: [],
         }),
       ),
@@ -163,6 +163,34 @@ describe("CampaignDrawer", () => {
     await user.click(within(drawer).getByRole("button", { name: "Xem đủ 10 quốc gia" }));
     const full = await within(drawer).findByRole("table", { name: "Số liệu theo quốc gia, Spend giảm dần" });
     expect(within(full).getByText("Không xác định")).toBeInTheDocument();
+  });
+
+  it("shows Spend by country as waiting, not $0, until Meta sends it, while Adjust installs already show", async () => {
+    const report = buildCountryReport(winnerRow());
+    const waiting = <T extends (typeof report)["totals"]>(figures: T): T => ({
+      ...figures,
+      spend: PENDING,
+      impressions: PENDING,
+      link_clicks: PENDING,
+      cpm: PENDING,
+      ctr: PENDING,
+      cpi: PENDING,
+      roas_d0: { ad: PENDING, iap: PENDING, sub: PENDING, counted: PENDING },
+      roas_dn: { ad: PENDING, iap: PENDING, sub: PENDING, counted: PENDING },
+    });
+    server.use(
+      http.get("*/api/v1/campaigns/:id/countries", () =>
+        HttpResponse.json({ ...report, totals: waiting(report.totals), rows: report.rows.map(waiting) }),
+      ),
+    );
+    await mountApp(`/campaigns?campaign=${WINNER_ID}`);
+    const drawer = await screen.findByRole("dialog", { name: WINNER_NAME });
+    const top = await within(drawer).findByRole("table", { name: "5 quốc gia Spend cao nhất" });
+    expect(within(drawer).getByRole("note")).toHaveTextContent("Meta chưa gửi đủ Spend theo quốc gia");
+    const first = within(top).getAllByRole("row")[1] as HTMLElement;
+    expect(first).not.toHaveTextContent("$");
+    expect(first).not.toHaveTextContent("%");
+    expect(within(first).getAllByText("Pending").length).toBeGreaterThan(0);
   });
 
   it("closes on browser Back and reopens on the overview tab", async () => {

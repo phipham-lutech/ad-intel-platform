@@ -1,7 +1,7 @@
 import { buildDailyReport } from "./daily";
 
 import type { Schemas } from "../../../api/client";
-import type { CountryFigures, CountryReport, RevenueSplit } from "../api";
+import type { CountryFigures, CountryReport, DailyFigures, RevenueSplit } from "../api";
 
 type Metric = Schemas["Metric"];
 
@@ -38,7 +38,7 @@ const countryFigures = (
 ): CountryFigures => {
   const installShare = share / cpiFactor;
   return {
-    spend: (Number(totals.spend) * share).toFixed(4),
+    spend: scaled(totals.spend, share, 4),
     impressions: scaled(totals.impressions, share, 0),
     link_clicks: scaled(totals.link_clicks, share, 0),
     cpm: scaled(totals.cpm, cpiFactor, 6),
@@ -53,8 +53,8 @@ const countryFigures = (
   };
 };
 
-const pickFigures = (figures: CountryFigures): CountryFigures => ({
-  spend: figures.spend,
+const pickFigures = (figures: DailyFigures): CountryFigures => ({
+  spend: { value: figures.spend, pending: false },
   impressions: figures.impressions,
   link_clicks: figures.link_clicks,
   cpm: figures.cpm,

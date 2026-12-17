@@ -1334,8 +1334,8 @@ export interface components {
       roas_d0: components["schemas"]["RevenueSplit"];
       // @description Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
       roas_dn: components["schemas"]["RevenueSplit"];
-      // @example 320.4500
-      spend: string;
+      // @description USD. Pending while a day of the range has not had its by-country delivery pulled, never zero
+      spend: components["schemas"]["Metric"];
     };
     CountryReport: {
       freshness: components["schemas"]["DataFreshness"];
@@ -1372,8 +1372,8 @@ export interface components {
       roas_d0: components["schemas"]["RevenueSplit"];
       // @description Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
       roas_dn: components["schemas"]["RevenueSplit"];
-      // @example 320.4500
-      spend: string;
+      // @description USD. Pending while a day of the range has not had its by-country delivery pulled, never zero
+      spend: components["schemas"]["Metric"];
     };
     CreativeAd: {
       // Format: uuid
@@ -3908,7 +3908,6 @@ export interface operations {
           //         "cohort_synced_at": null
           //       },
           //       "totals": {
-          //         "spend": "320.4500",
           //         "impressions": {
           //           "value": "1.2345",
           //           "pending": false
@@ -4008,11 +4007,14 @@ export interface operations {
           //             "value": "1.2345",
           //             "pending": false
           //           }
+          //         },
+          //         "spend": {
+          //           "value": "1.2345",
+          //           "pending": false
           //         }
           //       },
           //       "rows": [
           //         {
-          //           "spend": "320.4500",
           //           "impressions": {
           //             "value": "1.2345",
           //             "pending": false
@@ -4112,6 +4114,10 @@ export interface operations {
           //               "value": "1.2345",
           //               "pending": false
           //             }
+          //           },
+          //           "spend": {
+          //             "value": "1.2345",
+          //             "pending": false
           //           },
           //           "country_code": "VN"
           //         }
@@ -4167,7 +4173,6 @@ export interface operations {
           //         "cohort_synced_at": null
           //       },
           //       "totals": {
-          //         "spend": "320.4500",
           //         "impressions": {
           //           "value": "1.2345",
           //           "pending": false
@@ -4268,6 +4273,7 @@ export interface operations {
           //             "pending": false
           //           }
           //         },
+          //         "spend": "320.4500",
           //         "cpc": {
           //           "value": "1.2345",
           //           "pending": false
@@ -4288,7 +4294,6 @@ export interface operations {
           //       },
           //       "days": [
           //         {
-          //           "spend": "320.4500",
           //           "impressions": {
           //             "value": "1.2345",
           //             "pending": false
@@ -4389,6 +4394,7 @@ export interface operations {
           //               "pending": false
           //             }
           //           },
+          //           "spend": "320.4500",
           //           "cpc": {
           //             "value": "1.2345",
           //             "pending": false
@@ -4700,7 +4706,6 @@ export interface operations {
           //       },
           //       "last_synced_at": null,
           //       "delivery": {
-          //         "spend": "320.4500",
           //         "impressions": {
           //           "value": "1.2345",
           //           "pending": false
@@ -4801,6 +4806,7 @@ export interface operations {
           //             "pending": false
           //           }
           //         },
+          //         "spend": "320.4500",
           //         "cpc": {
           //           "value": "1.2345",
           //           "pending": false
@@ -5035,7 +5041,6 @@ export interface operations {
           //       },
           //       "last_synced_at": null,
           //       "delivery": {
-          //         "spend": "320.4500",
           //         "impressions": {
           //           "value": "1.2345",
           //           "pending": false
@@ -5136,6 +5141,7 @@ export interface operations {
           //             "pending": false
           //           }
           //         },
+          //         "spend": "320.4500",
           //         "cpc": {
           //           "value": "1.2345",
           //           "pending": false
@@ -5242,7 +5248,6 @@ export interface operations {
           //         "cohort_synced_at": null
           //       },
           //       "totals": {
-          //         "spend": "320.4500",
           //         "impressions": {
           //           "value": "1.2345",
           //           "pending": false
@@ -5343,6 +5348,7 @@ export interface operations {
           //             "pending": false
           //           }
           //         },
+          //         "spend": "320.4500",
           //         "cpc": {
           //           "value": "1.2345",
           //           "pending": false
@@ -5363,7 +5369,6 @@ export interface operations {
           //       },
           //       "days": [
           //         {
-          //           "spend": "320.4500",
           //           "impressions": {
           //             "value": "1.2345",
           //             "pending": false
@@ -5464,6 +5469,7 @@ export interface operations {
           //               "pending": false
           //             }
           //           },
+          //           "spend": "320.4500",
           //           "cpc": {
           //             "value": "1.2345",
           //             "pending": false
@@ -5663,7 +5669,6 @@ export interface operations {
           //       },
           //       "last_synced_at": null,
           //       "delivery": {
-          //         "spend": "320.4500",
           //         "impressions": {
           //           "value": "1.2345",
           //           "pending": false
@@ -5764,6 +5769,7 @@ export interface operations {
           //             "pending": false
           //           }
           //         },
+          //         "spend": "320.4500",
           //         "cpc": {
           //           "value": "1.2345",
           //           "pending": false
@@ -5996,7 +6002,6 @@ export interface operations {
           //       },
           //       "last_synced_at": null,
           //       "delivery": {
-          //         "spend": "320.4500",
           //         "impressions": {
           //           "value": "1.2345",
           //           "pending": false
@@ -6097,6 +6102,7 @@ export interface operations {
           //             "pending": false
           //           }
           //         },
+          //         "spend": "320.4500",
           //         "cpc": {
           //           "value": "1.2345",
           //           "pending": false

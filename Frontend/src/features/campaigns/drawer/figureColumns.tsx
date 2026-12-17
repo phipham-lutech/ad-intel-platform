@@ -26,13 +26,28 @@ export function RoasValue({ metric, reason, toned = true }: RoasValueProps) {
   );
 }
 
+// Spend is a Metric so a country can wait for its own pull; a day always knows it.
+export type SharedFigures = Omit<CountryFigures, "spend">;
+
+type Reason<T> = string | ((row: T) => string | undefined);
+
+const reasonOf = <T,>(reason: Reason<T> | undefined, row: T): string | undefined =>
+  typeof reason === "function" ? reason(row) : reason;
+
 interface Extras<T> {
+  spend: (row: T) => Schemas["Metric"];
   install?: readonly FigureColumn<T>[] | undefined;
   dn?: readonly FigureColumn<T>[] | undefined;
 }
 
-export const useFigureGroups = <T extends CountryFigures>(extras: Extras<T> = {}): ColumnGroup<T>[] => {
+export const useFigureGroups = <T extends SharedFigures>(extras: Extras<T>): ColumnGroup<T>[] => {
   const { t } = useTranslation("campaigns");
+  const spendReason = t("drawer.country.pendingSpend");
+  // A figure divided by a Spend that is not in yet waits for the Spend, whatever else it waits for.
+  const unlessSpend =
+    (reason?: string) =>
+    (row: T): string | undefined =>
+      extras.spend(row).pending ? spendReason : reason;
   const cohortReason = t("drawer.kpi.pendingRevenue");
   const installReason = t("drawer.delivery.pendingInstalls");
   const metricColumn = (
@@ -40,11 +55,11 @@ export const useFigureGroups = <T extends CountryFigures>(extras: Extras<T> = {}
     header: string,
     pick: (row: T) => Schemas["Metric"],
     format: (value: string) => string,
-    reason?: string,
+    reason?: Reason<T>,
   ): FigureColumn<T> => ({
     id,
     header,
-    cell: (row) => <MetricCell metric={pick(row)} format={format} reason={reason} />,
+    cell: (row) => <MetricCell metric={pick(row)} format={format} reason={reasonOf(reason, row)} />,
   });
 
   return [
@@ -52,15 +67,16 @@ export const useFigureGroups = <T extends CountryFigures>(extras: Extras<T> = {}
       id: "delivery",
       label: t("drawer.table.groupDelivery"),
       columns: [
-        { id: "spend", header: t("drawer.table.spend"), cell: (row) => usd(row.spend) },
-        metricColumn("impressions", t("drawer.table.impressions"), (row) => row.impressions, integer),
-        metricColumn("cpm", t("drawer.table.cpm"), (row) => row.cpm, usdCents),
-        metricColumn("clicks", t("drawer.table.clicks"), (row) => row.link_clicks, integer),
+        metricColumn("spend", t("drawer.table.spend"), extras.spend, usd, spendReason),
+        metricColumn("impressions", t("drawer.table.impressions"), (row) => row.impressions, integer, unlessSpend()),
+        metricColumn("cpm", t("drawer.table.cpm"), (row) => row.cpm, usdCents, unlessSpend()),
+        metricColumn("clicks", t("drawer.table.clicks"), (row) => row.link_clicks, integer, unlessSpend()),
         metricColumn(
           "ctr",
           t("drawer.table.ctr"),
           (row) => row.ctr,
           (value) => percent(value),
+          unlessSpend(),
         ),
       ],
     },
@@ -69,7 +85,7 @@ export const useFigureGroups = <T extends CountryFigures>(extras: Extras<T> = {}
       label: t("drawer.table.groupInstall"),
       columns: [
         metricColumn("installs", t("drawer.table.installs"), (row) => row.installs, integer, installReason),
-        metricColumn("cpi", t("drawer.table.cpi"), (row) => row.cpi, usdCents, installReason),
+        metricColumn("cpi", t("drawer.table.cpi"), (row) => row.cpi, usdCents, unlessSpend(installReason)),
         ...(extras.install ?? []),
       ],
     },
@@ -83,7 +99,7 @@ export const useFigureGroups = <T extends CountryFigures>(extras: Extras<T> = {}
         {
           id: "d0-roas",
           header: t("drawer.table.roas"),
-          cell: (row) => <RoasValue metric={row.roas_d0.counted} reason={cohortReason} />,
+          cell: (row) => <RoasValue metric={row.roas_d0.counted} reason={unlessSpend(cohortReason)(row)} />,
         },
       ],
     },
@@ -95,7 +111,7 @@ export const useFigureGroups = <T extends CountryFigures>(extras: Extras<T> = {}
         {
           id: "dn-roas",
           header: t("drawer.table.roas"),
-          cell: (row) => <RoasValue metric={row.roas_dn.counted} reason={cohortReason} />,
+          cell: (row) => <RoasValue metric={row.roas_dn.counted} reason={unlessSpend(cohortReason)(row)} />,
         },
         ...(extras.dn ?? []),
       ],

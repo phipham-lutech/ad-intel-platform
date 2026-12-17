@@ -12,6 +12,7 @@ import type { CountryReport, DailyReport, DailyRow } from "../api";
 export function DailyTable({ report }: { report: DailyReport }) {
   const { t } = useTranslation("campaigns");
   const groups = useFigureGroups<DailyRow>({
+    spend: (row) => ({ value: row.spend, pending: false }),
     install: [
       {
         id: "ipm",
@@ -47,6 +48,7 @@ export function DailyTable({ report }: { report: DailyReport }) {
 export function CountryTable({ report }: { report: CountryReport }) {
   const { t } = useTranslation("campaigns");
   const groups = useFigureGroups<CountryReport["rows"][number]>({
+    spend: (row) => row.spend,
     install: [
       {
         id: "platform-installs",
