@@ -2,6 +2,12 @@ import { Controller, Param, Query } from "@nestjs/common";
 
 import { CampaignDetailQuery } from "./analytics.dto";
 import { AnalyticsService } from "./analytics.service";
+import {
+  AttributePerformance,
+  AttributePerformanceQuery,
+  WinningPattern,
+  WinningPatternQuery,
+} from "../../openapi/contract/creative-intelligence.dto";
 import { ContractTag, Endpoint } from "../../openapi/contract/endpoint";
 import {
   CampaignDetail,
@@ -120,5 +126,40 @@ export class CreativesController {
     @Query() query: CampaignDetailQuery,
   ): Promise<Plain<DailyReportBody>> {
     return this.analytics.creativeDaily(access.appScope, id, query);
+  }
+}
+
+// Creative Attribute Intelligence (ADR 0014): what kinds of Creative do well, over the App Scope or inside one App.
+@ContractTag("creatives")
+@Controller()
+export class CreativeIntelligenceController {
+  constructor(private readonly analytics: AnalyticsService) {}
+
+  @RequirePermission("creatives.view")
+  @Endpoint.get("creative-attributes/performance", {
+    operationId: "getAttributePerformance",
+    summary: "Spend, ROAS and the other figures summed per Creative Attribute value",
+    response: AttributePerformance,
+  })
+  attributePerformance(
+    @CurrentAccess() access: AccessContext,
+    @Query() query: AttributePerformanceQuery,
+  ): Promise<Plain<AttributePerformance>> {
+    return this.analytics.attributePerformance(access.appScope, query);
+  }
+
+  @RequirePermission("creatives.view")
+  @Endpoint.get("apps/:id/winning-pattern", {
+    operationId: "getWinningPattern",
+    summary: "Creative Attribute values the Top Creatives of an App share more often than all its Creatives",
+    response: WinningPattern,
+    params: ID_PARAM,
+  })
+  winningPattern(
+    @CurrentAccess() access: AccessContext,
+    @Param("id") id: string,
+    @Query() query: WinningPatternQuery,
+  ): Promise<Plain<WinningPattern>> {
+    return this.analytics.winningPattern(access.appScope, id, query);
   }
 }

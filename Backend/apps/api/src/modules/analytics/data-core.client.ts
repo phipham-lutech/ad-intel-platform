@@ -2,6 +2,8 @@ import { Logger } from "@nestjs/common";
 
 import { AnalyticsUnavailableError } from "./analytics.errors";
 import {
+  AnalyticsAttributePerformance,
+  AnalyticsAttributePerformanceQuery,
   AnalyticsCampaignDetail,
   AnalyticsCampaignDetailQuery,
   AnalyticsCampaignList,
@@ -18,6 +20,8 @@ import {
   AnalyticsDailyReportQuery,
   AnalyticsOverview,
   AnalyticsOverviewQuery,
+  AnalyticsWinningPattern,
+  AnalyticsWinningPatternQuery,
 } from "./analytics.types";
 
 import type { z } from "zod";
@@ -44,6 +48,9 @@ export interface DataCoreAnalytics {
   dailyReport(query: AnalyticsDailyReportQuery): Promise<AnalyticsDailyReport | null>;
   countryReport(query: AnalyticsCountryReportQuery): Promise<AnalyticsCountryReport | null>;
   creativeDetail(query: AnalyticsCreativeDetailQuery): Promise<AnalyticsCreativeDetail | null>;
+  attributePerformance(query: AnalyticsAttributePerformanceQuery): Promise<AnalyticsAttributePerformance>;
+  // null when app_id is not inside app_ids.
+  winningPattern(query: AnalyticsWinningPatternQuery): Promise<AnalyticsWinningPattern | null>;
 }
 
 type Fetch = typeof fetch;
@@ -63,6 +70,12 @@ const ENDPOINTS = {
   dailyReport: { path: "daily-report", query: AnalyticsDailyReportQuery, response: AnalyticsDailyReport },
   countryReport: { path: "country-report", query: AnalyticsCountryReportQuery, response: AnalyticsCountryReport },
   creativeDetail: { path: "creative-detail", query: AnalyticsCreativeDetailQuery, response: AnalyticsCreativeDetail },
+  attributePerformance: {
+    path: "attribute-performance",
+    query: AnalyticsAttributePerformanceQuery,
+    response: AnalyticsAttributePerformance,
+  },
+  winningPattern: { path: "winning-pattern", query: AnalyticsWinningPatternQuery, response: AnalyticsWinningPattern },
 } as const;
 
 type Outcome<R> = { kind: "ok"; value: R } | { kind: "not-found" };
@@ -105,6 +118,14 @@ export class HttpDataCoreAnalytics implements DataCoreAnalytics {
 
   creativeDetail(query: AnalyticsCreativeDetailQuery): Promise<AnalyticsCreativeDetail | null> {
     return this.callOrNull(ENDPOINTS.creativeDetail, query);
+  }
+
+  attributePerformance(query: AnalyticsAttributePerformanceQuery): Promise<AnalyticsAttributePerformance> {
+    return this.callOrFail(ENDPOINTS.attributePerformance, query);
+  }
+
+  winningPattern(query: AnalyticsWinningPatternQuery): Promise<AnalyticsWinningPattern | null> {
+    return this.callOrNull(ENDPOINTS.winningPattern, query);
   }
 
   private async callOrNull<Q extends z.ZodType, R extends z.ZodType>(

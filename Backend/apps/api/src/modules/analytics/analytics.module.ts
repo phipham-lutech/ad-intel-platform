@@ -1,6 +1,6 @@
 import { Module } from "@nestjs/common";
 
-import { AnalyticsController, CreativesController } from "./analytics.controller";
+import { AnalyticsController, CreativeIntelligenceController, CreativesController } from "./analytics.controller";
 import { ANALYTICS_READ_REPOSITORY } from "./analytics.repository";
 import { ANALYTICS_CLOCK, AnalyticsService } from "./analytics.service";
 import { DATA_CORE_ANALYTICS, HttpDataCoreAnalytics } from "./data-core.client";
@@ -12,7 +12,7 @@ import type { Pool } from "pg";
 
 @Module({
   imports: [AuthModule],
-  controllers: [AnalyticsController, CreativesController],
+  controllers: [AnalyticsController, CreativesController, CreativeIntelligenceController],
   providers: [
     AnalyticsService,
     { provide: ANALYTICS_CLOCK, useValue: () => new Date() },

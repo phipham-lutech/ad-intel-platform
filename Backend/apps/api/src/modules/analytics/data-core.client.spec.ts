@@ -1,6 +1,8 @@
 import { Logger } from "@nestjs/common";
 
 import {
+  AnalyticsAttributePerformance,
+  AnalyticsAttributePerformanceQuery,
   AnalyticsCampaignDetail,
   AnalyticsCampaignDetailQuery,
   AnalyticsCampaignList,
@@ -11,6 +13,8 @@ import {
   AnalyticsCreativeListQuery,
   AnalyticsOverview,
   AnalyticsOverviewQuery,
+  AnalyticsWinningPattern,
+  AnalyticsWinningPatternQuery,
 } from "./analytics.types";
 import { HttpDataCoreAnalytics } from "./data-core.client";
 import { contractExample } from "./testing/contract-examples";
@@ -118,6 +122,42 @@ describe("HttpDataCoreAnalytics", () => {
           ),
         body: contractExample("analytics-cohort-curve.v1", AnalyticsCohortCurve, "AnalyticsCohortCurve", "curve"),
       },
+      {
+        path: "attribute-performance",
+        run: (c: HttpDataCoreAnalytics) =>
+          c.attributePerformance(
+            contractExample(
+              "analytics-attribute-performance.v1",
+              AnalyticsAttributePerformanceQuery,
+              "AnalyticsAttributePerformanceQuery",
+              "one_platform",
+            ),
+          ),
+        body: contractExample(
+          "analytics-attribute-performance.v1",
+          AnalyticsAttributePerformance,
+          "AnalyticsAttributePerformance",
+          "one_platform",
+        ),
+      },
+      {
+        path: "winning-pattern",
+        run: (c: HttpDataCoreAnalytics) =>
+          c.winningPattern(
+            contractExample(
+              "analytics-winning-pattern.v1",
+              AnalyticsWinningPatternQuery,
+              "AnalyticsWinningPatternQuery",
+              "roas",
+            ),
+          ),
+        body: contractExample(
+          "analytics-winning-pattern.v1",
+          AnalyticsWinningPattern,
+          "AnalyticsWinningPattern",
+          "ready",
+        ),
+      },
     ];
     for (const item of cases) {
       const { fetch: fetchFn, calls } = fakeFetch(() => json(item.body));
@@ -170,6 +210,18 @@ describe("HttpDataCoreAnalytics", () => {
       "detail",
     );
     await expect(client.campaignDetail(query)).resolves.toBeNull();
+  });
+
+  it("returns null for the Winning Pattern of an App outside the App Scope", async () => {
+    const { fetch: fetchFn } = fakeFetch(() => json({ error: "not_found" }, 404));
+    const client = new HttpDataCoreAnalytics(OPTIONS, fetchFn);
+    const query = contractExample(
+      "analytics-winning-pattern.v1",
+      AnalyticsWinningPatternQuery,
+      "AnalyticsWinningPatternQuery",
+      "roas",
+    );
+    await expect(client.winningPattern(query)).resolves.toBeNull();
   });
 
   it("refuses to send a query that breaks the contract", async () => {
