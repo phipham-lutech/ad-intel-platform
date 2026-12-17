@@ -201,9 +201,10 @@ describe("checkConvention", () => {
 });
 
 describe("attribute constants", () => {
-  it("lists the ten attributes of spec 7.7", () => {
-    expect(CREATIVE_ATTRIBUTES).toHaveLength(10);
+  it("lists the ten attributes of spec 7.7 and character", () => {
+    expect(CREATIVE_ATTRIBUTES).toHaveLength(11);
     expect(isCreativeAttribute("hook_type")).toBe(true);
+    expect(isCreativeAttribute("character")).toBe(true);
     expect(isCreativeAttribute("color")).toBe(false);
   });
 

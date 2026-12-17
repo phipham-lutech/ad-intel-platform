@@ -22,6 +22,7 @@ export const LIFT_ATTRIBUTES: readonly string[] = [
   "aspect_ratio",
   "audience",
   "proof",
+  "character",
 ];
 
 export const PAGE_SIZE = 20;

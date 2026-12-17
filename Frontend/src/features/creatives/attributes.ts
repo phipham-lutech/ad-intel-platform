@@ -11,6 +11,7 @@ export const ATTRIBUTE_NAMES = [
   "aspect_ratio",
   "audience",
   "proof",
+  "character",
 ] as const;
 
 export type AttributeName = (typeof ATTRIBUTE_NAMES)[number];
@@ -19,16 +20,51 @@ export const TRUST_CONFIDENCE = 0.9;
 export const MAX_VALUE_LENGTH = 64;
 
 export const ATTRIBUTE_SUGGESTIONS: Record<AttributeName, readonly string[]> = {
-  format: ["ugc", "motion", "gameplay", "static", "playable"],
-  concept: ["before_after", "challenge", "tutorial", "testimonial", "fail_clip"],
-  hook_type: ["question", "shock", "story", "demo", "social_proof"],
+  format: ["ugc", "motion", "gameplay", "static", "playable", "film", "live_action", "slideshow"],
+  concept: [
+    "before_after",
+    "challenge",
+    "tutorial",
+    "testimonial",
+    "fail_clip",
+    "romance",
+    "revenge",
+    "billionaire",
+    "werewolf",
+    "rebirth",
+    "family_drama",
+    "mystery",
+    "comedy",
+  ],
+  hook_type: [
+    "question",
+    "shock",
+    "story",
+    "demo",
+    "social_proof",
+    "cliffhanger",
+    "conflict",
+    "plot_twist",
+    "emotional",
+  ],
   hook_seconds: ["1", "2", "3", "5"],
-  opening_visual: ["face", "gameplay", "product", "text_card", "animation"],
+  opening_visual: ["face", "gameplay", "product", "text_card", "animation", "action_scene", "dialogue", "close_up"],
   pace_bucket: ["slow", "medium", "fast"],
-  cta: ["install_now", "play_now", "try_free", "learn_more"],
+  cta: ["install_now", "play_now", "try_free", "learn_more", "watch_now", "read_now", "download"],
   aspect_ratio: ["9x16", "1x1", "4x5", "16x9"],
-  audience: ["casual", "core", "women_25_45", "seniors", "kids_parents"],
+  audience: [
+    "casual",
+    "core",
+    "women_25_45",
+    "seniors",
+    "kids_parents",
+    "women_18_34",
+    "women_35_plus",
+    "men_18_34",
+    "men_35_plus",
+  ],
   proof: ["rating", "downloads", "award", "creator", "none"],
+  character: ["female_lead", "male_lead", "couple", "ceo", "villain", "child", "elder", "creature", "gamer", "none"],
 };
 
 const SOURCE_PRIORITY: Record<Schemas["AttributeSource"], number> = { manual: 0, enrichment: 1, naming: 2, ai: 3 };

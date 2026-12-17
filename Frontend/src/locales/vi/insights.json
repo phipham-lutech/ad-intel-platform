@@ -60,7 +60,8 @@
     "cta": "CTA",
     "aspect_ratio": "Aspect ratio",
     "audience": "Audience",
-    "proof": "Proof"
+    "proof": "Proof",
+    "character": "Character"
   },
   "lift": {
     "title": "Bảng Lift",

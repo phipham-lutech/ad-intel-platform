@@ -240,11 +240,11 @@ describe("Creative detail: campaigns, ads and provenance", () => {
 });
 
 describe("Creative detail: attributes", () => {
-  it("lists all 10 attributes with source and confidence, and an empty marker for missing ones", async () => {
+  it("lists all 11 attributes with source and confidence, and an empty marker for missing ones", async () => {
     await mount(`/creatives/${PLAIN_ID}`);
     const table = await screen.findByRole("table", { name: "Attribute của creative" });
     const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows).toHaveLength(10);
+    expect(rows).toHaveLength(11);
     expect(within(rows[0] as HTMLElement).getByText("Pending")).toBeInTheDocument();
   });
 

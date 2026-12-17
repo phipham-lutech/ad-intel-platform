@@ -37,7 +37,8 @@
     "cta": "cta",
     "aspect_ratio": "aspect_ratio",
     "audience": "audience",
-    "proof": "proof"
+    "proof": "proof",
+    "character": "character"
   },
   "form": {
     "title": "Tạo Naming Convention mới",

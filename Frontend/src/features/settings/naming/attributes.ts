@@ -11,6 +11,7 @@ export const ATTRIBUTES = [
   "aspect_ratio",
   "audience",
   "proof",
+  "character",
 ] as const;
 
 export interface FieldRow {
