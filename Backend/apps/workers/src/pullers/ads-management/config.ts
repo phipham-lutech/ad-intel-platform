@@ -18,18 +18,35 @@ export const adsManagementEnvSchema = z.object({
   ADS_MANAGEMENT_MAX_PAGES_PER_RUN: z.coerce.number().int().min(1).max(10_000).default(DEFAULT_MAX_PAGES_PER_RUN),
 });
 
-export interface AdsManagementSettings {
-  baseUrl: string;
-  apiKey: string;
+export interface AdsManagementTuning {
   pageSize: number;
   timeoutMs: number;
   maxPagesPerRun: number;
 }
 
+export interface AdsManagementSettings extends AdsManagementTuning {
+  baseUrl: string;
+  apiKey: string;
+}
+
 export type AdsManagementConfig = { enabled: false } | ({ enabled: true } & AdsManagementSettings);
 
+function loadAdsManagementEnv(source?: Record<string, string | undefined>) {
+  return source ? loadEnv(adsManagementEnvSchema, source) : loadEnv(adsManagementEnvSchema);
+}
+
+// Paging and timeouts always come from the env, whichever connection (Settings credential or env) is used.
+export function loadAdsManagementTuning(source?: Record<string, string | undefined>): AdsManagementTuning {
+  const env = loadAdsManagementEnv(source);
+  return {
+    pageSize: env.ADS_MANAGEMENT_PAGE_SIZE,
+    timeoutMs: env.ADS_MANAGEMENT_TIMEOUT_MS,
+    maxPagesPerRun: env.ADS_MANAGEMENT_MAX_PAGES_PER_RUN,
+  };
+}
+
 export function loadAdsManagementConfig(source?: Record<string, string | undefined>): AdsManagementConfig {
-  const env = source ? loadEnv(adsManagementEnvSchema, source) : loadEnv(adsManagementEnvSchema);
+  const env = loadAdsManagementEnv(source);
   if (!env.ADS_MANAGEMENT_ENABLED) {
     return { enabled: false };
   }

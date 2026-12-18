@@ -3,6 +3,7 @@ import { Pool } from "pg";
 import { SqlEnrichmentAlerts } from "./alerts";
 import { SqlEnrichmentStagingStore } from "./staging-store";
 import { creative } from "./testing/fixture";
+import { readyFacts, videoFacts, withFacts } from "./testing/video-facts";
 
 const url = process.env.ENRICHMENT_TEST_DATABASE_URL;
 const suite = url === undefined ? describe.skip : describe;
@@ -73,6 +74,34 @@ suite("enrichment staging and alerts on a real Postgres (needs ENRICHMENT_TEST_D
     expect(await staging.upsertMany([newer])).toBe(1);
     const row = await pool.query("SELECT original_name, applied_at FROM creative_enrichment_staging");
     expect(row.rows[0]).toEqual({ original_name: "newer.mp4", applied_at: null });
+  });
+
+  it("stores the video facts columns of a v2 item and leaves them NULL for a v1 item", async () => {
+    const facts = videoFacts();
+    const ready = readyFacts(creative(1, "2026-12-19T01:00:00Z"), facts);
+    const failed = withFacts(creative(2, "2026-12-19T01:00:00Z"), {
+      video_facts_status: "failed",
+      video_facts_error: "too_long",
+    });
+    const v1 = creative(3, "2026-12-19T01:00:00Z");
+    expect(await staging.upsertMany([ready, failed, v1])).toBe(3);
+
+    const rows = await pool.query(
+      `SELECT video_facts_status, video_facts_error, video_facts FROM creative_enrichment_staging ORDER BY asset_id`,
+    );
+    expect(rows.rows).toEqual([
+      { video_facts_status: "ready", video_facts_error: null, video_facts: facts },
+      { video_facts_status: "failed", video_facts_error: "too_long", video_facts: null },
+      { video_facts_status: null, video_facts_error: null, video_facts: null },
+    ]);
+
+    const pending = withFacts(creative(1, "2026-12-19T02:00:00Z"), {});
+    expect(await staging.upsertMany([pending])).toBe(1);
+    const updated = await pool.query(
+      "SELECT video_facts_status, video_facts FROM creative_enrichment_staging WHERE asset_id = $1",
+      [ready.asset_id],
+    );
+    expect(updated.rows[0]).toEqual({ video_facts_status: "pending", video_facts: null });
   });
 
   it("keeps the newest of two versions of the same asset inside one page", async () => {

@@ -1,4 +1,4 @@
-import { enrichmentCreativesV1 } from "@adintel/contracts";
+import { parseFeedPage, type EnrichmentCreativesPage } from "./feed";
 
 import type { AdsManagementSettings } from "./config";
 
@@ -16,8 +16,7 @@ export class AdsManagementError extends Error {
   }
 }
 
-export type EnrichmentCreative = enrichmentCreativesV1.EnrichmentCreative;
-export type EnrichmentCreativesPage = enrichmentCreativesV1.EnrichmentCreativesPage;
+export type { EnrichmentCreative, EnrichmentCreativesPage, VideoFactsFields } from "./feed";
 
 export interface EnrichmentPageRequest {
   updatedSince: string | null;
@@ -32,7 +31,6 @@ export interface EnrichmentSource {
 export const CREATIVES_PATH = "/internal/v1/creatives";
 
 const SAFE_ERROR_NAME = /^[A-Za-z]{1,40}$/;
-const MAX_ISSUES_REPORTED = 3;
 
 function requestUrl(baseUrl: string, request: EnrichmentPageRequest): string {
   const url = new URL(`${baseUrl.replace(/\/+$/u, "")}${CREATIVES_PATH}`);
@@ -52,6 +50,7 @@ export class AdsManagementClient implements EnrichmentSource {
   constructor(
     private readonly settings: AdsManagementSettings,
     private readonly fetchImpl: FetchLike = (url, init) => fetch(url, init),
+    private readonly warn: (message: string) => void = () => undefined,
   ) {}
 
   async fetchPage(request: EnrichmentPageRequest, signal?: AbortSignal): Promise<EnrichmentCreativesPage> {
@@ -82,16 +81,13 @@ export class AdsManagementClient implements EnrichmentSource {
     } catch {
       throw new AdsManagementError("INVALID_RESPONSE", "body is not JSON");
     }
-    const parsed = enrichmentCreativesV1.EnrichmentCreativesPage.safeParse(body);
-    if (!parsed.success) {
-      const paths = parsed.error.issues
-        .slice(0, MAX_ISSUES_REPORTED)
-        .map((issue) => issue.path.map(String).join(".") || "(root)");
+    const parsed = parseFeedPage(body, this.warn);
+    if (!parsed.ok) {
       throw new AdsManagementError(
         "INVALID_RESPONSE",
-        `contract enrichment-creatives.v1 violated at ${paths.join(", ")}`,
+        `contract ${parsed.contract} violated at ${parsed.paths.join(", ")}`,
       );
     }
-    return parsed.data;
+    return parsed.page;
   }
 }

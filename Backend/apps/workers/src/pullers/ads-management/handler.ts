@@ -6,7 +6,8 @@ import { SqlEnrichmentStagingStore } from "./staging-store";
 import { runEnrichmentSync, type EnrichmentSyncDeps, type EnrichmentSyncOutcome } from "./sync";
 import { PullLock, type PullLockOptions } from "../../runtime/pull-lock";
 
-import type { AdsManagementConfig } from "./config";
+import type { AdsManagementSettingsSource } from "./settings-source";
+import type { JobHandlers } from "../../runtime/job-router";
 import type { WorkerRuntime } from "../../runtime/worker-runtime";
 import type { Worker } from "bullmq";
 import type { Redis } from "ioredis";
@@ -27,16 +28,19 @@ export interface EnrichmentLock {
 }
 
 export interface EnrichmentTickDeps {
-  sync: EnrichmentSyncDeps | null;
+  // A fixed connection, none (null), or a resolver asked on every tick.
+  sync: EnrichmentSyncDeps | null | (() => Promise<EnrichmentSyncDeps | null>);
   lock?: EnrichmentLock;
 }
 
 // The tick never throws for an Ads Management problem: BullMQ would otherwise retry the job with backoff, and a down
 // Enrichment Source is reported once per tick through the enrichment_down alert instead.
 export function createEnrichmentSyncTick(deps: EnrichmentTickDeps): EnrichmentTick {
-  const sync = deps.sync;
   const lock = deps.lock;
+  const resolve =
+    typeof deps.sync === "function" ? deps.sync : () => Promise.resolve(deps.sync as EnrichmentSyncDeps | null);
   return async () => {
+    const sync = await resolve();
     if (sync === null) {
       return { status: "disabled" };
     }
@@ -49,7 +53,7 @@ export function createEnrichmentSyncTick(deps: EnrichmentTickDeps): EnrichmentTi
 }
 
 export interface EnrichmentSyncWiring {
-  config: AdsManagementConfig;
+  settings: AdsManagementSettingsSource;
   redis: Redis;
   sql: SqlExecutor;
   fetchImpl?: FetchLike;
@@ -57,27 +61,58 @@ export interface EnrichmentSyncWiring {
   lock?: PullLockOptions;
 }
 
+export const ENRICHMENT_OFF_MESSAGE =
+  "enrichment-sync is off: add an Ads Management connection in Settings or set ADS_MANAGEMENT_ENABLED, " +
+  "ADS_MANAGEMENT_URL and ADS_MANAGEMENT_API_KEY";
+
+// The connection is read on every tick; while there is none the tick reports disabled and says so once, until a
+// connection appears and goes away again.
 export function buildEnrichmentSyncTick(wiring: EnrichmentSyncWiring): EnrichmentTick {
-  if (!wiring.config.enabled) {
-    return createEnrichmentSyncTick({ sync: null });
-  }
-  const { config } = wiring;
+  const logger = wiring.logger ?? silentLogger;
+  const stores = {
+    staging: new SqlEnrichmentStagingStore(wiring.sql),
+    cursors: new RedisEnrichmentCursorStore(wiring.redis),
+    alerts: new SqlEnrichmentAlerts(wiring.sql),
+  };
+  let announcedOff = false;
   return createEnrichmentSyncTick({
-    sync: {
-      source: new AdsManagementClient(config, wiring.fetchImpl),
-      staging: new SqlEnrichmentStagingStore(wiring.sql),
-      cursors: new RedisEnrichmentCursorStore(wiring.redis),
-      alerts: new SqlEnrichmentAlerts(wiring.sql),
-      logger: wiring.logger ?? silentLogger,
-      pageSize: config.pageSize,
-      maxPagesPerRun: config.maxPagesPerRun,
+    sync: async () => {
+      const settings = await wiring.settings.current();
+      if (settings === null) {
+        if (!announcedOff) logger.warn(ENRICHMENT_OFF_MESSAGE);
+        announcedOff = true;
+        return null;
+      }
+      announcedOff = false;
+      return {
+        ...stores,
+        source: new AdsManagementClient(settings, wiring.fetchImpl, (message) => {
+          logger.warn(message);
+        }),
+        logger,
+        pageSize: settings.pageSize,
+        maxPagesPerRun: settings.maxPagesPerRun,
+      };
     },
     lock: new PullLock(wiring.redis, wiring.lock),
   });
 }
 
-export function startEnrichmentSyncWorker(runtime: WorkerRuntime, wiring: Omit<EnrichmentSyncWiring, "redis">): Worker {
+// The enrichment-sync worker: the sync tick plus the extra jobs that share the queue (enrichment-apply, the video
+// analysis requests).
+export function startEnrichmentSyncWorker(
+  runtime: Pick<WorkerRuntime, "redis" | "startQueueWorker">,
+  wiring: Omit<EnrichmentSyncWiring, "redis">,
+  options: { jobs?: JobHandlers; afterTick?: (outcome: EnrichmentTickOutcome) => Promise<void> } = {},
+): Worker {
+  const tick = buildEnrichmentSyncTick({ ...wiring, redis: runtime.redis });
+  const afterTick = options.afterTick;
   return runtime.startQueueWorker(ENRICHMENT_SYNC_QUEUE, {
-    tick: buildEnrichmentSyncTick({ ...wiring, redis: runtime.redis }),
+    tick: async () => {
+      const outcome = await tick();
+      if (afterTick) await afterTick(outcome);
+      return outcome;
+    },
+    ...(options.jobs === undefined ? {} : { jobs: options.jobs }),
   });
 }
