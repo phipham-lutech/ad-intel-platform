@@ -20,8 +20,7 @@ function modelProperty(nullable: boolean, example: string): PropertyDecorator {
   return ApiProperty({ type: String, pattern: MODEL_PATTERN, nullable, example });
 }
 
-const PURPOSE_DESCRIPTION =
-  "EVALUATION_EXPLAIN explains an Evaluation, INSIGHT_DRAFT drafts Insights, CREATIVE_ATTRIBUTES labels Creatives";
+const PURPOSE_DESCRIPTION = "Explain an Evaluation, draft Insights or label Creatives";
 
 export class AiPurposeSettingInput {
   @ApiProperty({ enum: AI_PURPOSE_VALUES, enumName: "AiPurpose", description: PURPOSE_DESCRIPTION })

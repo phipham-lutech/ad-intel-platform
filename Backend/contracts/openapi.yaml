@@ -5236,12 +5236,12 @@ components:
         - EVALUATION_EXPLAIN
         - INSIGHT_DRAFT
         - CREATIVE_ATTRIBUTES
-      description: EVALUATION_EXPLAIN explains an Evaluation, INSIGHT_DRAFT drafts Insights, CREATIVE_ATTRIBUTES labels Creatives
+      description: Explain an Evaluation, draft Insights or label Creatives
     AiPurposeSetting:
       type: object
       properties:
         purpose:
-          description: EVALUATION_EXPLAIN explains an Evaluation, INSIGHT_DRAFT drafts Insights, CREATIVE_ATTRIBUTES labels Creatives
+          description: Explain an Evaluation, draft Insights or label Creatives
           allOf:
             - $ref: "#/components/schemas/AiPurpose"
         provider:
@@ -5291,7 +5291,7 @@ components:
       type: object
       properties:
         purpose:
-          description: EVALUATION_EXPLAIN explains an Evaluation, INSIGHT_DRAFT drafts Insights, CREATIVE_ATTRIBUTES labels Creatives
+          description: Explain an Evaluation, draft Insights or label Creatives
           allOf:
             - $ref: "#/components/schemas/AiPurpose"
         provider:

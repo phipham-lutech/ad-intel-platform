@@ -1056,7 +1056,7 @@ export interface components {
     };
     // @enum {string}
     AdjustTokenSource: "auto" | "manual";
-    // @description EVALUATION_EXPLAIN explains an Evaluation, INSIGHT_DRAFT drafts Insights, CREATIVE_ATTRIBUTES labels Creatives
+    // @description Explain an Evaluation, draft Insights or label Creatives
     // @enum {string}
     AiPurpose: "EVALUATION_EXPLAIN" | "INSIGHT_DRAFT" | "CREATIVE_ATTRIBUTES";
     AiPurposeSetting: {
@@ -1072,7 +1072,7 @@ export interface components {
       // @description null resets the purpose to the built-in routing
       // @example anthropic
       provider: components["schemas"]["LlmProvider"] | null;
-      // @description EVALUATION_EXPLAIN explains an Evaluation, INSIGHT_DRAFT drafts Insights, CREATIVE_ATTRIBUTES labels Creatives
+      // @description Explain an Evaluation, draft Insights or label Creatives
       purpose: components["schemas"]["AiPurpose"];
       // Format: date-time
       // @example null
@@ -1091,7 +1091,7 @@ export interface components {
       // @description null resets the purpose to the built-in routing
       // @example anthropic
       provider: components["schemas"]["LlmProvider"] | null;
-      // @description EVALUATION_EXPLAIN explains an Evaluation, INSIGHT_DRAFT drafts Insights, CREATIVE_ATTRIBUTES labels Creatives
+      // @description Explain an Evaluation, draft Insights or label Creatives
       purpose: components["schemas"]["AiPurpose"];
     };
     AiPurposeSettings: {
