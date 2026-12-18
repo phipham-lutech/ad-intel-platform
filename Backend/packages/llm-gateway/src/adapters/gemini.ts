@@ -55,7 +55,7 @@ export class GeminiAdapter implements LlmProviderAdapter {
       ...(params.input.system === undefined ? {} : { systemInstruction: { parts: [{ text: params.input.system }] } }),
       contents: [{ role: "user", parts }],
       generationConfig: {
-        temperature: params.temperature,
+        ...(params.temperature === undefined ? {} : { temperature: params.temperature }),
         maxOutputTokens: params.maxTokens,
         responseMimeType: "application/json",
         responseJsonSchema: params.jsonSchema,

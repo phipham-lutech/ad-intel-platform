@@ -2,10 +2,11 @@ import { z } from "zod";
 
 import { parseMicroUsd } from "./decimal";
 import { LlmConfigError } from "./errors";
-import { LLM_PROVIDERS, LLM_PURPOSES } from "./types";
+import { LLM_EFFORTS, LLM_PROVIDERS, LLM_PURPOSES } from "./types";
 
-import type { LlmProvider, LlmPurpose } from "./types";
+import type { LlmEffort, LlmProvider, LlmPurpose } from "./types";
 
+// ADR 0015: Gemini and OpenAI keep temperature <= 0.2; Anthropic takes no temperature and is steered by effort.
 export const MAX_LLM_TEMPERATURE = 0.2;
 
 const priceSchema = z.string().refine((value) => parseMicroUsd(value) !== null, "giá phải là chuỗi decimal không âm");
@@ -19,7 +20,8 @@ const purposeConfigSchema = z.object({
   provider: z.enum(LLM_PROVIDERS),
   model: z.string().min(1),
   fallback: modelRefSchema.optional(),
-  temperature: z.number().min(0).max(MAX_LLM_TEMPERATURE),
+  temperature: z.number().min(0).max(MAX_LLM_TEMPERATURE).optional(),
+  effort: z.enum(LLM_EFFORTS).optional(),
   maxTokens: z.number().int().positive(),
   promptVersion: z.string().min(1),
 });
@@ -43,7 +45,10 @@ export interface LlmModelRef {
 
 export interface LlmPurposeConfig extends LlmModelRef {
   readonly fallback?: LlmModelRef;
-  readonly temperature: number;
+  // Sent to Gemini and OpenAI only.
+  readonly temperature?: number;
+  // Sent to Anthropic only, whether it is the main model or the fallback.
+  readonly effort?: LlmEffort;
   readonly maxTokens: number;
   readonly promptVersion: string;
 }
@@ -79,6 +84,9 @@ export function validateConfig(config: LlmGatewayConfig): LlmGatewayConfig {
     }
     if (entry.fallback !== undefined && pricingKey(entry.fallback) === pricingKey(entry)) {
       throw new LlmConfigError(`Fallback của ${purpose} trùng provider chính.`);
+    }
+    if (entry.effort !== undefined && !refs.some((ref) => ref.provider === "anthropic")) {
+      throw new LlmConfigError(`effort của ${purpose} chỉ dùng cho provider anthropic.`);
     }
   }
   return config;

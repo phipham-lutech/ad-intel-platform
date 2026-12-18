@@ -51,7 +51,7 @@ export class OpenAiAdapter implements LlmProviderAdapter {
     const body = {
       model: params.model,
       messages,
-      temperature: params.temperature,
+      ...(params.temperature === undefined ? {} : { temperature: params.temperature }),
       max_completion_tokens: params.maxTokens,
       response_format: {
         type: "json_schema",

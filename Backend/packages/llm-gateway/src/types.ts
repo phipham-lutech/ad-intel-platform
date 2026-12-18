@@ -1,8 +1,12 @@
 export const LLM_PURPOSES = ["EVALUATION_EXPLAIN", "INSIGHT_DRAFT", "CREATIVE_ATTRIBUTES"] as const;
 export type LlmPurpose = (typeof LLM_PURPOSES)[number];
 
-export const LLM_PROVIDERS = ["gemini", "openai"] as const;
+export const LLM_PROVIDERS = ["gemini", "openai", "anthropic"] as const;
 export type LlmProvider = (typeof LLM_PROVIDERS)[number];
+
+// Anthropic output_config.effort. Gemini and OpenAI take a temperature instead (ADR 0015).
+export const LLM_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+export type LlmEffort = (typeof LLM_EFFORTS)[number];
 
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -63,7 +67,10 @@ export interface LlmGateway {
 
 export interface ProviderCallParams {
   readonly model: string;
-  readonly temperature: number;
+  // Sent by the providers that take it; Anthropic never receives a temperature.
+  readonly temperature?: number;
+  // Sent to Anthropic only; null or absent leaves the model default.
+  readonly effort?: LlmEffort;
   readonly maxTokens: number;
   readonly input: LlmInput;
   readonly schemaName: string;

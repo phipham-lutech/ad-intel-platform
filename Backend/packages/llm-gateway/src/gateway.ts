@@ -1,3 +1,4 @@
+import { AnthropicAdapter } from "./adapters/anthropic";
 import { GeminiAdapter } from "./adapters/gemini";
 import { OpenAiAdapter } from "./adapters/openai";
 import { validateConfig, pricingKey } from "./config";
@@ -128,7 +129,8 @@ export class DefaultLlmGateway implements LlmGateway {
     try {
       const called = await adapter.call({
         model: target.model,
-        temperature: purposeConfig.temperature,
+        ...(purposeConfig.temperature === undefined ? {} : { temperature: purposeConfig.temperature }),
+        ...(purposeConfig.effort === undefined ? {} : { effort: purposeConfig.effort }),
         maxTokens: purposeConfig.maxTokens,
         input: request.input,
         schemaName: request.schema.name,
@@ -190,9 +192,17 @@ export class DefaultLlmGateway implements LlmGateway {
   }
 }
 
+// Claude through the API or an Anthropic-compatible gateway: base URL, Bearer token and extra headers.
+export interface AnthropicConnection {
+  readonly baseUrl: string;
+  readonly authToken: string;
+  readonly customHeaders: Readonly<Record<string, string>>;
+}
+
 export interface CreateLlmGatewayOptions {
   readonly config: LlmGatewayConfig;
-  readonly apiKeys: Partial<Record<LlmProvider, string>>;
+  readonly apiKeys: Partial<Record<Exclude<LlmProvider, "anthropic">, string>>;
+  readonly anthropic?: AnthropicConnection;
   readonly runs: AiRunStore;
   readonly budgets: AiBudgetStore;
   readonly logger?: LlmLogger;
@@ -210,7 +220,22 @@ export function createLlmGateway(options: CreateLlmGatewayOptions): DefaultLlmGa
   const { gemini, openai } = options.apiKeys;
   if (gemini !== undefined) adapters.push(new GeminiAdapter({ apiKey: gemini, ...common }));
   if (openai !== undefined) adapters.push(new OpenAiAdapter({ apiKey: openai, ...common }));
-  const secrets = Object.values(options.apiKeys);
+  const { anthropic } = options;
+  if (anthropic !== undefined) {
+    adapters.push(
+      new AnthropicAdapter({
+        authToken: anthropic.authToken,
+        baseUrl: anthropic.baseUrl,
+        customHeaders: anthropic.customHeaders,
+        ...common,
+      }),
+    );
+  }
+  // Header values (a user id behind X-Lutech-User, say) are scrubbed from logs like the keys.
+  const secrets = [
+    ...Object.values(options.apiKeys),
+    ...(anthropic === undefined ? [] : [anthropic.authToken, ...Object.values(anthropic.customHeaders)]),
+  ];
   return new DefaultLlmGateway({
     config: options.config,
     adapters,
