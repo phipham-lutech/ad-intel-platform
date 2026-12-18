@@ -417,6 +417,39 @@ suite("Creative Attributes on real Postgres (needs ATTRIBUTES_TEST_DATABASE_URL 
     expect(await reader().read("00000000-0000-4000-8000-000000000000", VIEW)).toBeNull();
   });
 
+  it("returns what an ai value was based on, and nothing of the kind for other sources", async () => {
+    const id = await newCreative("FF_basis", stableAccountId);
+    await pool.query(
+      `INSERT INTO creative_attributes (creative_id, attribute, source, value, confidence, basis, evidence)
+       VALUES ($1, 'hook_type', 'ai', 'conflict', 0.93, 'video_facts', $2::jsonb),
+              ($1, 'cta', 'ai', 'watch_now', 0.5, 'thumbnail', '[]'::jsonb),
+              ($1, 'concept', 'ai', 'revenge', 0.5, NULL, NULL),
+              ($1, 'format', 'manual', 'film', 1, NULL, NULL),
+              ($1, 'format', 'ai', 'ugc', 0.5, 'thumbnail', NULL)`,
+      [
+        id,
+        JSON.stringify([
+          { at_ms: 400, quote: "Sudden slap between two men" },
+          { at_ms: "x", quote: "" },
+        ]),
+      ],
+    );
+    const rows = (await reader().read(id, VIEW))?.attributes ?? [];
+    expect(rows).toEqual([
+      { attribute: "concept", value: "revenge", source: "ai", confidence: "0.500", basis: null, evidence: null },
+      { attribute: "cta", value: "watch_now", source: "ai", confidence: "0.500", basis: "thumbnail", evidence: [] },
+      { attribute: "format", value: "film", source: "manual", confidence: "1.000", basis: null, evidence: null },
+      {
+        attribute: "hook_type",
+        value: "conflict",
+        source: "ai",
+        confidence: "0.930",
+        basis: "video_facts",
+        evidence: [{ at_ms: 400, quote: "Sudden slap between two men" }],
+      },
+    ]);
+  });
+
   it("previews a creative through the platform preview page of its newest Ad that has one", async () => {
     const id = await newCreative("FF_preview", stableAccountId);
     const detail = reader();

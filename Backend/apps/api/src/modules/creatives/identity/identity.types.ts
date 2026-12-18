@@ -1,4 +1,5 @@
 import type { AppScope } from "../../iam/rbac/app-scope";
+import type { DetailAttribute } from "../attributes/detail-attributes";
 
 export const CREATIVE_IDENTITY_REPOSITORY = Symbol("CREATIVE_IDENTITY_REPOSITORY");
 
@@ -16,12 +17,7 @@ export interface IdentityMedia {
   linkConfidence: string;
 }
 
-export interface IdentityAttribute {
-  attribute: string;
-  value: string;
-  source: "manual" | "enrichment" | "naming" | "ai";
-  confidence: string;
-}
+export type IdentityAttribute = DetailAttribute;
 
 export interface CreativeIdentityView {
   id: string;

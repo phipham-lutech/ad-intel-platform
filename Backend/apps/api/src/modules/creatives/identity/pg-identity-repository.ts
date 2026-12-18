@@ -1,7 +1,8 @@
+import { DETAIL_ATTRIBUTES_SQL, toDetailAttribute } from "../attributes/detail-attributes";
+
 import type {
   CreativeIdentityRepository,
   CreativeIdentityView,
-  IdentityAttribute,
   IdentityMedia,
   LinkSource,
   MediaKind,
@@ -11,6 +12,7 @@ import type {
   SplitResult,
 } from "./identity.types";
 import type { AppScope } from "../../iam/rbac/app-scope";
+import type { DetailAttributeRow } from "../attributes/detail-attributes";
 import type { Pool, PoolClient } from "pg";
 
 // Same key as the pHash linker in apps/workers (creative-identity/pg-identity-store.ts): a manual decision and an
@@ -38,13 +40,6 @@ interface MediaRow {
   link_confidence: string | null;
 }
 
-interface AttributeRow {
-  attribute: string;
-  value: string;
-  source: IdentityAttribute["source"];
-  confidence: string;
-}
-
 function isForeignKeyViolation(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === FK_VIOLATION;
 }
@@ -65,8 +60,9 @@ export class PgCreativeIdentityRepository implements CreativeIdentityRepository 
       await this.relink(client, movedIds, input.targetId, input.actorId);
       await client.query(
         `INSERT INTO creative_attributes
-           (creative_id, attribute, source, value, confidence, naming_version_id, decided_by, updated_at)
-         SELECT $1, attribute, source, value, confidence, naming_version_id, decided_by, updated_at
+           (creative_id, attribute, source, value, confidence, naming_version_id, decided_by, updated_at, basis,
+            evidence)
+         SELECT $1, attribute, source, value, confidence, naming_version_id, decided_by, updated_at, basis, evidence
            FROM creative_attributes WHERE creative_id = ANY($2::uuid[])
          ON CONFLICT (creative_id, attribute, source) DO NOTHING`,
         [input.targetId, input.sourceIds],
@@ -195,11 +191,7 @@ export class PgCreativeIdentityRepository implements CreativeIdentityRepository 
         ORDER BY pm.created_at, pm.id`,
       [creativeId],
     );
-    const attributes = await client.query<AttributeRow>(
-      `SELECT attribute, value, source, confidence::text AS confidence
-         FROM creative_attributes_effective WHERE creative_id = $1 ORDER BY attribute`,
-      [creativeId],
-    );
+    const attributes = await client.query<DetailAttributeRow>(DETAIL_ATTRIBUTES_SQL, [creativeId]);
     return {
       id: creativeId,
       displayName: creative.rows[0]?.display_name ?? "",
@@ -213,12 +205,7 @@ export class PgCreativeIdentityRepository implements CreativeIdentityRepository 
         linkSource: row.link_source ?? "manual",
         linkConfidence: row.link_confidence ?? MANUAL_CONFIDENCE,
       })),
-      attributes: attributes.rows.map((row) => ({
-        attribute: row.attribute,
-        value: row.value,
-        source: row.source,
-        confidence: row.confidence,
-      })),
+      attributes: attributes.rows.map(toDetailAttribute),
     };
   }
 }

@@ -1,4 +1,7 @@
+import { DETAIL_ATTRIBUTES_SQL, toDetailAttribute } from "./detail-attributes";
+
 import type { CreativeDetailReader, CreativeDetailView, EffectiveAttribute, Plain } from "./attributes.types";
+import type { DetailAttributeRow } from "./detail-attributes";
 import type { CreativeDetail, MediaKind } from "../../../openapi/contract/evaluation.dto";
 import type { CreativeAnalytics } from "../../analytics/creative-analytics.mapper";
 import type { AppScope } from "../../iam/rbac/app-scope";
@@ -75,11 +78,7 @@ export class PgCreativeDetailReader implements CreativeDetailReader {
     if (found === undefined) return null;
     const [media, attributes, preview, analysis, figures] = await Promise.all([
       this.pool.query<MediaRow>(MEDIA_SQL, [creativeId]),
-      this.pool.query<EffectiveAttribute>(
-        `SELECT attribute, value, source, confidence::text AS confidence
-         FROM creative_attributes_effective WHERE creative_id = $1::uuid ORDER BY attribute`,
-        [creativeId],
-      ),
+      this.pool.query<DetailAttributeRow<EffectiveAttribute["attribute"]>>(DETAIL_ATTRIBUTES_SQL, [creativeId]),
       this.pool.query<{ preview_url: string }>(PREVIEW_SQL, [creativeId]),
       this.pool.query<AiAnalysisRow>(AI_ANALYSIS_SQL, [creativeId]),
       this.analytics.creativeAnalytics(view.scope, creativeId, view.query),
@@ -96,12 +95,7 @@ export class PgCreativeDetailReader implements CreativeDetailReader {
       score: null,
       label: null,
       platform_only: true,
-      attributes: attributes.rows.map((row) => ({
-        attribute: row.attribute,
-        value: row.value,
-        source: row.source,
-        confidence: row.confidence,
-      })),
+      attributes: attributes.rows.map(toDetailAttribute),
       preview_url: preview.rows[0]?.preview_url ?? null,
       platform_media: media.rows.map((row) => ({
         id: row.id,
