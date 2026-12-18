@@ -6,8 +6,8 @@ import { Pool } from "pg";
 
 import { runAiAttributes, type AiAttributesDeps } from "./ai-attributes";
 import { PgAiAttributeStore } from "./pg-ai-attribute-store";
-import { CREATIVE_ATTRIBUTES_PROMPT_VERSION } from "./prompt";
-import { FAKE_CONFIG, ScriptedProvider, okThumbnail } from "./testing/fakes";
+import { PROMPT_VERSIONS, THUMBNAIL_PROMPT_VERSION, VIDEO_FACTS_PROMPT_VERSION } from "./prompt";
+import { FAKE_CONFIG, ScriptedProvider, VIDEO_FACTS, okThumbnail } from "./testing/fakes";
 
 const url = process.env.TEST_DATABASE_URL;
 const suite = url ? describe : describe.skip;
@@ -102,7 +102,7 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
       minSpendUsd: "200",
       limit: 1000,
       now: NOW,
-      promptVersion: CREATIVE_ATTRIBUTES_PROMPT_VERSION,
+      promptVersions: PROMPT_VERSIONS,
       maxFailedAttempts: 3,
       retryAfterMs: 6 * 3600_000,
       providerRetryAfterMs: 30 * 60_000,
@@ -179,7 +179,7 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
       minSpendUsd: "200",
       limit: 1000,
       now: NOW,
-      promptVersion: CREATIVE_ATTRIBUTES_PROMPT_VERSION,
+      promptVersions: PROMPT_VERSIONS,
       maxFailedAttempts: 3,
       retryAfterMs: 1000,
       providerRetryAfterMs: 1000,
@@ -201,7 +201,7 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
     expect(catalog.hook_seconds).toBeUndefined();
   });
 
-  it("applies, queues and drops by confidence, analyses once and never calls the model for it again", async () => {
+  it("caps thumbnail values at 0.5 with their basis, analyses once and never asks the model again", async () => {
     provider.answer = {
       attributes: [
         { attribute: "format", value: "motion", confidence: 0.95 },
@@ -215,15 +215,15 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
     expect(outcome.analyzed).toBeGreaterThanOrEqual(4);
     const callsAfterFirst = provider.calls.length;
 
-    const rows = await pool.query<{ attribute: string; value: string; source: string; confidence: string }>(
-      `SELECT attribute, value, source, confidence::text FROM creative_attributes
+    const rows = await pool.query<{ attribute: string; value: string; confidence: string; basis: string }>(
+      `SELECT attribute, value, confidence::text, basis FROM creative_attributes
         WHERE creative_id = $1 AND source = 'ai' ORDER BY attribute`,
       [ids.rich],
     );
     expect(rows.rows).toEqual([
-      { attribute: "format", value: "motion", source: "ai", confidence: "0.950" },
-      { attribute: "hook_seconds", value: "1.5", source: "ai", confidence: "0.900" },
-      { attribute: "hook_type", value: "question", source: "ai", confidence: "0.750" },
+      { attribute: "format", value: "motion", confidence: "0.500", basis: "thumbnail" },
+      { attribute: "hook_seconds", value: "1.5", confidence: "0.500", basis: "thumbnail" },
+      { attribute: "hook_type", value: "question", confidence: "0.500", basis: "thumbnail" },
     ]);
 
     const analysis = await pool.query<{
@@ -234,7 +234,7 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
     }>("SELECT status, applied_count, queued_count, ai_run_id::text FROM creative_ai_analyses WHERE creative_id = $1", [
       ids.rich,
     ]);
-    expect(analysis.rows[0]).toMatchObject({ status: "analyzed", applied_count: 2, queued_count: 1 });
+    expect(analysis.rows[0]).toMatchObject({ status: "analyzed", applied_count: 0, queued_count: 3 });
     const run = await pool.query("SELECT purpose FROM ai_runs WHERE id = $1", [analysis.rows[0]?.ai_run_id]);
     expect(run.rows[0]).toEqual({ purpose: "CREATIVE_ATTRIBUTES" });
 
@@ -295,8 +295,10 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
       claimId: randomUUID(),
       aiRunId: run.rows[0]?.ai_run_id ?? "",
       promptVersion: "attrs-v2",
+      basis: "thumbnail",
+      asked: ["cta"],
       summary: null,
-      rows: [{ attribute: "cta", value: "play_now", confidence: "0.990" }],
+      rows: [{ attribute: "cta", value: "play_now", confidence: "0.990", basis: "thumbnail", evidence: [] }],
       applied: 1,
       queued: 0,
       discarded: 0,
@@ -327,7 +329,7 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
     );
     expect(analysis.rows[0]).toEqual({
       status: "analyzed",
-      prompt_version: CREATIVE_ATTRIBUTES_PROMPT_VERSION,
+      prompt_version: THUMBNAIL_PROMPT_VERSION,
       summary: "Nữ chính bị tát giữa tiệc cưới.",
     });
     expect(await mine()).not.toContain("reasked");
@@ -355,7 +357,8 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
 
   describe("claims", () => {
     const policy = {
-      promptVersion: CREATIVE_ATTRIBUTES_PROMPT_VERSION,
+      promptVersion: THUMBNAIL_PROMPT_VERSION,
+      withVideoFacts: false,
       maxFailedAttempts: 3,
       retryAfterMs: 6 * 3600_000,
       providerRetryAfterMs: 30 * 60_000,
@@ -389,8 +392,10 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
         claimId: winners[0] ?? "",
         aiRunId: randomUUID(),
         promptVersion: "attrs-v1",
+        basis: "thumbnail",
+        asked: ["cta"],
         summary: null,
-        rows: [{ attribute: "cta", value: "play_now", confidence: "0.990" }],
+        rows: [{ attribute: "cta", value: "play_now", confidence: "0.990", basis: "thumbnail", evidence: [] }],
         applied: 1,
         queued: 0,
         discarded: 0,
@@ -451,5 +456,266 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
         failure_reason: "THUMBNAIL_UNAVAILABLE",
       });
     });
+  });
+});
+
+const VF_NOW = new Date("2026-12-19T03:00:00Z");
+
+interface MediaOptions {
+  kind?: "video" | "image";
+  thumbnail?: boolean;
+  facts?: "ready" | "pending";
+  linkedAt?: string;
+}
+
+suite("PgAiAttributeStore with video facts against Postgres", () => {
+  let pool: Pool;
+  let store: PgAiAttributeStore;
+  let provider: ScriptedProvider;
+  let gateway: DefaultLlmGateway;
+  let appId: string;
+  let accountId: string;
+  const ids: Record<string, string> = {};
+  const refs: string[] = [];
+
+  async function creative(key: string, spend: string): Promise<string> {
+    const id = randomUUID();
+    ids[key] = id;
+    await pool.query("INSERT INTO creatives (id, display_name) VALUES ($1, $2)", [id, `vf-${RUN}-${key}`]);
+    await pool.query(
+      `INSERT INTO agg_creative_daily (reporting_date, creative_id, platform_code, app_id, os, spend_usd)
+       VALUES ('2026-12-18', $1, 'meta', $2, 'android', $3)`,
+      [id, appId, spend],
+    );
+    return id;
+  }
+
+  async function media(key: string, ref: string, options: MediaOptions = {}): Promise<void> {
+    const externalRef = `vf-${RUN}-${ref}`;
+    refs.push(externalRef);
+    const inserted = await pool.query<{ id: string }>(
+      `INSERT INTO platform_media (platform_code, ad_account_id, external_ref, kind, thumbnail_url, creative_id)
+       VALUES ('meta', $1, $2, $3, $4, $5) RETURNING id::text`,
+      [
+        accountId,
+        externalRef,
+        options.kind ?? "video",
+        options.thumbnail === false ? null : `https://cdn.example/${externalRef}.jpg`,
+        ids[key],
+      ],
+    );
+    await pool.query(
+      `INSERT INTO creative_links (creative_id, platform_media_id, source, confidence, created_at)
+       VALUES ($1, $2, 'enrichment', 1, $3)`,
+      [ids[key], inserted.rows[0]?.id, options.linkedAt ?? "2026-12-01T00:00:00Z"],
+    );
+    if (options.facts !== undefined) await facts(ref, options.facts);
+  }
+
+  async function facts(ref: string, status: "ready" | "pending", body: unknown = VIDEO_FACTS): Promise<void> {
+    const ready = status === "ready";
+    await pool.query(
+      `INSERT INTO creative_video_facts (platform_code, external_ref, asset_id, status, facts_version, model, facts,
+         analyzed_at, source_updated_at)
+       VALUES ('meta', $1, $2, $3, $4, $5, $6::jsonb, $7, $8)
+       ON CONFLICT (platform_code, external_ref) DO UPDATE
+         SET status = EXCLUDED.status, facts_version = EXCLUDED.facts_version, model = EXCLUDED.model,
+             facts = EXCLUDED.facts, analyzed_at = EXCLUDED.analyzed_at`,
+      [
+        `vf-${RUN}-${ref}`,
+        randomUUID(),
+        status,
+        ready ? 1 : null,
+        ready ? "gemini/gemini-2.5-flash" : null,
+        ready ? JSON.stringify(body) : null,
+        ready ? VF_NOW : null,
+        VF_NOW,
+      ],
+    );
+  }
+
+  function deps(overrides: Partial<AiAttributesDeps> = {}): AiAttributesDeps {
+    return {
+      store,
+      gateway,
+      fetchThumbnail: okThumbnail,
+      clock: () => VF_NOW,
+      config: { batchSize: 1000 },
+      ...overrides,
+    };
+  }
+
+  async function pick(key: string) {
+    const candidates = await store.pickCandidates({
+      minSpendUsd: "200",
+      limit: 1000,
+      now: VF_NOW,
+      promptVersions: PROMPT_VERSIONS,
+      maxFailedAttempts: 3,
+      retryAfterMs: 6 * 3600_000,
+      providerRetryAfterMs: 30 * 60_000,
+    });
+    return candidates.find((candidate) => candidate.creativeId === ids[key]);
+  }
+
+  async function aiRows(key: string) {
+    const rows = await pool.query<{
+      attribute: string;
+      value: string;
+      confidence: string;
+      basis: string;
+      evidence: unknown;
+    }>(
+      `SELECT attribute, value, confidence::text, basis, evidence FROM creative_attributes
+        WHERE creative_id = $1 AND source = 'ai' ORDER BY attribute`,
+      [ids[key]],
+    );
+    return rows.rows;
+  }
+
+  beforeAll(async () => {
+    pool = new Pool({ connectionString: url });
+    store = new PgAiAttributeStore(pool);
+    provider = new ScriptedProvider();
+    const sql = new SqlLlmStore(pool);
+    gateway = new DefaultLlmGateway({ config: FAKE_CONFIG, adapters: [provider], runs: sql, budgets: sql });
+    appId = randomUUID();
+    await pool.query(
+      "INSERT INTO apps (id, store_id, os, name, monetization) VALUES ($1, $2, 'android', 'vf', 'iaa')",
+      [appId, `com.vf.${RUN}`],
+    );
+    accountId = randomUUID();
+    await pool.query(
+      `INSERT INTO ad_accounts (id, platform_code, external_id, name, currency, timezone)
+       VALUES ($1, 'meta', $2, 'vf', 'USD', 'Asia/Ho_Chi_Minh')`,
+      [accountId, `vf-${RUN}`],
+    );
+    await pool.query(
+      `INSERT INTO ai_budgets (purpose, daily_usd_limit) VALUES ('CREATIVE_ATTRIBUTES', 100)
+       ON CONFLICT (purpose) DO UPDATE SET daily_usd_limit = 100`,
+    );
+  });
+
+  afterAll(async () => {
+    const creativeIds = Object.values(ids);
+    await pool.query("DELETE FROM creative_enrichment_staging WHERE creative_id = ANY($1::uuid[])", [creativeIds]);
+    await pool.query("DELETE FROM creative_video_facts WHERE external_ref = ANY($1::text[])", [refs]);
+    await pool.query("DELETE FROM agg_creative_daily WHERE app_id = $1", [appId]);
+    await pool.query("DELETE FROM creatives WHERE id = ANY($1::uuid[])", [creativeIds]);
+    await pool.query("DELETE FROM platform_media WHERE ad_account_id = $1", [accountId]);
+    await pool.query("DELETE FROM ad_accounts WHERE id = $1", [accountId]);
+    await pool.query("DELETE FROM apps WHERE id = $1", [appId]);
+    await pool.query("DELETE FROM ai_runs WHERE purpose = 'CREATIVE_ATTRIBUTES'");
+    await pool.query("DELETE FROM ai_budgets WHERE purpose = 'CREATIVE_ATTRIBUTES'");
+    await pool.end();
+  });
+
+  it("reads the ready facts of the first linked media and the Ads Management analysis as context", async () => {
+    await creative("multi", "900");
+    await media("multi", "pending-first", { facts: "pending", linkedAt: "2026-12-01T00:00:00Z" });
+    await media("multi", "ready-second", { facts: "ready", linkedAt: "2026-12-02T00:00:00Z" });
+    await media("multi", "ready-third", { facts: "ready", linkedAt: "2026-12-03T00:00:00Z" });
+    await pool.query(
+      `INSERT INTO creative_enrichment_staging (asset_id, sha256, original_name, mime_type, source_updated_at, naming,
+         media, analysis, creative_id)
+       VALUES ($1, $2, 'slap.mp4', 'video/mp4', $3, '{}', '{}', $4::jsonb, $5)`,
+      [
+        randomUUID(),
+        "a".repeat(64),
+        VF_NOW,
+        JSON.stringify({ summary: "A slap in an office", detected_hooks: ["slap", 3], visual_style: [] }),
+        ids.multi,
+      ],
+    );
+    const picked = await pick("multi");
+    expect(picked?.videoFacts).toMatchObject({ platformCode: "meta", externalRef: `vf-${RUN}-ready-second` });
+    expect(picked?.videoFacts?.facts).toEqual(VIDEO_FACTS);
+    expect(picked?.enrichment).toEqual({ summary: "A slap in an office", detectedHooks: ["slap"], visualStyle: [] });
+  });
+
+  it("picks a Creative with ready facts and no thumbnail, but not one with neither", async () => {
+    await creative("factsOnly", "800");
+    await media("factsOnly", "facts-only", { thumbnail: false, facts: "ready" });
+    await creative("nothing", "800");
+    await media("nothing", "nothing", { thumbnail: false, facts: "pending" });
+    expect((await pick("factsOnly"))?.thumbnailUrl).toBeNull();
+    expect(await pick("nothing")).toBeUndefined();
+  });
+
+  it("stores basis and evidence, and replaces a thumbnail guess the video analysis did not confirm", async () => {
+    await creative("video", "700");
+    await media("video", "video", { facts: "ready" });
+    await pool.query(
+      `INSERT INTO creative_attributes (creative_id, attribute, source, value, confidence, basis)
+       VALUES ($1, 'concept', 'ai', 'tutorial', 0.5, 'thumbnail'), ($1, 'cta', 'manual', 'install_now', 1, NULL)`,
+      [ids.video],
+    );
+    provider.answer = {
+      attributes: [
+        {
+          attribute: "hook_type",
+          value: "shock",
+          confidence: 0.93,
+          evidence: [{ at_ms: 400, quote: "Sudden slap between two men" }],
+        },
+        { attribute: "concept", value: "revenge", confidence: 0.4, evidence: [{ at_ms: 0, quote: "slaps" }] },
+      ],
+    };
+    await runAiAttributes(deps());
+    const rows = await aiRows("video");
+    expect(rows.map((row) => row.attribute)).toEqual(["hook_seconds", "hook_type", "pace_bucket"]);
+    expect(rows.find((row) => row.attribute === "hook_type")).toEqual({
+      attribute: "hook_type",
+      value: "shock",
+      confidence: "0.930",
+      basis: "video_facts",
+      evidence: [{ at_ms: 400, quote: "Sudden slap between two men" }],
+    });
+    expect(rows.find((row) => row.attribute === "pace_bucket")).toMatchObject({
+      value: "fast",
+      confidence: "1.000",
+      evidence: [{ at_ms: null, quote: "14 cuts, 4.66 cuts per 10 s" }],
+    });
+    const manual = await pool.query("SELECT 1 FROM creative_attributes WHERE creative_id = $1 AND source = 'manual'", [
+      ids.video,
+    ]);
+    expect(manual.rowCount).toBe(1);
+    const analysis = await pool.query<{ prompt_version: string }>(
+      "SELECT prompt_version FROM creative_ai_analyses WHERE creative_id = $1",
+      [ids.video],
+    );
+    expect(analysis.rows[0]?.prompt_version).toBe(VIDEO_FACTS_PROMPT_VERSION);
+    expect(provider.calls.at(-1)?.input.user).toContain("Video facts:");
+  });
+
+  it("analyzes a thumbnail-analyzed Creative again once its facts are ready, then never again", async () => {
+    await creative("later", "650");
+    await media("later", "later", { facts: "pending" });
+    provider.answer = { attributes: [{ attribute: "format", value: "ugc", confidence: 0.95 }] };
+    await runAiAttributes(deps());
+    expect((await aiRows("later")).find((row) => row.attribute === "format")).toMatchObject({
+      confidence: "0.500",
+      basis: "thumbnail",
+    });
+    const version = () =>
+      pool.query<{ prompt_version: string }>("SELECT prompt_version FROM creative_ai_analyses WHERE creative_id = $1", [
+        ids.later,
+      ]);
+    expect((await version()).rows[0]?.prompt_version).toBe(THUMBNAIL_PROMPT_VERSION);
+    expect(await pick("later")).toBeUndefined();
+
+    await facts("later", "ready");
+    expect((await pick("later"))?.videoFacts).not.toBeNull();
+    provider.answer = {
+      attributes: [{ attribute: "format", value: "ugc", confidence: 0.6, evidence: [{ at_ms: 0, quote: "office" }] }],
+    };
+    const calls = provider.calls.length;
+    await runAiAttributes(deps());
+    expect(provider.calls.length).toBe(calls + 1);
+    expect((await version()).rows[0]?.prompt_version).toBe(VIDEO_FACTS_PROMPT_VERSION);
+    const rows = await aiRows("later");
+    expect(rows.every((row) => row.basis === "video_facts")).toBe(true);
+    expect(rows.map((row) => row.attribute)).not.toContain("format");
+    expect(await pick("later")).toBeUndefined();
   });
 });

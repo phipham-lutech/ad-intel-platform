@@ -1,4 +1,4 @@
-import type { AttributeCatalog, CreativeAttribute } from "@adintel/shared";
+import type { AttributeBasis, AttributeCatalog, AttributeEvidence, CreativeAttribute } from "@adintel/shared";
 
 export type ConfidenceBand = "applied" | "queued" | "discarded";
 
@@ -11,17 +11,41 @@ export interface AiAttributeCandidate {
   mediaKind: MediaKind | null;
   spendUsd: string;
   isLabelCandidate: boolean;
-  thumbnailUrl: string;
+  // null when the Creative has ready video facts and no thumbnail; the facts are enough then.
+  thumbnailUrl: string | null;
   // Attributes with no reliable effective value yet: the only ones the model is asked about.
   wanted: CreativeAttribute[];
+  // Ready video facts of the first linked media that has them (creative_links.created_at, then platform_media.id),
+  // as stored; parsed by the job, which fails the Creative when they do not match the contract.
+  videoFacts: VideoFactsRef | null;
+  // Ads Management's free-text analysis of the asset, low-trust context only (never mapped to a value).
+  enrichment: EnrichmentContext | null;
+}
+
+export interface VideoFactsRef {
+  platformCode: string;
+  // Meta video_id = platform_media.external_ref = creative_video_facts.external_ref.
+  externalRef: string;
+  facts: unknown;
+}
+
+export interface EnrichmentContext {
+  summary: string | null;
+  detectedHooks: string[];
+  visualStyle: string[];
+}
+
+// The prompt version an analysis is made with depends on what the Creative has: ready video facts or only a
+// thumbnail. A Creative analyzed from its thumbnail is claimed again once facts are ready, because the versions differ.
+export interface PromptVersions {
+  videoFacts: string;
+  thumbnail: string;
 }
 
 export interface RetryPolicy {
   now: Date;
-  // An analysis by another prompt version makes the Creative claimable again, once per version.
-  promptVersion: string;
-  // Creative-specific failures (THUMBNAIL_UNAVAILABLE, AI_OUTPUT_INVALID) count toward this cap; AI_UNAVAILABLE never
-  // does, because a provider-wide outage says nothing about the Creative.
+  // Creative-specific failures (THUMBNAIL_UNAVAILABLE, VIDEO_FACTS_INVALID, AI_OUTPUT_INVALID) count toward this cap;
+  // AI_UNAVAILABLE never does, because a provider-wide outage says nothing about the Creative.
   maxFailedAttempts: number;
   retryAfterMs: number;
   providerRetryAfterMs: number;
@@ -30,24 +54,37 @@ export interface RetryPolicy {
 export interface CandidateQuery extends RetryPolicy {
   minSpendUsd: string;
   limit: number;
+  // An analysis by another prompt version than the one for the Creative's basis makes it claimable again, once per
+  // version.
+  promptVersions: PromptVersions;
 }
 
 export interface ClaimRequest extends RetryPolicy {
   creativeId: string;
   leaseMs: number;
+  promptVersion: string;
+  // A Creative whose thumbnail could not be fetched is claimable again as soon as it has ready video facts.
+  withVideoFacts: boolean;
 }
 
 export interface AiAttributeWrite {
   attribute: CreativeAttribute;
   value: string;
   confidence: string;
+  basis: AttributeBasis;
+  evidence: AttributeEvidence[];
 }
 
 export interface AnalysisWrite {
   creativeId: string;
   claimId: string;
-  aiRunId: string;
+  // null when every asked Attribute was measured from the video facts and the model was not called.
+  aiRunId: string | null;
   promptVersion: string;
+  basis: AttributeBasis;
+  // Every Attribute this analysis was about. With basis video_facts, an ai value of one of them that is not from the
+  // video facts and was not answered again is removed: a thumbnail guess never outlives a video analysis.
+  asked: CreativeAttribute[];
   summary: string | null;
   rows: AiAttributeWrite[];
   applied: number;
@@ -85,7 +122,8 @@ export interface AiAttributeStore {
   release(claimId: string): Promise<void>;
 }
 
-export type AnalysisFailureReason = "THUMBNAIL_UNAVAILABLE" | "AI_OUTPUT_INVALID" | "AI_UNAVAILABLE";
+export type AnalysisFailureReason =
+  "THUMBNAIL_UNAVAILABLE" | "VIDEO_FACTS_INVALID" | "AI_OUTPUT_INVALID" | "AI_UNAVAILABLE";
 
 export const PROVIDER_WIDE_FAILURE: AnalysisFailureReason = "AI_UNAVAILABLE";
 

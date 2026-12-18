@@ -1,7 +1,7 @@
 import { LlmUnavailableError } from "@adintel/llm-gateway";
 
 import { runAiAttributes, type AiAttributesDeps } from "./ai-attributes";
-import { CREATIVE_ATTRIBUTES_PROMPT_VERSION } from "./prompt";
+import { THUMBNAIL_PROMPT_VERSION } from "./prompt";
 import { COST_PER_CALL_USD, candidate, gatewayRig, okThumbnail, type GatewayRig } from "./testing/fakes";
 import { MemoryAiAttributeStore } from "./testing/memory-store";
 
@@ -31,11 +31,11 @@ describe("runAiAttributes", () => {
     warnings = [];
   });
 
-  it("applies, queues and drops each value by confidence and records one CREATIVE_ATTRIBUTES run", async () => {
+  it("caps thumbnail values at 0.5, drops guesses below 0.7 and records one CREATIVE_ATTRIBUTES run", async () => {
     store.candidates = [candidate("c1")];
     rig.provider.answer = {
       attributes: [
-        { attribute: "format", value: "ugc", confidence: 0.95 },
+        { attribute: "format", value: "ugc", confidence: 0.95, evidence: [{ at_ms: 1200, quote: " UGC selfie " }] },
         { attribute: "hook_type", value: "question", confidence: 0.8 },
         { attribute: "hook_seconds", value: "2", confidence: 0.4 },
       ],
@@ -46,19 +46,25 @@ describe("runAiAttributes", () => {
       skipped: 0,
       analyzed: 1,
       failed: 0,
-      applied: 1,
-      queued: 1,
+      applied: 0,
+      queued: 2,
       discarded: 1,
       named: 0,
       stopped: "completed",
     });
     const saved = store.analyses.get("c1")?.write;
     expect(saved?.rows).toEqual([
-      { attribute: "format", value: "ugc", confidence: "0.950" },
-      { attribute: "hook_type", value: "question", confidence: "0.800" },
+      {
+        attribute: "format",
+        value: "ugc",
+        confidence: "0.500",
+        basis: "thumbnail",
+        evidence: [{ at_ms: null, quote: "UGC selfie" }],
+      },
+      { attribute: "hook_type", value: "question", confidence: "0.500", basis: "thumbnail", evidence: [] },
     ]);
     expect(saved?.aiRunId).toBe(rig.ledger.runs[0]?.id);
-    expect(saved?.promptVersion).toBe("attrs-v2");
+    expect(saved).toMatchObject({ promptVersion: "attrs-v3-thumbnail", basis: "thumbnail" });
     expect(rig.ledger.runs.map((run) => run.purpose)).toEqual(["CREATIVE_ATTRIBUTES"]);
   });
 
@@ -113,6 +119,8 @@ describe("runAiAttributes", () => {
         claimId: "old",
         aiRunId: "run-old",
         promptVersion: "attrs-v1",
+        basis: "thumbnail",
+        asked: [],
         summary: null,
         rows: [],
         applied: 0,
@@ -125,7 +133,7 @@ describe("runAiAttributes", () => {
     expect(first.analyzed).toBe(1);
     expect(second.considered).toBe(0);
     expect(rig.provider.calls).toHaveLength(1);
-    expect(store.analyses.get("c1")?.write?.promptVersion).toBe(CREATIVE_ATTRIBUTES_PROMPT_VERSION);
+    expect(store.analyses.get("c1")?.write?.promptVersion).toBe(THUMBNAIL_PROMPT_VERSION);
   });
 
   it("gives a re-asked Creative its earlier analysis back when the budget runs out", async () => {
@@ -136,6 +144,8 @@ describe("runAiAttributes", () => {
       claimId: "old",
       aiRunId: "run-old",
       promptVersion: "attrs-v1",
+      basis: "thumbnail" as const,
+      asked: [],
       summary: "Cũ.",
       rows: [],
       applied: 0,
@@ -204,7 +214,8 @@ describe("runAiAttributes", () => {
       store.candidates = [candidate("c1")];
       const other = await store.claim({
         creativeId: "c1",
-        promptVersion: CREATIVE_ATTRIBUTES_PROMPT_VERSION,
+        promptVersion: THUMBNAIL_PROMPT_VERSION,
+        withVideoFacts: false,
         now: NOW,
         leaseMs: 60_000,
         maxFailedAttempts: 3,
@@ -225,7 +236,8 @@ describe("runAiAttributes", () => {
           const later = new Date(NOW.getTime() + 60 * 60 * 1000);
           await store.claim({
             creativeId: "c1",
-            promptVersion: CREATIVE_ATTRIBUTES_PROMPT_VERSION,
+            promptVersion: THUMBNAIL_PROMPT_VERSION,
+            withVideoFacts: false,
             now: later,
             leaseMs: 60_000,
             maxFailedAttempts: 3,
