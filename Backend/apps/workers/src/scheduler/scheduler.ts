@@ -5,6 +5,7 @@ import { reconcileBackfill, type BackfillReport } from "./backfill";
 import { guardPullHandlers } from "./credential-guard";
 import { runAccountDiscovery, type AccountDiscoverySources, type DiscoveryReport } from "./discovery";
 import { runGapRecovery, type GapRecoveryReport } from "./gap-recovery";
+import { structureJob } from "./pull-jobs";
 import { reportingDateOf } from "./reporting-time";
 import { planTierJobs, tierCarriesCountry, type TierQueue } from "./tiers";
 
@@ -50,6 +51,8 @@ export interface Scheduler {
   tick(queue: SchedulerTickQueue): Processor;
   queueHandlers(queue: QueueName, pull?: PullHandler<unknown> | PlatformPullHandlers<unknown>): QueueWorkerHandlers;
   runTier(queue: TierQueue): Promise<TierReport>;
+  // Pulls the structure of one Ad Account that has just started being tracked, ahead of the hourly tick.
+  runAccountTracked(adAccountId: string): Promise<TierReport>;
   runGapRecovery(): Promise<GapTickReport>;
   runBackfill(adAccountId?: string): Promise<BackfillReport>;
   runDiscovery(): Promise<DiscoveryReport>;
@@ -71,6 +74,17 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       await deps.sink.enqueue(jobs);
     }
     return { jobs: jobs.length };
+  };
+
+  // The account is read again rather than trusted from the notification: it may have been untracked since, or its
+  // credential may not be active, and then nothing is pulled, exactly as the hourly tick would decide.
+  const runAccountTracked = async (adAccountId: string): Promise<TierReport> => {
+    const account = await deps.store.trackedAccount(adAccountId);
+    if (account === null) {
+      return { jobs: 0 };
+    }
+    await deps.sink.enqueue([structureJob(account, reportingDateOf(now()))]);
+    return { jobs: 1 };
   };
 
   const runBackfill = (adAccountId?: string): Promise<BackfillReport> =>
@@ -117,5 +131,5 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     return handlers;
   };
 
-  return { tick, queueHandlers, runTier, runGapRecovery: runGap, runBackfill, runDiscovery };
+  return { tick, queueHandlers, runTier, runAccountTracked, runGapRecovery: runGap, runBackfill, runDiscovery };
 }

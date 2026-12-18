@@ -176,3 +176,34 @@ describe("createScheduler queue handlers", () => {
     }
   });
 });
+
+describe("createScheduler runAccountTracked", () => {
+  it("pulls the structure of a newly tracked Ad Account for today, ahead of the hourly tick", async () => {
+    const { sink, scheduler } = setup();
+
+    expect(await scheduler.runAccountTracked(ACCOUNT_ID)).toEqual({ jobs: 1 });
+    expect(sink.jobs).toEqual([
+      {
+        queue: "structure-sync",
+        data: { platform: "meta", accountId: "act_101", date: "2026-12-13", kind: "structure" },
+        dedupeId: "structure|meta|act_101|structure|2026-12-13",
+      },
+    ]);
+  });
+
+  it("pulls nothing for an account that is not tracked, has no active credential or does not exist", async () => {
+    const { store, sink, scheduler } = setup();
+    const untracked = "5b2f8f4e-0f3c-4c1e-9d3f-222222222222";
+    store.addAccount({
+      id: untracked,
+      platform: "meta",
+      externalId: "act_102",
+      isTracked: false,
+      credentialId: "cred-1",
+    });
+
+    expect(await scheduler.runAccountTracked(untracked)).toEqual({ jobs: 0 });
+    expect(await scheduler.runAccountTracked("5b2f8f4e-0f3c-4c1e-9d3f-333333333333")).toEqual({ jobs: 0 });
+    expect(sink.jobs).toEqual([]);
+  });
+});

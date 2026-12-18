@@ -128,10 +128,16 @@ export function createIngestionHost(observability: WorkersObservability, source:
   pool.on("error", (error) => {
     observability.logger.error({ err: error }, "postgres pool error");
   });
-  const scheduler = createSchedulerHost(runtime, { source, store: new PgSchedulerStore(pool) });
+  const jobLogger = observability.logger.child({ component: "jobs" });
+  const scheduler = createSchedulerHost(runtime, {
+    source,
+    store: new PgSchedulerStore(pool),
+    warn: (message, error) => {
+      jobLogger.warn({ err: error }, message);
+    },
+  });
   const decrypt = (stored: string): string => cipher.decrypt(stored);
   const meta = buildMetaPullHandler({ sql: pool, decrypt, logger: clientLogger(observability) });
-  const jobLogger = observability.logger.child({ component: "jobs" });
   let closeAdjust: () => Promise<void> = () => Promise.resolve();
   return {
     start: async () => {

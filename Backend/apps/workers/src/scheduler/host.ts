@@ -1,9 +1,10 @@
-import { Pool } from "pg";
+import { Client, Pool } from "pg";
 
 import { BullJobSink } from "./bull-job-sink";
 import { loadSchedulerConfig, type SchedulerConfig } from "./config";
 import { PgSchedulerStore } from "./pg-store";
 import { createScheduler, type Scheduler } from "./scheduler";
+import { startTrackedAccountListener, type TrackedListener } from "./tracked-listener";
 
 import type { AccountDiscoverySources } from "./discovery";
 import type { SchedulerStore } from "./types";
@@ -18,6 +19,7 @@ export interface SchedulerHostOptions {
   store?: SchedulerStore;
   sources?: AccountDiscoverySources;
   now?: () => number;
+  warn?: (message: string, error?: unknown) => void;
 }
 
 export interface SchedulerHost {
@@ -32,7 +34,8 @@ export interface SchedulerHost {
 const SCHEDULER_ONLY_QUEUES = ["gap-recovery", "account-discovery"] as const;
 
 // The scheduler on top of the worker runtime: its Postgres store, the BullMQ job sink and the config. start() writes
-// the repeat ticks of spec 8.2 to Redis and starts the workers of the scheduler-only queues.
+// the repeat ticks of spec 8.2 to Redis, starts the workers of the scheduler-only queues and, with DATABASE_URL,
+// listens for Ad Accounts that start being tracked so their structure is pulled before their first delivery lands.
 export function createSchedulerHost(runtime: SchedulerRuntime, options: SchedulerHostOptions = {}): SchedulerHost {
   const source = options.source ?? process.env;
   const config = options.config ?? loadSchedulerConfig(source);
@@ -53,13 +56,24 @@ export function createSchedulerHost(runtime: SchedulerRuntime, options: Schedule
     ...(options.sources === undefined ? {} : { sources: options.sources }),
     ...(options.now === undefined ? {} : { now: options.now }),
   });
+  const url = source.DATABASE_URL;
+  let listener: TrackedListener | null = null;
   return {
     scheduler,
     start: async () => {
       await runtime.registry.syncSchedulers();
+      if (url && listener === null) {
+        listener = startTrackedAccountListener({
+          newClient: () => new Client({ connectionString: url }),
+          onTracked: (adAccountId) => scheduler.runAccountTracked(adAccountId),
+          warn: options.warn ?? (() => undefined),
+        });
+      }
       return SCHEDULER_ONLY_QUEUES.map((name) => runtime.startQueueWorker(name, scheduler.queueHandlers(name)));
     },
     close: async () => {
+      await listener?.close();
+      listener = null;
       await pool?.end();
     },
   };
