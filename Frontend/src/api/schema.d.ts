@@ -1135,10 +1135,14 @@ export interface components {
     // @enum {string}
     ApiKeyScope: "export_cost";
     App: {
+      ad_accounts: components["schemas"]["AppAdAccount"][];
       // @example a1b2c3d4e5f6
       adjust_app_token: string | null;
       // @example auto
       adjust_token_source: components["schemas"]["AdjustTokenSource"] | null;
+      // @description Campaigns mapped to the App
+      // @example 24
+      campaign_count: number;
       // @example d7
       cohort_primary_age: components["schemas"]["CohortAge"];
       // Format: uuid
@@ -1153,6 +1157,22 @@ export interface components {
       // @description Store ID: the Google Play package on Android, the App Store number on iOS
       // @example com.lutech.bubbleshooter
       store_id: string;
+    };
+    AppAdAccount: {
+      // @description Campaigns of the App in this Ad Account
+      // @example 12
+      campaign_count: number;
+      // @example act_1234567890
+      external_id: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example true
+      is_tracked: boolean;
+      // @example LT Games VN 01
+      name: string;
+      // @example meta
+      platform: string;
     };
     AppInput: {
       // @example d7
@@ -3125,7 +3145,18 @@ export interface operations {
           //           "monetization": "iaa",
           //           "cohort_primary_age": "d7",
           //           "adjust_app_token": "a1b2c3d4e5f6",
-          //           "adjust_token_source": "auto"
+          //           "adjust_token_source": "auto",
+          //           "campaign_count": 24,
+          //           "ad_accounts": [
+          //             {
+          //               "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //               "platform": "meta",
+          //               "external_id": "act_1234567890",
+          //               "name": "LT Games VN 01",
+          //               "is_tracked": true,
+          //               "campaign_count": 12
+          //             }
+          //           ]
           //         }
           //       ],
           //       "next_cursor": null
@@ -3177,7 +3208,18 @@ export interface operations {
           //       "monetization": "iaa",
           //       "cohort_primary_age": "d7",
           //       "adjust_app_token": "a1b2c3d4e5f6",
-          //       "adjust_token_source": "auto"
+          //       "adjust_token_source": "auto",
+          //       "campaign_count": 24,
+          //       "ad_accounts": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "platform": "meta",
+          //           "external_id": "act_1234567890",
+          //           "name": "LT Games VN 01",
+          //           "is_tracked": true,
+          //           "campaign_count": 12
+          //         }
+          //       ]
           //     }
           "application/json": components["schemas"]["App"];
         };
@@ -3228,7 +3270,18 @@ export interface operations {
           //       "monetization": "iaa",
           //       "cohort_primary_age": "d7",
           //       "adjust_app_token": "a1b2c3d4e5f6",
-          //       "adjust_token_source": "auto"
+          //       "adjust_token_source": "auto",
+          //       "campaign_count": 24,
+          //       "ad_accounts": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "platform": "meta",
+          //           "external_id": "act_1234567890",
+          //           "name": "LT Games VN 01",
+          //           "is_tracked": true,
+          //           "campaign_count": 12
+          //         }
+          //       ]
           //     }
           "application/json": components["schemas"]["App"];
         };
