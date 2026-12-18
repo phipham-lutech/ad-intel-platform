@@ -15,6 +15,81 @@ describe("settings apps and mapping", () => {
     expect(within(table).getAllByText("Chưa khớp")).toHaveLength(3);
   });
 
+  it("shows which Ad accounts run each App and what it still needs before Evaluation", async () => {
+    harness.server.use(
+      http.get("*/api/v1/adjust-mappings", () => HttpResponse.json({ items: [] })),
+      http.get("*/api/v1/apps", () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "00000000-0000-4000-8000-0000000000d1",
+              store_id: "com.ts.movies.xdrama",
+              os: "android",
+              name: "XDrama",
+              monetization: "iaa",
+              cohort_primary_age: "d7",
+              adjust_app_token: "27om3ac3widc",
+              adjust_token_source: "auto",
+              campaign_count: 74,
+              ad_accounts: [
+                {
+                  id: "00000000-0000-4000-8000-0000000000a1",
+                  platform: "meta",
+                  external_id: "act_1",
+                  name: "Drama 1",
+                  is_tracked: true,
+                  campaign_count: 50,
+                },
+                {
+                  id: "00000000-0000-4000-8000-0000000000a2",
+                  platform: "meta",
+                  external_id: "act_2",
+                  name: "Drama 2",
+                  is_tracked: false,
+                  campaign_count: 20,
+                },
+                {
+                  id: "00000000-0000-4000-8000-0000000000a3",
+                  platform: "meta",
+                  external_id: "act_3",
+                  name: "Drama 3",
+                  is_tracked: true,
+                  campaign_count: 4,
+                },
+              ],
+            },
+            {
+              id: "00000000-0000-4000-8000-0000000000d2",
+              store_id: "com.watch.short.dramas",
+              os: "android",
+              name: "com.watch.short.dramas",
+              monetization: null,
+              cohort_primary_age: "d7",
+              adjust_app_token: null,
+              adjust_token_source: null,
+              campaign_count: 0,
+              ad_accounts: [],
+            },
+          ],
+          next_cursor: null,
+        }),
+      ),
+    );
+    await mountSettings("/settings/apps");
+    const table = await screen.findByRole("table", { name: "Danh sách App" });
+    const ready = (await within(table).findByText("XDrama")).closest("tr") as HTMLElement;
+    expect(within(ready).getByText("Drama 1")).toBeInTheDocument();
+    expect(within(ready).queryByText("Drama 2")).not.toBeInTheDocument();
+    expect(within(ready).getByText("+2 ad account khác")).toBeInTheDocument();
+    expect(within(ready).getByText(/Drama 2 \(act_2\): 20 Campaign\. Đang tắt theo dõi/)).toBeInTheDocument();
+    expect(within(ready).getByText("74")).toBeInTheDocument();
+    expect(within(ready).getByText("Sẵn sàng")).toBeInTheDocument();
+
+    const pending = within(table).getByText("com.watch.short.dramas", { selector: "div" }).closest("tr") as HTMLElement;
+    expect(within(pending).getByText("Cần thiết lập")).toBeInTheDocument();
+    expect(within(pending).getByText(". Thiếu Monetization, Adjust token, Campaign")).toBeInTheDocument();
+  });
+
   it("labels a token the system matched from Adjust", async () => {
     harness.server.use(
       http.get("*/api/v1/adjust-mappings", () =>
@@ -42,6 +117,8 @@ describe("settings apps and mapping", () => {
               cohort_primary_age: "d7",
               adjust_app_token: "27om3ac3widc",
               adjust_token_source: "auto",
+              campaign_count: 0,
+              ad_accounts: [],
             },
           ],
           next_cursor: null,
@@ -72,6 +149,8 @@ describe("settings apps and mapping", () => {
               cohort_primary_age: "d7",
               adjust_app_token: null,
               adjust_token_source: null,
+              campaign_count: 0,
+              ad_accounts: [],
             },
           ],
           next_cursor: null,

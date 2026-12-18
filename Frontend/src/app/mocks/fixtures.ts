@@ -6,25 +6,68 @@ type GateStatusValue = "pass" | "fail" | "na";
 
 const APP_DEFINITIONS: Record<
   AppKey,
-  { id: string; storeId: string; name: string; monetization: Schemas["App"]["monetization"] }
+  {
+    id: string;
+    storeId: string;
+    name: string;
+    monetization: Schemas["App"]["monetization"];
+    adAccounts: Schemas["AppAdAccount"][];
+  }
 > = {
   blockjewel: {
     id: "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b11",
     storeId: "com.lutech.blockjewel",
     name: "Block Jewel Puzzle",
     monetization: "hybrid",
+    adAccounts: [
+      {
+        id: "5d9e0a31-7b2c-4e8f-a1c4-9f3b6d2e1001",
+        platform: "meta",
+        external_id: "act_1234567890",
+        name: "LT Games VN 01",
+        is_tracked: true,
+        campaign_count: 14,
+      },
+      {
+        id: "5d9e0a31-7b2c-4e8f-a1c4-9f3b6d2e1003",
+        platform: "google",
+        external_id: "123-456-7890",
+        name: "Block Jewel UAC",
+        is_tracked: true,
+        campaign_count: 6,
+      },
+      {
+        id: "5d9e0a31-7b2c-4e8f-a1c4-9f3b6d2e1002",
+        platform: "meta",
+        external_id: "act_9876543210",
+        name: "LT Games SEA 02",
+        is_tracked: false,
+        campaign_count: 3,
+      },
+    ],
   },
   sortmaster: {
     id: "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b12",
     storeId: "com.lutech.sortmaster",
     name: "Sort Master 3D",
     monetization: "iaa",
+    adAccounts: [
+      {
+        id: "5d9e0a31-7b2c-4e8f-a1c4-9f3b6d2e1001",
+        platform: "meta",
+        external_id: "act_1234567890",
+        name: "LT Games VN 01",
+        is_tracked: true,
+        campaign_count: 9,
+      },
+    ],
   },
   fitplan: {
     id: "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b13",
     storeId: "com.lutech.fitplan",
     name: "FitPlan: Home Workout",
     monetization: "sub",
+    adAccounts: [],
   },
 };
 
@@ -37,6 +80,8 @@ export const APPS: Schemas["App"][] = Object.values(APP_DEFINITIONS).map((app) =
   cohort_primary_age: "d7",
   adjust_app_token: null,
   adjust_token_source: null,
+  campaign_count: app.adAccounts.reduce((sum, account) => sum + account.campaign_count, 0),
+  ad_accounts: app.adAccounts,
 }));
 
 type GateTuple = [GateStatusValue, GateStatusValue, GateStatusValue, GateStatusValue, GateStatusValue];

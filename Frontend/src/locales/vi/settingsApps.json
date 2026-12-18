@@ -10,11 +10,12 @@
     "emptyHint": "App được tự thêm khi Campaign quảng cáo cho App đó; bạn cũng có thể thêm tay.",
     "columns": {
       "name": "App",
-      "storeId": "Store ID",
-      "os": "OS",
+      "adAccounts": "Ad account",
+      "campaigns": "Campaign",
       "monetization": "Monetization",
       "cohortAge": "Cohort chính",
       "adjust": "Adjust app token",
+      "status": "Trạng thái",
       "actions": "Thao tác"
     },
     "noToken": "Chưa khớp",
@@ -22,7 +23,21 @@
     "autoToken": "Tự khớp",
     "autoTokenHint": "Khớp tự động từ Adjust theo Store ID và OS",
     "monetizationUnset": "Chưa đặt",
-    "monetizationUnsetHint": "App tự phát hiện từ Campaign: chọn Monetization để bắt đầu Evaluation"
+    "monetizationUnsetHint": "App tự phát hiện từ Campaign: chọn Monetization để bắt đầu Evaluation",
+    "noAdAccount": "Chưa có Campaign",
+    "adAccountLabel": "{{name}} ({{id}}): {{count}} Campaign",
+    "adAccountUntracked": "Đang tắt theo dõi, không lấy dữ liệu mới",
+    "moreAdAccounts": "+{{count}} ad account khác",
+    "status": {
+      "ready": "Sẵn sàng",
+      "needsSetup": "Cần thiết lập",
+      "missing": "Thiếu {{items}}",
+      "gaps": {
+        "monetization": "Monetization",
+        "adjust": "Adjust token",
+        "campaigns": "Campaign"
+      }
+    }
   },
   "monetization": {
     "iaa": "IAA",

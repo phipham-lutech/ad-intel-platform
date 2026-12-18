@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../../../components/Button";
+import { cn } from "../../../components/cn";
 import { DataTable } from "../../../components/DataTable";
 import { EmptyState } from "../../../components/EmptyState";
 import { Panel } from "../../../components/Panel";
@@ -45,13 +46,35 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
 
   const columns = useMemo<DataTableColumn<Schemas["App"]>[]>(
     () => [
-      { id: "name", header: t("apps.columns.name"), cell: (row) => <span className="font-medium">{row.name}</span> },
       {
-        id: "storeId",
-        header: t("apps.columns.storeId"),
-        cell: (row) => <span className="font-mono text-caption">{row.store_id}</span>,
+        id: "name",
+        header: t("apps.columns.name"),
+        grow: true,
+        sticky: true,
+        className: "max-w-0 min-w-[200px] py-1",
+        cell: (row) => (
+          <div className="min-w-0 max-w-[480px]">
+            <div className="truncate font-medium" title={row.name}>
+              {row.name}
+            </div>
+            <div className="truncate text-caption text-foreground-muted" title={row.store_id}>
+              <span className="font-mono">{row.store_id}</span> · {tc(`os.${row.os}`)}
+            </div>
+          </div>
+        ),
       },
-      { id: "os", header: t("apps.columns.os"), cell: (row) => tc(`os.${row.os}`) },
+      {
+        id: "adAccounts",
+        header: t("apps.columns.adAccounts"),
+        className: "py-1",
+        cell: (row) => <AdAccountList accounts={row.ad_accounts} />,
+      },
+      {
+        id: "campaigns",
+        header: t("apps.columns.campaigns"),
+        align: "right",
+        cell: (row) => <span className="tabular-nums">{row.campaign_count}</span>,
+      },
       {
         id: "monetization",
         header: t("apps.columns.monetization"),
@@ -103,6 +126,11 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
             </span>
           );
         },
+      },
+      {
+        id: "status",
+        header: t("apps.columns.status"),
+        cell: (row) => <Readiness missing={missingSetup(row, tokenOf(row).token)} />,
       },
       ...(canManage
         ? [
@@ -206,5 +234,63 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
         />
       ) : null}
     </Panel>
+  );
+}
+
+type SetupGap = "monetization" | "adjust" | "campaigns";
+
+const missingSetup = (app: Schemas["App"], token: string | null): SetupGap[] => [
+  ...(app.monetization === null ? (["monetization"] as const) : []),
+  ...(token === null ? (["adjust"] as const) : []),
+  ...(app.campaign_count === 0 ? (["campaigns"] as const) : []),
+];
+
+function Readiness({ missing }: { missing: SetupGap[] }) {
+  const { t } = useTranslation("settingsApps");
+  if (missing.length === 0) return <StatusPill tone="success">{t("apps.status.ready")}</StatusPill>;
+  const reason = t("apps.status.missing", { items: missing.map((gap) => t(`apps.status.gaps.${gap}`)).join(", ") });
+  return (
+    <span title={reason}>
+      <StatusPill tone="warning">{t("apps.status.needsSetup")}</StatusPill>
+      <span className="sr-only">. {reason}</span>
+    </span>
+  );
+}
+
+const SHOWN_ACCOUNTS = 2;
+
+function AdAccountList({ accounts }: { accounts: Schemas["App"]["ad_accounts"] }) {
+  const { t } = useTranslation("settingsApps");
+  if (accounts.length === 0) return <span className="text-foreground-muted">{t("apps.noAdAccount")}</span>;
+  const shown = accounts.length > SHOWN_ACCOUNTS ? accounts.slice(0, SHOWN_ACCOUNTS - 1) : accounts;
+  const hidden = accounts.slice(shown.length);
+  const label = (account: Schemas["AppAdAccount"]): string => {
+    const text = t("apps.adAccountLabel", {
+      name: account.name,
+      id: account.external_id,
+      count: account.campaign_count,
+    });
+    return account.is_tracked ? text : `${text}. ${t("apps.adAccountUntracked")}`;
+  };
+  return (
+    <ul className="flex flex-col">
+      {shown.map((account) => (
+        <li
+          key={account.id}
+          className={cn("max-w-[240px] truncate", account.is_tracked ? undefined : "text-foreground-muted")}
+          title={label(account)}
+        >
+          {account.name}
+          <span className="tabular-nums text-foreground-muted"> · {account.campaign_count}</span>
+          {account.is_tracked ? null : <span className="sr-only">. {t("apps.adAccountUntracked")}</span>}
+        </li>
+      ))}
+      {hidden.length > 0 ? (
+        <li className="text-caption text-foreground-muted" title={hidden.map(label).join("\n")}>
+          {t("apps.moreAdAccounts", { count: hidden.length })}
+          <span className="sr-only">: {hidden.map(label).join("; ")}</span>
+        </li>
+      ) : null}
+    </ul>
   );
 }

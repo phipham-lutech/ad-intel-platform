@@ -110,6 +110,7 @@ export const useAssignCampaignApp = (): UseMutationResult<
       ),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: UNMAPPED_KEY });
+      await queryClient.invalidateQueries({ queryKey: APPS_KEY });
       await queryClient.invalidateQueries({ queryKey: ["campaigns"] });
     },
   });

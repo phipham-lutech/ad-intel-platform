@@ -76,7 +76,7 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
   let stepUpUntil = 0;
   const credentials = SEED_CREDENTIALS.map((row) => ({ ...row }));
   const adAccounts = SEED_AD_ACCOUNTS.map((row) => ({ ...row }));
-  const apps: Schemas["App"][] = APPS.map((row) => ({ ...row }));
+  const apps: Schemas["App"][] = APPS.map((row) => ({ ...row, ad_accounts: [...row.ad_accounts] }));
   const naming = SEED_NAMING.map((row) => ({ ...row }));
   const formulas = SEED_FORMULAS();
   const fx = seedFxRates(now());
@@ -179,6 +179,8 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
         cohort_primary_age: body.cohort_primary_age ?? "d7",
         adjust_app_token: null,
         adjust_token_source: null,
+        campaign_count: 0,
+        ad_accounts: [],
       };
       apps.push(created);
       return HttpResponse.json(created, { status: 201 });
@@ -260,7 +262,33 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
     }),
     http.put(`${ROOT}/campaigns/:id/app`, async ({ request, params }) => {
       const body = (await request.json()) as Schemas["CampaignAppAssignment"];
+      const campaign = unmapped.find((row) => row.id === params["id"]);
       unmapped = unmapped.filter((row) => row.id !== params["id"]);
+      const appIndex = apps.findIndex((row) => row.id === body.app_id);
+      const app = apps[appIndex];
+      if (campaign !== undefined && app !== undefined) {
+        const account = adAccounts.find((row) => row.platform === campaign.platform);
+        const listed = app.ad_accounts.find((row) => row.id === account?.id);
+        const others = app.ad_accounts.filter((row) => row !== listed);
+        apps[appIndex] = {
+          ...app,
+          campaign_count: app.campaign_count + 1,
+          ad_accounts:
+            account === undefined
+              ? app.ad_accounts
+              : [
+                  ...others,
+                  {
+                    id: account.id,
+                    platform: account.platform,
+                    external_id: account.external_id,
+                    name: account.name,
+                    is_tracked: account.is_tracked,
+                    campaign_count: (listed?.campaign_count ?? 0) + 1,
+                  },
+                ].sort((a, b) => b.campaign_count - a.campaign_count || a.name.localeCompare(b.name)),
+        };
+      }
       return HttpResponse.json({
         campaign_id: String(params["id"]),
         app_id: body.app_id,
