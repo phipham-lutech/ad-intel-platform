@@ -5,7 +5,9 @@ import { BullBatchEnqueuer, BullPullEnqueuer } from "./bull-enqueuers";
 import { COHORT_BATCH_JOB_NAME } from "./plan";
 import { createAdjustPullHandler } from "./pull-handler";
 import { createCohortMaturityTick, createMmpHotTick } from "./tick";
+import { TICK_JOB_NAME } from "../../runtime/queue-registry";
 
+import type { AppSyncOutcome } from "./app-sync";
 import type { AdjustAppDirectory, AdjustCountryCoverage, AdjustCredentialStore, CohortBatchEvents } from "./ports";
 import type { WorkerRuntime } from "../../runtime";
 import type { FetchLike } from "@adintel/platform-clients";
@@ -17,7 +19,7 @@ export interface AdjustPullerDeps {
   events: CohortBatchEvents;
   // Without it the cohort-maturity tick queues no by-country pull (T-8..D_max nor backfill).
   countryCoverage?: AdjustCountryCoverage;
-  syncApps?: (apiToken: string) => Promise<unknown>;
+  syncApps?: (apiToken: string) => Promise<AppSyncOutcome | undefined>;
   // Must match the prefix the runtime was created with, so the batch flow lands in the same queue keys.
   queuePrefix?: string;
   fetch?: FetchLike;
@@ -34,8 +36,8 @@ export interface AdjustPullers {
 }
 
 // Starts the two Adjust queues of spec 8.2: `mmp-hot` (every 15 minutes, T-0..T-7) and `cohort-maturity` (02:00,
-// T-8..D_max). Each queue gets one worker that routes the cron tick, the pulls and, on cohort-maturity, the batch
-// completion.
+// T-8..D_max, and once more as soon as mmp-hot matches a new Adjust app token). Each queue gets one worker that routes
+// the cron tick, the pulls and, on cohort-maturity, the batch completion.
 export function startAdjustPullers(deps: AdjustPullerDeps): AdjustPullers {
   const pull = {
     adjust: createAdjustPullHandler({
@@ -61,6 +63,13 @@ export function startAdjustPullers(deps: AdjustPullerDeps): AdjustPullers {
       pulls: new BullPullEnqueuer(deps.runtime.queue("mmp-hot")),
       ...syncApps,
       ...clock,
+      onTokensMatched: async () => {
+        await cohortQueue.add(
+          TICK_JOB_NAME,
+          { queue: "cohort-maturity" },
+          { jobId: `tokens-matched-${String(Date.now())}` },
+        );
+      },
     }),
   });
   const cohortMaturity = deps.runtime.startQueueWorker("cohort-maturity", {

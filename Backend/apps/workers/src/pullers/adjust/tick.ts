@@ -8,6 +8,7 @@ import {
   DEFAULT_COHORT_MAX_WINDOW_DAYS,
 } from "./plan";
 
+import type { AppSyncOutcome } from "./app-sync";
 import type { AdjustTrackedApp, PlannedPull } from "./plan";
 import type {
   AdjustAppDirectory,
@@ -25,24 +26,28 @@ interface TickDeps {
   apps: AdjustAppDirectory;
   credentials: AdjustCredentialStore;
   // Gives Apps without an Adjust app token theirs before the tick reads the tracked Apps (see app-sync.ts).
-  syncApps?: (apiToken: string) => Promise<unknown>;
+  syncApps?: (apiToken: string) => Promise<AppSyncOutcome | undefined>;
   clock?: () => Date;
 }
 
-type TrackedOrSkipped = { apps: AdjustTrackedApp[] } | { skipped: TickOutcome };
+type TrackedOrSkipped = { apps: AdjustTrackedApp[]; matched: number } | { skipped: TickOutcome };
 
 async function trackedAppsOf(deps: TickDeps): Promise<TrackedOrSkipped> {
   const apiToken = await deps.credentials.activeToken();
   if (apiToken === null) {
     return { skipped: { status: "skipped", reason: "no-credential" } };
   }
-  await deps.syncApps?.(apiToken);
+  const synced = await deps.syncApps?.(apiToken);
+  const matched = synced?.status === "synced" ? synced.matched : 0;
   const apps = await deps.apps.trackedApps();
-  return apps.length === 0 ? { skipped: { status: "skipped", reason: "no-apps" } } : { apps };
+  return apps.length === 0 ? { skipped: { status: "skipped", reason: "no-apps" } } : { apps, matched };
 }
 
 export interface MmpHotTickDeps extends TickDeps {
   pulls: PullEnqueuer;
+  // Runs Cohort Maturity now rather than at 02:00, so the older cohorts and the Evaluation of an App whose token was
+  // just matched do not wait for the night.
+  onTokensMatched?: () => Promise<void>;
 }
 
 export interface CohortMaturityTickDeps extends TickDeps {
@@ -55,7 +60,7 @@ export interface CohortMaturityTickDeps extends TickDeps {
 }
 
 // Every 15 minutes: enqueue the T-7..T-0 pulls of every app with an Adjust token, and once an hour the same window by
-// country. No event: Evaluation follows the 02:00 batch.
+// country. No event: Evaluation follows the Cohort Maturity batch, which a newly matched token also starts.
 export function createMmpHotTick(deps: MmpHotTickDeps): () => Promise<TickOutcome> {
   const clock = deps.clock ?? (() => new Date());
   return async () => {
@@ -67,6 +72,9 @@ export function createMmpHotTick(deps: MmpHotTickDeps): () => Promise<TickOutcom
     const now = clock();
     const pulls = [...planMmpHot(apps, now), ...planMmpHotCountry(apps, now)];
     await deps.pulls.enqueue(pulls);
+    if (tracked.matched > 0) {
+      await deps.onTokensMatched?.();
+    }
     return { status: "planned", apps: apps.length, jobs: pulls.length };
   };
 }

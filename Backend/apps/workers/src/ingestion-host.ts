@@ -160,6 +160,7 @@ export function createIngestionHost(observability: WorkersObservability, source:
           const outcome = await matchTokens(apiToken);
           if (outcome.status === "failed") jobLogger.warn({ outcome }, "adjust app token matching failed");
           else if (outcome.status === "synced") jobLogger.info({ outcome }, "adjust app tokens matched");
+          return outcome;
         },
       });
       closeAdjust = () => adjust.close();

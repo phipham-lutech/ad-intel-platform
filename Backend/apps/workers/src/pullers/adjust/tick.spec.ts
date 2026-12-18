@@ -55,7 +55,7 @@ describe("createMmpHotTick", () => {
       syncApps: (apiToken) => {
         synced.push(apiToken);
         apps.apps = APPS;
-        return Promise.resolve();
+        return Promise.resolve(undefined);
       },
       clock: () => NOW,
     });
@@ -63,8 +63,44 @@ describe("createMmpHotTick", () => {
     expect(synced).toEqual(["api-token"]);
   });
 
+  it("starts Cohort Maturity once its pulls are queued when the token matching found a new token", async () => {
+    const order: string[] = [];
+    const pulls = { enqueue: () => Promise.resolve(void order.push("pulls")) };
+    const tick = createMmpHotTick({
+      apps: new MemoryApps(APPS),
+      credentials: new MemoryCredentials("api-token"),
+      pulls,
+      syncApps: () => Promise.resolve({ status: "synced", matched: 1, ambiguous: 0, missing: 0 }),
+      onTokensMatched: () => Promise.resolve(void order.push("cohort-maturity")),
+      clock: () => NOW,
+    });
+    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 5 });
+    expect(order).toEqual(["pulls", "cohort-maturity"]);
+  });
+
+  it("leaves Cohort Maturity to 02:00 when no new token was matched", async () => {
+    const outcomes = [
+      { status: "synced", matched: 0, ambiguous: 1, missing: 0 },
+      { status: "skipped", reason: "all-mapped" },
+      { status: "failed", reason: "unauthorized" },
+    ] as const;
+    for (const outcome of outcomes) {
+      const onTokensMatched = jest.fn(() => Promise.resolve());
+      const tick = createMmpHotTick({
+        apps: new MemoryApps(APPS),
+        credentials: new MemoryCredentials("api-token"),
+        pulls: new RecordingPullEnqueuer(),
+        syncApps: () => Promise.resolve(outcome),
+        onTokensMatched,
+        clock: () => NOW,
+      });
+      await tick();
+      expect(onTokensMatched).not.toHaveBeenCalled();
+    }
+  });
+
   it("does not match tokens without an Adjust credential", async () => {
-    const syncApps = jest.fn(() => Promise.resolve());
+    const syncApps = jest.fn(() => Promise.resolve(undefined));
     const tick = createMmpHotTick({
       apps: new MemoryApps(APPS),
       credentials: new MemoryCredentials(null),
