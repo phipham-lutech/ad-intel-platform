@@ -31,7 +31,26 @@ suite("PgAppRepository against real Postgres", () => {
   });
 
   async function cleanup(): Promise<void> {
+    await pool.query("DELETE FROM campaigns WHERE external_id LIKE $1", [`${TAG}%`]);
+    await pool.query("DELETE FROM ad_accounts WHERE external_id LIKE $1", [`${TAG}%`]);
     await pool.query("DELETE FROM apps WHERE store_id LIKE $1", [`${TAG}%`]);
+  }
+
+  async function adAccount(name: string, tracked: boolean): Promise<string> {
+    const result = await pool.query<{ id: string }>(
+      `INSERT INTO ad_accounts (platform_code, external_id, name, currency, timezone, is_tracked)
+       VALUES ('meta', $1, $2, 'USD', 'Asia/Ho_Chi_Minh', $3) RETURNING id`,
+      [`${TAG}${randomUUID()}`, name, tracked],
+    );
+    return result.rows[0]?.id ?? "";
+  }
+
+  async function campaign(adAccountId: string, appId: string | null): Promise<void> {
+    await pool.query(
+      `INSERT INTO campaigns (platform_code, ad_account_id, external_id, app_id, name, status)
+       VALUES ('meta', $1, $2, $3, 'campaign', 'ACTIVE')`,
+      [adAccountId, `${TAG}${randomUUID()}`, appId],
+    );
   }
 
   beforeAll(async () => {
@@ -89,6 +108,28 @@ suite("PgAppRepository against real Postgres", () => {
         cohortPrimaryAge: "d3",
       }) as unknown,
     });
+  });
+
+  it("counts the Campaigns of an App and lists its Ad Accounts, most Campaigns first", async () => {
+    const created = await repository().create(write({ name: `${TAG}Counted` }));
+    if (created.status !== "saved") throw new Error("the App was not created");
+    const appId = created.app.id;
+    const main = await adAccount(`${TAG}Main`, true);
+    const side = await adAccount(`${TAG}Side`, false);
+    await campaign(main, appId);
+    await campaign(main, appId);
+    await campaign(side, appId);
+    await campaign(main, null);
+
+    const listed = (await repository().list(AppScope.only([appId]), 0, 10))[0];
+
+    expect(created.app).toEqual(expect.objectContaining({ campaignCount: 0, adAccounts: [] }));
+    expect(listed?.campaignCount).toBe(3);
+    expect(listed?.adAccounts.map(({ name, isTracked, campaignCount }) => [name, isTracked, campaignCount])).toEqual([
+      [`${TAG}Main`, true, 2],
+      [`${TAG}Side`, false, 1],
+    ]);
+    expect(listed?.adAccounts[0]).toEqual(expect.objectContaining({ id: main, platform: "meta" }));
   });
 
   it("answers missing for an id that is not an App", async () => {

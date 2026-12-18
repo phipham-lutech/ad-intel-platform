@@ -26,6 +26,27 @@ const NAMING_STATUS_VALUES = ["draft", "active", "retired"] as const;
 
 const STORE_ID_DESCRIPTION = "Store ID: the Google Play package on Android, the App Store number on iOS";
 
+// An Ad Account that runs at least one Campaign of the App.
+export class AppAdAccount {
+  @uuidProperty()
+  id!: string;
+
+  @platformProperty()
+  platform!: string;
+
+  @ApiProperty({ type: String, example: "act_1234567890" })
+  external_id!: string;
+
+  @ApiProperty({ type: String, example: "LT Games VN 01" })
+  name!: string;
+
+  @ApiProperty({ type: Boolean, example: true })
+  is_tracked!: boolean;
+
+  @ApiProperty({ type: Number, minimum: 1, example: 12, description: "Campaigns of the App in this Ad Account" })
+  campaign_count!: number;
+}
+
 export class App {
   @uuidProperty()
   id!: string;
@@ -58,6 +79,13 @@ export class App {
   // auto: matched from the Adjust app list by Store ID and OS; manual: set by an admin. null without a token.
   @ApiProperty({ enum: ADJUST_TOKEN_SOURCE_VALUES, enumName: "AdjustTokenSource", nullable: true, example: "auto" })
   adjust_token_source!: AdjustTokenSource | null;
+
+  @ApiProperty({ type: Number, minimum: 0, example: 24, description: "Campaigns mapped to the App" })
+  campaign_count!: number;
+
+  // Most Campaigns first, then by name.
+  @ApiProperty({ type: () => AppAdAccount, isArray: true })
+  ad_accounts!: AppAdAccount[];
 }
 
 export const AppPage = cursorPage(App, "AppPage");

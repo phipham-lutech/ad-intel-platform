@@ -16,6 +16,18 @@ export interface AppRecord {
   readonly cohortPrimaryAge: CohortAge;
   readonly adjustAppToken: string | null;
   readonly adjustTokenSource: AdjustTokenSource | null;
+  readonly campaignCount: number;
+  // The Ad Accounts that run its Campaigns, most Campaigns first.
+  readonly adAccounts: readonly AppAdAccountRecord[];
+}
+
+export interface AppAdAccountRecord {
+  readonly id: string;
+  readonly platform: string;
+  readonly externalId: string;
+  readonly name: string;
+  readonly isTracked: boolean;
+  readonly campaignCount: number;
 }
 
 export interface AppWrite {

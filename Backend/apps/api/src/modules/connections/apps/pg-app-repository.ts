@@ -15,11 +15,35 @@ interface AppRow {
   cohort_primary_age: CohortAge;
   adjust_app_token: string | null;
   adjust_token_source: AdjustTokenSource | null;
+  campaign_count: number;
+  ad_accounts: AdAccountJson[];
 }
 
-const COLUMNS =
-  "a.id, a.store_id, a.os, a.name, a.monetization, a.cohort_primary_age, m.adjust_app_token, " +
-  "m.source AS adjust_token_source";
+interface AdAccountJson {
+  id: string;
+  platform: string;
+  external_id: string;
+  name: string;
+  is_tracked: boolean;
+  campaign_count: number;
+}
+
+// The Campaigns of the App, counted overall and per Ad Account. Both read campaigns by app_id; `a` is the App row.
+const COLUMNS = `a.id, a.store_id, a.os, a.name, a.monetization, a.cohort_primary_age, m.adjust_app_token,
+  m.source AS adjust_token_source,
+  (SELECT count(*)::int FROM campaigns c WHERE c.app_id = a.id) AS campaign_count,
+  COALESCE((
+    SELECT json_agg(
+             json_build_object('id', x.id, 'platform', x.platform_code, 'external_id', x.external_id, 'name', x.name,
+                               'is_tracked', x.is_tracked, 'campaign_count', x.campaigns)
+             ORDER BY x.campaigns DESC, x.name)
+    FROM (
+      SELECT aa.id, aa.platform_code, aa.external_id, aa.name, aa.is_tracked, count(*)::int AS campaigns
+      FROM campaigns c JOIN ad_accounts aa ON aa.id = c.ad_account_id
+      WHERE c.app_id = a.id
+      GROUP BY aa.id
+    ) x
+  ), '[]'::json) AS ad_accounts`;
 
 function toRecord(row: AppRow): AppRecord {
   return {
@@ -31,6 +55,15 @@ function toRecord(row: AppRow): AppRecord {
     cohortPrimaryAge: row.cohort_primary_age,
     adjustAppToken: row.adjust_app_token,
     adjustTokenSource: row.adjust_token_source,
+    campaignCount: row.campaign_count,
+    adAccounts: row.ad_accounts.map((account) => ({
+      id: account.id,
+      platform: account.platform,
+      externalId: account.external_id,
+      name: account.name,
+      isTracked: account.is_tracked,
+      campaignCount: account.campaign_count,
+    })),
   };
 }
 

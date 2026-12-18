@@ -18,6 +18,8 @@ function record(id: string, name: string, overrides: Partial<AppRecord> = {}): A
     cohortPrimaryAge: "d7",
     adjustAppToken: null,
     adjustTokenSource: null,
+    campaignCount: 0,
+    adAccounts: [],
     ...overrides,
   };
 }
@@ -70,8 +72,15 @@ describe("AppService.list", () => {
     expect(page.items.map((app) => app.id)).toEqual([APP_B]);
   });
 
-  it("answers a discovered App with no monetization as null, in the API shape", async () => {
-    const discovered = record(APP_A, "com.example.drama", { storeId: "com.example.drama", monetization: null });
+  it("answers a discovered App with no monetization as null, with its Ad Accounts, in the API shape", async () => {
+    const discovered = record(APP_A, "com.example.drama", {
+      storeId: "com.example.drama",
+      monetization: null,
+      campaignCount: 3,
+      adAccounts: [
+        { id: APP_B, platform: "meta", externalId: "act_1", name: "Drama 1", isTracked: true, campaignCount: 3 },
+      ],
+    });
     const page = await new AppService(new FakeApps([discovered])).list({}, AppScope.all());
 
     expect(page.items).toEqual([
@@ -84,6 +93,10 @@ describe("AppService.list", () => {
         cohort_primary_age: "d7",
         adjust_app_token: null,
         adjust_token_source: null,
+        campaign_count: 3,
+        ad_accounts: [
+          { id: APP_B, platform: "meta", external_id: "act_1", name: "Drama 1", is_tracked: true, campaign_count: 3 },
+        ],
       },
     ]);
   });

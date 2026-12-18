@@ -20,6 +20,17 @@ export interface AppView {
   cohort_primary_age: AppRecord["cohortPrimaryAge"];
   adjust_app_token: string | null;
   adjust_token_source: AppRecord["adjustTokenSource"];
+  campaign_count: number;
+  ad_accounts: AppAdAccountView[];
+}
+
+export interface AppAdAccountView {
+  id: string;
+  platform: string;
+  external_id: string;
+  name: string;
+  is_tracked: boolean;
+  campaign_count: number;
 }
 
 const MAX_LIMIT = 200;
@@ -51,6 +62,15 @@ function toView(record: AppRecord): AppView {
     cohort_primary_age: record.cohortPrimaryAge,
     adjust_app_token: record.adjustAppToken,
     adjust_token_source: record.adjustTokenSource,
+    campaign_count: record.campaignCount,
+    ad_accounts: record.adAccounts.map((account) => ({
+      id: account.id,
+      platform: account.platform,
+      external_id: account.externalId,
+      name: account.name,
+      is_tracked: account.isTracked,
+      campaign_count: account.campaignCount,
+    })),
   };
 }
 
