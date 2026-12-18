@@ -25,13 +25,13 @@ describe("createSchedulerHost", () => {
     expect(() => createSchedulerHost(fakeRuntime().runtime, { source: {} })).toThrow(/DATABASE_URL/);
   });
 
-  it("registers the repeat ticks of every queue, then starts the workers of the queues only it serves", async () => {
+  it("starts the workers of the queues only it serves and leaves the repeat ticks to the host", async () => {
     const { runtime, started, synced } = fakeRuntime();
     const host = createSchedulerHost(runtime, { source: {}, store: new MemorySchedulerStore() });
 
     const workers = await host.start();
 
-    expect(synced).toEqual([0]);
+    expect(synced).toEqual([]);
     expect(started.sort()).toEqual(["account-discovery", "gap-recovery"]);
     expect(workers).toHaveLength(2);
     await host.close();

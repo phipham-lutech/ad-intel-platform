@@ -140,4 +140,16 @@ describeRedis("QueueRegistry", () => {
     await registry.syncSchedulers();
     expect(await registry.queue("fx-daily").getJobSchedulers()).toHaveLength(1);
   });
+
+  it("removes the repeat tick of a queue that has no worker in this process", async () => {
+    await registry.syncSchedulers();
+    expect(await registry.queue("enrichment-sync").getJobSchedulers()).toHaveLength(1);
+
+    await registry.syncSchedulers(["fx-daily", "delivery-hot"]);
+
+    expect(await registry.queue("enrichment-sync").getJobSchedulers()).toHaveLength(0);
+    expect(await registry.queue("ai-attributes").getJobSchedulers()).toHaveLength(0);
+    expect(await registry.queue("fx-daily").getJobSchedulers()).toHaveLength(1);
+    expect(await registry.queue("delivery-hot").getJobSchedulers()).toHaveLength(1);
+  });
 });

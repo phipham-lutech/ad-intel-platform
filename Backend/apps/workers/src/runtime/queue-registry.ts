@@ -136,10 +136,18 @@ export class QueueRegistry {
     return created;
   }
 
-  async syncSchedulers(): Promise<void> {
+  // Writes the repeat tick of every queue in `served` that has a clock, and removes the tick of every other queue: a
+  // queue without a worker would only pile up ticks nobody takes (watch report F1). Without `served` every queue with
+  // a clock gets its tick.
+  async syncSchedulers(served: Iterable<QueueName> = QUEUE_NAMES): Promise<void> {
+    const serving = new Set(served);
     for (const definition of QUEUE_DEFINITIONS) {
       const schedule: QueueSchedule = definition.schedule;
       if (schedule.type === "on-demand" || schedule.type === "after") {
+        continue;
+      }
+      if (!serving.has(definition.name)) {
+        await this.queue(definition.name).removeJobScheduler(`${definition.name}-schedule`);
         continue;
       }
       const repeat =

@@ -33,9 +33,10 @@ export interface SchedulerHost {
 // has one worker, so the pullers start those with `scheduler.queueHandlers(queue, pullHandlers)` (ING-003..005).
 const SCHEDULER_ONLY_QUEUES = ["gap-recovery", "account-discovery"] as const;
 
-// The scheduler on top of the worker runtime: its Postgres store, the BullMQ job sink and the config. start() writes
-// the repeat ticks of spec 8.2 to Redis, starts the workers of the scheduler-only queues and, with DATABASE_URL,
-// listens for Ad Accounts that start being tracked so their structure is pulled before their first delivery lands.
+// The scheduler on top of the worker runtime: its Postgres store, the BullMQ job sink and the config. start() starts
+// the workers of the scheduler-only queues and, with DATABASE_URL, listens for Ad Accounts that start being tracked so
+// their structure is pulled before their first delivery lands. The repeat ticks of spec 8.2 are written by the host
+// once every worker runs (QueueRegistry.syncSchedulers), so only queues with a worker get one.
 export function createSchedulerHost(runtime: SchedulerRuntime, options: SchedulerHostOptions = {}): SchedulerHost {
   const source = options.source ?? process.env;
   const config = options.config ?? loadSchedulerConfig(source);
@@ -60,8 +61,7 @@ export function createSchedulerHost(runtime: SchedulerRuntime, options: Schedule
   let listener: TrackedListener | null = null;
   return {
     scheduler,
-    start: async () => {
-      await runtime.registry.syncSchedulers();
+    start: () => {
       if (url && listener === null) {
         listener = startTrackedAccountListener({
           newClient: () => new Client({ connectionString: url }),
@@ -69,7 +69,9 @@ export function createSchedulerHost(runtime: SchedulerRuntime, options: Schedule
           warn: options.warn ?? (() => undefined),
         });
       }
-      return SCHEDULER_ONLY_QUEUES.map((name) => runtime.startQueueWorker(name, scheduler.queueHandlers(name)));
+      return Promise.resolve(
+        SCHEDULER_ONLY_QUEUES.map((name) => runtime.startQueueWorker(name, scheduler.queueHandlers(name))),
+      );
     },
     close: async () => {
       await listener?.close();

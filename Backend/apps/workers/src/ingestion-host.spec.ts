@@ -4,7 +4,9 @@ import {
   PULL_QUEUES,
   scheduleCreativeIdentity,
   startAiAttributes,
+  startEnrichment,
   startPullQueues,
+  syncServedSchedulers,
 } from "./ingestion-host";
 import { createSchedulerHost, type SchedulerRuntime } from "./scheduler/host";
 import { MemorySchedulerStore } from "./scheduler/testing/memory-store";
@@ -123,5 +125,79 @@ describe("startAiAttributes", () => {
     expect(started.size).toBe(0);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toMatch(/GEMINI_API_KEY|OPENAI_API_KEY/);
+  });
+});
+
+describe("startEnrichment", () => {
+  function enrichmentRuntime() {
+    const started = new Map<string, QueueWorkerHandlers>();
+    const add = jest.fn(() => Promise.resolve({}));
+    const upsertJobScheduler = jest.fn(() => Promise.resolve({}));
+    const runtime = {
+      redis: {},
+      queue: jest.fn(() => ({ add, upsertJobScheduler })),
+      startQueueWorker: (name: string, handlers: QueueWorkerHandlers) => {
+        started.set(name, handlers);
+        return { name };
+      },
+    };
+    return { runtime, started, add, upsertJobScheduler };
+  }
+
+  it("runs the sync tick, apply and video analysis jobs on enrichment-sync and repeats the requests", async () => {
+    const { runtime, started, upsertJobScheduler } = enrichmentRuntime();
+    const apply = (): Promise<string> => Promise.resolve("applied");
+    const videoAnalysis = (): Promise<string> => Promise.resolve("requested");
+    const settings = { current: () => Promise.resolve(null) };
+
+    await startEnrichment(
+      runtime as never,
+      { settings, sql: { query: () => Promise.resolve({ rows: [] }) } },
+      {
+        apply,
+        videoAnalysis,
+      },
+    );
+
+    const handlers = started.get("enrichment-sync");
+    expect(handlers?.tick).toBeDefined();
+    expect(handlers?.jobs).toEqual({ "enrichment-apply": apply, "video-analysis-requests": videoAnalysis });
+    expect(upsertJobScheduler).toHaveBeenCalledWith(
+      "video-analysis-requests-schedule",
+      { every: 15 * 60_000 },
+      { name: "video-analysis-requests", data: {} },
+    );
+  });
+
+  it("enqueues one deduplicated apply job after every tick, even while the connection is off", async () => {
+    const { runtime, started, add } = enrichmentRuntime();
+    const settings = { current: () => Promise.resolve(null) };
+    await startEnrichment(
+      runtime as never,
+      { settings, sql: { query: () => Promise.resolve({ rows: [] }) } },
+      {
+        apply: () => Promise.resolve(),
+        videoAnalysis: () => Promise.resolve(),
+      },
+    );
+
+    const outcome: unknown = await started.get("enrichment-sync")?.tick?.({} as never);
+
+    expect(outcome).toEqual({ status: "disabled" });
+    expect(add).toHaveBeenCalledWith("enrichment-apply", {}, { deduplication: { id: "enrichment-apply" } });
+  });
+});
+
+describe("syncServedSchedulers", () => {
+  it("passes only the queues that have a worker, so a queue without one gets no repeat tick", async () => {
+    const syncSchedulers = jest.fn(() => Promise.resolve());
+
+    await syncServedSchedulers({ registry: { syncSchedulers } } as never, [
+      { name: "delivery-hot" },
+      { name: "enrichment-sync" },
+      { name: "fx-daily" },
+    ]);
+
+    expect(syncSchedulers).toHaveBeenCalledWith(["fx-daily", "delivery-hot", "enrichment-sync"]);
   });
 });

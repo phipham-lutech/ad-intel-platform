@@ -2,8 +2,10 @@ import { SecretCipher, type ClientLogger } from "@adintel/platform-clients";
 import { Pool } from "pg";
 
 import { CREATIVE_IDENTITY_JOB, createCreativeIdentityHandler, liveCreativeIdentityDeps } from "./creative-identity";
+import { createEnrichmentApplyHandler, ENRICHMENT_APPLY_JOB, liveEnrichmentApplyDeps } from "./enrichment-apply";
 import { AI_ATTRIBUTES_QUEUE, liveAiAttributesTick } from "./jobs/ai-attributes";
 import { createFxDailyTick, liveFxFetchers, PgFxRateStore, RedisFxEventPublisher } from "./jobs/fx";
+import { liveVideoAnalysisTick, VIDEO_ANALYSIS_EVERY_MS, VIDEO_ANALYSIS_JOB } from "./jobs/video-analysis";
 import {
   createAdjustAppSync,
   PgAdjustAppDirectory,
@@ -13,7 +15,14 @@ import {
   RedisCohortBatchEvents,
   startAdjustPullers,
 } from "./pullers/adjust";
+import {
+  ENRICHMENT_SYNC_QUEUE,
+  PgAdsManagementSettingsSource,
+  startEnrichmentSyncWorker,
+  type EnrichmentSyncWiring,
+} from "./pullers/ads-management";
 import { buildMetaPullHandler } from "./pullers/meta/wiring";
+import { QUEUE_NAMES } from "./runtime/queue-registry";
 import { createWorkerRuntime, type WorkerRuntime } from "./runtime/worker-runtime";
 import { createSchedulerHost, type SchedulerHost, type SchedulerRuntime } from "./scheduler/host";
 import { PgSchedulerStore } from "./scheduler/pg-store";
@@ -23,6 +32,7 @@ import type { JobHandlers } from "./runtime/job-router";
 import type { PlatformPullHandlers } from "./runtime/pull-processor";
 import type { QueueName } from "./runtime/queue-registry";
 import type { Processor, Worker } from "bullmq";
+import type { Pool as PgPool } from "pg";
 
 // Queues that carry the pull jobs of the pullers next to the scheduler tick (or the backfill plan job). A queue has one
 // worker, so every platform handler of a queue is passed in the same startQueueWorker call.
@@ -96,6 +106,43 @@ export function startAiAttributes(
   return runtime.startQueueWorker(AI_ATTRIBUTES_QUEUE, { tick });
 }
 
+// The enrichment-sync queue: the Ads Management sync tick, then an enrichment-apply job for what it staged
+// (deduplicated, so a slow apply never stacks up), and the video analysis requests on their own 15 minute repeat. The
+// worker always runs; without an Ads Management connection the sync and the requests report disabled, while apply still
+// resolves staged rows whose Platform Media arrive later.
+export async function startEnrichment(
+  runtime: Pick<WorkerRuntime, "redis" | "startQueueWorker" | "queue">,
+  wiring: Omit<EnrichmentSyncWiring, "redis">,
+  jobs: { apply: Processor; videoAnalysis: Processor },
+): Promise<Worker> {
+  const worker = startEnrichmentSyncWorker(runtime, wiring, {
+    jobs: { [ENRICHMENT_APPLY_JOB]: jobs.apply, [VIDEO_ANALYSIS_JOB]: jobs.videoAnalysis },
+    afterTick: async () => {
+      await runtime
+        .queue(ENRICHMENT_SYNC_QUEUE)
+        .add(ENRICHMENT_APPLY_JOB, {}, { deduplication: { id: ENRICHMENT_APPLY_JOB } });
+    },
+  });
+  await runtime.queue(ENRICHMENT_SYNC_QUEUE).upsertJobScheduler(
+    `${VIDEO_ANALYSIS_JOB}-schedule`,
+    { every: VIDEO_ANALYSIS_EVERY_MS },
+    {
+      name: VIDEO_ANALYSIS_JOB,
+      data: {},
+    },
+  );
+  return worker;
+}
+
+// Repeat ticks only for the queues that got a worker in this process (watch report F1).
+export async function syncServedSchedulers(
+  runtime: Pick<WorkerRuntime, "registry">,
+  workers: readonly Pick<Worker, "name">[],
+): Promise<void> {
+  const served = new Set(workers.map((worker) => worker.name));
+  await runtime.registry.syncSchedulers(QUEUE_NAMES.filter((name) => served.has(name)));
+}
+
 export interface IngestionHost {
   start(): Promise<void>;
   close(): Promise<void>;
@@ -114,8 +161,8 @@ function clientLogger(observability: WorkersObservability): ClientLogger {
 }
 
 // The ingestion pipeline of the workers process, wired to Redis, R2 and Postgres: the Meta pulls, the two Adjust queues
-// (whose cohort-maturity batch triggers the Evaluation in data-core), the daily FX rates, Creative Identity and the AI
-// Creative Attributes.
+// (whose cohort-maturity batch triggers the Evaluation in data-core), the daily FX rates, Creative Identity, the AI
+// Creative Attributes and the Ads Management enrichment (sync, apply, video analysis requests).
 // Credential secrets are decrypted with the CREDENTIAL_ENCRYPTION_KEY the api encrypts them with.
 export function createIngestionHost(observability: WorkersObservability, source: Source = process.env): IngestionHost {
   const key = source.CREDENTIAL_ENCRYPTION_KEY;
@@ -139,6 +186,31 @@ export function createIngestionHost(observability: WorkersObservability, source:
   const decrypt = (stored: string): string => cipher.decrypt(stored);
   const meta = buildMetaPullHandler({ sql: pool, decrypt, logger: clientLogger(observability) });
   let closeAdjust: () => Promise<void> = () => Promise.resolve();
+  const startEnrichmentQueue = (sql: PgPool): Promise<Worker> => {
+    const enrichmentLogger = observability.logger.child({ component: "enrichment" });
+    const log = {
+      info: (message: string) => {
+        enrichmentLogger.info(message);
+      },
+      warn: (message: string) => {
+        enrichmentLogger.warn(message);
+      },
+    };
+    const settings = new PgAdsManagementSettingsSource(sql, decrypt, source, log);
+    const apply = createEnrichmentApplyHandler(liveEnrichmentApplyDeps(sql, source, log));
+    return startEnrichment(
+      runtime,
+      { settings, sql, logger: log },
+      {
+        apply: async () => {
+          const result = await apply();
+          if (result.processed > 0) log.info(`enrichment-apply ${JSON.stringify(result)}`);
+          return result;
+        },
+        videoAnalysis: liveVideoAnalysisTick(sql, settings, source, log),
+      },
+    );
+  };
   return {
     start: async () => {
       const creativeIdentity = createCreativeIdentityHandler(liveCreativeIdentityDeps(pool, source));
@@ -185,6 +257,8 @@ export function createIngestionHost(observability: WorkersObservability, source:
       };
       const attributes = startAiAttributes(runtime, liveAiAttributesTick(pool, source, attributesLog), attributesLog);
       if (attributes !== null) workers.push(attributes);
+      workers.push(await startEnrichmentQueue(pool));
+      await syncServedSchedulers(runtime, workers);
       observability.logger.info({ queues: workers.map((worker) => worker.name) }, "ingestion pipeline started");
     },
     close: async () => {
