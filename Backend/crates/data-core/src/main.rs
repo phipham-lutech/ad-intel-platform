@@ -55,11 +55,14 @@ async fn main() -> ExitCode {
     let (stop, stopped) = tokio::sync::watch::channel(false);
     let evaluation = role
         .runs_consumer()
-        .then(|| tokio::spawn(data_core::eval::job::run_evaluation_job(stopped)));
+        .then(|| tokio::spawn(data_core::eval::job::run_evaluation_job(stopped.clone())));
+    let health_sweep = role
+        .runs_consumer()
+        .then(|| tokio::spawn(data_core::health::sweep::run_data_health_sweep(stopped)));
     let metrics = Arc::new(Metrics::new(config.metrics_token));
     let outcome = server::run_with_routes(role, config.http_addr, metrics, export_state, analytics).await;
     let _ = stop.send(true);
-    if let Some(task) = evaluation {
+    for task in [evaluation, health_sweep].into_iter().flatten() {
         let _ = task.await;
     }
     match outcome {

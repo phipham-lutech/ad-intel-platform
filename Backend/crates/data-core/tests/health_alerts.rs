@@ -5,7 +5,7 @@ mod writer_support;
 
 use chrono::NaiveDate;
 use contracts::ingest_raw_v1::IngestRawKind;
-use data_core::health::{orphan, unmapped};
+use data_core::health::{orphan, sweep, unmapped};
 use data_core::ingest::account::AccountContext;
 use data_core::normalizers::adjust::{Unmatched, UnmatchedReason};
 use sqlx::types::Uuid;
@@ -231,5 +231,55 @@ async fn an_orphan_alert_resolves_once_the_campaign_or_the_app_token_is_known() 
     assert_eq!(left.len(), 1);
     assert_eq!(left[0]["campaign_external_id"], "net-4");
     drop(conn);
+    world.db.drop_database().await;
+}
+
+#[tokio::test]
+async fn one_sweep_closes_the_alerts_whose_cause_is_fixed_and_a_second_sweep_changes_nothing() {
+    let Some(world) = world().await else { return };
+    let app = world.db.seed_app("com.example.game", "android").await;
+    let fixed = world.db.seed_campaign(&world.account, "camp-fixed", None).await;
+    let still_unmapped = world.db.seed_campaign(&world.account, "camp-open", None).await;
+    seed_spend(&world, fixed, None, "ad-fixed", "5").await;
+    seed_spend(&world, still_unmapped, None, "ad-open", "7").await;
+    let mut conn = world.db.pool.acquire().await.unwrap();
+    orphan::record(
+        &mut conn,
+        &[
+            unmatched("tok_a", "net-known", Some(4), UnmatchedReason::CampaignUnknown),
+            unmatched("tok_a", "net-lost", Some(4), UnmatchedReason::CampaignUnknown),
+        ],
+    )
+    .await
+    .unwrap();
+    drop(conn);
+    sweep::sweep_once(&world.db.pool).await.unwrap();
+
+    sqlx::query("UPDATE campaigns SET app_id = $1 WHERE id = $2")
+        .bind(app)
+        .bind(fixed)
+        .execute(&world.db.pool)
+        .await
+        .unwrap();
+    world.db.seed_campaign(&world.account, "net-known", Some(app)).await;
+    let first = sweep::sweep_once(&world.db.pool).await.unwrap();
+    let second = sweep::sweep_once(&world.db.pool).await.unwrap();
+
+    assert_eq!(
+        first,
+        sweep::SweepReport {
+            unmapped_opened: 0,
+            unmapped_resolved: 1,
+            orphan_resolved: 1
+        }
+    );
+    assert_eq!(second, sweep::SweepReport::default());
+    assert_eq!(
+        open_alerts(&world.db, "unmapped_campaign").await,
+        vec![serde_json::json!({ "campaign_id": still_unmapped.to_string() })]
+    );
+    let orphans = open_alerts(&world.db, "orphan_campaign").await;
+    assert_eq!(orphans.len(), 1);
+    assert_eq!(orphans[0]["campaign_external_id"], "net-lost");
     world.db.drop_database().await;
 }
