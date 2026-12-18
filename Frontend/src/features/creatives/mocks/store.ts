@@ -46,7 +46,12 @@ const toRow = (record: CreativeRecord, window?: DateWindow): Row => {
     score: record.score,
     label: record.label,
     platform_only: record.platformOnly,
-    attributes: record.attributes,
+    attributes: record.attributes.map(({ attribute, value, source, confidence }) => ({
+      attribute,
+      value,
+      source,
+      confidence,
+    })),
     impressions: totals.impressions,
     ctr: totals.ctr,
     cpm: totals.cpm,
@@ -186,11 +191,13 @@ export const createCreativeStore = (seed: CreativeRecord[] = buildSeed()): Creat
     }
     const touched = new Set(update.map((item) => item.attribute));
     const kept = record.attributes.filter((item) => !touched.has(item.attribute));
-    const manual = update.map((item): Schemas["AttributeValue"] => ({
+    const manual = update.map((item): Schemas["CreativeDetailAttribute"] => ({
       attribute: item.attribute,
       value: item.value.trim(),
       source: "manual",
       confidence: "1.000",
+      basis: null,
+      evidence: null,
     }));
     const next = { ...record, attributes: [...kept, ...manual] };
     replace(next);

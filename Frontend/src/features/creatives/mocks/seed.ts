@@ -20,7 +20,7 @@ export interface CreativeRecord {
   hookRate: string | null;
   score: string | null;
   thumbnailUrl: string | null;
-  attributes: Schemas["AttributeValue"][];
+  attributes: Schemas["CreativeDetailAttribute"][];
   media: Schemas["PlatformMedia"][];
   evaluations: Schemas["EvaluationSummary"][];
   profile: DeliveryProfile;
@@ -101,24 +101,56 @@ const pickValue = (name: string, index: number): string => {
   return options[(index * 7 + name.length) % options.length] ?? "n_a";
 };
 
-const buildAttributes = (index: number): Schemas["AttributeValue"][] => {
+type Evidence = Schemas["AttributeEvidence"];
+
+// Facts of the drama video every seeded AI value is read from (see the video facts contract, section 7).
+const VIDEO_EVIDENCE: Record<string, Evidence[]> = {
+  hook_type: [{ at_ms: 400, quote: "Sudden slap between two men" }],
+  hook_seconds: [{ at_ms: 400, quote: "hook moment at 400 ms: Sudden slap between two men" }],
+  pace_bucket: [{ at_ms: null, quote: "14 cuts, 4.66 cuts per 10 s" }],
+  aspect_ratio: [{ at_ms: 0, quote: "480x854" }],
+  cta: [
+    { at_ms: 27000, quote: "Watch now" },
+    { at_ms: 27000, quote: "on-screen text (button): Watch now" },
+  ],
+  proof: [{ at_ms: 12500, quote: "4.8★" }],
+};
+
+const THUMBNAIL_NOTES: Record<string, string> = {
+  format: "Film token in the name and a cinematic still",
+  concept: "Man in a suit facing a crying woman",
+  hook_type: "Raised hand about to slap",
+  hook_seconds: "Name token 1s",
+};
+
+const aiValue = (
+  name: string,
+  index: number,
+  basis: "video_facts" | "thumbnail",
+): Schemas["CreativeDetailAttribute"] => {
+  const note = THUMBNAIL_NOTES[name];
+  return {
+    attribute: name,
+    value: pickValue(name, index),
+    source: "ai",
+    confidence: basis === "thumbnail" ? "0.500" : "0.930",
+    basis,
+    evidence:
+      basis === "thumbnail"
+        ? note === undefined
+          ? []
+          : [{ at_ms: null, quote: note }]
+        : (VIDEO_EVIDENCE[name] ?? [{ at_ms: 1200, quote: "A man in a suit slaps a younger man in an office" }]),
+  };
+};
+
+const buildAttributes = (index: number): Schemas["CreativeDetailAttribute"][] => {
   if (index % 7 === 0) return [];
-  if (index % 7 === 3) {
-    return ATTRIBUTE_NAMES.slice(0, 4).map((name) => ({
-      attribute: name,
-      value: pickValue(name, index),
-      source: "ai",
-      confidence: "0.720",
-    }));
-  }
+  if (index % 7 === 3) return ATTRIBUTE_NAMES.slice(0, 4).map((name) => aiValue(name, index, "thumbnail"));
   return ATTRIBUTE_NAMES.map((name, position) => {
-    const source: Schemas["AttributeSource"] = position % 4 === 3 ? "ai" : position % 2 === 0 ? "naming" : "enrichment";
-    return {
-      attribute: name,
-      value: pickValue(name, index),
-      source,
-      confidence: source === "ai" ? "0.930" : "0.980",
-    };
+    if (position % 4 === 3) return aiValue(name, index, "video_facts");
+    const source: Schemas["AttributeSource"] = position % 2 === 0 ? "naming" : "enrichment";
+    return { attribute: name, value: pickValue(name, index), source, confidence: "0.980", basis: null, evidence: null };
   });
 };
 
@@ -255,7 +287,10 @@ const buildAds = (index: number, name: string, campaigns: readonly CreativeCampa
     })
     .sort((left, right) => Number(right.spend) - Number(left.spend));
 
-const buildAiAnalysis = (index: number, attributes: readonly Schemas["AttributeValue"][]): AiAnalysis | null => {
+const buildAiAnalysis = (
+  index: number,
+  attributes: readonly Schemas["CreativeDetailAttribute"][],
+): AiAnalysis | null => {
   const ai = attributes.filter((item) => item.source === "ai");
   if (ai.length === 0) return null;
   const discarded = index % 7 === 3 ? 2 : 0;

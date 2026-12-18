@@ -20,12 +20,14 @@ import {
   canConfirm,
   isClearedValue,
   isKnownAttribute,
+  isThumbnailGuess,
   isTrusted,
   validateAttributeValue,
 } from "../attributes";
 import { formatDayRange } from "../display";
 import { errorTitle } from "../errors";
 
+import { AttributeBasisTag } from "./AttributeBasis";
 import { NumberCells, NUMBER_COLUMNS, numberColumnClass, TypicalMark } from "./AttributeNumbers";
 
 import type { Schemas } from "../../../api/client";
@@ -36,7 +38,7 @@ import type { NumbersState } from "./AttributeNumbers";
 
 interface AttributePanelProps {
   creativeId: string;
-  attributes: readonly Schemas["AttributeValue"][];
+  attributes: readonly Schemas["CreativeDetailAttribute"][];
   canEdit: boolean;
   scope: DetailScope | null;
   window: DateWindow;
@@ -139,7 +141,8 @@ export function AttributePanel({ creativeId, attributes, canEdit, scope, window 
     });
   };
 
-  const nameOf = (row: AttributeRow): string => t(`attributes.names.${row.name}`, { defaultValue: row.name });
+  const nameOf = (row: AttributeRow<Schemas["CreativeDetailAttribute"]>): string =>
+    t(`attributes.names.${row.name}`, { defaultValue: row.name });
 
   const toggleConfirm = (name: string): void => {
     const next = new Set(confirmed);
@@ -240,6 +243,7 @@ export function AttributePanel({ creativeId, attributes, canEdit, scope, window 
                         {row.current === null ? null : (
                           <span className="inline-flex items-center gap-2 whitespace-nowrap">
                             <SourceBadge source={row.current.source} />
+                            <AttributeBasisTag attribute={row.current} name={nameOf(row)} />
                             <LowConfidenceDot attribute={row.current} />
                             {canConfirm(row) && drafts[row.name]?.trim() === row.current.value ? (
                               <label className={confirmClass}>
@@ -262,9 +266,12 @@ export function AttributePanel({ creativeId, attributes, canEdit, scope, window 
                       <PendingValue value={null} reason={t("attributes.empty")} />
                     ) : (
                       <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                        {row.current.value}
+                        <span className={cn(isThumbnailGuess(row.current) && "text-foreground-muted")}>
+                          {row.current.value}
+                        </span>
                         {typicalOf(row.name, row.current.value) ? <TypicalMark /> : null}
                         <SourceBadge source={row.current.source} />
+                        <AttributeBasisTag attribute={row.current} name={nameOf(row)} />
                         <LowConfidenceDot attribute={row.current} />
                       </span>
                     )}

@@ -231,3 +231,41 @@ describe("Attribute panel typical values", () => {
     expect(screen.queryByText("Giá trị điển hình")).not.toBeInTheDocument();
   });
 });
+
+describe("Attribute panel basis and evidence", () => {
+  const THUMBNAIL_ID = uuid(1, 4);
+
+  it("tags a value read from the video facts and shows its evidence with the moment", async () => {
+    const user = userEvent.setup();
+    server.use(http.get(PERFORMANCE, () => HttpResponse.json(performanceFor(RICH_ID, figures()))));
+    await mount(`/creatives/${RICH_ID}`);
+    const row = await rowOf("Hook Timing");
+    const tag = within(row).getByRole("button", { name: "Hook Timing: AI đọc từ Video, xem bằng chứng" });
+    expect(tag).toHaveTextContent("Video");
+    await user.click(tag);
+    expect((await screen.findAllByText(/dữ kiện video/)).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("00:00.4").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("hook moment at 400 ms: Sudden slap between two men").length).toBeGreaterThan(0);
+  });
+
+  it("marks a value read from one thumbnail as a weak guess", async () => {
+    const user = userEvent.setup();
+    await mount(`/creatives/${THUMBNAIL_ID}`);
+    const row = await rowOf("Format");
+    const tag = within(row).getByRole("button", { name: "Format: AI đọc từ Thumbnail, xem bằng chứng" });
+    expect(tag).toHaveAttribute("data-basis", "thumbnail");
+    expect(tag).toHaveClass("border-dashed");
+    expect(within(row).getByText("Confidence thấp")).toBeInTheDocument();
+    const format = detailOf(THUMBNAIL_ID).attributes.find((attribute) => attribute.attribute === "format");
+    expect(within(row).getByText(format?.value ?? "")).toHaveClass("text-foreground-muted");
+    await user.click(tag);
+    expect((await screen.findAllByText(/confidence tối đa 0.50/)).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Film token in the name and a cinematic still").length).toBeGreaterThan(0);
+  });
+
+  it("puts no basis tag on a value that is not from AI", async () => {
+    await mount(`/creatives/${RICH_ID}`);
+    const row = await rowOf("Format");
+    expect(within(row).queryByRole("button", { name: /AI đọc từ/ })).not.toBeInTheDocument();
+  });
+});

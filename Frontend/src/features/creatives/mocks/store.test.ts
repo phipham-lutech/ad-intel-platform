@@ -44,7 +44,7 @@ describe("creative mock store", () => {
     const id = row?.id ?? "";
     const detail = store.updateAttributes(id, [{ attribute: "cta", value: " play_now " }]);
     expect(detail.attributes.filter((item) => item.attribute === "cta")).toEqual([
-      { attribute: "cta", value: "play_now", source: "manual", confidence: "1.000" },
+      { attribute: "cta", value: "play_now", source: "manual", confidence: "1.000", basis: null, evidence: null },
     ]);
   });
 

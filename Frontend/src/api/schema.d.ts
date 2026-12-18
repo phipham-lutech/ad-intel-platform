@@ -1209,6 +1209,17 @@ export interface components {
       // @example question
       value: string;
     };
+    // @description What an ai value was read from; thumbnail values are capped at 0.5. null for other sources
+    // @enum {string}
+    AttributeBasis: "video_facts" | "thumbnail" | "text";
+    AttributeEvidence: {
+      // @description Moment of the fact in milliseconds from the start of the video; null when it has none
+      // @example 400
+      at_ms: number | null;
+      // @description Words copied from the facts
+      // @example Sudden slap between two men
+      quote: string;
+    };
     AttributeFigures: {
       // @description Attributed Installs of the Creatives with Cohort rows
       attributed_installs: components["schemas"]["Metric"];
@@ -1579,7 +1590,7 @@ export interface components {
       // @description At most 200, highest Spend in the range first
       ads: components["schemas"]["CreativeAd"][];
       ai_analysis: components["schemas"]["CreativeAiAnalysis"] | null;
-      attributes: components["schemas"]["AttributeValue"][];
+      attributes: components["schemas"]["CreativeDetailAttribute"][];
       // @description Campaigns with Delivery of this Creative in the range
       // @example 3
       campaign_count: number;
@@ -1644,6 +1655,21 @@ export interface components {
       // @example https://cdn.example.com/thumbs/ugc-q.jpg
       thumbnail_url: string | null;
       velocity: components["schemas"]["VelocityPoint"][];
+    };
+    CreativeDetailAttribute: {
+      // @example hook_type
+      attribute: string;
+      // @description What an ai value was read from; thumbnail values are capped at 0.5. null for other sources
+      // @example video_facts
+      basis: components["schemas"]["AttributeBasis"] | null;
+      // @example 0.950
+      confidence: string;
+      // @description What the ai value was based on, in video order; null for every other source
+      evidence: components["schemas"]["AttributeEvidence"][] | null;
+      // @example naming
+      source: components["schemas"]["AttributeSource"];
+      // @example question
+      value: string;
     };
     // @enum {string}
     CreativeLinkSource: "enrichment" | "phash" | "manual";
@@ -5130,7 +5156,14 @@ export interface operations {
           //           "attribute": "hook_type",
           //           "value": "question",
           //           "source": "naming",
-          //           "confidence": "0.950"
+          //           "confidence": "0.950",
+          //           "basis": "video_facts",
+          //           "evidence": [
+          //             {
+          //               "at_ms": 400,
+          //               "quote": "Sudden slap between two men"
+          //             }
+          //           ]
           //         }
           //       ],
           //       "preview_url": "https://fb.me/example-preview",
@@ -5466,7 +5499,14 @@ export interface operations {
           //           "attribute": "hook_type",
           //           "value": "question",
           //           "source": "naming",
-          //           "confidence": "0.950"
+          //           "confidence": "0.950",
+          //           "basis": "video_facts",
+          //           "evidence": [
+          //             {
+          //               "at_ms": 400,
+          //               "quote": "Sudden slap between two men"
+          //             }
+          //           ]
           //         }
           //       ],
           //       "preview_url": "https://fb.me/example-preview",
@@ -6095,7 +6135,14 @@ export interface operations {
           //           "attribute": "hook_type",
           //           "value": "question",
           //           "source": "naming",
-          //           "confidence": "0.950"
+          //           "confidence": "0.950",
+          //           "basis": "video_facts",
+          //           "evidence": [
+          //             {
+          //               "at_ms": 400,
+          //               "quote": "Sudden slap between two men"
+          //             }
+          //           ]
           //         }
           //       ],
           //       "preview_url": "https://fb.me/example-preview",
@@ -6429,7 +6476,14 @@ export interface operations {
           //           "attribute": "hook_type",
           //           "value": "question",
           //           "source": "naming",
-          //           "confidence": "0.950"
+          //           "confidence": "0.950",
+          //           "basis": "video_facts",
+          //           "evidence": [
+          //             {
+          //               "at_ms": 400,
+          //               "quote": "Sudden slap between two men"
+          //             }
+          //           ]
           //         }
           //       ],
           //       "preview_url": "https://fb.me/example-preview",

@@ -71,9 +71,9 @@ const SOURCE_PRIORITY: Record<Schemas["AttributeSource"], number> = { manual: 0,
 
 export type ValidationIssue = "number" | "length";
 
-export interface AttributeRow {
+export interface AttributeRow<T extends Schemas["AttributeValue"] = Schemas["AttributeValue"]> {
   name: string;
-  current: Schemas["AttributeValue"] | null;
+  current: T | null;
 }
 
 const isKnownName = (name: string): boolean => ATTRIBUTE_NAMES.some((known) => known === name);
@@ -83,17 +83,19 @@ export const isTrusted = (attribute: Schemas["AttributeValue"]): boolean =>
 
 export const isKnownAttribute = (name: string): name is AttributeName => isKnownName(name);
 
-const preferred = (left: Schemas["AttributeValue"], right: Schemas["AttributeValue"]): Schemas["AttributeValue"] =>
+const preferred = <T extends Schemas["AttributeValue"]>(left: T, right: T): T =>
   SOURCE_PRIORITY[right.source] < SOURCE_PRIORITY[left.source] ? right : left;
 
-export const buildAttributeRows = (attributes: readonly Schemas["AttributeValue"][]): AttributeRow[] => {
-  const effective = new Map<string, Schemas["AttributeValue"]>();
+export const buildAttributeRows = <T extends Schemas["AttributeValue"]>(
+  attributes: readonly T[],
+): AttributeRow<T>[] => {
+  const effective = new Map<string, T>();
   for (const attribute of attributes) {
     const existing = effective.get(attribute.attribute);
     effective.set(attribute.attribute, existing === undefined ? attribute : preferred(existing, attribute));
   }
-  const known: AttributeRow[] = ATTRIBUTE_NAMES.map((name) => ({ name, current: effective.get(name) ?? null }));
-  const extra: AttributeRow[] = [...effective.entries()]
+  const known: AttributeRow<T>[] = ATTRIBUTE_NAMES.map((name) => ({ name, current: effective.get(name) ?? null }));
+  const extra: AttributeRow<T>[] = [...effective.entries()]
     .filter(([name]) => !isKnownName(name))
     .map(([name, current]) => ({ name, current }));
   return [...known, ...extra];
@@ -137,4 +139,16 @@ export const buildAttributeUpdate = (
     updates.push({ attribute: row.name, value: draft });
   }
   return updates;
+};
+
+// A value read from one thumbnail is stored at confidence 0.5 at most (attrs-v3-thumbnail): shown, never trusted.
+export const isThumbnailGuess = (attribute: Schemas["CreativeDetailAttribute"]): boolean =>
+  attribute.source === "ai" && attribute.basis === "thumbnail";
+
+// Moment of an evidence item as mm:ss.t, the tenth kept because hooks land within the first second.
+export const formatMoment = (atMs: number): string => {
+  const tenths = Math.floor(atMs / 100);
+  const minutes = Math.floor(tenths / 600);
+  const seconds = Math.floor((tenths % 600) / 10);
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${String(tenths % 10)}`;
 };

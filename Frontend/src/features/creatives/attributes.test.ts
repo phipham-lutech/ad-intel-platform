@@ -4,6 +4,7 @@ import {
   ATTRIBUTE_NAMES,
   buildAttributeRows,
   buildAttributeUpdate,
+  formatMoment,
   isClearedValue,
   isTrusted,
   validateAttributeValue,
@@ -136,5 +137,16 @@ describe("isClearedValue", () => {
     expect(isClearedValue(row, "  ")).toBe(true);
     expect(isClearedValue(row, "x")).toBe(false);
     expect(isClearedValue({ name: "proof", current: null }, "")).toBe(false);
+  });
+});
+
+describe("formatMoment", () => {
+  it.each([
+    [0, "00:00.0"],
+    [400, "00:00.4"],
+    [27_049, "00:27.0"],
+    [61_500, "01:01.5"],
+  ])("writes %i ms as %s", (atMs, text) => {
+    expect(formatMoment(atMs)).toBe(text);
   });
 });
