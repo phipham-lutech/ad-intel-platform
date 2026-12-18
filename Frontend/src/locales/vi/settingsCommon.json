@@ -6,14 +6,16 @@
     "apps": "Apps & mapping",
     "naming": "Naming Convention",
     "formula": "Formula Version",
-    "fx": "Tỷ giá FX"
+    "fx": "Tỷ giá FX",
+    "aiModels": "Mô hình AI"
   },
   "sectionHints": {
-    "connections": "Credential Ad Platform, Adjust, Ads Management và Ad Account được theo dõi",
+    "connections": "Credential Ad Platform, Adjust, Ads Management, LLM provider và Ad Account được theo dõi",
     "apps": "Danh mục App, Adjust app token theo App + OS, Campaign chưa gán App",
     "naming": "Quy ước đặt tên để tách Creative Attribute, theo từng Ad Account",
     "formula": "Trọng số và ngưỡng Gate; mỗi lần đổi tạo một version mới",
-    "fx": "Tỷ giá quy đổi theo ngày và ghi đè thủ công"
+    "fx": "Tỷ giá quy đổi theo ngày và ghi đè thủ công",
+    "aiModels": "Provider, model, effort và fallback cho từng việc AI làm"
   },
   "requiredMark": "bắt buộc",
   "noPermission": "Bạn chỉ có quyền xem mục này.",

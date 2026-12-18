@@ -6,8 +6,10 @@ import { APPS } from "../../../app/mocks/fixtures";
 import {
   ADMIN_ID,
   SEED_AD_ACCOUNTS,
+  SEED_AI_PURPOSE_SETTINGS,
   SEED_CREDENTIALS,
   SEED_FORMULAS,
+  SEED_LLM_MODELS,
   SEED_NAMING,
   SEED_UNMAPPED,
   seedFxRates,
@@ -40,6 +42,37 @@ const SECRET_SHAPES: Readonly<Record<string, Readonly<Record<string, { required:
   tiktok: { auth_code: { required: ["app_id", "app_secret", "auth_code"], optional: [] } },
   adjust: { api_token: { required: ["api_token"], optional: ["app_token"] } },
   ads_management: { api_key: { required: ["base_url", "api_key"], optional: [] } },
+  anthropic: { gateway: { required: ["base_url", "auth_token"], optional: ["custom_headers"] } },
+  gemini: { api_key: { required: ["api_key"], optional: [] } },
+  openai: { api_key: { required: ["api_key"], optional: [] } },
+};
+
+const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
+
+// Mirrors parseAiPurposeSettings in the API: the first rule broken names its field.
+const invalidPurposeField = (items: readonly Schemas["AiPurposeSettingInput"][]): string | null => {
+  const seen = new Set<string>();
+  for (const [index, item] of items.entries()) {
+    const at = (field: string): string => `items.${String(index)}.${field}`;
+    if (seen.has(item.purpose)) return at("purpose");
+    seen.add(item.purpose);
+    if (item.provider === null) {
+      const extra = (["model", "effort", "fallback_provider", "fallback_model"] as const).find(
+        (key) => item[key] !== null,
+      );
+      if (extra !== undefined) return at(extra);
+      continue;
+    }
+    if (item.model === null || !MODEL_ID.test(item.model)) return at("model");
+    if ((item.fallback_provider === null) !== (item.fallback_model === null)) {
+      return at(item.fallback_provider === null ? "fallback_provider" : "fallback_model");
+    }
+    if (item.fallback_model !== null && !MODEL_ID.test(item.fallback_model)) return at("fallback_model");
+    if (item.fallback_provider === item.provider && item.fallback_model === item.model) return at("fallback_model");
+    const anthropic = item.provider === "anthropic" || item.fallback_provider === "anthropic";
+    if (item.effort !== null && !anthropic) return at("effort");
+  }
+  return null;
 };
 
 const invalidCredentialField = (body: Schemas["CredentialInput"]): string | null => {
@@ -82,6 +115,7 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
   const fx = seedFxRates(now());
   let unmapped = SEED_UNMAPPED();
   const revenueSettings = new Map<string, Schemas["RevenueSettings"]>();
+  let aiSettings = SEED_AI_PURPOSE_SETTINGS();
 
   const needsStepUp = (): Response | null => (stepUpUntil > Date.now() ? null : fail(401, "STEP_UP_REQUIRED"));
 
@@ -372,6 +406,25 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
       target.status = "active";
       target.activated_at = now().toISOString();
       return HttpResponse.json(target);
+    }),
+
+    http.get(`${ROOT}/ai-purpose-settings`, async ({ request }) => {
+      const forced = await controls(request);
+      return forced ?? HttpResponse.json({ items: aiSettings, models: SEED_LLM_MODELS });
+    }),
+    http.put(`${ROOT}/ai-purpose-settings`, async ({ request }) => {
+      const forced = await controls(request);
+      if (forced) return forced;
+      const body = (await request.json()) as Schemas["AiPurposeSettingsInput"];
+      const invalidField = invalidPurposeField(body.items);
+      if (invalidField !== null) return fail(400, "VALIDATION_FAILED", { field: invalidField });
+      const at = now().toISOString();
+      aiSettings = aiSettings.map((current) => {
+        const item = body.items.find((candidate) => candidate.purpose === current.purpose);
+        if (item === undefined) return current;
+        return { ...item, updated_at: item.provider === null ? null : at };
+      });
+      return HttpResponse.json({ items: aiSettings, models: SEED_LLM_MODELS });
     }),
 
     http.get(`${ROOT}/fx-rates`, async ({ request }) => {

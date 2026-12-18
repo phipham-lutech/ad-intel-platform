@@ -15,6 +15,11 @@ export const createSettingsRoutes = <TParent extends AnyRoute>(parent: TParent) 
   }),
   createRoute({
     getParentRoute: () => parent,
+    path: "/settings/ai-models",
+    component: lazyRouteComponent(() => import("./ai-models/AiModelsPage"), "AiModelsPage"),
+  }),
+  createRoute({
+    getParentRoute: () => parent,
     path: "/settings/apps",
     component: lazyRouteComponent(() => import("./apps/AppsPage"), "AppsPage"),
   }),

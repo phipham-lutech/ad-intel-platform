@@ -3,10 +3,11 @@ import { useTranslation } from "react-i18next";
 
 import { cn } from "../../../../components/cn";
 
-export type SettingsSectionKey = "connections" | "apps" | "naming" | "formula" | "fx";
+export type SettingsSectionKey = "connections" | "aiModels" | "apps" | "naming" | "formula" | "fx";
 
 export const SETTINGS_SECTIONS = [
   { key: "connections", to: "/settings/connections" },
+  { key: "aiModels", to: "/settings/ai-models" },
   { key: "apps", to: "/settings/apps" },
   { key: "naming", to: "/settings/naming" },
   { key: "formula", to: "/settings/formula" },
