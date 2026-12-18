@@ -2138,6 +2138,10 @@ paths:
                     value: question
                     source: naming
                     confidence: "0.950"
+                    basis: video_facts
+                    evidence:
+                      - at_ms: 400
+                        quote: Sudden slap between two men
                 preview_url: https://fb.me/example-preview
                 hook_rate_by_platform:
                   - platform: meta
@@ -2403,6 +2407,10 @@ paths:
                     value: question
                     source: naming
                     confidence: "0.950"
+                    basis: video_facts
+                    evidence:
+                      - at_ms: 400
+                        quote: Sudden slap between two men
                 preview_url: https://fb.me/example-preview
                 hook_rate_by_platform:
                   - platform: meta
@@ -2657,6 +2665,10 @@ paths:
                     value: question
                     source: naming
                     confidence: "0.950"
+                    basis: video_facts
+                    evidence:
+                      - at_ms: 400
+                        quote: Sudden slap between two men
                 preview_url: https://fb.me/example-preview
                 hook_rate_by_platform:
                   - platform: meta
@@ -3143,6 +3155,10 @@ paths:
                     value: question
                     source: naming
                     confidence: "0.950"
+                    basis: video_facts
+                    evidence:
+                      - at_ms: 400
+                        quote: Sudden slap between two men
                 preview_url: https://fb.me/example-preview
                 hook_rate_by_platform:
                   - platform: meta
@@ -5509,6 +5525,30 @@ components:
       required:
         - attribute
         - value
+    AttributeBasis:
+      type: string
+      enum:
+        - video_facts
+        - thumbnail
+        - text
+      description: What an ai value was read from; thumbnail values are capped at 0.5. null for other sources
+    AttributeEvidence:
+      type: object
+      properties:
+        at_ms:
+          type:
+            - integer
+            - "null"
+          minimum: 0
+          example: 400
+          description: Moment of the fact in milliseconds from the start of the video; null when it has none
+        quote:
+          type: string
+          example: Sudden slap between two men
+          description: Words copied from the facts
+      required:
+        - at_ms
+        - quote
     AttributeFigures:
       type: object
       properties:
@@ -6447,7 +6487,7 @@ components:
         attributes:
           type: array
           items:
-            $ref: "#/components/schemas/AttributeValue"
+            $ref: "#/components/schemas/CreativeDetailAttribute"
         preview_url:
           type:
             - string
@@ -6537,6 +6577,43 @@ components:
         - campaigns
         - ads
         - ai_analysis
+    CreativeDetailAttribute:
+      type: object
+      properties:
+        attribute:
+          type: string
+          example: hook_type
+        value:
+          type: string
+          example: question
+        source:
+          example: naming
+          allOf:
+            - $ref: "#/components/schemas/AttributeSource"
+        confidence:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "0.950"
+        basis:
+          anyOf:
+            - $ref: "#/components/schemas/AttributeBasis"
+            - type: "null"
+          example: video_facts
+          description: What an ai value was read from; thumbnail values are capped at 0.5. null for other sources
+        evidence:
+          description: What the ai value was based on, in video order; null for every other source
+          type:
+            - array
+            - "null"
+          items:
+            $ref: "#/components/schemas/AttributeEvidence"
+      required:
+        - attribute
+        - value
+        - source
+        - confidence
+        - basis
+        - evidence
     CreativeLinkSource:
       type: string
       enum:

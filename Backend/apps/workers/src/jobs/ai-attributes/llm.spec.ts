@@ -32,7 +32,7 @@ describe("attributesGatewayConfig", () => {
       info: () => undefined,
       warn: (message) => warnings.push(message),
     });
-    expect(config.purposes.CREATIVE_ATTRIBUTES).toMatchObject({ promptVersion: "attrs-v2", maxTokens: 900 });
+    expect(config.purposes.CREATIVE_ATTRIBUTES).toMatchObject({ promptVersion: "attrs-v3", maxTokens: 900 });
     expect(warnings.some((warning) => warning.includes("attrs-v1"))).toBe(true);
   });
 });

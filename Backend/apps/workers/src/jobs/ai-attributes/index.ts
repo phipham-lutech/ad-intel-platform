@@ -17,8 +17,15 @@ export { loadAiAttributesConfig, loadAiAttributesEnv } from "./config";
 export type { AiAttributesEnv } from "./config";
 export { attributesGatewayConfig, createAttributesGateway } from "./llm";
 export { PgAiAttributeStore } from "./pg-ai-attribute-store";
-export { APPLY_MIN_THOUSANDTHS, QUEUE_MIN_THOUSANDTHS, applyConfidencePolicy, bandOf } from "./policy";
-export { CREATIVE_ATTRIBUTES_PROMPT_VERSION } from "./prompt";
+export {
+  APPLY_MIN_THOUSANDTHS,
+  QUEUE_MIN_THOUSANDTHS,
+  THUMBNAIL_MAX_THOUSANDTHS,
+  applyConfidencePolicy,
+  bandOf,
+} from "./policy";
+export { CREATIVE_ATTRIBUTES_PROMPT_VERSION, THUMBNAIL_PROMPT_VERSION, VIDEO_FACTS_PROMPT_VERSION } from "./prompt";
+export { PACE_FAST_ABOVE_CUTS_PER_10S, PACE_SLOW_BELOW_CUTS_PER_10S, paceBucketOf } from "./video-facts";
 export { createThumbnailFetcher, isInternalAddress, ThumbnailError } from "./thumbnail";
 export type * from "./types";
 

@@ -1,0 +1,113 @@
+{
+  "valid": {
+    "from_video_facts": {
+      "attributes": [
+        {
+          "attribute": "hook_type",
+          "value": "conflict",
+          "confidence": 0.93,
+          "evidence": [
+            {
+              "at_ms": 400,
+              "quote": "Sudden slap between two men"
+            }
+          ]
+        },
+        {
+          "attribute": "cta",
+          "value": "watch_now",
+          "confidence": 0.97,
+          "evidence": [
+            {
+              "at_ms": 27000,
+              "quote": "Watch now"
+            }
+          ]
+        }
+      ],
+      "summary_vi": "Người đàn ông mặc vest tát một thanh niên trong văn phòng. Cuối video mời xem tiếp."
+    },
+    "from_thumbnail": {
+      "attributes": [
+        {
+          "attribute": "format",
+          "value": "film",
+          "confidence": 0.8,
+          "evidence": [
+            {
+              "at_ms": null,
+              "quote": "Film token in the name and a cinematic still"
+            }
+          ]
+        },
+        {
+          "attribute": "opening_visual",
+          "value": "face",
+          "confidence": 0.75,
+          "evidence": []
+        }
+      ],
+      "summary_vi": null
+    }
+  },
+  "invalid": {
+    "evidence_missing": {
+      "base": "from_video_facts",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/attributes/0/evidence"
+        }
+      ]
+    },
+    "quote_empty": {
+      "base": "from_video_facts",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/attributes/0/evidence/0/quote",
+          "value": ""
+        }
+      ]
+    },
+    "negative_moment": {
+      "base": "from_video_facts",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/attributes/1/evidence/0/at_ms",
+          "value": -5
+        }
+      ]
+    },
+    "fractional_moment": {
+      "base": "from_video_facts",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/attributes/1/evidence/0/at_ms",
+          "value": 1.5
+        }
+      ]
+    },
+    "summary_missing": {
+      "base": "from_video_facts",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/summary_vi"
+        }
+      ]
+    },
+    "extra_reasoning": {
+      "base": "from_thumbnail",
+      "patch": [
+        {
+          "op": "add",
+          "path": "/attributes/0/reasoning",
+          "value": "looks like a film"
+        }
+      ]
+    }
+  }
+}

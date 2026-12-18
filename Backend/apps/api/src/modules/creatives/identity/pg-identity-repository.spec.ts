@@ -152,13 +152,23 @@ suite("PgCreativeIdentityRepository against Postgres", () => {
            ($1, 'cta', 'manual', 'install now'), ($2, 'cta', 'manual', 'play'), ($2, 'concept', 'manual', 'ugc')`,
         [target, source],
       );
+      await pool.query(
+        `INSERT INTO creative_attributes (creative_id, attribute, source, value, confidence, basis, evidence)
+         VALUES ($1, 'hook_type', 'ai', 'conflict', 0.93, 'video_facts', '[{"at_ms": 400, "quote": "A slap"}]')`,
+        [source],
+      );
       const result = await repo.merge(everything, { targetId: target, sourceIds: [source], actorId: actor });
       expect(result.status).toBe("ok");
       if (result.status !== "ok") return;
       expect(result.creative.attributes.map((item) => [item.attribute, item.value])).toEqual([
         ["concept", "ugc"],
         ["cta", "install now"],
+        ["hook_type", "conflict"],
       ]);
+      expect(result.creative.attributes[2]).toMatchObject({
+        basis: "video_facts",
+        evidence: [{ at_ms: 400, quote: "A slap" }],
+      });
     });
 
     it("keeps a source that facts still point at as an empty Creative instead of failing", async () => {

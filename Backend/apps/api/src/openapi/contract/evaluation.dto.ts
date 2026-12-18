@@ -26,6 +26,7 @@ const GATE_VALUES = ["g1_days", "g2_spend", "g3_installs", "g4_trust", "g5_stabi
 const SCORE_COMPONENT_VALUES = ["rev", "acq", "conv", "ret", "stab", "trust"] as const;
 const MEDIA_KIND_VALUES = ["video", "image", "playable"] as const;
 const ATTRIBUTE_SOURCE_VALUES = ["manual", "enrichment", "naming", "ai"] as const;
+const ATTRIBUTE_BASIS_VALUES = ["video_facts", "thumbnail", "text"] as const;
 const CAMPAIGN_SORT_VALUES = ["spend", "cpi", "roas_d7", "score", "opportunity", "name"] as const;
 const CREATIVE_SORT_VALUES = ["spend", "ipm", "hook_rate", "score", "name"] as const;
 
@@ -207,6 +208,39 @@ export class AttributeValue {
 
   @decimalProperty("0.950")
   confidence!: string;
+}
+
+export class AttributeEvidence {
+  @ApiProperty({
+    type: "integer",
+    minimum: 0,
+    nullable: true,
+    example: 400,
+    description: "Moment of the fact in milliseconds from the start of the video; null when it has none",
+  })
+  at_ms!: number | null;
+
+  @ApiProperty({ type: String, example: "Sudden slap between two men", description: "Words copied from the facts" })
+  quote!: string;
+}
+
+export class CreativeDetailAttribute extends AttributeValue {
+  @ApiProperty({
+    enum: ATTRIBUTE_BASIS_VALUES,
+    enumName: "AttributeBasis",
+    nullable: true,
+    example: "video_facts",
+    description: "What an ai value was read from; thumbnail values are capped at 0.5. null for other sources",
+  })
+  basis!: (typeof ATTRIBUTE_BASIS_VALUES)[number] | null;
+
+  @ApiProperty({
+    type: () => AttributeEvidence,
+    isArray: true,
+    nullable: true,
+    description: "What the ai value was based on, in video order; null for every other source",
+  })
+  evidence!: AttributeEvidence[] | null;
 }
 
 export class CreativeRow {
@@ -473,6 +507,9 @@ export class PlatformHookRate {
 }
 
 export class CreativeDetail extends CreativeRow {
+  @ApiProperty({ type: () => CreativeDetailAttribute, isArray: true })
+  declare attributes: CreativeDetailAttribute[];
+
   @ApiProperty({
     type: String,
     format: "uri",

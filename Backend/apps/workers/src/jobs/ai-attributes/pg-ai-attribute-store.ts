@@ -16,6 +16,7 @@ import type {
   AnalysisWrite,
   CandidateQuery,
   ClaimRequest,
+  EnrichmentContext,
   MediaKind,
   NameRatioWrite,
   NamedCreative,
@@ -30,19 +31,26 @@ interface CandidateRow {
   media_kind: MediaKind | null;
   spend_usd: string;
   is_label_candidate: boolean;
-  thumbnail_url: string;
+  thumbnail_url: string | null;
+  facts_platform: string | null;
+  facts_ref: string | null;
+  facts: unknown;
+  analysis: unknown;
 }
 
 // Whether the analysis row `an` lets a run (re)claim the Creative at $now: no row, an analysis by another prompt
-// version, an expired lease, a provider-wide failure past its short cool-down, or a Creative-specific failure under
-// the cap and past its cool-down. Shared by the candidate query and the claim so both apply the same rule.
+// version than the one for what the Creative has now (video facts or thumbnail), an expired lease, a provider-wide
+// failure past its short cool-down, a thumbnail failure once video facts are ready (the thumbnail is not needed any
+// more), or a Creative-specific failure under the cap and past its cool-down. Shared by the candidate query and the
+// claim so both apply the same rule.
 function claimable(
   an: string,
-  p: { now: string; version: string; maxAttempts: string; retrySecs: string; providerSecs: string },
+  p: { now: string; version: string; withFacts: string; maxAttempts: string; retrySecs: string; providerSecs: string },
 ): string {
   const since = (secs: string): string => `${p.now}::timestamptz - make_interval(secs => ${secs}::double precision)`;
   return `(${an}.creative_id IS NULL
           OR (${an}.status = 'analyzed' AND ${an}.prompt_version IS DISTINCT FROM ${p.version}::text)
+          OR (${an}.status = 'failed' AND ${an}.failure_reason = 'THUMBNAIL_UNAVAILABLE' AND ${p.withFacts})
           OR (${an}.status = 'in_progress' AND ${an}.lease_until <= ${p.now}::timestamptz)
           OR (${an}.status = 'failed' AND ${an}.failure_reason = '${PROVIDER_WIDE_FAILURE}'
               AND ${an}.updated_at <= ${since(p.providerSecs)})
@@ -53,22 +61,42 @@ function claimable(
 
 // Candidate rule (FR-AI-03): lifetime Spend from agg_creative_daily at or above the threshold, or the latest creative
 // Evaluation labelled candidate; at least one Attribute has no effective value with confidence >= 0.9; no analysis
-// row by the current prompt version, leased or still cooling down; and a thumbnail to show the model.
+// row by the prompt version for its basis, leased or still cooling down; and ready video facts or a thumbnail to show
+// the model.
+//
+// Video facts: of the media linked to the Creative (creative_links), the first linked one with ready facts, by
+// creative_links.created_at then platform_media.id. Media linked to one Creative are the same video by hash or
+// perceptual hash, so their facts describe the same content; the first link is the media the Creative was made from
+// and is stable, while picking by Spend would mean summing fact_delivery_hourly per media on every tick.
 const CANDIDATES_SQL = `
   SELECT c.id AS creative_id,
          c.display_name,
          k.kind AS media_kind,
          COALESCE(s.spend_usd, 0)::text AS spend_usd,
          COALESCE(l.is_candidate, false) AS is_label_candidate,
-         t.thumbnail_url
+         t.thumbnail_url,
+         f.platform_code AS facts_platform,
+         f.external_ref AS facts_ref,
+         f.facts,
+         es.analysis
     FROM creatives c
-    CROSS JOIN LATERAL (
+    LEFT JOIN LATERAL (
       SELECT pm.thumbnail_url
         FROM platform_media pm
        WHERE pm.creative_id = c.id AND pm.thumbnail_url IS NOT NULL
        ORDER BY (pm.kind = 'image') DESC, pm.created_at DESC, pm.id
        LIMIT 1
-    ) t
+    ) t ON true
+    LEFT JOIN LATERAL (
+      SELECT vf.platform_code, vf.external_ref, vf.facts
+        FROM creative_links cl
+        JOIN platform_media pm ON pm.id = cl.platform_media_id
+        JOIN creative_video_facts vf ON vf.platform_code = pm.platform_code AND vf.external_ref = pm.external_ref
+       WHERE cl.creative_id = c.id AND vf.status = 'ready'
+       ORDER BY cl.created_at, pm.id
+       LIMIT 1
+    ) f ON true
+    LEFT JOIN creative_enrichment_staging es ON es.creative_id = c.id
     LEFT JOIN LATERAL (
       SELECT pm.kind
         FROM platform_media pm
@@ -89,7 +117,15 @@ const CANDIDATES_SQL = `
     ) l ON true
     LEFT JOIN creative_ai_analyses an ON an.creative_id = c.id
    WHERE (COALESCE(s.spend_usd, 0) >= $1::numeric OR COALESCE(l.is_candidate, false))
-     AND ${claimable("an", { now: "$4", version: "$7", maxAttempts: "$3", retrySecs: "$5", providerSecs: "$6" })}
+     AND (t.thumbnail_url IS NOT NULL OR f.facts IS NOT NULL)
+     AND ${claimable("an", {
+       now: "$4",
+       version: "(CASE WHEN f.facts IS NULL THEN $8 ELSE $7 END)",
+       withFacts: "f.facts IS NOT NULL",
+       maxAttempts: "$3",
+       retrySecs: "$5",
+       providerSecs: "$6",
+     })}
      AND (SELECT COUNT(*) FROM creative_attributes_effective e
            WHERE e.creative_id = c.id AND e.confidence >= ${APPLY_MIN_CONFIDENCE})
          < ${String(CREATIVE_ATTRIBUTES.length)}
@@ -97,6 +133,29 @@ const CANDIDATES_SQL = `
    LIMIT $2`;
 
 const NAME_RATIO_CONFIDENCE = "0.950";
+
+const MAX_CONTEXT_ITEMS = 20;
+
+function strings(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item): item is string => typeof item === "string" && item.trim() !== "")
+    .slice(0, MAX_CONTEXT_ITEMS);
+}
+
+// creative_enrichment_staging.analysis as Ads Management sent it (contract enrichment-creatives.v1): read leniently,
+// since it is context for the model and never a value.
+export function enrichmentContext(analysis: unknown): EnrichmentContext | null {
+  if (analysis === null || typeof analysis !== "object") return null;
+  const record = analysis as Record<string, unknown>;
+  const summary = typeof record.summary === "string" && record.summary.trim() !== "" ? record.summary.trim() : null;
+  const context = {
+    summary,
+    detectedHooks: strings(record.detected_hooks),
+    visualStyle: strings(record.visual_style),
+  };
+  return summary === null && context.detectedHooks.length === 0 && context.visualStyle.length === 0 ? null : context;
+}
 
 // Every Creative, whatever its Spend, whose name holds a width x height token and that has no aspect_ratio from a
 // source that outranks or equals naming. Names whose token is not an active catalog value come back each tick; there
@@ -142,7 +201,8 @@ export class PgAiAttributeStore implements AiAttributeStore {
       query.now,
       query.retryAfterMs / 1000,
       query.providerRetryAfterMs / 1000,
-      query.promptVersion,
+      query.promptVersions.videoFacts,
+      query.promptVersions.thumbnail,
     ]);
     if (picked.rows.length === 0) return [];
     const reliable = await this.pool.query<{ creative_id: string; attribute: string }>(
@@ -164,6 +224,11 @@ export class PgAiAttributeStore implements AiAttributeStore {
       isLabelCandidate: row.is_label_candidate,
       thumbnailUrl: row.thumbnail_url,
       wanted: CREATIVE_ATTRIBUTES.filter((attribute) => !covered.get(row.creative_id)?.has(attribute)),
+      videoFacts:
+        row.facts === null || row.facts_platform === null || row.facts_ref === null
+          ? null
+          : { platformCode: row.facts_platform, externalRef: row.facts_ref, facts: row.facts },
+      enrichment: enrichmentContext(row.analysis),
     }));
   }
 
@@ -186,7 +251,14 @@ export class PgAiAttributeStore implements AiAttributeStore {
                $2::timestamptz + make_interval(secs => $3::double precision), $2)
        ON CONFLICT (creative_id) DO UPDATE
          SET status = 'in_progress', claim_id = EXCLUDED.claim_id, lease_until = EXCLUDED.lease_until
-       WHERE ${claimable("an", { now: "$2", version: "$7", maxAttempts: "$4", retrySecs: "$5", providerSecs: "$6" })}
+       WHERE ${claimable("an", {
+         now: "$2",
+         version: "$7",
+         withFacts: "$8::boolean",
+         maxAttempts: "$4",
+         retrySecs: "$5",
+         providerSecs: "$6",
+       })}
        RETURNING claim_id::text`,
       [
         request.creativeId,
@@ -196,6 +268,7 @@ export class PgAiAttributeStore implements AiAttributeStore {
         request.retryAfterMs / 1000,
         request.providerRetryAfterMs / 1000,
         request.promptVersion,
+        request.withVideoFacts,
       ],
     );
     return claimed.rows[0]?.claim_id ?? null;
@@ -229,11 +302,21 @@ export class PgAiAttributeStore implements AiAttributeStore {
       }
       for (const row of write.rows) {
         await client.query(
-          `INSERT INTO creative_attributes (creative_id, attribute, source, value, confidence)
-           VALUES ($1, $2, 'ai', $3, $4)
+          `INSERT INTO creative_attributes (creative_id, attribute, source, value, confidence, basis, evidence)
+           VALUES ($1, $2, 'ai', $3, $4, $5, $6::jsonb)
            ON CONFLICT (creative_id, attribute, source) DO UPDATE
-             SET value = EXCLUDED.value, confidence = EXCLUDED.confidence, updated_at = now()`,
-          [write.creativeId, row.attribute, row.value, row.confidence],
+             SET value = EXCLUDED.value, confidence = EXCLUDED.confidence, basis = EXCLUDED.basis,
+                 evidence = EXCLUDED.evidence, updated_at = now()`,
+          [write.creativeId, row.attribute, row.value, row.confidence, row.basis, JSON.stringify(row.evidence)],
+        );
+      }
+      if (write.basis === "video_facts") {
+        const answered = write.rows.map((row) => row.attribute);
+        await client.query(
+          `DELETE FROM creative_attributes
+            WHERE creative_id = $1 AND source = 'ai' AND basis IS DISTINCT FROM 'video_facts'
+              AND attribute = ANY($2::text[]) AND NOT attribute = ANY($3::text[])`,
+          [write.creativeId, write.asked, answered],
         );
       }
       await client.query("COMMIT");

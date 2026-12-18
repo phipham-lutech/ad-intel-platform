@@ -723,7 +723,16 @@
       "score": "68.00",
       "label": "candidate",
       "platform_only": true,
-      "attributes": [{ "attribute": "hook_type", "value": "question", "source": "naming", "confidence": "0.950" }],
+      "attributes": [
+        {
+          "attribute": "hook_type",
+          "value": "question",
+          "source": "naming",
+          "confidence": "0.950",
+          "basis": "video_facts",
+          "evidence": [{ "at_ms": 400, "quote": "Sudden slap between two men" }]
+        }
+      ],
       "preview_url": "https://fb.me/example-preview",
       "hook_rate_by_platform": [{ "platform": "meta", "hook_rate": { "value": "1.2345", "pending": false } }],
       "platform_media": [
@@ -865,7 +874,16 @@
       "score": "68.00",
       "label": "candidate",
       "platform_only": true,
-      "attributes": [{ "attribute": "hook_type", "value": "question", "source": "naming", "confidence": "0.950" }],
+      "attributes": [
+        {
+          "attribute": "hook_type",
+          "value": "question",
+          "source": "naming",
+          "confidence": "0.950",
+          "basis": "video_facts",
+          "evidence": [{ "at_ms": 400, "quote": "Sudden slap between two men" }]
+        }
+      ],
       "preview_url": "https://fb.me/example-preview",
       "hook_rate_by_platform": [{ "platform": "meta", "hook_rate": { "value": "1.2345", "pending": false } }],
       "platform_media": [
@@ -1007,7 +1025,16 @@
       "score": "68.00",
       "label": "candidate",
       "platform_only": true,
-      "attributes": [{ "attribute": "hook_type", "value": "question", "source": "naming", "confidence": "0.950" }],
+      "attributes": [
+        {
+          "attribute": "hook_type",
+          "value": "question",
+          "source": "naming",
+          "confidence": "0.950",
+          "basis": "video_facts",
+          "evidence": [{ "at_ms": 400, "quote": "Sudden slap between two men" }]
+        }
+      ],
       "preview_url": "https://fb.me/example-preview",
       "hook_rate_by_platform": [{ "platform": "meta", "hook_rate": { "value": "1.2345", "pending": false } }],
       "platform_media": [
@@ -1240,7 +1267,16 @@
       "score": "68.00",
       "label": "candidate",
       "platform_only": true,
-      "attributes": [{ "attribute": "hook_type", "value": "question", "source": "naming", "confidence": "0.950" }],
+      "attributes": [
+        {
+          "attribute": "hook_type",
+          "value": "question",
+          "source": "naming",
+          "confidence": "0.950",
+          "basis": "video_facts",
+          "evidence": [{ "at_ms": 400, "quote": "Sudden slap between two men" }]
+        }
+      ],
       "preview_url": "https://fb.me/example-preview",
       "hook_rate_by_platform": [{ "platform": "meta", "hook_rate": { "value": "1.2345", "pending": false } }],
       "platform_media": [

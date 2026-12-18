@@ -36,12 +36,13 @@ export class MemoryAiAttributeStore implements AiAttributeStore {
   readonly analyses = new Map<string, StoredAnalysis>();
   readonly nameRatios = new Map<string, string>();
 
-  private eligible(creativeId: string, policy: RetryPolicy): boolean {
+  private eligible(creativeId: string, policy: RetryPolicy, version: string, withFacts: boolean): boolean {
     const existing = this.analyses.get(creativeId);
     if (existing === undefined) return true;
     const now = policy.now.getTime();
     if (existing.status === "in_progress") return (existing.leaseUntil?.getTime() ?? 0) <= now;
-    if (existing.status === "analyzed") return existing.write?.promptVersion !== policy.promptVersion;
+    if (existing.status === "analyzed") return existing.write?.promptVersion !== version;
+    if (existing.reason === "THUMBNAIL_UNAVAILABLE" && withFacts) return true;
     const waited = now - existing.updatedAt.getTime();
     if (existing.reason === PROVIDER_WIDE_FAILURE) return waited >= policy.providerRetryAfterMs;
     return existing.attempts < policy.maxFailedAttempts && waited >= policy.retryAfterMs;
@@ -62,7 +63,14 @@ export class MemoryAiAttributeStore implements AiAttributeStore {
 
   pickCandidates(query: CandidateQuery): Promise<AiAttributeCandidate[]> {
     const eligible = this.candidates
-      .filter((candidate) => this.eligible(candidate.creativeId, query))
+      .filter((candidate) =>
+        this.eligible(
+          candidate.creativeId,
+          query,
+          candidate.videoFacts === null ? query.promptVersions.thumbnail : query.promptVersions.videoFacts,
+          candidate.videoFacts !== null,
+        ),
+      )
       .map((candidate) =>
         this.nameRatios.has(candidate.creativeId)
           ? { ...candidate, wanted: candidate.wanted.filter((attribute) => attribute !== "aspect_ratio") }
@@ -76,7 +84,9 @@ export class MemoryAiAttributeStore implements AiAttributeStore {
   }
 
   claim(request: ClaimRequest): Promise<string | null> {
-    if (!this.eligible(request.creativeId, request)) return Promise.resolve(null);
+    if (!this.eligible(request.creativeId, request, request.promptVersion, request.withVideoFacts)) {
+      return Promise.resolve(null);
+    }
     const claimId = randomUUID();
     const existing = this.analyses.get(request.creativeId);
     this.analyses.set(request.creativeId, {

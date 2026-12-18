@@ -17,6 +17,7 @@ pub mod evidence_pack_v1;
 pub mod ingest_raw_v1;
 pub mod llm_creative_attributes_output_v1;
 pub mod llm_creative_attributes_output_v2;
+pub mod llm_creative_attributes_output_v3;
 pub mod llm_insight_output_v1;
 pub mod llm_recommendation_output_v1;
 
@@ -81,6 +82,9 @@ crate::runtime::registry! {
     },
     "llm-creative-attributes-output.v2" => llm_creative_attributes_output_v2 {
         AttributeGuess, LlmCreativeAttributesOutputV2,
+    },
+    "llm-creative-attributes-output.v3" => llm_creative_attributes_output_v3 {
+        Evidence, AttributeGuess, LlmCreativeAttributesOutputV3,
     },
     "llm-insight-output.v1" => llm_insight_output_v1 {
         InsightDraftStatementCode, InsightDraft, LlmInsightOutput,

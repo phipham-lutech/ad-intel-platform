@@ -99,6 +99,19 @@
     "coverage": "{{filled}}/{{total}} có giá trị",
     "lowConfidence": "Confidence {{value}}, dưới 0.90: không dùng để tính Lift và số của Attribute",
     "lowConfidenceLabel": "Confidence thấp",
+    "basis": {
+      "video_facts": "Video",
+      "thumbnail": "Thumbnail",
+      "text": "Text",
+      "label": "{{name}}: AI đọc từ {{basis}}, xem bằng chứng",
+      "hint": {
+        "video_facts": "AI đọc từ dữ kiện video (lời nói, chữ, cảnh, nhịp dựng) do Ads Management phân tích.",
+        "thumbnail": "AI chỉ đọc 1 ảnh Thumbnail và tên Ad: confidence tối đa 0.50, chỉ là phỏng đoán. Sẽ đọc lại khi có dữ kiện video.",
+        "text": "AI chỉ đọc tên và chữ của Ad, không xem hình."
+      },
+      "wholeVideo": "Cả video",
+      "noEvidence": "Không có bằng chứng kèm theo."
+    },
     "manualHint": "Giá trị nhập tay có ưu tiên cao nhất",
     "inputLabel": "Giá trị {{name}}",
     "saveSuccess": "Đã lưu attribute",

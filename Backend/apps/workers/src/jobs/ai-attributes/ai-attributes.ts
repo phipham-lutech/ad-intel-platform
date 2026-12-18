@@ -1,16 +1,22 @@
 import { LlmBudgetExceededError, LlmUnavailableError, type LlmGateway } from "@adintel/llm-gateway";
-import { aspectRatioFromName } from "@adintel/shared";
+import { aspectRatioFromName, videoFactsSchema } from "@adintel/shared";
 
 import { applyConfidencePolicy } from "./policy";
 import {
   ATTRIBUTES_OUTPUT_SCHEMA,
-  CREATIVE_ATTRIBUTES_PROMPT_VERSION,
+  PROMPT_VERSIONS,
+  THUMBNAIL_PROMPT_VERSION,
+  VIDEO_FACTS_PROMPT_VERSION,
   askableAttributes,
   buildAttributesInput,
+  buildVideoFactsInput,
+  type AttributesAnswer,
 } from "./prompt";
+import { MEASURED_ATTRIBUTES, measuredRows, renderVideoFacts } from "./video-facts";
 
 import type {
   AiAttributeCandidate,
+  AnalysisWrite,
   AiAttributeStore,
   AiAttributesConfig,
   AiAttributesOutcome,
@@ -19,8 +25,9 @@ import type {
   NameRatioWrite,
   RetryPolicy,
   ThumbnailFetcher,
+  VideoFactsRef,
 } from "./types";
-import type { ProviderFailureReason } from "@adintel/llm-gateway";
+import type { LlmGenerateResult, LlmInput, ProviderFailureReason } from "@adintel/llm-gateway";
 import type { AttributeCatalog } from "@adintel/shared";
 
 export const DEFAULT_AI_ATTRIBUTES_CONFIG: AiAttributesConfig = {
@@ -83,8 +90,10 @@ async function labelRatiosFromNames(store: AiAttributeStore, catalog: AttributeC
 // One tick of the ai-attributes queue (spec 8.2). It first reads aspect_ratio from ratio tokens in Creative names, then
 // picks Creatives that deserve a label (Spend at or above the threshold or Label candidate) and lack a reliable
 // Attribute, claims each one before asking the model, asks once per Creative Identity and prompt version, and keeps
-// the answer by confidence band. A spent daily budget ends the tick normally: the claim
-// is released untouched, so the Creative is picked again after the budget resets.
+// the answer by confidence band. A Creative with ready video facts is labelled from the facts (pace and hook moment
+// measured, the rest by the model with evidence quoted from the facts); one without is labelled from its thumbnail at
+// a capped confidence. A spent daily budget ends the tick normally: the claim is released untouched, so the Creative
+// is picked again after the budget resets.
 export async function runAiAttributes(deps: AiAttributesDeps): Promise<AiAttributesOutcome> {
   const config: AiAttributesConfig = { ...DEFAULT_AI_ATTRIBUTES_CONFIG, ...deps.config };
   const clock = deps.clock ?? (() => new Date());
@@ -102,7 +111,6 @@ export async function runAiAttributes(deps: AiAttributesDeps): Promise<AiAttribu
   };
   const retry = (): RetryPolicy => ({
     now: clock(),
-    promptVersion: CREATIVE_ATTRIBUTES_PROMPT_VERSION,
     maxFailedAttempts: config.maxFailedAttempts,
     retryAfterMs: config.retryAfterMs,
     providerRetryAfterMs: config.providerRetryAfterMs,
@@ -113,6 +121,7 @@ export async function runAiAttributes(deps: AiAttributesDeps): Promise<AiAttribu
     ...retry(),
     minSpendUsd: config.minSpendUsd,
     limit: config.batchSize,
+    promptVersions: PROMPT_VERSIONS,
   });
   if (candidates.length === 0) return outcome;
   let consecutiveProviderFailures = 0;
@@ -122,22 +131,17 @@ export async function runAiAttributes(deps: AiAttributesDeps): Promise<AiAttribu
     await deps.store.recordFailure(claimId, reason, clock());
   }
 
-  async function analyze(candidate: AiAttributeCandidate, claimId: string): Promise<Step> {
-    let image;
+  type Generated = { kind: "answer"; result: LlmGenerateResult<AttributesAnswer> } | Step;
+
+  async function ask(candidate: AiAttributeCandidate, claimId: string, input: LlmInput): Promise<Generated> {
     try {
-      image = await deps.fetchThumbnail(candidate.thumbnailUrl);
-    } catch {
-      warn(`ai-attributes creative=${candidate.creativeId} thumbnail unavailable`);
-      await fail(claimId, "THUMBNAIL_UNAVAILABLE");
-      return { kind: "done" };
-    }
-    let generated;
-    try {
-      generated = await deps.gateway.generate({
+      const result = await deps.gateway.generate({
         purpose: "CREATIVE_ATTRIBUTES",
-        input: buildAttributesInput(candidate, catalog, image),
+        input,
         schema: ATTRIBUTES_OUTPUT_SCHEMA,
       });
+      consecutiveProviderFailures = 0;
+      return { kind: "answer", result };
     } catch (error) {
       if (error instanceof LlmBudgetExceededError) {
         await deps.store.release(claimId);
@@ -154,29 +158,95 @@ export async function runAiAttributes(deps: AiAttributesDeps): Promise<AiAttribu
         ? { kind: "stop", reason: "provider_unavailable" }
         : { kind: "done" };
     }
-    consecutiveProviderFailures = 0;
-    const policy = applyConfidencePolicy(generated.output.attributes, candidate.wanted, catalog);
-    const saved = await deps.store.saveAnalysis({
-      creativeId: candidate.creativeId,
-      claimId,
-      aiRunId: generated.usage.runId,
-      // The version of the prompt this build sent, which is what the re-claim rule compares against.
-      promptVersion: CREATIVE_ATTRIBUTES_PROMPT_VERSION,
-      summary: summaryOf(generated.output.summary_vi),
-      rows: policy.rows,
-      applied: policy.applied,
-      queued: policy.queued,
-      discarded: policy.discarded,
-    });
+  }
+
+  async function save(write: AnalysisWrite): Promise<Step> {
+    const saved = await deps.store.saveAnalysis(write);
     if (!saved) {
-      warn(`ai-attributes creative=${candidate.creativeId} claim lost before the answer was saved`);
+      warn(`ai-attributes creative=${write.creativeId} claim lost before the answer was saved`);
       return { kind: "done" };
     }
     outcome.analyzed += 1;
-    outcome.applied += policy.applied;
-    outcome.queued += policy.queued;
-    outcome.discarded += policy.discarded;
+    outcome.applied += write.applied;
+    outcome.queued += write.queued;
+    outcome.discarded += write.discarded;
     return { kind: "done" };
+  }
+
+  async function fromThumbnail(candidate: AiAttributeCandidate, claimId: string): Promise<Step> {
+    let image;
+    try {
+      if (candidate.thumbnailUrl === null) throw new Error("no thumbnail");
+      image = await deps.fetchThumbnail(candidate.thumbnailUrl);
+    } catch {
+      warn(`ai-attributes creative=${candidate.creativeId} thumbnail unavailable`);
+      await fail(claimId, "THUMBNAIL_UNAVAILABLE");
+      return { kind: "done" };
+    }
+    const generated = await ask(candidate, claimId, buildAttributesInput(candidate, catalog, image));
+    if (generated.kind !== "answer") return generated;
+    const { output, usage } = generated.result;
+    const policy = applyConfidencePolicy(output.attributes, candidate.wanted, catalog, { basis: "thumbnail" });
+    return save({
+      creativeId: candidate.creativeId,
+      claimId,
+      aiRunId: usage.runId,
+      promptVersion: THUMBNAIL_PROMPT_VERSION,
+      basis: "thumbnail",
+      asked: candidate.wanted,
+      summary: summaryOf(output.summary_vi),
+      ...policy,
+    });
+  }
+
+  async function fromVideoFacts(candidate: AiAttributeCandidate, ref: VideoFactsRef, claimId: string): Promise<Step> {
+    const parsed = videoFactsSchema.safeParse(ref.facts);
+    if (!parsed.success) {
+      warn(
+        `ai-attributes creative=${candidate.creativeId} video facts of ${ref.externalRef} do not match the contract`,
+      );
+      await fail(claimId, "VIDEO_FACTS_INVALID");
+      return { kind: "done" };
+    }
+    const facts = parsed.data;
+    const measured = measuredRows(facts, candidate.wanted, catalog);
+    const asked = candidate.wanted.filter((attribute) => !MEASURED_ATTRIBUTES.has(attribute));
+    const base = {
+      creativeId: candidate.creativeId,
+      claimId,
+      promptVersion: VIDEO_FACTS_PROMPT_VERSION,
+      basis: "video_facts" as const,
+      asked: candidate.wanted,
+    };
+    if (asked.length === 0) {
+      return save({
+        ...base,
+        aiRunId: null,
+        summary: null,
+        rows: measured,
+        applied: measured.length,
+        queued: 0,
+        discarded: 0,
+      });
+    }
+    const rendered = renderVideoFacts(facts);
+    const generated = await ask(candidate, claimId, buildVideoFactsInput(candidate, asked, catalog, rendered));
+    if (generated.kind !== "answer") return generated;
+    const { output, usage } = generated.result;
+    const policy = applyConfidencePolicy(output.attributes, asked, catalog, {
+      basis: "video_facts",
+      renderedFacts: rendered,
+      durationMs: facts.input.duration_ms,
+    });
+    return save({
+      ...base,
+      aiRunId: usage.runId,
+      summary: summaryOf(output.summary_vi),
+      rows: [...measured, ...policy.rows],
+      applied: policy.applied + measured.length,
+      queued: policy.queued,
+      discarded: policy.discarded,
+    });
   }
 
   for (const picked of candidates) {
@@ -187,14 +257,21 @@ export async function runAiAttributes(deps: AiAttributesDeps): Promise<AiAttribu
       outcome.skipped += 1;
       continue;
     }
-    const claimId = await deps.store.claim({ ...retry(), creativeId: candidate.creativeId, leaseMs: config.leaseMs });
+    const facts = candidate.videoFacts;
+    const claimId = await deps.store.claim({
+      ...retry(),
+      creativeId: candidate.creativeId,
+      leaseMs: config.leaseMs,
+      promptVersion: facts === null ? THUMBNAIL_PROMPT_VERSION : VIDEO_FACTS_PROMPT_VERSION,
+      withVideoFacts: facts !== null,
+    });
     if (claimId === null) {
       outcome.skipped += 1;
       continue;
     }
     let step: Step;
     try {
-      step = await analyze(candidate, claimId);
+      step = facts === null ? await fromThumbnail(candidate, claimId) : await fromVideoFacts(candidate, facts, claimId);
     } catch (error) {
       await deps.store.release(claimId).catch(() => undefined);
       throw error;
