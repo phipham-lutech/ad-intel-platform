@@ -270,6 +270,67 @@ async fn rows_of_an_unknown_campaign_are_not_stored_but_the_day_is_still_synced(
     db.drop_database().await;
 }
 
+async fn open_orphan_alerts(db: &TestDb) -> Vec<serde_json::Value> {
+    sqlx::query_scalar(
+        "SELECT ref FROM data_health_alerts WHERE kind = 'orphan_campaign' AND status = 'open' \
+         ORDER BY ref ->> 'campaign_external_id'",
+    )
+    .fetch_all(&db.pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn installs_of_an_unknown_campaign_open_one_orphan_alert_that_a_rewrite_or_a_stale_batch_does_not_repeat() {
+    let Some(url) = database_url() else { return };
+    let Seeded { db, .. } = seed(&url).await;
+    let writer = PgMmpWriter::new(db.pool.clone());
+    let rows = || {
+        vec![
+            cohort("camp-1", Some(3), None),
+            cohort("camp-unknown", Some(9), None),
+            cohort("camp-idle", Some(0), None),
+        ]
+    };
+
+    let first = writer
+        .write_batch(&batch(
+            message("cohort", "2026-12-10", "p2", "2026-12-15T01:30:00+07:00"),
+            rows(),
+        ))
+        .await
+        .unwrap();
+    let again = writer
+        .write_batch(&batch(
+            message("cohort", "2026-12-10", "p3", "2026-12-15T02:30:00+07:00"),
+            rows(),
+        ))
+        .await
+        .unwrap();
+    let stale = writer
+        .write_batch(&batch(
+            message("cohort", "2026-12-10", "p1", "2026-12-14T23:30:00+07:00"),
+            vec![cohort("camp-late", Some(5), None)],
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!((first.unmatched, first.orphan_alerts), (2, 1));
+    assert_eq!(again.orphan_alerts, 0, "the alert of camp-unknown is already open");
+    assert!(stale.stale);
+    assert_eq!(stale.orphan_alerts, 0, "a skipped batch opens nothing");
+    assert_eq!(
+        open_orphan_alerts(&db).await,
+        vec![serde_json::json!({
+            "adjust_app_token": TOKEN,
+            "campaign_external_id": "camp-unknown",
+            "reason": "campaign_unknown",
+        })],
+        "a row of zero Installs has nothing to lose"
+    );
+    db.drop_database().await;
+}
+
 #[tokio::test]
 async fn active_revenue_and_skan_reach_their_own_tables_only() {
     let Some(url) = database_url() else { return };

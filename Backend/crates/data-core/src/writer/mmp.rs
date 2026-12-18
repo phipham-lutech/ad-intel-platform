@@ -1,8 +1,9 @@
 // The MMP writer: one Adjust batch (one app token, one day, one kind) is matched to our Campaigns, App and Creatives,
 // then upserted into fact_cohort_daily, fact_cohort_country_daily, fact_active_ad_revenue or fact_skan_daily with
 // ON CONFLICT ... WHERE IS DISTINCT FROM, so an unchanged payload updates nothing. The watermark of that day and kind
-// turns ok in the same transaction. A batch fetched before the one already stored is skipped. Rows that match no tracked Campaign are
-// counted and logged only: their Orphan detection is EVA-006.
+// turns ok in the same transaction. A batch fetched before the one already stored is skipped. Rows that match no
+// tracked Campaign are not stored; the same transaction opens an orphan_campaign alert for each Adjust campaign among
+// them (FR-EVA-05), so their Installs show up in Data Health instead of only in the log.
 
 use std::sync::Arc;
 
@@ -11,6 +12,7 @@ use chrono::{DateTime, FixedOffset, NaiveDate};
 use contracts::ingest_raw_v1::IngestRawKind;
 use sqlx::{PgConnection, PgPool};
 
+use crate::health::orphan;
 use crate::ingest::rows::{FactRow, NormalizedBatch};
 use crate::ingest::sink::{BatchSink, SinkError};
 use crate::normalizers::adjust::{
@@ -26,6 +28,8 @@ pub struct MmpWriteReport {
     pub matched: usize,
     pub unmatched: usize,
     pub written: u64,
+    // orphan_campaign alerts this batch opened; an alert already open for the same Adjust campaign is not counted.
+    pub orphan_alerts: u64,
     // The store already holds this day and kind from a payload fetched later: nothing was written.
     pub stale: bool,
 }
@@ -82,6 +86,7 @@ impl PgMmpWriter {
             IngestRawKind::Skan => upsert_skan(&mut tx, &resolved.skan).await?,
             other => return Err(Failure::Invalid(format!("the MMP writer cannot store a {other} batch"))),
         };
+        report.orphan_alerts = orphan::record(&mut tx, &resolved.unmatched).await?;
         mark_synced(&mut tx, plan).await?;
         tx.commit().await?;
         Ok(report)
@@ -99,6 +104,7 @@ impl BatchSink for PgMmpWriter {
             reporting_date = %batch.message.reporting_date,
             matched = report.matched,
             unmatched = report.unmatched,
+            orphan_alerts = report.orphan_alerts,
             written = report.written,
             stale = report.stale,
             "mmp batch written"
