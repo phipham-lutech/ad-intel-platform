@@ -131,6 +131,8 @@ export class RefreshingLlmGateway implements LlmGateway {
   private snapshot: Snapshot | null = null;
   private pending: Promise<DefaultLlmGateway | null> | null = null;
   private lastNotice = "";
+  // The base config is built once per provider set, so a warning it logs is not repeated on every refresh.
+  private readonly bases = new Map<string, LlmGatewayConfig>();
   private readonly logger: LlmLogger;
   private readonly ttlMs: number;
   private readonly clock: () => number;
@@ -189,7 +191,7 @@ export class RefreshingLlmGateway implements LlmGateway {
       this.notice("no LLM provider is configured");
       return null;
     }
-    const base = this.options.baseConfig([first, ...rest]);
+    const base = this.baseFor([first, ...rest]);
     const applied = applyPurposeSettings(base, settings.purposes, new Set([first, ...rest]));
     try {
       const gateway = this.create(applied.config, credentials);
@@ -200,6 +202,15 @@ export class RefreshingLlmGateway implements LlmGateway {
       this.notice(`saved AI model settings are invalid (${error.message}); using the default routing`);
       return this.create(base, credentials);
     }
+  }
+
+  private baseFor(providers: readonly [LlmProvider, ...LlmProvider[]]): LlmGatewayConfig {
+    const key = providers.join(",");
+    const cached = this.bases.get(key);
+    if (cached !== undefined) return cached;
+    const built = this.options.baseConfig(providers);
+    this.bases.set(key, built);
+    return built;
   }
 
   private create(config: LlmGatewayConfig, credentials: LlmCredentials): DefaultLlmGateway {

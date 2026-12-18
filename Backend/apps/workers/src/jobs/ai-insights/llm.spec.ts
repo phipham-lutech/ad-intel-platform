@@ -1,4 +1,4 @@
-import { LlmConfigError } from "@adintel/llm-gateway";
+import { LlmConfigError, RefreshingLlmGateway } from "@adintel/llm-gateway";
 
 import { loadAiInsightsEnv } from "./config";
 import { createInsightLlm, gatewayConfigFor } from "./llm";
@@ -51,9 +51,16 @@ describe("gatewayConfigFor", () => {
 });
 
 describe("createInsightLlm", () => {
-  it("fails a generate call, not the worker start, when no provider key is configured", () => {
+  it("fails a generate call, not the worker start, when no provider key is configured", async () => {
     const llm = createInsightLlm(store, {});
-    expect(() => llm.gateway.generate({} as never)).toThrow(LlmConfigError);
+    await expect(llm.gateway.generate({} as never)).rejects.toThrow(LlmConfigError);
+  });
+
+  it("takes a key saved in Settings when the env has none", async () => {
+    const settings = { load: () => Promise.resolve({ credentials: { gemini: "saved-0123456789" }, purposes: [] }) };
+    const llm = createInsightLlm(store, {}, undefined, settings);
+    expect(llm.gateway).toBeInstanceOf(RefreshingLlmGateway);
+    expect(llm.gateway instanceof RefreshingLlmGateway && (await llm.gateway.configured())).toBe(true);
   });
 
   it("builds a gateway when a key exists", () => {
