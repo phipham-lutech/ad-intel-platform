@@ -92,17 +92,9 @@ export async function scheduleCreativeIdentity(runtime: Pick<WorkerRuntime, "que
   );
 }
 
-// Runs the ai-attributes tick on its queue (every 5 minutes, spec 8.2). Without an LLM key the job stays off and says
-// so once at start, so the rest of the pipeline runs without it.
-export function startAiAttributes(
-  runtime: Pick<WorkerRuntime, "startQueueWorker">,
-  tick: Processor | null,
-  logger: { warn(message: string): void },
-): Worker | null {
-  if (tick === null) {
-    logger.warn("ai-attributes is off: set GEMINI_API_KEY or OPENAI_API_KEY to label Creatives");
-    return null;
-  }
+// Runs the ai-attributes tick on its queue (every 5 minutes, spec 8.2). The live tick always exists: without an LLM key
+// in Settings or the env it idles and says so once, and picks a key up on the next tick once one is saved.
+export function startAiAttributes(runtime: Pick<WorkerRuntime, "startQueueWorker">, tick: Processor): Worker {
   return runtime.startQueueWorker(AI_ATTRIBUTES_QUEUE, { tick });
 }
 
@@ -255,8 +247,7 @@ export function createIngestionHost(observability: WorkersObservability, source:
           attributesLogger.warn(message);
         },
       };
-      const attributes = startAiAttributes(runtime, liveAiAttributesTick(pool, source, attributesLog), attributesLog);
-      if (attributes !== null) workers.push(attributes);
+      workers.push(startAiAttributes(runtime, liveAiAttributesTick(pool, source, attributesLog)));
       workers.push(await startEnrichmentQueue(pool));
       await syncServedSchedulers(runtime, workers);
       observability.logger.info({ queues: workers.map((worker) => worker.name) }, "ingestion pipeline started");

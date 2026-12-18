@@ -18,8 +18,7 @@ export type RankingMetric = (typeof RANKING_METRIC_VALUES)[number];
 
 const WINNING_STATUS_VALUES = ["ready", "insufficient"] as const;
 const WINNING_REASON_VALUES = ["too_few_candidates", "hook_rate_needs_one_platform"] as const;
-const GROUP_VALUE_DESCRIPTION =
-  "Catalog slug, a hook_seconds band (0-1 to 5+) or unknown when no value is trusted";
+const GROUP_VALUE_DESCRIPTION = "Catalog slug, a hook_seconds band (0-1 to 5+) or unknown when no value is trusted";
 
 function metricProperty(description?: string): PropertyDecorator {
   return ApiProperty({ type: () => Metric, ...(description === undefined ? {} : { description }) });

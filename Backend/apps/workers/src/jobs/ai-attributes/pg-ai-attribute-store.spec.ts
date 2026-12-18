@@ -347,10 +347,13 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
         ORDER BY value`,
       [[ids.ratioToken, ids.ratioPixels, ids.ratioUnknown, ids.ratioManual]],
     );
-    expect(rows.rows).toEqual([
-      { creative_id: ids.ratioToken, value: "9x16", confidence: "0.950", version: null },
-      { creative_id: ids.ratioPixels, value: "9x16", confidence: "0.950", version: null },
-    ]);
+    expect(rows.rows).toHaveLength(2);
+    expect(rows.rows).toEqual(
+      expect.arrayContaining([
+        { creative_id: ids.ratioToken, value: "9x16", confidence: "0.950", version: null },
+        { creative_id: ids.ratioPixels, value: "9x16", confidence: "0.950", version: null },
+      ]),
+    );
     const again = await runAiAttributes(deps());
     expect(again.named).toBe(0);
   });

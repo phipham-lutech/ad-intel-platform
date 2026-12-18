@@ -105,26 +105,11 @@ describe("startAiAttributes", () => {
   it("runs the ai-attributes tick on its own queue", () => {
     const { runtime, started } = fakeRuntime();
     const tick = (): Promise<string> => Promise.resolve("ran");
-    const warnings: string[] = [];
 
-    const worker = startAiAttributes(runtime, tick, { warn: (message) => warnings.push(message) });
+    startAiAttributes(runtime, tick);
 
-    expect(worker).not.toBeNull();
     expect([...started.keys()]).toEqual(["ai-attributes"]);
     expect(started.get("ai-attributes")?.tick).toBe(tick);
-    expect(warnings).toEqual([]);
-  });
-
-  it("starts no worker and says why once when no LLM key is configured", () => {
-    const { runtime, started } = fakeRuntime();
-    const warnings: string[] = [];
-
-    const worker = startAiAttributes(runtime, null, { warn: (message) => warnings.push(message) });
-
-    expect(worker).toBeNull();
-    expect(started.size).toBe(0);
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toMatch(/GEMINI_API_KEY|OPENAI_API_KEY/);
   });
 });
 
