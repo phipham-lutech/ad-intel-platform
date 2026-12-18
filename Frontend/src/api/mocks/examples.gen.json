@@ -66,6 +66,58 @@
   },
   {
     "method": "get",
+    "path": "/ai-purpose-settings",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "purpose": "EVALUATION_EXPLAIN",
+          "provider": "anthropic",
+          "model": "claude-sonnet-5-5",
+          "effort": "low",
+          "fallback_provider": "anthropic",
+          "fallback_model": "gemini-2.5-flash",
+          "updated_at": null
+        }
+      ],
+      "models": [
+        {
+          "provider": "anthropic",
+          "model": "claude-sonnet-5-5",
+          "input_usd_per_million_tokens": "2",
+          "output_usd_per_million_tokens": "10"
+        }
+      ]
+    }
+  },
+  {
+    "method": "put",
+    "path": "/ai-purpose-settings",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "purpose": "EVALUATION_EXPLAIN",
+          "provider": "anthropic",
+          "model": "claude-sonnet-5-5",
+          "effort": "low",
+          "fallback_provider": "anthropic",
+          "fallback_model": "gemini-2.5-flash",
+          "updated_at": null
+        }
+      ],
+      "models": [
+        {
+          "provider": "anthropic",
+          "model": "claude-sonnet-5-5",
+          "input_usd_per_million_tokens": "2",
+          "output_usd_per_million_tokens": "10"
+        }
+      ]
+    }
+  },
+  {
+    "method": "get",
     "path": "/api-keys",
     "status": 200,
     "body": {

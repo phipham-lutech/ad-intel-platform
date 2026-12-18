@@ -69,6 +69,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/ai-purpose-settings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Model, effort and fallback per AI purpose, with the known models
+    get: operations["getAiPurposeSettings"];
+    // Set or reset the model of the listed AI purposes
+    put: operations["updateAiPurposeSettings"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api-keys": {
     parameters: {
       query?: never;
@@ -1038,6 +1056,53 @@ export interface components {
     };
     // @enum {string}
     AdjustTokenSource: "auto" | "manual";
+    // @description EVALUATION_EXPLAIN explains an Evaluation, INSIGHT_DRAFT drafts Insights, CREATIVE_ATTRIBUTES labels Creatives
+    // @enum {string}
+    AiPurpose: "EVALUATION_EXPLAIN" | "INSIGHT_DRAFT" | "CREATIVE_ATTRIBUTES";
+    AiPurposeSetting: {
+      // @description Anthropic output_config.effort; only when provider or fallback_provider is anthropic
+      // @example low
+      effort: components["schemas"]["LlmEffort"] | null;
+      // @example gemini-2.5-flash
+      fallback_model: string | null;
+      // @example anthropic
+      fallback_provider: components["schemas"]["LlmProvider"] | null;
+      // @example claude-sonnet-5-5
+      model: string | null;
+      // @description null resets the purpose to the built-in routing
+      // @example anthropic
+      provider: components["schemas"]["LlmProvider"] | null;
+      // @description EVALUATION_EXPLAIN explains an Evaluation, INSIGHT_DRAFT drafts Insights, CREATIVE_ATTRIBUTES labels Creatives
+      purpose: components["schemas"]["AiPurpose"];
+      // Format: date-time
+      // @example null
+      updated_at: string | null;
+    };
+    AiPurposeSettingInput: {
+      // @description Anthropic output_config.effort; only when provider or fallback_provider is anthropic
+      // @example low
+      effort: components["schemas"]["LlmEffort"] | null;
+      // @example gemini-2.5-flash
+      fallback_model: string | null;
+      // @example anthropic
+      fallback_provider: components["schemas"]["LlmProvider"] | null;
+      // @example claude-sonnet-5-5
+      model: string | null;
+      // @description null resets the purpose to the built-in routing
+      // @example anthropic
+      provider: components["schemas"]["LlmProvider"] | null;
+      // @description EVALUATION_EXPLAIN explains an Evaluation, INSIGHT_DRAFT drafts Insights, CREATIVE_ATTRIBUTES labels Creatives
+      purpose: components["schemas"]["AiPurpose"];
+    };
+    AiPurposeSettings: {
+      // @description One row per purpose, provider null = built-in routing
+      items: components["schemas"]["AiPurposeSetting"][];
+      // @description Known models and their price; another id is allowed and priced like the most expensive one
+      models: components["schemas"]["LlmModelOption"][];
+    };
+    AiPurposeSettingsInput: {
+      items: components["schemas"]["AiPurposeSettingInput"][];
+    };
     AnomalyHold: {
       // Format: uuid
       // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
@@ -1760,7 +1825,7 @@ export interface components {
       items: components["schemas"]["Credential"][];
     };
     // @enum {string}
-    CredentialProvider: "meta" | "google" | "tiktok" | "adjust" | "ads_management";
+    CredentialProvider: "meta" | "google" | "tiktok" | "adjust" | "ads_management" | "anthropic" | "gemini" | "openai";
     // @enum {string}
     CredentialStatus: "active" | "error" | "disabled";
     CurrentUser: {
@@ -2232,6 +2297,22 @@ export interface components {
       // @example 112
       without_n: number;
     };
+    // @description Anthropic output_config.effort; only when provider or fallback_provider is anthropic
+    // @enum {string}
+    LlmEffort: "low" | "medium" | "high" | "xhigh" | "max";
+    LlmModelOption: {
+      // @example 2
+      input_usd_per_million_tokens: string;
+      // @example claude-sonnet-5-5
+      model: string;
+      // @example 10
+      output_usd_per_million_tokens: string;
+      // @example anthropic
+      provider: components["schemas"]["LlmProvider"];
+    };
+    // @description null resets the purpose to the built-in routing
+    // @enum {string}
+    LlmProvider: "gemini" | "openai" | "anthropic";
     LoginRequest: {
       // Format: email
       // @example analyst@lutech.vn
@@ -2961,6 +3042,122 @@ export interface operations {
           //       "adjust_token_source": "auto"
           //     }
           "application/json": components["schemas"]["AdjustMapping"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getAiPurposeSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "purpose": "EVALUATION_EXPLAIN",
+          //           "provider": "anthropic",
+          //           "model": "claude-sonnet-5-5",
+          //           "effort": "low",
+          //           "fallback_provider": "anthropic",
+          //           "fallback_model": "gemini-2.5-flash",
+          //           "updated_at": null
+          //         }
+          //       ],
+          //       "models": [
+          //         {
+          //           "provider": "anthropic",
+          //           "model": "claude-sonnet-5-5",
+          //           "input_usd_per_million_tokens": "2",
+          //           "output_usd_per_million_tokens": "10"
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["AiPurposeSettings"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  updateAiPurposeSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AiPurposeSettingsInput"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "purpose": "EVALUATION_EXPLAIN",
+          //           "provider": "anthropic",
+          //           "model": "claude-sonnet-5-5",
+          //           "effort": "low",
+          //           "fallback_provider": "anthropic",
+          //           "fallback_model": "gemini-2.5-flash",
+          //           "updated_at": null
+          //         }
+          //       ],
+          //       "models": [
+          //         {
+          //           "provider": "anthropic",
+          //           "model": "claude-sonnet-5-5",
+          //           "input_usd_per_million_tokens": "2",
+          //           "output_usd_per_million_tokens": "10"
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["AiPurposeSettings"];
         };
       };
       // @description Error: { code, params }

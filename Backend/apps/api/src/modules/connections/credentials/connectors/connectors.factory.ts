@@ -9,6 +9,7 @@ import {
 import { AdjustConnector } from "./adjust.connector";
 import { AdsManagementConnector } from "./ads-management.connector";
 import { GoogleConnector } from "./google.connector";
+import { AnthropicConnector, ApiKeyLlmConnector } from "./llm.connector";
 import { MetaConnector } from "./meta.connector";
 import { TiktokConnector } from "./tiktok.connector";
 
@@ -36,5 +37,8 @@ export function createPlatformConnectors(deps: ConnectorDeps): PlatformConnector
     tiktok: new TiktokConnector(new TiktokClient({ fetch: deps.fetch })),
     adjust: new AdjustConnector(new AdjustClient({ fetch: deps.fetch })),
     ads_management: new AdsManagementConnector(deps.fetch),
+    anthropic: new AnthropicConnector(deps.fetch),
+    gemini: new ApiKeyLlmConnector("gemini", deps.fetch),
+    openai: new ApiKeyLlmConnector("openai", deps.fetch),
   };
 }

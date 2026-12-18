@@ -9,6 +9,7 @@ const PERMISSION = /^([a-z][a-z0-9_]{0,63})\.[a-z][a-z0-9_]*$/;
 const ROUTE_FEATURES: Readonly<Record<string, string>> = {
   "ad-accounts": "connections",
   "adjust-mappings": "connections",
+  "ai-purpose-settings": "connections",
   apps: "connections",
   credentials: "connections",
   "naming-conventions": "connections",

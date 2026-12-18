@@ -21,7 +21,16 @@ export type Monetization = (typeof MONETIZATION_VALUES)[number];
 export const ADJUST_TOKEN_SOURCE_VALUES = ["auto", "manual"] as const;
 export type AdjustTokenSource = (typeof ADJUST_TOKEN_SOURCE_VALUES)[number];
 const CREDENTIAL_STATUS_VALUES = ["active", "error", "disabled"] as const;
-const CREDENTIAL_PROVIDER_VALUES = ["meta", "google", "tiktok", "adjust", "ads_management"] as const;
+const CREDENTIAL_PROVIDER_VALUES = [
+  "meta",
+  "google",
+  "tiktok",
+  "adjust",
+  "ads_management",
+  "anthropic",
+  "gemini",
+  "openai",
+] as const;
 const NAMING_STATUS_VALUES = ["draft", "active", "retired"] as const;
 
 const STORE_ID_DESCRIPTION = "Store ID: the Google Play package on Android, the App Store number on iOS";

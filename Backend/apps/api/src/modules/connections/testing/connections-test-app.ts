@@ -2,6 +2,7 @@ import { SecretCipher } from "@adintel/platform-clients";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { Test } from "@nestjs/testing";
 
+import { MemoryAiPurposeSettingsRepository } from "./memory-ai-purpose-settings";
 import { MemoryConnectionsStore, MemoryMappingEvents } from "./memory-connections-store";
 import { scriptedConnectors } from "./scripted-connectors";
 import { API_PREFIX, configureApiPrefix } from "../../../openapi/api-prefix";
@@ -30,6 +31,7 @@ import { TWO_FACTOR_STORE } from "../../iam/two-factor/two-factor-store";
 import { TWO_FACTOR_OPTIONS } from "../../iam/two-factor/two-factor.config";
 import { TWO_FACTOR_REPOSITORY } from "../../iam/two-factor/two-factor.repository";
 import { AD_ACCOUNT_REPOSITORY } from "../ad-accounts/ad-account.repository";
+import { AI_PURPOSE_SETTINGS_REPOSITORY } from "../ai-models/ai-purpose-settings.repository";
 import { ConnectionsModule } from "../connections.module";
 import { CONNECTIONS_CLOCK, SECRET_CIPHER } from "../connections.tokens";
 import { CREDENTIAL_REPOSITORY } from "../credentials/credential.repository";
@@ -51,6 +53,7 @@ export interface RequestResult {
 export interface ConnectionsTestApp {
   app: NestFastifyApplication;
   store: MemoryConnectionsStore;
+  aiSettings: MemoryAiPurposeSettingsRepository;
   events: MemoryMappingEvents;
   connectors: ReturnType<typeof scriptedConnectors>;
   audit: MemoryAuditRepository;
@@ -68,6 +71,7 @@ export interface ConnectionsTestApp {
 
 export async function createConnectionsTestApp(options: { withCipher?: boolean } = {}): Promise<ConnectionsTestApp> {
   const store = new MemoryConnectionsStore();
+  const aiSettings = new MemoryAiPurposeSettingsRepository();
   const events = new MemoryMappingEvents();
   const connectors = scriptedConnectors();
   const cipher = new SecretCipher(CIPHER_KEY);
@@ -105,6 +109,8 @@ export async function createConnectionsTestApp(options: { withCipher?: boolean }
     .useValue({})
     .overrideProvider(CREDENTIAL_REPOSITORY)
     .useValue(store.credentialRepository)
+    .overrideProvider(AI_PURPOSE_SETTINGS_REPOSITORY)
+    .useValue(aiSettings)
     .overrideProvider(AD_ACCOUNT_REPOSITORY)
     .useValue(store.adAccountRepository)
     .overrideProvider(MAPPING_REPOSITORY)
@@ -152,6 +158,7 @@ export async function createConnectionsTestApp(options: { withCipher?: boolean }
   return {
     app,
     store,
+    aiSettings,
     events,
     connectors,
     audit,
