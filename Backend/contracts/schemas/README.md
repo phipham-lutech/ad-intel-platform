@@ -20,6 +20,7 @@ pnpm contracts:check   # CI: thất bại nếu file sinh lệch schema hoặc R
 | `llm-insight-output.v1`             | Output LLM purpose `INSIGHT_DRAFT`                                                                                |
 | `llm-creative-attributes-output.v1` | Output LLM purpose `CREATIVE_ATTRIBUTES`                                                                          |
 | `llm-creative-attributes-output.v2` | Output LLM purpose `CREATIVE_ATTRIBUTES` từ prompt `attrs-v2` (thêm `summary_vi`)                                 |
+| `llm-creative-attributes-output.v3` | Output LLM purpose `CREATIVE_ATTRIBUTES` từ prompt `attrs-v3` / `attrs-v3-thumbnail` (thêm `evidence`)            |
 | `analytics-*.v1`                    | `/internal/analytics/*`: overview, campaign-list, campaign-detail, creative-list, cohort-curve (query + response) |
 | `enrichment-creatives.v1`           | Ads Management `GET /internal/v1/creatives`                                                                       |
 
