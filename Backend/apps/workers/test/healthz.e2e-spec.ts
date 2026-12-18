@@ -24,10 +24,10 @@ describe("workers GET /healthz", () => {
 
   afterAll(async () => {
     await close();
-    for (const [name, value] of Object.entries(saved)) {
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-    }
+    if (saved.DATABASE_URL === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = saved.DATABASE_URL;
+    if (saved.REDIS_URL === undefined) delete process.env.REDIS_URL;
+    else process.env.REDIS_URL = saved.REDIS_URL;
   });
 
   it("returns 200 with status ok", async () => {
