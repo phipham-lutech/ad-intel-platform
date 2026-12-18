@@ -32,6 +32,9 @@ export function scriptedConnectors(): Record<Provider, ScriptedConnector> & Plat
     tiktok: new ScriptedConnector(),
     adjust: new ScriptedConnector(),
     ads_management: new ScriptedConnector(),
+    anthropic: new ScriptedConnector(),
+    gemini: new ScriptedConnector(),
+    openai: new ScriptedConnector(),
   };
 }
 

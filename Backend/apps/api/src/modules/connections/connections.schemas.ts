@@ -3,7 +3,16 @@ import { z } from "zod";
 import { authErrors } from "../iam/auth/auth.errors";
 import { parseBody } from "../iam/auth/auth.schemas";
 
-export const PROVIDERS = ["meta", "google", "tiktok", "adjust", "ads_management"] as const;
+export const PROVIDERS = [
+  "meta",
+  "google",
+  "tiktok",
+  "adjust",
+  "ads_management",
+  "anthropic",
+  "gemini",
+  "openai",
+] as const;
 export type Provider = (typeof PROVIDERS)[number];
 
 interface SecretShape {
@@ -23,6 +32,10 @@ export const SECRET_SHAPES: Readonly<Record<Provider, Readonly<Record<string, Se
   tiktok: { auth_code: { required: ["app_id", "app_secret", "auth_code"], optional: [] } },
   adjust: { api_token: { required: ["api_token"], optional: [] } },
   ads_management: { api_key: { required: ["base_url", "api_key"], optional: [] } },
+  // Claude through an Anthropic-compatible gateway: ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN, ANTHROPIC_CUSTOM_HEADERS.
+  anthropic: { gateway: { required: ["base_url", "auth_token"], optional: ["custom_headers"] } },
+  gemini: { api_key: { required: ["api_key"], optional: [] } },
+  openai: { api_key: { required: ["api_key"], optional: [] } },
 };
 
 const MAX_SECRET_LENGTH = 16_384;

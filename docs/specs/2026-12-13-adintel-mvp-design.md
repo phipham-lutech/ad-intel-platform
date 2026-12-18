@@ -622,7 +622,8 @@ Catalog Permission ban đầu **[Builder call]**:
 - Creative Attributes: input là thumbnail + (nếu có) 3 giây đầu video lấy từ Ad Platform; output theo danh mục enum;
   confidence ≥ 0.9 tự áp dụng, 0.7–0.9 vào hàng chờ duyệt, < 0.7 bỏ.
 - Eval set: ≥ 30 Evaluation lịch sử đã biết kết quả, chạy khi đổi model/prompt; lưu điểm theo prompt_version.
-- Temperature ≤ 0.2. Không có màn hình chat.
+- Temperature ≤ 0.2 với Gemini và OpenAI; Claude không nhận temperature mà dùng effort theo purpose
+  (ADR 0015). Không có màn hình chat.
 
 ## 13. Giao diện người dùng
 

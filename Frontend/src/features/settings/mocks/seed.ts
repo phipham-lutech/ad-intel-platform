@@ -46,6 +46,86 @@ export const SEED_CREDENTIALS: Schemas["Credential"][] = [
     rotated_at: null,
     created_at: "2026-11-02T09:10:00+07:00",
   },
+  {
+    id: id("0004"),
+    provider: "gemini",
+    kind: "api_key",
+    label: "Gemini API key",
+    status: "active",
+    last_error_code: null,
+    rotated_at: null,
+    created_at: "2026-12-18T15:00:00+07:00",
+  },
+];
+
+export const SEED_LLM_MODELS: Schemas["LlmModelOption"][] = [
+  {
+    provider: "gemini",
+    model: "gemini-2.5-flash",
+    input_usd_per_million_tokens: "0.30",
+    output_usd_per_million_tokens: "2.50",
+  },
+  {
+    provider: "openai",
+    model: "gpt-4.1-mini",
+    input_usd_per_million_tokens: "0.40",
+    output_usd_per_million_tokens: "1.60",
+  },
+  {
+    provider: "anthropic",
+    model: "claude-haiku-5-5",
+    input_usd_per_million_tokens: "0.10",
+    output_usd_per_million_tokens: "0.50",
+  },
+  {
+    provider: "anthropic",
+    model: "claude-sonnet-5-5",
+    input_usd_per_million_tokens: "2",
+    output_usd_per_million_tokens: "10",
+  },
+  {
+    provider: "anthropic",
+    model: "claude-opus-5-5",
+    input_usd_per_million_tokens: "4",
+    output_usd_per_million_tokens: "20",
+  },
+  {
+    provider: "anthropic",
+    model: "claude-fable-5-2",
+    input_usd_per_million_tokens: "8",
+    output_usd_per_million_tokens: "40",
+  },
+];
+
+// INSIGHT_DRAFT goes to Claude while only Gemini has a credential, so the page shows its warning.
+export const SEED_AI_PURPOSE_SETTINGS = (): Schemas["AiPurposeSetting"][] => [
+  {
+    purpose: "EVALUATION_EXPLAIN",
+    provider: null,
+    model: null,
+    effort: null,
+    fallback_provider: null,
+    fallback_model: null,
+    updated_at: null,
+  },
+  {
+    purpose: "INSIGHT_DRAFT",
+    provider: "anthropic",
+    model: "claude-sonnet-5-5",
+    effort: "low",
+    fallback_provider: "gemini",
+    fallback_model: "gemini-2.5-flash",
+    updated_at: "2026-12-18T15:30:00+07:00",
+  },
+  {
+    purpose: "CREATIVE_ATTRIBUTES",
+    provider: "gemini",
+    model: "gemini-2.5-flash",
+    effort: null,
+    fallback_provider: null,
+    fallback_model: null,
+    updated_at: "2026-12-18T15:30:00+07:00",
+  },
 ];
 
 export const SEED_AD_ACCOUNTS: Schemas["AdAccount"][] = [

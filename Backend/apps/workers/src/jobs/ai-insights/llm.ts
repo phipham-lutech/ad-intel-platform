@@ -1,73 +1,41 @@
 import {
-  createLlmGateway,
-  LlmConfigError,
+  defaultLlmGatewayConfig,
+  emptyLlmSettingsSource,
+  RefreshingLlmGateway,
+  SqlLlmSettingsSource,
   type AiBudgetStore,
   type AiRunStore,
+  type LlmCredentials,
   type LlmGateway,
   type LlmGatewayConfig,
-  type LlmModelRef,
   type LlmProvider,
-  type LlmPurposeConfig,
+  type LlmSettingsSource,
   type VerifierRunLog,
 } from "@adintel/llm-gateway";
+import { SecretCipher } from "@adintel/platform-clients";
 
 import { INSIGHT_DRAFT_PROMPT_VERSION } from "./prompt";
 
 import type { AiInsightsLogger } from "./ai-insights-job";
 import type { AiInsightsEnv } from "./config";
+import type { Pool } from "pg";
 
 export interface InsightLlm {
   readonly gateway: LlmGateway;
   readonly runLog: VerifierRunLog;
 }
 
-// Order of preference when both keys exist: Gemini first, OpenAI as the fallback.
-const PROVIDER_ORDER: readonly LlmProvider[] = ["gemini", "openai"];
-const DEFAULT_MODELS: Readonly<Record<LlmProvider, string>> = { gemini: "gemini-2.5-flash", openai: "gpt-4.1-mini" };
-const LOW_TEMPERATURE = 0.1;
-
-// USD per million tokens. Confirm against the provider price list before relying on cost_usd.
-const DEFAULT_PRICING: LlmGatewayConfig["pricing"] = {
-  "gemini:gemini-2.5-flash": { inputUsdPerMillionTokens: "0.30", outputUsdPerMillionTokens: "2.50" },
-  "openai:gpt-4.1-mini": { inputUsdPerMillionTokens: "0.40", outputUsdPerMillionTokens: "1.60" },
-};
-
-class UnconfiguredLlm implements LlmGateway, VerifierRunLog {
-  generate(): never {
-    throw new LlmConfigError("Chưa cấu hình GEMINI_API_KEY hoặc OPENAI_API_KEY cho workers.");
-  }
-
-  recordVerifierResult(): Promise<void> {
-    return Promise.resolve();
-  }
-}
-
-function modelRef(provider: LlmProvider): LlmModelRef {
-  return { provider, model: DEFAULT_MODELS[provider] };
-}
-
 function defaultConfig(providers: readonly [LlmProvider, ...LlmProvider[]]): LlmGatewayConfig {
-  const [primary, fallback] = providers;
-  const route = (promptVersion: string, maxTokens: number): LlmPurposeConfig => ({
-    ...modelRef(primary),
-    ...(fallback === undefined ? {} : { fallback: modelRef(fallback) }),
-    temperature: LOW_TEMPERATURE,
-    maxTokens,
-    promptVersion,
+  return defaultLlmGatewayConfig(providers, {
+    // Not used by this job; the API and the attribute job set their own prompt versions where they call the gateway.
+    EVALUATION_EXPLAIN: { promptVersion: "eval-explain-v1", maxTokens: 2048 },
+    INSIGHT_DRAFT: { promptVersion: INSIGHT_DRAFT_PROMPT_VERSION, maxTokens: 1024 },
+    CREATIVE_ATTRIBUTES: { promptVersion: "attrs-v1", maxTokens: 512 },
   });
-  return {
-    purposes: {
-      // Not used by this job; the API and the attribute job set their own prompt versions where they call the gateway.
-      EVALUATION_EXPLAIN: route("eval-explain-v1", 2048),
-      INSIGHT_DRAFT: route(INSIGHT_DRAFT_PROMPT_VERSION, 1024),
-      CREATIVE_ATTRIBUTES: route("attrs-v1", 512),
-    },
-    pricing: DEFAULT_PRICING,
-  };
 }
 
 // The INSIGHT_DRAFT prompt text is fixed by the code, so its version is too: ai_runs.prompt_version must name the
-// prompt actually sent, whatever an explicit config says.
+// prompt actually sent, whatever an explicit config says. A model chosen in Settings overrides provider and model only.
 export function gatewayConfigFor(
   env: Pick<AiInsightsEnv, "LLM_GATEWAY_CONFIG_JSON">,
   providers: readonly [LlmProvider, ...LlmProvider[]],
@@ -88,24 +56,36 @@ export function gatewayConfigFor(
   };
 }
 
+export function envLlmCredentials(env: Pick<AiInsightsEnv, "GEMINI_API_KEY" | "OPENAI_API_KEY">): LlmCredentials {
+  return {
+    ...(env.GEMINI_API_KEY === undefined ? {} : { gemini: env.GEMINI_API_KEY }),
+    ...(env.OPENAI_API_KEY === undefined ? {} : { openai: env.OPENAI_API_KEY }),
+  };
+}
+
+// LLM keys saved in Settings are decrypted with the CREDENTIAL_ENCRYPTION_KEY the api encrypts them with; without it
+// only ai_purpose_settings is read and the env keys apply.
+export function llmSettingsSource(
+  pool: Pick<Pool, "query">,
+  source: Record<string, string | undefined>,
+): LlmSettingsSource {
+  const key = source.CREDENTIAL_ENCRYPTION_KEY;
+  const cipher = key === undefined || key === "" ? null : new SecretCipher(key);
+  return new SqlLlmSettingsSource(pool, cipher === null ? null : (stored) => cipher.decrypt(stored));
+}
+
+// Keys and models come from Settings (credentials, ai_purpose_settings) re-read at most once a minute, with the env
+// keys and LLM_GATEWAY_CONFIG_JSON as the fallback. Without any key generate() rejects with AI_CONFIG_INVALID.
 export function createInsightLlm(
   store: AiRunStore & AiBudgetStore,
   env: Pick<AiInsightsEnv, "GEMINI_API_KEY" | "OPENAI_API_KEY" | "LLM_GATEWAY_CONFIG_JSON">,
   logger?: AiInsightsLogger,
+  settings: LlmSettingsSource = emptyLlmSettingsSource,
 ): InsightLlm {
-  const apiKeys: Partial<Record<LlmProvider, string>> = {
-    ...(env.GEMINI_API_KEY === undefined ? {} : { gemini: env.GEMINI_API_KEY }),
-    ...(env.OPENAI_API_KEY === undefined ? {} : { openai: env.OPENAI_API_KEY }),
-  };
-  const available = PROVIDER_ORDER.filter((provider) => apiKeys[provider] !== undefined);
-  const [first, ...rest] = available;
-  if (first === undefined) {
-    const unconfigured = new UnconfiguredLlm();
-    return { gateway: unconfigured, runLog: unconfigured };
-  }
-  const gateway = createLlmGateway({
-    config: gatewayConfigFor(env, [first, ...rest], logger),
-    apiKeys,
+  const gateway = new RefreshingLlmGateway({
+    source: settings,
+    envCredentials: envLlmCredentials(env),
+    baseConfig: (providers) => gatewayConfigFor(env, providers, logger),
     runs: store,
     budgets: store,
     ...(logger === undefined ? {} : { logger }),

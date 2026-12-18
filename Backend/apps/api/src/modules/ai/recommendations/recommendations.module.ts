@@ -1,4 +1,4 @@
-import { SqlLlmStore } from "@adintel/llm-gateway";
+import { SqlLlmSettingsSource, SqlLlmStore } from "@adintel/llm-gateway";
 import { Module } from "@nestjs/common";
 
 import { EVIDENCE_PACK_SOURCE, UnavailableEvidencePackSource } from "./evidence-pack.source";
@@ -8,6 +8,7 @@ import { RecommendationsController } from "./recommendations.controller";
 import { RECOMMENDATION_REPOSITORY } from "./recommendations.repository";
 import { RecommendationsService } from "./recommendations.service";
 import { loadApiEnv } from "../../../env";
+import { createCipher } from "../../connections/connections.tokens";
 import { AuthModule, PG_POOL } from "../../iam/auth/auth.module";
 
 import type { Pool } from "pg";
@@ -24,7 +25,12 @@ import type { Pool } from "pg";
     },
     {
       provide: RECOMMENDATION_LLM,
-      useFactory: (pool: Pool) => createRecommendationLlm(new SqlLlmStore(pool), loadApiEnv()),
+      useFactory: (pool: Pool) => {
+        const env = loadApiEnv();
+        const cipher = createCipher(env.CREDENTIAL_ENCRYPTION_KEY);
+        const decrypt = cipher === null ? null : (stored: string): string => cipher.decrypt(stored);
+        return createRecommendationLlm(new SqlLlmStore(pool), env, new SqlLlmSettingsSource(pool, decrypt));
+      },
       inject: [PG_POOL],
     },
     { provide: EVIDENCE_PACK_SOURCE, useClass: UnavailableEvidencePackSource },

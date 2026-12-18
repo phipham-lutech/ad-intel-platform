@@ -1,0 +1,79 @@
+{
+  "title": "Mô hình AI",
+  "intro": "Chọn provider, model, effort và fallback cho từng việc AI làm. Key của provider nằm ở mục Kết nối; thay đổi ở đây áp dụng cho API và workers trong khoảng 1 phút, không cần khởi động lại.",
+  "table": {
+    "title": "Model theo từng việc",
+    "caption": "Model theo từng việc AI",
+    "columns": {
+      "purpose": "Việc",
+      "provider": "Provider",
+      "model": "Model",
+      "effort": "Effort",
+      "fallback": "Fallback",
+      "updated": "Cập nhật"
+    },
+    "effortTip": "output_config.effort của Claude: thấp thì nhanh và rẻ, cao thì suy luận kỹ hơn và tốn token hơn",
+    "providerFor": "Provider cho {{purpose}}",
+    "modelFor": "Model cho {{purpose}}",
+    "customModelFor": "Model ID tự nhập cho {{purpose}}",
+    "effortFor": "Effort cho {{purpose}}",
+    "fallbackProviderFor": "Provider fallback cho {{purpose}}",
+    "fallbackModelFor": "Model fallback cho {{purpose}}",
+    "customFallbackFor": "Model ID fallback tự nhập cho {{purpose}}",
+    "builtIn": "Theo mặc định",
+    "notApplicable": "Chỉ dùng cho Claude",
+    "never": "Chưa đổi",
+    "empty": "Chưa tải được danh sách việc AI",
+    "emptyHint": "Thử tải lại trang sau ít phút."
+  },
+  "purposes": {
+    "EVALUATION_EXPLAIN": {
+      "name": "Giải thích Evaluation",
+      "hint": "Viết lời giải thích cho kết quả chấm Campaign và Creative"
+    },
+    "INSIGHT_DRAFT": {
+      "name": "Soạn Insight",
+      "hint": "Soạn nháp Insight từ kết quả Lift, verifier kiểm lại từng con số"
+    },
+    "CREATIVE_ATTRIBUTES": {
+      "name": "Gắn Creative Attribute",
+      "hint": "Đọc media của Creative để gắn Attribute như hook, CTA, nhịp dựng"
+    }
+  },
+  "providers": {
+    "default": "Mặc định",
+    "none": "Không có",
+    "anthropic": "Claude (gateway)",
+    "gemini": "Gemini",
+    "openai": "OpenAI"
+  },
+  "efforts": {
+    "default": "Mặc định của model",
+    "low": "low",
+    "medium": "medium",
+    "high": "high",
+    "xhigh": "xhigh",
+    "max": "max"
+  },
+  "builtInHint": "Tự chọn theo key: Gemini, OpenAI, rồi Claude",
+  "noCredential": "Chưa có credential {{provider}}; chỉ chạy nếu máy chủ có key trong env.",
+  "customModel": "Model khác…",
+  "customPlaceholder": "Ví dụ: claude-sonnet-5-5",
+  "price": "Vào ${{input}} · ra ${{output}} / 1M token",
+  "priceUnknown": "Ngoài danh mục: tính giá như model đắt nhất",
+  "pending": "{{count}} việc có thay đổi chưa lưu",
+  "reset": "Hoàn tác",
+  "save": "Lưu thay đổi",
+  "saved": "Đã lưu. API và workers dùng model mới trong khoảng 1 phút.",
+  "errors": {
+    "required": "Chọn hoặc nhập model",
+    "invalidModel": "Model ID chỉ gồm chữ, số và . _ : / -",
+    "sameAsMain": "Fallback phải khác model chính",
+    "rejected": "Máy chủ không chấp nhận giá trị này"
+  },
+  "notes": {
+    "apply": "Việc để Mặc định dùng provider đầu tiên có key, provider thứ hai làm fallback.",
+    "fixed": "Prompt version và max tokens do code cố định; ngân sách ngày theo từng việc vẫn chặn chi tiêu.",
+    "effort": "Effort chỉ gửi cho Claude; Gemini và OpenAI vẫn dùng temperature thấp (ADR 0015)."
+  }
+}

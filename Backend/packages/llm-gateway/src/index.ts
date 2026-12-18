@@ -1,3 +1,4 @@
+export * from "./adapters/anthropic";
 export * from "./adapters/gemini";
 export * from "./adapters/openai";
 export * from "./config";
@@ -5,7 +6,9 @@ export * from "./errors";
 export * from "./gateway";
 export * from "./ledger";
 export * from "./memory-ledger";
+export * from "./models";
 export * from "./redact";
+export * from "./runtime";
 export * from "./sql-store";
 export * from "./types";
 export * from "./verifier";

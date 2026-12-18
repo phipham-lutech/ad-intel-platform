@@ -21,6 +21,8 @@ const IMPLEMENTED = new Set([
   "GET /credentials",
   "POST /credentials",
   "PUT /credentials/{id}",
+  "GET /ai-purpose-settings",
+  "PUT /ai-purpose-settings",
   "GET /apps",
   "POST /apps",
   "PUT /apps/{id}",

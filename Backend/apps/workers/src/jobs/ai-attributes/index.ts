@@ -1,5 +1,6 @@
 import { SqlLlmStore } from "@adintel/llm-gateway";
 
+import { llmSettingsSource } from "../ai-insights";
 import { runAiAttributes, type AiAttributesDeps } from "./ai-attributes";
 import { loadAiAttributesConfig, loadAiAttributesEnv } from "./config";
 import { createAttributesGateway } from "./llm";
@@ -39,15 +40,21 @@ export interface AiAttributesLogger {
   warn(message: string): void;
 }
 
-// The ai-attributes tick wired to Postgres, the LLM gateway (ai_runs and ai_budgets in Postgres) and the thumbnail
-// fetcher that refuses internal hosts. null when no provider key is configured.
+export interface AiAttributesIdle {
+  readonly idle: "no_llm_provider";
+}
+
+// The ai-attributes tick wired to Postgres, the LLM gateway (ai_runs and ai_budgets in Postgres, keys and models from
+// Settings or env) and the thumbnail fetcher that refuses internal hosts. While no provider key exists anywhere the
+// tick idles, and it starts labelling within a minute of a key being saved in Settings.
 export function liveAiAttributesTick(
   pool: Pool,
   source: Record<string, string | undefined>,
   logger: AiAttributesLogger,
-): (() => Promise<AiAttributesOutcome>) | null {
-  const gateway = createAttributesGateway(new SqlLlmStore(pool), loadAiAttributesEnv(source), logger);
-  if (gateway === null) return null;
+): () => Promise<AiAttributesOutcome | AiAttributesIdle> {
+  const settings = llmSettingsSource(pool, source);
+  const gateway = createAttributesGateway(new SqlLlmStore(pool), loadAiAttributesEnv(source), logger, settings);
+  let idleNoticed = false;
   const deps: AiAttributesDeps = {
     store: new PgAiAttributeStore(pool),
     gateway,
@@ -58,6 +65,12 @@ export function liveAiAttributesTick(
     },
   };
   return async () => {
+    if (!(await gateway.configured())) {
+      if (!idleNoticed) logger.warn("ai-attributes idle: no LLM provider key in Settings or GEMINI/OPENAI_API_KEY");
+      idleNoticed = true;
+      return { idle: "no_llm_provider" };
+    }
+    idleNoticed = false;
     const outcome = await runAiAttributes(deps);
     logger.info(`ai-attributes tick ${JSON.stringify(outcome)}`);
     return outcome;

@@ -4,6 +4,10 @@ import { AD_ACCOUNT_REPOSITORY } from "./ad-accounts/ad-account.repository";
 import { AdAccountService } from "./ad-accounts/ad-account.service";
 import { AdAccountsController } from "./ad-accounts/ad-accounts.controller";
 import { PgAdAccountRepository } from "./ad-accounts/pg-ad-account-repository";
+import { AiPurposeSettingsController } from "./ai-models/ai-purpose-settings.controller";
+import { AI_PURPOSE_SETTINGS_REPOSITORY } from "./ai-models/ai-purpose-settings.repository";
+import { AiPurposeSettingsService } from "./ai-models/ai-purpose-settings.service";
+import { PgAiPurposeSettingsRepository } from "./ai-models/pg-ai-purpose-settings-repository";
 import { APP_REPOSITORY } from "./apps/app.repository";
 import { AppService } from "./apps/app.service";
 import { AppsController } from "./apps/apps.controller";
@@ -45,9 +49,16 @@ function createLogger(): { info(message: string): void; warn(message: string): v
 
 @Module({
   imports: [AuthModule],
-  controllers: [CredentialsController, AdAccountsController, AppsController, MappingsController],
+  controllers: [
+    CredentialsController,
+    AdAccountsController,
+    AppsController,
+    MappingsController,
+    AiPurposeSettingsController,
+  ],
   providers: [
     CredentialService,
+    AiPurposeSettingsService,
     AdAccountService,
     AppService,
     RevenueSettingsService,
@@ -56,6 +67,11 @@ function createLogger(): { info(message: string): void; warn(message: string): v
     { provide: CONNECTIONS_CLOCK, useFactory: (): Clock => () => new Date() },
     { provide: SECRET_CIPHER, useFactory: () => createCipher(loadApiEnv().CREDENTIAL_ENCRYPTION_KEY) },
     { provide: CREDENTIAL_REPOSITORY, useFactory: (pool: Pool) => new PgCredentialRepository(pool), inject: [PG_POOL] },
+    {
+      provide: AI_PURPOSE_SETTINGS_REPOSITORY,
+      useFactory: (pool: Pool) => new PgAiPurposeSettingsRepository(pool),
+      inject: [PG_POOL],
+    },
     { provide: AD_ACCOUNT_REPOSITORY, useFactory: (pool: Pool) => new PgAdAccountRepository(pool), inject: [PG_POOL] },
     { provide: APP_REPOSITORY, useFactory: (pool: Pool) => new PgAppRepository(pool), inject: [PG_POOL] },
     {

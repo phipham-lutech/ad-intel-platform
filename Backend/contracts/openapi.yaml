@@ -197,6 +197,92 @@ paths:
       summary: Set the Adjust app token of an App
       tags:
         - catalog
+  /ai-purpose-settings:
+    get:
+      operationId: getAiPurposeSettings
+      parameters: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiPurposeSettings"
+              example:
+                items:
+                  - purpose: EVALUATION_EXPLAIN
+                    provider: anthropic
+                    model: claude-sonnet-5-5
+                    effort: low
+                    fallback_provider: anthropic
+                    fallback_model: gemini-2.5-flash
+                    updated_at: null
+                models:
+                  - provider: anthropic
+                    model: claude-sonnet-5-5
+                    input_usd_per_million_tokens: "2"
+                    output_usd_per_million_tokens: "10"
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Model, effort and fallback per AI purpose, with the known models
+      tags:
+        - catalog
+    put:
+      operationId: updateAiPurposeSettings
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiPurposeSettingsInput"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiPurposeSettings"
+              example:
+                items:
+                  - purpose: EVALUATION_EXPLAIN
+                    provider: anthropic
+                    model: claude-sonnet-5-5
+                    effort: low
+                    fallback_provider: anthropic
+                    fallback_model: gemini-2.5-flash
+                    updated_at: null
+                models:
+                  - provider: anthropic
+                    model: claude-sonnet-5-5
+                    input_usd_per_million_tokens: "2"
+                    output_usd_per_million_tokens: "10"
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Set or reset the model of the listed AI purposes
+      tags:
+        - catalog
   /api-keys:
     get:
       operationId: listApiKeys
@@ -5160,6 +5246,133 @@ components:
       enum:
         - auto
         - manual
+    AiPurpose:
+      type: string
+      enum:
+        - EVALUATION_EXPLAIN
+        - INSIGHT_DRAFT
+        - CREATIVE_ATTRIBUTES
+      description: Explain an Evaluation, draft Insights or label Creatives
+    AiPurposeSetting:
+      type: object
+      properties:
+        purpose:
+          description: Explain an Evaluation, draft Insights or label Creatives
+          allOf:
+            - $ref: "#/components/schemas/AiPurpose"
+        provider:
+          anyOf:
+            - $ref: "#/components/schemas/LlmProvider"
+            - type: "null"
+          example: anthropic
+          description: null resets the purpose to the built-in routing
+        model:
+          type:
+            - string
+            - "null"
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$
+          example: claude-sonnet-5-5
+        effort:
+          anyOf:
+            - $ref: "#/components/schemas/LlmEffort"
+            - type: "null"
+          example: low
+          description: Anthropic output_config.effort; only when provider or fallback_provider is anthropic
+        fallback_provider:
+          anyOf:
+            - $ref: "#/components/schemas/LlmProvider"
+            - type: "null"
+          example: anthropic
+        fallback_model:
+          type:
+            - string
+            - "null"
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$
+          example: gemini-2.5-flash
+        updated_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
+      required:
+        - purpose
+        - provider
+        - model
+        - effort
+        - fallback_provider
+        - fallback_model
+        - updated_at
+    AiPurposeSettingInput:
+      type: object
+      properties:
+        purpose:
+          description: Explain an Evaluation, draft Insights or label Creatives
+          allOf:
+            - $ref: "#/components/schemas/AiPurpose"
+        provider:
+          anyOf:
+            - $ref: "#/components/schemas/LlmProvider"
+            - type: "null"
+          example: anthropic
+          description: null resets the purpose to the built-in routing
+        model:
+          type:
+            - string
+            - "null"
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$
+          example: claude-sonnet-5-5
+        effort:
+          anyOf:
+            - $ref: "#/components/schemas/LlmEffort"
+            - type: "null"
+          example: low
+          description: Anthropic output_config.effort; only when provider or fallback_provider is anthropic
+        fallback_provider:
+          anyOf:
+            - $ref: "#/components/schemas/LlmProvider"
+            - type: "null"
+          example: anthropic
+        fallback_model:
+          type:
+            - string
+            - "null"
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$
+          example: gemini-2.5-flash
+      required:
+        - purpose
+        - provider
+        - model
+        - effort
+        - fallback_provider
+        - fallback_model
+    AiPurposeSettings:
+      type: object
+      properties:
+        items:
+          description: One row per purpose, provider null = built-in routing
+          type: array
+          items:
+            $ref: "#/components/schemas/AiPurposeSetting"
+        models:
+          description: Known models and their price; another id is allowed and priced like the most expensive one
+          type: array
+          items:
+            $ref: "#/components/schemas/LlmModelOption"
+      required:
+        - items
+        - models
+    AiPurposeSettingsInput:
+      type: object
+      properties:
+        items:
+          minItems: 1
+          maxItems: 3
+          type: array
+          items:
+            $ref: "#/components/schemas/AiPurposeSettingInput"
+      required:
+        - items
     AnomalyHold:
       type: object
       properties:
@@ -6873,6 +7086,9 @@ components:
         - tiktok
         - adjust
         - ads_management
+        - anthropic
+        - gemini
+        - openai
     CredentialStatus:
       type: string
       enum:
@@ -7940,6 +8156,46 @@ components:
         - lift
         - ci_low
         - ci_high
+    LlmEffort:
+      type: string
+      enum:
+        - low
+        - medium
+        - high
+        - xhigh
+        - max
+      description: Anthropic output_config.effort; only when provider or fallback_provider is anthropic
+    LlmModelOption:
+      type: object
+      properties:
+        provider:
+          example: anthropic
+          allOf:
+            - $ref: "#/components/schemas/LlmProvider"
+        model:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$
+          example: claude-sonnet-5-5
+        input_usd_per_million_tokens:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "2"
+        output_usd_per_million_tokens:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "10"
+      required:
+        - provider
+        - model
+        - input_usd_per_million_tokens
+        - output_usd_per_million_tokens
+    LlmProvider:
+      type: string
+      enum:
+        - gemini
+        - openai
+        - anthropic
+      description: null resets the purpose to the built-in routing
     LoginRequest:
       type: object
       properties:

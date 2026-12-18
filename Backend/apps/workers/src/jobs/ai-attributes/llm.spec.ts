@@ -38,12 +38,21 @@ describe("attributesGatewayConfig", () => {
 });
 
 describe("createAttributesGateway", () => {
-  it("is null when no provider key is configured, so the job can stay off", () => {
-    expect(createAttributesGateway(store, {})).toBeNull();
+  it("reports no provider when neither the env nor Settings has a key, so the tick can idle", async () => {
+    await expect(createAttributesGateway(store, {}).configured()).resolves.toBe(false);
   });
 
-  it("builds a gateway when a key exists", () => {
-    const gateway = createAttributesGateway(store, { OPENAI_API_KEY: "sk-test-0123456789" });
-    expect(typeof gateway?.generate).toBe("function");
+  it("is configured by an env key or by a key saved in Settings", async () => {
+    await expect(createAttributesGateway(store, { OPENAI_API_KEY: "sk-test-0123456789" }).configured()).resolves.toBe(
+      true,
+    );
+    const saved = {
+      credentials: {
+        anthropic: { baseUrl: "https://gateway.example.test", authToken: "tok-0123456789", customHeaders: {} },
+      },
+      purposes: [],
+    };
+    const gateway = createAttributesGateway(store, {}, undefined, { load: () => Promise.resolve(saved) });
+    await expect(gateway.configured()).resolves.toBe(true);
   });
 });

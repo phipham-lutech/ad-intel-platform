@@ -7,7 +7,7 @@
     "replace": "Thay secret",
     "replaceFor": "Thay secret của {{label}}",
     "empty": "Chưa có credential nào",
-    "emptyHint": "Thêm credential Meta, Google Ads, TikTok, Adjust hoặc Ads Management để bắt đầu kéo dữ liệu.",
+    "emptyHint": "Thêm credential Meta, Google Ads, TikTok, Adjust, Ads Management hoặc LLM provider để bắt đầu.",
     "columns": {
       "provider": "Nền tảng",
       "label": "Tên",
@@ -28,7 +28,10 @@
     "google": "Google Ads",
     "tiktok": "TikTok",
     "adjust": "Adjust",
-    "ads_management": "Ads Management"
+    "ads_management": "Ads Management",
+    "anthropic": "Claude (gateway)",
+    "gemini": "Gemini",
+    "openai": "OpenAI"
   },
   "form": {
     "addTitle": "Thêm credential",
@@ -49,7 +52,9 @@
       "auth_code": "auth_code",
       "api_token": "Adjust API token",
       "base_url": "URL Ads Management",
-      "api_key": "API key"
+      "api_key": "API key",
+      "auth_token": "Auth token",
+      "custom_headers": "Custom headers"
     },
     "fieldHints": {
       "app_id": "Lấy trong phần cài đặt app của nền tảng",
@@ -63,7 +68,37 @@
       "invalidCustomerId": "MCC gồm 10 chữ số",
       "invalidUrl": "Nhập URL bắt đầu bằng http:// hoặc https://",
       "rejected": "Hệ thống không chấp nhận giá trị này",
-      "label": "Nhập tên gợi nhớ"
+      "label": "Nhập tên gợi nhớ",
+      "invalidGatewayUrl": "Nhập URL https:// (http:// chỉ dùng cho gateway chạy trên localhost), không kèm query",
+      "invalidHeaders": "Mỗi dòng phải có dạng Tên: Giá trị; không đặt Authorization, x-api-key, anthropic-version, Content-Type hay Host"
+    },
+    "providerFields": {
+      "anthropic": {
+        "base_url": {
+          "label": "Gateway base URL",
+          "hint": "Giá trị ANTHROPIC_BASE_URL, ví dụ https://gateway.example.com (không có /v1)"
+        },
+        "auth_token": {
+          "label": "Auth token",
+          "hint": "Giá trị ANTHROPIC_AUTH_TOKEN, gửi dạng Authorization: Bearer <token>"
+        },
+        "custom_headers": {
+          "label": "Custom headers (tuỳ chọn)",
+          "hint": "Giá trị ANTHROPIC_CUSTOM_HEADERS: mỗi dòng một header dạng Tên: Giá trị, ví dụ X-Lutech-User: <mã người dùng>"
+        }
+      },
+      "gemini": {
+        "api_key": {
+          "label": "Gemini API key",
+          "hint": "Tạo trong Google AI Studio; hệ thống thử liệt kê model để kiểm tra key"
+        }
+      },
+      "openai": {
+        "api_key": {
+          "label": "OpenAI API key",
+          "hint": "Tạo trong OpenAI Platform; hệ thống thử liệt kê model để kiểm tra key"
+        }
+      }
     }
   },
   "adAccounts": {
