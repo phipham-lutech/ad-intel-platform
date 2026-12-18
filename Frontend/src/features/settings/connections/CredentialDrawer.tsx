@@ -123,17 +123,20 @@ export function CredentialDrawer({ open, onOpenChange, existing, stepUp }: Crede
         </p>
         {spec.fields.map((field) => {
           const code = errors[field.key];
-          const hintKey = `form.fieldHints.${field.key}`;
+          // A provider can name a shared key differently (base_url is the gateway URL for Claude).
+          const own = `form.providerFields.${provider}.${field.key}`;
+          const label = t(`${own}.label`, { defaultValue: t(`form.fields.${field.key}`) });
+          const hint = t(`${own}.hint`, { defaultValue: t(`form.fieldHints.${field.key}`, { defaultValue: "" }) });
           return (
             <TextField
               key={`${provider}-${field.key}`}
-              label={t(`form.fields.${field.key}`)}
+              label={label}
               value={values[field.key] ?? ""}
               type={field.plain || field.multiline ? "text" : "password"}
               multiline={field.multiline === true}
               mono={field.mono === true}
               autoComplete="off"
-              hint={t(hintKey, { defaultValue: "" }) || undefined}
+              hint={hint || undefined}
               error={code ? t(`form.errors.${code}`) : rejectedField === field.key ? rejected : undefined}
               onChange={(next) => {
                 setValues((current) => ({ ...current, [field.key]: next }));

@@ -5,13 +5,16 @@ import { ApiError } from "../../../app/api";
 import { buildSecret, PROVIDER_SPECS, serverFieldError, specFor, validateSecret } from "./credentialSpecs";
 
 describe("credential specs", () => {
-  it("covers the five providers of the connection form", () => {
+  it("covers the ad platforms, Adjust, Ads Management and the three LLM providers", () => {
     expect(PROVIDER_SPECS.map((spec) => spec.provider)).toEqual([
       "meta",
       "google",
       "tiktok",
       "adjust",
       "ads_management",
+      "anthropic",
+      "gemini",
+      "openai",
     ]);
   });
 
@@ -22,6 +25,9 @@ describe("credential specs", () => {
       ["tiktok", "auth_code", ["app_id", "app_secret", "auth_code"]],
       ["adjust", "api_token", ["api_token"]],
       ["ads_management", "api_key", ["base_url", "api_key"]],
+      ["anthropic", "gateway", ["base_url", "auth_token", "custom_headers"]],
+      ["gemini", "api_key", ["api_key"]],
+      ["openai", "api_key", ["api_key"]],
     ]);
   });
 
@@ -63,6 +69,26 @@ describe("credential specs", () => {
     const spec = specFor("ads_management");
     expect(validateSecret(spec, { base_url: "ftp://x", api_key: "k" })).toEqual({ base_url: "invalidUrl" });
     expect(validateSecret(spec, { base_url: "https://ads.example.com", api_key: "k" })).toEqual({});
+  });
+
+  it("takes a gateway URL over https, or plain http only on localhost", () => {
+    const spec = specFor("anthropic");
+    const check = (base_url: string) => validateSecret(spec, { base_url, auth_token: "t" });
+    expect(check("https://gateway.example.com")).toEqual({});
+    expect(check("http://localhost:4000")).toEqual({});
+    expect(check("http://gateway.example.com")).toEqual({ base_url: "invalidGatewayUrl" });
+    expect(check("https://gateway.example.com/?k=1")).toEqual({ base_url: "invalidGatewayUrl" });
+    expect(validateSecret(spec, {})).toEqual({ base_url: "required", auth_token: "required" });
+  });
+
+  it("accepts custom headers as Name: Value lines and refuses reserved or malformed ones", () => {
+    const spec = specFor("anthropic");
+    const check = (custom_headers: string) =>
+      validateSecret(spec, { base_url: "https://g.example.com", auth_token: "t", custom_headers });
+    expect(check("X-Lutech-User: someone\n\nX-Team: growth")).toEqual({});
+    expect(check("X-Lutech-User someone")).toEqual({ custom_headers: "invalidHeaders" });
+    expect(check("Authorization: Bearer x")).toEqual({ custom_headers: "invalidHeaders" });
+    expect(check("X-Empty:")).toEqual({ custom_headers: "invalidHeaders" });
   });
 
   it("trims values, drops empty fields and strips dashes from the MCC", () => {

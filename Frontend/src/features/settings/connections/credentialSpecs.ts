@@ -58,6 +58,18 @@ export const PROVIDER_SPECS: readonly ProviderSpec[] = [
       { key: "api_key", mono: true },
     ],
   },
+  // Same three values as ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN and ANTHROPIC_CUSTOM_HEADERS of the gateway.
+  {
+    provider: "anthropic",
+    kind: "gateway",
+    fields: [
+      { key: "base_url", plain: true },
+      { key: "auth_token", mono: true },
+      { key: "custom_headers", multiline: true, mono: true, optional: true },
+    ],
+  },
+  { provider: "gemini", kind: "api_key", fields: [{ key: "api_key", mono: true }] },
+  { provider: "openai", kind: "api_key", fields: [{ key: "api_key", mono: true }] },
 ];
 
 export const specFor = (provider: CredentialProvider): ProviderSpec => {
@@ -65,7 +77,31 @@ export const specFor = (provider: CredentialProvider): ProviderSpec => {
   return found ?? (PROVIDER_SPECS[0] as ProviderSpec);
 };
 
-export type SecretErrorCode = "required" | "invalidJson" | "invalidCustomerId" | "invalidUrl";
+export type SecretErrorCode =
+  "required" | "invalidJson" | "invalidCustomerId" | "invalidUrl" | "invalidGatewayUrl" | "invalidHeaders";
+
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const HEADER_LINE = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+:\s*\S/;
+const RESERVED_HEADERS = new Set(["authorization", "x-api-key", "anthropic-version", "content-type", "host"]);
+
+// The token travels as a Bearer header: the API takes plain http only for a gateway on the same machine.
+const isGatewayUrl = (value: string): boolean => {
+  try {
+    const url = new URL(value);
+    const local = url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname);
+    return (url.protocol === "https:" || local) && url.search === "" && url.username === "" && url.password === "";
+  } catch {
+    return false;
+  }
+};
+
+// One "Name: Value" per line, like ANTHROPIC_CUSTOM_HEADERS; the adapter sets Authorization and the version itself.
+const areHeaderLines = (value: string): boolean =>
+  value
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "")
+    .every((line) => HEADER_LINE.test(line) && !RESERVED_HEADERS.has(line.split(":")[0]?.trim().toLowerCase() ?? ""));
 
 const isHttpUrl = (value: string): boolean => {
   try {
@@ -85,8 +121,10 @@ const isJsonObject = (value: string): boolean => {
   }
 };
 
-const checkField = (spec: SecretFieldSpec, value: string): SecretErrorCode | null => {
+const checkField = (spec: SecretFieldSpec, value: string, provider: CredentialProvider): SecretErrorCode | null => {
   if (value === "") return spec.optional ? null : "required";
+  if (provider === "anthropic" && spec.key === "base_url") return isGatewayUrl(value) ? null : "invalidGatewayUrl";
+  if (spec.key === "custom_headers" && !areHeaderLines(value)) return "invalidHeaders";
   if (spec.key === "service_account_json" && !isJsonObject(value)) return "invalidJson";
   if (spec.key === "login_customer_id" && !/^\d{10}$/.test(value.replaceAll("-", ""))) return "invalidCustomerId";
   if (spec.key === "base_url" && !isHttpUrl(value)) return "invalidUrl";
@@ -98,7 +136,7 @@ export type SecretErrors = Partial<Record<string, SecretErrorCode>>;
 export const validateSecret = (spec: ProviderSpec, values: Readonly<Record<string, string>>): SecretErrors => {
   const errors: SecretErrors = {};
   for (const field of spec.fields) {
-    const code = checkField(field, (values[field.key] ?? "").trim());
+    const code = checkField(field, (values[field.key] ?? "").trim(), spec.provider);
     if (code !== null) errors[field.key] = code;
   }
   return errors;
