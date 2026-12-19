@@ -4,6 +4,7 @@ import { parseCustomHeaders } from "./adapters/anthropic";
 import { pricingKey } from "./config";
 import { LlmConfigError } from "./errors";
 import { createLlmGateway } from "./gateway";
+import type { LlmKeyStore } from "./key-store";
 import { LLM_PROVIDER_ORDER, priceOf } from "./models";
 import { LLM_EFFORTS, LLM_PROVIDERS, LLM_PURPOSES, silentLogger } from "./types";
 
@@ -115,6 +116,8 @@ export interface RefreshingLlmGatewayOptions {
   readonly now?: () => Date;
   readonly timeoutMs?: number;
   readonly ttlMs?: number;
+  /** Kho key trong DB (ADR 0016). Provider có khoá ở đây dùng được dù không có credential cũ. */
+  readonly keys?: LlmKeyStore;
 }
 
 export const LLM_SETTINGS_TTL_MS = 60_000;
@@ -169,8 +172,10 @@ export class RefreshingLlmGateway implements LlmGateway {
 
   private async refresh(): Promise<DefaultLlmGateway | null> {
     let settings: LlmSettings;
+    let pooled: readonly LlmProvider[];
     try {
       settings = await this.options.source.load();
+      pooled = this.options.keys === undefined ? [] : await this.options.keys.pooledProviders();
     } catch {
       this.notice("llm settings could not be read; keeping the previous model routing");
       if (this.snapshot !== null) {
@@ -178,15 +183,16 @@ export class RefreshingLlmGateway implements LlmGateway {
         return this.snapshot.gateway;
       }
       settings = EMPTY_LLM_SETTINGS;
+      pooled = [];
     }
-    const gateway = this.build(settings);
+    const gateway = this.build(settings, pooled);
     this.snapshot = { loadedAt: this.clock(), gateway };
     return gateway;
   }
 
-  private build(settings: LlmSettings): DefaultLlmGateway | null {
+  private build(settings: LlmSettings, pooled: readonly LlmProvider[]): DefaultLlmGateway | null {
     const credentials = mergeLlmCredentials(settings.credentials, this.options.envCredentials);
-    const [first, ...rest] = availableLlmProviders(credentials);
+    const [first, ...rest] = LLM_PROVIDER_ORDER.filter((p) => credentials[p] !== undefined || pooled.includes(p));
     if (first === undefined) {
       this.notice("no LLM provider is configured");
       return null;
@@ -194,13 +200,13 @@ export class RefreshingLlmGateway implements LlmGateway {
     const base = this.baseFor([first, ...rest]);
     const applied = applyPurposeSettings(base, settings.purposes, new Set([first, ...rest]));
     try {
-      const gateway = this.create(applied.config, credentials);
+      const gateway = this.create(applied.config, credentials, pooled);
       this.notice(applied.warnings.join("; "));
       return gateway;
     } catch (error) {
       if (!(error instanceof LlmConfigError)) throw error;
       this.notice(`saved AI model settings are invalid (${error.message}); using the default routing`);
-      return this.create(base, credentials);
+      return this.create(base, credentials, pooled);
     }
   }
 
@@ -213,7 +219,7 @@ export class RefreshingLlmGateway implements LlmGateway {
     return built;
   }
 
-  private create(config: LlmGatewayConfig, credentials: LlmCredentials): DefaultLlmGateway {
+  private create(config: LlmGatewayConfig, credentials: LlmCredentials, pooled: readonly LlmProvider[]): DefaultLlmGateway {
     const { options } = this;
     return createLlmGateway({
       config,
@@ -228,6 +234,8 @@ export class RefreshingLlmGateway implements LlmGateway {
       ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
       ...(options.now === undefined ? {} : { now: options.now }),
       ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+      ...(options.keys === undefined ? {} : { keys: options.keys }),
+      pooledProviders: pooled,
     });
   }
 
