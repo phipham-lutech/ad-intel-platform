@@ -104,6 +104,7 @@ impl EvalJobConfig {
                 // A run reads and writes a whole App, so an event may be legitimately in flight for minutes.
                 claim_min_idle: Duration::from_secs(u64::from(number("EVAL_CLAIM_IDLE_SECONDS", 300)?)),
                 max_deliveries: number("EVAL_MAX_DELIVERIES", 5)?,
+                ..ConsumerSettings::default()
             },
             window_days: number("EVAL_WINDOW_DAYS", DEFAULT_WINDOW_DAYS)?,
             lookback_days: number("COHORT_MAX_WINDOW_DAYS", DEFAULT_LOOKBACK_DAYS)?,

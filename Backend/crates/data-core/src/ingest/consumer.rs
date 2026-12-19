@@ -15,6 +15,9 @@ pub struct ConsumerSettings {
     pub block: Duration,
     pub claim_min_idle: Duration,
     pub max_deliveries: u32,
+    // Transient failures (platform, storage or writer outages) allowed per message before it is dead-lettered. Much
+    // larger than max_deliveries, because an outage that clears on its own must not cost the data.
+    pub max_transient: u32,
 }
 
 impl Default for ConsumerSettings {
@@ -24,6 +27,7 @@ impl Default for ConsumerSettings {
             block: Duration::from_secs(2),
             claim_min_idle: Duration::from_secs(30),
             max_deliveries: 10,
+            max_transient: 200,
         }
     }
 }
@@ -131,7 +135,10 @@ impl Consumer {
     }
 
     async fn handle(&self, entry: StreamEntry, stats: &mut TickStats) {
-        if entry.delivery_count > self.settings.max_deliveries {
+        // A message that has only failed transiently is governed by the transient budget, not by delivery_count:
+        // an outage that outlasts max_deliveries must not cost the data. Only a message that keeps failing for a
+        // reason other than a transient one is ended by the delivery limit.
+        if entry.delivery_count > self.settings.max_deliveries && !self.has_transient_history(&entry).await {
             let detail = format!(
                 "delivered {} times without success, the limit is {}",
                 entry.delivery_count, self.settings.max_deliveries
@@ -152,13 +159,47 @@ impl Consumer {
                     self.dead_letter(&entry, Rejection::new(reason::SINK_REJECTED, detail), stats)
                         .await;
                 }
-                Err(SinkError::Transient(detail)) => self.leave_pending(&entry, "writer", &detail, stats),
+                Err(SinkError::Transient(detail)) => self.transient(&entry, "writer", &detail, stats).await,
             },
             Err(ProcessError::Rejected(rejection)) => self.dead_letter(&entry, rejection, stats).await,
             Err(ProcessError::Transient(transient)) => {
-                self.leave_pending(&entry, transient.stage, &transient.detail, stats);
+                self.transient(&entry, transient.stage, &transient.detail, stats).await;
             }
         }
+    }
+
+    // True when this message has already failed transiently at least once. A lookup error counts as no history, so the
+    // delivery limit still applies and the message cannot stay pending forever on a broken counter.
+    async fn has_transient_history(&self, entry: &StreamEntry) -> bool {
+        match self.bus.transient_failures(&entry.id).await {
+            Ok(count) => count > 0,
+            Err(err) => {
+                tracing::error!(id = %entry.id, %err, "could not read the transient failure count");
+                false
+            }
+        }
+    }
+
+    // A transient failure keeps the message pending and is counted on its own. Only when the outage has lasted past
+    // max_transient attempts is the message dead-lettered, with the stage and the last error as the reason.
+    async fn transient(&self, entry: &StreamEntry, stage: &str, detail: &str, stats: &mut TickStats) {
+        let attempts = match self.bus.record_transient_failure(&entry.id).await {
+            Ok(total) => total,
+            Err(err) => {
+                tracing::error!(id = %entry.id, %err, "could not count a transient failure, the message stays pending");
+                self.leave_pending(entry, stage, detail, stats);
+                return;
+            }
+        };
+        if attempts > self.settings.max_transient {
+            let rejection = Rejection::new(
+                reason::TRANSIENT_RETRIES_EXCEEDED,
+                format!("failed {attempts} times transiently, last at {stage}: {detail}"),
+            );
+            self.dead_letter(entry, rejection, stats).await;
+            return;
+        }
+        self.leave_pending(entry, stage, detail, stats);
     }
 
     async fn ack(&self, entry: &StreamEntry, stats: &mut TickStats) {

@@ -162,6 +162,7 @@ impl RollupRuntime {
                 block: config.block,
                 claim_min_idle: config.claim_min_idle,
                 max_deliveries: config.max_deliveries,
+                ..ConsumerSettings::default()
             },
         );
         consumer.ensure_group().await.map_err(RollupRuntimeError::Stream)?;

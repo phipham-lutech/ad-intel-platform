@@ -17,6 +17,7 @@ struct State {
     acked: Vec<String>,
     dead: Vec<(StreamEntry, DeadLetter)>,
     fail_reads: u32,
+    transient: BTreeMap<String, u32>,
 }
 
 #[derive(Default)]
@@ -110,6 +111,7 @@ impl StreamBus for MemoryBus {
 
     async fn ack(&self, id: &str) -> Result<(), BusError> {
         let mut state = self.state.lock().expect("bus lock");
+        state.transient.remove(id);
         if state.pending.remove(id).is_some() {
             state.acked.push(id.to_owned());
         }
@@ -118,8 +120,27 @@ impl StreamBus for MemoryBus {
 
     async fn dead_letter(&self, entry: &StreamEntry, letter: &DeadLetter) -> Result<(), BusError> {
         let mut state = self.state.lock().expect("bus lock");
+        state.transient.remove(&entry.id);
         state.pending.remove(&entry.id);
         state.dead.push((entry.clone(), letter.clone()));
         Ok(())
+    }
+
+    async fn transient_failures(&self, id: &str) -> Result<u32, BusError> {
+        Ok(self
+            .state
+            .lock()
+            .expect("bus lock")
+            .transient
+            .get(id)
+            .copied()
+            .unwrap_or(0))
+    }
+
+    async fn record_transient_failure(&self, id: &str) -> Result<u32, BusError> {
+        let mut state = self.state.lock().expect("bus lock");
+        let total = state.transient.entry(id.to_owned()).or_insert(0);
+        *total += 1;
+        Ok(*total)
     }
 }

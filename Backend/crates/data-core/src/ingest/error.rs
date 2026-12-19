@@ -18,6 +18,7 @@ pub mod reason {
     pub const TIME_MAPPING_FAILED: &str = "time_mapping_failed";
     pub const SINK_REJECTED: &str = "sink_rejected";
     pub const MAX_DELIVERIES_EXCEEDED: &str = "max_deliveries_exceeded";
+    pub const TRANSIENT_RETRIES_EXCEEDED: &str = "transient_retries_exceeded";
 }
 
 pub const MAX_REPORTED_ISSUES: usize = 50;

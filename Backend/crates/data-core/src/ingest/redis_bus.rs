@@ -20,6 +20,7 @@ pub struct RedisStreamBus {
     group: String,
     consumer: String,
     dead_letter_stream: String,
+    transient_key: String,
 }
 
 fn bus_error(err: redis::RedisError) -> BusError {
@@ -50,6 +51,7 @@ impl RedisStreamBus {
             group: group.to_owned(),
             consumer: consumer.to_owned(),
             dead_letter_stream: dead_letter_stream.to_owned(),
+            transient_key: format!("{stream}.transient"),
         })
     }
 
@@ -150,11 +152,35 @@ impl StreamBus for RedisStreamBus {
 
     async fn ack(&self, id: &str) -> Result<(), BusError> {
         let mut connection = self.connection.clone();
-        let _: i64 = connection
-            .xack(&self.stream, &self.group, &[id])
+        let mut pipeline = redis::pipe();
+        pipeline
+            .atomic()
+            .cmd("XACK")
+            .arg(&self.stream)
+            .arg(&self.group)
+            .arg(id)
+            .ignore()
+            .cmd("HDEL")
+            .arg(&self.transient_key)
+            .arg(id)
+            .ignore();
+        let _: () = pipeline.query_async(&mut connection).await.map_err(bus_error)?;
+        Ok(())
+    }
+
+    async fn transient_failures(&self, id: &str) -> Result<u32, BusError> {
+        let mut connection = self.connection.clone();
+        let count: Option<u32> = connection.hget(&self.transient_key, id).await.map_err(bus_error)?;
+        Ok(count.unwrap_or(0))
+    }
+
+    async fn record_transient_failure(&self, id: &str) -> Result<u32, BusError> {
+        let mut connection = self.connection.clone();
+        let total: u32 = connection
+            .hincr(&self.transient_key, id, 1_u32)
             .await
             .map_err(bus_error)?;
-        Ok(())
+        Ok(total)
     }
 
     async fn dead_letter(&self, entry: &StreamEntry, letter: &DeadLetter) -> Result<(), BusError> {
@@ -195,8 +221,17 @@ impl StreamBus for RedisStreamBus {
         }
         let mut ack = redis::cmd("XACK");
         ack.arg(&self.stream).arg(&self.group).arg(&entry.id);
+        let mut forget = redis::cmd("HDEL");
+        forget.arg(&self.transient_key).arg(&entry.id);
         let mut pipeline = redis::pipe();
-        pipeline.atomic().add_command(add).ignore().add_command(ack).ignore();
+        pipeline
+            .atomic()
+            .add_command(add)
+            .ignore()
+            .add_command(ack)
+            .ignore()
+            .add_command(forget)
+            .ignore();
         let _: () = pipeline.query_async(&mut connection).await.map_err(bus_error)?;
         Ok(())
     }

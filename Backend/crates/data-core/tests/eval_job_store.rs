@@ -705,6 +705,7 @@ async fn a_cohort_batch_event_writes_the_evaluations_once_even_when_it_arrives_t
             block: std::time::Duration::from_millis(1),
             claim_min_idle: std::time::Duration::from_millis(1),
             max_deliveries: 3,
+            ..ConsumerSettings::default()
         },
     );
     // 20:00 UTC on 14 Dec is 03:00 on 15 Dec in the Reporting timezone.

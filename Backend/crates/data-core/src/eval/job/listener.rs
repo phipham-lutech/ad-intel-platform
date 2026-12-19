@@ -278,6 +278,7 @@ mod tests {
                 block: Duration::from_millis(1),
                 claim_min_idle: Duration::from_millis(1),
                 max_deliveries: 3,
+                ..ConsumerSettings::default()
             },
         )
     }

@@ -57,6 +57,7 @@ pub struct IngestConfig {
     pub block: Duration,
     pub claim_min_idle: Duration,
     pub max_deliveries: u32,
+    pub max_transient: u32,
     pub max_payload_bytes: usize,
 }
 
@@ -74,6 +75,7 @@ impl fmt::Debug for IngestConfig {
             .field("block", &self.block)
             .field("claim_min_idle", &self.claim_min_idle)
             .field("max_deliveries", &self.max_deliveries)
+            .field("max_transient", &self.max_transient)
             .field("max_payload_bytes", &self.max_payload_bytes)
             .finish()
     }
@@ -121,6 +123,7 @@ impl IngestConfig {
             block: Duration::from_millis(number("INGEST_BLOCK_MS", 2_000, 1)?),
             claim_min_idle: Duration::from_millis(number("INGEST_CLAIM_IDLE_MS", 30_000, 1)?),
             max_deliveries: number("INGEST_MAX_DELIVERIES", 10, 1)?.min(u64::from(u32::MAX)) as u32,
+            max_transient: number("INGEST_MAX_TRANSIENT", 200, 1)?.min(u64::from(u32::MAX)) as u32,
             max_payload_bytes: number("INGEST_MAX_PAYLOAD_MB", 64, 1)? as usize * 1024 * 1024,
         })
     }

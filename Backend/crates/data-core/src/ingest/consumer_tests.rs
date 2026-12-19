@@ -142,6 +142,7 @@ fn harness(fx: StaticFx, max_deliveries: u32) -> Harness {
         block: std::time::Duration::from_millis(1),
         claim_min_idle: std::time::Duration::from_millis(1),
         max_deliveries,
+        ..ConsumerSettings::default()
     };
     let bus_dyn: Arc<dyn StreamBus> = bus.clone();
     let sink_dyn: Arc<dyn BatchSink> = sink.clone();
@@ -375,15 +376,12 @@ async fn a_message_that_keeps_failing_is_dead_lettered_after_the_delivery_limit(
         h.consumer.tick().await.unwrap();
         assert!(h.bus.dead_letters().is_empty());
     }
+    // A missing FX rate is transient (the daily FX job may still run), so the delivery limit no longer ends it. The
+    // message is kept pending past max_deliveries and only leaves once it has waited out the transient budget.
     h.bus.make_pending_idle();
     let last = h.consumer.tick().await.unwrap();
-    assert_eq!(last.dead_lettered, 1);
-    let (_, letter) = h.bus.dead_letters().remove(0);
-    assert_eq!(
-        (letter.code, letter.delivery_count),
-        (reason::MAX_DELIVERIES_EXCEEDED, 4)
-    );
-    assert!(h.bus.pending_ids().is_empty());
+    assert_eq!(last.dead_lettered, 0);
+    assert_eq!(h.bus.pending_ids().len(), 1);
 }
 
 #[tokio::test]
@@ -448,4 +446,44 @@ async fn a_consumer_with_metrics_counts_each_outcome_of_a_pass() {
     let text = metrics.render().unwrap();
     assert!(text.contains(r#"adintel_data_core_ingest_messages_total{outcome="acked",service="data-core"} 1"#));
     assert!(text.contains(r#"adintel_data_core_ingest_messages_total{outcome="dead_lettered",service="data-core"} 1"#));
+}
+
+#[tokio::test]
+async fn a_transient_outage_longer_than_the_delivery_limit_does_not_dead_letter_the_message() {
+    // max_deliveries is 3, so the message is claimed well past it. Only the transient budget may end it.
+    let h = harness(StaticFx::new(), 3);
+    let id = h.publish(
+        "act_1",
+        "2026-12-12",
+        &rows(&[("ad1", "2026-12-12", 1, "1", Some("USD"))]),
+    );
+    *h.sink.fail_with.lock().unwrap() = Some(SinkError::Transient("database is down".to_owned()));
+    for _ in 0..6 {
+        h.bus.make_pending_idle();
+        let stats = h.consumer.tick().await.unwrap();
+        assert_eq!(stats.dead_lettered, 0);
+    }
+    assert!(h.bus.dead_letters().is_empty());
+    assert_eq!(h.bus.pending_ids(), vec![id]);
+}
+
+#[tokio::test]
+async fn a_message_that_exhausts_the_transient_budget_is_dead_lettered_with_its_own_reason() {
+    let h = harness(StaticFx::new(), 50);
+    h.publish(
+        "act_1",
+        "2026-12-12",
+        &rows(&[("ad1", "2026-12-12", 1, "1", Some("USD"))]),
+    );
+    *h.sink.fail_with.lock().unwrap() = Some(SinkError::Transient("database is down".to_owned()));
+    // The default budget is 200 failures; the 201st ends the message.
+    for _ in 0..200 {
+        h.bus.make_pending_idle();
+        assert_eq!(h.consumer.tick().await.unwrap().dead_lettered, 0);
+    }
+    h.bus.make_pending_idle();
+    assert_eq!(h.consumer.tick().await.unwrap().dead_lettered, 1);
+    let (_, letter) = h.bus.dead_letters().remove(0);
+    assert_eq!(letter.code, reason::TRANSIENT_RETRIES_EXCEEDED);
+    assert!(letter.detail.contains("database is down"));
 }

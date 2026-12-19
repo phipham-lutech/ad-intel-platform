@@ -52,4 +52,9 @@ pub trait StreamBus: Send + Sync {
     async fn ack(&self, id: &str) -> Result<(), BusError>;
     // Copies the message and the reason to the dead-letter stream and acknowledges it, in one atomic step.
     async fn dead_letter(&self, entry: &StreamEntry, letter: &DeadLetter) -> Result<(), BusError>;
+    // Transient failures seen for this message so far. Kept apart from delivery_count so a platform or storage outage
+    // does not use up the rejection budget; it is durable so a restart does not reset it.
+    async fn transient_failures(&self, id: &str) -> Result<u32, BusError>;
+    // Records one more transient failure and returns the new total.
+    async fn record_transient_failure(&self, id: &str) -> Result<u32, BusError>;
 }
