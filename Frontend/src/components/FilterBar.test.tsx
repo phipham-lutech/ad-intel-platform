@@ -20,7 +20,7 @@ describe("FilterBar", () => {
     expect(screen.getByRole("combobox", { name: "App" })).toHaveDisplayValue("Tất cả App");
     expect(screen.getByRole("combobox", { name: "OS" })).toHaveDisplayValue("iOS");
     expect(screen.getByRole("combobox", { name: "Ad Platform" })).toHaveDisplayValue("Mọi nền tảng");
-    expect(screen.getByRole("button", { name: "Khoảng ngày: 30 ngày, từ 2026-11-13 đến 2026-12-12" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Khoảng ngày: 30 ngày, từ 2026-11-14 đến 2026-12-13" })).toBeVisible();
   });
 
   it("lists the apps passed in and the fixed OS, platform and range options", () => {
@@ -59,7 +59,7 @@ describe("FilterBar", () => {
     renderWithI18n(<FilterBar value={DEFAULT_FILTERS} onChange={vi.fn()} apps={apps} now={now} />);
     const trigger = screen.getByRole("button", { name: /^Khoảng ngày/ });
     expect(trigger).toHaveTextContent("30 ngày");
-    expect(trigger).toHaveTextContent("13/11–12/12");
+    expect(trigger).toHaveTextContent("14/11–13/12");
   });
 
   it("applies a custom day range", async () => {
@@ -98,7 +98,7 @@ describe("FilterBar", () => {
   it.each([
     ["2026-12-01", "2026-11-20", "Ngày bắt đầu phải trước hoặc trùng ngày kết thúc"],
     ["2026-08-01", "2026-12-01", "Đang chọn 123 ngày, tối đa 92 ngày"],
-    ["2026-12-01", "2026-12-13", "Ngày kết thúc muộn nhất là 2026-12-12"],
+    ["2026-12-01", "2026-12-14", "Ngày kết thúc muộn nhất là 2026-12-13"],
   ])("blocks the invalid custom range %s → %s", async (fromDay, toDay, message) => {
     const user = userEvent.setup();
     const onChange = vi.fn();

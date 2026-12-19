@@ -7,7 +7,7 @@ const BASE = { app: "all", os: "all", platform: "all", range: "30d" } as const;
 
 describe("buildCreativeQuery", () => {
   it("sends only the resolved UTC+7 window for default filters and options", () => {
-    expect(buildCreativeQuery(BASE, {}, NOW)).toEqual({ from: "2026-11-13", to: "2026-12-12" });
+    expect(buildCreativeQuery(BASE, {}, NOW)).toEqual({ from: "2026-11-14", to: "2026-12-13" });
   });
 
   it("maps global filters and list options to the contract parameter names", () => {
@@ -27,8 +27,8 @@ describe("buildCreativeQuery", () => {
       NOW,
     );
     expect(query).toEqual({
-      from: "2026-12-06",
-      to: "2026-12-12",
+      from: "2026-12-07",
+      to: "2026-12-13",
       app_id: "3f2c8a8e",
       os: "ios",
       platform: "tiktok",
@@ -46,8 +46,8 @@ describe("buildCreativeQuery", () => {
 
   it("drops blank search text and an attribute value without an attribute", () => {
     expect(buildCreativeQuery(BASE, { q: "  ", attributeValue: "question" }, NOW)).toEqual({
-      from: "2026-11-13",
-      to: "2026-12-12",
+      from: "2026-11-14",
+      to: "2026-12-13",
     });
   });
 

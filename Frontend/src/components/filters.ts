@@ -114,12 +114,13 @@ const reportingDay = (instant: Date): number => {
   return Date.UTC(part("year"), part("month") - 1, part("day"));
 };
 
+// The Mobile team reads today's figures as they arrive, so the window ends on the current reporting day.
 export const resolveRange = (range: RangePreset, now: Date = new Date()): DateWindow => {
-  const yesterday = reportingDay(now) - DAY_MS;
-  return { from: isoDay(yesterday - (dayCount(range) - 1) * DAY_MS), to: isoDay(yesterday) };
+  const today = reportingDay(now);
+  return { from: isoDay(today - (dayCount(range) - 1) * DAY_MS), to: isoDay(today) };
 };
 
-export const latestReportingDay = (now: Date = new Date()): string => isoDay(reportingDay(now) - DAY_MS);
+export const latestReportingDay = (now: Date = new Date()): string => isoDay(reportingDay(now));
 
 export const filterWindow = (filters: FilterState, now?: Date): DateWindow =>
   filters.range === "custom" && filters.window !== undefined

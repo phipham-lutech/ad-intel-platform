@@ -29,8 +29,8 @@ const NOW = new Date("2026-12-13T02:15:00Z");
 describe("query builders", () => {
   it("omits default filters and always sends the resolved UTC+7 window", () => {
     expect(buildCampaignQuery({ app: "all", os: "all", platform: "all", range: "30d" }, {}, NOW)).toEqual({
-      from: "2026-11-13",
-      to: "2026-12-12",
+      from: "2026-11-14",
+      to: "2026-12-13",
     });
   });
 
@@ -41,8 +41,8 @@ describe("query builders", () => {
       NOW,
     );
     expect(query).toEqual({
-      from: "2026-12-06",
-      to: "2026-12-12",
+      from: "2026-12-07",
+      to: "2026-12-13",
       app_id: "3f2c8a8e",
       os: "ios",
       platform: "meta",
@@ -56,8 +56,8 @@ describe("query builders", () => {
 
   it("names the app parameter app on the overview endpoint", () => {
     expect(buildOverviewQuery({ app: "3f2c8a8e", os: "all", platform: "tiktok", range: "7d" }, NOW)).toEqual({
-      from: "2026-12-06",
-      to: "2026-12-12",
+      from: "2026-12-07",
+      to: "2026-12-13",
       app: "3f2c8a8e",
       platform: "tiktok",
     });

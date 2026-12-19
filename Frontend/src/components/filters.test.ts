@@ -71,27 +71,27 @@ describe("filtersToSearch", () => {
 });
 
 describe("resolveRange", () => {
-  it("ends yesterday in Asia/Ho_Chi_Minh and spans N days inclusive", () => {
+  it("ends today in Asia/Ho_Chi_Minh and spans N days inclusive", () => {
     const now = new Date("2026-12-13T02:15:00Z");
-    expect(resolveRange("30d", now)).toEqual({ from: "2026-11-13", to: "2026-12-12" });
-    expect(resolveRange("7d", now)).toEqual({ from: "2026-12-06", to: "2026-12-12" });
+    expect(resolveRange("30d", now)).toEqual({ from: "2026-11-14", to: "2026-12-13" });
+    expect(resolveRange("7d", now)).toEqual({ from: "2026-12-07", to: "2026-12-13" });
   });
 
   it("uses the UTC+7 calendar day, not the UTC day", () => {
     const lateUtc = new Date("2026-12-12T18:30:00Z");
-    expect(resolveRange("7d", lateUtc)).toEqual({ from: "2026-12-06", to: "2026-12-12" });
+    expect(resolveRange("7d", lateUtc)).toEqual({ from: "2026-12-07", to: "2026-12-13" });
     const earlyUtc = new Date("2026-12-12T16:30:00Z");
-    expect(resolveRange("7d", earlyUtc)).toEqual({ from: "2026-12-05", to: "2026-12-11" });
+    expect(resolveRange("7d", earlyUtc)).toEqual({ from: "2026-12-06", to: "2026-12-12" });
   });
 
   it("crosses a year boundary", () => {
-    expect(resolveRange("14d", new Date("2027-01-05T03:00:00Z"))).toEqual({ from: "2026-12-22", to: "2027-01-04" });
+    expect(resolveRange("14d", new Date("2027-01-05T03:00:00Z"))).toEqual({ from: "2026-12-23", to: "2027-01-05" });
   });
 });
 
 describe("formatRangeCaption", () => {
   it("renders dd/MM–dd/MM", () => {
-    expect(formatRangeCaption({ from: "2026-11-13", to: "2026-12-12" })).toBe("13/11–12/12");
+    expect(formatRangeCaption({ from: "2026-11-14", to: "2026-12-13" })).toBe("14/11–13/12");
   });
 });
 
@@ -122,17 +122,17 @@ describe("custom day range", () => {
   it("resolves the query window from the custom range", () => {
     expect(filterWindow({ ...DEFAULT_FILTERS, range: "custom", window: custom })).toEqual(custom);
     expect(filterWindow(DEFAULT_FILTERS, new Date("2026-12-13T02:15:00Z"))).toEqual({
-      from: "2026-11-13",
-      to: "2026-12-12",
+      from: "2026-11-14",
+      to: "2026-12-13",
     });
   });
 
   it("validates order, length and the latest reporting day", () => {
-    expect(validateWindow(custom, "2026-12-12")).toBeNull();
-    expect(validateWindow({ from: "", to: "2026-11-30" }, "2026-12-12")).toBe("required");
-    expect(validateWindow({ from: "2026-11-30", to: "2026-11-01" }, "2026-12-12")).toBe("order");
-    expect(validateWindow({ from: "2026-12-01", to: "2026-12-13" }, "2026-12-12")).toBe("future");
-    expect(validateWindow({ from: "2026-08-01", to: "2026-12-01" }, "2026-12-12")).toBe("tooLong");
-    expect(validateWindow({ from: "2026-09-02", to: "2026-12-02" }, "2026-12-12")).toBeNull();
+    expect(validateWindow(custom, "2026-12-13")).toBeNull();
+    expect(validateWindow({ from: "", to: "2026-11-30" }, "2026-12-13")).toBe("required");
+    expect(validateWindow({ from: "2026-11-30", to: "2026-11-01" }, "2026-12-13")).toBe("order");
+    expect(validateWindow({ from: "2026-12-01", to: "2026-12-14" }, "2026-12-13")).toBe("future");
+    expect(validateWindow({ from: "2026-08-01", to: "2026-12-01" }, "2026-12-13")).toBe("tooLong");
+    expect(validateWindow({ from: "2026-09-02", to: "2026-12-02" }, "2026-12-13")).toBeNull();
   });
 });
