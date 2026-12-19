@@ -21,6 +21,9 @@ Mỗi snapshot chụp bằng một script đọc-only: đếm dòng theo bước
 | 17:10:10 | `mmp-hot` lần đầu có App: `adjust_app_map` 2 dòng `auto` (token `27om3ac3widc`, `xzzwa3h837r4`). Watermark Adjust `cohort`, `cohort_country`, `active_ad_revenue` mỗi loại 16 ok (2 app × 11..18/12). `fact_cohort_daily` 332 dòng, 17.042 installs, 332/332 có `campaign_id`, **0/332 có `creative_id`** (đã biết, SPK-002). `fact_active_ad_revenue` 332, `fact_cohort_country_daily` 7.497. Tick hot 17:10 mang country: `fact_delivery_country_daily` 14.941 dòng, watermark `delivery_country` 16 ok. Mở **226 `orphan_campaign`** (F7). |
 | 17:10:27 | Sweep đóng nốt 65 `unmapped_campaign` (tổng 81 resolved, 0 open). |
 | 17:25:10-17:29:36 | `creative-identity` chạy 4 phút 26 giây: `processed 765, created 406, linked 359, failed 0`. `creatives` 406, `creative_links` 765, `agg_creative_daily` 4.296 dòng ngay sau đó. |
+| 19:25 / 22:25 | `backfill_plans` delivery `completed` lúc 19:25:10, delivery_country lúc 22:25:11 (2/2 mỗi loại), khớp ước tính. |
+| 23:00:03 | Theo yêu cầu của người dùng, session thêm một job `tick` vào queue `cohort-maturity` (jobId `manual-cohort-maturity-1797609603057`, data `{"queue":"cohort-maturity"}`). Kết quả: `planned, apps 2, jobs 2, batchDate 2026-12-18`. Các lượt kéo cohort và cohort_country 19/10..10/12 (53 ngày mỗi app), cùng country backfill 19/09..18/10, xong lúc 23:00:22-23:00:36, 0 lỗi. Batch `adjust-cohort-batch-2026-12-18` trả `published, apps 2, missing 0` lúc 23:00:29. |
+| 23:00:29 | Evaluation chạy: 473 `evaluations` (89 campaign, 384 creative), `formula_versions` 2 (mỗi App một bản), `label_history` 473, `eval_date` 18/12, cohort age d7. `fact_cohort_daily` lên 1.934 dòng (21/10..18/12, 199.674 installs, 0 có `creative_id`). `orphan_campaign` lên 408. 3 `anomaly_hold` vẫn mở (F4). |
 
 ## Phát hiện
 
@@ -171,6 +174,70 @@ Mỗi snapshot chụp bằng một script đọc-only: đếm dòng theo bước
   kéo structure tối thiểu để biết campaign thuộc account nào; (c) lưu tổng installs và revenue bị bỏ vào `ref` để
   sắp xếp; (d) cân nhắc lưu dòng không khớp vào một bucket "unattributed" theo App, để tổng App khớp Adjust.
 
+### F8. Evaluation lần đầu: 89/89 campaign `learning`, không campaign nào có score
+
+- **Bước:** 5.
+- **Thực tế (23:03):**
+  | level | n | g1 days | g2 spend | g3 installs | g4 trust | g5 stability | có score |
+  |---|---|---|---|---|---|---|---|
+  | campaign | 89 | 35 | 17 | 20 | 66 | 0 | 0 |
+  | creative | 384 | 126 | 23 | 104 | 384 | 12 | 82 |
+
+  Campaign: mọi `component_scores` (`acq`, `conv`, `rev`, `ret`, `stab`) đều null, `score` null. Các campaign qua đủ
+  g1-g3 đều trượt g4, dù cột `data_trust` = 100. Creative: 384/384 `platform_only` (do `creative_id` NULL trong
+  cohort, đã biết), 4 `candidate`, 15 `underperform`, 365 `learning`.
+- **Đã khoanh vùng:**
+  - g5 không thể qua vì `good_time_ratio` tính tỉ lệ ngày có score ≥ `good_score` trên `past_scores` cộng hôm nay
+    (`Backend/crates/data-core/src/eval/job/evaluate.rs:109-118`); score hôm nay null, nên tỉ lệ là 0.
+  - g4 trượt do `has_pending`: một trong `roas`, `cpi`, `ipm`, `retention`, `stability` là Pending
+    (`Backend/crates/data-core/src/eval/job/measure.rs:252-266`). Đã loại trừ hai nguyên nhân. (1) Thiếu dòng
+    cohort: 0/281 ngày campaign có spend (18/11..11/12) mà thiếu dòng `fact_cohort_daily`. (2) Retention: mọi key
+    `retention` đều null, nên `retention` = None chứ không phải Pending.
+  - Đã kiểm và bác bỏ: `counted_rev` NULL. Trong cửa sổ 28/11..11/12, 0/396 dòng của `com.ts.movies.xdrama` và 0/92
+    dòng của `com.watch.short.dramas` có counted revenue d7 NULL. Không dòng nào thiếu `ad_rev`, `iap_rev`,
+    `sub_rev` d7, thiếu share hay thiếu `attributed_installs`.
+- **Nguyên nhân gốc (đã xác nhận): race giữa batch-complete và writer của data-core.** Cửa sổ evaluation là 14 ngày
+  install kết thúc ở `eval_date - 7` = 28/11..11/12 (`window.rs:6`, `DEFAULT_WINDOW_DAYS = 14`). Evaluation bắt đầu
+  lúc 23:00:29.216, cùng giây batch `adjust-cohort-batch-2026-12-18` báo `published`. Lúc đó cohort của 28/11..10/12
+  **chưa được ghi**: 456/488 dòng của cửa sổ có `observed_at` sau thời điểm evaluation (dòng đầu 23:00:41, dòng cuối
+  23:10:14); chỉ 11/12 (từ `mmp-hot` lúc 17:10) có sẵn.
+  ```sql
+  with e as (select min(created_at) t from evaluations)
+  select count(*), count(*) filter (where f.observed_at > e.t) written_after_eval
+  from fact_cohort_daily f, e where f.install_date between '2026-11-28' and '2026-12-11' group by e.t;
+  -- 488 | 456
+  ```
+  Với campaign, mỗi ngày có spend mà chưa có dòng cohort bị đọc thành `PENDING_COHORT` (`measure.rs:98-118`), nên
+  ROAS, CPI, IPM và stability thành Pending, `has_pending` làm g4 trượt, score null, và g5 trượt theo. Creative
+  platform-only không đọc cohort nên không bị ảnh hưởng.
+- **Vì sao race xảy ra:** job batch là parent của các pull trong FlowProducer
+  (`Backend/apps/workers/src/pullers/adjust/start.ts:50-80`, `batch-complete.ts`). Nó hoàn tất khi các pull đã
+  **publish lên `ingest.raw`**, không phải khi data-core đã ghi xong các message đó. Ở đây có 1.292 message trong
+  stream, writer cần khoảng 10 phút. Lỗi này không riêng lần chạy tay: cron 02:00 hằng ngày có cùng thứ tự, và càng
+  nhiều App thì độ trễ của writer càng lớn.
+- **Phụ:** `component_scores.trust` = "50" ở mọi bản ghi, trong khi cột `data_trust` = 100. Cần xem hai con số này có
+  cùng nghĩa không.
+- **Hệ quả:** sau lượt evaluation đầu, màn hình campaign không có label hay score nào; chỉ creative (platform-only)
+  có xếp hạng.
+- **Mức độ:** chặn bước 5 ở cấp campaign. Evaluation hằng ngày có thể chạy trên dữ liệu cohort chưa ghi xong; label
+  sai được ghi vào `label_history`.
+- **Đề xuất:** để data-core phát trigger evaluation sau khi writer đã ghi đủ batch, thay vì workers phát khi publish
+  xong. Hai cách: (a) mỗi pull của batch mang `batch_id` và số message; writer đếm và khi đủ thì phát
+  `cohort.batch.written`, evaluation lắng nghe sự kiện đó; (b) listener evaluation, khi nhận `cohort.batch.completed`,
+  chờ tới khi watermark `adjust/cohort` của các App và ngày trong batch có `last_synced_at` ≥ `occurred_at` của
+  batch (có timeout và mở cảnh báo Data Health nếu quá hạn). Thêm một integration test: batch xong trước khi writer
+  ghi thì evaluation không được chạy trên cửa sổ thiếu. Phụ: ghi lý do Pending (metric nào, ngày nào) vào
+  `gates`/`decision` để lần sau không phải đoán. Để sửa dữ liệu `eval_date` 18/12: chạy lại `cohort-maturity`
+  (evaluation upsert theo ngày).
+
+### F4 bổ sung (23:03): hold không tự nhả sau tick stabilize
+
+3 `anomaly_hold` vẫn mở và watermark của chúng vẫn `last_synced_at` = 16:26, dù tick `delivery-stabilize` 19:55 lẽ
+ra đã kéo lại T-8..T-30 (trong đó có 21-23/11). Giả thuyết chưa kiểm: workers bỏ qua publish khi payload trùng digest
+`ingest:sha:*`, nên data-core không bao giờ thấy "lần đọc sau giống hệt", và cơ chế nhả hold (`is_consistent`) không
+có dịp chạy. Nếu đúng, hold chỉ có thể nhả bằng tay. Cần kiểm: returnvalue của job stabilize cho các ngày đó
+(`status` published hay unchanged).
+
 ### Nit. `ad_sets` không có writer
 
 Không có mã nào trong `Backend/crates/data-core/src`, `Backend/apps/workers/src` hay `Backend/apps/api/src` ghi vào
@@ -228,14 +295,17 @@ Account bật lúc 16:23, 2 account Meta (1 account thứ ba báo lỗi trên UI
 - F3: thay đổi tracking không có dòng audit; cần log API để kết luận.
 - Nit: `ad_sets` không có writer; job structure trùng; chú thích `tiers.ts` sai về mốc tick.
 
+## Cập nhật 23:05
+
+- Bước 5 đã chạy sau khi kích hoạt `cohort-maturity` thủ công: pipeline Adjust, batch và evaluation thông suốt, nhưng
+  kết quả cấp campaign rỗng (F8).
+- Backfill hoàn tất: delivery 19:25, country 22:25.
+- F4 nặng hơn dự kiến: hold không tự nhả sau stabilize.
+
 ## Chưa quan sát được
 
-- Bước 5 (evaluation, `formula_versions`, `label_history`): chỉ chạy sau `cohort-maturity` 02:00 ngày 19/12. Có thể
-  kiểm sau 02:00, hoặc người dùng tự kích hoạt `cohort-maturity`.
+- Nguyên nhân gốc F8 đã xác nhận (race batch-complete/writer); chưa kiểm lại evaluation sau khi dữ liệu đã ghi đủ.
+- Giả thuyết digest ở F4: để session riêng.
 - Bước 6 (AI attributes): tắt do `host-dev.env` không có key LLM.
-- Hold F4 có được nhả ở tick `delivery-stabilize` 19:55 hay không.
-- Backfill delivery hết (còn 19/09..28/10, khoảng 4 lượt, tới khoảng 19:25) và backfill country (chỉ bắt đầu sau khi
-  delivery xong vì thứ tự xen kẽ: delivery trước, khoảng 6 lượt nữa, tới khoảng 22:30). `backfill_plans` chưa có
-  plan nào `completed`.
 - Account thứ ba bị lỗi khi bật: chưa có thông báo lỗi.
 - Log của api, workers và data-core nằm ở terminal của người dùng, session này không đọc được.
