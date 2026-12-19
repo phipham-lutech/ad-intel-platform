@@ -294,3 +294,121 @@ export const partialKinds = ({ gaps, holds, alerts }: TruncatedLists): Set<Alert
       return alerts;
     }),
   );
+
+// Freshness: the state comes from the newest successful sync (the pipeline is alive); the lag comes from the end of the
+// newest successful hour (how far the data reaches). An hour cannot be complete before it ends, so the lag never
+// reads as zero.
+export const FRESH_MAX_MS = HOUR_MS;
+export const LATE_MAX_MS = 4 * HOUR_MS;
+
+export type FreshnessState = "fresh" | "late" | "stale" | "none";
+
+export interface FreshnessRow {
+  id: string;
+  platform: string;
+  name: string;
+  latestDate: string | null;
+  latestHour: number | null;
+  dataLagMs: number | null;
+  syncedAt: number | null;
+  state: FreshnessState;
+}
+
+export type FreshnessSortColumn = "name" | "latest" | "synced" | "lag" | "state";
+
+export interface FreshnessSort {
+  columnId: FreshnessSortColumn;
+  direction: "asc" | "desc";
+}
+
+export const freshnessStateOf = (syncedAt: number | null, now: number): FreshnessState => {
+  if (syncedAt === null) return "none";
+  const age = now - syncedAt;
+  if (age <= FRESH_MAX_MS) return "fresh";
+  if (age <= LATE_MAX_MS) return "late";
+  return "stale";
+};
+
+export const buildFreshnessRows = (items: readonly Schemas["Freshness"][], now: number): FreshnessRow[] => {
+  const rows = items.map((item): FreshnessRow => {
+    const dataEnd =
+      item.latest_ok_date !== null && item.latest_ok_hour !== null
+        ? slotTime(item.latest_ok_date, item.latest_ok_hour) + HOUR_MS
+        : null;
+    const syncedAt = item.last_synced_at === null ? null : Date.parse(item.last_synced_at);
+    return {
+      id: item.ad_account_id,
+      platform: item.platform,
+      name: item.ad_account_name,
+      latestDate: item.latest_ok_date,
+      latestHour: item.latest_ok_hour,
+      dataLagMs: dataEnd === null ? null : Math.max(0, now - dataEnd),
+      syncedAt,
+      state: freshnessStateOf(syncedAt, now),
+    };
+  });
+  return rows.sort((a, b) => (b.dataLagMs ?? Number.POSITIVE_INFINITY) - (a.dataLagMs ?? Number.POSITIVE_INFINITY));
+};
+
+export interface FreshnessSummary {
+  latestSyncMs: number | null;
+  worst: FreshnessRow | null;
+  onTime: number;
+  total: number;
+}
+
+export const summarizeFreshness = (rows: readonly FreshnessRow[]): FreshnessSummary => {
+  const synced = rows.flatMap((row) => (row.syncedAt === null ? [] : [row.syncedAt]));
+  const lagged = rows.filter((row) => row.dataLagMs !== null);
+  const worst = lagged.reduce<FreshnessRow | null>(
+    (current, row) => (current === null || (row.dataLagMs ?? 0) > (current.dataLagMs ?? 0) ? row : current),
+    null,
+  );
+  return {
+    latestSyncMs: synced.length === 0 ? null : Math.max(...synced),
+    worst,
+    onTime: rows.filter((row) => row.state === "fresh").length,
+    total: rows.length,
+  };
+};
+
+const STATE_RANK: Record<FreshnessState, number> = { none: 0, stale: 1, late: 2, fresh: 3 };
+
+const compareNullable = (a: number | null, b: number | null): number => {
+  if (a === null && b === null) return 0;
+  if (a === null) return -1;
+  if (b === null) return 1;
+  return a - b;
+};
+
+export const sortFreshnessRows = (rows: readonly FreshnessRow[], sort: FreshnessSort): FreshnessRow[] => {
+  const sign = sort.direction === "asc" ? 1 : -1;
+  const compare = (a: FreshnessRow, b: FreshnessRow): number => {
+    switch (sort.columnId) {
+      case "name":
+        return a.name.localeCompare(b.name);
+      case "latest":
+        return compareNullable(slotKeyOf(a), slotKeyOf(b));
+      case "synced":
+        return compareNullable(a.syncedAt, b.syncedAt);
+      case "lag":
+        return compareNullable(a.dataLagMs, b.dataLagMs);
+      case "state":
+        return STATE_RANK[a.state] - STATE_RANK[b.state];
+    }
+  };
+  return [...rows].sort((a, b) => sign * compare(a, b) || a.id.localeCompare(b.id));
+};
+
+const slotKeyOf = (row: FreshnessRow): number | null =>
+  row.latestDate === null || row.latestHour === null ? null : slotTime(row.latestDate, row.latestHour);
+
+// "45 phút", "2 giờ 14 phút", "3 giờ". The Vietnamese units come from the caller's locale strings.
+export const formatLag = (ms: number, units: { hour: string; minute: string }): string => {
+  const minutes = Math.round(ms / 60_000);
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return `${String(rest)} ${units.minute}`;
+  if (rest === 0) return `${String(hours)} ${units.hour}`;
+  return `${String(hours)} ${units.hour} ${String(rest)} ${units.minute}`;
+};

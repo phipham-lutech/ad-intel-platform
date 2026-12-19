@@ -90,6 +90,20 @@ export const useHealthAlerts = (): UseQueryResult<ListResult<Schemas["DataHealth
     ...REFRESH,
   });
 
+export const useFreshness = (platform: string): UseQueryResult<ListResult<Schemas["Freshness"]>, ApiError> =>
+  useQuery<ListResult<Schemas["Freshness"]>, ApiError>({
+    queryKey: [DATA_HEALTH_KEY, "freshness", platform],
+    queryFn: () =>
+      fetchAllPages(async (cursor) =>
+        unwrap(
+          await getClient().GET("/data-health/freshness", {
+            params: { query: { limit: PAGE_LIMIT, ...platformQuery(platform), ...withCursor(cursor) } },
+          }),
+        ),
+      ),
+    ...REFRESH,
+  });
+
 export const useTrackedAccounts = (platform: string): UseQueryResult<ListResult<Schemas["AdAccount"]>, ApiError> =>
   useQuery<ListResult<Schemas["AdAccount"]>, ApiError>({
     queryKey: [DATA_HEALTH_KEY, "ad-accounts", platform],

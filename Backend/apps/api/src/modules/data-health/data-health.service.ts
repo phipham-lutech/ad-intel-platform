@@ -2,13 +2,19 @@ import { Inject, Injectable } from "@nestjs/common";
 
 import { dataHealthErrors } from "./data-health.errors";
 import { DATA_HEALTH_REPOSITORY } from "./data-health.repository";
-import { alertQuerySchema, gapQuerySchema, holdQuerySchema } from "./data-health.schemas";
+import { alertQuerySchema, freshnessQuerySchema, gapQuerySchema, holdQuerySchema } from "./data-health.schemas";
 import { HOLD_EVENT_PUBLISHER } from "./hold-event.publisher";
 import { decodeCursor, toPage } from "./offset-cursor";
 import { parseId } from "../connections/connections.schemas";
 import { parseBody } from "../iam/auth/auth.schemas";
 
-import type { AlertRecord, DataHealthRepository, GapRecord, HoldRecord } from "./data-health.repository";
+import type {
+  AlertRecord,
+  DataHealthRepository,
+  FreshnessRecord,
+  GapRecord,
+  HoldRecord,
+} from "./data-health.repository";
 import type { HoldEventPublisher } from "./hold-event.publisher";
 import type { OffsetPage } from "./offset-cursor";
 import type { AuditRecorder } from "../iam/audit/audit.context";
@@ -21,6 +27,15 @@ export interface GapView {
   reporting_hour: number;
   kind: string;
   status: "pending" | "gap_retrying";
+  last_synced_at: string | null;
+}
+
+export interface FreshnessView {
+  platform: string;
+  ad_account_id: string;
+  ad_account_name: string;
+  latest_ok_date: string | null;
+  latest_ok_hour: number | null;
   last_synced_at: string | null;
 }
 
@@ -57,6 +72,17 @@ function toGap(record: GapRecord): GapView {
     reporting_hour: record.reportingHour,
     kind: record.kind,
     status: record.status,
+    last_synced_at: record.lastSyncedAt === null ? null : record.lastSyncedAt.toISOString(),
+  };
+}
+
+function toFreshness(record: FreshnessRecord): FreshnessView {
+  return {
+    platform: record.platform,
+    ad_account_id: record.adAccountId,
+    ad_account_name: record.adAccountName,
+    latest_ok_date: record.latestOkDate,
+    latest_ok_hour: record.latestOkHour,
     last_synced_at: record.lastSyncedAt === null ? null : record.lastSyncedAt.toISOString(),
   };
 }
@@ -104,6 +130,17 @@ export class DataHealthService {
       limit: query.limit + 1,
     });
     return toPage(rows, offset, query.limit, toGap);
+  }
+
+  async listFreshness(rawQuery: unknown): Promise<OffsetPage<FreshnessView>> {
+    const query = parseBody(freshnessQuerySchema, rawQuery);
+    const offset = decodeCursor(query.cursor);
+    const rows = await this.repository.listFreshness({
+      platform: query.platform,
+      offset,
+      limit: query.limit + 1,
+    });
+    return toPage(rows, offset, query.limit, toFreshness);
   }
 
   async listHolds(rawQuery: unknown): Promise<OffsetPage<HoldView>> {

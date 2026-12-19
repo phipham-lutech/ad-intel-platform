@@ -94,7 +94,39 @@
     "issuesHeader": "Số giờ cần chú ý"
   },
   "errorTitle": "Không tải được dữ liệu",
-  "updated": "Cập nhật {{time}}",
+  "freshness": {
+    "title": "Tiến độ đồng bộ theo Ad Account",
+    "caption": "Giờ dữ liệu mới nhất và thời điểm đồng bộ gần nhất của từng Ad Account đang theo dõi",
+    "loading": "Đang tải tiến độ đồng bộ…",
+    "retry": "Thử lại",
+    "emptyTitle": "Chưa có Ad Account được theo dõi",
+    "emptyDescription": "Kết nối và bật theo dõi Ad Account để xem tiến độ đồng bộ",
+    "summary": {
+      "latestSync": "Đồng bộ gần nhất",
+      "worstLag": "Trễ nhất",
+      "worstLagValue": "{{lag}} · {{name}}",
+      "onTime": "Đúng hạn",
+      "onTimeValue": "{{count}} / {{total}} tài khoản"
+    },
+    "columns": {
+      "account": "Tài khoản",
+      "latest": "Dữ liệu đến",
+      "synced": "Đồng bộ gần nhất",
+      "lag": "Độ trễ",
+      "state": "Trạng thái"
+    },
+    "state": {
+      "fresh": "Đúng hạn",
+      "late": "Trễ",
+      "stale": "Rất trễ",
+      "none": "Chưa có dữ liệu"
+    },
+    "unit": {
+      "hour": "giờ",
+      "minute": "phút"
+    }
+  },
+  "updated": "Tải lúc {{time}}",
   "heatmapWindow": "Heatmap 48 giờ · UTC+7",
   "globalNote": "Orphan Campaign, Unmapped Campaign, FX provisional và Enrichment không lọc theo Ad Platform"
 }

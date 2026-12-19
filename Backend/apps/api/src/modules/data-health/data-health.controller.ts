@@ -9,13 +9,14 @@ import {
   DataHealthAlertPage,
   DataHealthAlertQuery,
   DataHealthQuery,
+  FreshnessPage,
   GapPage,
 } from "../../openapi/contract/operations.contract";
 import { Audit } from "../iam/audit/audit.context";
 import { RequirePermission } from "../iam/rbac/access.decorators";
 import { CurrentAccess } from "../iam/rbac/current-access";
 
-import type { AlertView, GapView, HoldView } from "./data-health.service";
+import type { AlertView, FreshnessView, GapView, HoldView } from "./data-health.service";
 import type { OffsetPage } from "./offset-cursor";
 import type { AuditRecorder } from "../iam/audit/audit.context";
 import type { AccessContext } from "../iam/rbac/access-context";
@@ -31,6 +32,16 @@ export class DataHealthController {
   @Endpoint.get("gaps", { operationId: "listGaps", summary: "Missing or retrying hours", response: GapPage })
   listGaps(@Query() query: DataHealthQuery): Promise<OffsetPage<GapView>> {
     return this.health.listGaps(query);
+  }
+
+  @RequirePermission("data_health.view")
+  @Endpoint.get("freshness", {
+    operationId: "listFreshness",
+    summary: "Newest successful delivery hour and sync time per tracked Ad Account",
+    response: FreshnessPage,
+  })
+  listFreshness(@Query() query: DataHealthQuery): Promise<OffsetPage<FreshnessView>> {
+    return this.health.listFreshness(query);
   }
 
   @RequirePermission("data_health.view")

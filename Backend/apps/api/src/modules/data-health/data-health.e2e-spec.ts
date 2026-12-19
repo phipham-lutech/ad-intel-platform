@@ -89,6 +89,64 @@ describe("data health API", () => {
     });
   });
 
+  describe("freshness", () => {
+    it("lists each tracked Ad Account with its newest ok hour and sync time, null until it has one", async () => {
+      const synced = randomUUID();
+      const pending = randomUUID();
+      t.health.freshness.push(
+        {
+          platform: "meta",
+          adAccountId: synced,
+          adAccountName: "meta synced",
+          latestOkDate: "2026-12-18",
+          latestOkHour: 23,
+          lastSyncedAt: new Date("2026-12-19T03:05:00.000Z"),
+        },
+        {
+          platform: "tiktok",
+          adAccountId: pending,
+          adAccountName: "tiktok pending",
+          latestOkDate: null,
+          latestOkHour: null,
+          lastSyncedAt: null,
+        },
+      );
+
+      const all = await t.request("GET", "/data-health/freshness", { headers: operator });
+      const byPlatform = await t.request("GET", "/data-health/freshness?platform=tiktok", { headers: operator });
+
+      expect((all.body as Page<unknown>).items).toEqual([
+        {
+          platform: "meta",
+          ad_account_id: synced,
+          ad_account_name: "meta synced",
+          latest_ok_date: "2026-12-18",
+          latest_ok_hour: 23,
+          last_synced_at: "2026-12-19T03:05:00.000Z",
+        },
+        {
+          platform: "tiktok",
+          ad_account_id: pending,
+          ad_account_name: "tiktok pending",
+          latest_ok_date: null,
+          latest_ok_hour: null,
+          last_synced_at: null,
+        },
+      ]);
+      expect((byPlatform.body as Page<{ ad_account_id: string }>).items.map((row) => row.ad_account_id)).toEqual([
+        pending,
+      ]);
+    });
+
+    it("refuses a bad platform and a forged cursor", async () => {
+      const platform = await t.request("GET", "/data-health/freshness?platform=Meta!", { headers: operator });
+      const cursor = await t.request("GET", "/data-health/freshness?cursor=-1", { headers: operator });
+
+      expect(platform.body).toEqual({ code: "VALIDATION_FAILED", params: { field: "platform" } });
+      expect(cursor.body).toEqual({ code: "VALIDATION_FAILED", params: { field: "cursor" } });
+    });
+  });
+
   describe("anomaly holds", () => {
     it("lists open holds by default and released ones on request", async () => {
       const open = t.health.addHold();

@@ -102,6 +102,32 @@ const gapsAt = (now: number): Schemas["Gap"][] => [
   makeGap(GOOGLE_VN, 40, "pending", now),
 ];
 
+// One row per tracked Ad Account, covering each freshness state: on time, late, stale, and never synced.
+const freshnessAt = (now: number): Schemas["Freshness"][] => {
+  const row = (
+    account: Account,
+    latestHoursAgo: number | null,
+    syncMinutesAgo: number | null,
+  ): Schemas["Freshness"] => {
+    const slot = latestHoursAgo === null ? null : slotAt(now, latestHoursAgo);
+    return {
+      platform: account.platform,
+      ad_account_id: account.id,
+      ad_account_name: account.name,
+      latest_ok_date: slot?.reporting_date ?? null,
+      latest_ok_hour: slot?.reporting_hour ?? null,
+      last_synced_at: syncMinutesAgo === null ? null : isoAt(now, syncMinutesAgo),
+    };
+  };
+  return [
+    row(META_VN, 2, 20),
+    row(META_SEA, 14, 180),
+    row(GOOGLE_VN, 40, 360),
+    row(GOOGLE_US, 4, 45),
+    row(TIKTOK_VN, null, null),
+  ];
+};
+
 const alertsAt = (now: number): Schemas["DataHealthAlert"][] => [
   makeAlert(1, "orphan_campaign", { adjust_campaign: "bj_us_ios_0412", installs: 184 }, 95, now),
   makeAlert(2, "orphan_campaign", { adjust_campaign: "sm_vn_and_0307", installs: 41 }, 240, now),
@@ -127,6 +153,10 @@ export const createDataHealthHandlers = (root: string): HttpHandler[] => [
   http.get(`${root}/data-health/gaps`, ({ request }) => {
     const platform = new URL(request.url).searchParams.get("platform");
     return HttpResponse.json(page(gapsAt(Date.now()).filter((gap) => matches(gap.platform, platform))));
+  }),
+  http.get(`${root}/data-health/freshness`, ({ request }) => {
+    const platform = new URL(request.url).searchParams.get("platform");
+    return HttpResponse.json(page(freshnessAt(Date.now()).filter((row) => matches(row.platform, platform))));
   }),
   http.get(`${root}/data-health/anomaly-holds`, ({ request }) => {
     const params = new URL(request.url).searchParams;

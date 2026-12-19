@@ -4,6 +4,8 @@ import type {
   AlertFilter,
   AlertRecord,
   DataHealthRepository,
+  FreshnessFilter,
+  FreshnessRecord,
   GapFilter,
   GapRecord,
   HoldFilter,
@@ -29,6 +31,7 @@ export class MemoryHoldEvents implements HoldEventPublisher {
 // In-memory stand-in for the Postgres repository: the same filters and ordering over plain arrays.
 export class MemoryDataHealthStore {
   gaps: GapRecord[] = [];
+  freshness: FreshnessRecord[] = [];
   holds: HoldRecord[] = [];
   alerts: (AlertRecord & { resolvedAt?: Date })[] = [];
 
@@ -54,6 +57,7 @@ export class MemoryDataHealthStore {
 
   readonly repository: DataHealthRepository = {
     listGaps: (filter) => Promise.resolve(this.pageOf(this.filterGaps(filter), filter)),
+    listFreshness: (filter) => Promise.resolve(this.pageOf(this.filterFreshness(filter), filter)),
     listHolds: (filter) => Promise.resolve(this.pageOf(this.filterHolds(filter), filter)),
     listAlerts: (filter) => Promise.resolve(this.pageOf(this.filterAlerts(filter), filter)),
     transaction: (work) => this.transaction(work),
@@ -67,6 +71,15 @@ export class MemoryDataHealthStore {
     return this.gaps
       .filter((gap) => filter.platform === undefined || gap.platform === filter.platform)
       .filter((gap) => filter.adAccountId === undefined || gap.adAccountId === filter.adAccountId);
+  }
+
+  private filterFreshness(filter: FreshnessFilter): FreshnessRecord[] {
+    return this.freshness
+      .filter((row) => filter.platform === undefined || row.platform === filter.platform)
+      .sort(
+        (left, right) =>
+          left.adAccountName.localeCompare(right.adAccountName) || (left.adAccountId < right.adAccountId ? -1 : 1),
+      );
   }
 
   private filterHolds(filter: HoldFilter): HoldRecord[] {
