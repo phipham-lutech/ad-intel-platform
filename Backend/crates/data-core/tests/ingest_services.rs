@@ -368,15 +368,6 @@ fn s3_client(endpoint: &str, key: &str, secret: &str) -> aws_sdk_s3::Client {
     aws_sdk_s3::Client::from_conf(config)
 }
 
-async fn make_bucket(client: &aws_sdk_s3::Client, bucket: &str) {
-    client
-        .create_bucket()
-        .bucket(bucket)
-        .send()
-        .await
-        .unwrap_or_else(|err| panic!("create bucket: {err:?}"));
-}
-
 async fn put_object(client: &aws_sdk_s3::Client, bucket: &str, key: &str, bytes: Vec<u8>) {
     client
         .put_object()
@@ -388,11 +379,11 @@ async fn put_object(client: &aws_sdk_s3::Client, bucket: &str, key: &str, bytes:
         .unwrap();
 }
 
-async fn empty_and_delete(client: &aws_sdk_s3::Client, bucket: &str, keys: &[String]) {
+// The bucket is shared and may hold real data, so a test deletes only the keys it wrote and never the bucket.
+async fn delete_written(client: &aws_sdk_s3::Client, bucket: &str, keys: &[String]) {
     for key in keys {
         client.delete_object().bucket(bucket).key(key).send().await.unwrap();
     }
-    client.delete_bucket().bucket(bucket).send().await.unwrap();
 }
 
 fn r2_config(vars: &[String], bucket: &str) -> R2Config {
@@ -405,15 +396,18 @@ fn r2_config(vars: &[String], bucket: &str) -> R2Config {
     }
 }
 
-const R2_VARS: [&str; 3] = ["R2_ENDPOINT", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"];
+const R2_VARS: [&str; 4] = ["R2_ENDPOINT", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET_RAW"];
 
 #[tokio::test]
 async fn r2_store_reads_objects_by_key_and_enforces_the_size_limit() {
     let Some(vars) = require(&R2_VARS) else { return };
     let admin = s3_client(&vars[0], &vars[1], &vars[2]);
-    let bucket = unique("it-core001-store");
-    make_bucket(&admin, &bucket).await;
+    let bucket = vars[3].clone();
     let key = "raw/meta/2026-12-12/act_1_abc.json.zst".to_owned();
+    assert!(
+        admin.head_object().bucket(&bucket).key(&key).send().await.is_err(),
+        "refusing to overwrite an existing object {key}"
+    );
     let body = compress(br#"{"data":[]}"#);
     put_object(&admin, &bucket, &key, body.clone()).await;
 
@@ -424,7 +418,7 @@ async fn r2_store_reads_objects_by_key_and_enforces_the_size_limit() {
         Err(ObjectStoreError::NotFound)
     );
     assert_eq!(store.get(&key, 4).await, Err(ObjectStoreError::TooLarge { limit: 4 }));
-    empty_and_delete(&admin, &bucket, &[key]).await;
+    delete_written(&admin, &bucket, &[key]).await;
 }
 
 #[derive(Default)]
@@ -448,11 +442,12 @@ async fn end_to_end_consumer_normalizes_a_fixture_claims_an_orphan_and_dead_lett
         "R2_ENDPOINT",
         "R2_ACCESS_KEY_ID",
         "R2_SECRET_ACCESS_KEY",
+        "R2_BUCKET_RAW",
     ]) else {
         return;
     };
     let (database_url, redis_url) = (vars[0].clone(), vars[1].clone());
-    let r2 = [vars[2].clone(), vars[3].clone(), vars[4].clone()];
+    let r2 = [vars[2].clone(), vars[3].clone(), vars[4].clone(), vars[5].clone()];
 
     let schema = TestSchema::create(&database_url).await;
     let account = "act_9900000141001";
@@ -461,8 +456,7 @@ async fn end_to_end_consumer_normalizes_a_fixture_claims_an_orphan_and_dead_lett
         .await;
 
     let admin = s3_client(&r2[0], &r2[1], &r2[2]);
-    let bucket = unique("it-core001-e2e");
-    make_bucket(&admin, &bucket).await;
+    let bucket = r2[3].clone();
 
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../contracts/fixtures/dst-fall-back-los-angeles/input/meta_insights.json");
@@ -480,6 +474,10 @@ async fn end_to_end_consumer_normalizes_a_fixture_claims_an_orphan_and_dead_lett
     let good_message = publish_payload(&good_bytes, "2026-11-01");
     let negative_message = publish_payload(&negative_bytes, "2026-11-02");
     for (key, body) in &keys {
+        assert!(
+            admin.head_object().bucket(&bucket).key(key).send().await.is_err(),
+            "refusing to overwrite an existing object {key}"
+        );
         put_object(&admin, &bucket, key, body.clone()).await;
     }
 
@@ -610,6 +608,6 @@ async fn end_to_end_consumer_normalizes_a_fixture_claims_an_orphan_and_dead_lett
 
     let _: i64 = con.del(&[stream.as_str(), dead.as_str()]).await.unwrap();
     let object_keys: Vec<String> = keys.into_iter().map(|(key, _)| key).collect();
-    empty_and_delete(&admin, &bucket, &object_keys).await;
+    delete_written(&admin, &bucket, &object_keys).await;
     schema.drop_schema().await;
 }
