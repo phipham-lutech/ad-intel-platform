@@ -1,17 +1,17 @@
 import { randomUUID } from "node:crypto";
 
 import { FxSourceError, type FxQuote } from "@adintel/platform-clients";
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 
 import { runFxDaily, type FxDailyDeps } from "./fx-daily";
 import { PgFxRateStore } from "./pg-fx-store";
+import { lockFxRates, unlockFxRates } from "./testing/fx-rates-lock";
 import { RecordingFxEvents } from "./testing/memory-fx-store";
 
 import type { FxQuoteFetcher } from "./types";
 
 const url = process.env.TEST_DATABASE_URL;
 const suite = url ? describe : describe.skip;
-
 if (!url) console.warn("TEST_DATABASE_URL not set: PgFxRateStore integration tests are skipped");
 
 const RUN_AT = new Date("2026-12-13T17:05:00Z");
@@ -28,6 +28,7 @@ const failing: FxQuoteFetcher = () => Promise.reject(new FxSourceError("FX_SOURC
 
 suite("PgFxRateStore against Postgres", () => {
   let pool: Pool;
+  let lockClient: PoolClient;
   let store: PgFxRateStore;
   let events: RecordingFxEvents;
   let accountId: string;
@@ -70,6 +71,7 @@ suite("PgFxRateStore against Postgres", () => {
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: url });
+    lockClient = await lockFxRates(pool);
     store = new PgFxRateStore(pool);
     accountId = randomUUID();
     await pool.query(
@@ -87,6 +89,7 @@ suite("PgFxRateStore against Postgres", () => {
   afterAll(async () => {
     await clean();
     await pool.query("DELETE FROM ad_accounts WHERE id = $1", [accountId]);
+    await unlockFxRates(lockClient);
     await pool.end();
   });
 

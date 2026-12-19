@@ -1,8 +1,9 @@
 import { randomInt } from "node:crypto";
 
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 
 import { PgGoogleStore, sqlClientOf, type SqlClient } from "./pg-store";
+import { lockFxRates, unlockFxRates } from "../../jobs/fx/testing/fx-rates-lock";
 
 interface Call {
   text: string;
@@ -104,6 +105,7 @@ describePg("PgGoogleStore against Postgres", () => {
   const externalId = `99${String(randomInt(10_000_000, 99_999_999))}`;
   const fxDate = `2099-${String(randomInt(1, 13)).padStart(2, "0")}-${String(randomInt(1, 29)).padStart(2, "0")}`;
   let pool: Pool;
+  let fxLock: PoolClient;
   let store: PgGoogleStore;
   let credentialId = "";
   let adAccountId = "";
@@ -119,6 +121,7 @@ describePg("PgGoogleStore against Postgres", () => {
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: databaseUrl });
+    fxLock = await lockFxRates(pool);
     store = new PgGoogleStore(sqlClientOf(pool));
     const credential = await pool.query<{ id: string }>(
       `INSERT INTO credentials (platform_code, kind, secret_enc, meta)
@@ -139,6 +142,7 @@ describePg("PgGoogleStore against Postgres", () => {
     await pool.query("DELETE FROM ad_accounts WHERE id = $1::uuid", [adAccountId]);
     await pool.query("DELETE FROM credentials WHERE id = $1::uuid", [credentialId]);
     await pool.query("DELETE FROM fx_daily_rates WHERE rate_date = $1::date AND target_currency = 'VND'", [fxDate]);
+    await unlockFxRates(fxLock);
     await pool.end();
   });
 

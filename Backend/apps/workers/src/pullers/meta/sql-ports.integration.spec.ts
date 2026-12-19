@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 
 import { SecretCipher } from "@adintel/platform-clients";
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 
 import { SqlAccountDirectory, SqlCredentialSource, SqlFxLookup, SqlWatermarkStore } from "./sql-ports";
 import { buildMetaPullHandler } from "./wiring";
+import { lockFxRates, unlockFxRates } from "../../jobs/fx/testing/fx-rates-lock";
 
 import type { IngestInput } from "../../runtime/ingest-pipeline";
 import type { PullContext } from "../../runtime/pull-processor";
@@ -17,12 +18,14 @@ const cipher = new SecretCipher(Buffer.alloc(32, 5).toString("base64"));
 
 suite("meta puller SQL adapters on a real Postgres (needs META_PULL_TEST_DATABASE_URL with migrations)", () => {
   const pool = new Pool({ connectionString: url ?? "" });
+  let fxLock: PoolClient;
   const externalId = `act_${String(Date.now())}${String(Math.floor(Math.random() * 1000))}`;
   let credentialId = "";
   let accountId = "";
   const date = "2031-05-06";
 
   beforeAll(async () => {
+    fxLock = await lockFxRates(pool);
     const secret = cipher.encrypt(
       JSON.stringify({ access_token: "tok_it", app_id: "9900000099", app_secret: "secret_it" }),
     );
@@ -45,6 +48,7 @@ suite("meta puller SQL adapters on a real Postgres (needs META_PULL_TEST_DATABAS
     await pool.query("DELETE FROM ad_accounts WHERE id = $1", [accountId]);
     await pool.query("DELETE FROM credentials WHERE id = $1", [credentialId]);
     await pool.query("DELETE FROM fx_daily_rates WHERE rate_date = $1", [date]);
+    await unlockFxRates(fxLock);
     await pool.end();
   });
 
