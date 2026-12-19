@@ -54,3 +54,6 @@ settings.json
 
 # Host dev overrides with real credentials: never commit (see deploy/host-dev.env for the tracked example)
 Backend/deploy/host-dev.env.local
+
+# Local compose override that points at real R2 credentials
+Backend/deploy/compose.r2.override.yml
