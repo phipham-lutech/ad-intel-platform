@@ -28,10 +28,9 @@ thay đổi provider, model, effort của purpose (ADR 0015).
 | `id` | uuid PK | `gen_random_uuid()` |
 | `provider` | text NOT NULL | `CHECK (provider IN ('gemini', 'openai', 'anthropic'))` |
 | `label` | text NOT NULL | tên hiển thị, duy nhất trong cùng provider, tối đa 100 ký tự |
-| `secret_enc` | text NOT NULL | AES-256-GCM qua cipher của `connections.tokens` (`CREDENTIAL_ENCRYPTION_KEY`) |
+| `secret_enc` | text NOT NULL | AES-256-GCM qua cipher của `connections.tokens` (`CREDENTIAL_ENCRYPTION_KEY`). Với Claude, payload đã mã hoá là JSON gồm base URL, token, kiểu xác thực và custom headers, đúng như `credentials` hiện nay; không tách ra cột riêng |
 | `key_last4` | text NOT NULL | 4 ký tự cuối, dùng để hiển thị |
-| `config` | jsonb NOT NULL default `'{}'` | Với Claude: `base_url`, `auth_type` (`bearer`/`apiKey`), `custom_headers` (chỉ tên header được trả ra API). Không chứa bí mật |
-| `model` | text NOT NULL | cùng regex với `ai_purpose_settings.model` |
+| `model` | text NOT NULL | cùng regex với `ai_purpose_settings.model`. Xem câu hỏi 5 mục 12 về vai trò của cột này |
 | `status` | text NOT NULL | `CHECK (status IN ('active', 'inactive', 'cooling', 'error'))`, mặc định `active` |
 | `cooldown_until` | timestamptz | bắt buộc khi `status = 'cooling'`, NULL ở trạng thái khác |
 | `last_error_code` | text | mã lỗi chuẩn hoá (xem mục 6), không chứa nội dung từ provider |
@@ -51,7 +50,7 @@ Ghi mỗi lần gọi provider bằng một khoá, kể cả lần thất bại.
 | `llm_key_id` | uuid NOT NULL | không FK, để giữ lịch sử khi khoá bị xoá |
 | `provider`, `model` | text NOT NULL | |
 | `purpose` | text NOT NULL | cùng tập giá trị với `ai_purpose_settings.purpose` |
-| `outcome` | text NOT NULL | `ok`, `quota_minute`, `quota_day`, `invalid_key`, `transient`, `error` |
+| `outcome` | text NOT NULL | `pending` (ghi trước khi gọi provider), `ok`, `quota_minute`, `quota_day`, `invalid_key`, `transient`, `error` |
 | `tokens` | integer NOT NULL default 0 | token thực tế nếu provider trả về, nếu không thì ước lượng |
 | `latency_ms` | integer NOT NULL | |
 | `attempt_no` | smallint NOT NULL | thứ tự thử trong cùng một lần chạy (1 là lần đầu) |
@@ -62,10 +61,12 @@ Index: `(llm_key_id, created_at)`. Bảng này tăng nhanh; có job dọn dữ l
 
 ### 3.3 Migration
 
-1. Tạo `llm_keys`, `llm_key_attempts`.
-2. Sao chép mỗi dòng `credentials` có `platform_code IN ('gemini', 'openai', 'anthropic')` và `status = 'active'` sang
-   `llm_keys`, giữ nguyên `secret_enc` (cùng cipher nên không cần giải mã lại). Với Anthropic, tách `base_url`,
-   `auth_type`, `custom_headers` từ JSON đã lưu sang `config`. Model lấy từ `meta` hoặc model mặc định của provider.
+1. Tạo `llm_keys`, `llm_key_attempts` (migration `20261219100004_ai_009_create_llm_keys.sql`, chỉ schema).
+2. Sao chép ở tầng ứng dụng (một lệnh backfill, chạy một lần), không làm bằng SQL. Với mỗi dòng `credentials` có
+   `platform_code IN ('gemini', 'openai', 'anthropic')` và `status = 'active'`, ghi một dòng `llm_keys` với
+   `secret_enc` giữ nguyên payload đã mã hoá (không giải mã, không tách). `label` lấy từ `meta->>'label'`,
+   `key_last4` lấy từ bí mật đã giải mã trong bộ nhớ, `model` lấy model mặc định của provider (xem câu hỏi 5 mục 12).
+   Lý do không làm bằng SQL: `secret_enc` đã mã hoá nên SQL không đọc được cấu hình Claude để tách ra.
 3. Gateway đọc `llm_keys` trước. Nếu bảng rỗng, đọc đường cũ (`credentials` + `DISTINCT ON`).
 4. Sau khi xác nhận trên staging, xoá các dòng LLM trong `credentials` và gỡ `DISTINCT ON`, trong migration riêng.
 
@@ -267,6 +268,9 @@ Cần chủ dự án quyết định trước khi triển khai:
 3. Hạn mức mặc định OpenAI (mục 9) lấy từ đâu: gói tài khoản thật của dự án?
 4. Ngày 00:00 giờ Việt Nam có khớp với ngày quota của Gemini và OpenAI không? Nếu không, mục 5.3 phải đổi theo
    múi giờ của provider.
+5. Cột `llm_keys.model` có cần thiết không? Hiện `ai_purpose_settings` chọn model theo purpose, còn spec này ghi model
+   trên từng khoá. Nếu cả hai cùng tồn tại, lượt gọi dùng model nào khi khác nhau? Đề xuất: model thuộc purpose, cột
+   `llm_keys.model` chỉ là giá trị mặc định khi backfill và có thể bỏ ở migration sau.
 
 ## 13. Thứ tự triển khai
 
