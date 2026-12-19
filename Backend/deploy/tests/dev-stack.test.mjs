@@ -82,7 +82,7 @@ describe("dev.sh", () => {
     assert.match(out, /run build\n/);
     assert.doesNotMatch(out, /--watch/);
     for (const app of ["api", "workers"]) {
-      assert.match(out, new RegExp(`node --env-file=\\S+host-dev\\.env apps/${app}/dist/main\\.js`), app);
+      assert.match(out, new RegExp(`node --env-file=\\S+host-dev\\.env --env-file-if-exists=\\S+host-dev\\.env\\.local apps/${app}/dist/main\\.js`), app);
     }
   });
 

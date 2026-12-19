@@ -51,3 +51,6 @@ Thumbs.db
 !.vscode/extensions.json
 !.vscode/settings.json
 settings.json
+
+# Host dev overrides with real credentials: never commit (see deploy/host-dev.env for the tracked example)
+Backend/deploy/host-dev.env.local

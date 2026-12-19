@@ -16,6 +16,8 @@ BACKEND_DIR="$(cd "$DEPLOY_DIR/.." && pwd)"
 FRONTEND_DIR="$(cd "$BACKEND_DIR/../Frontend" && pwd)"
 ENV_FILE="${ENV_FILE:-$DEPLOY_DIR/.env.local}"
 HOST_ENV="$DEPLOY_DIR/host-dev.env"
+# Real credentials stay in this untracked file; it is read after HOST_ENV, so its values win.
+HOST_ENV_LOCAL="$DEPLOY_DIR/host-dev.env.local"
 WAIT_TIMEOUT="${LOCAL_WAIT_TIMEOUT:-900}"
 DRY_RUN="${LOCAL_DRY_RUN:-0}"
 INFRA_SERVICES=(postgres redis floci r2-init migrate data-core)
@@ -53,13 +55,13 @@ cmd_backend() {
   cd "$BACKEND_DIR"
   run pnpm "${TS_PACKAGES[@]}" run build
   if [ "$DRY_RUN" = "1" ]; then
-    printf '+ node --env-file=%s apps/%s/dist/main.js\n' "$HOST_ENV" api "$HOST_ENV" workers
+    printf '+ node --env-file=%s --env-file-if-exists=%s apps/%s/dist/main.js\n' "$HOST_ENV" "$HOST_ENV_LOCAL" api "$HOST_ENV" "$HOST_ENV_LOCAL" workers
     return 0
   fi
   trap 'kill 0' EXIT
   trap 'exit 130' INT TERM
-  node --env-file="$HOST_ENV" apps/api/dist/main.js &
-  node --env-file="$HOST_ENV" apps/workers/dist/main.js &
+  node --env-file="$HOST_ENV" --env-file-if-exists="$HOST_ENV_LOCAL" apps/api/dist/main.js &
+  node --env-file="$HOST_ENV" --env-file-if-exists="$HOST_ENV_LOCAL" apps/workers/dist/main.js &
   wait
 }
 
@@ -102,6 +104,7 @@ cmd_data_core() {
     set -a
     # shellcheck disable=SC1090
     . "$HOST_ENV"
+    if [ -f "$HOST_ENV_LOCAL" ]; then . "$HOST_ENV_LOCAL"; fi
     set +a
     exec cargo run -p data-core -- --role=all
   ) || true

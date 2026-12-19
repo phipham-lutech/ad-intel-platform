@@ -117,6 +117,10 @@ Biến môi trường của các process trên máy nằm ở `deploy/host-dev.e
 vẫn giải mã được. Test `deploy/tests/dev-stack.test.mjs` báo lỗi nếu hai file lệch nhau. Nếu đã đặt giá trị khác trong
 `deploy/.env.local`, sửa `host-dev.env` cho khớp. `LOCAL_DRY_RUN=1` in lệnh thay vì chạy.
 
+Key R2 thật không nằm trong file được git theo dõi. `host-dev.env` giữ bộ key Floci mẫu; key thật đặt trong
+`deploy/host-dev.env.local` (đã gitignore, quyền `600`). `dev.sh` và các process đọc `host-dev.env.local` sau
+`host-dev.env`, nên giá trị trong file local ghi đè. Đừng copy key thật vào `host-dev.env`.
+
 Quay lại toàn bộ stack Docker: Ctrl+C ở terminal backend và web, rồi `bash scripts/local.sh up`. Lệnh này build lại
 image từ code hiện tại; Floci và data-core được tạo lại không mở cổng ra máy, dữ liệu trong volume giữ nguyên.
 
