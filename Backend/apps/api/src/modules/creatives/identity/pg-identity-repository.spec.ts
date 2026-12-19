@@ -110,6 +110,10 @@ suite("PgCreativeIdentityRepository against Postgres", () => {
       "DELETE FROM agg_creative_daily WHERE creative_id IN (SELECT id FROM creatives WHERE display_name LIKE $1)",
       [`${tag}%`],
     );
+    await pool.query(
+      "DELETE FROM fact_cohort_daily WHERE creative_id IN (SELECT id FROM creatives WHERE display_name LIKE $1)",
+      [`${tag}%`],
+    );
     await pool.query("DELETE FROM ads WHERE campaign_id = ANY($1::uuid[])", [[campaignA, campaignB]]);
     await pool.query("DELETE FROM campaigns WHERE id = ANY($1::uuid[])", [[campaignA, campaignB]]);
     await pool.query("DELETE FROM platform_media WHERE ad_account_id = $1", [accountId]);
@@ -171,15 +175,16 @@ suite("PgCreativeIdentityRepository against Postgres", () => {
       });
     });
 
-    it("keeps a source that facts still point at as an empty Creative instead of failing", async () => {
+    it("keeps a source that install facts still point at as an empty Creative instead of failing", async () => {
       const target = await creative("ref-target");
       const source = await creative("ref-source");
       await media(target, "r1");
       await media(source, "r2");
+      // fact_cohort_daily has no ON DELETE action for creative_id, so a Creative with installs cannot be deleted.
       await pool.query(
-        `INSERT INTO agg_creative_daily (reporting_date, creative_id, platform_code, app_id, os, spend_usd)
-         VALUES ('2026-12-01', $1, 'meta', $2, 'android', 10)`,
-        [source, appA],
+        `INSERT INTO fact_cohort_daily (install_date, campaign_id, creative_id, app_id, os, is_skan, attributed_installs)
+         VALUES ('2026-12-01', $1, $2, $3, 'android', false, 5)`,
+        [campaignA, source, appA],
       );
       const result = await repo.merge(everything, { targetId: target, sourceIds: [source], actorId: actor });
       expect(result.status).toBe("ok");
@@ -188,6 +193,25 @@ suite("PgCreativeIdentityRepository against Postgres", () => {
       expect(result.retainedCreativeIds).toEqual([source]);
       expect(await exists(source)).toBe(true);
       expect(result.creative.media).toHaveLength(2);
+    });
+
+    it("deletes a source whose only rollup rows cascade away with it", async () => {
+      const target = await creative("roll-target");
+      const source = await creative("roll-source");
+      await media(target, "rl1");
+      await media(source, "rl2");
+      // agg_creative_daily is ON DELETE CASCADE (migration core_007): the rollup describes a Creative that is gone.
+      await pool.query(
+        `INSERT INTO agg_creative_daily (reporting_date, creative_id, platform_code, app_id, os, spend_usd)
+         VALUES ('2026-12-01', $1, 'meta', $2, 'android', 10)`,
+        [source, appA],
+      );
+      const result = await repo.merge(everything, { targetId: target, sourceIds: [source], actorId: actor });
+      expect(result.status).toBe("ok");
+      if (result.status !== "ok") return;
+      expect(result.removedCreativeIds).toEqual([source]);
+      expect(result.retainedCreativeIds).toEqual([]);
+      expect(await exists(source)).toBe(false);
     });
 
     it("reports not_found and changes nothing when a Creative is missing", async () => {
