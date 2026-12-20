@@ -295,7 +295,7 @@ Phản hồi nguyên bản từ Ad Platform hoặc MMP, được lưu trữ đ�
 _Avoid_: Bronze (trong giao diện), dump
 
 **Cost Export**:
-Dữ liệu Spend theo App, OS, ngày hoặc giờ cung cấp cho Cost Consumer.
+Dữ liệu Spend theo campaign, nhóm theo Ad Platform, theo Store ID và khoảng ngày, giữ tiền gốc của từng campaign; cung cấp cho Cost Consumer.
 
 **Cost Consumer**:
 Service nội bộ của công ty lấy Cost Export.

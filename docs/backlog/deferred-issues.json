@@ -1314,7 +1314,8 @@
       "recommendation": "Mở rộng ApiKeyCreate với app_ids và expires_at (tương thích ngược, trường tùy chọn)",
       "linked_task": "EXP-001",
       "estimated_effort": 2,
-      "status": "open"
+      "status": "resolved",
+      "resolution": "Đã giải quyết theo thiết kế Cost Consumer: khóa thuộc consumer (bảng cost_consumers) có danh sách store_ids và trạng thái active/revoked; bảng api_keys không còn dùng cho export."
     },
     {
       "id": "DEF-IAM005-05",
@@ -1392,7 +1393,8 @@
       "recommendation": "Ở EXP-001, thêm route Cost Export vào router trước khi gọi with_cost_export_tracking và thêm test đo duration trên route thật",
       "linked_task": "EXP-001",
       "estimated_effort": 1,
-      "status": "open"
+      "status": "resolved",
+      "resolution": "Đã giải quyết: route GET /api/export/cost là route thật, được merge vào router trước khi bọc with_cost_export_tracking; tests/export_perf.rs đo trên route thật."
     },
     {
       "id": "DEF-100",
@@ -1849,7 +1851,8 @@
       "recommendation": "Chấp nhận độ trễ tối đa 15 phút vì spend trong body vẫn khớp rollup; nếu finance cần chính xác hơn thì cho writer tăng generation của bundle khi watermark đổi trạng thái gap_retrying hoặc anomaly_hold",
       "linked_task": "EXP-001",
       "estimated_effort": 1,
-      "status": "open"
+      "status": "resolved",
+      "resolution": "Không còn áp dụng: export không cache và không trả pending_hours nữa (spec 10.2)."
     },
     {
       "id": "DEF-EXP001-02",

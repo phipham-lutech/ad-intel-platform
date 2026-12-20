@@ -163,8 +163,8 @@ ID dùng làm truy vết cho backlog.
 
 ### 6.6 Cost Export
 
-- **FR-EXP-01** `GET /api/export/cost` (mục 10.2), xác thực API key, đọc rollup, cache Redis 15 phút, xóa cache khi Spend
-  trong khung điều chỉnh Spend (30 ngày, mục 9.3) bị điều chỉnh, khi Provisional FX được thay bằng tỷ giá chính thức, và khi Anomaly Hold được nhả.
+- **FR-EXP-01** `GET /api/export/cost` (mục 10.2), xác thực theo Cost Consumer (API key, IP, chữ ký HMAC), đọc dữ liệu theo campaign và tiền gốc, không cache. Số liệu phản ánh ngay
+  Spend đã điều chỉnh trong khung 30 ngày (mục 9.3), tỷ giá chính thức thay Provisional FX, và Anomaly Hold đã được nhả.
 
 ### 6.7 Truy cập
 
@@ -299,7 +299,7 @@ Creative level **[Đã chốt]**: Attributed Install và doanh thu Cohort cấp 
 - **Campaign → App**: tự động theo app ID mà Ad Platform ghi trong Campaign (Meta `promoted_object.application_id`,
   Google App campaign `app_id`, TikTok `app_id`); không có thì admin gán tay. Chưa gán được → Spend vẫn lưu với
   `app_id = NULL`, alert `unmapped_campaign` ở Data Health, **không** tính vào Cost Export; khi gán xong thì tự tính lại
-  rollup và xóa cache.
+  rollup.
 - **Backfill khi kết nối Ad Account**: 90 ngày, queue ưu tiên thấp (`backfill`), không tranh quota với Hot tier. Bắt
   đầu từ T-31 vì T-0…T-30 đã do Hot và Stabilization kéo ngay khi Ad Account được theo dõi, không ngày nào bị kéo hai
   lần. Dữ liệu theo giờ lấy trong giới hạn nền tảng còn giữ; cũ hơn lấy theo ngày, ghi `reporting_hour = 0` và cờ
@@ -490,7 +490,7 @@ Tên cột chi tiết để task migration quyết; dưới đây là khóa và 
   gap_retrying|anomaly_hold], payload_sha256, r2_key, fx_provisional, last_synced_at)`.
 - `anomaly_holds(id, watermark_ref, rule, observed, baseline, status, resolved_by)`.
 - `spend_revisions(reporting_date, ad_account_id, old_spend_usd, new_spend_usd, detected_at)` — nguồn của Revision
-  Stability và xóa cache.
+  Stability.
 - `data_health_alerts(id, kind[gap|anomaly|orphan_campaign|untracked_account|unmapped_campaign|enrichment_down|
   fx_provisional], ref,
   status, created_at)`.
@@ -508,7 +508,7 @@ Tên cột chi tiết để task migration quyết; dưới đây là khóa và 
 
 Rust COPY vào bảng UNLOGGED staging → `INSERT … ON CONFLICT DO UPDATE … WHERE (cột) IS DISTINCT FROM EXCLUDED.(cột)`.
 Spend thay đổi trong khung điều chỉnh 30 ngày (T-1…T-30, phủ cả tier Stabilization, cấu hình `SPEND_REVISION_WINDOW_DAYS`)
-→ ghi `spend_revisions`, phát `spend.revised`, xóa cache Cost Export tương ứng. Revision Stability (mục 7.4) đọc cùng
+→ ghi `spend_revisions`, phát `spend.revised`. Revision Stability (mục 7.4) đọc cùng
 khung này.
 
 ### 9.4 Lưu trữ
@@ -559,20 +559,64 @@ Lỗi: `{ code: "UPPER_SNAKE", params?: {} }`; Frontend dịch qua i18n. Không 
 
 ### 10.2 Cost Export (`data-core`)
 
+Một endpoint dùng chung cho nhiều Cost Consumer. Trả Spend theo campaign, nhóm theo Ad Platform, mỗi campaign giữ đúng tiền tệ gốc. Không quy đổi, không cộng tổng ở bất kỳ cấp nào; Cost Consumer tự quy đổi và cộng.
+
 ```
-GET /api/export/cost?app_id=com.x&os=all|android|ios&granularity=daily|hourly&from=YYYY-MM-DD&to=YYYY-MM-DD
-    &currency=USD|VND
-Header: X-Api-Key
+GET /api/export/cost?store_id=com.x&platform=meta,tiktok&from=YYYY-MM-DD&to=YYYY-MM-DD
+Header: X-Api-Key, X-Timestamp, X-Signature
 200 {
-  "app_id", "os", "granularity", "timezone": "Asia/Ho_Chi_Minh", "currency",
-  "total": "1234.5678",
-  "rows": [{ "date": "2026-12-12", "hour": 13, "platform": "meta", "spend": "12.3400",
-             "fx_rate": "25420.0000", "fx_provisional": false }],
-  "data_as_of": "2026-12-13T09:15:00+07:00", "pending_hours": 0
+  "store_id", "from", "to", "timezone": "Asia/Ho_Chi_Minh",
+  "platform_filter": ["meta", "tiktok"],
+  "by_platform": [{
+    "platform": "meta",
+    "campaigns": [{ "campaign_id": "cmp_0001", "name": "UA_VN_Android_Install",
+                    "currency": "USD", "cost": "300.0000" }]
+  }],
+  "data_as_of": "2026-12-20T22:41:00+07:00"
 }
 ```
 
-Tiền là chuỗi decimal. `from..to` tối đa 92 ngày. `currency=VND` quy đổi bằng FX Rate của từng ngày.
+**Tham số**
+- `store_id` — bắt buộc. Mã của App trên store: package name Google Play hoặc App Store ID iOS (xem Store ID trong [GLOSSARY.md](GLOSSARY.md)). Tra cứu `apps` theo `store_id`; mỗi OS có mã store riêng nên tổng cả Android và iOS là hai lần gọi. Thiếu → 400 `STORE_ID_REQUIRED`.
+- `platform` — bắt buộc. Slug cố định: `meta`, `google`, `tiktok`, `mintegral`, `applovin`; nhiều giá trị ngăn cách bằng dấu phẩy. Thiếu → 400 `PLATFORM_REQUIRED`. Không hợp lệ hoặc rỗng → 400 `PLATFORM_INVALID` với `params.value`.
+- `from`, `to` — tùy chọn, dạng `YYYY-MM-DD` theo `Asia/Ho_Chi_Minh`. Không truyền `to` thì lấy hôm nay; không truyền `from` thì lấy 3 tháng trước `to`. Yêu cầu `from ≤ to` và tối đa 92 ngày; vi phạm → 400 `EXPORT_RANGE_INVALID`.
+
+**Cost Consumer**
+
+Mỗi Cost Consumer là một service nội bộ, có cấu hình riêng:
+
+| Thuộc tính | Ý nghĩa |
+|---|---|
+| `name` | Tên service, dùng trong lịch sử gọi |
+| `api_key` | Gửi trong `X-Api-Key`. Chỉ lưu hash |
+| `signing_secret` | Khóa HMAC riêng. Lưu mã hóa at rest, vì cần giữ giá trị gốc để tính lại chữ ký |
+| `ip_allowlist` | Danh sách IP hoặc CIDR được phép gọi |
+| `store_ids` | Danh sách `store_id` được phép đọc. Gọi với `store_id` ngoài danh sách → 403 `STORE_ID_FORBIDDEN` |
+| `status` | `active` hoặc `revoked`. Xoay key: tạo key mới, revoke key cũ |
+
+Mỗi consumer một cấu hình. Không dùng chung key giữa các consumer, để có thể thu hồi từng service độc lập.
+
+**Quy tắc**
+- Dữ liệu tính đến thời điểm xử lý request, gồm cả giờ hiện tại đã ingest. Không có khung giờ và không có `pending_hours`. `data_as_of` là mốc dữ liệu mới nhất đã ghi vào hệ thống.
+- `cost` là tiền gốc của campaign, theo `currency` của chính campaign. Không quy đổi FX, không có `total` ở cấp response hay cấp platform.
+- Platform được yêu cầu nhưng không có campaign nào, hoặc chưa kết nối Ad Account: `campaigns: []`, không báo lỗi.
+- Campaign chưa gán App (`app_id = NULL`) không xuất hiện trong response (mục 7.5b).
+- Số tiền là chuỗi decimal.
+- Nguồn dữ liệu: `fact_delivery_hourly`, đã có `campaign_id`, `spend_original`, `original_currency`. Cách tổng hợp theo campaign và ngày cần kiểm chứng bằng `EXPLAIN` (xem `Backend/db/README.md`) để giữ p95 trong mục G4.
+- Không cache. Lý do: ingestion Hot tier chạy 15–30 phút, cache làm dữ liệu cũ hơn nhịp gọi.
+
+**Bảo mật** (chi tiết ở mục 11). Thiết kế đơn giản, không dùng mTLS:
+- IP allowlist theo consumer, kiểm tra ở ingress và trong app. Sai IP → 403 `IP_NOT_ALLOWED`.
+- `X-Api-Key` xác định consumer. Sai hoặc revoke → 401 `UNAUTHENTICATED`.
+- `X-Timestamp`: lệch quá ±5 phút → 401 `TIMESTAMP_INVALID`.
+- `X-Signature` = `HMAC-SHA256(signing_secret, method + "\n" + path + "\n" + sorted_query + "\n" + timestamp)`, so sánh constant-time. Sai → 401 `SIGNATURE_INVALID`.
+- Không có nonce. Chấp nhận rủi ro replay trong cửa sổ 5 phút, đổi lấy cấu hình đơn giản. Khi cần chặt hơn thì thêm nonce bằng Redis `SET NX`.
+- Bắt buộc TLS, rate limit theo consumer, không ghi key hay signing secret vào log.
+- **Lịch sử gọi:** mọi lần gọi đều được ghi, kể cả lần bị từ chối. Mỗi bản ghi gồm thời điểm, consumer, IP, `store_id`, `platform`, `from`, `to`, mã trạng thái và thời gian xử lý. Thời gian lưu giữ **[Builder call]**.
+
+**Chưa chốt:**
+- Thời gian lưu lịch sử gọi. **[Builder call]**
+
 
 ## 11. Xác thực & phân quyền
 
