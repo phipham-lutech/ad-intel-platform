@@ -95,3 +95,23 @@ export const barPath = (left: number, width: number, top: number, zero: number, 
     `V${fmt(zero)}Z`,
   ].join("");
 };
+
+// A dashed segment across each run of missing values, from the last point before it to the first point after it.
+// Missing values at the start or the end of the series have no second point, so they get no segment.
+export const gapsOf = (
+  values: readonly (number | null)[],
+  x: (index: number) => number,
+  y: (value: number) => number,
+): { x1: number; y1: number; x2: number; y2: number }[] => {
+  const gaps: { x1: number; y1: number; x2: number; y2: number }[] = [];
+  let lastIndex: number | null = null;
+  values.forEach((value, index) => {
+    if (value === null) return;
+    if (lastIndex !== null && index - lastIndex > 1) {
+      const prev = values[lastIndex] as number;
+      gaps.push({ x1: x(lastIndex), y1: y(prev), x2: x(index), y2: y(value) });
+    }
+    lastIndex = index;
+  });
+  return gaps;
+};

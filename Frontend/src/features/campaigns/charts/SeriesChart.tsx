@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { annotationsOf } from "./annotations";
 import { ChartTooltip } from "./ChartTooltip";
-import { areaPath, barPath, runsOf, smoothPath } from "./curve";
+import { areaPath, barPath, gapsOf, runsOf, smoothPath } from "./curve";
 import { niceDomain } from "./scale";
 import { useElementWidth } from "./useElementWidth";
 
@@ -135,6 +135,7 @@ export function SeriesChart({
 }: SeriesChartProps) {
   const [ref, measured] = useElementWidth();
   const [active, setActive] = useState<number | null>(null);
+  const clipId = useId().replace(/:/g, "");
 
   const width = measured > 0 ? measured : FALLBACK_WIDTH;
   const plotWidth = Math.max(width - PAD.left - PAD.right, 1);
@@ -304,6 +305,13 @@ export function SeriesChart({
         {active === null ? null : (
           <line x1={x(active)} x2={x(active)} y1={plotTop} y2={plotBottom} stroke="var(--foreground-subtle)" />
         )}
+        <defs>
+          {layouts.map((pane, paneIndex) => (
+            <clipPath key={`clip-${String(paneIndex)}`} id={`${clipId}-${String(paneIndex)}`}>
+              <rect x={PAD.left - 2} y={pane.top} width={plotWidth + 4} height={pane.height} />
+            </clipPath>
+          ))}
+        </defs>
         {lines.map((item) => {
           const pane = layouts[paneOf(item)];
           if (pane === undefined) return null;
@@ -311,7 +319,7 @@ export function SeriesChart({
           const d = runs.map(smoothPath).join("");
           const base = pane.y(pane.domain.min);
           return (
-            <g key={item.key}>
+            <g key={item.key} clipPath={`url(#${clipId}-${String(paneOf(item))})`}>
               {item.area
                 ? runs.map((run) => (
                     <path
@@ -332,6 +340,18 @@ export function SeriesChart({
                 strokeLinejoin="round"
                 strokeLinecap="round"
               />
+              {gapsOf(item.values, x, pane.y).map((gap) => (
+                <path
+                  key={`gap-${String(gap.x1)}`}
+                  data-testid={`gap-${item.key}`}
+                  d={`M${String(gap.x1)},${String(gap.y1)}L${String(gap.x2)},${String(gap.y2)}`}
+                  fill="none"
+                  stroke={item.color}
+                  strokeWidth={1.5}
+                  strokeDasharray="3 3"
+                  strokeOpacity={0.6}
+                />
+              ))}
             </g>
           );
         })}

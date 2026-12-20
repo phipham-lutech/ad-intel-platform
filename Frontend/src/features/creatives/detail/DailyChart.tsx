@@ -11,8 +11,8 @@ import type { Schemas } from "../../../api/client";
 import type { ChartPane, ChartSeries } from "../../campaigns/charts/SeriesChart";
 import type { DailyReport } from "../contract";
 
-const HEIGHT = 200;
-const HEIGHT_WITH_HOOK = 264;
+const HEIGHT = 240;
+const HEIGHT_WITH_HOOK = 360;
 
 const toNumber = (metric: Schemas["Metric"]): number | null => {
   const value = metricValue(metric);
