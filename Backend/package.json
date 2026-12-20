@@ -17,8 +17,7 @@
     "openapi:check": "bash scripts/openapi-check.sh",
     "contracts:gen": "node packages/contracts-ts/codegen/cli.mts",
     "contracts:check": "bash scripts/contracts-check.sh",
-    "ai:eval": "pnpm --filter @adintel/ai-eval eval",
-    "deploy:rehearsal": "bash deploy/tests/rehearsal.sh"
+    "ai:eval": "pnpm --filter @adintel/ai-eval eval"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

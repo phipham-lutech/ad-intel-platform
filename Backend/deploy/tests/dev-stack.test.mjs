@@ -12,7 +12,7 @@ const read = (path) => readFileSync(path, "utf8");
 const local = parse(read(join(deployDir, "compose.local.yml")), { merge: true });
 const dev = parse(read(join(deployDir, "compose.dev.yml")));
 const hostEnv = Object.fromEntries(
-  read(join(deployDir, "host-dev.env"))
+  read(join(deployDir, "../.env"))
     .split("\n")
     .filter((line) => line && !line.startsWith("#"))
     .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]),
@@ -37,17 +37,17 @@ describe("compose.dev.yml", () => {
   });
 });
 
-describe("host-dev.env", () => {
+describe("Backend/.env (single source of runtime config)", () => {
   it("uses the same secrets and bucket as the api, workers and data-core containers", () => {
     const keys = {
       api: ["CREDENTIAL_ENCRYPTION_KEY", "TWO_FACTOR_ENCRYPTION_KEY", "DATA_CORE_INTERNAL_TOKEN"],
       workers: ["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET_RAW"],
     };
-    for (const [service, names] of Object.entries(keys)) {
-      for (const key of names) {
-        assert.equal(hostEnv[key], localDefault(local.services[service].environment[key]), `${service} ${key}`);
-      }
+    for (const names of Object.values(keys)) {
+      for (const key of names) assert.ok(hostEnv[key], `${key} must be set in Backend/.env`);
     }
+    const key = Buffer.from(hostEnv.CREDENTIAL_ENCRYPTION_KEY ?? "", "base64");
+    assert.equal(key.length, 32, "CREDENTIAL_ENCRYPTION_KEY must be base64 of 32 bytes");
   });
 
   it("reaches the database through the port compose.local.yml publishes", () => {
@@ -72,18 +72,24 @@ describe("dev.sh", () => {
   it("keeps the infrastructure in Docker and stops the app containers on infra", () => {
     const out = devScript(["infra"]).stdout;
     assert.match(out, /compose\.local\.yml -f \S+compose\.dev\.yml up -d --wait/);
-    assert.match(out, /up .*postgres redis floci r2-init migrate data-core/);
+    assert.match(out, /up .*postgres redis migrate data-core/);
     assert.match(out, /stop api workers web edge/);
     assert.doesNotMatch(out, /--volumes|down/);
   });
 
-  it("builds once and runs api and workers from the host env file, without reload on save, on backend", () => {
+  it("builds once and runs api and workers from the env file, without reload on save, on backend", () => {
     const out = devScript(["backend"]).stdout;
     assert.match(out, /run build\n/);
     assert.doesNotMatch(out, /--watch/);
     for (const app of ["api", "workers"]) {
-      assert.match(out, new RegExp(`node --env-file=\\S+host-dev\\.env --env-file-if-exists=\\S+host-dev\\.env\\.local apps/${app}/dist/main\\.js`), app);
+      assert.match(out, new RegExp(`node --env-file=\\S+ apps/${app}/dist/main\\.js`), app);
     }
+  });
+
+  it("defaults its env file to Backend/.env and nothing else", () => {
+    const source = read(join(deployDir, "scripts/dev.sh"));
+    assert.match(source, /ENV_FILE="\$\{ENV_FILE:-\$BACKEND_DIR\/\.env\}"/);
+    assert.doesNotMatch(source, /host-dev/);
   });
 
   it("turns the MSW mocks off on web", () => {

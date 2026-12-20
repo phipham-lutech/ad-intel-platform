@@ -1,6 +1,6 @@
 name: adintel-local
 
-# The whole product on one machine: Postgres, Redis, Floci (stands in for R2), migrations, api, workers, data-core, the
+# The whole product on one machine: Postgres, Redis, migrations, api, workers, data-core, the
 # web image and a plain-http edge on http://localhost:8080. Every value has a local default, so it starts with no env
 # file: `bash scripts/local.sh up`. These defaults are for this machine only; production uses compose.prod.yml.
 
@@ -23,12 +23,12 @@ x-database-url: &database-url >-
 x-redis-url: &redis-url redis://redis:6379
 
 x-r2: &r2
-  R2_ENDPOINT: http://floci:4566
-  R2_ACCOUNT_ID: local-account
-  R2_REGION: us-east-1
-  R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-local-access-key}
-  R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-local-secret-key}
-  R2_BUCKET_RAW: ${R2_BUCKET_RAW:-adintel-raw-local}
+  R2_ENDPOINT: ${R2_ENDPOINT:?set R2_ENDPOINT in .env}
+  R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?set R2_ACCOUNT_ID in .env}
+  R2_REGION: ${R2_REGION:-auto}
+  R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?set R2_ACCESS_KEY_ID in .env}
+  R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?set R2_SECRET_ACCESS_KEY in .env}
+  R2_BUCKET_RAW: ${R2_BUCKET_RAW:?set R2_BUCKET_RAW in .env}
 
 x-llm: &llm
   METRICS_TOKEN: ${METRICS_TOKEN:-}
@@ -105,7 +105,6 @@ services:
       ADS_MANAGEMENT_API_KEY: ${ADS_MANAGEMENT_API_KEY:-}
     depends_on:
       <<: *app-deps
-      r2-init: { condition: service_completed_successfully }
 
   data-core:
     <<: *app
@@ -124,7 +123,6 @@ services:
       METRICS_TOKEN: ${METRICS_TOKEN:-}
     depends_on:
       <<: *app-deps
-      r2-init: { condition: service_completed_successfully }
 
   migrate:
     image: adintel-local/migrate:latest
@@ -172,32 +170,8 @@ services:
       retries: 20
     logging: *logging
 
-  floci:
-    image: floci/floci:2.6.0
-    restart: unless-stopped
-    volumes:
-      - floci-data:/app/data
-    healthcheck:
-      test: ["CMD", "/usr/local/bin/healthcheck.sh"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-      start_period: 10s
-    logging: *logging
 
-  r2-init:
-    image: floci/floci:2.6.0-compat
-    restart: "no"
-    depends_on:
-      floci: { condition: service_healthy }
-    entrypoint: ["bash", "/scripts/dev-init-r2.sh"]
-    environment:
-      <<: *r2
-    volumes:
-      - ../scripts/dev-init-r2.sh:/scripts/dev-init-r2.sh:ro
-    logging: *logging
 
 volumes:
   postgres-data:
   redis-data:
-  floci-data:

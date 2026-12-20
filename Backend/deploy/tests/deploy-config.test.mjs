@@ -15,8 +15,7 @@ const repoDir = join(backendDir, "..");
 
 const read = (path) => readFileSync(path, "utf8");
 const compose = parse(read(join(deployDir, "compose.prod.yml")), { merge: true });
-const rehearsal = parse(read(join(deployDir, "compose.rehearsal.yml")), { merge: true });
-const envExample = read(join(deployDir, "prod.env.example"));
+const envExample = read(join(deployDir, "env.example"));
 
 const SECRET_KEY = /(PASSWORD|SECRET|TOKEN|ENCRYPTION_KEY|ACCESS_KEY)/;
 const ONE_SHOT = new Set(["migrate"]);
@@ -144,14 +143,13 @@ describe("compose.prod.yml", () => {
     }
   });
 
-  it("documents every required variable in prod.env.example", () => {
+  it("documents every required variable in env.example", () => {
     const text = read(join(deployDir, "compose.prod.yml"));
-    const rehearsalText = read(join(deployDir, "compose.rehearsal.yml"));
     const generated = new Set(["ADINTEL_TAG"]);
-    for (const { name, modifier } of [...interpolations(text), ...interpolations(rehearsalText)]) {
+    for (const { name, modifier } of [...interpolations(text)]) {
       if (generated.has(name)) continue;
       if (modifier.startsWith(":?") || modifier === "") {
-        assert.ok(envKeys.has(name), `${name} is required by compose but missing from prod.env.example`);
+        assert.ok(envKeys.has(name), `${name} is required by compose but missing from env.example`);
       }
     }
   });
@@ -209,14 +207,7 @@ describe("compose.prod.yml", () => {
   });
 });
 
-describe("compose.rehearsal.yml", () => {
-  it("adds only the local R2 emulator and bucket bootstrap", () => {
-    assert.deepEqual(Object.keys(rehearsal.services).sort(), ["backup", "floci", "r2-init"]);
-    assert.equal(rehearsal.services.floci.ports, undefined);
-  });
-});
-
-describe("prod.env.example", () => {
+describe("env.example", () => {
   it("contains placeholders only, never a live secret", () => {
     for (const line of envExample.split("\n")) {
       const match = /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(line);
@@ -228,7 +219,7 @@ describe("prod.env.example", () => {
   it("is committable while the real env file stays ignored", () => {
     const check = (file) => spawnSync("git", ["check-ignore", "-q", file], { cwd: repoDir });
     assert.equal(check("Backend/deploy/.env.prod").status, 0, ".env.prod must be ignored");
-    assert.equal(check("Backend/deploy/prod.env.example").status, 1, "prod.env.example must be tracked");
+    assert.equal(check("Backend/deploy/env.example").status, 1, "env.example must be tracked");
   });
 });
 
@@ -514,7 +505,6 @@ describe("shell scripts", () => {
     "scripts/deploy.sh",
     "scripts/local.sh",
     "scripts/check-image-secrets.sh",
-    "tests/rehearsal.sh",
   ];
   for (const script of scripts) {
     it(`${script} parses and uses strict mode`, () => {

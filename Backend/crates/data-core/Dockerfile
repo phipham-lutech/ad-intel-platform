@@ -11,7 +11,8 @@ RUN --mount=type=cache,id=adintel-cargo-registry,target=/usr/local/cargo/registr
   && install -D target/release/data-core /out/data-core
 
 FROM ${RUNTIME_IMAGE} AS runtime
-# data-core verifies TLS with rustls, which reads the system trust store: without this the R2 endpoint is rejected as UnknownIssuer.
+# data-core verifies TLS with rustls, which reads the system trust store: without this the R2
+# endpoint is rejected as UnknownIssuer.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates \
   && rm -rf /var/lib/apt/lists/*
