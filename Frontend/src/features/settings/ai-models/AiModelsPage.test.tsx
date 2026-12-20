@@ -26,7 +26,82 @@ describe("settings AI models", () => {
     expect(
       await within(grid).findByText("Chưa có credential Claude (gateway); chỉ chạy nếu máy chủ có key trong env."),
     ).toBeInTheDocument();
-    expect(within(grid).getAllByText("Chỉ dùng cho Claude").length).toBeGreaterThan(0);
+    expect(within(grid).getAllByText("Chỉ cho Claude").length).toBeGreaterThan(0);
+  });
+
+  it("shows the daily budget of each purpose and warns where none is set", async () => {
+    await mountSettings(PAGE);
+    const grid = await table();
+    expect(await within(grid).findByRole("columnheader", { name: /Ngân sách/ })).toBeInTheDocument();
+    expect(within(grid).getByLabelText("Ngân sách ngày (USD) cho Soạn Insight")).toHaveValue("5");
+    expect(within(grid).getByLabelText("Ngân sách ngày (USD) cho Gắn Creative Attribute")).toHaveValue("5");
+    expect(within(grid).getByLabelText("Ngân sách ngày (USD) cho Giải thích Evaluation")).toHaveValue("");
+    expect(within(grid).getAllByText("Chưa đặt: AI bị chặn chi tiêu")).toHaveLength(1);
+  });
+
+  it("saves a budget for a purpose that stays on the built-in routing, sending only what changed", async () => {
+    const user = userEvent.setup();
+    const sent: unknown[] = [];
+    harness.server.events.on("request:start", ({ request }) => {
+      if (request.method === "PUT" && request.url.endsWith("/ai-purpose-settings")) {
+        void request
+          .clone()
+          .json()
+          .then((body: unknown) => sent.push(body));
+      }
+    });
+    await mountSettings(PAGE);
+    const grid = await table();
+    const input = await within(grid).findByLabelText("Ngân sách ngày (USD) cho Giải thích Evaluation");
+
+    await user.type(input, "3.5");
+    expect(screen.getByText("1 việc có thay đổi chưa lưu")).toBeInTheDocument();
+    expect(within(grid).queryByText("Chưa đặt: AI bị chặn chi tiêu")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+
+    expect(await screen.findByText("Đã lưu. API và workers dùng model mới trong khoảng 1 phút.")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(sent).toEqual([
+        {
+          items: [
+            {
+              purpose: "EVALUATION_EXPLAIN",
+              provider: null,
+              model: null,
+              effort: null,
+              fallback_provider: null,
+              fallback_model: null,
+              daily_budget_usd: "3.5",
+            },
+          ],
+        },
+      ]);
+    });
+    expect(within(grid).getByLabelText("Ngân sách ngày (USD) cho Giải thích Evaluation")).toHaveValue("3.5");
+    expect(screen.getByRole("button", { name: "Lưu thay đổi" })).toBeDisabled();
+  });
+
+  it("clears a budget with an empty field and warns again after saving", async () => {
+    const user = userEvent.setup();
+    await mountSettings(PAGE);
+    const grid = await table();
+    await user.clear(await within(grid).findByLabelText("Ngân sách ngày (USD) cho Soạn Insight"));
+    await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+    await screen.findByText("Đã lưu. API và workers dùng model mới trong khoảng 1 phút.");
+    expect(within(grid).getAllByText("Chưa đặt: AI bị chặn chi tiêu")).toHaveLength(2);
+  });
+
+  it("rejects a malformed budget before calling the API", async () => {
+    const user = userEvent.setup();
+    await mountSettings(PAGE);
+    const grid = await table();
+    const input = await within(grid).findByLabelText("Ngân sách ngày (USD) cho Soạn Insight");
+    await user.clear(input);
+    await user.type(input, "-2");
+    await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+    expect(within(grid).getByText("Số ≥ 0, tối đa 4 số lẻ")).toBeInTheDocument();
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(screen.queryByText("Đã lưu. API và workers dùng model mới trong khoảng 1 phút.")).not.toBeInTheDocument();
   });
 
   it("switches a purpose to Claude with a custom model id and an effort, then saves only that purpose", async () => {
@@ -146,6 +221,7 @@ describe("settings AI models", () => {
     const grid = await table();
     await within(grid).findByText("Soạn Insight");
     expect(within(grid).getByLabelText("Provider cho Soạn Insight")).toBeDisabled();
+    expect(within(grid).getByLabelText("Ngân sách ngày (USD) cho Soạn Insight")).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Lưu thay đổi" })).not.toBeInTheDocument();
   });
 });

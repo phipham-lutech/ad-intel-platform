@@ -10,9 +10,12 @@
       "model": "Model",
       "effort": "Effort",
       "fallback": "Fallback",
+      "budget": "Ngân sách",
       "updated": "Cập nhật"
     },
     "effortTip": "output_config.effort của Claude: thấp thì nhanh và rẻ, cao thì suy luận kỹ hơn và tốn token hơn",
+    "budgetTip": "Số USD tối đa việc này được chi trong một ngày. Chạm mức này thì các lượt gọi AI của việc đó dừng tới ngày hôm sau; để trống thì việc đó không được gọi AI.",
+    "budgetFor": "Ngân sách ngày (USD) cho {{purpose}}",
     "providerFor": "Provider cho {{purpose}}",
     "modelFor": "Model cho {{purpose}}",
     "customModelFor": "Model ID tự nhập cho {{purpose}}",
@@ -21,7 +24,7 @@
     "fallbackModelFor": "Model fallback cho {{purpose}}",
     "customFallbackFor": "Model ID fallback tự nhập cho {{purpose}}",
     "builtIn": "Theo mặc định",
-    "notApplicable": "Chỉ dùng cho Claude",
+    "notApplicable": "Chỉ cho Claude",
     "never": "Chưa đổi",
     "empty": "Chưa tải được danh sách việc AI",
     "emptyHint": "Thử tải lại trang sau ít phút."
@@ -58,6 +61,7 @@
   },
   "builtInHint": "Tự chọn theo key: Gemini, OpenAI, rồi Claude",
   "noCredential": "Chưa có credential {{provider}}; chỉ chạy nếu máy chủ có key trong env.",
+  "budgetUnset": "Chưa đặt: AI bị chặn chi tiêu",
   "customModel": "Model khác…",
   "customPlaceholder": "Ví dụ: claude-sonnet-5-5",
   "price": "Vào ${{input}} · ra ${{output}} / 1M token",
@@ -70,11 +74,13 @@
     "required": "Chọn hoặc nhập model",
     "invalidModel": "Model ID chỉ gồm chữ, số và . _ : / -",
     "sameAsMain": "Fallback phải khác model chính",
+    "invalidBudget": "Số ≥ 0, tối đa 4 số lẻ",
     "rejected": "Máy chủ không chấp nhận giá trị này"
   },
   "notes": {
     "apply": "Việc để Mặc định dùng provider đầu tiên có key, provider thứ hai làm fallback.",
-    "fixed": "Prompt version và max tokens do code cố định; ngân sách ngày theo từng việc vẫn chặn chi tiêu.",
-    "effort": "Effort chỉ gửi cho Claude; Gemini và OpenAI vẫn dùng temperature thấp (ADR 0015)."
+    "fixed": "Prompt version và max tokens do code cố định.",
+    "effort": "Effort chỉ gửi cho Claude; Gemini và OpenAI vẫn dùng temperature thấp (ADR 0015).",
+    "budget": "Ngân sách ngày áp dụng cho từng việc, kể cả việc để Mặc định; việc chưa có ngân sách không được chi tiêu."
   }
 }

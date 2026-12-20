@@ -1181,6 +1181,9 @@ export interface components {
     // @enum {string}
     AiPurpose: "EVALUATION_EXPLAIN" | "INSIGHT_DRAFT" | "CREATIVE_ATTRIBUTES";
     AiPurposeSetting: {
+      // @description Daily spend limit in USD; null = not set, AI calls of the purpose are refused
+      // @example 5
+      daily_budget_usd: string | null;
       // @description Anthropic output_config.effort; only when provider or fallback_provider is anthropic
       // @example low
       effort: components["schemas"]["LlmEffort"] | null;
@@ -1200,6 +1203,9 @@ export interface components {
       updated_at: string | null;
     };
     AiPurposeSettingInput: {
+      // @description Daily USD limit. Omit to keep it, null to remove it; without one the purpose cannot spend
+      // @example 5
+      daily_budget_usd?: string | null;
       // @description Anthropic output_config.effort; only when provider or fallback_provider is anthropic
       // @example low
       effort: components["schemas"]["LlmEffort"] | null;
@@ -3360,6 +3366,7 @@ export interface operations {
           //           "effort": "low",
           //           "fallback_provider": "anthropic",
           //           "fallback_model": "gemini-2.5-flash",
+          //           "daily_budget_usd": "5",
           //           "updated_at": null
           //         }
           //       ],
@@ -3420,6 +3427,7 @@ export interface operations {
           //           "effort": "low",
           //           "fallback_provider": "anthropic",
           //           "fallback_model": "gemini-2.5-flash",
+          //           "daily_budget_usd": "5",
           //           "updated_at": null
           //         }
           //       ],

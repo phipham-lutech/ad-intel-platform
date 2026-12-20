@@ -23,6 +23,8 @@ const DEFAULT_MODELS: Readonly<Record<LlmProvider, string>> = {
 export const DEFAULT_EFFORT: Effort = "low";
 
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
+// numeric(12,4) of the daily budget: up to 8 integer digits and 4 decimals, never negative.
+const BUDGET = /^\d{1,8}(\.\d{1,4})?$/;
 
 export interface RouteDraft {
   provider: LlmProvider | "";
@@ -32,12 +34,14 @@ export interface RouteDraft {
   fallbackProvider: LlmProvider | "";
   fallbackModel: string;
   fallbackCustom: boolean;
+  // Daily budget in USD as typed; "" = not set.
+  budget: string;
 }
 
 export type Drafts = Record<Purpose, RouteDraft>;
 
-export type RouteErrorCode = "required" | "invalidModel" | "sameAsMain" | "rejected";
-export type RouteField = "model" | "effort" | "fallback";
+export type RouteErrorCode = "required" | "invalidModel" | "sameAsMain" | "invalidBudget" | "rejected";
+export type RouteField = "model" | "effort" | "fallback" | "budget";
 export type RouteErrors = Partial<Record<RouteField, RouteErrorCode>>;
 
 export const isKnownModel = (models: readonly ModelOption[], provider: LlmProvider, model: string): boolean =>
@@ -69,6 +73,7 @@ export const toDraft = (setting: Schemas["AiPurposeSetting"], models: readonly M
     fallbackModel,
     fallbackCustom:
       fallbackProvider !== "" && fallbackModel !== "" && !isKnownModel(models, fallbackProvider, fallbackModel),
+    budget: setting.daily_budget_usd ?? "",
   };
 };
 
@@ -81,6 +86,7 @@ export const draftsOf = (settings: Schemas["AiPurposeSettings"]): Drafts => {
     effort: null,
     fallback_provider: null,
     fallback_model: null,
+    daily_budget_usd: null,
     updated_at: null,
   });
   const entries = PURPOSES.map(
@@ -89,9 +95,25 @@ export const draftsOf = (settings: Schemas["AiPurposeSettings"]): Drafts => {
   return Object.fromEntries(entries) as Drafts;
 };
 
-export const toItem = (purpose: Purpose, draft: RouteDraft): PurposeItem => {
+const budgetOf = (draft: RouteDraft): string | null => (draft.budget.trim() === "" ? null : draft.budget.trim());
+
+// "5", "5.0" and "5.0000" are the same limit.
+const sameBudget = (left: string | null | undefined, right: string | null | undefined): boolean =>
+  (left ?? null) === (right ?? null) ||
+  (left != null && right != null && BUDGET.test(left) && BUDGET.test(right) && Number(left) === Number(right));
+
+export const toItem = (purpose: Purpose, draft: RouteDraft, withBudget = true): PurposeItem => {
+  const budget = withBudget ? { daily_budget_usd: budgetOf(draft) } : {};
   if (draft.provider === "") {
-    return { purpose, provider: null, model: null, effort: null, fallback_provider: null, fallback_model: null };
+    return {
+      purpose,
+      provider: null,
+      model: null,
+      effort: null,
+      fallback_provider: null,
+      fallback_model: null,
+      ...budget,
+    };
   }
   const hasFallback = draft.fallbackProvider !== "";
   return {
@@ -101,6 +123,7 @@ export const toItem = (purpose: Purpose, draft: RouteDraft): PurposeItem => {
     effort: usesAnthropic(draft) && draft.effort !== "" ? draft.effort : null,
     fallback_provider: hasFallback ? draft.fallbackProvider || null : null,
     fallback_model: hasFallback ? draft.fallbackModel.trim() : null,
+    ...budget,
   };
 };
 
@@ -109,12 +132,18 @@ const sameItem = (left: PurposeItem, right: PurposeItem): boolean =>
   left.model === right.model &&
   left.effort === right.effort &&
   left.fallback_provider === right.fallback_provider &&
-  left.fallback_model === right.fallback_model;
+  left.fallback_model === right.fallback_model &&
+  sameBudget(left.daily_budget_usd, right.daily_budget_usd);
 
+// The budget is sent only when it changed: an item without it keeps the stored limit on the server.
 export const changedItems = (base: Drafts, current: Drafts): PurposeItem[] =>
-  PURPOSES.filter((purpose) => !sameItem(toItem(purpose, base[purpose]), toItem(purpose, current[purpose]))).map(
-    (purpose) => toItem(purpose, current[purpose]),
-  );
+  PURPOSES.flatMap((purpose) => {
+    const before = toItem(purpose, base[purpose]);
+    const after = toItem(purpose, current[purpose]);
+    if (sameItem(before, after)) return [];
+    const budgetMoved = !sameBudget(before.daily_budget_usd, after.daily_budget_usd);
+    return [budgetMoved ? after : toItem(purpose, current[purpose], false)];
+  });
 
 // Picking a provider starts from its default model and keeps the route valid: effort only when Claude is in the
 // route, and a fallback never equal to the main model.
@@ -132,6 +161,7 @@ export const withProvider = (
       fallbackProvider: "",
       fallbackModel: "",
       fallbackCustom: false,
+      budget: draft.budget,
     };
   }
   const next: RouteDraft = { ...draft, provider, model: defaultModelFor(models, provider), modelCustom: false };
@@ -171,6 +201,8 @@ const checkModel = (model: string): RouteErrorCode | null => {
 
 export const validateRoute = (draft: RouteDraft): RouteErrors => {
   const errors: RouteErrors = {};
+  const budget = draft.budget.trim();
+  if (budget !== "" && !BUDGET.test(budget)) errors.budget = "invalidBudget";
   if (draft.provider === "") return errors;
   const model = checkModel(draft.model);
   if (model !== null) errors.model = model;
@@ -191,6 +223,7 @@ const FIELD_OF: Readonly<Record<string, RouteField>> = {
   effort: "effort",
   fallback_provider: "fallback",
   fallback_model: "fallback",
+  daily_budget_usd: "budget",
 };
 
 // VALIDATION_FAILED names "items.<index>.<field>" of the body sent; the index points into `sent`.

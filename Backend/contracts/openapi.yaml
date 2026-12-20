@@ -216,6 +216,7 @@ paths:
                     effort: low
                     fallback_provider: anthropic
                     fallback_model: gemini-2.5-flash
+                    daily_budget_usd: "5"
                     updated_at: null
                 models:
                   - provider: anthropic
@@ -261,6 +262,7 @@ paths:
                     effort: low
                     fallback_provider: anthropic
                     fallback_model: gemini-2.5-flash
+                    daily_budget_usd: "5"
                     updated_at: null
                 models:
                   - provider: anthropic
@@ -5660,6 +5662,13 @@ components:
             - "null"
           pattern: ^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$
           example: gemini-2.5-flash
+        daily_budget_usd:
+          type:
+            - string
+            - "null"
+          pattern: ^\d{1,8}(\.\d{1,4})?$
+          example: "5"
+          description: Daily spend limit in USD; null = not set, AI calls of the purpose are refused
         updated_at:
           type:
             - string
@@ -5673,6 +5682,7 @@ components:
         - effort
         - fallback_provider
         - fallback_model
+        - daily_budget_usd
         - updated_at
     AiPurposeSettingInput:
       type: object
@@ -5710,6 +5720,13 @@ components:
             - "null"
           pattern: ^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$
           example: gemini-2.5-flash
+        daily_budget_usd:
+          type:
+            - string
+            - "null"
+          pattern: ^\d{1,8}(\.\d{1,4})?$
+          example: "5"
+          description: Daily USD limit. Omit to keep it, null to remove it; without one the purpose cannot spend
       required:
         - purpose
         - provider

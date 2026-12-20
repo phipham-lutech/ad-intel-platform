@@ -96,3 +96,45 @@ export function ModelPicker({
     </div>
   );
 }
+
+interface BudgetFieldProps {
+  label: string;
+  value: string;
+  disabled: boolean;
+  error: RouteErrorCode | undefined;
+  onChange: (value: string) => void;
+}
+
+// Daily limit in USD; the "$" sits inside the box so the number stays the only thing the user types.
+export function BudgetField({ label, value, disabled, error, onChange }: BudgetFieldProps) {
+  const { t } = useTranslation("settingsAi");
+  const unset = value.trim() === "";
+  return (
+    <div className="flex w-20 flex-col gap-1 whitespace-normal">
+      <div className="relative">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-caption text-foreground-muted"
+        >
+          $
+        </span>
+        <input
+          aria-label={label}
+          value={value}
+          disabled={disabled}
+          inputMode="decimal"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="0"
+          aria-invalid={error ? true : undefined}
+          className={cn(INPUT, "num pl-6 text-right", error ? "border-destructive" : "border-border-strong")}
+          onChange={(event) => {
+            onChange(event.target.value);
+          }}
+        />
+      </div>
+      {error ? <FieldNote tone="error">{t(`errors.${error}`)}</FieldNote> : null}
+      {!error && unset ? <FieldNote tone="warning">{t("budgetUnset")}</FieldNote> : null}
+    </div>
+  );
+}

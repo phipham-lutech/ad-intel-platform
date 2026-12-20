@@ -17,7 +17,26 @@ export interface AiPurposeSettingChange {
   readonly route: Omit<AiPurposeSettingRecord, "purpose" | "updatedAt"> | null;
 }
 
+export interface AiBudgetRecord {
+  readonly purpose: LlmPurpose;
+  // numeric(12,4) as text, for example "5.0000".
+  readonly dailyUsdLimit: string;
+}
+
+// A purpose with `dailyUsdLimit: null` loses its budget (its row is deleted), which stops its spending.
+export interface AiBudgetChange {
+  readonly purpose: LlmPurpose;
+  readonly dailyUsdLimit: string | null;
+}
+
 export interface AiPurposeSettingsRepository {
   list(): Promise<AiPurposeSettingRecord[]>;
-  apply(changes: readonly AiPurposeSettingChange[], actorId: string, now: Date): Promise<void>;
+  listBudgets(): Promise<AiBudgetRecord[]>;
+  // Routes and budgets are written in one transaction.
+  apply(
+    changes: readonly AiPurposeSettingChange[],
+    actorId: string,
+    now: Date,
+    budgets?: readonly AiBudgetChange[],
+  ): Promise<void>;
 }

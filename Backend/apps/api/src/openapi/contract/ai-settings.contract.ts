@@ -11,6 +11,7 @@ type LlmProviderValue = (typeof LLM_PROVIDER_VALUES)[number];
 type LlmEffortValue = (typeof LLM_EFFORT_VALUES)[number];
 
 const MODEL_PATTERN = "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$";
+const BUDGET_PATTERN = "^\\d{1,8}(\\.\\d{1,4})?$";
 
 function providerProperty(nullable: boolean): PropertyDecorator {
   return ApiProperty({ enum: LLM_PROVIDER_VALUES, enumName: "LlmProvider", nullable, example: "anthropic" });
@@ -52,9 +53,29 @@ export class AiPurposeSettingInput {
 
   @modelProperty(true, "gemini-2.5-flash")
   fallback_model!: string | null;
+
+  @ApiProperty({
+    type: String,
+    pattern: BUDGET_PATTERN,
+    nullable: true,
+    required: false,
+    example: "5",
+    description: "Daily USD limit. Omit to keep it, null to remove it; without one the purpose cannot spend",
+  })
+  daily_budget_usd?: string | null;
 }
 
 export class AiPurposeSetting extends AiPurposeSettingInput {
+  @ApiProperty({
+    type: String,
+    pattern: BUDGET_PATTERN,
+    nullable: true,
+    required: true,
+    example: "5",
+    description: "Daily spend limit in USD; null = not set, AI calls of the purpose are refused",
+  })
+  declare daily_budget_usd: string | null;
+
   @dateTimeProperty(undefined, true)
   updated_at!: string | null;
 }

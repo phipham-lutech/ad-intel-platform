@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { SelectField } from "../../../components/SelectField";
 
 import { EFFORTS, PROVIDERS, usesAnthropic, withFallbackProvider, withProvider } from "./draft";
-import { FieldNote, ModelPicker } from "./RouteControls";
+import { BudgetField, FieldNote, ModelPicker } from "./RouteControls";
 
 import type { Drafts, Effort, LlmProvider, ModelOption, Purpose, RouteDraft, RouteErrors } from "./draft";
 
@@ -71,7 +71,7 @@ export function ProviderCell({ purpose }: { purpose: Purpose }) {
   const draft = drafts?.[purpose];
   if (!draft) return null;
   return (
-    <div className="flex w-44 flex-col gap-1 whitespace-normal">
+    <div className="flex w-40 flex-col gap-1 whitespace-normal">
       <SelectField
         label={t("table.providerFor", { purpose: t(`purposes.${purpose}.name`) })}
         value={draft.provider}
@@ -119,7 +119,7 @@ export function EffortCell({ purpose }: { purpose: Purpose }) {
   if (!usesAnthropic(draft)) return <span className="text-foreground-muted">{t("table.notApplicable")}</span>;
   const error = errors[purpose]?.effort;
   return (
-    <div className="flex w-32 flex-col gap-1 whitespace-normal">
+    <div className="flex w-24 flex-col gap-1 whitespace-normal">
       <SelectField
         label={t("table.effortFor", { purpose: t(`purposes.${purpose}.name`) })}
         value={draft.effort}
@@ -146,7 +146,7 @@ export function FallbackCell({ purpose }: { purpose: Purpose }) {
   if (draft.provider === "") return <BuiltIn />;
   const name = t(`purposes.${purpose}.name`);
   return (
-    <div className="flex w-44 flex-col gap-1 whitespace-normal">
+    <div className="flex w-40 flex-col gap-1 whitespace-normal">
       <SelectField
         label={t("table.fallbackProviderFor", { purpose: name })}
         value={draft.fallbackProvider}
@@ -173,5 +173,23 @@ export function FallbackCell({ purpose }: { purpose: Purpose }) {
       )}
       <CredentialNote provider={draft.fallbackProvider} />
     </div>
+  );
+}
+
+export function BudgetCell({ purpose }: { purpose: Purpose }) {
+  const { t } = useTranslation("settingsAi");
+  const { drafts, errors, disabled, update } = useRouteTable();
+  const draft = drafts?.[purpose];
+  if (!draft) return null;
+  return (
+    <BudgetField
+      label={t("table.budgetFor", { purpose: t(`purposes.${purpose}.name`) })}
+      value={draft.budget}
+      disabled={disabled}
+      error={errors[purpose]?.budget}
+      onChange={(budget) => {
+        update(purpose, { ...draft, budget });
+      }}
+    />
   );
 }

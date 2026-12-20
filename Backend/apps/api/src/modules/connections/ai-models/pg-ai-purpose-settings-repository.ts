@@ -1,4 +1,6 @@
 import type {
+  AiBudgetChange,
+  AiBudgetRecord,
   AiPurposeSettingChange,
   AiPurposeSettingRecord,
   AiPurposeSettingsRepository,
@@ -25,6 +27,10 @@ const UPSERT = `
       fallback_provider = EXCLUDED.fallback_provider, fallback_model = EXCLUDED.fallback_model,
       updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at`;
 
+const UPSERT_BUDGET = `
+  INSERT INTO ai_budgets (purpose, daily_usd_limit) VALUES ($1, $2)
+  ON CONFLICT (purpose) DO UPDATE SET daily_usd_limit = EXCLUDED.daily_usd_limit`;
+
 function toRecord(row: Row): AiPurposeSettingRecord {
   return {
     purpose: row.purpose,
@@ -50,7 +56,19 @@ export class PgAiPurposeSettingsRepository implements AiPurposeSettingsRepositor
     return result.rows.map(toRecord);
   }
 
-  async apply(changes: readonly AiPurposeSettingChange[], actorId: string, now: Date): Promise<void> {
+  async listBudgets(): Promise<AiBudgetRecord[]> {
+    const result = await this.pool.query<{ purpose: LlmPurpose; daily_usd_limit: string }>(
+      "SELECT purpose, daily_usd_limit::text AS daily_usd_limit FROM ai_budgets ORDER BY purpose",
+    );
+    return result.rows.map((row) => ({ purpose: row.purpose, dailyUsdLimit: row.daily_usd_limit }));
+  }
+
+  async apply(
+    changes: readonly AiPurposeSettingChange[],
+    actorId: string,
+    now: Date,
+    budgets: readonly AiBudgetChange[] = [],
+  ): Promise<void> {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
@@ -70,6 +88,13 @@ export class PgAiPurposeSettingsRepository implements AiPurposeSettingsRepositor
           actorId,
           now,
         ]);
+      }
+      for (const budget of budgets) {
+        if (budget.dailyUsdLimit === null) {
+          await client.query("DELETE FROM ai_budgets WHERE purpose = $1", [budget.purpose]);
+          continue;
+        }
+        await client.query(UPSERT_BUDGET, [budget.purpose, budget.dailyUsdLimit]);
       }
       await client.query("COMMIT");
     } catch (error) {
