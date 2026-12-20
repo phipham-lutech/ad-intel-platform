@@ -34,6 +34,7 @@ export function scriptedConnectors(): Record<Provider, ScriptedConnector> & Plat
     ads_management: new ScriptedConnector(),
     anthropic: new ScriptedConnector(),
     gemini: new ScriptedConnector(),
+    gemini_gateway: new ScriptedConnector(),
     openai: new ScriptedConnector(),
   };
 }

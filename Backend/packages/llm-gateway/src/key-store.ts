@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { parseCustomHeaders } from "./adapters/anthropic";
 import { QUOTA_DAY_ZONE, startOfDayInZone } from "./key-pool";
+import { LLM_PROVIDERS } from "./types";
 
 import type { AnthropicConnection } from "./gateway";
 import type { PoolKey, PoolKeyStatus } from "./key-pool";
@@ -18,6 +19,7 @@ export interface PoolKeyRecord extends PoolKey {
 // Bí mật đã giải mã của một khoá, chỉ sống trong bộ nhớ trong một lượt gọi.
 export type KeyCredentials =
   | { readonly provider: "gemini" | "openai"; readonly apiKey: string }
+  | { readonly provider: "gemini_gateway"; readonly apiKey: string; readonly baseUrl: string }
   | { readonly provider: "anthropic"; readonly connection: AnthropicConnection };
 
 // Kết quả đã áp lên khoá sau lỗi; `status = null` giữ nguyên trạng thái.
@@ -67,6 +69,8 @@ export class LlmKeySecretError extends Error {
 }
 
 const apiKeySecretSchema = z.object({ api_key: z.string().min(1) });
+// Gemini gateway: the base URL is stored with its key, like the Claude gateway's base_url.
+const geminiGatewaySecretSchema = z.object({ base_url: z.url(), api_key: z.string().min(1) });
 const anthropicSecretSchema = z.object({
   base_url: z.url(),
   auth_token: z.string().min(1),
@@ -153,7 +157,7 @@ export class SqlLlmKeyStore implements LlmKeyStore {
     const result = await this.executor.query(POOLED_PROVIDERS_SQL, []);
     return result.rows.flatMap((row) => {
       const { provider } = row;
-      return provider === "gemini" || provider === "openai" || provider === "anthropic" ? [provider] : [];
+      return LLM_PROVIDERS.includes(provider as LlmProvider) ? [provider as LlmProvider] : [];
     });
   }
 
@@ -172,9 +176,15 @@ export class SqlLlmKeyStore implements LlmKeyStore {
       if (connection === null) throw new LlmKeySecretError();
       return { provider: "anthropic", connection };
     }
+    if (row.provider === "gemini_gateway") {
+      const gateway = geminiGatewaySecretSchema.safeParse(secret);
+      if (!gateway.success) throw new LlmKeySecretError();
+      return { provider: "gemini_gateway", apiKey: gateway.data.api_key, baseUrl: gateway.data.base_url };
+    }
     const parsed = apiKeySecretSchema.safeParse(secret);
-    if (!parsed.success || (row.provider !== "gemini" && row.provider !== "openai")) throw new LlmKeySecretError();
-    return { provider: row.provider, apiKey: parsed.data.api_key };
+    const provider = row.provider;
+    if (!parsed.success || (provider !== "gemini" && provider !== "openai")) throw new LlmKeySecretError();
+    return { provider, apiKey: parsed.data.api_key };
   }
 
   async beginAttempt(attempt: BeginAttempt): Promise<string> {

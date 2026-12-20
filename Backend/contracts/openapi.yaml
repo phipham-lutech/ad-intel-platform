@@ -7401,6 +7401,7 @@ components:
         - ads_management
         - anthropic
         - gemini
+        - gemini_gateway
         - openai
     CredentialStatus:
       type: string
@@ -8624,7 +8625,7 @@ components:
             type: string
           example:
             api_key: AIza...
-          description: "Write-only. gemini and openai: api_key. anthropic: base_url, auth_token, optional custom_headers"
+          description: "Write-only. gemini, openai: api_key. gemini_gateway: base_url, api_key. anthropic: gateway."
           writeOnly: true
         rpm_limit:
           type: number
@@ -8739,6 +8740,7 @@ components:
       type: string
       enum:
         - gemini
+        - gemini_gateway
         - openai
         - anthropic
       description: null resets the purpose to the built-in routing

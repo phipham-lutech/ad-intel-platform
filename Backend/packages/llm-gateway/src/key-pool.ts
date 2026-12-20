@@ -135,6 +135,8 @@ export function decideAfterFailure(kind: KeyFailureKind, ctx: FailureContext): F
 // OpenAI và Claude tạm để UTC cho đến khi xác nhận trong tài liệu của provider (spec mục 12, câu hỏi 4).
 export const QUOTA_DAY_ZONE: Readonly<Record<LlmProvider, string>> = {
   gemini: "America/Los_Angeles",
+  // Gateway quotas reset on the gateway's clock, which is not documented; UTC until confirmed.
+  gemini_gateway: "UTC",
   openai: "UTC",
   anthropic: "UTC",
 };

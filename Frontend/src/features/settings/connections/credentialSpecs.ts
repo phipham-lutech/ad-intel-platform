@@ -69,6 +69,15 @@ export const PROVIDER_SPECS: readonly ProviderSpec[] = [
     ],
   },
   { provider: "gemini", kind: "api_key", fields: [{ key: "api_key", mono: true }] },
+  // Gateway URL and key are stored together, like the Claude gateway.
+  {
+    provider: "gemini_gateway",
+    kind: "api_key",
+    fields: [
+      { key: "base_url", plain: true },
+      { key: "api_key", mono: true },
+    ],
+  },
   { provider: "openai", kind: "api_key", fields: [{ key: "api_key", mono: true }] },
 ];
 

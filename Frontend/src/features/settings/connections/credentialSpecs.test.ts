@@ -14,6 +14,7 @@ describe("credential specs", () => {
       "ads_management",
       "anthropic",
       "gemini",
+      "gemini_gateway",
       "openai",
     ]);
   });
@@ -27,6 +28,7 @@ describe("credential specs", () => {
       ["ads_management", "api_key", ["base_url", "api_key"]],
       ["anthropic", "gateway", ["base_url", "auth_token", "custom_headers"]],
       ["gemini", "api_key", ["api_key"]],
+      ["gemini_gateway", "api_key", ["base_url", "api_key"]],
       ["openai", "api_key", ["api_key"]],
     ]);
   });

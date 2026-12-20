@@ -25,6 +25,7 @@ import type {
 
 export interface LlmCredentials {
   readonly gemini?: string;
+  readonly gemini_gateway?: string;
   readonly openai?: string;
   readonly anthropic?: AnthropicConnection;
 }

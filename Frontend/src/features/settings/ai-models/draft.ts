@@ -9,7 +9,7 @@ export type ModelOption = Schemas["LlmModelOption"];
 export type PurposeItem = Schemas["AiPurposeSettingInput"];
 
 export const PURPOSES: readonly Purpose[] = ["EVALUATION_EXPLAIN", "INSIGHT_DRAFT", "CREATIVE_ATTRIBUTES"];
-export const PROVIDERS: readonly LlmProvider[] = ["anthropic", "gemini", "openai"];
+export const PROVIDERS: readonly LlmProvider[] = ["anthropic", "gemini", "gemini_gateway", "openai"];
 export const EFFORTS: readonly Effort[] = ["low", "medium", "high", "xhigh", "max"];
 
 // Mirrors the gateway defaults (DEFAULT_LLM_MODELS, DEFAULT_ANTHROPIC_EFFORT) so picking a provider starts from the
@@ -17,6 +17,7 @@ export const EFFORTS: readonly Effort[] = ["low", "medium", "high", "xhigh", "ma
 const DEFAULT_MODELS: Readonly<Record<LlmProvider, string>> = {
   anthropic: "claude-sonnet-5-5",
   gemini: "gemini-2.5-flash",
+  gemini_gateway: "gemini-2.5-flash",
   openai: "gpt-4.1-mini",
 };
 export const DEFAULT_EFFORT: Effort = "low";

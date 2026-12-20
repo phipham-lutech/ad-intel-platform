@@ -45,6 +45,7 @@
     "none": "Không có",
     "anthropic": "Claude (gateway)",
     "gemini": "Gemini",
+    "gemini_gateway": "Gemini (gateway)",
     "openai": "OpenAI"
   },
   "efforts": {

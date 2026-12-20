@@ -24,6 +24,7 @@ const LIMIT_MAX = 10_000_000;
 // The shape of the secret each provider needs; it matches the credential kinds the connectors already validate.
 const SECRET_KIND: Readonly<Record<LlmProvider, string>> = {
   gemini: "api_key",
+  gemini_gateway: "api_key",
   openai: "api_key",
   anthropic: "gateway",
 };
@@ -31,6 +32,7 @@ const SECRET_KIND: Readonly<Record<LlmProvider, string>> = {
 // Starting limits for a new key. They only stop calls early on our side; a 429 from the provider is what counts.
 const DEFAULT_LIMITS: Readonly<Record<LlmProvider, { rpm: number; tpm: number; rpd: number }>> = {
   gemini: { rpm: 60, tpm: 1_000_000, rpd: 1500 },
+  gemini_gateway: { rpm: 60, tpm: 1_000_000, rpd: 1500 },
   openai: { rpm: 60, tpm: 150_000, rpd: 10_000 },
   anthropic: { rpm: 50, tpm: 400_000, rpd: 5000 },
 };
@@ -255,6 +257,7 @@ export class LlmKeyService {
     const now = this.now();
     return {
       gemini: startOfDayInZone(now, QUOTA_DAY_ZONE.gemini),
+      gemini_gateway: startOfDayInZone(now, QUOTA_DAY_ZONE.gemini_gateway),
       openai: startOfDayInZone(now, QUOTA_DAY_ZONE.openai),
       anthropic: startOfDayInZone(now, QUOTA_DAY_ZONE.anthropic),
     };

@@ -15,6 +15,12 @@ export const LLM_MODEL_CATALOG: readonly LlmModelInfo[] = [
     inputUsdPerMillionTokens: "0.30",
     outputUsdPerMillionTokens: "2.50",
   },
+  {
+    provider: "gemini_gateway",
+    model: "gemini-2.5-flash",
+    inputUsdPerMillionTokens: "0.30",
+    outputUsdPerMillionTokens: "2.50",
+  },
   { provider: "openai", model: "gpt-4.1-mini", inputUsdPerMillionTokens: "0.40", outputUsdPerMillionTokens: "1.60" },
   {
     provider: "anthropic",
@@ -29,6 +35,7 @@ export const LLM_MODEL_CATALOG: readonly LlmModelInfo[] = [
 
 export const DEFAULT_LLM_MODELS: Readonly<Record<LlmProvider, string>> = {
   gemini: "gemini-2.5-flash",
+  gemini_gateway: "gemini-2.5-flash",
   openai: "gpt-4.1-mini",
   anthropic: "claude-sonnet-5-5",
 };
@@ -38,7 +45,7 @@ export const DEFAULT_ANTHROPIC_EFFORT: LlmEffort = "low";
 export const DEFAULT_LLM_TEMPERATURE = 0.1;
 
 // Preference when no purpose setting names a provider: Gemini, then OpenAI, then Claude.
-export const LLM_PROVIDER_ORDER: readonly LlmProvider[] = ["gemini", "openai", "anthropic"];
+export const LLM_PROVIDER_ORDER: readonly LlmProvider[] = ["gemini", "gemini_gateway", "openai", "anthropic"];
 
 const PRICE_SCALE = 1_000_000;
 

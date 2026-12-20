@@ -1938,7 +1938,8 @@ export interface components {
       items: components["schemas"]["Credential"][];
     };
     // @enum {string}
-    CredentialProvider: "meta" | "google" | "tiktok" | "adjust" | "ads_management" | "anthropic" | "gemini" | "openai";
+    CredentialProvider:
+      "meta" | "google" | "tiktok" | "adjust" | "ads_management" | "anthropic" | "gemini" | "gemini_gateway" | "openai";
     // @enum {string}
     CredentialStatus: "active" | "error" | "disabled";
     CurrentUser: {
@@ -2488,7 +2489,7 @@ export interface components {
       rpd_limit?: number;
       // @example 60
       rpm_limit?: number;
-      // @description Write-only. gemini and openai: api_key. anthropic: base_url, auth_token, optional custom_headers
+      // @description Write-only. gemini, openai: api_key. gemini_gateway: base_url, api_key. anthropic: gateway.
       // @example {
       //       "api_key": "AIza..."
       //     }
@@ -2541,7 +2542,7 @@ export interface components {
     };
     // @description null resets the purpose to the built-in routing
     // @enum {string}
-    LlmProvider: "gemini" | "openai" | "anthropic";
+    LlmProvider: "gemini" | "gemini_gateway" | "openai" | "anthropic";
     LoginRequest: {
       // Format: email
       // @example analyst@lutech.vn

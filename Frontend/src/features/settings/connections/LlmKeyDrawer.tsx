@@ -15,7 +15,7 @@ import type { StepUpApi } from "./form-kit";
 
 export type LlmProvider = Schemas["LlmProvider"];
 
-export const LLM_PROVIDERS: readonly LlmProvider[] = ["gemini", "openai", "anthropic"];
+export const LLM_PROVIDERS: readonly LlmProvider[] = ["gemini", "gemini_gateway", "openai", "anthropic"];
 
 const LIMIT_FIELDS = ["rpm_limit", "tpm_limit", "rpd_limit"] as const;
 type LimitField = (typeof LIMIT_FIELDS)[number];

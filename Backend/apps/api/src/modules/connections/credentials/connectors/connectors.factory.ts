@@ -39,6 +39,7 @@ export function createPlatformConnectors(deps: ConnectorDeps): PlatformConnector
     ads_management: new AdsManagementConnector(deps.fetch),
     anthropic: new AnthropicConnector(deps.fetch),
     gemini: new ApiKeyLlmConnector("gemini", deps.fetch),
+    gemini_gateway: new ApiKeyLlmConnector("gemini_gateway", deps.fetch),
     openai: new ApiKeyLlmConnector("openai", deps.fetch),
   };
 }

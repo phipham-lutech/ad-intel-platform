@@ -101,7 +101,7 @@ export class LlmKeyInput {
     type: "object",
     additionalProperties: { type: "string" },
     example: SECRET_EXAMPLE,
-    description: "Write-only. gemini and openai: api_key. anthropic: base_url, auth_token, optional custom_headers",
+    description: "Write-only. gemini, openai: api_key. gemini_gateway: base_url, api_key. anthropic: gateway.",
     writeOnly: true,
   })
   secret!: Record<string, string>;

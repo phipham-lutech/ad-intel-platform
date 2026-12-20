@@ -3,7 +3,7 @@ import { ApiProperty } from "@nestjs/swagger";
 import { DECIMAL_PATTERN, dateTimeProperty } from "./common.dto";
 
 export const AI_PURPOSE_VALUES = ["EVALUATION_EXPLAIN", "INSIGHT_DRAFT", "CREATIVE_ATTRIBUTES"] as const;
-export const LLM_PROVIDER_VALUES = ["gemini", "openai", "anthropic"] as const;
+export const LLM_PROVIDER_VALUES = ["gemini", "gemini_gateway", "openai", "anthropic"] as const;
 export const LLM_EFFORT_VALUES = ["low", "medium", "high", "xhigh", "max"] as const;
 
 type AiPurpose = (typeof AI_PURPOSE_VALUES)[number];

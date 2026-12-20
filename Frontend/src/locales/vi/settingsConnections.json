@@ -31,6 +31,7 @@
     "ads_management": "Ads Management",
     "anthropic": "Claude (gateway)",
     "gemini": "Gemini",
+    "gemini_gateway": "Gemini (gateway)",
     "openai": "OpenAI"
   },
   "form": {
@@ -85,6 +86,16 @@
         "custom_headers": {
           "label": "Custom headers (tuỳ chọn)",
           "hint": "Giá trị ANTHROPIC_CUSTOM_HEADERS: mỗi dòng một header dạng Tên: Giá trị, ví dụ X-Lutech-User: <mã người dùng>"
+        }
+      },
+      "gemini_gateway": {
+        "base_url": {
+          "label": "Gateway base URL",
+          "hint": "Địa chỉ gateway Gemini, ví dụ https://ai-gateway.example.com/llm/gemini/v1"
+        },
+        "api_key": {
+          "label": "Gateway API key",
+          "hint": "Key do gateway cấp; hệ thống thử liệt kê model qua gateway để kiểm tra key"
         }
       },
       "gemini": {

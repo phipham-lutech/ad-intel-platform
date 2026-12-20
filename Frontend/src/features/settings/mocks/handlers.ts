@@ -91,12 +91,14 @@ const LLM_KEY_DEFAULTS: Readonly<
   Record<Schemas["LlmProvider"], { model: string; rpm: number; tpm: number; rpd: number }>
 > = {
   gemini: { model: "gemini-2.5-flash", rpm: 60, tpm: 1_000_000, rpd: 1500 },
+  gemini_gateway: { model: "gemini-2.5-flash", rpm: 60, tpm: 1_000_000, rpd: 1500 },
   openai: { model: "gpt-5.1-mini", rpm: 60, tpm: 150_000, rpd: 10_000 },
   anthropic: { model: "claude-sonnet-5-5", rpm: 50, tpm: 400_000, rpd: 5000 },
 };
 
 const LLM_KEY_KIND: Readonly<Record<Schemas["LlmProvider"], string>> = {
   gemini: "api_key",
+  gemini_gateway: "api_key",
   openai: "api_key",
   anthropic: "gateway",
 };

@@ -11,6 +11,7 @@ export const PROVIDERS = [
   "ads_management",
   "anthropic",
   "gemini",
+  "gemini_gateway",
   "openai",
 ] as const;
 export type Provider = (typeof PROVIDERS)[number];
@@ -35,6 +36,8 @@ export const SECRET_SHAPES: Readonly<Record<Provider, Readonly<Record<string, Se
   // Claude through an Anthropic-compatible gateway: ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN, ANTHROPIC_CUSTOM_HEADERS.
   anthropic: { gateway: { required: ["base_url", "auth_token"], optional: ["custom_headers"] } },
   gemini: { api_key: { required: ["api_key"], optional: [] } },
+  // Gemini through a gateway: base_url and api_key are stored together, like the Claude gateway.
+  gemini_gateway: { api_key: { required: ["base_url", "api_key"], optional: [] } },
   openai: { api_key: { required: ["api_key"], optional: [] } },
 };
 

@@ -1,7 +1,7 @@
 export const LLM_PURPOSES = ["EVALUATION_EXPLAIN", "INSIGHT_DRAFT", "CREATIVE_ATTRIBUTES"] as const;
 export type LlmPurpose = (typeof LLM_PURPOSES)[number];
 
-export const LLM_PROVIDERS = ["gemini", "openai", "anthropic"] as const;
+export const LLM_PROVIDERS = ["gemini", "gemini_gateway", "openai", "anthropic"] as const;
 export type LlmProvider = (typeof LLM_PROVIDERS)[number];
 
 // Anthropic output_config.effort. Gemini and OpenAI take a temperature instead (ADR 0015).

@@ -371,7 +371,7 @@ export interface AnthropicConnection {
 
 export interface CreateLlmGatewayOptions {
   readonly config: LlmGatewayConfig;
-  readonly apiKeys: Partial<Record<Exclude<LlmProvider, "anthropic">, string>>;
+  readonly apiKeys: Partial<Record<Exclude<LlmProvider, "anthropic" | "gemini_gateway">, string>>;
   readonly anthropic?: AnthropicConnection;
   readonly runs: AiRunStore;
   readonly budgets: AiBudgetStore;
@@ -413,6 +413,9 @@ export function createLlmGateway(options: CreateLlmGatewayOptions): DefaultLlmGa
         customHeaders: connection.customHeaders,
         ...common,
       });
+    }
+    if (credentials.provider === "gemini_gateway") {
+      return new GeminiAdapter({ apiKey: credentials.apiKey, baseUrl: credentials.baseUrl, ...common });
     }
     return credentials.provider === "gemini"
       ? new GeminiAdapter({ apiKey: credentials.apiKey, ...common })

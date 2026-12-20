@@ -151,6 +151,36 @@ describe("ApiKeyLlmConnector", () => {
     ).rejects.toMatchObject({ provider: "gemini", platformErrorCode: "HTTP_400" });
   });
 
+  it("checks a gateway Gemini key at the base_url in its secret, with the key in a header", async () => {
+    const fake = scripted([200]);
+    const gateway = "https://gemini-gw.example.test/v1beta/";
+    const draftGw: CredentialDraft = {
+      provider: "gemini_gateway",
+      kind: "api_key",
+      label: "gateway",
+      secret: { base_url: gateway, api_key: " key-0123456789 " },
+    };
+    const connection = await new ApiKeyLlmConnector("gemini_gateway", fake.fetch).validate(draftGw);
+    expect(fake.calls[0]?.url).toBe("https://gemini-gw.example.test/v1beta/models?pageSize=1");
+    expect(fake.calls[0]?.headers["x-goog-api-key"]).toBe("key-0123456789");
+    expect(connection.storedSecret).toEqual({
+      base_url: "https://gemini-gw.example.test/v1beta",
+      api_key: "key-0123456789",
+    });
+  });
+
+  it("treats a 400 from the gateway as a rejected gateway key, not as a Google key", async () => {
+    const draftGw: CredentialDraft = {
+      provider: "gemini_gateway",
+      kind: "api_key",
+      label: "gateway",
+      secret: { base_url: "https://gemini-gw.example.test/v1beta", api_key: "key-0123456789" },
+    };
+    await expect(
+      new ApiKeyLlmConnector("gemini_gateway", scripted([400]).fetch).validate(draftGw),
+    ).rejects.toMatchObject({ provider: "gemini_gateway", platformErrorCode: "HTTP_400" });
+  });
+
   it("checks an OpenAI key with Bearer and rejects on 401", async () => {
     const fake = scripted([401]);
     await expect(new ApiKeyLlmConnector("openai", fake.fetch).validate(draft("openai"))).rejects.toBeInstanceOf(

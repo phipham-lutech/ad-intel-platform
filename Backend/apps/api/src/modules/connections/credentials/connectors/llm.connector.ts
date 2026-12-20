@@ -20,7 +20,7 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 // The cheapest Claude model answers the 1-token probe when the gateway does not list models.
 export const PROBE_MODEL = "claude-haiku-5-5";
 
-type LlmProvider = Extract<Provider, "anthropic" | "gemini" | "openai">;
+type LlmProvider = Extract<Provider, "anthropic" | "gemini" | "gemini_gateway" | "openai">;
 
 // Every outcome is a status code: the response body and the network error text can echo the token, so neither is read.
 async function statusOf(
@@ -109,22 +109,27 @@ export class AnthropicConnector implements PlatformConnector {
 // Gemini and OpenAI: listing one model proves the key. Gemini answers an unknown key with 400 API_KEY_INVALID.
 export class ApiKeyLlmConnector implements PlatformConnector {
   constructor(
-    private readonly provider: "gemini" | "openai",
+    private readonly provider: "gemini" | "gemini_gateway" | "openai",
     private readonly fetchImpl: FetchLike,
   ) {}
 
   async validate(draft: CredentialDraft): Promise<ValidatedConnection> {
     const apiKey = (draft.secret.api_key ?? "").trim();
-    const request =
-      this.provider === "gemini"
-        ? { url: `${GEMINI_BASE_URL}/models?pageSize=1`, headers: { "x-goog-api-key": apiKey } }
-        : { url: `${OPENAI_BASE_URL}/models`, headers: { Authorization: `Bearer ${apiKey}` } };
+    const isGemini = this.provider === "gemini" || this.provider === "gemini_gateway";
+    // The gateway base URL is part of the stored secret, so it is checked together with the key.
+    const geminiBase =
+      this.provider === "gemini_gateway" ? (draft.secret.base_url ?? "").trim().replace(/\/+$/, "") : GEMINI_BASE_URL;
+    const request = isGemini
+      ? { url: `${geminiBase}/models?pageSize=1`, headers: { "x-goog-api-key": apiKey } }
+      : { url: `${OPENAI_BASE_URL}/models`, headers: { Authorization: `Bearer ${apiKey}` } };
     const status = await statusOf(this.provider, this.fetchImpl, request.url, {
       method: "GET",
       headers: request.headers,
     });
-    if (this.provider === "gemini" && status === 400) throw new CredentialRejectedError("gemini", "HTTP_400");
+    if (isGemini && status === 400) throw new CredentialRejectedError(this.provider, "HTTP_400");
     judge(this.provider, status);
-    return { storedSecret: { api_key: apiKey }, meta: {}, accounts: [] };
+    const storedSecret =
+      this.provider === "gemini_gateway" ? { base_url: geminiBase, api_key: apiKey } : { api_key: apiKey };
+    return { storedSecret, meta: {}, accounts: [] };
   }
 }

@@ -29,6 +29,7 @@ const CREDENTIAL_PROVIDER_VALUES = [
   "ads_management",
   "anthropic",
   "gemini",
+  "gemini_gateway",
   "openai",
 ] as const;
 const NAMING_STATUS_VALUES = ["draft", "active", "retired"] as const;
