@@ -16,19 +16,23 @@ import { PgRevenueSettingsRepository } from "./apps/pg-revenue-settings-reposito
 import { REVENUE_SETTINGS_REPOSITORY } from "./apps/revenue-settings.repository";
 import { RevenueSettingsService } from "./apps/revenue-settings.service";
 import { CONNECTIONS_CLOCK, SECRET_CIPHER, createCipher } from "./connections.tokens";
+import { loadApiEnv } from "../../env";
 import { createPlatformConnectors } from "./credentials/connectors/connectors.factory";
 import { CREDENTIAL_REPOSITORY } from "./credentials/credential.repository";
 import { CredentialService } from "./credentials/credential.service";
 import { CredentialsController } from "./credentials/credentials.controller";
 import { PgCredentialRepository } from "./credentials/pg-credential-repository";
 import { PLATFORM_CONNECTORS } from "./credentials/platform-connector";
+import { LLM_KEY_REPOSITORY } from "./llm-keys/llm-key.repository";
+import { LlmKeyService } from "./llm-keys/llm-key.service";
+import { LlmKeysController } from "./llm-keys/llm-keys.controller";
+import { PgLlmKeyRepository } from "./llm-keys/pg-llm-key-repository";
 import { AdjustMappingService } from "./mappings/adjust-mapping.service";
 import { CampaignMappingService } from "./mappings/campaign-mapping.service";
 import { MAPPING_EVENT_PUBLISHER, RedisMappingEventPublisher } from "./mappings/mapping-event.publisher";
 import { MAPPING_REPOSITORY } from "./mappings/mapping.repository";
 import { MappingsController } from "./mappings/mappings.controller";
 import { PgMappingRepository } from "./mappings/pg-mapping-repository";
-import { loadApiEnv } from "../../env";
 import { AuthModule, PG_POOL, REDIS_CLIENT } from "../iam/auth/auth.module";
 
 import type { Clock } from "./connections.tokens";
@@ -55,10 +59,12 @@ function createLogger(): { info(message: string): void; warn(message: string): v
     AppsController,
     MappingsController,
     AiPurposeSettingsController,
+    LlmKeysController,
   ],
   providers: [
     CredentialService,
     AiPurposeSettingsService,
+    LlmKeyService,
     AdAccountService,
     AppService,
     RevenueSettingsService,
@@ -72,6 +78,7 @@ function createLogger(): { info(message: string): void; warn(message: string): v
       useFactory: (pool: Pool) => new PgAiPurposeSettingsRepository(pool),
       inject: [PG_POOL],
     },
+    { provide: LLM_KEY_REPOSITORY, useFactory: (pool: Pool) => new PgLlmKeyRepository(pool), inject: [PG_POOL] },
     { provide: AD_ACCOUNT_REPOSITORY, useFactory: (pool: Pool) => new PgAdAccountRepository(pool), inject: [PG_POOL] },
     { provide: APP_REPOSITORY, useFactory: (pool: Pool) => new PgAppRepository(pool), inject: [PG_POOL] },
     {

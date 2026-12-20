@@ -4,6 +4,7 @@ import { Test } from "@nestjs/testing";
 
 import { MemoryAiPurposeSettingsRepository } from "./memory-ai-purpose-settings";
 import { MemoryConnectionsStore, MemoryMappingEvents } from "./memory-connections-store";
+import { MemoryLlmKeyRepository } from "./memory-llm-keys";
 import { scriptedConnectors } from "./scripted-connectors";
 import { API_PREFIX, configureApiPrefix } from "../../../openapi/api-prefix";
 import { AuditModule } from "../../iam/audit/audit.module";
@@ -36,6 +37,7 @@ import { ConnectionsModule } from "../connections.module";
 import { CONNECTIONS_CLOCK, SECRET_CIPHER } from "../connections.tokens";
 import { CREDENTIAL_REPOSITORY } from "../credentials/credential.repository";
 import { PLATFORM_CONNECTORS } from "../credentials/platform-connector";
+import { LLM_KEY_REPOSITORY } from "../llm-keys/llm-key.repository";
 import { CampaignMappingService } from "../mappings/campaign-mapping.service";
 import { MAPPING_EVENT_PUBLISHER } from "../mappings/mapping-event.publisher";
 import { MAPPING_REPOSITORY } from "../mappings/mapping.repository";
@@ -54,6 +56,7 @@ export interface ConnectionsTestApp {
   app: NestFastifyApplication;
   store: MemoryConnectionsStore;
   aiSettings: MemoryAiPurposeSettingsRepository;
+  llmKeys: MemoryLlmKeyRepository;
   events: MemoryMappingEvents;
   connectors: ReturnType<typeof scriptedConnectors>;
   audit: MemoryAuditRepository;
@@ -63,7 +66,7 @@ export interface ConnectionsTestApp {
   addUser: (userId: string, user: MemoryAccessUser) => Promise<Record<string, string>>;
   stepUp: (headers: Record<string, string>) => Promise<void>;
   request: (
-    method: "GET" | "POST" | "PUT" | "PATCH",
+    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
     path: string,
     options?: { headers?: Record<string, string>; payload?: unknown },
   ) => Promise<RequestResult>;
@@ -72,6 +75,7 @@ export interface ConnectionsTestApp {
 export async function createConnectionsTestApp(options: { withCipher?: boolean } = {}): Promise<ConnectionsTestApp> {
   const store = new MemoryConnectionsStore();
   const aiSettings = new MemoryAiPurposeSettingsRepository();
+  const llmKeys = new MemoryLlmKeyRepository();
   const events = new MemoryMappingEvents();
   const connectors = scriptedConnectors();
   const cipher = new SecretCipher(CIPHER_KEY);
@@ -111,6 +115,8 @@ export async function createConnectionsTestApp(options: { withCipher?: boolean }
     .useValue(store.credentialRepository)
     .overrideProvider(AI_PURPOSE_SETTINGS_REPOSITORY)
     .useValue(aiSettings)
+    .overrideProvider(LLM_KEY_REPOSITORY)
+    .useValue(llmKeys)
     .overrideProvider(AD_ACCOUNT_REPOSITORY)
     .useValue(store.adAccountRepository)
     .overrideProvider(MAPPING_REPOSITORY)
@@ -159,6 +165,7 @@ export async function createConnectionsTestApp(options: { withCipher?: boolean }
     app,
     store,
     aiSettings,
+    llmKeys,
     events,
     connectors,
     audit,

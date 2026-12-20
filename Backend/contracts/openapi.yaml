@@ -4264,6 +4264,319 @@ paths:
       summary: Lift per Attribute value
       tags:
         - insights
+  /llm-keys:
+    get:
+      operationId: listLlmKeys
+      parameters: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LlmKeyList"
+              example:
+                items:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    provider: gemini
+                    label: Gemini chính
+                    key_last4: a1b2
+                    model: gemini-2.5-flash
+                    status: active
+                    cooldown_until: null
+                    last_error_code: null
+                    last_tested_at: null
+                    rpm_limit: 60
+                    tpm_limit: 1000000
+                    rpd_limit: 1500
+                    used_today: 12
+                    created_at: 2026-12-13T09:15:00+07:00
+                    updated_at: 2026-12-13T09:15:00+07:00
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: AI keys in the pool
+      tags:
+        - catalog
+    post:
+      operationId: createLlmKey
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LlmKeyInput"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LlmKey"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                provider: gemini
+                label: Gemini chính
+                key_last4: a1b2
+                model: gemini-2.5-flash
+                status: active
+                cooldown_until: null
+                last_error_code: null
+                last_tested_at: null
+                rpm_limit: 60
+                tpm_limit: 1000000
+                rpd_limit: 1500
+                used_today: 12
+                created_at: 2026-12-13T09:15:00+07:00
+                updated_at: 2026-12-13T09:15:00+07:00
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Check the key with the provider, encrypt and add it to the pool (step-up)
+      tags:
+        - catalog
+  /llm-keys/test-draft:
+    post:
+      operationId: testLlmKeyDraft
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LlmKeyDraftTestInput"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LlmKeyDraftTestResult"
+              example:
+                ok: true
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Try a key that is not saved yet; nothing is stored (step-up)
+      tags:
+        - catalog
+  /llm-keys/{id}:
+    patch:
+      operationId: updateLlmKey
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LlmKeyUpdate"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LlmKey"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                provider: gemini
+                label: Gemini chính
+                key_last4: a1b2
+                model: gemini-2.5-flash
+                status: active
+                cooldown_until: null
+                last_error_code: null
+                last_tested_at: null
+                rpm_limit: 60
+                tpm_limit: 1000000
+                rpd_limit: 1500
+                used_today: 12
+                created_at: 2026-12-13T09:15:00+07:00
+                updated_at: 2026-12-13T09:15:00+07:00
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Rename, change model or limits, turn a key on or off
+      tags:
+        - catalog
+    delete:
+      operationId: deleteLlmKey
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: No content
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Remove a key from the pool; its call history stays (step-up)
+      tags:
+        - catalog
+  /llm-keys/{id}/secret:
+    put:
+      operationId: replaceLlmKeySecret
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LlmKeySecretInput"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LlmKey"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                provider: gemini
+                label: Gemini chính
+                key_last4: a1b2
+                model: gemini-2.5-flash
+                status: active
+                cooldown_until: null
+                last_error_code: null
+                last_tested_at: null
+                rpm_limit: 60
+                tpm_limit: 1000000
+                rpd_limit: 1500
+                used_today: 12
+                created_at: 2026-12-13T09:15:00+07:00
+                updated_at: 2026-12-13T09:15:00+07:00
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Replace the secret of a key; the key is active again (step-up)
+      tags:
+        - catalog
+  /llm-keys/{id}/test:
+    post:
+      operationId: testLlmKey
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LlmKey"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                provider: gemini
+                label: Gemini chính
+                key_last4: a1b2
+                model: gemini-2.5-flash
+                status: active
+                cooldown_until: null
+                last_error_code: null
+                last_tested_at: null
+                rpm_limit: 60
+                tpm_limit: 1000000
+                rpd_limit: 1500
+                used_today: 12
+                created_at: 2026-12-13T09:15:00+07:00
+                updated_at: 2026-12-13T09:15:00+07:00
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Call the provider with the stored secret and record the result
+      tags:
+        - catalog
   /naming-conventions:
     get:
       operationId: listNamingConventions
@@ -8165,6 +8478,239 @@ components:
         - xhigh
         - max
       description: Anthropic output_config.effort; only when provider or fallback_provider is anthropic
+    LlmKey:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        provider:
+          example: gemini
+          allOf:
+            - $ref: "#/components/schemas/LlmProvider"
+        label:
+          type: string
+          example: Gemini chính
+        key_last4:
+          type: string
+          example: a1b2
+          description: Last four characters of the secret, for display
+        model:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$
+          example: gemini-2.5-flash
+        status:
+          example: active
+          allOf:
+            - $ref: "#/components/schemas/LlmKeyStatus"
+        cooldown_until:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
+        last_error_code:
+          anyOf:
+            - $ref: "#/components/schemas/LlmKeyErrorCode"
+            - type: "null"
+          example: null
+          description: Code only, never the provider text
+        last_tested_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
+        rpm_limit:
+          type: number
+          minimum: 1
+          maximum: 10000000
+          example: 60
+        tpm_limit:
+          type: number
+          minimum: 1
+          maximum: 10000000
+          example: 1000000
+        rpd_limit:
+          type: number
+          minimum: 1
+          maximum: 10000000
+          example: 1500
+        used_today:
+          type: number
+          minimum: 0
+          example: 12
+          description: Calls today, counted in the provider's quota day
+        created_at:
+          type: string
+          format: date-time
+          example: 2026-12-13T09:15:00+07:00
+        updated_at:
+          type: string
+          format: date-time
+          example: 2026-12-13T09:15:00+07:00
+      required:
+        - id
+        - provider
+        - label
+        - key_last4
+        - model
+        - status
+        - cooldown_until
+        - last_error_code
+        - last_tested_at
+        - rpm_limit
+        - tpm_limit
+        - rpd_limit
+        - used_today
+        - created_at
+        - updated_at
+    LlmKeyDraftTestInput:
+      type: object
+      properties:
+        provider:
+          example: gemini
+          allOf:
+            - $ref: "#/components/schemas/LlmProvider"
+        secret:
+          type: object
+          additionalProperties:
+            type: string
+          example:
+            api_key: AIza...
+          writeOnly: true
+      required:
+        - provider
+        - secret
+    LlmKeyDraftTestResult:
+      type: object
+      properties:
+        ok:
+          type: boolean
+          example: true
+      required:
+        - ok
+    LlmKeyErrorCode:
+      type: string
+      enum:
+        - invalid_key
+        - quota_minute
+        - quota_day
+        - model_unavailable
+        - transient
+        - decrypt_failed
+        - test_failed
+      description: Code only, never the provider text
+    LlmKeyInput:
+      type: object
+      properties:
+        provider:
+          example: gemini
+          allOf:
+            - $ref: "#/components/schemas/LlmProvider"
+        label:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: Gemini chính
+        model:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$
+          example: gemini-2.5-flash
+        secret:
+          type: object
+          additionalProperties:
+            type: string
+          example:
+            api_key: AIza...
+          description: "Write-only. gemini and openai: api_key. anthropic: base_url, auth_token, optional custom_headers"
+          writeOnly: true
+        rpm_limit:
+          type: number
+          minimum: 1
+          maximum: 10000000
+          example: 60
+        tpm_limit:
+          type: number
+          minimum: 1
+          maximum: 10000000
+          example: 1000000
+        rpd_limit:
+          type: number
+          minimum: 1
+          maximum: 10000000
+          example: 1500
+      required:
+        - provider
+        - label
+        - secret
+    LlmKeyList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LlmKey"
+      required:
+        - items
+    LlmKeySecretInput:
+      type: object
+      properties:
+        secret:
+          type: object
+          additionalProperties:
+            type: string
+          example:
+            api_key: AIza...
+          description: Write-only, same fields as when the key was created
+          writeOnly: true
+      required:
+        - secret
+    LlmKeySettableStatus:
+      type: string
+      enum:
+        - active
+        - inactive
+      description: Only an admin can turn a key off or on; cooling and error are set by the system
+    LlmKeyStatus:
+      type: string
+      enum:
+        - active
+        - inactive
+        - cooling
+        - error
+    LlmKeyUpdate:
+      type: object
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: Gemini chính
+        model:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$
+          example: gemini-2.5-flash
+        status:
+          description: Only an admin can turn a key off or on; cooling and error are set by the system
+          allOf:
+            - $ref: "#/components/schemas/LlmKeySettableStatus"
+        rpm_limit:
+          type: number
+          minimum: 1
+          maximum: 10000000
+          example: 60
+        tpm_limit:
+          type: number
+          minimum: 1
+          maximum: 10000000
+          example: 1000000
+        rpd_limit:
+          type: number
+          minimum: 1
+          maximum: 10000000
+          example: 1500
     LlmModelOption:
       type: object
       properties:

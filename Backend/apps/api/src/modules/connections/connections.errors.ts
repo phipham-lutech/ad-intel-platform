@@ -11,6 +11,8 @@ export const CONNECTION_CODES = {
   campaignNotFound: "CAMPAIGN_NOT_FOUND",
   campaignMappedByPlatform: "CAMPAIGN_MAPPED_BY_PLATFORM",
   adjustTokenInUse: "ADJUST_TOKEN_IN_USE",
+  llmKeyNotFound: "LLM_KEY_NOT_FOUND",
+  llmKeyLabelTaken: "LLM_KEY_LABEL_TAKEN",
 } as const;
 
 export type ConnectionCode = (typeof CONNECTION_CODES)[keyof typeof CONNECTION_CODES];
@@ -59,4 +61,6 @@ export const connectionErrors = {
   campaignNotFound: (): ConnectionError => new ConnectionError(CONNECTION_CODES.campaignNotFound, HttpStatus.NOT_FOUND),
   campaignMappedByPlatform: (): ConnectionError =>
     new ConnectionError(CONNECTION_CODES.campaignMappedByPlatform, HttpStatus.CONFLICT),
+  llmKeyNotFound: (): ConnectionError => new ConnectionError(CONNECTION_CODES.llmKeyNotFound, HttpStatus.NOT_FOUND),
+  llmKeyLabelTaken: (): ConnectionError => new ConnectionError(CONNECTION_CODES.llmKeyLabelTaken, HttpStatus.CONFLICT),
 };
