@@ -7,7 +7,7 @@
     "replace": "Thay secret",
     "replaceFor": "Thay secret của {{label}}",
     "empty": "Chưa có credential nào",
-    "emptyHint": "Thêm credential Meta, Google Ads, TikTok, Adjust, Ads Management hoặc LLM provider để bắt đầu.",
+    "emptyHint": "Thêm credential Meta, Google Ads, TikTok, Adjust hoặc Ads Management để bắt đầu. Key AI được quản lý ở mục Kho key AI.",
     "columns": {
       "provider": "Nền tảng",
       "label": "Tên",
@@ -128,5 +128,89 @@
     "trackedOff": "Đã tắt theo dõi",
     "failed": "Không đổi được trạng thái theo dõi",
     "mappingNote": "Gán App cho Campaign nằm ở mục Apps & mapping."
+  },
+  "llmKeys": {
+    "title": "Kho key AI",
+    "caption": "Danh sách key AI trong kho dùng chung",
+    "intro": "Một kho chung cho cả hệ thống. Mỗi lần gọi AI, hệ thống chọn một key còn hạn mức của nhà cung cấp; khi một key hết hạn mức hoặc bị từ chối thì chuyển sang key khác. Nhà cung cấp chưa có key trong kho vẫn dùng credential cũ ở mục Credential bên dưới.",
+    "add": "Thêm key",
+    "empty": "Kho key AI đang trống",
+    "emptyHint": "Thêm key Gemini, OpenAI hoặc Claude (gateway) để các tác vụ AI chạy. Nhiều key cùng nhà cung cấp sẽ được dùng luân phiên.",
+    "columns": {
+      "provider": "Nhà cung cấp",
+      "label": "Tên · khoá · model",
+      "status": "Trạng thái",
+      "usage": "Hôm nay",
+      "lastTested": "Kiểm tra lần cuối",
+      "actions": "Thao tác"
+    },
+    "status": {
+      "active": "Đang dùng",
+      "cooling": "Đang nghỉ",
+      "error": "Lỗi",
+      "inactive": "Đã tắt"
+    },
+    "coolingUntil": "đến {{time}}",
+    "errorCode": {
+      "invalid_key": "Nhà cung cấp từ chối key",
+      "quota_minute": "Hết hạn mức theo phút",
+      "quota_day": "Hết hạn mức trong ngày",
+      "model_unavailable": "Model không dùng được với key này",
+      "transient": "Lỗi mạng tạm thời",
+      "decrypt_failed": "Không giải mã được key",
+      "test_failed": "Kiểm tra không đạt"
+    },
+    "usage": "{{used}} / {{limit}}",
+    "usageLabel": "Đã dùng {{used}} trên {{limit}} lượt gọi mỗi ngày",
+    "never": "Chưa kiểm tra",
+    "actions": {
+      "test": "Kiểm tra {{label}}",
+      "enable": "Bật {{label}}",
+      "disable": "Tắt {{label}}",
+      "edit": "Sửa {{label}}",
+      "replace": "Thay key của {{label}}",
+      "delete": "Xoá {{label}}"
+    },
+    "toast": {
+      "created": "Đã thêm key vào kho",
+      "updated": "Đã cập nhật key",
+      "secretReplaced": "Đã thay key",
+      "tested": "Key hoạt động bình thường",
+      "testFailed": "Kiểm tra không đạt: {{reason}}",
+      "enabled": "Đã bật key",
+      "disabled": "Đã tắt key",
+      "deleted": "Đã xoá key"
+    },
+    "warnEmptyPool": "Kho key AI đang trống nên chưa có nhà cung cấp nào dùng kho. Hệ thống đang dùng credential cũ nếu có.",
+    "form": {
+      "addTitle": "Thêm key AI",
+      "replaceTitle": "Thay key",
+      "editTitle": "Sửa key",
+      "provider": "Nhà cung cấp",
+      "label": "Tên gợi nhớ",
+      "labelHint": "Ví dụ: Gemini nhóm marketing; không trùng trong cùng nhà cung cấp",
+      "model": "Model",
+      "modelHint": "Để trống để dùng model mặc định của nhà cung cấp. Tác vụ AI vẫn chọn model theo cấu hình ở trang Mô hình AI.",
+      "secretNote": "Key chỉ ghi, không bao giờ hiển thị lại. Hệ thống gọi thử nhà cung cấp rồi mới mã hoá và lưu.",
+      "replaceNote": "Nhập key mới. Tên, model và hạn mức được giữ nguyên.",
+      "advanced": "Hạn mức nâng cao",
+      "advancedHint": "Hệ thống dùng hạn mức này để chọn key; để trống thì dùng giá trị mặc định của nhà cung cấp.",
+      "rpm": "Lượt gọi mỗi phút",
+      "tpm": "Token mỗi phút",
+      "rpd": "Lượt gọi mỗi ngày",
+      "submit": "Kiểm tra và thêm",
+      "replaceSubmit": "Kiểm tra và thay",
+      "editSubmit": "Lưu",
+      "errors": {
+        "label": "Nhập tên gợi nhớ",
+        "limit": "Nhập số nguyên lớn hơn 0",
+        "rejected": "Hệ thống không chấp nhận giá trị này"
+      }
+    },
+    "delete": {
+      "title": "Xoá key {{label}}?",
+      "description": "Key bị xoá khỏi kho và không khôi phục được; lịch sử gọi vẫn được giữ. Các tác vụ AI sẽ dùng key còn lại của nhà cung cấp.",
+      "confirm": "Xoá key"
+    }
   }
 }

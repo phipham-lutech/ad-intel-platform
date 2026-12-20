@@ -9,6 +9,7 @@ import {
   SEED_AI_PURPOSE_SETTINGS,
   SEED_CREDENTIALS,
   SEED_FORMULAS,
+  SEED_LLM_KEYS,
   SEED_LLM_MODELS,
   SEED_NAMING,
   SEED_UNMAPPED,
@@ -86,6 +87,36 @@ const invalidCredentialField = (body: Schemas["CredentialInput"]): string | null
   return missing === undefined ? null : `secret.${missing}`;
 };
 
+const LLM_KEY_DEFAULTS: Readonly<
+  Record<Schemas["LlmProvider"], { model: string; rpm: number; tpm: number; rpd: number }>
+> = {
+  gemini: { model: "gemini-2.5-flash", rpm: 60, tpm: 1_000_000, rpd: 1500 },
+  openai: { model: "gpt-5.1-mini", rpm: 60, tpm: 150_000, rpd: 10_000 },
+  anthropic: { model: "claude-sonnet-5-5", rpm: 50, tpm: 400_000, rpd: 5000 },
+};
+
+const LLM_KEY_KIND: Readonly<Record<Schemas["LlmProvider"], string>> = {
+  gemini: "api_key",
+  openai: "api_key",
+  anthropic: "gateway",
+};
+
+// Mirrors the API: the first rule broken names its field, secrets as "secret.<key>".
+const invalidLlmKeySecret = (provider: Schemas["LlmProvider"], secret: Record<string, string>): string | null => {
+  const shape = SECRET_SHAPES[provider]?.[LLM_KEY_KIND[provider]];
+  if (shape === undefined) return "provider";
+  for (const name of Object.keys(secret)) {
+    if (!shape.required.includes(name) && !shape.optional.includes(name)) return `secret.${name}`;
+  }
+  const missing = shape.required.find((name) => (secret[name] ?? "").trim() === "");
+  return missing === undefined ? null : `secret.${missing}`;
+};
+
+const last4Of = (secret: Record<string, string>): string => {
+  const value = secret["api_key"] ?? secret["auth_token"] ?? "";
+  return value.slice(-4);
+};
+
 const nextId = (() => {
   let counter = 0;
   return (): string => {
@@ -108,6 +139,7 @@ export interface SettingsMock {
 export const createSettingsMock = (now: () => Date = () => new Date()): SettingsMock => {
   let stepUpUntil = 0;
   const credentials = SEED_CREDENTIALS.map((row) => ({ ...row }));
+  const llmKeys = SEED_LLM_KEYS.map((row) => ({ ...row }));
   const adAccounts = SEED_AD_ACCOUNTS.map((row) => ({ ...row }));
   const apps: Schemas["App"][] = APPS.map((row) => ({ ...row, ad_accounts: [...row.ad_accounts] }));
   const naming = SEED_NAMING.map((row) => ({ ...row }));
@@ -174,6 +206,134 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
       };
       credentials[index] = next;
       return HttpResponse.json(next);
+    }),
+
+    http.get(`${ROOT}/llm-keys`, async ({ request }) => {
+      const forced = await controls(request);
+      return forced ?? HttpResponse.json({ items: llmKeys });
+    }),
+    http.post(`${ROOT}/llm-keys/test-draft`, async ({ request }) => {
+      const denied = needsStepUp();
+      if (denied) return denied;
+      const body = (await request.json()) as Schemas["LlmKeyDraftTestInput"];
+      if (Object.values(body.secret).some((value) => value.includes(SECRET_REJECTED))) {
+        return fail(422, "CREDENTIAL_INVALID");
+      }
+      return HttpResponse.json({ ok: true });
+    }),
+    http.post(`${ROOT}/llm-keys`, async ({ request }) => {
+      const denied = needsStepUp();
+      if (denied) return denied;
+      const body = (await request.json()) as Schemas["LlmKeyInput"];
+      if (body.label.trim() === "") return fail(400, "VALIDATION_FAILED", { field: "label" });
+      const invalidField = invalidLlmKeySecret(body.provider, body.secret);
+      if (invalidField !== null) return fail(400, "VALIDATION_FAILED", { field: invalidField });
+      if (llmKeys.some((row) => row.provider === body.provider && row.label === body.label.trim())) {
+        return fail(409, "LLM_KEY_LABEL_TAKEN");
+      }
+      if (Object.values(body.secret).some((value) => value.includes(SECRET_REJECTED))) {
+        return fail(422, "CREDENTIAL_INVALID");
+      }
+      const defaults = LLM_KEY_DEFAULTS[body.provider];
+      const stamp = now().toISOString();
+      const created: Schemas["LlmKey"] = {
+        id: nextId(),
+        provider: body.provider,
+        label: body.label.trim(),
+        key_last4: last4Of(body.secret),
+        model: body.model ?? defaults.model,
+        status: "active",
+        cooldown_until: null,
+        last_error_code: null,
+        last_tested_at: stamp,
+        rpm_limit: body.rpm_limit ?? defaults.rpm,
+        tpm_limit: body.tpm_limit ?? defaults.tpm,
+        rpd_limit: body.rpd_limit ?? defaults.rpd,
+        used_today: 0,
+        created_at: stamp,
+        updated_at: stamp,
+      };
+      llmKeys.push(created);
+      return HttpResponse.json(created, { status: 201 });
+    }),
+    http.patch(`${ROOT}/llm-keys/:id`, async ({ request, params }) => {
+      const body = (await request.json()) as Schemas["LlmKeyUpdate"];
+      const index = llmKeys.findIndex((row) => row.id === params["id"]);
+      const current = llmKeys[index];
+      if (current === undefined) return fail(404, "LLM_KEY_NOT_FOUND");
+      if (body.label !== undefined && body.label.trim() === "")
+        return fail(400, "VALIDATION_FAILED", { field: "label" });
+      const label = body.label?.trim() ?? current.label;
+      if (llmKeys.some((row) => row.id !== current.id && row.provider === current.provider && row.label === label)) {
+        return fail(409, "LLM_KEY_LABEL_TAKEN");
+      }
+      // Turning a key on clears a cooldown or an error, like the API does.
+      const revived = body.status === "active" ? { cooldown_until: null, last_error_code: null } : {};
+      const next: Schemas["LlmKey"] = {
+        ...current,
+        label,
+        model: body.model ?? current.model,
+        rpm_limit: body.rpm_limit ?? current.rpm_limit,
+        tpm_limit: body.tpm_limit ?? current.tpm_limit,
+        rpd_limit: body.rpd_limit ?? current.rpd_limit,
+        status: body.status ?? current.status,
+        ...revived,
+        updated_at: now().toISOString(),
+      };
+      llmKeys[index] = next;
+      return HttpResponse.json(next);
+    }),
+    http.put(`${ROOT}/llm-keys/:id/secret`, async ({ request, params }) => {
+      const denied = needsStepUp();
+      if (denied) return denied;
+      const body = (await request.json()) as Schemas["LlmKeySecretInput"];
+      const index = llmKeys.findIndex((row) => row.id === params["id"]);
+      const current = llmKeys[index];
+      if (current === undefined) return fail(404, "LLM_KEY_NOT_FOUND");
+      const invalidField = invalidLlmKeySecret(current.provider, body.secret);
+      if (invalidField !== null) return fail(400, "VALIDATION_FAILED", { field: invalidField });
+      if (Object.values(body.secret).some((value) => value.includes(SECRET_REJECTED))) {
+        return fail(422, "CREDENTIAL_INVALID");
+      }
+      const next: Schemas["LlmKey"] = {
+        ...current,
+        key_last4: last4Of(body.secret),
+        status: "active",
+        cooldown_until: null,
+        last_error_code: null,
+        last_tested_at: now().toISOString(),
+        updated_at: now().toISOString(),
+      };
+      llmKeys[index] = next;
+      return HttpResponse.json(next);
+    }),
+    http.post(`${ROOT}/llm-keys/:id/test`, ({ params }) => {
+      const index = llmKeys.findIndex((row) => row.id === params["id"]);
+      const current = llmKeys[index];
+      if (current === undefined) return fail(404, "LLM_KEY_NOT_FOUND");
+      // A key that already failed with invalid_key keeps failing until its secret is replaced.
+      const broken = current.last_error_code === "invalid_key";
+      const stamp = now().toISOString();
+      const next: Schemas["LlmKey"] = {
+        ...current,
+        last_tested_at: stamp,
+        updated_at: stamp,
+        ...(broken
+          ? { status: "error" as const, last_error_code: "invalid_key" as const }
+          : current.status === "error"
+            ? { status: "active" as const, last_error_code: null }
+            : {}),
+      };
+      llmKeys[index] = next;
+      return HttpResponse.json(next);
+    }),
+    http.delete(`${ROOT}/llm-keys/:id`, ({ params }) => {
+      const denied = needsStepUp();
+      if (denied) return denied;
+      const index = llmKeys.findIndex((row) => row.id === params["id"]);
+      if (index < 0) return fail(404, "LLM_KEY_NOT_FOUND");
+      llmKeys.splice(index, 1);
+      return new HttpResponse(null, { status: 204 });
     }),
 
     http.get(`${ROOT}/ad-accounts`, async ({ request }) => {

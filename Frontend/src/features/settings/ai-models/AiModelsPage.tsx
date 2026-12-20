@@ -6,7 +6,7 @@ import { DataTable } from "../../../components/DataTable";
 import { EmptyState } from "../../../components/EmptyState";
 import { Panel } from "../../../components/Panel";
 import { useToast } from "../../../components/Toast";
-import { useCredentials } from "../connections/api";
+import { useCredentials, useLlmKeys } from "../connections/api";
 import { errorMessage, formatDateTime, SettingsFrame, tableStatus, useCan } from "../connections/form-kit";
 
 import { useAiPurposeSettings, useSaveAiPurposeSettings } from "./api";
@@ -41,9 +41,17 @@ export function AiModelsPage() {
 
   const drafts = edits ?? base;
   const pending = base && drafts ? changedItems(base, drafts) : [];
+  const llmKeys = useLlmKeys();
+  // A provider counts as connected through an active credential or a usable key in the shared pool.
   const connected = useMemo(
-    () => new Set<string>((credentials.data ?? []).filter((row) => row.status === "active").map((row) => row.provider)),
-    [credentials.data],
+    () =>
+      new Set<string>([
+        ...(credentials.data ?? []).filter((row) => row.status === "active").map((row) => row.provider),
+        ...(llmKeys.data ?? [])
+          .filter((row) => row.status === "active" || row.status === "cooling")
+          .map((row) => row.provider),
+      ]),
+    [credentials.data, llmKeys.data],
   );
 
   const rows = useMemo<PurposeRow[]>(
@@ -62,7 +70,7 @@ export function AiModelsPage() {
     errors,
     models: query.data?.models ?? [],
     disabled: !allowed || save.isPending,
-    credentialsKnown: credentials.isSuccess,
+    credentialsKnown: credentials.isSuccess && llmKeys.isSuccess,
     connected,
     update: (purpose: Purpose, next: RouteDraft) => {
       if (drafts === null) return;

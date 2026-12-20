@@ -1,5 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { toApiError } from "../../../api/client";
+
 import { getApi, unwrap } from "./form-kit";
 
 import type { Schemas } from "../../../api/client";
@@ -9,6 +11,7 @@ import type { UseInfiniteQueryResult, UseMutationResult, UseQueryResult } from "
 
 export const CREDENTIALS_KEY = ["settings", "credentials"] as const;
 export const AD_ACCOUNTS_KEY = ["settings", "ad-accounts"] as const;
+export const LLM_KEYS_KEY = ["settings", "llm-keys"] as const;
 const PAGE_SIZE = 50;
 
 export const useCredentials = (): UseQueryResult<Schemas["Credential"][], ApiError> =>
@@ -87,5 +90,81 @@ export const useTrackAdAccount = (): UseMutationResult<
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: AD_ACCOUNTS_KEY });
     },
+  });
+};
+
+export const useLlmKeys = (): UseQueryResult<Schemas["LlmKey"][], ApiError> =>
+  useQuery<Schemas["LlmKey"][], ApiError>({
+    queryKey: LLM_KEYS_KEY,
+    queryFn: async () => unwrap(await getApi().GET("/llm-keys")).items,
+  });
+
+const useRefreshLlmKeys = (): (() => Promise<void>) => {
+  const queryClient = useQueryClient();
+  return async () => {
+    await queryClient.invalidateQueries({ queryKey: LLM_KEYS_KEY });
+  };
+};
+
+export const useCreateLlmKey = (
+  stepUp: StepUpApi,
+): UseMutationResult<Schemas["LlmKey"], ApiError, Schemas["LlmKeyInput"]> => {
+  const refresh = useRefreshLlmKeys();
+  return useMutation<Schemas["LlmKey"], ApiError, Schemas["LlmKeyInput"]>({
+    mutationFn: async (body) => stepUp.run(async () => unwrap(await getApi().POST("/llm-keys", { body }))),
+    onSuccess: refresh,
+  });
+};
+
+export interface LlmKeyPatch {
+  id: string;
+  body: Schemas["LlmKeyUpdate"];
+}
+
+export const useUpdateLlmKey = (): UseMutationResult<Schemas["LlmKey"], ApiError, LlmKeyPatch> => {
+  const refresh = useRefreshLlmKeys();
+  return useMutation<Schemas["LlmKey"], ApiError, LlmKeyPatch>({
+    mutationFn: async ({ id, body }) =>
+      unwrap(await getApi().PATCH("/llm-keys/{id}", { params: { path: { id } }, body })),
+    onSuccess: refresh,
+  });
+};
+
+export interface LlmKeySecretSubmit {
+  id: string;
+  secret: Record<string, string>;
+}
+
+export const useReplaceLlmKeySecret = (
+  stepUp: StepUpApi,
+): UseMutationResult<Schemas["LlmKey"], ApiError, LlmKeySecretSubmit> => {
+  const refresh = useRefreshLlmKeys();
+  return useMutation<Schemas["LlmKey"], ApiError, LlmKeySecretSubmit>({
+    mutationFn: async ({ id, secret }) =>
+      stepUp.run(async () =>
+        unwrap(await getApi().PUT("/llm-keys/{id}/secret", { params: { path: { id } }, body: { secret } })),
+      ),
+    onSuccess: refresh,
+  });
+};
+
+export const useTestLlmKey = (): UseMutationResult<Schemas["LlmKey"], ApiError, string> => {
+  const refresh = useRefreshLlmKeys();
+  return useMutation<Schemas["LlmKey"], ApiError, string>({
+    mutationFn: async (id) => unwrap(await getApi().POST("/llm-keys/{id}/test", { params: { path: { id } } })),
+    onSettled: refresh,
+  });
+};
+
+export const useDeleteLlmKey = (stepUp: StepUpApi): UseMutationResult<undefined, ApiError, string> => {
+  const refresh = useRefreshLlmKeys();
+  return useMutation<undefined, ApiError, string>({
+    mutationFn: async (id) =>
+      stepUp.run(async () => {
+        const result = await getApi().DELETE("/llm-keys/{id}", { params: { path: { id } } });
+        if (result.error !== undefined) throw toApiError(result.error, result.response.status);
+        return undefined;
+      }),
+    onSuccess: refresh,
   });
 };

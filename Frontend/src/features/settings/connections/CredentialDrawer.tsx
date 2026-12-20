@@ -21,6 +21,8 @@ interface CredentialDrawerProps {
   stepUp: StepUpApi;
 }
 
+const LLM_PROVIDERS: ReadonlySet<CredentialProvider> = new Set(["gemini", "openai", "anthropic"]);
+
 const platformCode = (error: unknown): string | null => {
   if (!(error instanceof ApiError)) return null;
   const code = error.params["platform_code"];
@@ -41,6 +43,8 @@ export function CredentialDrawer({ open, onOpenChange, existing, stepUp }: Crede
   const [submitError, setSubmitError] = useState<unknown>(null);
 
   const spec = specFor(provider);
+  // AI keys live in the shared pool; only an existing LLM credential can still be replaced here.
+  const providerSpecs = existing ? PROVIDER_SPECS : PROVIDER_SPECS.filter((item) => !LLM_PROVIDERS.has(item.provider));
 
   const submit = (): void => {
     const nextErrors = validateSecret(spec, values);
@@ -104,7 +108,7 @@ export function CredentialDrawer({ open, onOpenChange, existing, stepUp }: Crede
           label={t("form.provider")}
           value={provider}
           disabled={existing !== null}
-          options={PROVIDER_SPECS.map((item) => ({ value: item.provider, label: t(`providers.${item.provider}`) }))}
+          options={providerSpecs.map((item) => ({ value: item.provider, label: t(`providers.${item.provider}`) }))}
           onChange={(next) => {
             setProvider(next as CredentialProvider);
             setValues({});

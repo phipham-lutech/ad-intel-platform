@@ -1751,6 +1751,122 @@
   },
   {
     "method": "get",
+    "path": "/llm-keys",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "provider": "gemini",
+          "label": "Gemini chính",
+          "key_last4": "a1b2",
+          "model": "gemini-2.5-flash",
+          "status": "active",
+          "cooldown_until": null,
+          "last_error_code": null,
+          "last_tested_at": null,
+          "rpm_limit": 60,
+          "tpm_limit": 1000000,
+          "rpd_limit": 1500,
+          "used_today": 12,
+          "created_at": "2026-12-13T09:15:00+07:00",
+          "updated_at": "2026-12-13T09:15:00+07:00"
+        }
+      ]
+    }
+  },
+  {
+    "method": "post",
+    "path": "/llm-keys",
+    "status": 201,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "provider": "gemini",
+      "label": "Gemini chính",
+      "key_last4": "a1b2",
+      "model": "gemini-2.5-flash",
+      "status": "active",
+      "cooldown_until": null,
+      "last_error_code": null,
+      "last_tested_at": null,
+      "rpm_limit": 60,
+      "tpm_limit": 1000000,
+      "rpd_limit": 1500,
+      "used_today": 12,
+      "created_at": "2026-12-13T09:15:00+07:00",
+      "updated_at": "2026-12-13T09:15:00+07:00"
+    }
+  },
+  { "method": "post", "path": "/llm-keys/test-draft", "status": 200, "body": { "ok": true } },
+  {
+    "method": "patch",
+    "path": "/llm-keys/{id}",
+    "status": 200,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "provider": "gemini",
+      "label": "Gemini chính",
+      "key_last4": "a1b2",
+      "model": "gemini-2.5-flash",
+      "status": "active",
+      "cooldown_until": null,
+      "last_error_code": null,
+      "last_tested_at": null,
+      "rpm_limit": 60,
+      "tpm_limit": 1000000,
+      "rpd_limit": 1500,
+      "used_today": 12,
+      "created_at": "2026-12-13T09:15:00+07:00",
+      "updated_at": "2026-12-13T09:15:00+07:00"
+    }
+  },
+  { "method": "delete", "path": "/llm-keys/{id}", "status": 204, "body": null },
+  {
+    "method": "put",
+    "path": "/llm-keys/{id}/secret",
+    "status": 200,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "provider": "gemini",
+      "label": "Gemini chính",
+      "key_last4": "a1b2",
+      "model": "gemini-2.5-flash",
+      "status": "active",
+      "cooldown_until": null,
+      "last_error_code": null,
+      "last_tested_at": null,
+      "rpm_limit": 60,
+      "tpm_limit": 1000000,
+      "rpd_limit": 1500,
+      "used_today": 12,
+      "created_at": "2026-12-13T09:15:00+07:00",
+      "updated_at": "2026-12-13T09:15:00+07:00"
+    }
+  },
+  {
+    "method": "post",
+    "path": "/llm-keys/{id}/test",
+    "status": 200,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "provider": "gemini",
+      "label": "Gemini chính",
+      "key_last4": "a1b2",
+      "model": "gemini-2.5-flash",
+      "status": "active",
+      "cooldown_until": null,
+      "last_error_code": null,
+      "last_tested_at": null,
+      "rpm_limit": 60,
+      "tpm_limit": 1000000,
+      "rpd_limit": 1500,
+      "used_today": 12,
+      "created_at": "2026-12-13T09:15:00+07:00",
+      "updated_at": "2026-12-13T09:15:00+07:00"
+    }
+  },
+  {
+    "method": "get",
     "path": "/naming-conventions",
     "status": 200,
     "body": {

@@ -772,6 +772,93 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/llm-keys": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // AI keys in the pool
+    get: operations["listLlmKeys"];
+    put?: never;
+    // Check the key with the provider, encrypt and add it to the pool (step-up)
+    post: operations["createLlmKey"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/llm-keys/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    // Remove a key from the pool; its call history stays (step-up)
+    delete: operations["deleteLlmKey"];
+    options?: never;
+    head?: never;
+    // Rename, change model or limits, turn a key on or off
+    patch: operations["updateLlmKey"];
+    trace?: never;
+  };
+  "/llm-keys/{id}/secret": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    // Replace the secret of a key; the key is active again (step-up)
+    put: operations["replaceLlmKeySecret"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/llm-keys/{id}/test": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    // Call the provider with the stored secret and record the result
+    post: operations["testLlmKey"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/llm-keys/test-draft": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    // Try a key that is not saved yet; nothing is stored (step-up)
+    post: operations["testLlmKeyDraft"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/naming-conventions": {
     parameters: {
       query?: never;
@@ -2326,6 +2413,122 @@ export interface components {
     // @description Anthropic output_config.effort; only when provider or fallback_provider is anthropic
     // @enum {string}
     LlmEffort: "low" | "medium" | "high" | "xhigh" | "max";
+    LlmKey: {
+      // Format: date-time
+      // @example null
+      cooldown_until: string | null;
+      // Format: date-time
+      // @example 2026-12-13T09:15:00+07:00
+      created_at: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @description Last four characters of the secret, for display
+      // @example a1b2
+      key_last4: string;
+      // @example Gemini chính
+      label: string;
+      // @description Code only, never the provider text
+      // @example null
+      last_error_code: components["schemas"]["LlmKeyErrorCode"] | null;
+      // Format: date-time
+      // @example null
+      last_tested_at: string | null;
+      // @example gemini-2.5-flash
+      model: string;
+      // @example gemini
+      provider: components["schemas"]["LlmProvider"];
+      // @example 1500
+      rpd_limit: number;
+      // @example 60
+      rpm_limit: number;
+      // @example active
+      status: components["schemas"]["LlmKeyStatus"];
+      // @example 1000000
+      tpm_limit: number;
+      // Format: date-time
+      // @example 2026-12-13T09:15:00+07:00
+      updated_at: string;
+      // @description Calls today, counted in the provider's quota day
+      // @example 12
+      used_today: number;
+    };
+    LlmKeyDraftTestInput: {
+      // @example gemini
+      provider: components["schemas"]["LlmProvider"];
+      // @example {
+      //       "api_key": "AIza..."
+      //     }
+      secret: {
+        [key: string]: string;
+      };
+    };
+    LlmKeyDraftTestResult: {
+      // @example true
+      ok: boolean;
+    };
+    // @description Code only, never the provider text
+    // @enum {string}
+    LlmKeyErrorCode:
+      | "invalid_key"
+      | "quota_minute"
+      | "quota_day"
+      | "model_unavailable"
+      | "transient"
+      | "decrypt_failed"
+      | "test_failed";
+    LlmKeyInput: {
+      // @example Gemini chính
+      label: string;
+      // @example gemini-2.5-flash
+      model?: string;
+      // @example gemini
+      provider: components["schemas"]["LlmProvider"];
+      // @example 1500
+      rpd_limit?: number;
+      // @example 60
+      rpm_limit?: number;
+      // @description Write-only. gemini and openai: api_key. anthropic: base_url, auth_token, optional custom_headers
+      // @example {
+      //       "api_key": "AIza..."
+      //     }
+      secret: {
+        [key: string]: string;
+      };
+      // @example 1000000
+      tpm_limit?: number;
+    };
+    LlmKeyList: {
+      items: components["schemas"]["LlmKey"][];
+    };
+    LlmKeySecretInput: {
+      // @description Write-only, same fields as when the key was created
+      // @example {
+      //       "api_key": "AIza..."
+      //     }
+      secret: {
+        [key: string]: string;
+      };
+    };
+    // @description Only an admin can turn a key off or on; cooling and error are set by the system
+    // @enum {string}
+    LlmKeySettableStatus: "active" | "inactive";
+    // @enum {string}
+    LlmKeyStatus: "active" | "inactive" | "cooling" | "error";
+    LlmKeyUpdate: {
+      // @example Gemini chính
+      label?: string;
+      // @example gemini-2.5-flash
+      model?: string;
+      // @example 1500
+      rpd_limit?: number;
+      // @example 60
+      rpm_limit?: number;
+      // @description Only an admin can turn a key off or on; cooling and error are set by the system
+      status?: components["schemas"]["LlmKeySettableStatus"];
+      // @example 1000000
+      tpm_limit?: number;
+    };
     LlmModelOption: {
       // @example 2
       input_usd_per_million_tokens: string;
@@ -7788,6 +7991,365 @@ export interface operations {
           //       ]
           //     }
           "application/json": components["schemas"]["LiftList"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listLlmKeys: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "provider": "gemini",
+          //           "label": "Gemini chính",
+          //           "key_last4": "a1b2",
+          //           "model": "gemini-2.5-flash",
+          //           "status": "active",
+          //           "cooldown_until": null,
+          //           "last_error_code": null,
+          //           "last_tested_at": null,
+          //           "rpm_limit": 60,
+          //           "tpm_limit": 1000000,
+          //           "rpd_limit": 1500,
+          //           "used_today": 12,
+          //           "created_at": "2026-12-13T09:15:00+07:00",
+          //           "updated_at": "2026-12-13T09:15:00+07:00"
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["LlmKeyList"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  createLlmKey: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LlmKeyInput"];
+      };
+    };
+    responses: {
+      // @description Success
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "provider": "gemini",
+          //       "label": "Gemini chính",
+          //       "key_last4": "a1b2",
+          //       "model": "gemini-2.5-flash",
+          //       "status": "active",
+          //       "cooldown_until": null,
+          //       "last_error_code": null,
+          //       "last_tested_at": null,
+          //       "rpm_limit": 60,
+          //       "tpm_limit": 1000000,
+          //       "rpd_limit": 1500,
+          //       "used_today": 12,
+          //       "created_at": "2026-12-13T09:15:00+07:00",
+          //       "updated_at": "2026-12-13T09:15:00+07:00"
+          //     }
+          "application/json": components["schemas"]["LlmKey"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  deleteLlmKey: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description No content
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  updateLlmKey: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LlmKeyUpdate"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "provider": "gemini",
+          //       "label": "Gemini chính",
+          //       "key_last4": "a1b2",
+          //       "model": "gemini-2.5-flash",
+          //       "status": "active",
+          //       "cooldown_until": null,
+          //       "last_error_code": null,
+          //       "last_tested_at": null,
+          //       "rpm_limit": 60,
+          //       "tpm_limit": 1000000,
+          //       "rpd_limit": 1500,
+          //       "used_today": 12,
+          //       "created_at": "2026-12-13T09:15:00+07:00",
+          //       "updated_at": "2026-12-13T09:15:00+07:00"
+          //     }
+          "application/json": components["schemas"]["LlmKey"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  replaceLlmKeySecret: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LlmKeySecretInput"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "provider": "gemini",
+          //       "label": "Gemini chính",
+          //       "key_last4": "a1b2",
+          //       "model": "gemini-2.5-flash",
+          //       "status": "active",
+          //       "cooldown_until": null,
+          //       "last_error_code": null,
+          //       "last_tested_at": null,
+          //       "rpm_limit": 60,
+          //       "tpm_limit": 1000000,
+          //       "rpd_limit": 1500,
+          //       "used_today": 12,
+          //       "created_at": "2026-12-13T09:15:00+07:00",
+          //       "updated_at": "2026-12-13T09:15:00+07:00"
+          //     }
+          "application/json": components["schemas"]["LlmKey"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  testLlmKey: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "provider": "gemini",
+          //       "label": "Gemini chính",
+          //       "key_last4": "a1b2",
+          //       "model": "gemini-2.5-flash",
+          //       "status": "active",
+          //       "cooldown_until": null,
+          //       "last_error_code": null,
+          //       "last_tested_at": null,
+          //       "rpm_limit": 60,
+          //       "tpm_limit": 1000000,
+          //       "rpd_limit": 1500,
+          //       "used_today": 12,
+          //       "created_at": "2026-12-13T09:15:00+07:00",
+          //       "updated_at": "2026-12-13T09:15:00+07:00"
+          //     }
+          "application/json": components["schemas"]["LlmKey"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  testLlmKeyDraft: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LlmKeyDraftTestInput"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "ok": true
+          //     }
+          "application/json": components["schemas"]["LlmKeyDraftTestResult"];
         };
       };
       // @description Error: { code, params }
