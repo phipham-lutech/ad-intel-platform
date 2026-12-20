@@ -1,11 +1,11 @@
 import { LlmProviderError } from "./errors";
 import { DefaultLlmGateway } from "./gateway";
-import { InMemoryLlmLedger } from "./memory-ledger";
 import { LlmKeySecretError } from "./key-store";
+import { InMemoryLlmLedger } from "./memory-ledger";
 import { answerSchema, TEST_CONFIG } from "./test-support";
 
 import type { PoolKeyRecord, KeyCredentials, KeyFailureWrite, LlmKeyStore, FinishAttempt } from "./key-store";
-import type { LlmProvider, LlmProviderAdapter, ProviderCallParams, ProviderCallResult } from "./types";
+import type { LlmProvider, LlmProviderAdapter, ProviderCallResult } from "./types";
 
 const NOW = new Date("2026-12-19T03:00:00.000Z");
 
@@ -68,12 +68,15 @@ function record(id: string, overrides: Partial<PoolKeyRecord> = {}): PoolKeyReco
 }
 
 // Adapter giả: hành vi theo API key, ghi lại key đã dùng cho mỗi lượt gọi.
-function behaviorAdapter(behaviors: Record<string, Behavior>, used: string[]): (c: KeyCredentials) => LlmProviderAdapter {
+function behaviorAdapter(
+  behaviors: Record<string, Behavior>,
+  used: string[],
+): (c: KeyCredentials) => LlmProviderAdapter {
   return (credentials) => {
     const apiKey = credentials.provider === "anthropic" ? "anthropic" : credentials.apiKey;
     return {
       provider: "gemini",
-      call(_params: ProviderCallParams): Promise<ProviderCallResult> {
+      call(): Promise<ProviderCallResult> {
         used.push(apiKey);
         const behavior = behaviors[apiKey] ?? "ok";
         if (behavior === "rate") return Promise.reject(new LlmProviderError("RATE_LIMITED", 429));
@@ -170,7 +173,8 @@ describe("DefaultLlmGateway với kho key", () => {
 
   it("hết khoá của provider chính thì chuyển sang fallback", async () => {
     const used: string[] = [];
-    const store = new FakeKeyStore([record("k1", { status: "cooling", cooldownUntil: new Date(NOW.getTime() + 60_000) }), record("o1", { provider: "openai" })], {
+    const cooling = record("k1", { status: "cooling", cooldownUntil: new Date(NOW.getTime() + 60_000) });
+    const store = new FakeKeyStore([cooling, record("o1", { provider: "openai" })], {
       k1: gemini("A"),
       o1: { provider: "openai", apiKey: "O" },
     });

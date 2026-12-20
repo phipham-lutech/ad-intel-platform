@@ -1,15 +1,15 @@
 import { z } from "zod";
 
-import { parseCustomHeaders } from "./adapters/anthropic";
 import { pricingKey } from "./config";
 import { LlmConfigError } from "./errors";
 import { createLlmGateway } from "./gateway";
-import type { LlmKeyStore } from "./key-store";
+import { anthropicConnectionOf } from "./key-store";
 import { LLM_PROVIDER_ORDER, priceOf } from "./models";
 import { LLM_EFFORTS, LLM_PROVIDERS, LLM_PURPOSES, silentLogger } from "./types";
 
 import type { LlmGatewayConfig, LlmModelRef, LlmPurposeConfig } from "./config";
 import type { AnthropicConnection, DefaultLlmGateway } from "./gateway";
+import type { LlmKeyStore } from "./key-store";
 import type { AiBudgetStore, AiRunStore, VerifierResult } from "./ledger";
 import type { SqlExecutor } from "./sql-store";
 import type {
@@ -116,7 +116,7 @@ export interface RefreshingLlmGatewayOptions {
   readonly now?: () => Date;
   readonly timeoutMs?: number;
   readonly ttlMs?: number;
-  /** Kho key trong DB (ADR 0016). Provider có khoá ở đây dùng được dù không có credential cũ. */
+  // Kho key trong DB (ADR 0016). Provider có khoá ở đây dùng được dù không có credential cũ.
   readonly keys?: LlmKeyStore;
 }
 
@@ -219,7 +219,11 @@ export class RefreshingLlmGateway implements LlmGateway {
     return built;
   }
 
-  private create(config: LlmGatewayConfig, credentials: LlmCredentials, pooled: readonly LlmProvider[]): DefaultLlmGateway {
+  private create(
+    config: LlmGatewayConfig,
+    credentials: LlmCredentials,
+    pooled: readonly LlmProvider[],
+  ): DefaultLlmGateway {
     const { options } = this;
     return createLlmGateway({
       config,
@@ -248,11 +252,6 @@ export class RefreshingLlmGateway implements LlmGateway {
 }
 
 const apiKeySecretSchema = z.object({ api_key: z.string().min(1) });
-const anthropicSecretSchema = z.object({
-  base_url: z.url(),
-  auth_token: z.string().min(1),
-  custom_headers: z.string().optional(),
-});
 
 const purposeRowSchema = z.object({
   purpose: z.enum(LLM_PURPOSES),
@@ -273,20 +272,6 @@ const PURPOSES_SQL = `
 SELECT purpose, provider, model, effort, fallback_provider, fallback_model
   FROM ai_purpose_settings
  ORDER BY purpose`;
-
-export function anthropicConnectionOf(secret: unknown): AnthropicConnection | null {
-  const parsed = anthropicSecretSchema.safeParse(secret);
-  if (!parsed.success) return null;
-  try {
-    return {
-      baseUrl: parsed.data.base_url.replace(/\/+$/, ""),
-      authToken: parsed.data.auth_token,
-      customHeaders: parseCustomHeaders(parsed.data.custom_headers),
-    };
-  } catch {
-    return null;
-  }
-}
 
 // Reads the active LLM credentials (saved by the api's credentials module, encrypted with CREDENTIAL_ENCRYPTION_KEY)
 // and ai_purpose_settings. A secret that cannot be decrypted or parsed counts as no credential; nothing of it is

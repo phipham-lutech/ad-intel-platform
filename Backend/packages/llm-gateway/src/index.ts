@@ -4,6 +4,8 @@ export * from "./adapters/openai";
 export * from "./config";
 export * from "./errors";
 export * from "./gateway";
+export * from "./key-pool";
+export * from "./key-store";
 export * from "./ledger";
 export * from "./memory-ledger";
 export * from "./models";

@@ -3,25 +3,24 @@
 import { z } from "zod";
 
 import { parseCustomHeaders } from "./adapters/anthropic";
-
-import type { AnthropicConnection } from "./gateway";
 import { QUOTA_DAY_ZONE, startOfDayInZone } from "./key-pool";
 
+import type { AnthropicConnection } from "./gateway";
 import type { PoolKey, PoolKeyStatus } from "./key-pool";
 import type { SqlExecutor } from "./sql-store";
 import type { LlmProvider, LlmPurpose } from "./types";
 
-/** Khoá trong kho kèm nhãn, để log và màn quản trị. */
+// Khoá trong kho kèm nhãn, để log và màn quản trị.
 export interface PoolKeyRecord extends PoolKey {
   readonly label: string;
 }
 
-/** Bí mật đã giải mã của một khoá, chỉ sống trong bộ nhớ trong một lượt gọi. */
+// Bí mật đã giải mã của một khoá, chỉ sống trong bộ nhớ trong một lượt gọi.
 export type KeyCredentials =
   | { readonly provider: "gemini" | "openai"; readonly apiKey: string }
   | { readonly provider: "anthropic"; readonly connection: AnthropicConnection };
 
-/** Kết quả đã áp lên khoá sau lỗi; `status = null` giữ nguyên trạng thái. */
+// Kết quả đã áp lên khoá sau lỗi; `status = null` giữ nguyên trạng thái.
 export interface KeyFailureWrite {
   readonly status: "cooling" | "error" | null;
   readonly cooldownUntil: Date | null;
@@ -34,7 +33,7 @@ export interface BeginAttempt {
   readonly model: string;
   readonly purpose: LlmPurpose;
   readonly attemptNo: number;
-  /** Ước lượng token đưa vào bộ đếm TPM cho đến khi có số thực tế. */
+  // Ước lượng token đưa vào bộ đếm TPM cho đến khi có số thực tế.
   readonly estTokens: number;
   readonly createdAt: Date;
 }
@@ -47,16 +46,16 @@ export interface FinishAttempt {
 }
 
 export interface LlmKeyStore {
-  /** Khoá không bị tắt của các provider cho trước, kèm bộ đếm tính đến `now`. */
+  // Khoá không bị tắt của các provider cho trước, kèm bộ đếm tính đến `now`.
   loadKeys(providers: readonly LlmProvider[], now: Date): Promise<readonly PoolKeyRecord[]>;
-  /** Provider có ít nhất một khoá không bị tắt. */
+  // Provider có ít nhất một khoá không bị tắt.
   pooledProviders(): Promise<readonly LlmProvider[]>;
-  /** Giải mã bí mật của khoá; ném LlmKeySecretError nếu không đọc được. */
+  // Giải mã bí mật của khoá; ném LlmKeySecretError nếu không đọc được.
   credentialsOf(keyId: string): Promise<KeyCredentials>;
   beginAttempt(attempt: BeginAttempt): Promise<string>;
   finishAttempt(attemptId: string, finish: FinishAttempt): Promise<void>;
   applyFailure(keyId: string, write: KeyFailureWrite): Promise<void>;
-  /** Khoá đang nghỉ mà gọi thành công: đưa về active. */
+  // Khoá đang nghỉ mà gọi thành công: đưa về active.
   markOk(keyId: string): Promise<void>;
 }
 
@@ -74,7 +73,7 @@ const anthropicSecretSchema = z.object({
   custom_headers: z.string().optional(),
 });
 
-/** Cấu hình Claude từ payload đã giải mã; null nếu sai định dạng. */
+// Cấu hình Claude từ payload đã giải mã; null nếu sai định dạng.
 export function anthropicConnectionOf(secret: unknown): AnthropicConnection | null {
   const parsed = anthropicSecretSchema.safeParse(secret);
   if (!parsed.success) return null;
@@ -92,8 +91,10 @@ export function anthropicConnectionOf(secret: unknown): AnthropicConnection | nu
 const LOAD_KEYS_SQL = `
 SELECT k.id, k.provider, k.label, k.status, k.cooldown_until,
        k.rpm_limit, k.tpm_limit, k.rpd_limit,
-       (SELECT count(*) FROM llm_key_attempts a WHERE a.llm_key_id = k.id AND a.created_at >= $1)::int AS minute_requests,
-       (SELECT COALESCE(sum(a.tokens), 0) FROM llm_key_attempts a WHERE a.llm_key_id = k.id AND a.created_at >= $1)::int AS minute_tokens,
+       (SELECT count(*) FROM llm_key_attempts a
+         WHERE a.llm_key_id = k.id AND a.created_at >= $1)::int AS minute_requests,
+       (SELECT COALESCE(sum(a.tokens), 0) FROM llm_key_attempts a
+         WHERE a.llm_key_id = k.id AND a.created_at >= $1)::int AS minute_tokens,
        (SELECT count(*) FROM llm_key_attempts a WHERE a.llm_key_id = k.id AND a.created_at >= $2)::int AS used_today,
        (SELECT max(a.created_at) FROM llm_key_attempts a WHERE a.llm_key_id = k.id) AS last_used_at
   FROM llm_keys k
@@ -104,7 +105,8 @@ const POOLED_PROVIDERS_SQL = `SELECT DISTINCT provider FROM llm_keys WHERE statu
 const SECRET_SQL = `SELECT provider, secret_enc FROM llm_keys WHERE id = $1 AND status <> 'inactive'`;
 
 const BEGIN_ATTEMPT_SQL = `
-INSERT INTO llm_key_attempts (id, llm_key_id, provider, model, purpose, outcome, tokens, latency_ms, attempt_no, run_id, created_at)
+INSERT INTO llm_key_attempts
+  (id, llm_key_id, provider, model, purpose, outcome, tokens, latency_ms, attempt_no, run_id, created_at)
 VALUES (gen_random_uuid(), $1, $2, $3, $4, 'pending', $5, 0, $6, NULL, $7)
 RETURNING id`;
 
@@ -128,7 +130,7 @@ UPDATE llm_keys SET status = 'active', cooldown_until = NULL, last_error_code = 
 
 const MINUTE_MS = 60_000;
 
-/** Bản cài đặt SQL. `decrypt` là hàm giải mã của cipher dùng chung với `credentials`. */
+// Bản cài đặt SQL. `decrypt` là hàm giải mã của cipher dùng chung với `credentials`.
 export class SqlLlmKeyStore implements LlmKeyStore {
   constructor(
     private readonly executor: SqlExecutor,
@@ -149,7 +151,10 @@ export class SqlLlmKeyStore implements LlmKeyStore {
 
   async pooledProviders(): Promise<readonly LlmProvider[]> {
     const result = await this.executor.query(POOLED_PROVIDERS_SQL, []);
-    return result.rows.flatMap((row) => (row.provider === "gemini" || row.provider === "openai" || row.provider === "anthropic" ? [row.provider] : []));
+    return result.rows.flatMap((row) => {
+      const { provider } = row;
+      return provider === "gemini" || provider === "openai" || provider === "anthropic" ? [provider] : [];
+    });
   }
 
   async credentialsOf(keyId: string): Promise<KeyCredentials> {
@@ -188,7 +193,13 @@ export class SqlLlmKeyStore implements LlmKeyStore {
   }
 
   async finishAttempt(attemptId: string, finish: FinishAttempt): Promise<void> {
-    await this.executor.query(FINISH_ATTEMPT_SQL, [attemptId, finish.outcome, finish.tokens, finish.latencyMs, finish.runId]);
+    await this.executor.query(FINISH_ATTEMPT_SQL, [
+      attemptId,
+      finish.outcome,
+      finish.tokens,
+      finish.latencyMs,
+      finish.runId,
+    ]);
   }
 
   async applyFailure(keyId: string, write: KeyFailureWrite): Promise<void> {

@@ -11,9 +11,9 @@ import { silentLogger } from "./types";
 
 import type { LlmGatewayConfig, LlmModelRef, LlmPurposeConfig } from "./config";
 import type { LlmAttemptFailure, ProviderFailureReason } from "./errors";
-import type { AiBudgetStore, AiRunStore, VerifierResult } from "./ledger";
 import type { KeyFailureKind } from "./key-pool";
 import type { KeyCredentials, LlmKeyStore } from "./key-store";
+import type { AiBudgetStore, AiRunStore, VerifierResult } from "./ledger";
 import type {
   FetchLike,
   LlmGateway,
@@ -43,11 +43,11 @@ export interface LlmGatewayDeps {
   readonly budgets: AiBudgetStore;
   readonly logger?: LlmLogger;
   readonly now?: () => Date;
-  /** Kho key trong DB. Khi provider có khoá trong kho, lượt gọi đi theo kho; không có thì dùng adapter cố định. */
+  // Kho key trong DB. Khi provider có khoá trong kho, lượt gọi đi theo kho; không có thì dùng adapter cố định.
   readonly keys?: LlmKeyStore;
-  /** Dựng adapter cho một khoá đã giải mã. Bắt buộc khi có `keys`. */
+  // Dựng adapter cho một khoá đã giải mã. Bắt buộc khi có `keys`.
   readonly adapterForKey?: (credentials: KeyCredentials) => LlmProviderAdapter;
-  /** Provider có khoá trong kho, để không báo "thiếu adapter" cho provider chỉ có khoá trong kho. */
+  // Provider có khoá trong kho, để không báo "thiếu adapter" cho provider chỉ có khoá trong kho.
   readonly pooledProviders?: readonly LlmProvider[];
 }
 
@@ -69,7 +69,7 @@ function parseOutput<T>(text: string, schema: LlmOutputSchema<T>): T {
   }
 }
 
-/** Phân loại lỗi của provider thành loại lỗi tác động lên khoá (ADR 0016, spec 5.3). */
+// Phân loại lỗi của provider thành loại lỗi tác động lên khoá (ADR 0016, spec 5.3).
 export function keyFailureKindOf(reason: ProviderFailureReason): KeyFailureKind {
   switch (reason) {
     case "RATE_LIMITED":
@@ -89,7 +89,13 @@ export function keyFailureKindOf(reason: ProviderFailureReason): KeyFailureKind 
 
 // Kết quả một lần gọi provider. Luôn có runId, tokens và latency để ghi nhật ký khoá.
 type AttemptOutcome<T> =
-  | { readonly kind: "ok"; readonly result: LlmGenerateResult<T>; readonly runId: string; readonly tokens: number; readonly latencyMs: number }
+  | {
+      readonly kind: "ok";
+      readonly result: LlmGenerateResult<T>;
+      readonly runId: string;
+      readonly tokens: number;
+      readonly latencyMs: number;
+    }
   | {
       readonly kind: "failed";
       readonly failure: LlmAttemptFailure;
@@ -178,10 +184,8 @@ export class DefaultLlmGateway implements LlmGateway {
     if (spent === null || spent >= limit) throw new LlmBudgetExceededError(purpose);
   }
 
-  /**
-   * Thử các khoá của một provider theo spec 5.1 và 5.3. Trả null khi hết khoá dùng được hoặc gặp lỗi không do khoá,
-   * để caller chuyển sang target tiếp theo (fallback).
-   */
+  // Thử các khoá của một provider theo spec 5.1 và 5.3. Trả null khi hết khoá dùng được hoặc gặp lỗi không do khoá,
+  // để caller chuyển sang target tiếp theo (fallback).
   private async generateWithPool<T>(
     request: LlmGenerateRequest<T>,
     purposeConfig: LlmPurposeConfig,
@@ -200,9 +204,7 @@ export class DefaultLlmGateway implements LlmGateway {
       const now = this.now();
       const records = await keys.loadKeys([target.provider], now);
       let keyId: string | null = retryKeyId;
-      if (keyId === null) {
-        keyId = pickPoolKey(records, target.provider, now, exclude, estTokens)?.id ?? null;
-      }
+      keyId ??= pickPoolKey(records, target.provider, now, exclude, estTokens)?.id ?? null;
       retryKeyId = null;
       if (keyId === null) return null;
       exclude.add(keyId);
@@ -228,7 +230,8 @@ export class DefaultLlmGateway implements LlmGateway {
         estTokens,
         createdAt: now,
       });
-      const outcome = await this.attempt(request, purposeConfig, target, counter.value, adapterForKey(credentials), keyId);
+      const adapter = adapterForKey(credentials);
+      const outcome = await this.attempt(request, purposeConfig, target, counter.value, adapter, keyId);
       await keys.finishAttempt(attemptId, {
         outcome: outcome.kind === "ok" ? "ok" : outcome.outcome,
         tokens: outcome.tokens,
@@ -313,7 +316,8 @@ export class DefaultLlmGateway implements LlmGateway {
       latencyMs,
       attempts: attempt,
     });
-    const label = `llm purpose=${request.purpose} ${pricingKey(target)} attempt=${String(attempt)}${keyId === null ? "" : ` key=${keyId}`}`;
+    const keyNote = keyId === null ? "" : ` key=${keyId}`;
+    const label = `llm purpose=${request.purpose} ${pricingKey(target)} attempt=${String(attempt)}${keyNote}`;
     const tokens = inputTokens + outputTokens;
     if (failure !== undefined || output === undefined) {
       const reason: ProviderFailureReason = failure?.reason ?? "RESPONSE_INVALID";
@@ -375,7 +379,7 @@ export interface CreateLlmGatewayOptions {
   readonly fetch?: FetchLike;
   readonly now?: () => Date;
   readonly timeoutMs?: number;
-  /** Kho key trong DB (ADR 0016). Bỏ trống thì chỉ dùng khoá cố định từ env/settings cũ. */
+  // Kho key trong DB (ADR 0016). Bỏ trống thì chỉ dùng khoá cố định từ env/settings cũ.
   readonly keys?: LlmKeyStore;
   readonly pooledProviders?: readonly LlmProvider[];
 }

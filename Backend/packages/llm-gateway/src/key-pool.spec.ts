@@ -29,7 +29,8 @@ describe("isKeyUsable", () => {
   it("cooling chưa hết hạn không dùng được; đã hết hạn thì dùng được", () => {
     const until = new Date(NOW.getTime() + 60_000);
     expect(isKeyUsable(key({ id: "a", status: "cooling", cooldownUntil: until }), NOW)).toBe(false);
-    expect(isKeyUsable(key({ id: "a", status: "cooling", cooldownUntil: new Date(NOW.getTime() - 1) }), NOW)).toBe(true);
+    const expired = key({ id: "a", status: "cooling", cooldownUntil: new Date(NOW.getTime() - 1) });
+    expect(isKeyUsable(expired, NOW)).toBe(true);
   });
 
   it("inactive và error không bao giờ dùng được", () => {

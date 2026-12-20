@@ -1,5 +1,6 @@
-// Chọn khoá và quyết định trạng thái khoá sau lỗi cho kho key AI (ADR 0016, spec mục 5). Hàm thuần: không DB, không mạng.
-// Phần nối DB và gọi provider nằm ở nơi khác; module này chỉ trả lời "khoá nào", "đổi trạng thái gì", "có thử lại không".
+// Chọn khoá và quyết định trạng thái khoá sau lỗi cho kho key AI (ADR 0016, spec mục 5).
+// Hàm thuần: không DB, không mạng. Phần nối DB và gọi provider nằm ở nơi khác; module này chỉ trả lời
+// "khoá nào", "đổi trạng thái gì", "có thử lại không".
 import type { LlmProvider } from "./types";
 
 export type PoolKeyStatus = "active" | "inactive" | "cooling" | "error";
@@ -12,23 +13,23 @@ export interface PoolKey {
   readonly rpmLimit: number;
   readonly tpmLimit: number;
   readonly rpdLimit: number;
-  /** Số lượt trong 60 giây gần nhất. */
+  // Số lượt trong 60 giây gần nhất.
   readonly minuteRequests: number;
-  /** Tổng token trong 60 giây gần nhất. */
+  // Tổng token trong 60 giây gần nhất.
   readonly minuteTokens: number;
-  /** Số lượt từ 00:00 ngày hiện tại theo múi giờ của provider. */
+  // Số lượt từ 00:00 ngày hiện tại theo múi giờ của provider.
   readonly usedToday: number;
-  /** Thời điểm lượt gần nhất (ms), dùng để phá hoà. */
+  // Thời điểm lượt gần nhất (ms), dùng để phá hoà.
   readonly lastUsedAtMs: number;
 }
 
-/** Khoá có dùng được ngay tại `now` không: active, hoặc cooling đã hết hạn. */
+// Khoá có dùng được ngay tại `now` không: active, hoặc cooling đã hết hạn.
 export function isKeyUsable(key: PoolKey, now: Date): boolean {
   if (key.status === "active") return true;
   return key.status === "cooling" && (key.cooldownUntil === null || key.cooldownUntil.getTime() <= now.getTime());
 }
 
-/** Lý do khoá không nhận thêm lượt (null = còn chỗ). */
+// Lý do khoá không nhận thêm lượt (null = còn chỗ).
 export function limitBlock(key: PoolKey, estTokens: number): "rpm" | "tpm" | "rpd" | null {
   if (key.minuteRequests >= key.rpmLimit) return "rpm";
   if (key.minuteTokens + estTokens > key.tpmLimit) return "tpm";
@@ -36,11 +37,9 @@ export function limitBlock(key: PoolKey, estTokens: number): "rpm" | "tpm" | "rp
   return null;
 }
 
-/**
- * Chọn khoá cho một lượt gọi (spec 5.1). Trả null khi không còn khoá nào trong `provider` dùng được.
- * `exclude` chứa khoá đã thử trong lượt này. Khoá có tỷ lệ hạn mức ngày còn lại cao nhất thắng;
- * hoà thì khoá ít được dùng gần đây hơn thắng.
- */
+// Chọn khoá cho một lượt gọi (spec 5.1). Trả null khi không còn khoá nào trong `provider` dùng được.
+// `exclude` chứa khoá đã thử trong lượt này. Khoá có tỷ lệ hạn mức ngày còn lại cao nhất thắng;
+// hoà thì khoá ít được dùng gần đây hơn thắng.
 export function pickPoolKey(
   keys: readonly PoolKey[],
   provider: LlmProvider,
@@ -63,34 +62,32 @@ export function pickPoolKey(
   return best;
 }
 
-/** Loại lỗi đã phân loại từ phản hồi provider, trước khi áp lên khoá. */
+// Loại lỗi đã phân loại từ phản hồi provider, trước khi áp lên khoá.
 export type KeyFailureKind = "quota_minute" | "quota_day" | "invalid_key" | "transient" | "model_unavailable" | "other";
 
 export const DEFAULT_MINUTE_COOLDOWN_MS = 60_000;
 
 export interface FailureDecision {
-  /** Trạng thái mới của khoá; null = giữ nguyên. */
+  // Trạng thái mới của khoá; null = giữ nguyên.
   readonly status: "cooling" | "error" | null;
   readonly cooldownUntil: Date | null;
-  /** Mã lưu vào last_error_code; null khi không ghi mã. */
+  // Mã lưu vào last_error_code; null khi không ghi mã.
   readonly errorCode: string | null;
-  /** Thử lại đúng khoá này một lần (chỉ lỗi tạm thời). Caller phải chặn lần thứ hai. */
+  // Thử lại đúng khoá này một lần (chỉ lỗi tạm thời). Caller phải chặn lần thứ hai.
   readonly retrySameKeyOnce: boolean;
-  /** Chuyển sang khoá khác trong cùng provider (hoặc fallback nếu hết khoá). */
+  // Chuyển sang khoá khác trong cùng provider (hoặc fallback nếu hết khoá).
   readonly switchKey: boolean;
 }
 
 export interface FailureContext {
   readonly now: Date;
-  /** Thời điểm reset hạn mức ngày kế tiếp, do caller tính theo múi giờ của provider. */
+  // Thời điểm reset hạn mức ngày kế tiếp, do caller tính theo múi giờ của provider.
   readonly nextDayReset: Date;
-  /** retry-after từ provider nếu có. */
+  // retry-after từ provider nếu có.
   readonly retryAfterMs?: number;
 }
 
-/**
- * Quyết định sau lỗi (spec 5.3). Lỗi không do khoá (model, nội dung, schema) giữ nguyên khoá và không đổi khoá.
- */
+// Quyết định sau lỗi (spec 5.3). Lỗi không do khoá (model, nội dung, schema) giữ nguyên khoá và không đổi khoá.
 export function decideAfterFailure(kind: KeyFailureKind, ctx: FailureContext): FailureDecision {
   switch (kind) {
     case "quota_minute": {
@@ -112,7 +109,13 @@ export function decideAfterFailure(kind: KeyFailureKind, ctx: FailureContext): F
         switchKey: true,
       };
     case "invalid_key":
-      return { status: "error", cooldownUntil: null, errorCode: "invalid_key", retrySameKeyOnce: false, switchKey: true };
+      return {
+        status: "error",
+        cooldownUntil: null,
+        errorCode: "invalid_key",
+        retrySameKeyOnce: false,
+        switchKey: true,
+      };
     case "transient":
       return { status: null, cooldownUntil: null, errorCode: "transient", retrySameKeyOnce: true, switchKey: true };
     case "model_unavailable":
@@ -128,10 +131,8 @@ export function decideAfterFailure(kind: KeyFailureKind, ctx: FailureContext): F
   }
 }
 
-/**
- * Múi giờ reset hạn mức ngày của từng provider. Gemini theo Pacific (cùng quy ước với feature-intake-portal);
- * OpenAI và Claude tạm để UTC cho đến khi xác nhận trong tài liệu của provider (spec mục 12, câu hỏi 4).
- */
+// Múi giờ reset hạn mức ngày của từng provider. Gemini theo Pacific (cùng quy ước với feature-intake-portal);
+// OpenAI và Claude tạm để UTC cho đến khi xác nhận trong tài liệu của provider (spec mục 12, câu hỏi 4).
 export const QUOTA_DAY_ZONE: Readonly<Record<LlmProvider, string>> = {
   gemini: "America/Los_Angeles",
   openai: "UTC",
@@ -153,7 +154,7 @@ export function wallClockMs(instant: Date, timeZone: string): number {
   return Date.UTC(pick("year"), pick("month") - 1, pick("day"), pick("hour"), pick("minute"), pick("second"));
 }
 
-/** Thời điểm 00:00 ngày kế tiếp theo giờ của `timeZone` (xử lý lệch giờ DST bằng một bước hiệu chỉnh). */
+// Thời điểm 00:00 ngày kế tiếp theo giờ của `timeZone` (xử lý lệch giờ DST bằng một bước hiệu chỉnh).
 export function nextMidnightInZone(now: Date, timeZone: string): Date {
   const local = wallClockMs(now, timeZone);
   const d = new Date(local);
@@ -163,7 +164,7 @@ export function nextMidnightInZone(now: Date, timeZone: string): Date {
   return new Date(nextLocalMidnight - offsetAtGuess);
 }
 
-/** 00:00 hôm nay theo giờ của `timeZone`. */
+// 00:00 hôm nay theo giờ của `timeZone`.
 export function startOfDayInZone(now: Date, timeZone: string): Date {
   const local = wallClockMs(now, timeZone);
   const d = new Date(local);
