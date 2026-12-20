@@ -52,10 +52,11 @@ pub struct WriterConfig {
 impl WriterConfig {
     pub fn from_env() -> Self {
         let lookup = |key: &str| std::env::var(key).ok();
-        let mut anomaly = AnomalyConfig::default();
-        anomaly.blocking = anomaly_blocking_from(lookup);
         Self {
-            anomaly,
+            anomaly: AnomalyConfig {
+                blocking: anomaly_blocking_from(lookup),
+                ..AnomalyConfig::default()
+            },
             revision_window_days: revision_window_days_from(lookup),
             ..Self::default()
         }
