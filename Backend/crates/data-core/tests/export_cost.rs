@@ -1,319 +1,206 @@
-// Cost Export GET /api/export/cost against a real Postgres: authentication, the range limit, rows and totals, OS and
-// currency handling, and the Pending Hours count.
+// Cost Export GET /api/export/cost against a real Postgres: authentication, the store scope, validation, cost in the
+// original currency per campaign, the default range and the call log.
 
 mod export_support;
 mod writer_support;
 
-use std::sync::Arc;
-
-use data_core::http::export::{self, NoCache};
 use export_support::*;
 use serde_json::{Value, json};
 use sqlx::types::Uuid;
 use writer_support::*;
 
-const BASE: &str = "app_id=com.lutech.export&from=2026-12-01&to=2026-12-12";
+const WINDOW: &str = "from=2026-12-01&to=2026-12-12";
 
-fn daily(date: &str, platform: &str, spend: &str, fx_rate: &str, fx_provisional: bool) -> Value {
-    json!({ "date": date, "platform": platform, "spend": spend, "fx_rate": fx_rate, "fx_provisional": fx_provisional })
-}
-
-fn rows(reply: &Reply) -> Vec<Value> {
-    reply.body["rows"].as_array().unwrap().clone()
-}
-
-#[tokio::test]
-async fn rejects_missing_unknown_revoked_expired_and_out_of_scope_keys() {
-    let Some(url) = database_url() else { return };
-    let seed = seed(&url).await;
-    let router = export::router(state(&seed.db, Arc::new(NoCache)));
-    let revoked = add_key(&seed.db, true, &[], "revoked", false).await;
-    let expired = add_key(&seed.db, true, &[], "active", true).await;
-    let android_only = add_key(&seed.db, false, &[seed.android], "active", false).await;
-    let other = add_key(&seed.db, false, &[Uuid::from_u128(0xdead_beef)], "active", false).await;
-
-    for key in [
-        None,
-        Some("aik_test.unknown"),
-        Some(revoked.as_str()),
-        Some(expired.as_str()),
-    ] {
-        let reply = get(&router, BASE, key).await;
-        assert_eq!(reply.status, 401, "{key:?}");
-        assert_eq!(reply.body, json!({ "code": "UNAUTHENTICATED" }));
-    }
-    let denied = get(&router, BASE, Some(&other)).await;
-    assert_eq!(denied.status, 403);
-    assert_eq!(denied.body["code"], "PERMISSION_DENIED");
-    let partial = get(&router, BASE, Some(&android_only)).await;
-    assert_eq!(partial.status, 403, "os=all needs every OS of the app");
-    let allowed = get(&router, &format!("{BASE}&os=android"), Some(&android_only)).await;
-    assert_eq!(allowed.status, 200);
-    let unknown = get(
-        &router,
-        "app_id=com.nope&from=2026-12-01&to=2026-12-02",
-        Some(&seed.key),
-    )
-    .await;
-    assert_eq!(
-        (unknown.status, unknown.body["code"].as_str()),
-        (404, Some("APP_NOT_FOUND"))
-    );
-    seed.db.drop_database().await;
-}
-
-#[tokio::test]
-async fn records_when_a_key_was_last_used() {
-    let Some(url) = database_url() else { return };
-    let seed = seed(&url).await;
-    let router = export::router(state(&seed.db, Arc::new(NoCache)));
-    assert_eq!(get(&router, BASE, Some(&seed.key)).await.status, 200);
-    let mut used = false;
-    for _ in 0..50 {
-        let value: Option<chrono::DateTime<chrono::Utc>> =
-            sqlx::query_scalar("SELECT last_used_at FROM api_keys LIMIT 1")
-                .fetch_one(&seed.db.pool)
-                .await
-                .unwrap();
-        used = used || value.is_some();
-        if used {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
-    assert!(used);
-    seed.db.drop_database().await;
-}
-
-#[tokio::test]
-async fn enforces_the_range_and_validates_parameters() {
-    let Some(url) = database_url() else { return };
-    let seed = seed(&url).await;
-    let router = export::router(state(&seed.db, Arc::new(NoCache)));
-    let key = Some(seed.key.as_str());
-
-    let malformed = get(&router, "app_id=%FF%FE&from=2026-12-01&to=2026-12-12", key).await;
-    assert_eq!(
-        malformed.status, 404,
-        "an undecodable value is read lossily and matches no App"
-    );
-    assert_eq!(malformed.body["code"], "APP_NOT_FOUND");
-    let backwards = get(&router, "app_id=com.lutech.export&from=2026-12-12&to=2026-12-01", key).await;
-    assert_eq!(
-        (backwards.status, backwards.body["code"].as_str()),
-        (400, Some("EXPORT_RANGE_INVALID"))
-    );
-    let long = get(&router, "app_id=com.lutech.export&from=2026-01-01&to=2026-04-03", key).await;
-    assert_eq!(
-        (long.status, long.body["code"].as_str()),
-        (400, Some("EXPORT_RANGE_INVALID"))
-    );
-    let edge = get(&router, "app_id=com.lutech.export&from=2026-01-01&to=2026-04-02", key).await;
-    assert_eq!(edge.status, 200, "92 days are allowed");
-
-    for (query, field) in [
-        ("from=2026-12-01&to=2026-12-02", "app_id"),
-        ("app_id=com.lutech.export&to=2026-12-02", "from"),
-        ("app_id=com.lutech.export&from=2026-12-01&to=2026-12-02&os=web", "os"),
-        (
-            "app_id=com.lutech.export&from=2026-12-01&to=2026-12-02&granularity=weekly",
-            "granularity",
-        ),
-        (
-            "app_id=com.lutech.export&from=2026-12-01&to=2026-12-02&currency=EUR",
-            "currency",
-        ),
-    ] {
-        let reply = get(&router, query, key).await;
-        assert_eq!(reply.status, 400, "{query}");
-        assert_eq!(
-            reply.body,
-            json!({ "code": "VALIDATION_FAILED", "params": { "field": field } })
-        );
-    }
-    seed.db.drop_database().await;
-}
-
-#[tokio::test]
-async fn daily_rows_skip_days_without_spend_and_os_all_is_android_plus_ios() {
-    let Some(url) = database_url() else { return };
-    let seed = seed(&url).await;
-    let db = &seed.db;
-    spend(db, seed.android, "android", "2026-12-01", 3, "meta", "10.123456").await;
-    spend(db, seed.android, "android", "2026-12-01", 4, "meta", "0.000050").await;
-    spend(db, seed.ios, "ios", "2026-12-01", 3, "meta", "0.000050").await;
-    mark_provisional(db, seed.ios, "2026-12-01").await;
-    spend(db, seed.ios, "ios", "2026-12-03", 9, "google", "5").await;
-    let router = export::router(state(db, Arc::new(NoCache)));
-    let key = Some(seed.key.as_str());
-
-    let all = get(&router, BASE, key).await;
-    assert_eq!(all.status, 200);
-    assert_eq!(all.body["timezone"], "Asia/Ho_Chi_Minh");
-    assert_eq!(all.body["currency"], "USD");
-    assert_eq!(all.body["granularity"], "daily");
-    assert_eq!(all.body["os"], "all");
-    assert_eq!(
-        rows(&all),
-        vec![
-            daily("2026-12-01", "meta", "10.1236", "1.0000", true),
-            daily("2026-12-03", "google", "5.0000", "1.0000", false),
-        ],
-        "2026-12-02 has no Spend and therefore no row"
-    );
-    assert_eq!(all.body["total"], "15.1236");
-    assert_eq!(all.body["pending_hours"], 0);
-    assert!(all.body["data_as_of"].as_str().unwrap().ends_with("+07:00"));
-
-    let android = get(&router, &format!("{BASE}&os=android"), key).await;
-    let ios = get(&router, &format!("{BASE}&os=ios"), key).await;
-    let sum = |reply: &Reply| {
-        reply.body["total"]
-            .as_str()
-            .unwrap()
-            .parse::<rust_decimal::Decimal>()
-            .unwrap()
-    };
-    assert_eq!(sum(&all), sum(&android) + sum(&ios));
-    assert_eq!(android.body["total"], "10.1235");
-    assert_eq!(ios.body["total"], "5.0001");
-    seed.db.drop_database().await;
-}
-
-#[tokio::test]
-async fn hourly_rows_keep_the_hour_and_order() {
-    let Some(url) = database_url() else { return };
-    let seed = seed(&url).await;
-    let db = &seed.db;
-    spend(db, seed.android, "android", "2026-12-02", 13, "tiktok", "1.5").await;
-    spend(db, seed.android, "android", "2026-12-02", 13, "meta", "2.25").await;
-    spend(db, seed.android, "android", "2026-12-01", 23, "meta", "3").await;
-    let router = export::router(state(db, Arc::new(NoCache)));
-    let reply = get(&router, &format!("{BASE}&granularity=hourly"), Some(&seed.key)).await;
-    let shown: Vec<(String, i64, String, String)> = rows(&reply)
+fn platform_entry<'a>(body: &'a Value, platform: &str) -> &'a Value {
+    body["by_platform"]
+        .as_array()
+        .unwrap()
         .iter()
-        .map(|row| {
-            (
-                row["date"].as_str().unwrap().to_owned(),
-                row["hour"].as_i64().unwrap(),
-                row["platform"].as_str().unwrap().to_owned(),
-                row["spend"].as_str().unwrap().to_owned(),
-            )
-        })
-        .collect();
+        .find(|entry| entry["platform"] == platform)
+        .expect("platform present")
+}
+
+fn campaign(platform: &Value, id: Uuid) -> &Value {
+    platform["campaigns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["campaign_id"] == id.to_string())
+        .expect("campaign present")
+}
+
+#[tokio::test]
+async fn missing_store_id_and_platform_are_reported() {
+    let Some(url) = database_url() else { return };
+    let seed = seed(&url).await;
+    let app = router(&seed.db);
+    let no_store = send(&app, get("platform=meta", API_KEY, SECRET, now(), ALLOWED_IP)).await;
+    assert_eq!((no_store.status, code(&no_store)), (400, "STORE_ID_REQUIRED"));
+    let no_platform = send(&app, get("store_id=com.lutech.export", API_KEY, SECRET, now(), ALLOWED_IP)).await;
+    assert_eq!((no_platform.status, code(&no_platform)), (400, "PLATFORM_REQUIRED"));
+    let bad_platform = send(
+        &app,
+        get("store_id=com.lutech.export&platform=meta,foo", API_KEY, SECRET, now(), ALLOWED_IP),
+    )
+    .await;
     assert_eq!(
-        shown,
-        vec![
-            ("2026-12-01".into(), 23, "meta".into(), "3.0000".into()),
-            ("2026-12-02".into(), 13, "meta".into(), "2.2500".into()),
-            ("2026-12-02".into(), 13, "tiktok".into(), "1.5000".into()),
-        ]
+        (bad_platform.status, code(&bad_platform), &bad_platform.body["params"]["value"]),
+        (400, "PLATFORM_INVALID", &json!("meta,foo"))
     );
-    assert_eq!(reply.body["total"], "6.7500");
     seed.db.drop_database().await;
 }
 
 #[tokio::test]
-async fn vnd_converts_each_day_with_its_own_rate() {
+async fn refuses_unknown_wrong_signature_stale_timestamp_and_other_ip() {
     let Some(url) = database_url() else { return };
     let seed = seed(&url).await;
-    let db = &seed.db;
-    spend(db, seed.android, "android", "2026-12-01", 0, "meta", "1").await;
-    spend(db, seed.android, "android", "2026-12-02", 0, "meta", "1").await;
-    spend(db, seed.android, "android", "2026-12-03", 0, "meta", "1").await;
-    rate(db, "2026-11-30", "24000", "USD", "VND", false).await;
-    rate(db, "2026-12-01", "25000", "USD", "VND", false).await;
-    rate(db, "2026-12-01", "25100", "USD", "VND", true).await;
-    rate(db, "2026-12-02", "26000", "VND", "USD", false).await;
-    let router = export::router(state(db, Arc::new(NoCache)));
-    let reply = get(&router, &format!("{BASE}&currency=VND"), Some(&seed.key)).await;
-    assert_eq!(reply.status, 200);
-    assert_eq!(
-        rows(&reply),
-        vec![
-            daily("2026-12-01", "meta", "25100.0000", "25100.0000", false),
-            daily("2026-12-02", "meta", "26000.0000", "26000.0000", false),
-            daily("2026-12-03", "meta", "26000.0000", "26000.0000", true),
-        ]
-    );
-    assert_eq!(reply.body["total"], "77100.0000");
-    assert_eq!(reply.body["currency"], "VND");
-
-    let early = get(
-        &router,
-        "app_id=com.lutech.export&from=2026-11-01&to=2026-11-02&currency=VND",
-        Some(&seed.key),
-    )
-    .await;
-    assert_eq!(early.status, 200, "no Spend means no conversion is needed");
-    spend(db, seed.android, "android", "2026-11-01", 0, "meta", "1").await;
-    let missing = get(
-        &router,
-        "app_id=com.lutech.export&from=2026-11-01&to=2026-11-02&currency=VND",
-        Some(&seed.key),
-    )
-    .await;
-    assert_eq!(
-        (missing.status, missing.body["code"].as_str()),
-        (503, Some("FX_RATE_UNAVAILABLE"))
-    );
+    insert_consumer(&seed.db, "old", "revoked-key", SECRET, &["203.0.113.0/24"], &[STORE], "revoked").await;
+    let app = router(&seed.db);
+    let query = format!("store_id={STORE}&platform=meta&{WINDOW}");
+    let now = now();
+    let cases = [
+        (get(&query, "unknown-key", SECRET, now, ALLOWED_IP), 401, "UNAUTHENTICATED"),
+        (get(&query, "revoked-key", SECRET, now, ALLOWED_IP), 401, "UNAUTHENTICATED"),
+        (get(&query, API_KEY, b"wrong-secret", now, ALLOWED_IP), 401, "SIGNATURE_INVALID"),
+        (get(&query, API_KEY, SECRET, now - 600, ALLOWED_IP), 401, "TIMESTAMP_INVALID"),
+        (get(&query, API_KEY, SECRET, now, "198.51.100.7"), 403, "IP_NOT_ALLOWED"),
+    ];
+    for (request, status, error) in cases {
+        let reply = send(&app, request).await;
+        assert_eq!((reply.status, code(&reply)), (status, error));
+    }
     seed.db.drop_database().await;
 }
 
-async fn watermark(
-    db: &TestDb,
-    account: &data_core::ingest::account::AccountContext,
-    day: &str,
-    hour: i16,
-    status: &str,
-) {
-    sqlx::query(
-        "INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind, status) \
-         VALUES ($1, $2, $3::date, $4, 'delivery', $5)",
+#[tokio::test]
+async fn a_tampered_query_breaks_the_signature() {
+    let Some(url) = database_url() else { return };
+    let seed = seed(&url).await;
+    let app = router(&seed.db);
+    let signed = format!("store_id={STORE}&platform=meta&{WINDOW}");
+    let sent = format!("store_id={OTHER_STORE}&platform=meta&{WINDOW}");
+    let reply = send(&app, get_with(&signed, &sent, API_KEY, SECRET, now(), ALLOWED_IP)).await;
+    assert_eq!((reply.status, code(&reply)), (401, "SIGNATURE_INVALID"));
+    seed.db.drop_database().await;
+}
+
+#[tokio::test]
+async fn a_store_outside_the_consumer_scope_is_forbidden() {
+    let Some(url) = database_url() else { return };
+    let seed = seed(&url).await;
+    let app = router(&seed.db);
+    let query = format!("store_id={OTHER_STORE}&platform=meta&{WINDOW}");
+    let reply = send(&app, get(&query, API_KEY, SECRET, now(), ALLOWED_IP)).await;
+    assert_eq!((reply.status, code(&reply)), (403, "STORE_ID_FORBIDDEN"));
+    seed.db.drop_database().await;
+}
+
+#[tokio::test]
+async fn returns_cost_per_campaign_in_its_original_currency() {
+    let Some(url) = database_url() else { return };
+    let seed = seed(&url).await;
+    insert_fact(&seed.db, seed.meta_a, Some(seed.app), "meta", "2026-12-10", 9, "10.5", "USD").await;
+    insert_fact(&seed.db, seed.meta_a, Some(seed.app), "meta", "2026-12-10", 10, "2.25", "USD").await;
+    insert_fact(&seed.db, seed.meta_b, Some(seed.app), "meta", "2026-12-11", 3, "1", "USD").await;
+    insert_fact(&seed.db, seed.tiktok_a, Some(seed.app), "tiktok", "2026-12-10", 8, "250000", "VND").await;
+    insert_fact(&seed.db, seed.unmapped, None, "meta", "2026-12-10", 1, "1000", "USD").await;
+    insert_fact(&seed.db, seed.other, Some(seed.other_app), "meta", "2026-12-10", 1, "999", "USD").await;
+
+    let app = router(&seed.db);
+    let query = format!("store_id={STORE}&platform=meta,tiktok&{WINDOW}");
+    let reply = send(&app, get(&query, API_KEY, SECRET, now(), ALLOWED_IP)).await;
+    assert_eq!(reply.status, 200);
+    assert_eq!(reply.body["store_id"], STORE);
+    assert_eq!(reply.body["platform_filter"], json!(["meta", "tiktok"]));
+    assert!(reply.body["data_as_of"].is_string());
+
+    let meta = platform_entry(&reply.body, "meta");
+    assert!(meta.get("cost").is_none() && meta.get("total").is_none());
+    let a = campaign(meta, seed.meta_a);
+    assert_eq!((&a["cost"], &a["currency"]), (&json!("12.7500"), &json!("USD")));
+    let b = campaign(meta, seed.meta_b);
+    assert_eq!(b["cost"], "1.0000");
+
+    let tiktok = platform_entry(&reply.body, "tiktok");
+    let t = campaign(tiktok, seed.tiktok_a);
+    assert_eq!((&t["cost"], &t["currency"]), (&json!("250000.0000"), &json!("VND")));
+
+    assert!(reply.body.get("total").is_none());
+    assert!(reply.body.get("pending_hours").is_none());
+    let text = reply.body.to_string();
+    assert!(!text.contains(&seed.unmapped.to_string()), "unmapped campaigns are not exported");
+    assert!(!text.contains(&seed.other.to_string()), "campaigns of another store are not exported");
+    seed.db.drop_database().await;
+}
+
+#[tokio::test]
+async fn a_platform_without_campaigns_is_empty_not_an_error() {
+    let Some(url) = database_url() else { return };
+    let seed = seed(&url).await;
+    let app = router(&seed.db);
+    let query = format!("store_id={STORE}&platform=google&{WINDOW}");
+    let reply = send(&app, get(&query, API_KEY, SECRET, now(), ALLOWED_IP)).await;
+    assert_eq!(reply.status, 200);
+    assert_eq!(platform_entry(&reply.body, "google")["campaigns"], json!([]));
+    seed.db.drop_database().await;
+}
+
+#[tokio::test]
+async fn without_from_and_to_the_range_is_three_months_back_from_today() {
+    let Some(url) = database_url() else { return };
+    let seed = seed(&url).await;
+    // The fact table is partitioned by month; a 2020 row needs its partition first.
+    sqlx::query("SELECT ensure_fact_partitions('2020-01-01', '2020-01-31')")
+        .execute(&seed.db.pool)
+        .await
+        .unwrap();
+    insert_fact(&seed.db, seed.meta_a, Some(seed.app), "meta", "2020-01-05", 9, "5", "USD").await;
+    let app = router(&seed.db);
+
+    let default = format!("store_id={STORE}&platform=meta");
+    let reply = send(&app, get(&default, API_KEY, SECRET, now(), ALLOWED_IP)).await;
+    assert_eq!(reply.status, 200);
+    assert_eq!(platform_entry(&reply.body, "meta")["campaigns"], json!([]));
+
+    let explicit = format!("store_id={STORE}&platform=meta&from=2020-01-01&to=2020-01-31");
+    let reply = send(&app, get(&explicit, API_KEY, SECRET, now(), ALLOWED_IP)).await;
+    assert_eq!(campaign(platform_entry(&reply.body, "meta"), seed.meta_a)["cost"], "5.0000");
+    seed.db.drop_database().await;
+}
+
+#[tokio::test]
+async fn reversed_or_over_92_day_ranges_are_refused() {
+    let Some(url) = database_url() else { return };
+    let seed = seed(&url).await;
+    let app = router(&seed.db);
+    for range in ["from=2026-12-20&to=2026-12-01", "from=2026-01-01&to=2026-12-20"] {
+        let query = format!("store_id={STORE}&platform=meta&{range}");
+        let reply = send(&app, get(&query, API_KEY, SECRET, now(), ALLOWED_IP)).await;
+        assert_eq!((reply.status, code(&reply)), (400, "EXPORT_RANGE_INVALID"), "range {range}");
+    }
+    seed.db.drop_database().await;
+}
+
+#[tokio::test]
+async fn every_call_is_logged_including_refused_ones() {
+    let Some(url) = database_url() else { return };
+    let seed = seed(&url).await;
+    let app = router(&seed.db);
+    let query = format!("store_id={STORE}&platform=meta&{WINDOW}");
+    let refused = send(&app, get(&query, "unknown-key", SECRET, now(), ALLOWED_IP)).await;
+    assert_eq!(refused.status, 401);
+    let ok = send(&app, get(&query, API_KEY, SECRET, now(), ALLOWED_IP)).await;
+    assert_eq!(ok.status, 200);
+
+    wait_for_log(&seed.db, 2).await;
+    let (refused_rows, ok_rows): (i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE status_code = 401 AND consumer_id IS NULL), \
+                count(*) FILTER (WHERE status_code = 200 AND consumer_id IS NOT NULL) \
+         FROM export_call_log",
     )
-    .bind(&account.source)
-    .bind(account.ad_account_id)
-    .bind(day)
-    .bind(hour)
-    .bind(status)
-    .execute(&db.pool)
+    .fetch_one(&seed.db.pool)
     .await
     .unwrap();
-}
-
-#[tokio::test]
-async fn pending_hours_count_held_and_gap_hours_of_the_apps_accounts() {
-    let Some(url) = database_url() else { return };
-    let seed = seed(&url).await;
-    let db = &seed.db;
-    let meta = db.seed_account("meta", "act_1", "USD", "Asia/Ho_Chi_Minh").await;
-    let tiktok = db.seed_account("tiktok", "tt_1", "USD", "Asia/Ho_Chi_Minh").await;
-    let stranger = db.seed_account("google", "g_1", "USD", "Asia/Ho_Chi_Minh").await;
-    db.seed_campaign(&meta, "c1", Some(seed.android)).await;
-    db.seed_campaign(&tiktok, "c2", Some(seed.ios)).await;
-    let other_app = db.seed_app("com.other", "android").await;
-    db.seed_campaign(&stranger, "c3", Some(other_app)).await;
-
-    watermark(db, &meta, "2026-12-02", 5, "anomaly_hold").await;
-    watermark(db, &meta, "2026-12-02", 6, "gap_retrying").await;
-    watermark(db, &meta, "2026-12-02", 7, "ok").await;
-    watermark(db, &meta, "2026-12-02", 8, "pending").await;
-    watermark(db, &tiktok, "2026-12-02", 5, "gap_retrying").await;
-    watermark(db, &tiktok, "2026-12-20", 1, "gap_retrying").await;
-    watermark(db, &stranger, "2026-12-02", 9, "anomaly_hold").await;
-    let router = export::router(state(db, Arc::new(NoCache)));
-    let key = Some(seed.key.as_str());
-
-    let all = get(&router, BASE, key).await;
-    assert_eq!(
-        all.body["pending_hours"], 2,
-        "hour 5 is held on two accounts and counts once; hour 6 is a Gap"
-    );
-    let android = get(&router, &format!("{BASE}&os=android"), key).await;
-    assert_eq!(android.body["pending_hours"], 2);
-    let ios = get(&router, &format!("{BASE}&os=ios"), key).await;
-    assert_eq!(ios.body["pending_hours"], 1);
-    let later = get(&router, "app_id=com.lutech.export&from=2026-12-15&to=2026-12-25", key).await;
-    assert_eq!(later.body["pending_hours"], 1);
+    assert_eq!((refused_rows, ok_rows), (1, 1));
     seed.db.drop_database().await;
 }

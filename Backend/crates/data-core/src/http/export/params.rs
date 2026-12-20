@@ -1,120 +1,78 @@
-use std::collections::HashMap;
+use std::collections::BTreeSet;
 
-use chrono::NaiveDate;
+use chrono::{Months, NaiveDate};
 
 use super::error::ExportError;
 
 pub const MAX_RANGE_DAYS: i64 = 92;
-pub const TIMEZONE: &str = "Asia/Ho_Chi_Minh";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OsFilter {
-    All,
-    Android,
-    Ios,
-}
-
-impl OsFilter {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::All => "all",
-            Self::Android => "android",
-            Self::Ios => "ios",
-        }
-    }
-
-    pub fn matches(self, os: &str) -> bool {
-        self == Self::All || self.as_str() == os
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Granularity {
-    Daily,
-    Hourly,
-}
-
-impl Granularity {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Daily => "daily",
-            Self::Hourly => "hourly",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Currency {
-    Usd,
-    Vnd,
-}
-
-impl Currency {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Usd => "USD",
-            Self::Vnd => "VND",
-        }
-    }
-}
+pub const DEFAULT_RANGE_MONTHS: u32 = 3;
+pub const PLATFORMS: [&str; 5] = ["meta", "google", "tiktok", "mintegral", "applovin"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExportParams {
-    pub app_id: String,
-    pub os: OsFilter,
-    pub granularity: Granularity,
+    pub store_id: String,
+    pub platforms: Vec<String>,
     pub from: NaiveDate,
     pub to: NaiveDate,
-    pub currency: Currency,
 }
 
-impl ExportParams {
-    pub fn cache_identity(&self) -> String {
-        format!(
-            "{}|{}|{}|{}|{}|{}",
-            self.app_id,
-            self.os.as_str(),
-            self.granularity.as_str(),
-            self.from,
-            self.to,
-            self.currency.as_str()
-        )
+fn first<'a>(pairs: &'a [(String, String)], key: &str) -> Option<&'a str> {
+    pairs.iter().find(|(name, _)| name == key).map(|(_, value)| value.as_str())
+}
+
+// `platform` may repeat and may hold comma-separated values; the result is sorted and without duplicates.
+fn platforms(pairs: &[(String, String)]) -> Result<Vec<String>, ExportError> {
+    let raw: Vec<&str> = pairs
+        .iter()
+        .filter(|(name, _)| name == "platform")
+        .map(|(_, value)| value.as_str())
+        .collect();
+    if raw.is_empty() {
+        return Err(ExportError::PlatformRequired);
+    }
+    let mut selected = BTreeSet::new();
+    for value in &raw {
+        for token in value.split(',').map(str::trim) {
+            if !PLATFORMS.contains(&token) {
+                return Err(ExportError::PlatformInvalid {
+                    value: (*value).to_owned(),
+                });
+            }
+            selected.insert(token.to_owned());
+        }
+    }
+    Ok(selected.into_iter().collect())
+}
+
+fn date(pairs: &[(String, String)], key: &str) -> Result<Option<NaiveDate>, ExportError> {
+    match first(pairs, key) {
+        None => Ok(None),
+        Some(value) => NaiveDate::parse_from_str(value, "%Y-%m-%d")
+            .map(Some)
+            .map_err(|_| ExportError::RangeInvalid {
+                from: value.to_owned(),
+                to: value.to_owned(),
+                max_days: MAX_RANGE_DAYS,
+            }),
     }
 }
 
-fn required<'a>(query: &'a HashMap<String, String>, field: &'static str) -> Result<&'a str, ExportError> {
-    query
-        .get(field)
-        .map(String::as_str)
-        .filter(|value| !value.is_empty())
-        .ok_or(ExportError::Validation { field })
-}
-
-fn date(query: &HashMap<String, String>, field: &'static str) -> Result<NaiveDate, ExportError> {
-    NaiveDate::parse_from_str(required(query, field)?, "%Y-%m-%d").map_err(|_| ExportError::Validation { field })
-}
-
 impl ExportParams {
-    pub fn parse(query: &HashMap<String, String>) -> Result<Self, ExportError> {
-        let app_id = required(query, "app_id")?.to_owned();
-        let os = match query.get("os").map(String::as_str) {
-            None | Some("all") => OsFilter::All,
-            Some("android") => OsFilter::Android,
-            Some("ios") => OsFilter::Ios,
-            Some(_) => return Err(ExportError::Validation { field: "os" }),
+    // `today` is the calendar date in Asia/Ho_Chi_Minh; it is passed in so the defaults are testable.
+    pub fn parse(pairs: &[(String, String)], today: NaiveDate) -> Result<Self, ExportError> {
+        let store_id = first(pairs, "store_id")
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .ok_or(ExportError::StoreIdRequired)?
+            .to_owned();
+        let platforms = platforms(pairs)?;
+        let to = date(pairs, "to")?.unwrap_or(today);
+        let from = match date(pairs, "from")? {
+            Some(from) => from,
+            None => to
+                .checked_sub_months(Months::new(DEFAULT_RANGE_MONTHS))
+                .unwrap_or(to),
         };
-        let granularity = match query.get("granularity").map(String::as_str) {
-            None | Some("daily") => Granularity::Daily,
-            Some("hourly") => Granularity::Hourly,
-            Some(_) => return Err(ExportError::Validation { field: "granularity" }),
-        };
-        let currency = match query.get("currency").map(String::as_str) {
-            None | Some("USD") => Currency::Usd,
-            Some("VND") => Currency::Vnd,
-            Some(_) => return Err(ExportError::Validation { field: "currency" }),
-        };
-        let from = date(query, "from")?;
-        let to = date(query, "to")?;
         if from > to || (to - from).num_days() + 1 > MAX_RANGE_DAYS {
             return Err(ExportError::RangeInvalid {
                 from: from.to_string(),
@@ -123,12 +81,10 @@ impl ExportParams {
             });
         }
         Ok(Self {
-            app_id,
-            os,
-            granularity,
+            store_id,
+            platforms,
             from,
             to,
-            currency,
         })
     }
 }
@@ -137,58 +93,102 @@ impl ExportParams {
 mod tests {
     use super::*;
 
-    fn query(pairs: &[(&str, &str)]) -> HashMap<String, String> {
-        pairs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect()
+    fn pairs(items: &[(&str, &str)]) -> Vec<(String, String)> {
+        items.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect()
     }
 
-    fn base() -> Vec<(&'static str, &'static str)> {
-        vec![("app_id", "com.x"), ("from", "2026-12-01"), ("to", "2026-12-12")]
-    }
-
-    #[test]
-    fn defaults_to_all_os_daily_usd() {
-        let params = ExportParams::parse(&query(&base())).unwrap();
-        assert_eq!(params.os, OsFilter::All);
-        assert_eq!(params.granularity, Granularity::Daily);
-        assert_eq!(params.currency, Currency::Usd);
+    fn day(value: &str) -> NaiveDate {
+        NaiveDate::parse_from_str(value, "%Y-%m-%d").unwrap()
     }
 
     #[test]
-    fn from_after_to_is_a_range_error() {
-        let result = ExportParams::parse(&query(&[
-            ("app_id", "com.x"),
-            ("from", "2026-12-12"),
-            ("to", "2026-12-01"),
-        ]));
-        assert!(matches!(result, Err(ExportError::RangeInvalid { .. })));
+    fn missing_or_blank_store_id_is_required() {
+        let today = day("2026-12-20");
+        assert!(matches!(
+            ExportParams::parse(&pairs(&[("platform", "meta")]), today),
+            Err(ExportError::StoreIdRequired)
+        ));
+        assert!(matches!(
+            ExportParams::parse(&pairs(&[("store_id", "  "), ("platform", "meta")]), today),
+            Err(ExportError::StoreIdRequired)
+        ));
     }
 
     #[test]
-    fn ninety_two_days_pass_and_ninety_three_fail() {
-        let ok = ExportParams::parse(&query(&[("app_id", "a"), ("from", "2026-01-01"), ("to", "2026-04-02")]));
-        assert!(ok.is_ok());
-        let long = ExportParams::parse(&query(&[("app_id", "a"), ("from", "2026-01-01"), ("to", "2026-04-03")]));
-        assert!(matches!(long, Err(ExportError::RangeInvalid { .. })));
-    }
-
-    #[test]
-    fn malformed_fields_name_the_field() {
-        for (field, value) in [
-            ("os", "windows"),
-            ("granularity", "weekly"),
-            ("currency", "EUR"),
-            ("from", "2026-02-30"),
-        ] {
-            let mut pairs = base();
-            pairs.retain(|(name, _)| *name != field);
-            pairs.push((field, value));
-            let result = ExportParams::parse(&query(&pairs));
-            assert!(
-                matches!(result, Err(ExportError::Validation { field: name }) if name == field),
-                "{field}"
-            );
+    fn platform_is_required_and_validated() {
+        let today = day("2026-12-20");
+        assert!(matches!(
+            ExportParams::parse(&pairs(&[("store_id", "com.x")]), today),
+            Err(ExportError::PlatformRequired)
+        ));
+        match ExportParams::parse(&pairs(&[("store_id", "com.x"), ("platform", "meta,foo")]), today) {
+            Err(ExportError::PlatformInvalid { value }) => assert_eq!(value, "meta,foo"),
+            other => panic!("expected PLATFORM_INVALID, got {other:?}"),
         }
-        let missing = ExportParams::parse(&query(&[("from", "2026-12-01"), ("to", "2026-12-02")]));
-        assert!(matches!(missing, Err(ExportError::Validation { field: "app_id" })));
+        assert!(matches!(
+            ExportParams::parse(&pairs(&[("store_id", "com.x"), ("platform", "")]), today),
+            Err(ExportError::PlatformInvalid { .. })
+        ));
+    }
+
+    #[test]
+    fn platforms_accept_commas_and_repeats_sorted_without_duplicates() {
+        let params = ExportParams::parse(
+            &pairs(&[("store_id", "com.x"), ("platform", "tiktok,meta"), ("platform", "meta")]),
+            day("2026-12-20"),
+        )
+        .unwrap();
+        assert_eq!(params.platforms, vec!["meta", "tiktok"]);
+    }
+
+    #[test]
+    fn default_range_is_three_months_back_from_today() {
+        let params = ExportParams::parse(
+            &pairs(&[("store_id", "com.x"), ("platform", "meta")]),
+            day("2026-12-20"),
+        )
+        .unwrap();
+        assert_eq!(params.to, day("2026-12-20"));
+        assert_eq!(params.from, day("2026-09-20"));
+    }
+
+    #[test]
+    fn same_day_request_is_valid() {
+        let params = ExportParams::parse(
+            &pairs(&[("store_id", "com.x"), ("platform", "meta"), ("from", "2026-12-20"), ("to", "2026-12-20")]),
+            day("2026-12-20"),
+        )
+        .unwrap();
+        assert_eq!(params.from, params.to);
+    }
+
+    #[test]
+    fn range_over_92_days_or_reversed_is_refused() {
+        let today = day("2026-12-20");
+        assert!(matches!(
+            ExportParams::parse(
+                &pairs(&[("store_id", "com.x"), ("platform", "meta"), ("from", "2026-01-01"), ("to", "2026-12-20")]),
+                today
+            ),
+            Err(ExportError::RangeInvalid { .. })
+        ));
+        assert!(matches!(
+            ExportParams::parse(
+                &pairs(&[("store_id", "com.x"), ("platform", "meta"), ("from", "2026-12-20"), ("to", "2026-12-01")]),
+                today
+            ),
+            Err(ExportError::RangeInvalid { .. })
+        ));
+    }
+
+    #[test]
+    fn malformed_date_is_refused() {
+        assert!(matches!(
+            ExportParams::parse(
+                &pairs(&[("store_id", "com.x"), ("platform", "meta"), ("from", "20-12-2026")]),
+                day("2026-12-20")
+            ),
+            Err(ExportError::RangeInvalid { .. })
+        ));
     }
 }

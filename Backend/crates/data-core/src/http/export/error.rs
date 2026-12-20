@@ -6,11 +6,14 @@ use serde_json::{Value, json};
 #[derive(Debug)]
 pub enum ExportError {
     Unauthenticated,
-    PermissionDenied { app_id: String },
-    AppNotFound,
-    Validation { field: &'static str },
+    IpNotAllowed,
+    TimestampInvalid,
+    SignatureInvalid,
+    StoreIdRequired,
+    StoreIdForbidden,
+    PlatformRequired,
+    PlatformInvalid { value: String },
     RangeInvalid { from: String, to: String, max_days: i64 },
-    FxRateUnavailable,
     Internal(String),
 }
 
@@ -22,33 +25,42 @@ impl ExportError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::Unauthenticated => "UNAUTHENTICATED",
-            Self::PermissionDenied { .. } => "PERMISSION_DENIED",
-            Self::AppNotFound => "APP_NOT_FOUND",
-            Self::Validation { .. } => "VALIDATION_FAILED",
+            Self::IpNotAllowed => "IP_NOT_ALLOWED",
+            Self::TimestampInvalid => "TIMESTAMP_INVALID",
+            Self::SignatureInvalid => "SIGNATURE_INVALID",
+            Self::StoreIdRequired => "STORE_ID_REQUIRED",
+            Self::StoreIdForbidden => "STORE_ID_FORBIDDEN",
+            Self::PlatformRequired => "PLATFORM_REQUIRED",
+            Self::PlatformInvalid { .. } => "PLATFORM_INVALID",
             Self::RangeInvalid { .. } => "EXPORT_RANGE_INVALID",
-            Self::FxRateUnavailable => "FX_RATE_UNAVAILABLE",
             Self::Internal(_) => "INTERNAL_ERROR",
         }
     }
 
     pub fn status(&self) -> StatusCode {
         match self {
-            Self::Unauthenticated => StatusCode::UNAUTHORIZED,
-            Self::PermissionDenied { .. } => StatusCode::FORBIDDEN,
-            Self::AppNotFound => StatusCode::NOT_FOUND,
-            Self::Validation { .. } | Self::RangeInvalid { .. } => StatusCode::BAD_REQUEST,
-            Self::FxRateUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Unauthenticated | Self::TimestampInvalid | Self::SignatureInvalid => StatusCode::UNAUTHORIZED,
+            Self::IpNotAllowed | Self::StoreIdForbidden => StatusCode::FORBIDDEN,
+            Self::StoreIdRequired
+            | Self::PlatformRequired
+            | Self::PlatformInvalid { .. }
+            | Self::RangeInvalid { .. } => StatusCode::BAD_REQUEST,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
 
     fn params(&self) -> Option<Value> {
         match self {
-            Self::PermissionDenied { app_id } => Some(json!({ "app_id": app_id })),
-            Self::Validation { field } => Some(json!({ "field": field })),
+            Self::PlatformInvalid { value } => Some(json!({ "value": value })),
             Self::RangeInvalid { from, to, max_days } => Some(json!({ "from": from, "to": to, "max_days": max_days })),
             _ => None,
         }
+    }
+}
+
+impl From<sqlx::Error> for ExportError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Internal(error.to_string())
     }
 }
 
@@ -58,15 +70,9 @@ impl IntoResponse for ExportError {
             tracing::error!(%detail, "cost export failed");
         }
         let mut body = json!({ "code": self.code() });
-        if let Some(params) = self.params() {
-            body["params"] = params;
+        if let (Some(params), Some(object)) = (self.params(), body.as_object_mut()) {
+            object.insert("params".to_owned(), params);
         }
         (self.status(), Json(body)).into_response()
-    }
-}
-
-impl From<sqlx::Error> for ExportError {
-    fn from(error: sqlx::Error) -> Self {
-        Self::internal(error)
     }
 }

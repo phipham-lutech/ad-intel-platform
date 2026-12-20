@@ -1,127 +1,209 @@
 #![allow(dead_code)]
 
-use std::sync::Arc;
-
+use aes_gcm::aead::{Aead, KeyInit};
+use aes_gcm::{Aes256Gcm, Nonce};
 use axum::Router;
 use axum::body::Body;
 use axum::http::Request;
-use data_core::http::export::{self, ExportCache, ExportState, hash_api_key};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use data_core::http::export::{self, ExportState, SecretKey, hash_api_key};
+use hmac::{Hmac, Mac};
 use http_body_util::BodyExt;
 use serde_json::Value;
+use sha2::Sha256;
 use sqlx::types::Uuid;
 use tower::ServiceExt;
 
 use super::writer_support::*;
 
 pub const PATH: &str = "/api/export/cost";
+pub const STORE: &str = "com.lutech.export";
+pub const OTHER_STORE: &str = "com.lutech.other";
+pub const API_KEY: &str = "ck_test_consumer_key";
+pub const SECRET: &[u8] = b"consumer-signing-secret";
+pub const ALLOWED_IP: &str = "203.0.113.10";
+const KEY_BYTES: [u8; 32] = [5; 32];
 
 pub struct Seed {
     pub db: TestDb,
-    pub android: Uuid,
-    pub ios: Uuid,
-    pub key: String,
+    pub app: Uuid,
+    pub other_app: Uuid,
+    pub meta_a: Uuid,
+    pub meta_b: Uuid,
+    pub tiktok_a: Uuid,
+    pub unmapped: Uuid,
+    pub other: Uuid,
 }
 
 pub struct Reply {
     pub status: u16,
     pub body: Value,
-    pub cache: Option<String>,
 }
 
+// One Android app with three mapped campaigns (two Meta in USD, one TikTok in VND), an unmapped Meta campaign, and a
+// campaign of another store. One consumer may read STORE only.
 pub async fn seed(url: &str) -> Seed {
     let db = TestDb::create(url, 4).await;
-    let store_id = "com.lutech.export";
-    let android = db.seed_app(store_id, "android").await;
-    let ios = db.seed_app(store_id, "ios").await;
-    let key = add_key(&db, true, &[], "active", false).await;
-    Seed { db, android, ios, key }
+    let app = db.seed_app(STORE, "android").await;
+    let other_app = db.seed_app(OTHER_STORE, "android").await;
+    let meta = db.seed_account("meta", "act-1", "USD", "Asia/Ho_Chi_Minh").await;
+    let tiktok = db.seed_account("tiktok", "tt-1", "VND", "Asia/Ho_Chi_Minh").await;
+    let meta_a = db.seed_campaign(&meta, "c-meta-a", Some(app)).await;
+    let meta_b = db.seed_campaign(&meta, "c-meta-b", Some(app)).await;
+    let tiktok_a = db.seed_campaign(&tiktok, "c-tt-a", Some(app)).await;
+    let unmapped = db.seed_campaign(&meta, "c-unmapped", None).await;
+    let other = db.seed_campaign(&meta, "c-other", Some(other_app)).await;
+    insert_consumer(&db, "finance", API_KEY, SECRET, &["203.0.113.0/24"], &[STORE], "active").await;
+    Seed {
+        db,
+        app,
+        other_app,
+        meta_a,
+        meta_b,
+        tiktok_a,
+        unmapped,
+        other,
+    }
 }
 
-pub async fn add_key(db: &TestDb, all_apps: bool, app_ids: &[Uuid], status: &str, expired: bool) -> String {
-    let plain = format!("aik_test.{}", unique("secret"));
-    let expires = if expired { "now() - interval '1 hour'" } else { "NULL" };
-    let revoked = if status == "revoked" { "now()" } else { "NULL" };
-    sqlx::query(&format!(
-        "INSERT INTO api_keys (name, key_prefix, key_hash, all_apps, app_ids, status, expires_at, revoked_at) \
-         VALUES ('Finance', 'aik_test', $1, $2, $3, $4, {expires}, {revoked})"
-    ))
-    .bind(hash_api_key(&plain))
-    .bind(all_apps)
-    .bind(app_ids)
+fn seal(secret: &[u8]) -> String {
+    let cipher = Aes256Gcm::new_from_slice(&KEY_BYTES).unwrap();
+    let nonce = [1u8; 12];
+    let sealed = cipher.encrypt(Nonce::from_slice(&nonce), secret).unwrap();
+    let mut bytes = nonce.to_vec();
+    bytes.extend(sealed);
+    STANDARD.encode(bytes)
+}
+
+pub async fn insert_consumer(
+    db: &TestDb,
+    name: &str,
+    key: &str,
+    secret: &[u8],
+    allowlist: &[&str],
+    stores: &[&str],
+    status: &str,
+) {
+    let allowlist: Vec<String> = allowlist.iter().map(|value| (*value).to_owned()).collect();
+    let stores: Vec<String> = stores.iter().map(|value| (*value).to_owned()).collect();
+    sqlx::query(
+        "INSERT INTO cost_consumers \
+         (name, key_prefix, key_hash, signing_secret_ciphertext, ip_allowlist, store_ids, status, revoked_at) \
+         VALUES ($1, 'ck_test', $2, $3, $4::text[]::cidr[], $5, $6, CASE WHEN $6 = 'revoked' THEN now() END)",
+    )
+    .bind(name)
+    .bind(hash_api_key(key))
+    .bind(seal(secret))
+    .bind(allowlist)
+    .bind(stores)
     .bind(status)
     .execute(&db.pool)
     .await
     .unwrap();
-    plain
 }
 
-pub fn state(db: &TestDb, cache: Arc<dyn ExportCache>) -> ExportState {
-    ExportState::new(db.pool.clone(), cache)
-}
-
-pub async fn spend(db: &TestDb, app: Uuid, os: &str, day: &str, hour: i16, platform: &str, usd: &str) {
+// One ad per fact keeps (reporting_date, reporting_hour, ad_id) unique. `app` is None for an unmapped campaign.
+pub async fn insert_fact(
+    db: &TestDb,
+    campaign: Uuid,
+    app: Option<Uuid>,
+    platform: &str,
+    day: &str,
+    hour: i16,
+    spend: &str,
+    currency: &str,
+) {
+    let ad: Uuid = sqlx::query_scalar(
+        "INSERT INTO ads (campaign_id, external_id, name, status) VALUES ($1, $2, 'ad', 'active') RETURNING id",
+    )
+    .bind(campaign)
+    .bind(unique("ad"))
+    .fetch_one(&db.pool)
+    .await
+    .unwrap();
     sqlx::query(
-        "INSERT INTO agg_app_hourly_spend (reporting_date, reporting_hour, app_id, os, platform_code, spend_usd) \
-         VALUES ($1::date, $2, $3, $4, $5, $6::numeric) \
-         ON CONFLICT (reporting_date, reporting_hour, app_id, os, platform_code) \
-         DO UPDATE SET spend_usd = EXCLUDED.spend_usd, updated_at = now()",
+        "INSERT INTO fact_delivery_hourly \
+         (reporting_date, reporting_hour, ad_id, campaign_id, app_id, os, platform_code, spend_original, \
+          original_currency, fx_rate_applied, spend_usd) \
+         VALUES ($1::date, $2, $3, $4, $5, 'android', $6, $7::numeric, $8, 1, $7::numeric)",
     )
     .bind(day)
     .bind(hour)
+    .bind(ad)
+    .bind(campaign)
     .bind(app)
-    .bind(os)
     .bind(platform)
-    .bind(usd)
+    .bind(spend)
+    .bind(currency)
     .execute(&db.pool)
     .await
     .unwrap();
 }
 
-pub async fn mark_provisional(db: &TestDb, app: Uuid, day: &str) {
-    sqlx::query(
-        "UPDATE agg_app_hourly_spend SET fx_provisional = true WHERE app_id = $1 AND reporting_date = $2::date",
-    )
-    .bind(app)
-    .bind(day)
-    .execute(&db.pool)
-    .await
-    .unwrap();
+pub fn router(db: &TestDb) -> Router {
+    let key = SecretKey::from_base64(&STANDARD.encode(KEY_BYTES)).unwrap();
+    export::router(ExportState::new(db.pool.clone(), key))
 }
 
-pub async fn rate(db: &TestDb, day: &str, value: &str, source: &str, target: &str, is_override: bool) {
-    sqlx::query(
-        "INSERT INTO fx_daily_rates (rate_date, source_currency, target_currency, rate, provider, is_override) \
-         VALUES ($1::date, $2, $3, $4::numeric, 'test', $5)",
-    )
-    .bind(day)
-    .bind(source)
-    .bind(target)
-    .bind(value)
-    .bind(is_override)
-    .execute(&db.pool)
-    .await
-    .unwrap();
+pub fn now() -> i64 {
+    chrono::Utc::now().timestamp()
 }
 
-pub async fn get(router: &Router, query: &str, key: Option<&str>) -> Reply {
-    let mut request = Request::get(format!("{PATH}?{query}"));
-    if let Some(key) = key {
-        request = request.header(export::API_KEY_HEADER, key);
-    }
-    let response = router
-        .clone()
-        .oneshot(request.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+// Sorts query segments the same way the server does, so the canonical string matches.
+pub fn sorted(query: &str) -> String {
+    let mut segments: Vec<&str> = query.split('&').filter(|segment| !segment.is_empty()).collect();
+    segments.sort_unstable();
+    segments.join("&")
+}
+
+// `sign_query` is what the signature covers and `sent_query` is what the request carries; they differ only in the
+// tamper test.
+pub fn get_with(
+    sign_query: &str,
+    sent_query: &str,
+    key: &str,
+    secret: &[u8],
+    timestamp: i64,
+    ip: &str,
+) -> Request<Body> {
+    let canonical = format!("GET\n{PATH}\n{}\n{timestamp}", sorted(sign_query));
+    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(secret).unwrap();
+    mac.update(canonical.as_bytes());
+    let signature: String = mac.finalize().into_bytes().iter().map(|byte| format!("{byte:02x}")).collect();
+    Request::builder()
+        .method("GET")
+        .uri(format!("{PATH}?{sent_query}"))
+        .header("x-api-key", key)
+        .header("x-timestamp", timestamp.to_string())
+        .header("x-signature", signature)
+        .header("x-forwarded-for", ip)
+        .body(Body::empty())
+        .unwrap()
+}
+
+pub fn get(query: &str, key: &str, secret: &[u8], timestamp: i64, ip: &str) -> Request<Body> {
+    get_with(query, query, key, secret, timestamp, ip)
+}
+
+pub async fn send(router: &Router, request: Request<Body>) -> Reply {
+    let response = router.clone().oneshot(request).await.unwrap();
     let status = response.status().as_u16();
-    let cache = response
-        .headers()
-        .get(export::CACHE_HEADER)
-        .map(|value| value.to_str().unwrap().to_owned());
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    Reply {
-        status,
-        body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-        cache,
+    let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    Reply { status, body }
+}
+
+pub fn code(reply: &Reply) -> &str {
+    reply.body["code"].as_str().unwrap_or("")
+}
+
+// The call log is written off the request path, so tests wait for the expected number of rows.
+pub async fn wait_for_log(db: &TestDb, expected: i64) {
+    for _ in 0..50 {
+        if db.count("export_call_log").await >= expected {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
+    panic!("export_call_log did not reach {expected} rows");
 }

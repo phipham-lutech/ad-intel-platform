@@ -1,17 +1,16 @@
-use std::sync::Arc;
 use std::time::Duration;
 
 use sqlx::postgres::PgPoolOptions;
 
 use super::ExportState;
-use super::cache::{DEFAULT_KEY_PREFIX, ExportCache, NoCache, RedisCache};
+use super::auth::SecretKey;
 
 const POOL_SIZE: u32 = 8;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExportConfig {
     pub database_url: Option<String>,
-    pub redis_url: Option<String>,
+    pub secret_key: Option<String>,
 }
 
 impl ExportConfig {
@@ -22,7 +21,7 @@ impl ExportConfig {
         let present = |name: &str| lookup(name).filter(|value| !value.is_empty());
         Self {
             database_url: present("DATABASE_URL"),
-            redis_url: present("REDIS_URL"),
+            secret_key: present("EXPORT_SECRET_KEY"),
         }
     }
 
@@ -31,74 +30,57 @@ impl ExportConfig {
     }
 }
 
-// Without DATABASE_URL there is nothing to export from and the route is not mounted. The pool connects lazily, so a
-// database that is down at boot fails export requests with INTERNAL_ERROR instead of taking /healthz and /metrics
-// down. Without Redis, or with Redis unreachable at boot, the export is served uncached. Only a malformed
-// DATABASE_URL is an error.
+// Without DATABASE_URL or EXPORT_SECRET_KEY the route is not mounted: the first is needed to read data and the second to
+// open the signing secrets. The pool connects lazily, so a database that is down at boot fails export requests with
+// INTERNAL_ERROR instead of taking /healthz and /metrics down. Only a malformed value is an error.
 pub async fn start(config: &ExportConfig) -> Result<Option<ExportState>, String> {
     let Some(database_url) = &config.database_url else {
         tracing::warn!("DATABASE_URL is not set, cost export is not served");
         return Ok(None);
     };
+    let Some(secret) = &config.secret_key else {
+        tracing::warn!("EXPORT_SECRET_KEY is not set, cost export is not served");
+        return Ok(None);
+    };
+    let key = SecretKey::from_base64(secret)?;
     let pool = PgPoolOptions::new()
         .max_connections(POOL_SIZE)
         .acquire_timeout(Duration::from_secs(5))
         .connect_lazy(database_url)
         .map_err(|err| format!("cost export has an invalid DATABASE_URL: {err}"))?;
-    let cache = match &config.redis_url {
-        None => {
-            tracing::warn!("REDIS_URL is not set, cost export is served uncached");
-            Arc::new(NoCache) as Arc<dyn ExportCache>
-        }
-        Some(url) => connect_cache(url).await,
-    };
-    Ok(Some(ExportState::new(pool, cache)))
-}
-
-async fn connect_cache(url: &str) -> Arc<dyn ExportCache> {
-    let connected = match redis::Client::open(url) {
-        Ok(client) => client.get_connection_manager().await,
-        Err(error) => Err(error),
-    };
-    match connected {
-        Ok(connection) => Arc::new(RedisCache::new(connection, DEFAULT_KEY_PREFIX)),
-        Err(error) => {
-            tracing::warn!(%error, "cost export cannot reach Redis, serving uncached");
-            Arc::new(NoCache)
-        }
-    }
+    Ok(Some(ExportState::new(pool, key)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn lookup(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> + use<> {
+        let owned: Vec<(String, String)> = pairs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+        move |name| owned.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone())
+    }
+
     #[test]
     fn empty_values_count_as_unset() {
-        let config = ExportConfig::from_lookup(|name| match name {
-            "DATABASE_URL" => Some("postgres://x".to_owned()),
-            "REDIS_URL" => Some(String::new()),
-            _ => None,
-        });
-        assert_eq!(config.database_url.as_deref(), Some("postgres://x"));
-        assert_eq!(config.redis_url, None);
+        let config = ExportConfig::from_lookup(lookup(&[("DATABASE_URL", ""), ("EXPORT_SECRET_KEY", "x")]));
+        assert_eq!(config.database_url, None);
+        assert_eq!(config.secret_key.as_deref(), Some("x"));
     }
 
     #[tokio::test]
-    async fn unreachable_backends_at_boot_still_mount_the_route() {
+    async fn missing_secret_key_leaves_the_route_unmounted() {
         let config = ExportConfig {
-            database_url: Some("postgres://nobody@127.0.0.1:1/none".to_owned()),
-            redis_url: Some("redis://127.0.0.1:1".to_owned()),
+            database_url: Some("postgres://localhost/x".to_owned()),
+            secret_key: None,
         };
-        let state = start(&config).await.unwrap();
-        assert!(state.is_some());
+        assert!(start(&config).await.unwrap().is_none());
     }
 
     #[tokio::test]
-    async fn a_malformed_database_url_is_reported() {
+    async fn malformed_secret_key_is_reported() {
         let config = ExportConfig {
-            database_url: Some("not a url".to_owned()),
-            redis_url: None,
+            database_url: Some("postgres://localhost/x".to_owned()),
+            secret_key: Some("short".to_owned()),
         };
         assert!(start(&config).await.is_err());
     }
