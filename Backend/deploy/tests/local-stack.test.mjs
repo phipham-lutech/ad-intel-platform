@@ -12,7 +12,7 @@ const deployDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path) => readFileSync(path, "utf8");
 const local = parse(read(join(deployDir, "compose.local.yml")), { merge: true });
 const prod = parse(read(join(deployDir, "compose.prod.yml")), { merge: true });
-const prodEnvExample = read(join(deployDir, "prod.env.example"));
+const prodEnvExample = read(join(deployDir, "env.example"));
 
 const APP_SERVICES = ["api", "workers", "data-core", "web"];
 const AFTER_MIGRATE = ["api", "workers", "data-core"];
@@ -27,10 +27,10 @@ function localScript(args, env = {}) {
 }
 
 describe("compose.local.yml", () => {
-  it("runs the same application services as production plus a local R2 emulator", () => {
+  it("runs the same application services as production, against the real R2 bucket", () => {
     for (const name of [...APP_SERVICES, "migrate", "postgres", "redis"]) assert.ok(local.services[name], name);
-    assert.ok(local.services.floci, "floci stands in for R2");
-    assert.ok(local.services["r2-init"], "r2-init creates the raw bucket");
+    assert.equal(local.services.floci, undefined, "no R2 emulator: the real bucket is used");
+    assert.equal(local.services["r2-init"], undefined, "buckets are created on Cloudflare, not at startup");
     assert.ok(local.services.edge, "an edge proxy serves the web and api on one origin");
   });
 
@@ -46,9 +46,12 @@ describe("compose.local.yml", () => {
     }
   });
 
-  it("waits for the raw bucket before a service writes Raw Payloads", () => {
+  it("reads the real R2 settings from Backend/.env, with no local fallback", () => {
     for (const name of ["workers", "data-core"]) {
-      assert.equal(local.services[name].depends_on["r2-init"].condition, "service_completed_successfully", name);
+      const env = local.services[name].environment;
+      for (const key of ["R2_ENDPOINT", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET_RAW"]) {
+        assert.match(String(env[key]), /^\$\{[A-Z0-9_]+:\?/, `${name} ${key} must be required`);
+      }
     }
   });
 
@@ -59,10 +62,10 @@ describe("compose.local.yml", () => {
     }
   });
 
-  it("starts without an env file because every variable has a local default", () => {
+  it("requires Backend/.env for the R2 settings and keeps local defaults for everything else", () => {
     const text = read(join(deployDir, "compose.local.yml"));
-    const required = [...text.matchAll(/\$\{([A-Z][A-Z0-9_]*)(:?\?)[^}]*\}/g)].map((match) => match[1]);
-    assert.deepEqual(required, []);
+    const required = [...text.matchAll(/\$\{([A-Z][A-Z0-9_]*)(:\?)[^}]*\}/g)].map((match) => match[1]);
+    assert.ok(required.every((name) => name.startsWith("R2_")), `unexpected required: ${required.join(",")}`);
   });
 
   it("uses plain http cookies, which only a local stack may do", () => {
@@ -105,7 +108,7 @@ describe("compose.prod.yml application variables", () => {
     }
   });
 
-  it("documents every optional application variable in prod.env.example", () => {
+  it("documents every optional application variable in env.example", () => {
     for (const key of ["METRICS_TOKEN", "GEMINI_API_KEY", "OPENAI_API_KEY", "ADS_MANAGEMENT_ENABLED"]) {
       assert.match(prodEnvExample, new RegExp(`^${key}=`, "m"), key);
     }

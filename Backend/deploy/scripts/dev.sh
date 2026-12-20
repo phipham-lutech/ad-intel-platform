@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Host development on top of compose.local.yml: Docker keeps Postgres, Redis, Floci, migrations and data-core; api,
+# Host development on top of compose.local.yml: Docker keeps Postgres, Redis, migrations and data-core; api,
 # workers and the web run on this machine, so a code change needs no image build. Only the web reloads on save.
 # Usage: dev.sh infra | backend | web | data-core | migrate | status
 # infra     starts the Docker services above and stops the api, workers, web and edge containers, so the host processes
@@ -14,13 +14,11 @@ set -euo pipefail
 DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BACKEND_DIR="$(cd "$DEPLOY_DIR/.." && pwd)"
 FRONTEND_DIR="$(cd "$BACKEND_DIR/../Frontend" && pwd)"
-ENV_FILE="${ENV_FILE:-$DEPLOY_DIR/.env.local}"
-HOST_ENV="$DEPLOY_DIR/host-dev.env"
-# Real credentials stay in this untracked file; it is read after HOST_ENV, so its values win.
-HOST_ENV_LOCAL="$DEPLOY_DIR/host-dev.env.local"
+# One env file for every process and for compose: Backend/.env (gitignored). Nothing else is read.
+ENV_FILE="${ENV_FILE:-$BACKEND_DIR/.env}"
 WAIT_TIMEOUT="${LOCAL_WAIT_TIMEOUT:-900}"
 DRY_RUN="${LOCAL_DRY_RUN:-0}"
-INFRA_SERVICES=(postgres redis floci r2-init migrate data-core)
+INFRA_SERVICES=(postgres redis migrate data-core)
 APP_CONTAINERS=(api workers web edge)
 TS_PACKAGES=(--filter './packages/*' --filter @adintel/api --filter @adintel/workers)
 
@@ -55,13 +53,13 @@ cmd_backend() {
   cd "$BACKEND_DIR"
   run pnpm "${TS_PACKAGES[@]}" run build
   if [ "$DRY_RUN" = "1" ]; then
-    printf '+ node --env-file=%s --env-file-if-exists=%s apps/%s/dist/main.js\n' "$HOST_ENV" "$HOST_ENV_LOCAL" api "$HOST_ENV" "$HOST_ENV_LOCAL" workers
+    printf '+ node --env-file=%s apps/%s/dist/main.js\n' "$ENV_FILE" api "$ENV_FILE" workers
     return 0
   fi
   trap 'kill 0' EXIT
   trap 'exit 130' INT TERM
-  node --env-file="$HOST_ENV" --env-file-if-exists="$HOST_ENV_LOCAL" apps/api/dist/main.js &
-  node --env-file="$HOST_ENV" --env-file-if-exists="$HOST_ENV_LOCAL" apps/workers/dist/main.js &
+  node --env-file="$ENV_FILE" apps/api/dist/main.js &
+  node --env-file="$ENV_FILE" apps/workers/dist/main.js &
   wait
 }
 
@@ -94,7 +92,7 @@ cmd_data_core() {
   compose stop data-core
   cd "$BACKEND_DIR"
   if [ "$DRY_RUN" = "1" ]; then
-    printf '+ cargo run -p data-core -- --role=all (env from %s)\n' "$HOST_ENV"
+    printf '+ cargo run -p data-core -- --role=all (env from %s)\n' "$ENV_FILE"
     return 0
   fi
   # The container comes back however cargo ends (Ctrl+C, a compile error, a crash), so the api never loses data-core.
@@ -103,8 +101,7 @@ cmd_data_core() {
   (
     set -a
     # shellcheck disable=SC1090
-    . "$HOST_ENV"
-    if [ -f "$HOST_ENV_LOCAL" ]; then . "$HOST_ENV_LOCAL"; fi
+    . "$ENV_FILE"
     set +a
     exec cargo run -p data-core -- --role=all
   ) || true

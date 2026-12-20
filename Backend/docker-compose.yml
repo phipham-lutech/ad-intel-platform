@@ -30,33 +30,7 @@ services:
       timeout: 3s
       retries: 10
 
-  floci:
-    image: floci/floci:2.6.0
-    ports:
-      - "${FLOCI_HOST_PORT:-4566}:4566"
-    volumes:
-      - floci-data:/app/data
-    healthcheck:
-      test: ["CMD", "/usr/local/bin/healthcheck.sh"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-      start_period: 10s
 
-  r2-init:
-    image: floci/floci:2.6.0-compat
-    depends_on:
-      floci:
-        condition: service_healthy
-    restart: "no"
-    entrypoint: ["bash", "/scripts/dev-init-r2.sh"]
-    environment:
-      R2_ENDPOINT: http://floci:4566
-      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-dev-access-key}
-      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-dev-secret-key}
-      R2_BUCKET_RAW: ${R2_BUCKET_RAW:-adintel-raw-dev}
-    volumes:
-      - ./scripts/dev-init-r2.sh:/scripts/dev-init-r2.sh:ro
 
   dbmate:
     image: amacneil/dbmate:2.39.0
@@ -74,4 +48,3 @@ services:
 volumes:
   postgres-data:
   redis-data:
-  floci-data:

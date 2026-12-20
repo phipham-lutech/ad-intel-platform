@@ -30,7 +30,7 @@ file_mode() {
 }
 
 preflight() {
-  [ -f "$ENV_FILE" ] || fail "env file $ENV_FILE not found; copy prod.env.example to .env.prod and fill it in"
+  [ -f "$ENV_FILE" ] || fail "env file $ENV_FILE not found; copy env.example to .env.prod and fill it in"
   case "$(file_mode "$ENV_FILE")" in
     600 | 400) ;;
     *) fail "env file $ENV_FILE must not be readable by group or others; run: chmod 600 $ENV_FILE" ;;

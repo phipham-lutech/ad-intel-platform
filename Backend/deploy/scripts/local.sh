@@ -3,13 +3,13 @@
 # Usage: local.sh up | down | reset | ps | logs [SERVICE] | admin EMAIL NAME | config
 # up builds every image and waits until all services are healthy; the app is then on http://localhost:8080.
 # admin creates the first admin user; it reads the password from ADMIN_PASSWORD or asks for it.
-# reset stops the stack and deletes its volumes (Postgres, Redis, Floci data). Optional overrides: ENV_FILE
+# reset stops the stack and deletes its volumes (Postgres, Redis data). Optional overrides: ENV_FILE
 # (default deploy/.env.local when it exists), LOCAL_HTTP_PORT, LOCAL_POSTGRES_PORT, LOCAL_REDIS_PORT.
 set -euo pipefail
 
 DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPOSE_FILE="$DEPLOY_DIR/compose.local.yml"
-ENV_FILE="${ENV_FILE:-$DEPLOY_DIR/.env.local}"
+ENV_FILE="${ENV_FILE:-$DEPLOY_DIR/../.env}"
 WAIT_TIMEOUT="${LOCAL_WAIT_TIMEOUT:-900}"
 DRY_RUN="${LOCAL_DRY_RUN:-0}"
 

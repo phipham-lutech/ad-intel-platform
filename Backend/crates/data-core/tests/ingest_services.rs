@@ -1,4 +1,4 @@
-// Integration tests against real Redis, Postgres and an S3-compatible store (Floci in dev). Each test needs its own
+// Integration tests against real Redis, Postgres and an S3-compatible store (the real R2 bucket from Backend/.env). Each test needs its own
 // environment variables and is skipped, with a note on stderr, when they are missing; set REQUIRE_INTEGRATION=1 to
 // turn a missing variable into a failure. Every test creates uniquely named streams, schemas and buckets and removes
 // them.
