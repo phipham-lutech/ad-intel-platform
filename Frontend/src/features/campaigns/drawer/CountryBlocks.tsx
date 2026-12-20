@@ -9,6 +9,7 @@ import { Skeleton } from "../../../components/Skeleton";
 import { MetricCell } from "../display";
 
 import { CountryLabel } from "./CountryLabel";
+import { rankCountries } from "./countryRank";
 import { CountryTable } from "./DataTables";
 import { RoasValue } from "./figureColumns";
 import { integer, numberOf, usd } from "./figures";
@@ -69,9 +70,10 @@ function TopTable({ report }: { report: CountryReport }) {
   const spendReason = t("drawer.country.pendingSpend");
   const reasonFor = (row: CountryReport["rows"][number]) =>
     row.spend.pending ? spendReason : t("drawer.kpi.pendingRevenue");
-  const spends = report.rows.map((row) => numberOf(row.spend));
+  const ranked = rankCountries(report.rows);
+  const spends = ranked.map((row) => numberOf(row.spend));
   const shares = (spends.every((spend) => spend !== null) ? sharesOf(spends) : null) ?? [];
-  const top = report.rows.slice(0, TOP_COUNT);
+  const top = ranked.slice(0, TOP_COUNT);
   const head = "h-8 border-b border-border px-3 text-label font-normal whitespace-nowrap text-foreground-muted";
   const cell = "h-10 border-b border-border px-3 text-table whitespace-nowrap";
   return (

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ageRank } from "./cohortAges";
 import { CountryLabel } from "./CountryLabel";
 import { useCountryName } from "./countryName";
+import { rankCountries } from "./countryRank";
 import { metricColumn, useFigureGroups } from "./figureColumns";
 import { integer, perMille, shortDate } from "./figures";
 import { FigureTable } from "./SortableFigureTable";
@@ -86,7 +87,7 @@ export function CountryTable({ report }: { report: CountryReport }) {
       totalLabel={t("drawer.table.total")}
       groups={groups}
       total={{ country_code: "", ...report.totals }}
-      rows={report.rows}
+      rows={rankCountries(report.rows)}
       getRowId={(row) => row.country_code}
     />
   );
