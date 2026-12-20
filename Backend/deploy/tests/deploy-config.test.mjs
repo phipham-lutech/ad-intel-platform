@@ -15,7 +15,7 @@ const repoDir = join(backendDir, "..");
 
 const read = (path) => readFileSync(path, "utf8");
 const compose = parse(read(join(deployDir, "compose.prod.yml")), { merge: true });
-const envExample = read(join(deployDir, "env.example"));
+const envExample = read(join(deployDir, "../.env.example"));
 
 const SECRET_KEY = /(PASSWORD|SECRET|TOKEN|ENCRYPTION_KEY|ACCESS_KEY)/;
 const ONE_SHOT = new Set(["migrate"]);
@@ -63,7 +63,7 @@ function scratchDir() {
 }
 
 function envFile(mode) {
-  const file = join(scratchDir(), ".env.prod");
+  const file = join(scratchDir(), ".env");
   writeFileSync(file, "A=1\n");
   chmodSync(file, mode);
   return file;
@@ -143,13 +143,13 @@ describe("compose.prod.yml", () => {
     }
   });
 
-  it("documents every required variable in env.example", () => {
+  it("documents every required variable in .env.example", () => {
     const text = read(join(deployDir, "compose.prod.yml"));
     const generated = new Set(["ADINTEL_TAG"]);
     for (const { name, modifier } of [...interpolations(text)]) {
       if (generated.has(name)) continue;
       if (modifier.startsWith(":?") || modifier === "") {
-        assert.ok(envKeys.has(name), `${name} is required by compose but missing from env.example`);
+        assert.ok(envKeys.has(name), `${name} is required by compose but missing from .env.example`);
       }
     }
   });
@@ -207,7 +207,7 @@ describe("compose.prod.yml", () => {
   });
 });
 
-describe("env.example", () => {
+describe(".env.example", () => {
   it("contains placeholders only, never a live secret", () => {
     for (const line of envExample.split("\n")) {
       const match = /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(line);
@@ -218,8 +218,8 @@ describe("env.example", () => {
 
   it("is committable while the real env file stays ignored", () => {
     const check = (file) => spawnSync("git", ["check-ignore", "-q", file], { cwd: repoDir });
-    assert.equal(check("Backend/deploy/.env.prod").status, 0, ".env.prod must be ignored");
-    assert.equal(check("Backend/deploy/env.example").status, 1, "env.example must be tracked");
+    assert.equal(check("Backend/.env").status, 0, "Backend/.env must be ignored");
+    assert.equal(check("Backend/.env.example").status, 1, ".env.example must be tracked");
   });
 });
 
@@ -420,7 +420,7 @@ describe("deploy.sh", () => {
     run("scripts/deploy.sh", args, { DEPLOY_DRY_RUN: "1", ADINTEL_RELEASE_TAG: "abc123", ...env });
 
   it("refuses to run without an env file", () => {
-    const result = dry(["up"], { ENV_FILE: "/nonexistent/.env.prod" });
+    const result = dry(["up"], { ENV_FILE: "/nonexistent/.env" });
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /env file/);
   });

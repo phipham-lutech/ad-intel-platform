@@ -2,13 +2,13 @@
 # Deploys the AdIntel stack with compose.prod.yml on one host.
 # Usage: deploy.sh up | rollback [TAG] | down | ps | logs [SERVICE] | backup | lifecycle
 #        deploy.sh restore [--key K] [--production] | create-admin EMAIL NAME (password from ADMIN_PASSWORD or prompt)
-# Environment: ENV_FILE (default deploy/.env.prod, mode 600), ADINTEL_RELEASE_TAG (default: short git commit),
+# Environment: ENV_FILE (default Backend/.env, mode 600), ADINTEL_RELEASE_TAG (default: short git commit),
 # COMPOSE_FILES (colon separated, default compose.prod.yml), DEPLOY_STATE_DIR,
 # DEPLOY_PULL_BASE_IMAGES=0 (offline build), DEPLOY_DRY_RUN=1 (print, do not run).
 set -euo pipefail
 
 DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ENV_FILE="${ENV_FILE:-$DEPLOY_DIR/.env.prod}"
+ENV_FILE="${ENV_FILE:-$DEPLOY_DIR/../.env}"
 COMPOSE_FILES="${COMPOSE_FILES:-$DEPLOY_DIR/compose.prod.yml}"
 STATE_DIR="${DEPLOY_STATE_DIR:-${XDG_STATE_HOME:-${HOME:-$DEPLOY_DIR}/.local/state}/adintel-deploy}"
 DRY_RUN="${DEPLOY_DRY_RUN:-0}"
@@ -30,7 +30,7 @@ file_mode() {
 }
 
 preflight() {
-  [ -f "$ENV_FILE" ] || fail "env file $ENV_FILE not found; copy env.example to .env.prod and fill it in"
+  [ -f "$ENV_FILE" ] || fail "env file $ENV_FILE not found; copy .env.example to .env and fill it in"
   case "$(file_mode "$ENV_FILE")" in
     600 | 400) ;;
     *) fail "env file $ENV_FILE must not be readable by group or others; run: chmod 600 $ENV_FILE" ;;

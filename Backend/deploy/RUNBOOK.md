@@ -146,9 +146,8 @@ open http://localhost:8080                                  # đăng nhập bằ
 
 Cổng trên máy host (đều chỉ bind `127.0.0.1`): web và API `8080` (`LOCAL_HTTP_PORT`), Postgres `55432`
 (`LOCAL_POSTGRES_PORT`, user và database `adintel`, mật khẩu `adintel_local`), Redis `56379` (`LOCAL_REDIS_PORT`). Muốn
-đổi giá trị nào, tạo `deploy/.env.local` (đã gitignore) với các biến cùng tên như `env.example`, ví dụ
-`GEMINI_API_KEY=...` để bật AI Insight; `ENV_FILE=đường/dẫn` để dùng file khác. `LOCAL_DRY_RUN=1` in lệnh Docker thay vì
-chạy.
+đổi giá trị nào, sửa `Backend/.env` (đã gitignore, mẫu là `Backend/.env.example`), ví dụ `GEMINI_API_KEY=...` để bật AI
+Insight; `ENV_FILE=đường/dẫn` để dùng file khác. `LOCAL_DRY_RUN=1` in lệnh Docker thay vì chạy.
 
 ## Production — Tổng quan
 
@@ -190,17 +189,19 @@ chỉ có quyền trên bucket backup, nên một ứng dụng bị chiếm khô
 4. **Lấy mã nguồn.** `git clone <repo> /opt/adintel && cd /opt/adintel && git checkout <tag hoặc commit đã duyệt>`.
 5. **Tạo file cấu hình.**
    ```bash
-   cd /opt/adintel/Backend/deploy
-   cp env.example .env.prod && chmod 600 .env.prod
+   cd /opt/adintel/Backend
+   cp .env.example .env && chmod 600 .env
+   cd deploy   # chạy các lệnh deploy.sh bên dưới từ đây
    ```
-   Sửa `.env.prod`: thay mọi giá trị `CHANGE_ME` (sinh mật khẩu bằng `openssl rand -hex 24`; `CREDENTIAL_ENCRYPTION_KEY`
-   và `TWO_FACTOR_ENCRYPTION_KEY` mỗi khóa sinh riêng bằng `openssl rand -base64 32`), đặt `SITE_ADDRESS` là tên miền
+   Sửa `Backend/.env`: thay mọi giá trị `CHANGE_ME` (sinh mật khẩu bằng `openssl rand -hex 24`;
+   `CREDENTIAL_ENCRYPTION_KEY` và `TWO_FACTOR_ENCRYPTION_KEY` mỗi khóa sinh riêng bằng
+   `openssl rand -base64 32`), đặt `SITE_ADDRESS` là tên miền
    và `ACME_EMAIL` là email nhận thông báo chứng chỉ. Không commit, không dán vào ticket hay chat. `deploy.sh` từ chối
    chạy nếu file có quyền cho group hoặc người khác đọc.
    **Sao lưu `CREDENTIAL_ENCRYPTION_KEY` và `TWO_FACTOR_ENCRYPTION_KEY` ở nơi an toàn riêng**: mất khóa thứ nhất thì mọi
    credential Ad Platform đã mã hóa không đọc lại được; mất khóa thứ hai thì mọi người dùng đã bật 2FA phải đặt lại 2FA.
    Bản backup Postgres không chứa hai khóa này. Các biến để trống được (LLM key, `METRICS_TOKEN`, `ADS_MANAGEMENT_*`)
-   nghĩa là tắt tính năng tương ứng; chú thích trong `env.example` nói rõ từng biến.
+   nghĩa là tắt tính năng tương ứng; chú thích trong `.env.example` nói rõ từng biến.
 6. **Dựng stack.** `bash scripts/deploy.sh up`. Script build image gắn tag là commit hiện tại, bỏ qua backup trước
    deploy (chưa có Postgres), rồi `docker compose up -d --wait`. Thứ tự: Postgres và Redis healthy, `migrate` chạy xong,
    sau đó `api`, `workers`, `data-core`, `web`, `caddy`. Lần đầu build Rust mất vài phút.
@@ -318,7 +319,7 @@ thì dừng), rồi `pg_restore --exit-on-error --single-transaction` vào một
 key=<khóa>`; chạy lệnh này định kỳ (mỗi quý) để biết backup còn dùng được.
 
 Dựng lại từ đầu sau khi mất VPS: thực hiện lại các bước ở mục Cài mới (bước 1 đến 6), dừng ở bước `deploy.sh up`, rồi
-chạy `deploy.sh restore --key <khóa> --production` và khôi phục `.env.prod` từ nơi lưu riêng (đặc biệt
+chạy `deploy.sh restore --key <khóa> --production` và khôi phục `Backend/.env` từ nơi lưu riêng (đặc biệt
 `CREDENTIAL_ENCRYPTION_KEY`).
 
 ## Production — Vận hành thường ngày
@@ -328,7 +329,7 @@ chạy `deploy.sh restore --key <khóa> --production` và khôi phục `.env.pro
 | Trạng thái         | `bash scripts/deploy.sh ps`                                                            |
 | Log một service    | `bash scripts/deploy.sh logs -f --tail 200 api`                                        |
 | Dừng toàn bộ       | `bash scripts/deploy.sh down` (giữ volume; không thêm `-v`)                            |
-| Xoay mật khẩu/khóa | Sửa `.env.prod` rồi `deploy.sh up`. Đổi `POSTGRES_PASSWORD` cần `ALTER USER` trong DB. |
+| Xoay mật khẩu/khóa | Sửa `Backend/.env` rồi `deploy.sh up`. Đổi `POSTGRES_PASSWORD` cần `ALTER USER` trong DB. |
 | Đổi tên miền       | Sửa `SITE_ADDRESS`, trỏ DNS, `deploy.sh up`                                            |
 | Thêm admin         | `bash scripts/deploy.sh create-admin EMAIL "Tên hiển thị"`                             |
 
