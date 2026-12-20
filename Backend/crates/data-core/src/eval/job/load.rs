@@ -100,12 +100,13 @@ pub struct AppRow {
     pub cohort_age: CohortAge,
 }
 
-// An App without monetization (one discovered from a Campaign and not set up yet) is not evaluated: its ROAS streams
-// and Gate thresholds depend on it.
+// An App without monetization (one discovered from a Campaign and not set up yet) is evaluated as an iaa App for now:
+// the counted revenue already counts only its ad revenue (ADR 0011), so the Score and the Gates read the same figures
+// the Campaign list shows. Setting its monetization later changes the weights of a Formula Version made after that.
 pub async fn load_apps(connection: &mut PgConnection, only: Option<&[Uuid]>) -> Result<Vec<AppRow>, LoadError> {
     let rows: Vec<(String, String, String, String)> = sqlx::query_as(
-        "SELECT id::text, os, monetization, cohort_primary_age FROM apps \
-         WHERE monetization IS NOT NULL AND ($1::uuid[] IS NULL OR id = ANY($1)) ORDER BY id",
+        "SELECT id::text, os, coalesce(monetization, 'iaa'), cohort_primary_age FROM apps \
+         WHERE ($1::uuid[] IS NULL OR id = ANY($1)) ORDER BY id",
     )
     .bind(only)
     .fetch_all(connection)

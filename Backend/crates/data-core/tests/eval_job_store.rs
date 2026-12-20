@@ -662,7 +662,7 @@ async fn an_app_without_its_own_version_uses_the_default_of_its_os_and_its_own_v
 }
 
 #[tokio::test]
-async fn an_app_discovered_without_monetization_is_not_evaluated() {
+async fn an_app_discovered_without_monetization_is_evaluated_as_iaa() {
     let Some(url) = database_url("app without monetization") else {
         return;
     };
@@ -677,9 +677,12 @@ async fn an_app_discovered_without_monetization_is_not_evaluated() {
 
     let summary = run(&db.pool, "2026-12-14").await;
 
-    assert_eq!(summary.scopes_evaluated, 0);
-    assert_eq!(summary.evaluations, 0);
-    assert_eq!(count(&db.pool, "SELECT count(*) FROM evaluations").await, 0);
+    assert_eq!(summary.scopes_evaluated, 1);
+    assert!(summary.evaluations > 0);
+    assert_eq!(
+        count(&db.pool, "SELECT count(*) FROM evaluations").await,
+        i64::try_from(summary.evaluations).unwrap()
+    );
     db.close().await;
 }
 

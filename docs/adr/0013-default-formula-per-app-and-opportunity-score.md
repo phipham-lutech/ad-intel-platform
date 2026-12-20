@@ -22,6 +22,8 @@ Quyết định.
    Headroom là 100 trừ percent rank của Spend cửa sổ trong Peer Group, Momentum là tỷ lệ 3 ngày gần nhất có ROAS không
    giảm, bằng 0 khi `fatigued`. Opportunity không tham gia Gate hay Label.
 
-Hệ quả. Mọi App có monetization đều có Label sau lần chạy Evaluation đầu. App không có monetization vẫn không được đánh
-giá (không biết nên tính doanh thu thế nào). Trọng số tự cấp là Builder call, chưa hiệu chỉnh với kết quả thật; cần xem
-lại sau vài tuần dữ liệu. `evaluate` (data-core CLI) chạy Evaluation một lần cho một ngày mà không cần chờ event.
+Hệ quả. Mọi App có monetization đều có Label sau lần chạy Evaluation đầu. App chưa có monetization (vừa được phát hiện
+từ Campaign, chưa ai gắn) tạm thời được đánh giá như iaa: doanh thu tính chỉ gồm ad revenue (ADR 0011) nên Score và
+Gate đọc cùng số với danh sách Campaign. Khi admin gắn monetization, trọng số của Formula Version tạo sau đó mới đổi
+theo; version đã tự cấp không bị sửa. Trọng số tự cấp là Builder call, chưa hiệu chỉnh với kết quả thật; cần xem lại
+sau vài tuần dữ liệu. `evaluate` (data-core CLI) chạy Evaluation một lần cho một ngày mà không cần chờ event.
