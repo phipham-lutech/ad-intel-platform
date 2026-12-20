@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 
 import { dataHealthErrors } from "./data-health.errors";
 import { DATA_HEALTH_REPOSITORY } from "./data-health.repository";
-import { alertQuerySchema, gapQuerySchema, holdQuerySchema } from "./data-health.schemas";
+import { alertQuerySchema, gapQuerySchema, holdQuerySchema, reconcileRequestSchema } from "./data-health.schemas";
 import { HOLD_EVENT_PUBLISHER } from "./hold-event.publisher";
 import { decodeCursor, toPage } from "./offset-cursor";
 import { parseId } from "../connections/connections.schemas";
@@ -38,6 +38,11 @@ export interface HoldView {
   created_at: string;
 }
 
+export interface ReconciliationSummaryView {
+  readonly last_run_at: string | null;
+  readonly suspect_hours: number;
+}
+
 export interface AlertView {
   id: string;
   kind: AlertRecord["kind"];
@@ -47,6 +52,7 @@ export interface AlertView {
 }
 
 const PERMISSION = "data_health.release_hold";
+const RUN_BACKFILL_PERMISSION = "data_health.run_backfill";
 
 function toGap(record: GapRecord): GapView {
   return {
@@ -133,6 +139,22 @@ export class DataHealthService {
 
   // The hold, its anomaly alerts and the anomaly.released event change together: a failed publish rolls the release
   // back, so a hold never reads as released while data-core was not told.
+  async reconciliationSummary(): Promise<ReconciliationSummaryView> {
+    const summary = await this.repository.reconciliationSummary();
+    return { last_run_at: summary.lastRunAt, suspect_hours: summary.suspectHours };
+  }
+
+  // Asks the worker to run the reconciliation now. One request at a time: a second click while one is queued or running
+  // gets a conflict, and the audit records only the request that was accepted.
+  async requestReconcile(input: unknown, userId: string, audit: AuditRecorder): Promise<{ status: "queued" }> {
+    const body = parseBody(reconcileRequestSchema, input ?? {});
+    const adAccountId = body.adAccountId ?? null;
+    const queued = await this.repository.queueReconcile(userId, adAccountId);
+    if (!queued) throw dataHealthErrors.reconcileAlreadyQueued();
+    audit({ permission: RUN_BACKFILL_PERMISSION, entityId: adAccountId ?? "all", before: null, after: { status: "queued" } });
+    return { status: "queued" };
+  }
+
   async release(id: string, userId: string, audit: AuditRecorder): Promise<HoldView> {
     const holdId = parseId(id, "id");
     const { before, after } = await this.repository.transaction(async (tx) => {

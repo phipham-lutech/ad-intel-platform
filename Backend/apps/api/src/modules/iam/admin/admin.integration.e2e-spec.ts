@@ -178,7 +178,7 @@ suite("admin API against real Postgres and Redis", () => {
       });
       expect(result.status).toBe(409);
       const count = await h.pool.query("SELECT 1 FROM role_permissions WHERE role_id = $1", [h.roleId("admin")]);
-      expect(count.rowCount).toBe(22);
+      expect(count.rowCount).toBe(23);
     });
 
     it("assigns an App Scope and rejects an App that does not exist", async () => {

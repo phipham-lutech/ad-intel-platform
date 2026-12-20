@@ -652,6 +652,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/data-health/reconcile": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    // Run the reconciliation now
+    post: operations["runReconciliation"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/data-health/reconciliation": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Last reconciliation run and suspect hours
+    get: operations["getReconciliationSummary"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/formula-versions": {
     parameters: {
       query?: never;
@@ -2761,6 +2795,17 @@ export interface components {
       //       "E1"
       //     ]
       evidence_ids: string[];
+    };
+    ReconcileQueued: {
+      // @enum {string}
+      status: "queued";
+    };
+    ReconciliationSummary: {
+      // Format: date-time
+      // @example null
+      last_run_at: string | null;
+      // @example 3
+      suspect_hours: number;
     };
     RecoveryCodes: {
       // @example [
@@ -7501,6 +7546,83 @@ export interface operations {
           //       "next_cursor": null
           //     }
           "application/json": components["schemas"]["GapPage"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  runReconciliation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "status": "queued"
+          //     }
+          "application/json": components["schemas"]["ReconcileQueued"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getReconciliationSummary: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "last_run_at": null,
+          //       "suspect_hours": 3
+          //     }
+          "application/json": components["schemas"]["ReconciliationSummary"];
         };
       };
       // @description Error: { code, params }

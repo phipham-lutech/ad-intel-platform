@@ -1573,6 +1573,13 @@
       "next_cursor": null
     }
   },
+  { "method": "post", "path": "/data-health/reconcile", "status": 202, "body": { "status": "queued" } },
+  {
+    "method": "get",
+    "path": "/data-health/reconciliation",
+    "status": 200,
+    "body": { "last_run_at": null, "suspect_hours": 3 }
+  },
   {
     "method": "get",
     "path": "/formula-versions",

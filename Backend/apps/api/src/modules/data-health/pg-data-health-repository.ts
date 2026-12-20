@@ -11,6 +11,7 @@ import type {
   HoldRecord,
   HoldStatus,
   HoldTransaction,
+  ReconciliationSummaryRecord,
 } from "./data-health.repository";
 import type { Pool, PoolClient } from "pg";
 
@@ -161,6 +162,30 @@ export class PgDataHealthRepository implements DataHealthRepository {
       status: row.status,
       createdAt: row.created_at,
     }));
+  }
+
+  async reconciliationSummary(): Promise<ReconciliationSummaryRecord> {
+    const result = await this.pool.query<{ last_run_at: Date | null; suspect_hours: string }>(
+      `SELECT (SELECT max(finished_at) FROM reconciliation_runs) AS last_run_at,
+              (SELECT count(*) FROM ingestion_watermarks w
+                 JOIN ad_accounts a ON a.id = w.ad_account_id AND a.is_tracked
+                WHERE w.kind = 'delivery' AND w.source = a.platform_code AND w.suspect) AS suspect_hours`,
+    );
+    const row = result.rows[0];
+    return {
+      lastRunAt: row?.last_run_at === null || row?.last_run_at === undefined ? null : row.last_run_at.toISOString(),
+      suspectHours: Number(row?.suspect_hours ?? 0),
+    };
+  }
+
+  async queueReconcile(requestedBy: string, adAccountId: string | null): Promise<boolean> {
+    const result = await this.pool.query(
+      `INSERT INTO reconcile_requests (requested_by, ad_account_id)
+       SELECT $1, $2 WHERE NOT EXISTS (SELECT 1 FROM reconcile_requests WHERE status IN ('queued', 'running'))
+       ON CONFLICT DO NOTHING`,
+      [requestedBy, adAccountId],
+    );
+    return (result.rowCount ?? 0) === 1;
   }
 
   async transaction<T>(work: (tx: HoldTransaction) => Promise<T>): Promise<T> {

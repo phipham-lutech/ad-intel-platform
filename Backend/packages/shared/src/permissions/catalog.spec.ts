@@ -12,7 +12,7 @@ const SPEC_SECTION_11: Record<string, string[]> = {
   campaigns: ["view", "request_recommendation"],
   creatives: ["view", "edit_attributes", "merge_split", "request_recommendation"],
   insights: ["view", "review"],
-  data_health: ["view", "release_hold"],
+  data_health: ["view", "release_hold", "run_backfill"],
   connections: ["view", "manage"],
   formulas: ["view", "manage"],
   fx: ["view", "override"],
@@ -37,7 +37,7 @@ describe("permission catalog", () => {
     );
     expect([...PERMISSION_KEYS]).toEqual(expected);
     expect(new Set(PERMISSION_KEYS).size).toBe(PERMISSION_KEYS.length);
-    expect(PERMISSION_KEYS).toHaveLength(22);
+    expect(PERMISSION_KEYS).toHaveLength(23);
   });
 
   it("only produces keys the database permission constraint accepts", () => {

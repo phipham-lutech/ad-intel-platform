@@ -78,4 +78,12 @@ export interface DataHealthRepository {
   listHolds(filter: HoldFilter): Promise<HoldRecord[]>;
   listAlerts(filter: AlertFilter): Promise<AlertRecord[]>;
   transaction<T>(work: (tx: HoldTransaction) => Promise<T>): Promise<T>;
+  // Queues one reconciliation request for the worker. Returns false when a request is already queued or running.
+  queueReconcile(requestedBy: string, adAccountId: string | null): Promise<boolean>;
+  reconciliationSummary(): Promise<ReconciliationSummaryRecord>;
+}
+
+export interface ReconciliationSummaryRecord {
+  readonly lastRunAt: string | null;
+  readonly suspectHours: number;
 }

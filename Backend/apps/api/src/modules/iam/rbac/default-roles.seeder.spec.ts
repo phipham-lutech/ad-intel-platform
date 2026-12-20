@@ -71,7 +71,7 @@ suite("seedDefaultRoles against Postgres (every test rolls back)", () => {
     );
     expect(await permissionsOf("admin")).toEqual([]);
     await seedDefaultRoles(client);
-    expect(await permissionsOf("admin")).toHaveLength(22);
+    expect(await permissionsOf("admin")).toHaveLength(23);
   });
 
   it("does not touch a role that already has permissions", async () => {

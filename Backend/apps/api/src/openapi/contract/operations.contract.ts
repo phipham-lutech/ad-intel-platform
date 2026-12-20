@@ -57,6 +57,19 @@ export class Gap {
   last_synced_at!: string | null;
 }
 
+export class ReconciliationSummary {
+  @dateTimeProperty(undefined, true)
+  last_run_at!: string | null;
+
+  @ApiProperty({ type: Number, minimum: 0, example: 3 })
+  suspect_hours!: number;
+}
+
+export class ReconcileQueued {
+  @ApiProperty({ enum: ["queued"] })
+  status!: "queued";
+}
+
 export const GapPage = cursorPage(Gap, "GapPage");
 
 export class DataHealthQuery extends CursorQuery {

@@ -15,7 +15,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 describe("queue definitions (spec 8.2)", () => {
-  it("lists exactly the twelve queues of the spec", () => {
+  it("lists exactly the fourteen queues, including the reconciliation pair", () => {
     expect([...QUEUE_NAMES].sort()).toEqual(
       [
         "account-discovery",
@@ -24,6 +24,8 @@ describe("queue definitions (spec 8.2)", () => {
         "backfill",
         "cohort-maturity",
         "delivery-hot",
+        "reconcile-requests",
+        "reconciliation",
         "delivery-stabilize",
         "enrichment-sync",
         "fx-daily",

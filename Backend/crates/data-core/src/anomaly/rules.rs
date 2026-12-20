@@ -49,6 +49,9 @@ pub struct AnomalyConfig {
     pub min_history_days: usize,
     // Two readings of the same hour within this relative gap are the same number (the next pull "is consistent").
     pub consistency_tolerance: Decimal,
+    // false (default): a suspicious hour is written as its source returned it and only raises an alert. true: the
+    // hour is held out of the facts until an operator releases it (the former behaviour, kept behind a flag).
+    pub blocking: bool,
 }
 
 impl Default for AnomalyConfig {
@@ -62,6 +65,7 @@ impl Default for AnomalyConfig {
             history_days: 7,
             min_history_days: 3,
             consistency_tolerance: Decimal::new(5, 2),
+            blocking: false,
         }
     }
 }

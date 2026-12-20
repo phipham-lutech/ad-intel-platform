@@ -5,6 +5,7 @@ import { reconcileBackfill, type BackfillReport } from "./backfill";
 import { guardPullHandlers } from "./credential-guard";
 import { runAccountDiscovery, type AccountDiscoverySources, type DiscoveryReport } from "./discovery";
 import { runGapRecovery, type GapRecoveryReport } from "./gap-recovery";
+import { runReconciliation, type ReconcileReport } from "./reconcile";
 import { structureJob } from "./pull-jobs";
 import { reportingDateOf } from "./reporting-time";
 import { planTierJobs, tierCarriesCountry, type TierQueue } from "./tiers";
@@ -18,7 +19,12 @@ import type { QueueWorkerHandlers } from "../runtime/worker-runtime";
 
 export const PLAN_JOB_NAME = "plan";
 
-export type SchedulerTickQueue = TierQueue | "gap-recovery" | "account-discovery";
+export type SchedulerTickQueue =
+  | TierQueue
+  | "gap-recovery"
+  | "account-discovery"
+  | "reconciliation"
+  | "reconcile-requests";
 
 const TICK_QUEUES: readonly QueueName[] = [
   "delivery-hot",
@@ -26,6 +32,8 @@ const TICK_QUEUES: readonly QueueName[] = [
   "structure-sync",
   "gap-recovery",
   "account-discovery",
+  "reconciliation",
+  "reconcile-requests",
 ];
 
 const planJobSchema = z.object({ adAccountId: z.uuid() });
@@ -56,6 +64,7 @@ export interface Scheduler {
   runGapRecovery(): Promise<GapTickReport>;
   runBackfill(adAccountId?: string): Promise<BackfillReport>;
   runDiscovery(): Promise<DiscoveryReport>;
+  runReconcile(): Promise<ReconcileReport>;
 }
 
 function isTickQueue(queue: QueueName): queue is SchedulerTickQueue {
@@ -95,6 +104,25 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     backfill: await runBackfill(),
   });
 
+  const runReconcile = (): Promise<ReconcileReport> =>
+    runReconciliation({ store: deps.store, sink: deps.sink, config: deps.config, now: now });
+
+  // Takes one request the API queued from Data Health and runs it. The row is marked done or failed either way, so a
+  // failing run never stays queued and blocks the next click.
+  const runQueuedReconcile = async (): Promise<ReconcileReport | { status: "idle" }> => {
+    const request = await deps.store.claimReconcileRequest();
+    if (request === null) return { status: "idle" };
+    try {
+      const report = await runReconciliation({ store: deps.store, sink: deps.sink, config: deps.config, now });
+      await deps.store.finishReconcileRequest(request.id, "done", null);
+      return report;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "unknown error";
+      await deps.store.finishReconcileRequest(request.id, "failed", message);
+      throw error;
+    }
+  };
+
   const runDiscovery = (): Promise<DiscoveryReport> =>
     runAccountDiscovery({ store: deps.store, sources: deps.sources ?? {}, config: deps.config, now });
 
@@ -104,6 +132,10 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
         return runGap;
       case "account-discovery":
         return runDiscovery;
+      case "reconciliation":
+        return runReconcile;
+      case "reconcile-requests":
+        return runQueuedReconcile;
       default:
         return () => runTier(queue);
     }
@@ -131,5 +163,5 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     return handlers;
   };
 
-  return { tick, queueHandlers, runTier, runAccountTracked, runGapRecovery: runGap, runBackfill, runDiscovery };
+  return { tick, queueHandlers, runTier, runAccountTracked, runGapRecovery: runGap, runBackfill, runDiscovery, runReconcile };
 }

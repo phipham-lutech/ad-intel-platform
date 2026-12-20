@@ -124,7 +124,15 @@ describe("createScheduler queue handlers", () => {
     const { scheduler } = setup();
     const withTick = QUEUE_NAMES.filter((name) => scheduler.queueHandlers(name).tick !== undefined);
     expect(withTick.sort()).toEqual(
-      ["account-discovery", "delivery-hot", "delivery-stabilize", "gap-recovery", "structure-sync"].sort(),
+      [
+        "account-discovery",
+        "delivery-hot",
+        "delivery-stabilize",
+        "gap-recovery",
+        "reconcile-requests",
+        "reconciliation",
+        "structure-sync",
+      ].sort(),
     );
   });
 

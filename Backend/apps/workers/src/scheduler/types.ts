@@ -22,6 +22,23 @@ export interface DeliveryWatermark {
   hourlyUnavailable: boolean;
 }
 
+export interface SuspectHour {
+  account: TrackedAccount;
+  reportingDate: string;
+  reportingHour: number;
+}
+
+// One reconciliation run, written once it ends. `compared` counts the hours re-pulled, `changed` the hours whose stored
+// value moved, `skipped` the accounts left alone because their source failed or returned nothing.
+export interface ReconciliationRun {
+  windowFrom: string;
+  windowTo: string;
+  compared: number;
+  changed: number;
+  skipped: number;
+  maxDelta: string;
+}
+
 export interface GapHour {
   account: TrackedAccount;
   reportingDate: string;
@@ -80,6 +97,11 @@ export interface SchedulerStore {
   accountState(platform: string, externalId: string): Promise<AccountState | null>;
   deliveryWatermarks(from: string, to: string): Promise<DeliveryWatermark[]>;
   markGapHours(gaps: readonly GapHour[]): Promise<void>;
+  suspectHours(from: string, to: string): Promise<SuspectHour[]>;
+  recordReconciliation(run: ReconciliationRun): Promise<void>;
+  // Takes the oldest queued Run now request and marks it running; null when none is waiting.
+  claimReconcileRequest(): Promise<{ id: string; adAccountId: string | null } | null>;
+  finishReconcileRequest(id: string, status: "done" | "failed", error: string | null): Promise<void>;
   plannedAccountIds(kind: BackfillKind): Promise<ReadonlySet<string>>;
   createBackfillPlan(plan: BackfillPlan): Promise<void>;
   openBackfillDays(adAccountId?: string): Promise<BackfillDay[]>;
