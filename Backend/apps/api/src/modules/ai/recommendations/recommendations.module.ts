@@ -1,4 +1,4 @@
-import { SqlLlmSettingsSource, SqlLlmStore } from "@adintel/llm-gateway";
+import { SqlLlmKeyStore, SqlLlmSettingsSource, SqlLlmStore } from "@adintel/llm-gateway";
 import { Module } from "@nestjs/common";
 
 import { EVIDENCE_PACK_SOURCE, UnavailableEvidencePackSource } from "./evidence-pack.source";
@@ -29,7 +29,12 @@ import type { Pool } from "pg";
         const env = loadApiEnv();
         const cipher = createCipher(env.CREDENTIAL_ENCRYPTION_KEY);
         const decrypt = cipher === null ? null : (stored: string): string => cipher.decrypt(stored);
-        return createRecommendationLlm(new SqlLlmStore(pool), env, new SqlLlmSettingsSource(pool, decrypt));
+        return createRecommendationLlm(
+          new SqlLlmStore(pool),
+          env,
+          new SqlLlmSettingsSource(pool, decrypt),
+          decrypt === null ? undefined : new SqlLlmKeyStore(pool, decrypt),
+        );
       },
       inject: [PG_POOL],
     },

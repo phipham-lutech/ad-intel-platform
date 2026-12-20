@@ -2,7 +2,7 @@ import { attributesGatewayConfig, createAttributesGateway } from "./llm";
 import { CREATIVE_ATTRIBUTES_PROMPT_VERSION } from "./prompt";
 import { FAKE_CONFIG } from "./testing/fakes";
 
-import type { AiBudgetStore, AiRunStore } from "@adintel/llm-gateway";
+import type { AiBudgetStore, AiRunStore, LlmKeyStore } from "@adintel/llm-gateway";
 
 const store = {} as AiRunStore & AiBudgetStore;
 
@@ -54,5 +54,15 @@ describe("createAttributesGateway", () => {
     };
     const gateway = createAttributesGateway(store, {}, undefined, { load: () => Promise.resolve(saved) });
     await expect(gateway.configured()).resolves.toBe(true);
+  });
+
+  it("is configured by a key that only exists in the AI key pool", async () => {
+    const pool = { pooledProviders: () => Promise.resolve(["gemini_gateway"]) } as unknown as LlmKeyStore;
+    await expect(createAttributesGateway(store, {}, undefined, undefined, pool).configured()).resolves.toBe(true);
+  });
+
+  it("stays idle when the AI key pool is empty", async () => {
+    const pool = { pooledProviders: () => Promise.resolve([]) } as unknown as LlmKeyStore;
+    await expect(createAttributesGateway(store, {}, undefined, undefined, pool).configured()).resolves.toBe(false);
   });
 });
