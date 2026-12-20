@@ -3,6 +3,7 @@ import {
   MemoryApps,
   MemoryCountryCoverage,
   MemoryCredentials,
+  MemoryTokenSignal,
   RecordingBatchEnqueuer,
   RecordingPullEnqueuer,
 } from "./testing/support";
@@ -76,6 +77,36 @@ describe("createMmpHotTick", () => {
     });
     expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 5 });
     expect(order).toEqual(["pulls", "cohort-maturity"]);
+  });
+
+  it("starts Cohort Maturity for the Apps an admin typed a token for, and serves each signal once", async () => {
+    const onTokensMatched = jest.fn<Promise<void>, [readonly string[]]>(() => Promise.resolve());
+    const signal = new MemoryTokenSignal([IOS_APP_ID, IOS_APP_ID]);
+    const tick = createMmpHotTick({
+      apps: new MemoryApps(APPS),
+      credentials: new MemoryCredentials("api-token"),
+      pulls: new RecordingPullEnqueuer(),
+      pendingTokens: signal,
+      onTokensMatched,
+      clock: () => NOW,
+    });
+    await tick();
+    await tick();
+    expect(onTokensMatched).toHaveBeenCalledTimes(1);
+    expect(onTokensMatched).toHaveBeenCalledWith([IOS_APP_ID]);
+  });
+
+  it("keeps the signal while there is no Adjust credential", async () => {
+    const signal = new MemoryTokenSignal([IOS_APP_ID]);
+    const tick = createMmpHotTick({
+      apps: new MemoryApps(APPS),
+      credentials: new MemoryCredentials(null),
+      pulls: new RecordingPullEnqueuer(),
+      pendingTokens: signal,
+      clock: () => NOW,
+    });
+    await tick();
+    expect(signal.pending).toEqual([IOS_APP_ID]);
   });
 
   it("leaves Cohort Maturity to 02:00 when no new token was matched", async () => {
@@ -174,6 +205,42 @@ describe("createCohortMaturityTick", () => {
     expect(await make(APPS, null)()).toEqual({ status: "skipped", reason: "no-credential" });
     expect(await make(APPS, "t", 7)()).toEqual({ status: "skipped", reason: "empty-window" });
     expect(batches.plans).toEqual([]);
+  });
+});
+
+describe("createCohortMaturityTick for Apps with a new token", () => {
+  it("plans a batch of its own for those Apps only, even when the batch of the day exists", async () => {
+    const batches = new RecordingBatchEnqueuer();
+    const tick = createCohortMaturityTick({
+      apps: new MemoryApps(APPS),
+      credentials: new MemoryCredentials(),
+      batches,
+      clock: () => NOW,
+    });
+    await tick();
+    expect(await tick({ data: { queue: "cohort-maturity", appIds: [IOS_APP_ID] } })).toMatchObject({
+      status: "planned",
+      apps: 1,
+      jobs: 1,
+    });
+    expect(batches.plans).toHaveLength(2);
+    const own = batches.plans[1];
+    expect(own?.apps).toEqual([{ appId: IOS_APP_ID, appToken: IOS_TOKEN }]);
+    expect(own?.parentJobId).not.toBe(batches.plans[0]?.parentJobId);
+    expect(own?.pulls[0]?.jobId).not.toBe(batches.plans[0]?.pulls[1]?.jobId);
+  });
+
+  it("skips when none of the named Apps has a token", async () => {
+    const tick = createCohortMaturityTick({
+      apps: new MemoryApps(APPS),
+      credentials: new MemoryCredentials(),
+      batches: new RecordingBatchEnqueuer(),
+      clock: () => NOW,
+    });
+    expect(await tick({ data: { appIds: ["00000000-0000-4000-8000-000000000000"] } })).toEqual({
+      status: "skipped",
+      reason: "no-apps",
+    });
   });
 });
 

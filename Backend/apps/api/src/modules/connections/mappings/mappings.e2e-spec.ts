@@ -41,6 +41,21 @@ describe("adjust mappings and campaign app assignment", () => {
       );
     });
 
+    it("tells the workers an App got a token by hand, and still saves it when that signal fails", async () => {
+      const first = t.store.addApp("Bubble Shooter", "android");
+      const second = t.store.addApp("Bubble Shooter", "ios");
+
+      await t.request("PUT", `/adjust-mappings/${first.id}`, { headers: admin, payload: { adjust_app_token: "tok1" } });
+      t.events.failNext = true;
+      const lost = await t.request("PUT", `/adjust-mappings/${second.id}`, {
+        headers: admin,
+        payload: { adjust_app_token: "tok2" },
+      });
+
+      expect(t.events.adjustTokensSet).toEqual([first.id]);
+      expect(lost.status).toBe(200);
+    });
+
     it("refuses a token another App already uses, an unknown App and an empty token", async () => {
       const first = t.store.addApp("A");
       const second = t.store.addApp("B");

@@ -28,6 +28,7 @@ export type {
   AdjustAppDirectory,
   AdjustCountryCoverage,
   AdjustCredentialStore,
+  AdjustTokenSignal,
   AdjustTokenStore,
   BatchEnqueuer,
   CohortBatchEvents,
@@ -36,5 +37,6 @@ export type {
 } from "./ports";
 export { createAdjustPullHandler, type AdjustPullHandlerDeps, type AdjustPullResult } from "./pull-handler";
 export { EVENTS_STREAM, RedisCohortBatchEvents } from "./redis-events";
+export { ADJUST_TOKENS_PENDING_KEY, RedisAdjustTokenSignal } from "./redis-token-signal";
 export { startAdjustPullers, type AdjustPullerDeps, type AdjustPullers } from "./start";
 export { createCohortMaturityTick, createMmpHotTick, type TickOutcome } from "./tick";

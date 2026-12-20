@@ -12,6 +12,7 @@ import {
   PgAdjustCountryCoverage,
   PgAdjustCredentialStore,
   PgAdjustTokenStore,
+  RedisAdjustTokenSignal,
   RedisCohortBatchEvents,
   startAdjustPullers,
 } from "./pullers/adjust";
@@ -220,6 +221,7 @@ export function createIngestionHost(observability: WorkersObservability, source:
         credentials: new PgAdjustCredentialStore(pool, decrypt),
         events: new RedisCohortBatchEvents(runtime.redis),
         countryCoverage: new PgAdjustCountryCoverage(pool),
+        pendingTokens: new RedisAdjustTokenSignal(runtime.redis),
         syncApps: async (apiToken) => {
           const outcome = await matchTokens(apiToken);
           if (outcome.status === "failed") jobLogger.warn({ outcome }, "adjust app token matching failed");

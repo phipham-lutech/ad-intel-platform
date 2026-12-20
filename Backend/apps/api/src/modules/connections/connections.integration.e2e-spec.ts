@@ -171,7 +171,10 @@ suite("connections against real Postgres and Redis", () => {
   it("saves one Adjust token per App and honours the unique token", async () => {
     const one = await addApp("One");
     const two = await addApp("Two");
-    const service = new AdjustMappingService(mappings());
+    const service = new AdjustMappingService(mappings(), {
+      publishMappingChanged: () => Promise.resolve(),
+      publishAdjustTokenSet: () => Promise.resolve(),
+    });
 
     const saved = await service.set(one, { adjust_app_token: `${TAG}tok` }, AppScope.all());
     await expect(service.set(two, { adjust_app_token: `${TAG}tok` }, AppScope.all())).rejects.toMatchObject({
@@ -189,7 +192,10 @@ suite("connections against real Postgres and Redis", () => {
       app,
       `${TAG}auto`,
     ]);
-    const service = new AdjustMappingService(mappings());
+    const service = new AdjustMappingService(mappings(), {
+      publishMappingChanged: () => Promise.resolve(),
+      publishAdjustTokenSet: () => Promise.resolve(),
+    });
     const listed = await service.list(AppScope.only([app]));
     expect(listed.items).toEqual([
       expect.objectContaining({ adjust_app_token: `${TAG}auto`, adjust_token_source: "auto" }),
@@ -233,7 +239,10 @@ suite("connections against real Postgres and Redis", () => {
   it("rolls the assignment back when mapping.changed cannot be published", async () => {
     const app = await addApp("Puzzle");
     const campaign = await addCampaign(null, "platform");
-    const failing: MappingEventPublisher = { publishMappingChanged: () => Promise.reject(new Error("redis down")) };
+    const failing: MappingEventPublisher = {
+      publishMappingChanged: () => Promise.reject(new Error("redis down")),
+      publishAdjustTokenSet: () => Promise.resolve(),
+    };
 
     await expect(campaignsWith(failing).assign(campaign, { app_id: app }, AppScope.all())).rejects.toThrow(
       "redis down",
@@ -246,7 +255,10 @@ suite("connections against real Postgres and Redis", () => {
     const manual = await addApp("Manual");
     const platform = await addApp("Platform");
     const campaign = await addCampaign(null, "platform");
-    const events: MappingEventPublisher = { publishMappingChanged: () => Promise.resolve() };
+    const events: MappingEventPublisher = {
+      publishMappingChanged: () => Promise.resolve(),
+      publishAdjustTokenSet: () => Promise.resolve(),
+    };
     const service = campaignsWith(events);
     await service.assign(campaign, { app_id: manual }, AppScope.all());
 

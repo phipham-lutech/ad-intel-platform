@@ -1,10 +1,12 @@
 import { HttpStatus, Inject, Injectable } from "@nestjs/common";
 
+import { MAPPING_EVENT_PUBLISHER } from "./mapping-event.publisher";
 import { MAPPING_REPOSITORY } from "./mapping.repository";
 import { parseBody } from "../../iam/auth/auth.schemas";
 import { CONNECTION_CODES, ConnectionError, connectionErrors } from "../connections.errors";
 import { adjustMappingSchema, parseId } from "../connections.schemas";
 
+import type { MappingEventPublisher } from "./mapping-event.publisher";
 import type { AdjustMappingRecord, MappingRepository } from "./mapping.repository";
 import type { AppScope } from "../../iam/rbac/app-scope";
 
@@ -28,7 +30,10 @@ function toView(record: AdjustMappingRecord): AdjustMappingView {
 
 @Injectable()
 export class AdjustMappingService {
-  constructor(@Inject(MAPPING_REPOSITORY) private readonly mappings: MappingRepository) {}
+  constructor(
+    @Inject(MAPPING_REPOSITORY) private readonly mappings: MappingRepository,
+    @Inject(MAPPING_EVENT_PUBLISHER) private readonly events: MappingEventPublisher,
+  ) {}
 
   async list(scope: AppScope): Promise<{ items: AdjustMappingView[] }> {
     return { items: (await this.mappings.listAdjustMappings(scope)).map(toView) };
@@ -44,6 +49,8 @@ export class AdjustMappingService {
     if (result.status === "token_in_use") {
       throw new ConnectionError(CONNECTION_CODES.adjustTokenInUse, HttpStatus.CONFLICT);
     }
+    // The token is saved either way: a signal that is lost only leaves the older cohorts to the 02:00 batch.
+    await this.events.publishAdjustTokenSet(id).catch(() => undefined);
     return toView(result.mapping);
   }
 }

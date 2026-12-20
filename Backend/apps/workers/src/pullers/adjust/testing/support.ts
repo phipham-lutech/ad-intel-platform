@@ -9,6 +9,7 @@ import type {
   AdjustAppDirectory,
   AdjustCountryCoverage,
   AdjustCredentialStore,
+  AdjustTokenSignal,
   BatchEnqueuer,
   CohortBatchEvents,
   CohortBatchNotice,
@@ -111,6 +112,16 @@ export class MemoryCountryCoverage implements AdjustCountryCoverage {
   uncovered(appTokens: readonly string[], range: { from: string; to: string }): Promise<string[]> {
     this.asked.push({ tokens: [...appTokens], ...range });
     return Promise.resolve(appTokens.filter((token) => !this.covered.includes(token)));
+  }
+}
+
+export class MemoryTokenSignal implements AdjustTokenSignal {
+  constructor(public pending: string[] = []) {}
+
+  take(): Promise<string[]> {
+    const taken = this.pending;
+    this.pending = [];
+    return Promise.resolve(taken);
   }
 }
 

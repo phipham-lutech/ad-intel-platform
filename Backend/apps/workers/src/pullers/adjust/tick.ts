@@ -9,11 +9,12 @@ import {
 } from "./plan";
 
 import type { AppSyncOutcome } from "./app-sync";
-import type { AdjustTrackedApp, PlannedPull } from "./plan";
+import type { AdjustTrackedApp, CohortBatchPlan, PlannedPull } from "./plan";
 import type {
   AdjustAppDirectory,
   AdjustCountryCoverage,
   AdjustCredentialStore,
+  AdjustTokenSignal,
   BatchEnqueuer,
   PullEnqueuer,
 } from "./ports";
@@ -45,9 +46,11 @@ async function trackedAppsOf(deps: TickDeps): Promise<TrackedOrSkipped> {
 
 export interface MmpHotTickDeps extends TickDeps {
   pulls: PullEnqueuer;
+  // Apps whose token an admin typed since the last tick; they get their older cohorts like a matched token does.
+  pendingTokens?: AdjustTokenSignal;
   // Runs Cohort Maturity now rather than at 02:00, so the older cohorts and the Evaluation of an App whose token was
-  // just matched do not wait for the night.
-  onTokensMatched?: () => Promise<void>;
+  // just matched do not wait for the night. `appIds` are the Apps typed by hand; empty when the worker matched them.
+  onTokensMatched?: (appIds: readonly string[]) => Promise<void>;
 }
 
 export interface CohortMaturityTickDeps extends TickDeps {
@@ -72,10 +75,31 @@ export function createMmpHotTick(deps: MmpHotTickDeps): () => Promise<TickOutcom
     const now = clock();
     const pulls = [...planMmpHot(apps, now), ...planMmpHotCountry(apps, now)];
     await deps.pulls.enqueue(pulls);
-    if (tracked.matched > 0) {
-      await deps.onTokensMatched?.();
+    const typed = [...new Set((await deps.pendingTokens?.take()) ?? [])];
+    if (tracked.matched > 0 || typed.length > 0) {
+      await deps.onTokensMatched?.(typed);
     }
     return { status: "planned", apps: apps.length, jobs: pulls.length };
+  };
+}
+
+// A tick the api or mmp-hot queued for some Apps only (their token was just typed or matched): the job names them.
+function focusOf(data: unknown): Set<string> | null {
+  const appIds = (data as { appIds?: unknown } | null | undefined)?.appIds;
+  if (!Array.isArray(appIds)) {
+    return null;
+  }
+  const ids = appIds.filter((id): id is string => typeof id === "string" && id.length > 0);
+  return ids.length === 0 ? null : new Set(ids);
+}
+
+// The batch of the day belongs to the 02:00 tick and would answer "exists", so a batch for new tokens gets its own ids.
+function ownBatchOf(plan: CohortBatchPlan, now: Date): CohortBatchPlan {
+  const suffix = `-tokens-${String(now.getTime())}`;
+  return {
+    ...plan,
+    parentJobId: `${plan.parentJobId}${suffix}`,
+    pulls: plan.pulls.map((pull) => ({ ...pull, jobId: `${pull.jobId}${suffix}` })),
   };
 }
 
@@ -109,23 +133,30 @@ async function countryPulls(
 
 // 02:00 UTC+7: enqueue the T-8..D_max cohort pulls as one batch; once all of them settle the batch emits
 // cohort.batch.completed (see batch-complete.ts).
-export function createCohortMaturityTick(deps: CohortMaturityTickDeps): () => Promise<TickOutcome> {
+export function createCohortMaturityTick(
+  deps: CohortMaturityTickDeps,
+): (job?: { data?: unknown }) => Promise<TickOutcome> {
   const clock = deps.clock ?? (() => new Date());
-  return async () => {
+  return async (job) => {
     const tracked = await trackedAppsOf(deps);
     if ("skipped" in tracked) {
       return tracked.skipped;
     }
-    const { apps } = tracked;
+    const focus = focusOf(job?.data);
+    const apps = focus === null ? tracked.apps : tracked.apps.filter((app) => focus.has(app.appId));
+    if (apps.length === 0) {
+      return { status: "skipped", reason: "no-apps" };
+    }
     const now = clock();
     const maxWindowDays = deps.maxWindowDays ?? DEFAULT_COHORT_MAX_WINDOW_DAYS;
     if (deps.pulls !== undefined && deps.countryCoverage !== undefined) {
       await deps.pulls.enqueue(await countryPulls(apps, now, maxWindowDays, deps.countryCoverage));
     }
-    const plan = planCohortMaturity(apps, now, maxWindowDays);
-    if (plan === null) {
+    const planned = planCohortMaturity(apps, now, maxWindowDays);
+    if (planned === null) {
       return { status: "skipped", reason: "empty-window" };
     }
+    const plan = focus === null ? planned : ownBatchOf(planned, now);
     if ((await deps.batches.enqueue(plan)) === "exists") {
       return { status: "skipped", reason: "already-planned" };
     }

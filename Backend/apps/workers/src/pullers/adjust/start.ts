@@ -8,7 +8,13 @@ import { createCohortMaturityTick, createMmpHotTick } from "./tick";
 import { TICK_JOB_NAME } from "../../runtime/queue-registry";
 
 import type { AppSyncOutcome } from "./app-sync";
-import type { AdjustAppDirectory, AdjustCountryCoverage, AdjustCredentialStore, CohortBatchEvents } from "./ports";
+import type {
+  AdjustAppDirectory,
+  AdjustCountryCoverage,
+  AdjustCredentialStore,
+  AdjustTokenSignal,
+  CohortBatchEvents,
+} from "./ports";
 import type { WorkerRuntime } from "../../runtime";
 import type { FetchLike } from "@adintel/platform-clients";
 
@@ -20,6 +26,8 @@ export interface AdjustPullerDeps {
   // Without it the cohort-maturity tick queues no by-country pull (T-8..D_max nor backfill).
   countryCoverage?: AdjustCountryCoverage;
   syncApps?: (apiToken: string) => Promise<AppSyncOutcome | undefined>;
+  // Apps whose token an admin typed: read on every mmp-hot tick, which then starts Cohort Maturity for them.
+  pendingTokens?: AdjustTokenSignal;
   // Must match the prefix the runtime was created with, so the batch flow lands in the same queue keys.
   queuePrefix?: string;
   fetch?: FetchLike;
@@ -63,10 +71,11 @@ export function startAdjustPullers(deps: AdjustPullerDeps): AdjustPullers {
       pulls: new BullPullEnqueuer(deps.runtime.queue("mmp-hot")),
       ...syncApps,
       ...clock,
-      onTokensMatched: async () => {
+      ...(deps.pendingTokens === undefined ? {} : { pendingTokens: deps.pendingTokens }),
+      onTokensMatched: async (appIds) => {
         await cohortQueue.add(
           TICK_JOB_NAME,
-          { queue: "cohort-maturity" },
+          { queue: "cohort-maturity", ...(appIds.length === 0 ? {} : { appIds }) },
           { jobId: `tokens-matched-${String(Date.now())}` },
         );
       },

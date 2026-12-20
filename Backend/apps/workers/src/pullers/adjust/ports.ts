@@ -42,3 +42,8 @@ export interface BatchEnqueuer {
 export interface AdjustCountryCoverage {
   uncovered(appTokens: readonly string[], range: { from: string; to: string }): Promise<string[]>;
 }
+
+// App ids whose Adjust app token an admin just typed. Taking them clears them, so each is served by one tick.
+export interface AdjustTokenSignal {
+  take(): Promise<string[]>;
+}

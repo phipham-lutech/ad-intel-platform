@@ -241,6 +241,7 @@ export class MemoryConnectionsStore {
 
 export class MemoryMappingEvents implements MappingEventPublisher {
   readonly published: MappingChangeNotice[] = [];
+  readonly adjustTokensSet: string[] = [];
   failNext = false;
 
   publishMappingChanged(notice: MappingChangeNotice): Promise<void> {
@@ -249,6 +250,15 @@ export class MemoryMappingEvents implements MappingEventPublisher {
       return Promise.reject(new Error("redis down"));
     }
     this.published.push(notice);
+    return Promise.resolve();
+  }
+
+  publishAdjustTokenSet(appId: string): Promise<void> {
+    if (this.failNext) {
+      this.failNext = false;
+      return Promise.reject(new Error("redis down"));
+    }
+    this.adjustTokensSet.push(appId);
     return Promise.resolve();
   }
 }
