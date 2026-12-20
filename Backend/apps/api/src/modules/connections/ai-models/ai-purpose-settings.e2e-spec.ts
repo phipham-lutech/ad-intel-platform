@@ -17,7 +17,16 @@ const DEFAULT_ROUTE = {
   effort: null,
   fallback_provider: null,
   fallback_model: null,
+  daily_budget_usd: null,
   updated_at: null,
+};
+
+const DEFAULT_ROUTE_BODY = {
+  provider: null,
+  model: null,
+  effort: null,
+  fallback_provider: null,
+  fallback_model: null,
 };
 
 describe("ai purpose settings", () => {
@@ -59,7 +68,7 @@ describe("ai purpose settings", () => {
 
     expect(response.status).toBe(200);
     const items = (response.body as { items: Record<string, unknown>[] }).items;
-    expect(items[1]).toEqual({ ...CLAUDE_ROUTE, updated_at: "2026-12-14T08:00:00.000Z" });
+    expect(items[1]).toEqual({ ...CLAUDE_ROUTE, daily_budget_usd: null, updated_at: "2026-12-14T08:00:00.000Z" });
     expect(t.aiSettings.rows.get("INSIGHT_DRAFT")?.updatedBy).toBe("admin");
     const audit = t.audit.entries.at(-1);
     expect(audit).toMatchObject({
@@ -119,6 +128,89 @@ describe("ai purpose settings", () => {
 
     expect(response).toEqual({ status: 400, body: { code: "VALIDATION_FAILED", params: { field } } });
     expect(t.aiSettings.rows.size).toBe(0);
+  });
+
+  describe("daily budget", () => {
+    const put = (items: Record<string, unknown>[]) =>
+      t.request("PUT", "/ai-purpose-settings", { headers: admin, payload: { items } });
+    const budgetOf = async (purpose: string): Promise<unknown> => {
+      const response = await t.request("GET", "/ai-purpose-settings", { headers: admin });
+      const items = (response.body as { items: { purpose: string; daily_budget_usd: unknown }[] }).items;
+      return items.find((item) => item.purpose === purpose)?.daily_budget_usd;
+    };
+
+    it("sets the budget of a purpose that stays on the built-in routing", async () => {
+      const response = await put([{ purpose: "CREATIVE_ATTRIBUTES", ...DEFAULT_ROUTE_BODY, daily_budget_usd: "5" }]);
+
+      expect(response.status).toBe(200);
+      expect(await budgetOf("CREATIVE_ATTRIBUTES")).toBe("5");
+      expect(await budgetOf("INSIGHT_DRAFT")).toBeNull();
+      expect(t.aiSettings.rows.size).toBe(0);
+      expect(t.aiSettings.budgets.get("CREATIVE_ATTRIBUTES")).toBe("5.0000");
+    });
+
+    it("shows a stored limit without trailing zeros", async () => {
+      await put([{ purpose: "INSIGHT_DRAFT", ...DEFAULT_ROUTE_BODY, daily_budget_usd: "2.50" }]);
+      expect(await budgetOf("INSIGHT_DRAFT")).toBe("2.5");
+      await put([{ purpose: "INSIGHT_DRAFT", ...DEFAULT_ROUTE_BODY, daily_budget_usd: "0" }]);
+      expect(await budgetOf("INSIGHT_DRAFT")).toBe("0");
+    });
+
+    it("keeps the budget when the item leaves it out, and removes it with null", async () => {
+      await put([{ ...CLAUDE_ROUTE, daily_budget_usd: "5" }]);
+
+      await put([{ ...CLAUDE_ROUTE, model: "claude-opus-5-5" }]);
+      expect(await budgetOf("INSIGHT_DRAFT")).toBe("5");
+
+      await put([{ ...CLAUDE_ROUTE, model: "claude-opus-5-5", daily_budget_usd: null }]);
+      expect(await budgetOf("INSIGHT_DRAFT")).toBeNull();
+      expect(t.aiSettings.budgets.size).toBe(0);
+    });
+
+    it("does not touch updated_at of a route that is sent back unchanged", async () => {
+      await put([CLAUDE_ROUTE]);
+      const first = t.aiSettings.rows.get("INSIGHT_DRAFT")?.updatedAt;
+      t.clock.current = new Date(t.clock.current.getTime() + 60_000);
+
+      await put([{ ...CLAUDE_ROUTE, daily_budget_usd: "5" }]);
+
+      expect(t.aiSettings.rows.get("INSIGHT_DRAFT")?.updatedAt).toEqual(first);
+      expect(await budgetOf("INSIGHT_DRAFT")).toBe("5");
+    });
+
+    it("records the budget in the audit row", async () => {
+      await put([{ purpose: "EVALUATION_EXPLAIN", ...DEFAULT_ROUTE_BODY, daily_budget_usd: "5" }]);
+      const audit = t.audit.entries.at(-1);
+      expect(JSON.stringify(audit?.before)).toContain('"daily_budget_usd":null');
+      expect(JSON.stringify(audit?.after)).toContain('"daily_budget_usd":"5"');
+    });
+
+    it.each([["-1"], ["abc"], ["1.23456"], ["123456789"], [""], [5]])(
+      "answers 400 for the budget %j and stores nothing",
+      async (value) => {
+        const response = await put([{ purpose: "INSIGHT_DRAFT", ...DEFAULT_ROUTE_BODY, daily_budget_usd: value }]);
+
+        expect(response).toEqual({
+          status: 400,
+          body: { code: "VALIDATION_FAILED", params: { field: "items.0.daily_budget_usd" } },
+        });
+        expect(t.aiSettings.budgets.size).toBe(0);
+      },
+    );
+
+    it("lets a viewer read the budget but not change it", async () => {
+      await put([{ purpose: "INSIGHT_DRAFT", ...DEFAULT_ROUTE_BODY, daily_budget_usd: "5" }]);
+      const viewer = await t.addUser("viewer", { roleCode: "viewer", grants: ["connections.view"] });
+
+      const read = await t.request("GET", "/ai-purpose-settings", { headers: viewer });
+      expect((read.body as { items: { daily_budget_usd: unknown }[] }).items[1]?.daily_budget_usd).toBe("5");
+      const write = await t.request("PUT", "/ai-purpose-settings", {
+        headers: viewer,
+        payload: { items: [{ purpose: "INSIGHT_DRAFT", ...DEFAULT_ROUTE_BODY, daily_budget_usd: "9" }] },
+      });
+      expect(write.status).toBe(403);
+      expect(t.aiSettings.budgets.get("INSIGHT_DRAFT")).toBe("5.0000");
+    });
   });
 
   it("refuses the same purpose twice in one request", async () => {

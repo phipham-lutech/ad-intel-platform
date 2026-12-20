@@ -8,6 +8,8 @@ import { parseBody } from "../../iam/auth/auth.schemas";
 import { CONNECTIONS_CLOCK } from "../connections.tokens";
 
 import type {
+  AiBudgetChange,
+  AiBudgetRecord,
   AiPurposeSettingChange,
   AiPurposeSettingRecord,
   AiPurposeSettingsRepository,
@@ -26,6 +28,7 @@ export interface AiPurposeSettingView {
   effort: LlmEffort | null;
   fallback_provider: LlmProvider | null;
   fallback_model: string | null;
+  daily_budget_usd: string | null;
   updated_at: string | null;
 }
 
@@ -42,6 +45,11 @@ export interface AiPurposeSettingsView {
 }
 
 const modelSchema = z.string().trim().regex(MODEL_ID);
+// numeric(12,4) of ai_budgets: up to 8 integer digits and 4 decimals, never negative.
+const budgetSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{1,8}(\.\d{1,4})?$/);
 
 const itemSchema = z
   .object({
@@ -51,6 +59,7 @@ const itemSchema = z
     effort: z.enum(LLM_EFFORTS).nullable(),
     fallback_provider: z.enum(LLM_PROVIDERS).nullable(),
     fallback_model: modelSchema.nullable(),
+    daily_budget_usd: budgetSchema.nullable().optional(),
   })
   .strict();
 
@@ -85,17 +94,50 @@ function toChange(item: Item, index: number): AiPurposeSettingChange {
   };
 }
 
-export function parseAiPurposeSettings(body: unknown): AiPurposeSettingChange[] {
-  const parsed = parseBody(bodySchema, body);
-  const seen = new Set<LlmPurpose>();
-  return parsed.items.map((item, index) => {
-    if (seen.has(item.purpose)) throw authErrors.validation(`items.${String(index)}.purpose`);
-    seen.add(item.purpose);
-    return toChange(item, index);
-  });
+export interface AiPurposeSettingsUpdate {
+  routes: AiPurposeSettingChange[];
+  budgets: AiBudgetChange[];
 }
 
-function toView(purpose: LlmPurpose, record: AiPurposeSettingRecord | undefined): AiPurposeSettingView {
+// `daily_budget_usd` left out of an item keeps the stored budget; null removes it.
+export function parseAiPurposeSettings(body: unknown): AiPurposeSettingsUpdate {
+  const parsed = parseBody(bodySchema, body);
+  const seen = new Set<LlmPurpose>();
+  const routes: AiPurposeSettingChange[] = [];
+  const budgets: AiBudgetChange[] = [];
+  parsed.items.forEach((item, index) => {
+    if (seen.has(item.purpose)) throw authErrors.validation(`items.${String(index)}.purpose`);
+    seen.add(item.purpose);
+    routes.push(toChange(item, index));
+    if (item.daily_budget_usd !== undefined) {
+      budgets.push({ purpose: item.purpose, dailyUsdLimit: item.daily_budget_usd });
+    }
+  });
+  return { routes, budgets };
+}
+
+// "5.0000" from numeric(12,4) is shown as "5", "2.5000" as "2.5".
+function trimDecimal(value: string): string {
+  return value.includes(".") ? value.replace(/\.?0+$/, "") : value;
+}
+
+function sameRoute(change: AiPurposeSettingChange, record: AiPurposeSettingRecord | undefined): boolean {
+  const { route } = change;
+  if (route === null || record === undefined) return route === null && record === undefined;
+  return (
+    route.provider === record.provider &&
+    route.model === record.model &&
+    route.effort === record.effort &&
+    route.fallback?.provider === record.fallback?.provider &&
+    route.fallback?.model === record.fallback?.model
+  );
+}
+
+function toView(
+  purpose: LlmPurpose,
+  record: AiPurposeSettingRecord | undefined,
+  budget: AiBudgetRecord | undefined,
+): AiPurposeSettingView {
   return {
     purpose,
     provider: record?.provider ?? null,
@@ -103,6 +145,7 @@ function toView(purpose: LlmPurpose, record: AiPurposeSettingRecord | undefined)
     effort: record?.effort ?? null,
     fallback_provider: record?.fallback?.provider ?? null,
     fallback_model: record?.fallback?.model ?? null,
+    daily_budget_usd: budget === undefined ? null : trimDecimal(budget.dailyUsdLimit),
     updated_at: record === undefined ? null : record.updatedAt.toISOString(),
   };
 }
@@ -123,22 +166,26 @@ export class AiPurposeSettingsService {
   ) {}
 
   async read(): Promise<AiPurposeSettingsView> {
-    const records = await this.repository.list();
+    const [records, budgets] = await Promise.all([this.repository.list(), this.repository.listBudgets()]);
     const byPurpose = new Map(records.map((record) => [record.purpose, record]));
+    const budgetOf = new Map(budgets.map((budget) => [budget.purpose, budget]));
     return {
-      items: LLM_PURPOSES.map((purpose) => toView(purpose, byPurpose.get(purpose))),
+      items: LLM_PURPOSES.map((purpose) => toView(purpose, byPurpose.get(purpose), budgetOf.get(purpose))),
       models: MODEL_OPTIONS,
     };
   }
 
   async update(body: unknown, actorId: string, audit: AuditRecorder): Promise<AiPurposeSettingsView> {
-    const changes = parseAiPurposeSettings(body);
+    const { routes, budgets } = parseAiPurposeSettings(body);
+    const stored = new Map((await this.repository.list()).map((record) => [record.purpose, record]));
+    // A route sent back unchanged (the page sends the whole row when only the budget moved) keeps its updated_at.
+    const changes = routes.filter((change) => !sameRoute(change, stored.get(change.purpose)));
     const before = await this.read();
-    await this.repository.apply(changes, actorId, this.now());
+    await this.repository.apply(changes, actorId, this.now(), budgets);
     const after = await this.read();
     audit({
       permission: PERMISSION,
-      entityId: changes.map((change) => change.purpose).join(","),
+      entityId: routes.map((change) => change.purpose).join(","),
       before: { items: before.items },
       after: { items: after.items },
     });

@@ -11,7 +11,15 @@ import { errorMessage, formatDateTime, SettingsFrame, tableStatus, useCan } from
 
 import { useAiPurposeSettings, useSaveAiPurposeSettings } from "./api";
 import { changedItems, draftsOf, PURPOSES, serverRouteError, validateRoute } from "./draft";
-import { EffortCell, FallbackCell, ModelCell, ProviderCell, PurposeCell, RouteTableContext } from "./RouteCells";
+import {
+  BudgetCell,
+  EffortCell,
+  FallbackCell,
+  ModelCell,
+  ProviderCell,
+  PurposeCell,
+  RouteTableContext,
+} from "./RouteCells";
 
 import type { DataTableColumn } from "../../../components/DataTable";
 import type { Drafts, Purpose, PurposeItem, RouteDraft, RouteErrors } from "./draft";
@@ -115,6 +123,13 @@ export function AiModelsPage() {
         cell: (row) => <FallbackCell purpose={row.purpose} />,
       },
       {
+        id: "budget",
+        className: ROW_PAD,
+        header: t("table.columns.budget"),
+        headerTip: t("table.budgetTip"),
+        cell: (row) => <BudgetCell purpose={row.purpose} />,
+      },
+      {
         id: "updated",
         className: ROW_PAD,
         header: t("table.columns.updated"),
@@ -207,6 +222,7 @@ export function AiModelsPage() {
           <li>{t("notes.apply")}</li>
           <li>{t("notes.fixed")}</li>
           <li>{t("notes.effort")}</li>
+          <li>{t("notes.budget")}</li>
         </ul>
       </Panel>
     </SettingsFrame>

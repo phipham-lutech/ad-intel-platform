@@ -177,6 +177,7 @@ export const SEED_AI_PURPOSE_SETTINGS = (): Schemas["AiPurposeSetting"][] => [
     effort: null,
     fallback_provider: null,
     fallback_model: null,
+    daily_budget_usd: null,
     updated_at: null,
   },
   {
@@ -186,6 +187,7 @@ export const SEED_AI_PURPOSE_SETTINGS = (): Schemas["AiPurposeSetting"][] => [
     effort: "low",
     fallback_provider: "gemini",
     fallback_model: "gemini-2.5-flash",
+    daily_budget_usd: "5",
     updated_at: "2026-12-18T15:30:00+07:00",
   },
   {
@@ -195,6 +197,7 @@ export const SEED_AI_PURPOSE_SETTINGS = (): Schemas["AiPurposeSetting"][] => [
     effort: null,
     fallback_provider: null,
     fallback_model: null,
+    daily_budget_usd: "5",
     updated_at: "2026-12-18T15:30:00+07:00",
   },
 ];

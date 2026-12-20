@@ -57,6 +57,9 @@ const invalidPurposeField = (items: readonly Schemas["AiPurposeSettingInput"][])
     const at = (field: string): string => `items.${String(index)}.${field}`;
     if (seen.has(item.purpose)) return at("purpose");
     seen.add(item.purpose);
+    if (item.daily_budget_usd != null && !/^\d{1,8}(\.\d{1,4})?$/.test(item.daily_budget_usd)) {
+      return at("daily_budget_usd");
+    }
     if (item.provider === null) {
       const extra = (["model", "effort", "fallback_provider", "fallback_model"] as const).find(
         (key) => item[key] !== null,
@@ -585,7 +588,8 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
       aiSettings = aiSettings.map((current) => {
         const item = body.items.find((candidate) => candidate.purpose === current.purpose);
         if (item === undefined) return current;
-        return { ...item, updated_at: item.provider === null ? null : at };
+        const budget = item.daily_budget_usd === undefined ? current.daily_budget_usd : item.daily_budget_usd;
+        return { ...item, daily_budget_usd: budget, updated_at: item.provider === null ? null : at };
       });
       return HttpResponse.json({ items: aiSettings, models: SEED_LLM_MODELS });
     }),
