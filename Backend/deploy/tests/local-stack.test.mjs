@@ -12,7 +12,7 @@ const deployDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path) => readFileSync(path, "utf8");
 const local = parse(read(join(deployDir, "compose.local.yml")), { merge: true });
 const prod = parse(read(join(deployDir, "compose.prod.yml")), { merge: true });
-const prodEnvExample = read(join(deployDir, "env.example"));
+const prodEnvExample = read(join(deployDir, "../.env.example"));
 
 const APP_SERVICES = ["api", "workers", "data-core", "web"];
 const AFTER_MIGRATE = ["api", "workers", "data-core"];
@@ -108,7 +108,7 @@ describe("compose.prod.yml application variables", () => {
     }
   });
 
-  it("documents every optional application variable in env.example", () => {
+  it("documents every optional application variable in .env.example", () => {
     for (const key of ["METRICS_TOKEN", "GEMINI_API_KEY", "OPENAI_API_KEY", "ADS_MANAGEMENT_ENABLED"]) {
       assert.match(prodEnvExample, new RegExp(`^${key}=`, "m"), key);
     }
