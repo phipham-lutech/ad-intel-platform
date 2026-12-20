@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { runAiInsights, type AiInsightsDeps, type AiInsightsLogger, type AiInsightsResult } from "./ai-insights-job";
 import { loadAiInsightsEnv } from "./config";
-import { createInsightLlm, llmSettingsSource } from "./llm";
+import { createInsightLlm, llmKeyStore, llmSettingsSource } from "./llm";
 import { PgInsightStore } from "./pg-insight-store";
 
 import type { Job } from "bullmq";
@@ -15,7 +15,7 @@ export type { AiInsightsDeps, AiInsightsInput, AiInsightsLogger, AiInsightsResul
 export { selectCandidateGroups } from "./candidates";
 export type { Candidate, CandidateGroup } from "./candidates";
 export { aiInsightsEnvSchema, loadAiInsightsEnv } from "./config";
-export { createInsightLlm, envLlmCredentials, gatewayConfigFor, llmSettingsSource } from "./llm";
+export { createInsightLlm, envLlmCredentials, gatewayConfigFor, llmKeyStore, llmSettingsSource } from "./llm";
 export type { InsightLlm } from "./llm";
 export { compareToOne, coverageKey, directionOf, liftRowId } from "./lift-math";
 export { PgInsightStore } from "./pg-insight-store";
@@ -33,7 +33,14 @@ export function liveAiInsightsDeps(
   source?: Record<string, string | undefined>,
 ): AiInsightsDeps {
   const env = loadAiInsightsEnv(source);
-  const llm = createInsightLlm(new SqlLlmStore(pool), env, logger, llmSettingsSource(pool, source ?? process.env));
+  const sourceEnv = source ?? process.env;
+  const llm = createInsightLlm(
+    new SqlLlmStore(pool),
+    env,
+    logger,
+    llmSettingsSource(pool, sourceEnv),
+    llmKeyStore(pool, sourceEnv),
+  );
   return {
     store: new PgInsightStore(pool),
     gateway: llm.gateway,

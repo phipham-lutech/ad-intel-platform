@@ -3,6 +3,7 @@ import {
   RefreshingLlmGateway,
   type AiBudgetStore,
   type AiRunStore,
+  type LlmKeyStore,
   type LlmProvider,
   type LlmSettingsSource,
 } from "@adintel/llm-gateway";
@@ -44,14 +45,15 @@ export function attributesGatewayConfig(
   };
 }
 
-// Keys and models come from Settings (credentials, ai_purpose_settings) re-read at most once a minute, with the env
-// keys as the fallback. `configured()` tells the tick whether any provider key exists, so the job idles instead of
-// failing.
+// Keys and models come from Settings (credentials, ai_purpose_settings) and the AI key pool (llm_keys) re-read at most
+// once a minute, with the env keys as the fallback. `configured()` tells the tick whether any provider key exists, so
+// the job idles instead of failing.
 export function createAttributesGateway(
   store: AiRunStore & AiBudgetStore,
   env: GatewayEnv,
   logger?: AiInsightsLogger,
   settings: LlmSettingsSource = emptyLlmSettingsSource,
+  keys?: LlmKeyStore,
 ): RefreshingLlmGateway {
   return new RefreshingLlmGateway({
     source: settings,
@@ -60,5 +62,6 @@ export function createAttributesGateway(
     runs: store,
     budgets: store,
     ...(logger === undefined ? {} : { logger }),
+    ...(keys === undefined ? {} : { keys }),
   });
 }

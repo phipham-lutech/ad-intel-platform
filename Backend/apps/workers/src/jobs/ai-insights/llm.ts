@@ -2,12 +2,14 @@ import {
   defaultLlmGatewayConfig,
   emptyLlmSettingsSource,
   RefreshingLlmGateway,
+  SqlLlmKeyStore,
   SqlLlmSettingsSource,
   type AiBudgetStore,
   type AiRunStore,
   type LlmCredentials,
   type LlmGateway,
   type LlmGatewayConfig,
+  type LlmKeyStore,
   type LlmProvider,
   type LlmSettingsSource,
   type VerifierRunLog,
@@ -74,6 +76,18 @@ export function llmSettingsSource(
   return new SqlLlmSettingsSource(pool, cipher === null ? null : (stored) => cipher.decrypt(stored));
 }
 
+// Keys in the AI key pool (llm_keys, ADR 0016) are decrypted with the same CREDENTIAL_ENCRYPTION_KEY. Without it the
+// pool cannot be read, so the gateway sees no pooled provider.
+export function llmKeyStore(
+  pool: Pick<Pool, "query">,
+  source: Record<string, string | undefined>,
+): LlmKeyStore | undefined {
+  const key = source.CREDENTIAL_ENCRYPTION_KEY;
+  if (key === undefined || key === "") return undefined;
+  const cipher = new SecretCipher(key);
+  return new SqlLlmKeyStore(pool, (stored) => cipher.decrypt(stored));
+}
+
 // Keys and models come from Settings (credentials, ai_purpose_settings) re-read at most once a minute, with the env
 // keys and LLM_GATEWAY_CONFIG_JSON as the fallback. Without any key generate() rejects with AI_CONFIG_INVALID.
 export function createInsightLlm(
@@ -81,6 +95,7 @@ export function createInsightLlm(
   env: Pick<AiInsightsEnv, "GEMINI_API_KEY" | "OPENAI_API_KEY" | "LLM_GATEWAY_CONFIG_JSON">,
   logger?: AiInsightsLogger,
   settings: LlmSettingsSource = emptyLlmSettingsSource,
+  keys?: LlmKeyStore,
 ): InsightLlm {
   const gateway = new RefreshingLlmGateway({
     source: settings,
@@ -89,6 +104,7 @@ export function createInsightLlm(
     runs: store,
     budgets: store,
     ...(logger === undefined ? {} : { logger }),
+    ...(keys === undefined ? {} : { keys }),
   });
   return { gateway, runLog: gateway };
 }

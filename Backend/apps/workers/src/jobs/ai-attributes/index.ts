@@ -1,6 +1,6 @@
 import { SqlLlmStore } from "@adintel/llm-gateway";
 
-import { llmSettingsSource } from "../ai-insights";
+import { llmKeyStore, llmSettingsSource } from "../ai-insights";
 import { runAiAttributes, type AiAttributesDeps } from "./ai-attributes";
 import { loadAiAttributesConfig, loadAiAttributesEnv } from "./config";
 import { createAttributesGateway } from "./llm";
@@ -53,7 +53,13 @@ export function liveAiAttributesTick(
   logger: AiAttributesLogger,
 ): () => Promise<AiAttributesOutcome | AiAttributesIdle> {
   const settings = llmSettingsSource(pool, source);
-  const gateway = createAttributesGateway(new SqlLlmStore(pool), loadAiAttributesEnv(source), logger, settings);
+  const gateway = createAttributesGateway(
+    new SqlLlmStore(pool),
+    loadAiAttributesEnv(source),
+    logger,
+    settings,
+    llmKeyStore(pool, source),
+  );
   let idleNoticed = false;
   const deps: AiAttributesDeps = {
     store: new PgAiAttributeStore(pool),
@@ -66,7 +72,9 @@ export function liveAiAttributesTick(
   };
   return async () => {
     if (!(await gateway.configured())) {
-      if (!idleNoticed) logger.warn("ai-attributes idle: no LLM provider key in Settings or GEMINI/OPENAI_API_KEY");
+      if (!idleNoticed) {
+        logger.warn("ai-attributes idle: no LLM provider key in Settings, the AI key pool or GEMINI/OPENAI_API_KEY");
+      }
       idleNoticed = true;
       return { idle: "no_llm_provider" };
     }

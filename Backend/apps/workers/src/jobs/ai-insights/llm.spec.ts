@@ -1,11 +1,12 @@
 import { LlmConfigError, RefreshingLlmGateway } from "@adintel/llm-gateway";
 
 import { loadAiInsightsEnv } from "./config";
-import { createInsightLlm, gatewayConfigFor } from "./llm";
+import { createInsightLlm, gatewayConfigFor, llmKeyStore } from "./llm";
 import { INSIGHT_DRAFT_PROMPT_VERSION } from "./prompt";
 import { TEST_LLM_CONFIG } from "./testing/fixtures";
 
-import type { AiBudgetStore, AiRunStore } from "@adintel/llm-gateway";
+import type { AiBudgetStore, AiRunStore, LlmKeyStore } from "@adintel/llm-gateway";
+import type { Pool } from "pg";
 
 const store = {} as AiRunStore & AiBudgetStore;
 
@@ -63,9 +64,29 @@ describe("createInsightLlm", () => {
     expect(llm.gateway instanceof RefreshingLlmGateway && (await llm.gateway.configured())).toBe(true);
   });
 
+  it("takes a key that only exists in the AI key pool", async () => {
+    const pool = { pooledProviders: () => Promise.resolve(["gemini_gateway"]) } as unknown as LlmKeyStore;
+    const llm = createInsightLlm(store, {}, undefined, undefined, pool);
+    expect(llm.gateway instanceof RefreshingLlmGateway && (await llm.gateway.configured())).toBe(true);
+  });
+
   it("builds a gateway when a key exists", () => {
     const llm = createInsightLlm(store, { GEMINI_API_KEY: "AIzaSyTEST-key-0123456789" });
     expect(typeof llm.gateway.generate).toBe("function");
     expect(typeof llm.runLog.recordVerifierResult).toBe("function");
+  });
+});
+
+describe("llmKeyStore", () => {
+  const pool = { query: () => Promise.resolve({ rows: [] }) } as unknown as Pick<Pool, "query">;
+
+  it("has no pool to read without CREDENTIAL_ENCRYPTION_KEY, since the secrets cannot be decrypted", () => {
+    expect(llmKeyStore(pool, {})).toBeUndefined();
+    expect(llmKeyStore(pool, { CREDENTIAL_ENCRYPTION_KEY: "" })).toBeUndefined();
+  });
+
+  it("reads the pool once the encryption key is set", async () => {
+    const keys = llmKeyStore(pool, { CREDENTIAL_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64") });
+    await expect(keys?.pooledProviders()).resolves.toEqual([]);
   });
 });

@@ -8,6 +8,7 @@ import {
   type LlmCredentials,
   type LlmGateway,
   type LlmGatewayConfig,
+  type LlmKeyStore,
   type LlmProvider,
   type LlmSettingsSource,
   type VerifierRunLog,
@@ -78,6 +79,7 @@ export function createRecommendationLlm(
   store: AiRunStore & AiBudgetStore,
   env: ApiEnv,
   settings: LlmSettingsSource = emptyLlmSettingsSource,
+  keys?: LlmKeyStore,
 ): RecommendationLlm {
   const gateway = new RefreshingLlmGateway({
     source: settings,
@@ -86,6 +88,7 @@ export function createRecommendationLlm(
     runs: store,
     budgets: store,
     logger: nestLogger("LlmGateway"),
+    ...(keys === undefined ? {} : { keys }),
   });
   return { gateway, runLog: gateway };
 }
