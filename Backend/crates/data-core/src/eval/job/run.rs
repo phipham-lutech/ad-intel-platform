@@ -111,7 +111,7 @@ impl Sample {
     }
 }
 
-// The active Formula Version of the App and OS. With none, the App gets one built from its monetization and its own
+// The active Formula Version of the App and OS, or else the active default of the OS. With none, the App gets one built from its monetization and its own
 // scale (docs/specs/2026-12-17-campaign-evaluation-list.md), so every App with a monetization is evaluated. The
 // calibration reads Campaigns only: they have Adjust figures, and a Creative may share its Spend with them.
 async fn ensure_formula(

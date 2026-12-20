@@ -21,6 +21,7 @@ interface FormulaDrawerProps {
   onClose: () => void;
 }
 
+const NONE = "";
 const ALL = "all";
 
 export function FormulaDrawer({ initial, initialScope, stepUp, onClose }: FormulaDrawerProps) {
@@ -31,8 +32,10 @@ export function FormulaDrawer({ initial, initialScope, stepUp, onClose }: Formul
   const apps = useAllApps();
   const create = useCreateFormula(stepUp);
   const [values, setValues] = useState<FormulaFormValues>(initial);
-  const [appId, setAppId] = useState(initialScope.appId ?? ALL);
-  const [os, setOs] = useState<string>(initialScope.os ?? ALL);
+  const [appId, setAppId] = useState(initialScope.appId ?? (initialScope.os === null ? NONE : ALL));
+  const [defaultOs, setDefaultOs] = useState<string>(initialScope.os ?? NONE);
+  const [appError, setAppError] = useState(false);
+  const [osError, setOsError] = useState(false);
   const [errors, setErrors] = useState<FormulaFormErrors>({});
   const [submitError, setSubmitError] = useState<unknown>(null);
 
@@ -40,15 +43,23 @@ export function FormulaDrawer({ initial, initialScope, stepUp, onClose }: Formul
     setValues((current) => ({ ...current, [key]: value }));
   };
 
+  const selectedApp = (apps.data ?? []).find((app) => app.id === appId);
+  const isDefault = appId === ALL;
+  const scopeOs: Schemas["Os"] | null = isDefault
+    ? defaultOs === "android" || defaultOs === "ios"
+      ? defaultOs
+      : null
+    : (selectedApp?.os ?? null);
+
   const submit = (): void => {
     const next = validateFormula(values);
     setErrors(next);
     setSubmitError(null);
-    if (Object.keys(next).length > 0) return;
-    const body = buildFormulaBody(
-      { appId: appId === ALL ? null : appId, os: os === "ios" ? "ios" : os === "android" ? "android" : null },
-      values,
-    );
+    const missingApp = !isDefault && selectedApp === undefined;
+    setAppError(missingApp);
+    setOsError(scopeOs === null);
+    if (missingApp || scopeOs === null || Object.keys(next).length > 0) return;
+    const body = buildFormulaBody({ appId: isDefault ? null : (selectedApp?.id ?? null), os: scopeOs }, values);
     create.mutate(body, {
       onSuccess: () => {
         toast({ message: t("form.saved"), kind: "success" });
@@ -95,20 +106,32 @@ export function FormulaDrawer({ initial, initialScope, stepUp, onClose }: Formul
             label={t("form.app")}
             value={appId}
             options={[
+              { value: NONE, label: t("form.appPlaceholder") },
               { value: ALL, label: t("form.allApps") },
               ...(apps.data ?? []).map((app) => ({ value: app.id, label: app.name })),
             ]}
-            onChange={setAppId}
+            hint={isDefault ? t("form.allAppsHint") : undefined}
+            error={appError ? t("form.errors.appRequired") : undefined}
+            onChange={(value) => {
+              setAppId(value);
+              setAppError(false);
+            }}
           />
           <FormSelect
             label={t("form.os")}
-            value={os}
+            value={scopeOs ?? NONE}
+            hint={isDefault ? undefined : t("form.osHint")}
+            error={osError && scopeOs === null ? t("form.errors.osRequired") : undefined}
+            disabled={!isDefault}
             options={[
-              { value: ALL, label: t("form.allOs") },
+              { value: NONE, label: isDefault ? t("form.osChoose") : t("form.osPlaceholder") },
               { value: "android", label: tc("os.android") },
               { value: "ios", label: tc("os.ios") },
             ]}
-            onChange={setOs}
+            onChange={(value) => {
+              setDefaultOs(value);
+              setOsError(false);
+            }}
           />
         </fieldset>
         <fieldset className="flex flex-col gap-3">

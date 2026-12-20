@@ -8,7 +8,8 @@ export type FormulaOs = "android" | "ios";
 
 export interface FormulaRecord {
   readonly id: string;
-  readonly appId: string;
+  // Null for the default of an OS: it applies to every App of that OS that has no version of its own.
+  readonly appId: string | null;
   readonly os: FormulaOs;
   readonly weights: Readonly<Record<WeightKey, string>>;
   // Only the keys the stored row holds; the service fills the rest with the Evaluation defaults.
@@ -19,19 +20,20 @@ export interface FormulaRecord {
 }
 
 export interface FormulaWrite {
-  readonly appId: string;
+  readonly appId: string | null;
   readonly os: FormulaOs;
   readonly weights: Readonly<Record<WeightKey, string>>;
   readonly thresholds: Readonly<Record<ThresholdKey, string>>;
   readonly createdBy: string;
 }
 
-// One transaction around the Formula Versions of an App. lockApp serializes two activations for the same App, so the
-// one-active-per-App-and-OS index never turns a race into a server error.
+// One transaction around the Formula Versions of an App, or of the default of an OS when appId is null. lockScope
+// serializes two activations for the same App (or the same OS default), so the one-active-per-scope indexes never turn
+// a race into a server error.
 export interface FormulaTransaction {
-  lockApp(appId: string): Promise<void>;
+  lockScope(appId: string | null, os: FormulaOs): Promise<void>;
   lockFormula(id: string): Promise<FormulaRecord | null>;
-  retireActive(appId: string, os: FormulaOs): Promise<void>;
+  retireActive(appId: string | null, os: FormulaOs): Promise<void>;
   activate(id: string): Promise<FormulaRecord>;
 }
 

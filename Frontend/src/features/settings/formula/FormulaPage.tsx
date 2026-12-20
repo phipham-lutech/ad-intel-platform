@@ -58,6 +58,7 @@ export function FormulaPage() {
     () =>
       (row: Schemas["FormulaVersion"]): string => {
         if (row.app_id === null && row.os === null) return t("versions.scopeAll");
+        if (row.app_id === null && row.os !== null) return t("versions.scopeDefault", { os: tc(`os.${row.os}`) });
         return t("versions.scope", {
           app: row.app_id === null ? t("form.allApps") : appName(row.app_id),
           os: row.os === null ? t("form.allOs") : tc(`os.${row.os}`),

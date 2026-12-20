@@ -79,17 +79,17 @@ const formulaBodySchema = z.object({
 });
 
 export interface FormulaDraft {
-  readonly appId: string;
+  // Null for the default of an OS.
+  readonly appId: string | null;
   readonly os: "android" | "ios";
   readonly weights: Readonly<Record<WeightKey, string>>;
   readonly thresholds: Readonly<Record<ThresholdKey, string>>;
 }
 
-// The column holds a single Formula Version per App and OS, so a body that leaves either one out (the contract allows
-// null for a future default version) is refused instead of stored.
+// A Formula Version is for one App and OS, or for the default of one OS (app_id null). It is never for every OS: the
+// Gate days and the Score differ by platform, so a body without an OS is refused instead of stored.
 export function parseFormulaDraft(body: unknown): FormulaDraft {
   const parsed = parseBody(formulaBodySchema, body);
-  if (parsed.app_id === null) throw authErrors.validation("app_id");
   if (parsed.os === null) throw authErrors.validation("os");
   const { thresholds } = parsed;
   return {

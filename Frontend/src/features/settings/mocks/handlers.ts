@@ -544,6 +544,7 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
       const denied = needsStepUp();
       if (denied) return denied;
       const body = (await request.json()) as Schemas["FormulaVersionInput"];
+      if (body.os === null) return fail(400, "VALIDATION_FAILED", { field: "os" });
       const created: Schemas["FormulaVersion"] = {
         id: nextId(),
         app_id: body.app_id,

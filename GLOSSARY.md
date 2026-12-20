@@ -212,6 +212,11 @@ Từng là winner nhưng hiệu quả đang suy giảm liên tiếp.
 **Formula Version**:
 Bộ trọng số và ngưỡng Gate có phiên bản, áp dụng cho một App và OS.
 
+**OS Default Formula Version**:
+Formula Version không gắn App (`app_id` rỗng) mà gắn một OS: mọi App của OS đó chưa có version riêng sẽ chấm theo nó.
+Người vận hành tạo làm điểm khởi đầu rồi tạo version riêng cho từng App khi cần tinh chỉnh. Thứ tự áp dụng: version của
+chính App, rồi OS Default, rồi Default Formula Version hệ thống tự cấp.
+
 **Default Formula Version**:
 Formula Version hệ thống tự cấp cho một App và OS khi chưa có version active: trọng số theo monetization, ngưỡng Spend và
 Install theo quy mô Campaign của chính App (ADR 0013). Người dùng thay bằng version mới trong Settings.

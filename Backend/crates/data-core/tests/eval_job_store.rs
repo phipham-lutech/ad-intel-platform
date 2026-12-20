@@ -17,7 +17,7 @@ const APP_ID: &str = "00000000-0000-0000-0000-0000000000a1";
 const ACCOUNT_ID: &str = "00000000-0000-0000-0000-0000000000b1";
 const FORMULA_A: &str = "00000000-0000-0000-0000-0000000000f1";
 const FORMULA_B: &str = "00000000-0000-0000-0000-0000000000f2";
-const MIGRATIONS: [&str; 15] = [
+const MIGRATIONS: [&str; 16] = [
     "20261213000100_create_apps_and_ad_platforms.sql",
     "20261213000110_create_credentials_and_ad_accounts.sql",
     "20261213000120_create_creatives_and_platform_media.sql",
@@ -33,6 +33,7 @@ const MIGRATIONS: [&str; 15] = [
     "20261214170002_cat_005_rename_apps_bundle_id_to_store_id.sql",
     "20261215090001_rev_001_add_counted_revenue.sql",
     "20261217100001_eva_001_add_evaluation_opportunity.sql",
+    "20261221100003_formula_default_per_os.sql",
 ];
 const WEIGHTS: &str = r#"{"rev": 0.35, "acq": 0.20, "conv": 0.15, "ret": 0.10, "stab": 0.10, "trust": 0.10}"#;
 
@@ -615,6 +616,48 @@ async fn an_app_without_a_formula_version_gets_a_default_one_and_is_evaluated() 
         .await,
         5
     );
+    db.close().await;
+}
+
+#[tokio::test]
+async fn an_app_without_its_own_version_uses_the_default_of_its_os_and_its_own_version_wins() {
+    let Some(url) = database_url("os default formula") else {
+        return;
+    };
+    let db = Isolated::open(&url, "osdefault").await;
+    seed_base(&db.pool, "iaa").await;
+    seed_campaigns(&db.pool).await;
+    sqlx::query(
+        "INSERT INTO formula_versions (id, app_id, os, weights, thresholds, status) \
+         VALUES ($1::uuid, NULL, 'android', $2::jsonb, '{\"winner_min_days\": 7}'::jsonb, 'active')",
+    )
+    .bind(FORMULA_A)
+    .bind(WEIGHTS)
+    .execute(&db.pool)
+    .await
+    .unwrap();
+
+    let first = run(&db.pool, "2026-12-14").await;
+
+    assert_eq!(first.evaluations, 5);
+    assert_eq!(count(&db.pool, "SELECT count(*) FROM formula_versions").await, 1);
+    let used: i64 = sqlx::query_scalar("SELECT count(*) FROM evaluations WHERE formula_version_id = $1::uuid")
+        .bind(FORMULA_A)
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(used, 5);
+
+    seed_formula(&db.pool, FORMULA_B, r#"{"winner_min_days": 7, "good_score": 60}"#).await;
+    run(&db.pool, "2026-12-15").await;
+    let own: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM evaluations WHERE eval_date = '2026-12-15' AND formula_version_id = $1::uuid",
+    )
+    .bind(FORMULA_B)
+    .fetch_one(&db.pool)
+    .await
+    .unwrap();
+    assert_eq!(own, 5);
     db.close().await;
 }
 

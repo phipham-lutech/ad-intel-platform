@@ -12,7 +12,7 @@ import type { AppScope } from "../iam/rbac/app-scope";
 
 export interface FormulaView {
   id: string;
-  app_id: string;
+  app_id: string | null;
   os: "android" | "ios";
   weights: Record<string, string>;
   thresholds: Record<string, string | number>;
@@ -53,23 +53,26 @@ export class FormulaService {
   // A Formula Version is created as a draft and never edited: a change is a new version (FR-EVA-04).
   async createDraft(body: unknown, userId: string, scope: AppScope, audit: AuditRecorder): Promise<FormulaView> {
     const draft = parseFormulaDraft(body);
+    // The default of an OS reaches every App, so only a caller whose App Scope covers every App may write it.
     if (!scope.allows(draft.appId)) throw formulaErrors.appNotFound();
-    const appOs = await this.formulas.appOs(draft.appId);
-    if (appOs === null) throw formulaErrors.appNotFound();
-    if (appOs !== draft.os) throw authErrors.validation("os");
+    if (draft.appId !== null) {
+      const appOs = await this.formulas.appOs(draft.appId);
+      if (appOs === null) throw formulaErrors.appNotFound();
+      if (appOs !== draft.os) throw authErrors.validation("os");
+    }
     const created = toFormulaView(await this.formulas.createDraft({ ...draft, createdBy: userId }));
     audit({ permission: PERMISSION, entityId: created.id, before: null, after: created });
     return created;
   }
 
-  // The active version of the App and OS is retired in the same transaction, so there is never none or two.
+  // The active version of the App (or OS default) and OS is retired in the same transaction, so there is never two.
   async activate(id: string, scope: AppScope, audit: AuditRecorder): Promise<FormulaView> {
     const formulaId = parseId(id, "id");
     const { before, after } = await this.formulas.transaction(async (tx) => {
       const locked = await tx.lockFormula(formulaId);
       if (locked === null || !scope.allows(locked.appId)) throw formulaErrors.notFound();
       if (locked.status !== "draft") throw formulaErrors.notDraft(locked.status);
-      await tx.lockApp(locked.appId);
+      await tx.lockScope(locked.appId, locked.os);
       await tx.retireActive(locked.appId, locked.os);
       return { before: locked, after: await tx.activate(formulaId) };
     });

@@ -111,14 +111,34 @@ describe("formula versions API", () => {
       expect((await send({ ...THRESHOLDS, winner_min_spend_usd: "-1" })).status).toBe(400);
     });
 
-    it("needs an App and an OS, and the OS must be the App's OS", async () => {
+    it("needs an OS, and the OS must be the App's OS", async () => {
       const send = (overrides: Record<string, unknown>) =>
         t.request("POST", "/formula-versions", { headers: admin, payload: body(overrides) });
 
-      expect((await send({ app_id: null })).body).toEqual({ code: "VALIDATION_FAILED", params: { field: "app_id" } });
       expect((await send({ os: null })).body).toEqual({ code: "VALIDATION_FAILED", params: { field: "os" } });
       expect((await send({ os: "ios" })).body).toEqual({ code: "VALIDATION_FAILED", params: { field: "os" } });
       expect(await send({ app_id: UNKNOWN_ID })).toEqual({ status: 404, body: { code: "APP_NOT_FOUND" } });
+    });
+
+    it("stores the default of an OS when no App is given", async () => {
+      const response = await t.request("POST", "/formula-versions", {
+        headers: admin,
+        payload: body({ app_id: null, os: "ios" }),
+      });
+
+      expect(response.status).toBe(201);
+      expect(response.body).toMatchObject({ app_id: null, os: "ios", status: "draft" });
+    });
+
+    it("keeps the default of an OS from a caller whose App Scope is limited", async () => {
+      const scoped = await t.addUser("scoped", { roleCode: "admin", appIds: [appId] });
+
+      const response = await t.request("POST", "/formula-versions", {
+        headers: scoped,
+        payload: body({ app_id: null }),
+      });
+
+      expect(response).toEqual({ status: 404, body: { code: "APP_NOT_FOUND" } });
     });
 
     it("hides an App outside the caller's App Scope", async () => {
@@ -163,6 +183,24 @@ describe("formula versions API", () => {
         before: { status: "draft" },
         after: { status: "active" },
       });
+    });
+
+    it("replaces only the default of the same OS, never an App's own version", async () => {
+      const ownVersion = t.formulas.addFormula(appId, "android", "active");
+      const iosDefault = t.formulas.addFormula(null, "ios", "active");
+      const previous = t.formulas.addFormula(null, "android", "active");
+      const draft = t.formulas.addFormula(null, "android", "draft");
+      await t.stepUp(admin);
+
+      const response = await t.request("POST", `/formula-versions/${draft.id}/activate`, { headers: admin });
+
+      expect(response.status).toBe(200);
+      const status = (id: string): string | undefined => t.formulas.formulas.find((row) => row.id === id)?.status;
+      expect(status(previous.id)).toBe("retired");
+      expect(status(draft.id)).toBe("active");
+      expect(status(ownVersion.id)).toBe("active");
+      expect(status(iosDefault.id)).toBe("active");
+      expect(t.formulas.locks).toEqual(["default:android"]);
     });
 
     it("refuses a version that is already active or retired", async () => {

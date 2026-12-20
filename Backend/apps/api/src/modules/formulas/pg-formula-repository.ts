@@ -12,7 +12,7 @@ import type { Pool, PoolClient } from "pg";
 
 interface FormulaRow {
   id: string;
-  app_id: string;
+  app_id: string | null;
   os: FormulaOs;
   weights: Record<WeightKey, string>;
   thresholds: Partial<Record<ThresholdKey, string>>;
@@ -50,7 +50,11 @@ function numberObject(values: Readonly<Record<string, string>>): string {
 class PgFormulaTransaction implements FormulaTransaction {
   constructor(private readonly client: PoolClient) {}
 
-  async lockApp(appId: string): Promise<void> {
+  async lockScope(appId: string | null, os: FormulaOs): Promise<void> {
+    if (appId === null) {
+      await this.client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`formula-default:${os}`]);
+      return;
+    }
     await this.client.query("SELECT 1 FROM apps WHERE id = $1 FOR UPDATE", [appId]);
   }
 
@@ -63,9 +67,10 @@ class PgFormulaTransaction implements FormulaTransaction {
     return row === undefined ? null : toRecord(row);
   }
 
-  async retireActive(appId: string, os: FormulaOs): Promise<void> {
+  async retireActive(appId: string | null, os: FormulaOs): Promise<void> {
     await this.client.query(
-      "UPDATE formula_versions SET status = 'retired' WHERE app_id = $1 AND os = $2 AND status = 'active'",
+      "UPDATE formula_versions SET status = 'retired' " +
+        "WHERE app_id IS NOT DISTINCT FROM $1 AND os = $2 AND status = 'active'",
       [appId, os],
     );
   }
@@ -89,7 +94,7 @@ export class PgFormulaRepository implements FormulaRepository {
     const result = await this.pool.query<FormulaRow>(
       `SELECT ${COLUMNS} FROM formula_versions
        WHERE ${filter.clause}
-       ORDER BY (SELECT name FROM apps WHERE apps.id = formula_versions.app_id), os, created_at DESC, id`,
+       ORDER BY (SELECT name FROM apps WHERE apps.id = formula_versions.app_id) NULLS FIRST, os, created_at DESC, id`,
       filter.params,
     );
     return result.rows.map(toRecord);

@@ -26,7 +26,12 @@ export class MemoryFormulaStore {
     return app;
   }
 
-  addFormula(appId: string, os: FormulaOs, status: FormulaRecord["status"], overrides: Partial<FormulaRecord> = {}) {
+  addFormula(
+    appId: string | null,
+    os: FormulaOs,
+    status: FormulaRecord["status"],
+    overrides: Partial<FormulaRecord> = {},
+  ) {
     const record: FormulaRecord = {
       id: randomUUID(),
       appId,
@@ -71,8 +76,8 @@ export class MemoryFormulaStore {
   private async transaction<T>(work: (tx: FormulaTransaction) => Promise<T>): Promise<T> {
     const snapshot = [...this.formulas];
     const tx: FormulaTransaction = {
-      lockApp: (appId) => {
-        this.locks.push(appId);
+      lockScope: (appId, os) => {
+        this.locks.push(appId ?? `default:${os}`);
         return Promise.resolve();
       },
       lockFormula: (id) => Promise.resolve(this.formulas.find((formula) => formula.id === id) ?? null),

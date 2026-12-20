@@ -57,6 +57,7 @@ describe("settings formula versions", () => {
     await mountSettings("/settings/formula");
     await user.click(await screen.findByRole("button", { name: "Tạo version mới" }));
     const drawer = await screen.findByRole("dialog", { name: "Tạo Formula Version mới" });
+    await user.selectOptions(within(drawer).getByLabelText("App"), "Block Jewel Puzzle");
     const spend = within(drawer).getByLabelText("Spend tối thiểu (USD)");
     await user.clear(spend);
     await user.type(spend, "3500");
@@ -91,6 +92,7 @@ describe("settings formula versions", () => {
     await mountSettings("/settings/formula");
     await user.click(await screen.findByRole("button", { name: "Tạo version mới" }));
     let drawer = await screen.findByRole("dialog", { name: "Tạo Formula Version mới" });
+    await user.selectOptions(within(drawer).getByLabelText("App"), "Block Jewel Puzzle");
     await user.click(within(drawer).getByRole("button", { name: "Lưu bản nháp" }));
     await confirmStepUp(user);
     await screen.findByText("Đã lưu bản nháp Formula Version");
@@ -100,6 +102,7 @@ describe("settings formula versions", () => {
 
     await user.click(screen.getByRole("button", { name: "Tạo version mới" }));
     drawer = await screen.findByRole("dialog", { name: "Tạo Formula Version mới" });
+    await user.selectOptions(within(drawer).getByLabelText("App"), "Block Jewel Puzzle");
     await user.click(within(drawer).getByRole("button", { name: "Lưu bản nháp" }));
     await waitFor(() => {
       expect(screen.getAllByText("Đã lưu bản nháp Formula Version").length).toBeGreaterThan(0);
@@ -112,11 +115,40 @@ describe("settings formula versions", () => {
     await mountSettings("/settings/formula");
     await user.click(await screen.findByRole("button", { name: "Tạo version mới" }));
     const drawer = await screen.findByRole("dialog", { name: "Tạo Formula Version mới" });
+    await user.selectOptions(within(drawer).getByLabelText("App"), "Block Jewel Puzzle");
     await user.click(within(drawer).getByRole("button", { name: "Lưu bản nháp" }));
     const stepUp = await screen.findByRole("dialog", { name: "Xác thực lại" });
     await user.type(within(stepUp).getByLabelText("Mật khẩu"), "wrong");
     await user.click(within(stepUp).getByRole("button", { name: "Xác thực" }));
     expect(await within(stepUp).findByText(/Chưa xác thực được/)).toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: "Xác thực lại" })).toBeInTheDocument();
+  });
+
+  it("requires an App and sends its OS instead of an all-App scope", async () => {
+    const user = userEvent.setup();
+    await mountSettings("/settings/formula");
+    await user.click(await screen.findByRole("button", { name: "Tạo version mới" }));
+    const drawer = await screen.findByRole("dialog", { name: "Tạo Formula Version mới" });
+    await user.click(within(drawer).getByRole("button", { name: "Lưu bản nháp" }));
+    expect(within(drawer).getByText("Chọn App áp dụng")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Xác thực lại" })).not.toBeInTheDocument();
+  });
+
+  it("saves the default of an OS for every App once an OS is chosen", async () => {
+    const user = userEvent.setup();
+    await mountSettings("/settings/formula");
+    await user.click(await screen.findByRole("button", { name: "Tạo version mới" }));
+    const drawer = await screen.findByRole("dialog", { name: "Tạo Formula Version mới" });
+    const appSelect = within(drawer).getByLabelText("App");
+    await user.selectOptions(appSelect, "Mọi App (mặc định theo OS)");
+    expect(within(drawer).getByLabelText("OS")).toBeEnabled();
+    await user.click(within(drawer).getByRole("button", { name: "Lưu bản nháp" }));
+    expect(within(drawer).getByText("Chọn OS áp dụng")).toBeInTheDocument();
+    await user.selectOptions(within(drawer).getByLabelText("OS"), "iOS");
+    await user.click(within(drawer).getByRole("button", { name: "Lưu bản nháp" }));
+    await confirmStepUp(user);
+    expect(await screen.findByText("Đã lưu bản nháp Formula Version")).toBeInTheDocument();
+    const table = screen.getByRole("table", { name: "Các Formula Version" });
+    expect(await within(table).findByText("Mặc định · iOS")).toBeInTheDocument();
   });
 });

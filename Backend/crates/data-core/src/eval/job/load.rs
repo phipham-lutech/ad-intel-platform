@@ -129,7 +129,8 @@ pub struct FormulaRow {
     pub thresholds: Value,
 }
 
-// The Formula Version in force for an App and OS: the one with status active (at most one by a unique index).
+// The Formula Version in force for an App and OS: the App's own active one, else the active default of its OS (a version
+// with no App). Each is unique by an index, and the App's own wins by the ordering.
 pub async fn load_active_formula(
     connection: &mut PgConnection,
     app_id: &str,
@@ -137,7 +138,8 @@ pub async fn load_active_formula(
 ) -> Result<Option<FormulaRow>, LoadError> {
     let row: Option<(String, Value, Value)> = sqlx::query_as(
         "SELECT id::text, weights, thresholds FROM formula_versions \
-         WHERE app_id = $1::uuid AND os = $2 AND status = 'active'",
+         WHERE (app_id = $1::uuid OR app_id IS NULL) AND os = $2 AND status = 'active' \
+         ORDER BY app_id NULLS LAST LIMIT 1",
     )
     .bind(app_id)
     .bind(os.as_str())

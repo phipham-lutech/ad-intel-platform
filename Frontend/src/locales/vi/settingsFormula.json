@@ -14,6 +14,7 @@
       "actions": "Thao tác"
     },
     "scopeAll": "Mặc định (mọi App)",
+    "scopeDefault": "Mặc định · {{os}}",
     "systemPreset": "Preset hệ thống",
     "status": {
       "draft": "Nháp",
@@ -34,8 +35,13 @@
     "scope": "Áp dụng cho",
     "app": "App",
     "os": "OS",
-    "allApps": "Mọi App",
+    "allApps": "Mọi App (mặc định theo OS)",
+    "allAppsHint": "App nào chưa có version riêng sẽ dùng version này",
     "allOs": "Mọi OS",
+    "osChoose": "Chọn OS",
+    "appPlaceholder": "Chọn App",
+    "osPlaceholder": "Theo App đã chọn",
+    "osHint": "Mỗi App chỉ có một OS",
     "weightsTitle": "Trọng số Score",
     "weightsHint": "Tổng 6 trọng số phải bằng 1.00",
     "weightsSum": "Tổng hiện tại: {{sum}}",
@@ -61,6 +67,8 @@
       "good_score": "Good Score"
     },
     "errors": {
+      "appRequired": "Chọn App áp dụng",
+      "osRequired": "Chọn OS áp dụng",
       "weightRange": "Nhập số từ 0 đến 1",
       "weightSum": "Tổng trọng số phải bằng 1.00 (đang là {{sum}})",
       "integer": "Nhập số nguyên lớn hơn 0",
