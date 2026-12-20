@@ -227,13 +227,13 @@ function toKeyRecord(row: Readonly<Record<string, unknown>>): PoolKeyRecord[] {
   const status = row.status;
   const provider = row.provider;
   if (typeof status !== "string" || !KEY_STATUSES.includes(status as PoolKeyStatus)) return [];
-  if (provider !== "gemini" && provider !== "openai" && provider !== "anthropic") return [];
+  if (typeof provider !== "string" || !LLM_PROVIDERS.includes(provider as LlmProvider)) return [];
   const lastUsed = row.last_used_at;
   return [
     {
       id: String(row.id),
       label: String(row.label),
-      provider,
+      provider: provider as LlmProvider,
       status: status as PoolKeyStatus,
       cooldownUntil: row.cooldown_until instanceof Date ? row.cooldown_until : null,
       rpmLimit: Number(row.rpm_limit),
