@@ -25,6 +25,7 @@ describe("default roles", () => {
         "creatives.edit_attributes",
         "data_health.view",
         "data_health.release_hold",
+        "data_health.run_backfill",
         "campaigns.request_recommendation",
         "creatives.request_recommendation",
       ]),

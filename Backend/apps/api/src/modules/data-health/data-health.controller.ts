@@ -1,4 +1,4 @@
-import { Controller, HttpStatus, Param, Query } from "@nestjs/common";
+import { Body, Controller, HttpStatus, Param, Query } from "@nestjs/common";
 
 import { DataHealthService } from "./data-health.service";
 import { ContractTag, Endpoint } from "../../openapi/contract/endpoint";
@@ -10,12 +10,14 @@ import {
   DataHealthAlertQuery,
   DataHealthQuery,
   GapPage,
+  ReconcileQueued,
+  ReconciliationSummary,
 } from "../../openapi/contract/operations.contract";
 import { Audit } from "../iam/audit/audit.context";
 import { RequirePermission } from "../iam/rbac/access.decorators";
 import { CurrentAccess } from "../iam/rbac/current-access";
 
-import type { AlertView, GapView, HoldView } from "./data-health.service";
+import type { AlertView, GapView, HoldView, ReconciliationSummaryView } from "./data-health.service";
 import type { OffsetPage } from "./offset-cursor";
 import type { AuditRecorder } from "../iam/audit/audit.context";
 import type { AccessContext } from "../iam/rbac/access-context";
@@ -57,6 +59,31 @@ export class DataHealthController {
     @Audit() audit: AuditRecorder,
   ): Promise<HoldView> {
     return this.health.release(id, access.userId, audit);
+  }
+
+  @RequirePermission("data_health.view")
+  @Endpoint.get("reconciliation", {
+    operationId: "getReconciliationSummary",
+    summary: "Last reconciliation run and suspect hours",
+    response: ReconciliationSummary,
+  })
+  reconciliationSummary(): Promise<ReconciliationSummaryView> {
+    return this.health.reconciliationSummary();
+  }
+
+  @RequirePermission("data_health.run_backfill")
+  @Endpoint.post("reconcile", {
+    operationId: "runReconciliation",
+    summary: "Run the reconciliation now",
+    response: ReconcileQueued,
+    status: HttpStatus.ACCEPTED,
+  })
+  requestReconcile(
+    @Body() body: unknown,
+    @CurrentAccess() access: AccessContext,
+    @Audit() audit: AuditRecorder,
+  ): Promise<{ status: "queued" }> {
+    return this.health.requestReconcile(body, access.userId, audit);
   }
 
   @RequirePermission("data_health.view")

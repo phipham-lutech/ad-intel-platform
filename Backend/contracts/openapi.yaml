@@ -3799,6 +3799,64 @@ paths:
       summary: Missing or retrying hours
       tags:
         - data-health
+  /data-health/reconcile:
+    post:
+      operationId: runReconciliation
+      parameters: []
+      responses:
+        "202":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReconcileQueued"
+              example:
+                status: queued
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Run the reconciliation now
+      tags:
+        - data-health
+  /data-health/reconciliation:
+    get:
+      operationId: getReconciliationSummary
+      parameters: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReconciliationSummary"
+              example:
+                last_run_at: null
+                suspect_hours: 3
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Last reconciliation run and suspect hours
+      tags:
+        - data-health
   /formula-versions:
     get:
       operationId: listFormulaVersions
@@ -9236,6 +9294,31 @@ components:
       required:
         - action
         - evidence_ids
+    ReconcileQueued:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - queued
+      required:
+        - status
+    ReconciliationSummary:
+      type: object
+      properties:
+        last_run_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
+        suspect_hours:
+          type: number
+          minimum: 0
+          example: 3
+      required:
+        - last_run_at
+        - suspect_hours
     RecoveryCodes:
       type: object
       properties:

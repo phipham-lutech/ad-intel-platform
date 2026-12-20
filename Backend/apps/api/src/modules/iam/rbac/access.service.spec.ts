@@ -36,7 +36,7 @@ describe("AccessService", () => {
     const permissions = await service.effectivePermissions("admin");
     expect(permissions).not.toContain("users.manage");
     expect(permissions).toContain("users.view");
-    expect(permissions).toHaveLength(21);
+    expect(permissions).toHaveLength(22);
   });
 
   it("returns nothing for an unknown or disabled user", async () => {

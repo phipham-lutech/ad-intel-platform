@@ -12,6 +12,7 @@ import { TabPanel, Tabs } from "../../components/Tabs";
 import { useToast } from "../../components/Toast";
 
 import { useReleaseHold } from "./api";
+import { anomalyBlockingEnabled } from "./flags";
 import { formatDateTime, KIND_ACTIONS, KIND_ORDER, sortAlertRows, toRatio } from "./model";
 
 import type { DataTableColumn, DataTableSort } from "../../components/DataTable";
@@ -180,7 +181,7 @@ export function AlertsPanel({ rows, counts, status, errorCode, onRetry, activeKi
       align: "right",
       cell: (row) => {
         const action = KIND_ACTIONS[row.kind];
-        if (action === "release" && row.holdId !== null) {
+        if (action === "release" && row.holdId !== null && anomalyBlockingEnabled()) {
           return (
             <Button
               variant="primary"

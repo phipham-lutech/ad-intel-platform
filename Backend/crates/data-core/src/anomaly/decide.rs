@@ -63,6 +63,10 @@ pub fn decide(config: &AnomalyConfig, findings: &[Finding], prior: &[PriorHold])
             decision.release.push(hold.id);
         }
     }
+    // Not blocking: the findings above still become anomaly alerts, but the hour is written as its source returned it.
+    if !config.blocking {
+        decision.hold = false;
+    }
     decision
 }
 
@@ -97,7 +101,7 @@ mod tests {
 
     #[test]
     fn a_new_finding_creates_a_hold_and_blocks_the_write() {
-        let decision = decide(&AnomalyConfig::default(), &[finding(Rule::SpendSpike, "500")], &[]);
+        let decision = decide(&AnomalyConfig { blocking: true, ..AnomalyConfig::default() }, &[finding(Rule::SpendSpike, "500")], &[]);
         assert!(decision.hold);
         assert_eq!(decision.create, vec![finding(Rule::SpendSpike, "500")]);
         assert!(decision.refresh.is_empty() && decision.release.is_empty());
@@ -105,14 +109,14 @@ mod tests {
 
     #[test]
     fn no_finding_and_no_hold_is_a_plain_write() {
-        let decision = decide(&AnomalyConfig::default(), &[], &[]);
+        let decision = decide(&AnomalyConfig { blocking: true, ..AnomalyConfig::default() }, &[], &[]);
         assert!(!decision.hold && decision.create.is_empty() && decision.release.is_empty());
     }
 
     #[test]
     fn the_same_reading_on_the_next_pull_releases_the_open_hold_and_writes() {
         let held = [prior(1, Rule::SpendSpike, PriorStatus::Open, "500")];
-        let decision = decide(&AnomalyConfig::default(), &[finding(Rule::SpendSpike, "510")], &held);
+        let decision = decide(&AnomalyConfig { blocking: true, ..AnomalyConfig::default() }, &[finding(Rule::SpendSpike, "510")], &held);
         assert!(!decision.hold);
         assert_eq!(decision.release, vec![id(1)]);
         assert!(decision.create.is_empty() && decision.refresh.is_empty());
@@ -121,7 +125,7 @@ mod tests {
     #[test]
     fn a_different_anomalous_reading_keeps_the_hold_and_updates_it() {
         let held = [prior(1, Rule::SpendSpike, PriorStatus::Open, "500")];
-        let decision = decide(&AnomalyConfig::default(), &[finding(Rule::SpendSpike, "900")], &held);
+        let decision = decide(&AnomalyConfig { blocking: true, ..AnomalyConfig::default() }, &[finding(Rule::SpendSpike, "900")], &held);
         assert!(decision.hold);
         assert_eq!(decision.refresh, vec![(id(1), finding(Rule::SpendSpike, "900"))]);
         assert!(decision.release.is_empty() && decision.create.is_empty());
@@ -130,7 +134,7 @@ mod tests {
     #[test]
     fn a_back_to_normal_reading_releases_the_open_hold_and_writes() {
         let held = [prior(1, Rule::SpendSpike, PriorStatus::Open, "500")];
-        let decision = decide(&AnomalyConfig::default(), &[], &held);
+        let decision = decide(&AnomalyConfig { blocking: true, ..AnomalyConfig::default() }, &[], &held);
         assert!(!decision.hold);
         assert_eq!(decision.release, vec![id(1)]);
     }
@@ -139,7 +143,7 @@ mod tests {
     fn a_number_an_operator_already_released_is_not_held_again() {
         let released = [prior(1, Rule::SpendSpike, PriorStatus::Released, "500")];
         let decision = decide(
-            &AnomalyConfig::default(),
+            &AnomalyConfig { blocking: true, ..AnomalyConfig::default() },
             &[finding(Rule::SpendSpike, "505")],
             &released,
         );
@@ -151,7 +155,7 @@ mod tests {
     fn a_new_number_after_an_operator_release_is_held_again() {
         let released = [prior(1, Rule::SpendSpike, PriorStatus::Released, "500")];
         let decision = decide(
-            &AnomalyConfig::default(),
+            &AnomalyConfig { blocking: true, ..AnomalyConfig::default() },
             &[finding(Rule::SpendSpike, "2000")],
             &released,
         );
@@ -163,7 +167,7 @@ mod tests {
     fn one_blocking_rule_holds_the_hour_even_when_another_rule_is_settled() {
         let held = [prior(1, Rule::SpendSpike, PriorStatus::Open, "500")];
         let findings = [finding(Rule::SpendSpike, "505"), finding(Rule::LinkClickDrop, "3")];
-        let decision = decide(&AnomalyConfig::default(), &findings, &held);
+        let decision = decide(&AnomalyConfig { blocking: true, ..AnomalyConfig::default() }, &findings, &held);
         assert!(decision.hold);
         assert_eq!(decision.release, vec![id(1)]);
         assert_eq!(decision.create, vec![finding(Rule::LinkClickDrop, "3")]);

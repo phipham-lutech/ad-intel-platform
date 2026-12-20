@@ -7,8 +7,17 @@ import { formatClock } from "../../components/format";
 import { PageHeader } from "../../components/PageHeader";
 
 import { AlertsPanel } from "./AlertsPanel";
-import { MAX_PAGES, PAGE_LIMIT, useAnomalyHolds, useGaps, useHealthAlerts, useTrackedAccounts } from "./api";
+import {
+  MAX_PAGES,
+  PAGE_LIMIT,
+  useAnomalyHolds,
+  useGaps,
+  useHealthAlerts,
+  useReconciliationSummary,
+  useTrackedAccounts,
+} from "./api";
 import { buildAlertRows, buildHeatmap, countByKind, filterAlertsByPlatform, partialKinds } from "./model";
+import { RunReconcileButton } from "./RunReconcileButton";
 import { StatusStrip } from "./StatusStrip";
 import { WatermarkHeatmap } from "./WatermarkHeatmap";
 
@@ -43,6 +52,7 @@ export function DataHealthPage() {
   const holds = useAnomalyHolds(platform);
   const alerts = useHealthAlerts();
   const accounts = useTrackedAccounts(platform);
+  const reconciliation = useReconciliationSummary();
 
   const gapList = gaps.data?.items;
   const holdList = holds.data?.items;
@@ -93,10 +103,13 @@ export function DataHealthPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader
-        title={t("title")}
-        meta={[t("window"), t("heatmapWindow"), ...(clock === null ? [] : [t("updated", { time: clock })])]}
-      />
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <PageHeader
+          title={t("title")}
+          meta={[t("window"), t("heatmapWindow"), ...(clock === null ? [] : [t("updated", { time: clock })])]}
+        />
+        <RunReconcileButton />
+      </div>
       <StatusStrip
         counts={listsReady ? counts : null}
         partial={partial}
@@ -107,6 +120,9 @@ export function DataHealthPage() {
         onRetry={refetchLists}
         activeKind={activeKind}
         onSelectKind={setActiveKind}
+        reconciliation={reconciliation.data === undefined
+          ? undefined
+          : { lastRunAt: reconciliation.data.last_run_at, suspectHours: reconciliation.data.suspect_hours }}
       />
       {platform === "all" ? null : <p className="-mt-2 text-caption text-foreground-muted">{t("globalNote")}</p>}
       <AlertsPanel

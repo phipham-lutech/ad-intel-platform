@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { cn } from "../../components/cn";
 import { ErrorState } from "../../components/ErrorState";
+import { formatClock } from "../../components/format";
 import { Skeleton } from "../../components/Skeleton";
 import { Tooltip } from "../../components/Tooltip";
 
@@ -20,6 +21,7 @@ interface StatusStripProps {
   onRetry: () => void;
   activeKind: AlertKind | null;
   onSelectKind: (kind: AlertKind | null) => void;
+  reconciliation?: { lastRunAt: string | null; suspectHours: number } | undefined;
 }
 
 export function StatusStrip({
@@ -32,6 +34,7 @@ export function StatusStrip({
   onRetry,
   activeKind,
   onSelectKind,
+  reconciliation,
 }: StatusStripProps) {
   const { t } = useTranslation("data-health");
   if (failed) {
@@ -115,6 +118,18 @@ export function StatusStrip({
             </li>
           );
         })}
+        <li data-testid="health-suspect" className="block px-4 pt-1 pb-3.5">
+          <span className="num block text-left text-kpi">
+            {reconciliation === undefined ? "—" : String(reconciliation.suspectHours)}
+          </span>
+          <span className="mt-0.5 block text-caption font-normal text-foreground-muted">{t("strip.suspectHours")}</span>
+        </li>
+        <li data-testid="health-reconcile" className="block px-4 pt-1 pb-3.5">
+          <span className="num block text-left text-kpi">
+            {reconciliation?.lastRunAt == null ? t("strip.neverRun") : (formatClock(reconciliation.lastRunAt) ?? t("strip.neverRun"))}
+          </span>
+          <span className="mt-0.5 block text-caption font-normal text-foreground-muted">{t("strip.lastReconcile")}</span>
+        </li>
       </ul>
     </div>
   );

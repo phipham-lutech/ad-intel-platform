@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AppProviders } from "../../app/AppProviders";
 import { handlers } from "../../app/mocks/handlers";
@@ -49,6 +49,14 @@ const waitForRows = async () => {
 const stripCell = (kind: string) => screen.getByTestId(`health-${kind}`);
 
 describe("status strip", () => {
+  it("shows the suspect hour count and the last reconciliation time", async () => {
+    await mount();
+    await waitFor(() => {
+      expect(within(screen.getByTestId("health-suspect")).getByText("3")).toBeInTheDocument();
+    });
+    expect(within(screen.getByTestId("health-reconcile")).queryByText("Chưa chạy")).not.toBeInTheDocument();
+  });
+
   it("shows the open count of every health signal from the API", async () => {
     await mount();
     await waitFor(() => {
@@ -109,6 +117,15 @@ describe("status strip", () => {
 });
 
 describe("alert table", () => {
+  // The Release action only exists when the backend blocks holds (VITE_ANOMALY_BLOCKING=true).
+  // These tests cover that path.
+  beforeEach(() => {
+    vi.stubEnv("VITE_ANOMALY_BLOCKING", "true");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("lists holds, gaps and other alerts with a detail line and an action each", async () => {
     await mount();
     await waitForRows();

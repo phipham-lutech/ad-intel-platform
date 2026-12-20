@@ -90,3 +90,35 @@ pub(super) async fn upsert(
     .await?;
     Ok(())
 }
+
+// Marks the slots the anomaly rules fired on (suspect) and clears the mark on the slots this batch wrote without a
+// finding. The hour itself was written already: the mark only asks for a later re-pull and a reconciliation.
+pub(super) async fn mark_suspect(
+    conn: &mut PgConnection,
+    stamp: &Stamp<'_>,
+    suspicious: &[ReportingSlot],
+    clean: &[ReportingSlot],
+) -> Result<(), sqlx::Error> {
+    for (slots, value) in [(suspicious, true), (clean, false)] {
+        if slots.is_empty() {
+            continue;
+        }
+        let (dates, hours) = slot_arrays(slots);
+        sqlx::query(
+            "UPDATE ingestion_watermarks m SET suspect = $7, suspect_checked_at = $8 \
+             FROM unnest($4::date[], $5::smallint[]) AS s(d, h) \
+             WHERE m.source = $1 AND m.account_ref = $2 AND m.kind = $6 \
+               AND m.reporting_date = s.d AND m.reporting_hour = s.h AND m.suspect IS DISTINCT FROM $7",
+        )
+        .bind(stamp.source)
+        .bind(stamp.ad_account_id.to_string())
+        .bind(&dates)
+        .bind(&hours)
+        .bind(KIND)
+        .bind(value)
+        .bind(stamp.fetched_at)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}

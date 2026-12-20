@@ -97,6 +97,26 @@ suite("data health against real Postgres and Redis", () => {
     await lock.release();
   });
 
+  it("reports suspect hours of tracked accounts and the last reconciliation run", async () => {
+    const accountId = await addAccount();
+    await pool.query(
+      `INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind, status, suspect)
+       VALUES ('meta', $1, '2026-12-12', 9, 'delivery', 'ok', true),
+              ('meta', $1, '2026-12-12', 10, 'delivery', 'ok', false)`,
+      [accountId],
+    );
+    const before = await new PgDataHealthRepository(pool).reconciliationSummary();
+    expect(before.suspectHours).toBeGreaterThanOrEqual(1);
+
+    await pool.query(
+      "INSERT INTO reconciliation_runs (window_from, window_to, compared, changed, skipped) VALUES ('2026-12-05', '2026-12-11', 7, 0, 0)",
+    );
+    const after = await new PgDataHealthRepository(pool).reconciliationSummary();
+    expect(after.lastRunAt).not.toBeNull();
+    expect(Date.parse(after.lastRunAt ?? "")).toBeLessThanOrEqual(Date.now());
+    await pool.query("DELETE FROM reconciliation_runs WHERE window_from = '2026-12-05' AND window_to = '2026-12-11'");
+  });
+
   it("lists only pending and retried hours of tracked Ad Accounts, newest first, with the account name", async () => {
     const tracked = await addAccount();
     const untracked = await addAccount(false);

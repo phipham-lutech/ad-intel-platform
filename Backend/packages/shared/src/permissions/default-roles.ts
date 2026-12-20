@@ -20,6 +20,7 @@ const OPERATOR = inCatalogOrder([
   ...VIEWER,
   "data_health.view",
   "data_health.release_hold",
+  "data_health.run_backfill",
   "insights.review",
   "creatives.edit_attributes",
   "creatives.merge_split",

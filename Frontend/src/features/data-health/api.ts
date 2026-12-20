@@ -117,4 +117,22 @@ export const useReleaseHold = (): UseMutationResult<Schemas["AnomalyHold"], ApiE
   });
 };
 
+export const useReconciliationSummary = (): UseQueryResult<Schemas["ReconciliationSummary"], ApiError> =>
+  useQuery<Schemas["ReconciliationSummary"], ApiError>({
+    queryKey: [DATA_HEALTH_KEY, "reconciliation"],
+    queryFn: async () => unwrap(await getClient().GET("/data-health/reconciliation")),
+    ...REFRESH,
+  });
+
+// Queues a reconciliation pass on the worker. The worker picks it up within a minute, so the list refreshes after it.
+export const useRunReconcile = (): UseMutationResult<{ status: "queued" }, ApiError, undefined> => {
+  const queryClient = useQueryClient();
+  return useMutation<{ status: "queued" }, ApiError, undefined>({
+    mutationFn: async () => unwrap(await getClient().POST("/data-health/reconcile")),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: [DATA_HEALTH_KEY] });
+    },
+  });
+};
+
 export { ApiError };

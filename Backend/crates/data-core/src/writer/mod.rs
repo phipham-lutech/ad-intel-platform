@@ -156,6 +156,12 @@ impl PgWriter {
         facts::unstage_slots(&mut tx, batch_id, &sorted(&held)).await?;
         report.held_slots = held.len();
         watermark::upsert(&mut tx, &stamp, &live, &held).await?;
+        // Not blocking: a rule that fired still writes the hour, but the hour is marked suspect for a re-pull and a
+        // reconciliation. An hour the batch wrote with no finding clears a earlier mark.
+        let fired = |d: &anomaly::SlotDecision| !d.create.is_empty() || !d.refresh.is_empty();
+        let suspicious: Vec<ReportingSlot> = decisions.iter().filter(|(_, d)| fired(d)).map(|(s, _)| *s).collect();
+        let clean: Vec<ReportingSlot> = live.iter().copied().filter(|s| !decisions.get(s).is_some_and(fired)).collect();
+        watermark::mark_suspect(&mut tx, &stamp, &suspicious, &clean).await?;
         anomaly::record(&mut tx, scope, &decisions).await?;
         let written: Vec<ReportingSlot> = live.iter().copied().filter(|slot| !held.contains(slot)).collect();
         anomaly::holds::resolve_alerts_for_slots(&mut tx, scope, &written).await?;

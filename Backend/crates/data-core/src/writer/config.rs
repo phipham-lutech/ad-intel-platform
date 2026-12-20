@@ -21,6 +21,19 @@ where
         .unwrap_or(DEFAULT_REVISION_WINDOW_DAYS)
 }
 
+// ANOMALY_BLOCKING=true holds a suspicious Reporting Hour out of the facts until an operator releases it. Anything else,
+// or no value, writes the hour as its source returned it and only raises the alert.
+pub const ANOMALY_BLOCKING_ENV: &str = "ANOMALY_BLOCKING";
+
+pub fn anomaly_blocking_from<F>(lookup: F) -> bool
+where
+    F: Fn(&str) -> Option<String>,
+{
+    lookup(ANOMALY_BLOCKING_ENV)
+        .map(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "true" | "1"))
+        .unwrap_or(false)
+}
+
 pub fn system_clock() -> Clock {
     Arc::new(Utc::now)
 }
@@ -38,8 +51,12 @@ pub struct WriterConfig {
 
 impl WriterConfig {
     pub fn from_env() -> Self {
+        let lookup = |key: &str| std::env::var(key).ok();
+        let mut anomaly = AnomalyConfig::default();
+        anomaly.blocking = anomaly_blocking_from(lookup);
         Self {
-            revision_window_days: revision_window_days_from(|key| std::env::var(key).ok()),
+            anomaly,
+            revision_window_days: revision_window_days_from(lookup),
             ..Self::default()
         }
     }

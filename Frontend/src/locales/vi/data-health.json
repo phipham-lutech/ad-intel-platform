@@ -17,7 +17,10 @@
       "enrichment_down": "Nguồn đặc điểm Creative từ Ads Management không phản hồi"
     },
     "partial": "{{count}}+",
-    "partialNote": "Chỉ tải {{count}} mục đầu tiên, số thực tế có thể lớn hơn"
+    "partialNote": "Chỉ tải {{count}} mục đầu tiên, số thực tế có thể lớn hơn",
+    "suspectHours": "Giờ đang suspect",
+    "lastReconcile": "Đối soát lần cuối",
+    "neverRun": "Chưa chạy"
   },
   "kind": {
     "gap": "Gap",
@@ -96,5 +99,10 @@
   "errorTitle": "Không tải được dữ liệu",
   "updated": "Cập nhật {{time}}",
   "heatmapWindow": "Heatmap 48 giờ · UTC+7",
-  "globalNote": "Orphan Campaign, Unmapped Campaign, FX provisional và Enrichment không lọc theo Ad Platform"
+  "globalNote": "Orphan Campaign, Unmapped Campaign, FX provisional và Enrichment không lọc theo Ad Platform",
+  "reconcile": {
+    "run": "Chạy bù ngay",
+    "queued": "Đã đưa lệnh đối soát vào hàng đợi, sẽ chạy trong vài phút",
+    "failed": "Không chạy được đối soát: {{reason}}"
+  }
 }

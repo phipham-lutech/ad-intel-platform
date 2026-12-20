@@ -8,6 +8,8 @@ import type {
   DiscoveredAccount,
   DiscoveryCredential,
   GapHour,
+  ReconciliationRun,
+  SuspectHour,
   SavedAccount,
   SchedulerStore,
   TrackedAccount,
@@ -136,6 +138,36 @@ export class MemorySchedulerStore implements SchedulerStore {
     return [...this.watermarks.values()].filter(
       (row) => tracked.has(row.adAccountId) && row.reportingDate >= from && row.reportingDate <= to,
     );
+  }
+
+  readonly suspects: SuspectHour[] = [];
+  readonly reconciliations: ReconciliationRun[] = [];
+
+  suspectHours(): Promise<SuspectHour[]> {
+    return Promise.resolve([...this.suspects]);
+  }
+
+  readonly reconcileRequests: { id: string; adAccountId: string | null; status: string; error: string | null }[] = [];
+
+  claimReconcileRequest(): Promise<{ id: string; adAccountId: string | null } | null> {
+    const next = this.reconcileRequests.find((request) => request.status === "queued");
+    if (next === undefined) return Promise.resolve(null);
+    next.status = "running";
+    return Promise.resolve({ id: next.id, adAccountId: next.adAccountId });
+  }
+
+  finishReconcileRequest(id: string, status: "done" | "failed", error: string | null): Promise<void> {
+    const request = this.reconcileRequests.find((item) => item.id === id);
+    if (request !== undefined) {
+      request.status = status;
+      request.error = error;
+    }
+    return Promise.resolve();
+  }
+
+  recordReconciliation(run: ReconciliationRun): Promise<void> {
+    this.reconciliations.push(run);
+    return Promise.resolve();
   }
 
   markGapHours(gaps: readonly GapHour[]): Promise<void> {

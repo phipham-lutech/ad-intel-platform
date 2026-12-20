@@ -57,7 +57,15 @@ export class MemoryDataHealthStore {
     listHolds: (filter) => Promise.resolve(this.pageOf(this.filterHolds(filter), filter)),
     listAlerts: (filter) => Promise.resolve(this.pageOf(this.filterAlerts(filter), filter)),
     transaction: (work) => this.transaction(work),
+    reconciliationSummary: () => Promise.resolve({ lastRunAt: null, suspectHours: 0 }),
+    queueReconcile: (requestedBy, adAccountId) => {
+      if (this.reconcileQueued) return Promise.resolve(false);
+      this.reconcileQueued = { requestedBy, adAccountId };
+      return Promise.resolve(true);
+    },
   };
+
+  reconcileQueued: { requestedBy: string; adAccountId: string | null } | null = null;
 
   private pageOf<T>(rows: T[], page: { offset: number; limit: number }): T[] {
     return rows.slice(page.offset, page.offset + page.limit);

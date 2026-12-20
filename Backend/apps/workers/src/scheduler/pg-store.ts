@@ -8,7 +8,9 @@ import type {
   DiscoveredAccount,
   DiscoveryCredential,
   GapHour,
+  ReconciliationRun,
   SavedAccount,
+  SuspectHour,
   SchedulerStore,
   TrackedAccount,
   WatermarkStatus,
@@ -85,6 +87,62 @@ export class PgSchedulerStore implements SchedulerStore {
       status: row.status,
       hourlyUnavailable: row.hourly_unavailable,
     }));
+  }
+
+  async suspectHours(from: string, to: string): Promise<SuspectHour[]> {
+    const result = await this.pool.query<{
+      id: string;
+      platform_code: string;
+      external_id: string;
+      credential_id: string;
+      reporting_date: string;
+      reporting_hour: number;
+    }>(
+      `SELECT a.id, a.platform_code, a.external_id, a.credential_id,
+              w.reporting_date::text AS reporting_date, w.reporting_hour::int AS reporting_hour
+       FROM ingestion_watermarks w
+       JOIN ad_accounts a ON a.id = w.ad_account_id AND a.is_tracked
+       WHERE w.kind = 'delivery' AND w.source = a.platform_code AND w.suspect
+         AND w.reporting_date BETWEEN $1::date AND $2::date
+       ORDER BY w.reporting_date DESC, w.reporting_hour DESC`,
+      [from, to],
+    );
+    return result.rows.map((row) => ({
+      account: {
+        id: row.id,
+        platform: row.platform_code,
+        externalId: row.external_id,
+        credentialId: row.credential_id,
+      },
+      reportingDate: row.reporting_date,
+      reportingHour: row.reporting_hour,
+    }));
+  }
+
+  async claimReconcileRequest(): Promise<{ id: string; adAccountId: string | null } | null> {
+    const result = await this.pool.query<{ id: string; ad_account_id: string | null }>(
+      `UPDATE reconcile_requests SET status = 'running', started_at = now()
+       WHERE id = (SELECT id FROM reconcile_requests WHERE status = 'queued' ORDER BY requested_at
+                   FOR UPDATE SKIP LOCKED LIMIT 1)
+       RETURNING id, ad_account_id`,
+    );
+    const row = result.rows[0];
+    return row === undefined ? null : { id: row.id, adAccountId: row.ad_account_id };
+  }
+
+  async finishReconcileRequest(id: string, status: "done" | "failed", error: string | null): Promise<void> {
+    await this.pool.query(
+      `UPDATE reconcile_requests SET status = $2, finished_at = now(), error = $3 WHERE id = $1`,
+      [id, status, error],
+    );
+  }
+
+  async recordReconciliation(run: ReconciliationRun): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO reconciliation_runs (window_from, window_to, compared, changed, skipped, max_delta)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [run.windowFrom, run.windowTo, run.compared, run.changed, run.skipped, run.maxDelta],
+    );
   }
 
   async markGapHours(gaps: readonly GapHour[]): Promise<void> {
