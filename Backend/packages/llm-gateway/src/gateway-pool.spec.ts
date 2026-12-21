@@ -1,3 +1,4 @@
+import { OpenAiAdapter } from "./adapters/openai";
 import { LlmProviderError } from "./errors";
 import { DefaultLlmGateway } from "./gateway";
 import { LlmKeySecretError } from "./key-store";
@@ -194,5 +195,45 @@ describe("DefaultLlmGateway với kho key", () => {
     await expect(gw.generate(request)).rejects.toThrow();
     expect(used).toEqual(["A"]);
     expect(store.failures).toEqual([]);
+  });
+
+  it("OpenAI từ chối video: không cooldown khoá, chuyển sang Gemini mà không đổi khoá", async () => {
+    const used: string[] = [];
+    let openAiNetworkCalls = 0;
+    const store = new FakeKeyStore([record("o1", { provider: "openai" }), record("g1")], {
+      o1: { provider: "openai", apiKey: "O" },
+      g1: gemini("A"),
+    });
+    const geminiAdapter = behaviorAdapter({}, used);
+    const adapterFor = (credentials: KeyCredentials): LlmProviderAdapter =>
+      credentials.provider === "openai"
+        ? new OpenAiAdapter({
+            apiKey: credentials.apiKey,
+            fetch: () => {
+              openAiNetworkCalls += 1;
+              return Promise.reject(new Error("must not be called"));
+            },
+          })
+        : geminiAdapter(credentials);
+    const ledger = new InMemoryLlmLedger();
+    ledger.setDailyLimit("INSIGHT_DRAFT", "10");
+    const gw = new DefaultLlmGateway({
+      config: TEST_CONFIG,
+      adapters: [],
+      runs: ledger,
+      budgets: ledger,
+      keys: store,
+      adapterForKey: adapterFor,
+      pooledProviders: ["gemini", "openai"],
+      now: () => NOW,
+    });
+    const input = { user: "u", videos: [{ mimeType: "video/mp4", dataBase64: "VklE" }] };
+    const result = await gw.generate({ ...request, purpose: "INSIGHT_DRAFT", input });
+    expect(result.usage.provider).toBe("gemini");
+    expect(openAiNetworkCalls).toBe(0);
+    expect(used).toEqual(["A"]);
+    expect(store.failures).toEqual([
+      { keyId: "o1", write: { status: null, cooldownUntil: null, errorCode: "model_unavailable" } },
+    ]);
   });
 });

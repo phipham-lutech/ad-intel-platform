@@ -1,5 +1,5 @@
 import { LlmBudgetExceededError, LlmUnavailableError } from "./errors";
-import { createLlmGateway } from "./gateway";
+import { createLlmGateway, estimateInputTokens } from "./gateway";
 import { InMemoryLlmLedger } from "./memory-ledger";
 import { GEMINI_KEY, OPENAI_KEY, TEST_CONFIG, answerSchema, capturingLogger, fakeProviders } from "./test-support";
 
@@ -92,6 +92,20 @@ describe("LlmGateway.generate", () => {
     await gateway.generate({ ...request, purpose: "INSIGHT_DRAFT", input });
     expect(JSON.stringify(providers.calls[0]?.body)).toContain('"inlineData":{"mimeType":"image/png","data":"QUJD"}');
     expect(JSON.stringify(providers.calls[1]?.body)).toContain("data:image/png;base64,QUJD");
+  });
+
+  it("gửi video cho Gemini; OpenAI từ chối video trước khi gọi mạng nên gateway chuyển sang fallback", async () => {
+    const providers = fakeProviders();
+    const input = { user: "u", videos: [{ mimeType: "video/mp4", dataBase64: "VklE" }] };
+    const { gateway, ledger } = build(providers);
+    const result = await gateway.generate({ ...request, purpose: "INSIGHT_DRAFT", input });
+    expect(result.usage).toMatchObject({ provider: "gemini", attempts: 2 });
+    expect(ledger.runs.map((run) => [run.provider, run.costUsd])).toEqual([
+      ["openai", "0.000000"],
+      ["gemini", expect.any(String)],
+    ]);
+    expect(providers.calls).toHaveLength(1);
+    expect(JSON.stringify(providers.calls[0]?.body)).toContain('"inlineData":{"mimeType":"video/mp4","data":"VklE"}');
   });
 
   it("provider chính lỗi 5xx -> fallback, ai_runs ghi cả hai attempt", async () => {
@@ -239,5 +253,21 @@ describe("LlmGateway.generate", () => {
     const result = await gateway.generate(request);
     await gateway.recordVerifierResult(result.usage.runId, "rejected");
     expect(ledger.runs[0]?.verifierResult).toBe("rejected");
+  });
+});
+
+describe("estimateInputTokens", () => {
+  it("keeps the text count for input without a video", () => {
+    const input = { system: "sys", user: "hello", images: [{ mimeType: "image/png", dataBase64: "QUJD".repeat(100) }] };
+    expect(estimateInputTokens(input)).toBe(Math.ceil(JSON.stringify(input).length / 4));
+  });
+
+  it("prices a video by its file size, not by its base64 text", () => {
+    const bytes = 560_000;
+    const dataBase64 = "A".repeat((bytes / 3) * 4);
+    const withVideo = estimateInputTokens({ user: "u", videos: [{ mimeType: "video/mp4", dataBase64 }] });
+    const without = estimateInputTokens({ user: "u" });
+    expect(withVideo - without).toBe(Math.ceil(bytes / 280));
+    expect(withVideo).toBeLessThan(Math.ceil(dataBase64.length / 4) / 10);
   });
 });

@@ -25,10 +25,16 @@ export interface LlmImage {
   readonly dataBase64: string;
 }
 
+export interface LlmVideo {
+  readonly mimeType: string;
+  readonly dataBase64: string;
+}
+
 export interface LlmInput {
   readonly system?: string;
   readonly user: string;
   readonly images?: readonly LlmImage[];
+  readonly videos?: readonly LlmVideo[];
 }
 
 export interface LlmOutputSchema<T> {

@@ -19,6 +19,7 @@ import type {
   LlmGateway,
   LlmGenerateRequest,
   LlmGenerateResult,
+  LlmInput,
   LlmLogger,
   LlmOutputSchema,
   LlmProvider,
@@ -30,6 +31,20 @@ const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Ước lượng token đầu vào: khoảng 4 ký tự mỗi token. Chỉ dùng để chặn TPM sớm, không dùng để tính chi phí.
 const CHARS_PER_TOKEN = 4;
+// A 480p H.264 clip costs about one input token per 280 bytes; its base64 must not be counted as text.
+const VIDEO_BYTES_PER_TOKEN = 280;
+
+// Input tokens used to pick a key. Images keep the old text count (their base64 is part of the JSON); videos are
+// priced by file size instead, since base64 characters would overstate them by a wide margin.
+export function estimateInputTokens(input: LlmInput): number {
+  const { videos, ...rest } = input;
+  const text = Math.ceil(JSON.stringify(rest).length / CHARS_PER_TOKEN);
+  const media = (videos ?? []).reduce(
+    (sum, video) => sum + Math.ceil((video.dataBase64.length * 3) / 4 / VIDEO_BYTES_PER_TOKEN),
+    0,
+  );
+  return text + media;
+}
 
 // Ngày ngân sách theo giờ UTC+7 (spec §3: mọi mốc thời gian là Asia/Ho_Chi_Minh).
 export function budgetDayStart(now: Date): Date {
@@ -196,7 +211,7 @@ export class DefaultLlmGateway implements LlmGateway {
     const keys = this.keys;
     const adapterForKey = this.adapterForKey;
     if (keys === undefined || adapterForKey === undefined) return null;
-    const estTokens = Math.ceil(JSON.stringify(request.input).length / CHARS_PER_TOKEN) + purposeConfig.maxTokens;
+    const estTokens = estimateInputTokens(request.input) + purposeConfig.maxTokens;
     const exclude = new Set<string>();
     const retried = new Set<string>();
     let retryKeyId: string | null = null;

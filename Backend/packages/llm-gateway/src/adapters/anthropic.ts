@@ -142,6 +142,9 @@ export class AnthropicAdapter implements LlmProviderAdapter {
   }
 
   async call(params: ProviderCallParams): Promise<ProviderCallResult> {
+    // Messages takes no video. Not a key problem, so the gateway moves on to the next target without a
+    // cooldown; HTTP_4XX keeps the reason inside the llm_key_attempts check.
+    if ((params.input.videos ?? []).length > 0) throw new LlmProviderError("HTTP_4XX", 400);
     const content: unknown[] = [];
     for (const image of params.input.images ?? []) {
       content.push({ type: "image", source: { type: "base64", media_type: image.mimeType, data: image.dataBase64 } });
