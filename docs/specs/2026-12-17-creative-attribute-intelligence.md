@@ -12,6 +12,14 @@ Ngày: 2026-12-17 · Trạng thái: Draft · Liên quan: GLOSSARY (Tri thức Cr
 
 ## 2. Hiện trạng (đã kiểm chứng trong code)
 
+> **Cập nhật 2026-12-21.** Bảng dưới là hiện trạng lúc viết spec. Đối chiếu lại với code: dòng 1 đến 7 đã được xử lý
+> (`ai-attributes` chạy trên queue riêng mỗi 5 phút, prompt `attrs-v3` nhận thumbnail hoặc video facts kèm tên
+> Creative, phân tích lại theo `prompt_version`, có cột `creative_ai_analyses.summary`, Naming bỏ hậu tố ` (n)` và đọc
+> token `NxM`, có Attribute `character`, `enrichment-sync` và `enrichment-apply` đã đăng ký). Dòng 8 chưa kiểm tra lại.
+> Điểm nghẽn còn lại là độ phủ video facts: giá trị đọc từ một thumbnail bị chặn confidence tối đa 0.50 nên không
+> bao giờ đạt ngưỡng 0.9 của Lift, Attribute Performance và Winning Pattern.
+
+
 | # | Vấn đề | Chỗ | Hệ quả |
 |---|---|---|---|
 | 1 | Job `ai-attributes` chưa nối vào workers (DEF-AI005-02) | `apps/workers/src/runtime/ingestion-host.ts` | Không Creative mới nào được gắn Attribute |

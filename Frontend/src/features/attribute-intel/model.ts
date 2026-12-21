@@ -83,13 +83,6 @@ export const rowsOfAttribute = (
   attribute: string,
 ): AttributePerformanceRow[] => items.filter((row) => row.attribute === attribute);
 
-export const findRow = (
-  items: readonly AttributePerformanceRow[],
-  attribute: string,
-  value: string,
-): AttributePerformanceRow | undefined =>
-  items.find((row) => row.attribute === attribute && row.value === performanceValueOf(attribute, value));
-
 export const orderValues = <T extends { value: string }>(
   attribute: string,
   rows: readonly T[],
