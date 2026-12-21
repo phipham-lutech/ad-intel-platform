@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -94,5 +95,91 @@ describe("dev.sh", () => {
 
   it("turns the MSW mocks off on web", () => {
     assert.match(devScript(["web"]).stdout, /VITE_USE_MOCKS=false pnpm dev/);
+  });
+});
+
+// Runs a bash snippet with dev.sh sourced, so its functions can be called without starting anything.
+function withDevScript(snippet, env = {}) {
+  return spawnSync("bash", ["-c", `source "${join(deployDir, "scripts/dev.sh")}"\n${snippet}`], {
+    encoding: "utf8",
+    timeout: 30_000,
+    env: { PATH: process.env.PATH, ENV_FILE: "/nonexistent/.env.local", ...env },
+  });
+}
+
+describe("dev.sh backend shutdown", () => {
+  it("waits until the processes have exited instead of leaving them behind", () => {
+    const result = withDevScript(`
+      bash -c 'trap "sleep 2; exit 0" TERM; while :; do sleep 0.2; done' & slow=$!
+      bash -c 'trap "sleep 1; exit 0" TERM; while :; do sleep 0.2; done' & quick=$!
+      sleep 0.5
+      start=$SECONDS
+      stop_processes "$slow" "$quick"
+      alive=0
+      for pid in "$slow" "$quick"; do if kill -0 "$pid" 2>/dev/null; then alive=1; fi; done
+      echo "alive=$alive elapsed=$((SECONDS - start))"
+    `);
+    assert.equal(result.status, 0, result.stderr);
+    const [, alive, elapsed] = /alive=(\d) elapsed=(\d+)/.exec(result.stdout) ?? [];
+    assert.equal(alive, "0", "both processes are gone when it returns");
+    assert.ok(Number(elapsed) >= 2, `it waited for the slow one (${elapsed}s)`);
+  });
+
+  it("kills what is still running once the timeout has passed", () => {
+    const result = withDevScript(
+      `
+      bash -c 'trap "" TERM; while :; do sleep 0.2; done' & stubborn=$!
+      sleep 0.5
+      stop_processes "$stubborn"
+      if kill -0 "$stubborn" 2>/dev/null; then echo alive=1; else echo alive=0; fi
+    `,
+      { LOCAL_STOP_TIMEOUT: "1" },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /alive=0/);
+    assert.match(result.stderr, /killing what is still running/);
+  });
+
+  it("returns at once when there is nothing to stop", () => {
+    assert.equal(withDevScript("stop_processes").status, 0);
+  });
+});
+
+describe("dev.sh backend start", () => {
+  const backendDir = join(deployDir, "..");
+
+  // A process that looks like the workers of a checkout: its command line has apps/workers/dist/main.js and it runs in
+  // the given directory.
+  const fakeWorker = (cwd) => {
+    const child = spawn("bash", ["-c", 'exec -a "node apps/workers/dist/main.js" sleep 30'], { cwd, stdio: "ignore" });
+    return new Promise((resolve) => setTimeout(() => resolve(child), 300));
+  };
+
+  it("sees api or workers of this checkout that are still running, and refuses to start next to them", async () => {
+    const mine = await fakeWorker(backendDir);
+    const elsewhere = await fakeWorker(tmpdir());
+    try {
+      const found = withDevScript("backend_pids_running").stdout.split(/\s+/);
+      assert.ok(found.includes(String(mine.pid)), "the worker started in Backend/ is reported");
+      assert.ok(!found.includes(String(elsewhere.pid)), "a worker of another directory is not");
+
+      const refused = withDevScript("refuse_if_backend_running");
+      assert.equal(refused.status, 1);
+      assert.match(refused.stderr, new RegExp(`still running \\(PID [^)]*${mine.pid}`));
+      assert.match(refused.stderr, /kill /);
+    } finally {
+      mine.kill("SIGKILL");
+      elsewhere.kill("SIGKILL");
+    }
+  });
+
+  it("starts when none of them is running", async () => {
+    const elsewhere = await fakeWorker(tmpdir());
+    try {
+      const result = withDevScript("backend_pids_running");
+      assert.ok(!result.stdout.split(/\s+/).includes(String(elsewhere.pid)));
+    } finally {
+      elsewhere.kill("SIGKILL");
+    }
   });
 });
