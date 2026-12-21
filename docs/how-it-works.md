@@ -1,0 +1,809 @@
+# Hệ thống AdIntel vận hành như thế nào
+
+> Tài liệu cho người mới vào dự án: dev, QA, người làm UA (mua traffic) và người vận hành. Đọc từ trên xuống thì hiểu
+> được toàn bộ; cần chi tiết thì có liên kết tới spec và ADR ở cuối mỗi phần. Thuật ngữ theo
+> [GLOSSARY.md](../GLOSSARY.md), giữ nguyên tiếng Anh.
+>
+> Các sơ đồ dùng Mermaid: xem được trực tiếp trên GitHub, VS Code (cài extension Markdown Preview Mermaid Support) và
+> hầu hết trình xem Markdown.
+
+## Mục lục
+
+1. [Hệ thống làm gì, trong một phút](#1-hệ-thống-làm-gì-trong-một-phút)
+2. [Bức tranh tổng thể](#2-bức-tranh-tổng-thể)
+3. [Mười khái niệm cần nhớ](#3-mười-khái-niệm-cần-nhớ)
+4. [Hành trình của một con số](#4-hành-trình-của-một-con-số)
+5. [Bước 1: Thu thập dữ liệu (workers)](#5-bước-1-thu-thập-dữ-liệu-workers)
+6. [Bước 2: Chuẩn hóa và ghi (data-core)](#6-bước-2-chuẩn-hóa-và-ghi-data-core)
+7. [Tiền được tính thế nào](#7-tiền-được-tính-thế-nào)
+8. [Bước 3: Chấm điểm và gắn nhãn](#8-bước-3-chấm-điểm-và-gắn-nhãn)
+9. [Creative: nhận diện, thuộc tính, mẫu thắng](#9-creative-nhận-diện-thuộc-tính-mẫu-thắng)
+10. [Bước 4: AI gợi ý, code kiểm chứng](#10-bước-4-ai-gợi-ý-code-kiểm-chứng)
+11. [Người dùng nhìn thấy gì](#11-người-dùng-nhìn-thấy-gì)
+12. [Cost Export cho service nội bộ](#12-cost-export-cho-service-nội-bộ)
+13. [Đăng nhập và phân quyền](#13-đăng-nhập-và-phân-quyền)
+14. [Một ngày của hệ thống](#14-một-ngày-của-hệ-thống)
+15. [Khi có sự cố hoặc số liệu lạ](#15-khi-có-sự-cố-hoặc-số-liệu-lạ)
+16. [Chạy hệ thống](#16-chạy-hệ-thống)
+17. [Đọc tiếp](#17-đọc-tiếp)
+
+---
+
+## 1. Hệ thống làm gì, trong một phút
+
+Công ty mua quảng cáo trên nhiều **Ad Platform** (Meta, Google Ads, TikTok) cho nhiều **App**. Tiền chi (Spend) nằm ở
+Ad Platform, còn số người cài và doanh thu nằm ở **MMP** (Adjust). Trước đây không có chỗ nào gom hai bên lại để trả lời:
+
+- Campaign nào đang lãi, Creative nào đang thắng?
+- Vì sao thắng, và nên làm gì tiếp (đẩy thêm tiền, giữ, cắt)?
+
+AdIntel làm bốn việc nối tiếp nhau, giống một dây chuyền:
+
+```mermaid
+flowchart LR
+    A["1. Thu thập<br/>kéo số từ Ad Platform và Adjust"]
+    B["2. Chuẩn hóa<br/>quy về USD, giờ UTC+7,<br/>chặn dữ liệu bất thường"]
+    C["3. Chấm điểm<br/>Score, 5 Gate, Label"]
+    D["4. Gợi ý<br/>AI diễn giải, code kiểm chứng"]
+    A --> B --> C --> D
+```
+
+Hai nguyên tắc xuyên suốt, nhớ hai điều này là hiểu được 80% các quyết định thiết kế:
+
+1. **Mỗi con số chỉ được tính ở một nơi.** Toàn bộ công thức nằm trong `data-core` (Rust). Backend TypeScript và
+   Frontend không tự chia tử số cho mẫu số. ([ADR 0001](adr/0001-hybrid-typescript-rust-with-single-computation-core.md))
+2. **AI chỉ gợi ý, không phán quyết.** AI chỉ đọc một gói dữ kiện đã tính sẵn, mọi nhận định phải trích bằng chứng,
+   và code kiểm lại từng con số. AI không bao giờ tự đổi Label. ([ADR 0005](adr/0005-ai-is-advisory-and-verified.md))
+
+AdIntel **chỉ đọc** từ Ad Platform. Hệ thống không bật/tắt Campaign hay tăng ngân sách giúp bạn.
+
+---
+
+## 2. Bức tranh tổng thể
+
+Hệ thống gồm 3 phần chạy được (Frontend, `api`, `workers`), 1 lõi tính toán (`data-core`) và hạ tầng dùng chung.
+
+```mermaid
+flowchart TB
+    subgraph NGOAI["Thế giới bên ngoài"]
+        PLAT["Ad Platform<br/>Meta, Google Ads, TikTok"]
+        MMP["Adjust - MMP"]
+        FXS["Nguồn tỷ giá<br/>Vietcombank, open.er-api"]
+        ADSM["Ads Management<br/>Enrichment Source"]
+        LLM["AI provider<br/>Gemini, OpenAI, Claude"]
+        CONS["Cost Consumer<br/>service nội bộ của công ty"]
+    end
+
+    subgraph NGUOIDUNG["Người dùng"]
+        UA["Operator, admin, viewer<br/>dùng trình duyệt"]
+    end
+
+    subgraph HETHONG["AdIntel"]
+        FE["Frontend<br/>React SPA"]
+        CADDY["Caddy<br/>reverse proxy, TLS"]
+        API["api<br/>NestJS - đăng nhập, quyền,<br/>cấu hình, điều phối"]
+        WK["workers<br/>NestJS + BullMQ<br/>các job kéo dữ liệu và AI"]
+        DC["data-core<br/>Rust - mọi công thức,<br/>ghi fact, Evaluation, Cost Export"]
+    end
+
+    subgraph HATANG["Hạ tầng dùng chung"]
+        PG[("Postgres 17<br/>nguồn sự thật")]
+        RD[("Redis 7<br/>session, queue, stream")]
+        R2[("Cloudflare R2<br/>Raw Payload")]
+    end
+
+    UA --> FE --> CADDY
+    CADDY -->|"/api/v1"| API
+    CADDY -->|"/api/export"| DC
+    CONS -->|"API key + chữ ký"| CADDY
+
+    API -->|"hỏi số liệu"| DC
+    API --> PG
+    API --> RD
+
+    WK -->|"kéo"| PLAT
+    WK -->|"kéo"| MMP
+    WK -->|"kéo"| FXS
+    WK -->|"kéo"| ADSM
+    WK -->|"gọi"| LLM
+    WK -->|"lưu bản gốc"| R2
+    WK -->|"XADD ingest.raw"| RD
+    RD -->|"đọc stream"| DC
+    DC --> PG
+    DC -->|"đọc bản gốc"| R2
+    API -->|"gọi"| LLM
+```
+
+### Ai làm gì
+
+| Thành phần    | Công nghệ                       | Việc chính                                                                                                                                         | Không làm                            |
+| ------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| **Frontend**  | React, Vite, TanStack, Tailwind | Hiển thị Overview, Campaigns, Creatives, Insights, Data Health, Settings                                                                           | Không tính chỉ số                    |
+| **api**       | NestJS (Fastify)                | Đăng nhập, phân quyền, App Scope, cấu hình (credential, Formula Version, FX), nhận yêu cầu Recommendation, chuyển câu hỏi số liệu sang `data-core` | Không chia tử số cho mẫu số          |
+| **workers**   | NestJS + BullMQ                 | Lịch và các job: kéo dữ liệu, tìm Gap, backfill, FX, gắn Attribute bằng AI, tạo Insight                                                            | Không chuẩn hóa, không ghi bảng fact |
+| **data-core** | Rust (Axum, sqlx, tokio)        | Đọc `ingest.raw`, chuẩn hóa, chặn bất thường, ghi fact, rollup, Evaluation, Lift, Evidence Pack, Cost Export                                       | Không gọi Ad Platform                |
+| **Postgres**  | Postgres 17                     | Lưu mọi dữ liệu (fact, evaluation, cấu hình, user)                                                                                                 |                                      |
+| **Redis**     | Redis 7                         | Session, hàng đợi BullMQ, stream `ingest.raw` và `events`, khóa chống chạy trùng                                                                   |                                      |
+| **R2**        | Cloudflare R2                   | Lưu phản hồi gốc (Raw Payload) nén zstd, giữ 180 ngày                                                                                              |                                      |
+
+Vì sao có hai ngôn ngữ? TypeScript hợp với việc gọi API bên ngoài, giao diện, đăng nhập. Rust hợp với việc tính toán và
+ghi hàng triệu dòng, và quan trọng hơn là **một nơi duy nhất chứa công thức**. Hai bên nói chuyện qua Redis Stream và
+HTTP nội bộ, hợp đồng nằm ở `Backend/contracts/` (JSON Schema, sinh code cho cả TS và Rust, CI kiểm tra không lệch).
+
+---
+
+## 3. Mười khái niệm cần nhớ
+
+Đọc kỹ phần này rồi các phần sau sẽ dễ. Danh sách đầy đủ ở [GLOSSARY.md](../GLOSSARY.md).
+
+| Khái niệm                         | Hiểu đơn giản                                                                                                         |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| **Reporting Date / Hour**         | Mọi số liệu quy về ngày và giờ **UTC+7** (Asia/Ho_Chi_Minh), dù Ad Platform báo theo múi giờ nào                      |
+| **Spend**                         | Tiền chi quảng cáo do Ad Platform báo, luôn quy về USD theo FX Rate của ngày                                          |
+| **Attributed Install**            | Lượt cài mà **Adjust** quy công cho Campaign. Đây là số cài "chính thức"                                              |
+| **Cohort** và **Cohort Age (Dx)** | Cohort là nhóm người cài trong cùng một ngày. Dx là số ngày sau khi cài: D0, D1, D3, D7, D14, D30                     |
+| **ROAS Dx**                       | Doanh thu của Cohort tới ngày Dx chia Spend của ngày cài. ROAS D7 = 1.2 nghĩa là sau 7 ngày thu về 1.2 lần tiền bỏ ra |
+| **Pending và Zero**               | Pending = Adjust chưa trả số. Zero = Adjust đã xác nhận bằng 0. **Không bao giờ coi là một**                          |
+| **Peer Group**                    | Nhóm để so sánh công bằng: cùng App, OS, Ad Platform và Cohort Age                                                    |
+| **Score** (0-100)                 | Điểm tổng, tính theo thứ hạng trong Peer Group                                                                        |
+| **Gate**                          | 5 điều kiện bắt buộc để thành winner (đủ ngày, đủ Spend, đủ Install, đủ Data Trust, đủ ổn định)                       |
+| **Label**                         | Nhãn cuối: `learning`, `candidate`, `winner`, `underperform`, `fatigued`                                              |
+
+Một vài quy ước hay gặp khi đọc code:
+
+- Tử số và mẫu số được lưu riêng, **không lưu tỷ lệ % lấy sẵn**. Khi gộp nhiều dòng thì cộng tử, cộng mẫu rồi mới chia.
+- Mẫu số bằng 0 cho kết quả `NULL` (không phải 0). Bất kỳ đầu vào Pending cho kết quả Pending.
+- Tiền tính bằng decimal, không dùng float. Lỗi API trả `{ code, params }`, Frontend dịch qua i18n.
+
+---
+
+## 4. Hành trình của một con số
+
+Lấy ví dụ: Meta báo Campaign X chi 250,000 VND lúc 14:00 hôm nay. Con số đó đi qua những đâu để thành "Spend 9.80 USD,
+CPI 1.2" trên màn hình?
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant S as Scheduler<br/>(workers)
+    participant P as Puller Meta<br/>(workers)
+    participant M as Meta API
+    participant R2 as R2
+    participant RS as Redis Stream<br/>ingest.raw
+    participant DC as data-core
+    participant PG as Postgres
+    participant FE as Frontend
+    participant API as api
+
+    S->>P: Job delivery-hot cho Ad Account A, T-0 đến T-7
+    P->>M: Lấy insights theo giờ, cấp ad
+    M-->>P: Phản hồi gốc, 250,000 VND
+    P->>R2: Lưu bản gốc, nén zstd, kèm SHA-256
+    P->>RS: Thông báo có lô mới, kèm khóa r2_key
+    RS->>DC: Consumer group nhận message
+    DC->>R2: Đọc bản gốc
+    DC->>DC: Kiểm contract, quy VND sang USD, kiểm bất thường
+    DC->>PG: COPY vào staging rồi upsert fact_delivery_hourly
+    DC->>PG: Cập nhật Watermark và rollup
+    FE->>API: Mở màn hình Campaigns
+    API->>API: Kiểm đăng nhập, quyền, App Scope
+    API->>DC: Hỏi số liệu, kèm danh sách app_id được phép
+    DC->>PG: Đọc rollup và Evaluation, tính CPI, ROAS
+    DC-->>API: Kết quả đã tính
+    API-->>FE: Trả JSON
+```
+
+Điểm đáng chú ý:
+
+- **Bước 3:** bản gốc luôn được lưu trước. Nhờ vậy có thể xử lý lại khi công thức hoặc ánh xạ thay đổi, và gặp lô trùng
+  SHA-256 với lần trước thì bỏ qua, không ghi DB lại.
+- **Bước 5 và 6:** `workers` chỉ đặt hàng, không đụng tới DB fact. `data-core` mới là bên ghi.
+- **Bước 13:** `api` không tự tính CPI hay ROAS, chỉ chuyển câu hỏi sang `data-core`. Có test (`no-metric-division`) chặn
+  việc này.
+
+---
+
+## 5. Bước 1: Thu thập dữ liệu (workers)
+
+### 5.1 Lịch kéo dữ liệu
+
+`workers` chạy nhiều **queue** BullMQ, mỗi queue một nhịp. Định nghĩa ở
+[queue-registry.ts](../Backend/apps/workers/src/runtime/queue-registry.ts).
+
+| Queue                | Nhịp                       | Việc                                                                 |
+| -------------------- | -------------------------- | -------------------------------------------------------------------- |
+| `fx-daily`           | 00:05 hằng ngày            | Lấy tỷ giá, quy ra USD                                               |
+| `delivery-hot`       | 15 phút                    | Spend, impression, click của 8 ngày gần nhất (T-0 tới T-7), theo giờ |
+| `mmp-hot`            | 15 phút                    | Install và doanh thu Adjust của 8 ngày gần nhất                      |
+| `delivery-stabilize` | 4 giờ                      | Kéo lại T-8 tới T-30 để bắt các điều chỉnh muộn của Ad Platform      |
+| `structure-sync`     | 1 giờ                      | Cấu trúc Campaign, Ad, Platform Media, thumbnail                     |
+| `cohort-maturity`    | 02:00 hằng ngày            | Adjust cho các Cohort chưa Finalized (T-8 tới D_max)                 |
+| `gap-recovery`       | 30 phút                    | Tìm giờ thiếu dữ liệu, đẩy job chạy bù                               |
+| `account-discovery`  | 1 ngày                     | Tìm Ad Account đang có Spend mà chưa được theo dõi                   |
+| `reconciliation`     | 03:00 hằng ngày            | Đối soát số liệu với nguồn                                           |
+| `enrichment-sync`    | 15 phút                    | Kéo Creative Attribute và video facts từ Ads Management              |
+| `ai-attributes`      | 5 phút một nhịp            | AI gắn Attribute cho Creative thiếu, dừng khi hết ngân sách ngày     |
+| `ai-insights`        | Sau Evaluation hằng ngày   | AI diễn giải Lift thành Insight                                      |
+| `backfill`           | Khi kết nối Ad Account mới | 90 ngày lịch sử, ưu tiên thấp nhất                                   |
+
+Ý tưởng "tier": số liệu **càng mới càng hay đổi** nên kéo dày; số liệu cũ ổn định hơn nên kéo thưa. Sau
+`cohort_max_window_days` (mặc định 60) số liệu thành **Finalized** và không kéo nữa.
+
+```mermaid
+flowchart LR
+    subgraph T0["Số liệu mới, đổi nhiều"]
+        HOT["Hot<br/>T-0 đến T-7<br/>mỗi 15 phút"]
+    end
+    subgraph T1["Số liệu đang ổn định"]
+        STAB["Stabilization<br/>T-8 đến T-30<br/>mỗi 4 giờ"]
+        COH["Cohort Maturity<br/>T-8 đến D_max<br/>mỗi ngày 02:00"]
+    end
+    subgraph T2["Số liệu đã chốt"]
+        FIN["Finalized<br/>quá 60 ngày<br/>không kéo nữa"]
+    end
+    HOT --> STAB --> FIN
+    HOT --> COH --> FIN
+```
+
+### 5.2 Một job kéo dữ liệu chạy ra sao
+
+Mọi puller (Meta, Google, TikTok, Adjust) đi qua cùng một khung chạy (`pull-processor`), nên hành vi giống nhau:
+
+```mermaid
+flowchart TD
+    START(["Job được lên lịch"]) --> LOCK{"Lấy khóa<br/>lock:pull:platform:account:date<br/>Redis SET NX"}
+    LOCK -->|"đang có job khác chạy"| SKIP["Bỏ qua, không chạy trùng"]
+    LOCK -->|"được khóa"| TOKEN{"Token bucket<br/>của Ad Account<br/>còn quota?"}
+    TOKEN -->|"hết"| DELAY["Hoãn job, không retry dồn"]
+    TOKEN -->|"còn"| CALL["Gọi API Ad Platform"]
+    CALL --> OK{"Thành công?"}
+    OK -->|"429 hoặc quota"| DELAY
+    OK -->|"401 hoặc token thu hồi"| CRED["Đánh dấu credential lỗi,<br/>cảnh báo admin,<br/>dừng job của Ad Account đó"]
+    OK -->|"5xx hoặc timeout"| RETRY{"Đã thử 5 lần?"}
+    RETRY -->|"chưa"| BACKOFF["Chờ backoff mũ có jitter<br/>rồi thử lại"]
+    BACKOFF --> CALL
+    RETRY -->|"rồi"| DLQ["Đưa vào dead letter queue.<br/>Gap detector sẽ chạy bù sau"]
+    OK -->|"có dữ liệu"| SAVE["Lưu Raw Payload lên R2"]
+    SAVE --> PUB["Đẩy message vào ingest.raw"]
+    PUB --> DONE(["Xong"])
+```
+
+Backfill được "kẹp" để không tranh quota với Hot: chỉ được dùng 20% token bucket và chạy một job một lúc.
+
+### 5.3 Gap: phát hiện và tự chữa
+
+Mỗi giờ lẽ ra phải có dữ liệu thì phải có một **Watermark** `ok`. Giờ nào thiếu là **Gap**.
+
+```mermaid
+flowchart LR
+    GD["Gap detector<br/>mỗi 30 phút"] -->|"quét Watermark<br/>trong T-0 đến T-30"| Q{"Có giờ nào<br/>thiếu hoặc lỗi?"}
+    Q -->|"không"| OK(["Yên tâm"])
+    Q -->|"có"| ENQ["Đẩy job bù vào đúng queue<br/>của tier sở hữu ngày đó"]
+    ENQ --> PULL["Puller kéo lại giờ đó"]
+    PULL --> WM["Ghi Watermark ok"]
+    ENQ -.->|"vẫn không được"| ALERT["Hiện ở Data Health<br/>để người vận hành xem"]
+```
+
+---
+
+## 6. Bước 2: Chuẩn hóa và ghi (data-core)
+
+`data-core` đọc stream `ingest.raw` theo consumer group. Nếu `data-core` đang chậm hoặc dừng, message nằm yên trong
+stream và được nhận lại khi chạy lại, `workers` không phải chờ.
+
+```mermaid
+flowchart TD
+    IN["Message từ ingest.raw"] --> READ["Đọc Raw Payload từ R2"]
+    READ --> VAL{"Kiểm contract:<br/>spend âm? thiếu currency?<br/>sai OS? thiếu field?"}
+    VAL -->|"sai"| DEAD["Đẩy vào ingest.raw.dead<br/>cảnh báo"]
+    VAL -->|"đúng"| NORM["Normalizer riêng từng nền tảng<br/>Meta, Google, TikTok, Adjust<br/>đưa về một dạng chung"]
+    NORM --> FX["Quy về USD<br/>spend_usd = spend_original / fx_rate<br/>chưa có tỷ giá: dùng Provisional FX"]
+    FX --> ANO{"Có bất thường?<br/>Spend vượt 300% trung bình 7 ngày<br/>hoặc click, install tụt hơn 80%"}
+    ANO -->|"có"| HOLD["Anomaly Hold<br/>giữ lô, chưa ghi fact<br/>giờ đó tính là pending"]
+    ANO -->|"không"| WRITE["COPY vào bảng staging<br/>rồi upsert vào fact,<br/>chỉ ghi khi dữ liệu thật sự đổi"]
+    WRITE --> REV{"Spend của ngày cũ<br/>trong 30 ngày bị điều chỉnh?"}
+    REV -->|"có"| REVLOG["Ghi spend_revisions<br/>phát sự kiện spend.revised"]
+    REV -->|"không"| WM
+    REVLOG --> WM["Cập nhật Watermark ok"]
+    WM --> ROLL["Rollup: tổng hợp theo giờ,<br/>theo Campaign, theo Creative"]
+```
+
+**Anomaly Hold** là cầu chì: dữ liệu lạ được giữ lại chứ không đưa vào kết quả. Hold được nhả khi operator bấm nhả ở
+Data Health, hoặc khi lần kéo kế tiếp ra số nhất quán thì tự nhả.
+
+### Dữ liệu nằm ở đâu
+
+Fact được **tách theo độ chi tiết** để không bao giờ cộng trùng ([ADR 0002](adr/0002-split-fact-tables-by-grain.md)):
+
+```mermaid
+flowchart LR
+    subgraph FACT["Fact: số liệu nguyên tử, chỉ tử số và mẫu số"]
+        F1["fact_delivery_hourly<br/>Spend, impression, click theo giờ<br/>từ Ad Platform"]
+        F2["fact_cohort_daily<br/>Attributed Install và doanh thu<br/>theo ngày cài x Cohort Age<br/>từ Adjust"]
+        F3["fact_active_ad_revenue<br/>Ad Revenue theo ngày phát sinh"]
+    end
+    subgraph ROLL["Rollup: tổng hợp sẵn để đọc nhanh"]
+        R1["agg_app_hourly_spend<br/>nguồn của Cost Export"]
+        R2["agg_campaign_daily"]
+        R3["agg_creative_daily"]
+    end
+    subgraph EVAL["Kết quả suy ra"]
+        E1["evaluations<br/>Score, Gate, Label"]
+        E2["label_history"]
+        E3["lift_results, insights"]
+    end
+    FACT --> ROLL --> EVAL
+```
+
+Quy tắc vàng: **cái gì suy ra được thì không lưu chung với dữ liệu nguyên tử**. Nhờ vậy đổi công thức chỉ cần tính lại
+phần suy ra, dữ liệu gốc không bị động tới.
+
+---
+
+## 7. Tiền được tính thế nào
+
+### Spend và tỷ giá
+
+- Ad Account báo bằng tiền của nó (VND, USD...). Hệ thống lưu cả `spend_original`, `original_currency`,
+  `fx_rate_applied` và `spend_usd`.
+- Tỷ giá lấy lúc 00:05 hằng ngày: Vietcombank (tỷ giá **bán**) là nguồn chính, open.er-api.com dự phòng, admin có thể
+  ghi đè theo ngày.
+- Chưa có tỷ giá của ngày thì dùng **Provisional FX** (tỷ giá hôm trước), đánh dấu rõ, và tự tính lại khi có tỷ giá chính
+  thức. Sự kiện `fx.updated` kích hoạt việc tính lại.
+
+### Counted Revenue: doanh thu "tiền thật giữ lại"
+
+ROAS, LTV và Score đều dùng **Counted Revenue**, không phải doanh thu thô ([ADR 0012](adr/0012-counted-revenue-net-of-store-fee-tax-and-refunds.md)):
+
+```mermaid
+flowchart TD
+    AD["Ad Revenue<br/>quảng cáo hiển thị trong app"] --> SUM
+    IAP["IAP Revenue<br/>mua trong app"] --> CHK1{"App có IAP<br/>và đã xác minh là<br/>giao dịch mua thật?"}
+    CHK1 -->|"có"| SH1["Nhân hệ số<br/>1 - refund, 1 - phí store,<br/>chia 1 + thuế"]
+    CHK1 -->|"không"| Z1["Không tính"]
+    SUB["Subscription Revenue<br/>thuê bao"] --> CHK2{"App có Sub?"}
+    CHK2 -->|"có"| SH2["Nhân hệ số tương tự"]
+    CHK2 -->|"không"| Z2["Không tính"]
+    SH1 --> SUM["Counted Revenue"]
+    SH2 --> SUM
+    Z1 --> SUM
+    Z2 --> SUM
+```
+
+- **Ad Revenue (IAA) giữ nguyên**, không bao giờ bị trừ phí store.
+- Phí store mặc định 30% (Sub Android 15%), thay đổi được theo App và theo ngày hiệu lực trong Settings.
+- Phí áp theo **ngày cài đặt** của Cohort (Cohort không có ngày giao dịch).
+- Số nào đang được tính mà còn Pending thì cả dòng là Pending.
+
+---
+
+## 8. Bước 3: Chấm điểm và gắn nhãn
+
+Evaluation chạy trong `data-core`, mỗi ngày sau khi batch Cohort Maturity (02:00) xong. Event `cohort.batch.completed`
+loại `cohort_maturity` là cái kích hoạt. Mỗi Campaign và Creative có một Evaluation cho mỗi `(ngày, App, OS, Ad Platform)`.
+
+### 8.1 Từ số liệu đến Label
+
+```mermaid
+flowchart TD
+    S0["Số liệu 14 ngày gần nhất<br/>Spend, CPI, IPM, ROAS D7, Data Trust"] --> PG{"Peer Group có<br/>ít nhất 5 thành viên?"}
+    PG -->|"không"| NULLS["Score = NULL<br/>Label tối đa learning"]
+    PG -->|"có"| PCT["Mỗi chỉ số được xếp hạng<br/>percentile 0-100 trong Peer Group"]
+    PCT --> COMP["6 Component Score<br/>S_rev, S_acq, S_conv,<br/>S_ret, S_stab, S_trust"]
+    COMP --> SCORE["Score = tổng có trọng số<br/>của 6 thành phần"]
+    SCORE --> GATES["Kiểm 5 Gate"]
+    GATES --> LABEL["Gán Label theo thứ tự ưu tiên"]
+    LABEL --> OPP["Tính thêm Opportunity<br/>chỉ để gợi ý đẩy ngân sách,<br/>không ảnh hưởng Label"]
+```
+
+Vì sao dùng percentile trong Peer Group thay vì giá trị tuyệt đối? Để mọi chỉ số về cùng thang 0-100, không bị ngoại lai
+kéo lệch, và không so sánh táo với cam (Android với iOS, Meta với TikTok) ([ADR 0004](adr/0004-percentile-scores-within-peer-group.md)).
+
+| Thành phần | Chỉ số nguồn                                | Chiều tốt | Trọng số mặc định |
+| ---------- | ------------------------------------------- | --------- | ----------------- |
+| S_rev      | ROAS D7 trên Counted Revenue                | cao       | 0.35              |
+| S_acq      | CPI                                         | thấp      | 0.20              |
+| S_conv     | IPM                                         | cao       | 0.15              |
+| S_ret      | Retention D7 (nếu có)                       | cao       | 0.10              |
+| S_stab     | 100 trừ hệ số biến thiên của ROAS theo ngày | cao       | 0.10              |
+| S_trust    | Data Trust                                  | cao       | 0.10              |
+
+Trọng số thật nằm trong **Formula Version** của từng App và OS, không cố định (xem 8.4).
+
+### 8.2 Năm Gate
+
+Để thành `winner` phải qua **cả năm**. Ngưỡng nằm trong Formula Version; số dưới đây là mặc định theo spec.
+
+| Gate         | Câu hỏi                     | Mặc định                                           |
+| ------------ | --------------------------- | -------------------------------------------------- |
+| G1 Days      | Chạy đủ lâu chưa?           | 7 ngày (Android), 10 ngày (iOS hoặc App thuê bao)  |
+| G2 Spend     | Chi đủ nhiều chưa?          | 2,500 USD                                          |
+| G3 Installs  | Đủ Attributed Install chưa? | 400                                                |
+| G4 Trust     | Dữ liệu đủ tin cậy chưa?    | Coverage từ 90, Data Trust từ 82, không có Pending |
+| G5 Stability | Có ổn định không?           | Good Time Ratio từ 68 (Good Day = Score từ 70)     |
+
+Ngưỡng Spend và Install mặc định ở trên là của spec. Khi App chưa có Formula Version, hệ thống tự cấp một version có
+ngưỡng theo quy mô thật của chính App, kẹp trong 50-2,500 USD và 25-400 install ([ADR 0013](adr/0013-default-formula-per-app-and-opportunity-score.md)).
+
+### 8.3 Label chuyển trạng thái ra sao
+
+```mermaid
+stateDiagram-v2
+    [*] --> learning
+    learning --> candidate: qua G1 G2 G3 và Score tốt
+    learning --> underperform: qua G1 G2 G3 nhưng Score thấp
+    candidate --> winner: qua đủ 5 Gate
+    candidate --> underperform: Score tụt dưới ngưỡng Good
+    underperform --> candidate: Score lên lại
+    winner --> fatigued: ROAS D7 hoặc IPM giảm tốc<br/>3 ngày liên tiếp, Spend không giảm
+    fatigued --> winner: qua đủ 5 Gate<br/>và hết giảm tốc 3 ngày
+    fatigued --> underperform: Score dưới ngưỡng Good
+    winner --> learning: trượt G1 G2 hoặc G3
+```
+
+Thứ tự kiểm tra mỗi ngày (dừng ở điều kiện đúng đầu tiên):
+
+1. Hôm qua là `winner` và đang giảm tốc 3 ngày liên tiếp: `fatigued`.
+2. Hôm qua là `fatigued`: hồi phục thì `winner`, Score thấp thì `underperform`, còn lại giữ `fatigued`.
+3. Trượt G1, G2 hoặc G3: `learning`.
+4. Qua đủ 5 Gate: `winner`.
+5. Score từ ngưỡng Good: `candidate`.
+6. Còn lại: `underperform`.
+
+Mỗi lần đổi Label đều ghi vào `label_history` kèm lý do (Gate nào trượt).
+
+### 8.4 Data Trust: dữ liệu đáng tin đến đâu
+
+```mermaid
+flowchart LR
+    C["Coverage<br/>bao nhiêu giờ có dữ liệu hợp lệ"] -->|"x 0.5"| DT
+    F["Freshness<br/>lần sync cuối còn mới không"] -->|"x 0.3"| DT
+    RS["Revision Stability<br/>Spend có hay bị điều chỉnh không"] -->|"x 0.2"| DT
+    DT["Data Trust 0-100"] --> G4["Gate G4 và S_trust"]
+```
+
+Adjust trả chậm thì số liệu Pending, Gate G4 trượt, Label **không thể lên winner**. Đây là chủ ý: thà chậm còn hơn kết
+luận trên dữ liệu thiếu.
+
+### 8.5 Hai trường hợp đặc biệt
+
+- **Creative platform-only:** Adjust không phải lúc nào cũng trả số cấp Creative. Khi đó Evaluation chỉ dựa trên số của
+  Ad Platform (CTR, Hook Rate, CT CVR, Platform CPI), gắn cờ `platform_only`, và Label **tối đa `candidate`**.
+- **Opportunity:** điểm thứ hai bên cạnh Score = 0.5 Score + 0.3 Headroom (còn dư địa so với Spend của Peer Group) +
+  0.2 Momentum (ROAS vài ngày gần đây không giảm). Chỉ để gợi ý "đáng đẩy thêm tiền không", không tham gia Gate hay Label.
+
+### 8.6 Formula Version: công thức có phiên bản
+
+- Mỗi App và OS chấm theo một Formula Version đang `active`. Thứ tự áp dụng: version của chính App, rồi OS Default, rồi
+  Default hệ thống tự cấp.
+- Version đã active **không bao giờ bị sửa**. Muốn đổi thì admin tạo version mới (cần Step-up Auth), version cũ thành
+  `retired`. Mỗi Evaluation ghi lại version đã dùng nên luôn truy ngược được.
+
+---
+
+## 9. Creative: nhận diện, thuộc tính, mẫu thắng
+
+### 9.1 Một Creative, nhiều bản thể
+
+Cùng một video có thể chạy trên Meta, TikTok, nhiều Ad, nhiều tên. Hệ thống gom chúng lại để so sánh đúng.
+
+```mermaid
+flowchart TD
+    A1["Ad 1 - Meta"] --> PM1["Platform Media<br/>video ID, image hash"]
+    A2["Ad 2 - Meta"] --> PM1
+    A3["Ad 3 - TikTok"] --> PM2["Platform Media khác"]
+    PM1 --> ID{"Gom thành một<br/>Creative Identity<br/>theo thứ tự ưu tiên"}
+    PM2 --> ID
+    ID --> M1["1. Ánh xạ từ Ads Management"]
+    ID --> M2["2. Perceptual hash của thumbnail<br/>giống nhau"]
+    ID --> M3["3. Operator gộp hoặc tách tay"]
+    M1 --> CR["Creative<br/>một tác phẩm, nhiều nơi chạy"]
+    M2 --> CR
+    M3 --> CR
+```
+
+### 9.2 Creative Attribute: vì sao Creative này thắng
+
+Mỗi Creative được gắn các đặc điểm như format, concept, hook type, Hook Timing, character, pace, CTA, ratio, audience,
+proof. Thuộc tính có thể đến từ nhiều nguồn, **nguồn có ưu tiên cao hơn thì thắng**:
+
+```mermaid
+flowchart LR
+    MAN["manual<br/>operator sửa tay"] ==>|"cao nhất"| EFF
+    ENR["enrichment<br/>từ Ads Management"] --> EFF
+    NAM["naming<br/>tách từ tên theo Naming Convention"] --> EFF
+    AI["ai<br/>AI nhìn thumbnail và video"] -->|"thấp nhất"| EFF
+    EFF["creative_attributes_effective<br/>giá trị cuối cùng được dùng"]
+```
+
+AI gắn Attribute theo độ tin cậy: **từ 0.9 tự áp dụng, 0.7 tới 0.9 vào hàng chờ duyệt, dưới 0.7 bỏ**. AI chỉ tốn tiền
+cho Creative đủ quan trọng (Spend từ khoảng 200 USD hoặc đang là `candidate`), mỗi Creative Identity phân tích một lần,
+và có ngân sách ngày để chặn chi phí.
+
+### 9.3 Từ Attribute ra Insight
+
+```mermaid
+flowchart TD
+    ATTR["Creative Attribute của các Creative"] --> WP["Winning Pattern<br/>với mỗi App: giá trị nào xuất hiện<br/>ở Top Creative nhiều hơn hẳn<br/>so với toàn bộ Creative"]
+    ATTR --> LIFT["Lift<br/>tỷ lệ thắng của Creative có X<br/>chia tỷ lệ thắng của Creative không có X"]
+    WP --> UI["Hiển thị ở Creatives<br/>và Attribute Intelligence"]
+    LIFT --> INS["AI diễn giải Lift nổi bật<br/>thành Insight proposed"]
+    INS --> REV{"Operator duyệt"}
+    REV -->|"đồng ý"| CONF["confirmed"]
+    REV -->|"bỏ"| DROP["bỏ"]
+    CONF -->|"Lift không còn đúng"| RET["retired"]
+```
+
+Hai cách nhìn này khác nhau, đừng nhầm ([ADR 0014](adr/0014-winning-pattern-ranks-creatives-instead-of-reusing-lift.md)):
+
+- **Lift** là kiểm định: cần Evaluation và ít nhất 20 Creative mỗi phía. Với phần lớn App thì hiếm khi đủ dữ liệu.
+- **Winning Pattern** là mô tả: lấy một phần tư Creative đứng đầu theo Ranking Metric (ROAS, Spend, IPM, CTR hoặc Hook
+  Rate) rồi so với toàn bộ. Giao diện luôn ghi số Creative mỗi phía và **không gọi là Lift**.
+
+---
+
+## 10. Bước 4: AI gợi ý, code kiểm chứng
+
+Khi operator bấm "yêu cầu Recommendation" cho một Campaign hoặc Creative:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant OP as Operator
+    participant API as api
+    participant DC as data-core
+    participant LLM as LlmGateway<br/>Gemini, OpenAI, Claude
+    participant V as Verifier<br/>code TypeScript
+    participant PG as Postgres
+
+    OP->>API: Yêu cầu Recommendation cho một Evaluation
+    API->>API: Kiểm quyền và ngân sách AI trong ngày
+    API->>DC: Dựng Evidence Pack
+    DC-->>API: Gói dữ kiện nhỏ E1 đến En<br/>kèm kết quả Gate, không có Label hiện tại
+    API->>LLM: Prompt + Evidence Pack, bắt trả JSON theo schema
+    LLM-->>API: verdict, claims, counter_evidence, actions<br/>mỗi ý đều trích evidence_ids
+    API->>V: Kiểm chứng
+    alt Hợp lệ
+        V-->>API: Đạt
+        API->>PG: Lưu recommendation và ai_run
+        API-->>OP: Hiển thị gợi ý
+    else Sai, thử lại một lần kèm lỗi
+        V-->>API: Từ chối
+        API->>LLM: Gọi lại, kèm lý do sai
+        LLM-->>API: Câu trả lời mới
+        API->>V: Kiểm chứng lần hai
+        V-->>API: Vẫn sai
+        API->>PG: Lưu verifier_result là rejected
+        API-->>OP: Hiện "Không đủ căn cứ"
+    end
+```
+
+### Verifier kiểm những gì
+
+1. JSON đúng schema.
+2. Mọi `evidence_ids` được trích đều tồn tại trong Evidence Pack.
+3. Mọi con số xuất hiện trong lời giải thích khớp (sai số làm tròn) với con số trong dữ kiện được trích.
+4. Phải có ít nhất một bằng chứng **ngược chiều** (counter_evidence), trừ khi trả `insufficient_evidence`.
+5. `scale` bị cấm khi Label là `learning` hoặc `underperform`, hoặc đang trượt Gate (trừ G5).
+
+### Vì sao thiết kế như vậy
+
+| Rủi ro              | Cách chặn                                                                          |
+| ------------------- | ---------------------------------------------------------------------------------- |
+| AI bịa số           | Verifier đối chiếu từng con số với Evidence Pack                                   |
+| AI nịnh người hỏi   | Prompt không có Label hiện tại hay ý kiến operator, không có giao diện chat để cãi |
+| Tốn chi phí         | Ngân sách AI theo ngày cho từng purpose, hết thì dừng chứ không báo lỗi hệ thống   |
+| Một provider hỏng   | Fallback sang provider khác, hết thì UI báo "AI tạm không khả dụng"                |
+| Một key bị giới hạn | Kho nhiều key cho mỗi provider ([ADR 0016](adr/0016-ai-key-pool-per-provider.md))  |
+
+Ba **purpose** của AI: `EVALUATION_EXPLAIN` (giải thích Evaluation), `INSIGHT_DRAFT` (diễn giải Lift), `CREATIVE_ATTRIBUTES`
+(gắn Attribute). Provider, model, effort và ngân sách của từng purpose chọn ở Settings, đổi được không cần khởi động lại.
+
+---
+
+## 11. Người dùng nhìn thấy gì
+
+Sáu mục trên thanh điều hướng:
+
+| Màn hình        | Dùng để                                                                                                               | Số liệu từ              |
+| --------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| **Overview**    | KPI tổng: Spend, Installs, CPI, ROAS D7, số Winner, Data Trust; chuỗi theo ngày; Label mới đổi                        | data-core qua api       |
+| **Campaigns**   | Danh sách Campaign có lọc, sort, Label, Gate; mở drawer hoặc trang chi tiết (Score breakdown, Cohort curve, Velocity) | Evaluation + rollup     |
+| **Creatives**   | Lưới Creative có thumbnail, lọc theo Attribute; chi tiết có Attribute (nguồn, confidence), Platform Media đã gộp      | Evaluation + attributes |
+| **Insights**    | Winning Pattern, bảng Lift, Insight proposed, confirmed, retired để duyệt                                             | lift_results, insights  |
+| **Data Health** | Gap, Anomaly Hold, Orphan Campaign, Untracked Ad Account, FX provisional, trạng thái Enrichment                       | watermark, alerts       |
+| **Settings**    | Kết nối, App và mapping, Naming Convention, Formula Version, FX, Users, Roles, Security, Audit, API keys, mô hình AI  | api                     |
+
+Mọi màn hình có đủ trạng thái loading, empty, error. Ngôn ngữ giao diện là tiếng Việt qua i18n, thuật ngữ và tên chỉ số
+giữ tiếng Anh.
+
+### Luồng làm việc hằng ngày của operator
+
+```mermaid
+flowchart TD
+    A["Sáng: mở Overview<br/>lọc App, OS, Ad Platform, khoảng ngày"] --> B{"Có cảnh báo<br/>ở Data Health?"}
+    B -->|"có"| C["Xử lý trước:<br/>nhả Anomaly Hold, gán Campaign<br/>chưa có App, thêm Ad Account"]
+    B -->|"không"| D
+    C --> D["Xem Campaign đổi Label<br/>và Opportunity cao"]
+    D --> E["Mở chi tiết Campaign<br/>xem Gate nào trượt,<br/>Cohort curve, Velocity"]
+    E --> F["Bấm yêu cầu Recommendation"]
+    F --> G["Đọc gợi ý và bằng chứng ngược chiều<br/>rồi tự quyết định trên Ad Platform"]
+    D --> H["Vào Insights duyệt<br/>Insight proposed"]
+```
+
+---
+
+## 12. Cost Export cho service nội bộ
+
+Một số service nội bộ của công ty (**Cost Consumer**) cần biết Spend theo Campaign. `data-core` cung cấp endpoint riêng,
+không đi qua `api`:
+
+```
+GET /api/export/cost?store_id=com.x&platform=meta,tiktok&from=2026-12-01&to=2026-12-20
+Header: X-Api-Key, X-Timestamp, X-Signature
+```
+
+```mermaid
+flowchart TD
+    REQ["Cost Consumer gọi"] --> IP{"IP nằm trong allowlist<br/>của consumer?"}
+    IP -->|"không"| E1["403 IP_NOT_ALLOWED"]
+    IP -->|"có"| KEY{"X-Api-Key đúng<br/>và chưa bị revoke?"}
+    KEY -->|"không"| E2["401 UNAUTHENTICATED"]
+    KEY -->|"có"| TS{"X-Timestamp lệch<br/>không quá 5 phút?"}
+    TS -->|"không"| E3["401 TIMESTAMP_INVALID"]
+    TS -->|"có"| SIG{"Chữ ký HMAC-SHA256 đúng?"}
+    SIG -->|"không"| E4["401 SIGNATURE_INVALID"]
+    SIG -->|"có"| ST{"store_id nằm trong<br/>danh sách được phép?"}
+    ST -->|"không"| E5["403 STORE_ID_FORBIDDEN"]
+    ST -->|"có"| OK["200: Spend theo Campaign,<br/>giữ tiền tệ gốc"]
+    E1 --> LOG["Ghi lịch sử gọi, kể cả lần bị từ chối"]
+    E2 --> LOG
+    E3 --> LOG
+    E4 --> LOG
+    E5 --> LOG
+    OK --> LOG
+```
+
+Điều cần nhớ:
+
+- Trả **tiền gốc của từng Campaign**, không quy đổi, không cộng tổng. Consumer tự quy đổi và cộng.
+- Mỗi consumer có key, signing secret, IP allowlist và danh sách `store_id` riêng, để thu hồi từng service độc lập.
+- Campaign chưa gán App (Unmapped Campaign) **không** xuất hiện trong kết quả.
+- Không cache, vì dữ liệu Hot cập nhật mỗi 15 phút. Số liệu phản ánh ngay điều chỉnh Spend, tỷ giá chính thức và các
+  Anomaly Hold đã nhả.
+
+---
+
+## 13. Đăng nhập và phân quyền
+
+```mermaid
+flowchart TD
+    LOGIN["Đăng nhập<br/>email + mật khẩu"] --> TFA{"Bắt buộc 2FA?<br/>Role có cờ require_2fa<br/>hoặc cờ toàn hệ thống"}
+    TFA -->|"có, chưa bật"| SETUP["Chỉ vào được màn hình cài 2FA"]
+    TFA -->|"có, đã bật"| TOTP["Nhập mã TOTP"]
+    TFA -->|"không bắt buộc"| SESS
+    TOTP --> SESS["Session cookie HttpOnly<br/>lưu ở Redis, 12 giờ không dùng thì hết hạn"]
+    SESS --> REQ["Mỗi request"]
+    REQ --> P{"Có Permission<br/>feature.action?"}
+    P -->|"không"| D1["403"]
+    P -->|"có"| AS{"Dữ liệu thuộc<br/>App Scope của user?"}
+    AS -->|"không"| D2["Không thấy dữ liệu đó"]
+    AS -->|"có"| SENS{"Hành động nhạy cảm?<br/>credential, Formula Version,<br/>User, Role, bảo mật"}
+    SENS -->|"có"| STEP["Step-up Auth<br/>nhập lại mật khẩu hoặc TOTP,<br/>hiệu lực 10 phút"]
+    SENS -->|"không"| OK["Thực hiện"]
+    STEP --> OK
+    OK --> AUDIT["Ghi audit log:<br/>ai, làm gì, khi nào, trước và sau"]
+```
+
+- **Quyền hiệu lực** = Permission của Role, cộng grant riêng, trừ revoke riêng. Role chỉ là bộ mặc định.
+- Ba Role mặc định: `viewer` (xem), `operator` (thêm duyệt Insight, sửa Attribute, nhả Hold, yêu cầu Recommendation),
+  `admin` (thêm kết nối, Formula Version, FX, User).
+- **App Scope** được áp ở tầng truy vấn, không chỉ ẩn trên giao diện. Route nào thiếu `@RequirePermission` bị chặn, có
+  test kiến trúc kiểm tra.
+
+---
+
+## 14. Một ngày của hệ thống
+
+Giờ theo UTC+7. Các job nhịp 15 phút và 30 phút chạy xuyên suốt, nên không vẽ từng lần.
+
+```mermaid
+flowchart LR
+    T0005["00:05<br/>fx-daily<br/>lấy tỷ giá"] --> T0200["02:00<br/>cohort-maturity<br/>Adjust cho Cohort chưa chốt"]
+    T0200 --> EV["Sau khi xong<br/>event cohort.batch.completed<br/>data-core chạy Evaluation"]
+    EV --> INS["Sau Evaluation<br/>ai-insights<br/>tạo Insight proposed"]
+    T0200 --> T0300["03:00<br/>reconciliation<br/>đối soát"]
+    SUB["Liên tục<br/>delivery-hot, mmp-hot mỗi 15 phút<br/>gap-recovery mỗi 30 phút<br/>ai-attributes mỗi 5 phút<br/>structure-sync mỗi giờ<br/>delivery-stabilize mỗi 4 giờ"]
+```
+
+Vì thế nếu bạn mở danh sách Campaign lúc sáng sớm, **Label của hôm nay chưa có ngay**: danh sách chỉ đọc Evaluation có
+ngày không muộn hơn cuối khoảng ngày (hôm qua).
+
+---
+
+## 15. Khi có sự cố hoặc số liệu lạ
+
+### Bảng xử lý theo tình huống
+
+| Tình huống                                                    | Hệ thống làm gì                                                     | Bạn nên xem                    |
+| ------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------ |
+| Ad Platform 429 hoặc hết quota                                | Hoãn job theo quota, không retry dồn                                | Log workers, token bucket      |
+| Ad Platform 5xx hoặc timeout                                  | Retry tối đa 5 lần, backoff mũ, rồi vào DLQ; Gap detector chạy bù   | Data Health, mục Gap           |
+| Token hết hạn hoặc bị thu hồi                                 | Đánh dấu credential lỗi, cảnh báo admin, dừng job của Ad Account đó | Settings, Connections          |
+| Chưa có tỷ giá                                                | Dùng Provisional FX, tự tính lại khi có                             | Data Health, FX provisional    |
+| `data-core` chậm hoặc dừng                                    | Message nằm lại trong stream, chạy lại là xử lý tiếp                | Redis stream `ingest.raw`      |
+| Adjust trả chậm                                               | Giá trị Pending, G4 trượt, Label không lên winner                   | Cột Gate của Campaign          |
+| Dữ liệu bất thường                                            | Anomaly Hold, giữ lô, chưa ghi                                      | Data Health, Anomaly Hold      |
+| Ads Management sập                                            | Cảnh báo `enrichment_down`, mọi thứ khác vẫn chạy                   | Data Health                    |
+| AI lỗi hoặc hết ngân sách                                     | Fallback provider, hết thì báo "AI tạm không khả dụng"              | Settings, ngân sách AI         |
+| Campaign có Spend nhưng chưa biết thuộc App nào               | Lưu `app_id = NULL`, cảnh báo, không tính vào Cost Export           | Data Health, Unmapped Campaign |
+| Campaign có Install trên Adjust nhưng không khớp Campaign nào | Cảnh báo Orphan Campaign                                            | Data Health                    |
+
+Mọi job đều **idempotent**: chạy lại cùng một (nền tảng, tài khoản, ngày, giờ, loại) cho cùng kết quả, nên "chạy lại cho
+chắc" luôn an toàn.
+
+### "Số trên màn hình không khớp, tôi kiểm đâu trước?"
+
+```mermaid
+flowchart TD
+    START(["Số liệu có vẻ sai"]) --> Q1{"Data Health<br/>có cảnh báo?"}
+    Q1 -->|"có"| A1["Xử lý cảnh báo đó trước:<br/>Gap, Hold, Unmapped, FX provisional"]
+    Q1 -->|"không"| Q2{"Số Pending?<br/>hay là Zero?"}
+    Q2 -->|"Pending"| A2["Adjust chưa trả,<br/>đợi lần kéo kế tiếp"]
+    Q2 -->|"Zero"| Q3{"So với hóa đơn Ad Platform<br/>theo ngày UTC+7"}
+    Q3 -->|"lệch"| A3["Kiểm múi giờ Ad Account,<br/>spend_revisions trong 30 ngày,<br/>và tỷ giá đã áp"]
+    Q3 -->|"khớp"| Q4{"ROAS hoặc LTV lạ?"}
+    Q4 -->|"có"| A4["Nhớ rằng đó là Counted Revenue,<br/>đã trừ phí store, thuế, refund<br/>xem cài đặt App ở Settings"]
+    Q4 -->|"không"| Q5{"Label lạ?"}
+    Q5 -->|"có"| A5["Xem Formula Version đang dùng<br/>và Gate nào trượt<br/>ở label_history"]
+    Q5 -->|"không"| A6["Mở Raw Payload trên R2<br/>để so với phản hồi gốc"]
+```
+
+---
+
+## 16. Chạy hệ thống
+
+Chi tiết đầy đủ ở [Backend/deploy/RUNBOOK.md](../Backend/deploy/RUNBOOK.md). Tóm tắt:
+
+```mermaid
+flowchart LR
+    subgraph DEV["Dev hằng ngày: dev.sh"]
+        D1["dev.sh infra<br/>Postgres, Redis, migrate,<br/>data-core trong Docker"] --> D2["dev.sh backend<br/>api :3102 và workers :3001<br/>chạy trên máy"] --> D3["dev.sh web<br/>Vite :5173"]
+    end
+    subgraph LOC["Thử đúng image production: local.sh"]
+        L1["local.sh up<br/>toàn bộ stack trên Docker<br/>localhost:8080"]
+    end
+    subgraph PROD["Production trên VPS: deploy.sh"]
+        P1["deploy.sh up<br/>Caddy, web, api, workers,<br/>data-core, migrate, backup"]
+    end
+```
+
+Những điều dễ vấp:
+
+- **Không chạy `dev.sh` và `local.sh` cùng lúc**: hai bộ `workers` sẽ cùng lấy job từ một hàng đợi.
+- Chỉ web tự nạp lại khi lưu file. Sửa backend thì Ctrl+C rồi chạy lại `dev.sh backend`.
+- Migration nằm ở `Backend/db/migrations` (SQL thuần, dbmate). Sửa xong chạy `dev.sh migrate`.
+- Sửa contract hoặc OpenAPI thì chạy `pnpm contracts:gen`, `pnpm openapi:gen` (Backend) và `pnpm api:gen` (Frontend).
+  CI sẽ fail nếu file sinh bị lệch.
+- Muốn thấy Evaluation ngay không cần chờ 02:00: `cargo run -p data-core -- evaluate --date=<ngày>` (chi tiết trong RUNBOOK).
+- **Mọi thao tác trên production cần chủ dự án duyệt trước.**
+
+---
+
+## 17. Đọc tiếp
+
+| Muốn biết                               | Đọc                                                                                                                     |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Thiết kế đầy đủ và mọi yêu cầu (FR-...) | [docs/specs/2026-12-13-adintel-mvp-design.md](specs/2026-12-13-adintel-mvp-design.md)                                   |
+| Vì sao chọn như vậy                     | [docs/adr/](adr/)                                                                                                       |
+| Thuật ngữ                               | [GLOSSARY.md](../GLOSSARY.md)                                                                                           |
+| Chạy, deploy, backup, rollback          | [Backend/deploy/RUNBOOK.md](../Backend/deploy/RUNBOOK.md)                                                               |
+| Danh sách Evaluation và Opportunity     | [docs/specs/2026-12-17-campaign-evaluation-list.md](specs/2026-12-17-campaign-evaluation-list.md)                       |
+| Creative Attribute Intelligence         | [docs/specs/2026-12-17-creative-attribute-intelligence.md](specs/2026-12-17-creative-attribute-intelligence.md)         |
+| Tích hợp video facts từ Ads Management  | [docs/specs/2026-12-19-ads-management-video-facts-contract.md](specs/2026-12-19-ads-management-video-facts-contract.md) |
+| Kho key AI                              | [docs/specs/2026-12-19-ai-key-pool-spec.md](specs/2026-12-19-ai-key-pool-spec.md)                                       |
+| Design brief giao diện                  | [docs/design/design-brief.md](design/design-brief.md)                                                                   |
+
+> **Về độ chính xác:** tài liệu này tổng hợp từ spec MVP, các ADR, RUNBOOK, định nghĩa queue và cấu trúc code hiện tại.
+> Các con số mặc định (ngưỡng Gate, trọng số, nhịp kéo) là mặc định của spec; giá trị thực tế có thể khác vì nằm trong
+> Formula Version và cấu hình theo App. Khi tài liệu và code lệch nhau, code và ADR mới nhất là chuẩn.
