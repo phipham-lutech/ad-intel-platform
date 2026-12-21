@@ -29,6 +29,7 @@ mod creative_list;
 mod delivery;
 mod error;
 mod evaluation;
+mod evidence_pack;
 mod figures;
 mod input;
 mod output;
@@ -64,6 +65,7 @@ pub fn router(state: AnalyticsState, token: &str) -> Router {
             post(attribute_performance::handle),
         )
         .route("/internal/analytics/winning-pattern", post(winning_pattern::handle))
+        .route("/internal/analytics/evidence-pack", post(evidence_pack::handle))
         .with_state(state)
         .layer(middleware::from_fn_with_state(
             InternalToken::new(token),

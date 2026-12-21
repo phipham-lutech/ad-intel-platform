@@ -14,11 +14,10 @@ export class EvidencePackUnavailableError extends Error {
   }
 }
 
-// Until the pack is assembled from real data (spec 12, data-core POST /internal/evidence-pack), no Recommendation can
-// be made: guessing a pack would feed the model made-up facts. Tests and the eval tool supply their own source.
-// Wiring the real source is tracked as DEF-080 in docs/backlog/deferred-issues.json.
+// A source that never has a pack, for a module that has no data-core to ask: guessing a pack would feed the model
+// made-up facts. The real source is DataCoreEvidencePackSource.
 export class UnavailableEvidencePackSource implements EvidencePackSource {
   packFor(): Promise<evidencePackV1.EvidencePack> {
-    return Promise.reject(new EvidencePackUnavailableError("no Evidence Pack source is wired into this API yet"));
+    return Promise.reject(new EvidencePackUnavailableError("no Evidence Pack source is wired into this API"));
   }
 }

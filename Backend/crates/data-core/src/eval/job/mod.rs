@@ -1,5 +1,6 @@
 mod command;
 mod evaluate;
+mod explain;
 mod facts;
 mod hash;
 mod listener;
@@ -14,7 +15,10 @@ mod trust;
 mod window;
 
 pub use command::{EVALUATE_COMMAND, EvaluateArgs, parse_args as parse_evaluate_args, run_evaluate};
-pub use evaluate::{EvaluateError, EvaluationRecord, ScopeInput, SubjectKey, evaluate_scope};
+pub use evaluate::{
+    EvaluateError, EvaluatedSubject, EvaluationRecord, ScopeInput, SubjectKey, evaluate_scope, evaluate_scope_measured,
+};
+pub use explain::{Replay, ReplayError, replay_scope};
 pub use facts::{AccountTrustFacts, CohortDay, DeliveryDay, ScopeContext, SubjectFacts};
 pub use listener::{EvaluationListener, EvaluationRunner, INVALID_EVENT, PgEvaluationRunner};
 pub use load::LoadError;

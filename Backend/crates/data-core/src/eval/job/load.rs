@@ -153,6 +153,21 @@ pub async fn load_active_formula(
     }))
 }
 
+// A Formula Version by id, whatever its status: an Evaluation names the version it was made under, and a later one may
+// have replaced it since.
+pub async fn load_formula_by_id(connection: &mut PgConnection, id: &str) -> Result<Option<FormulaRow>, LoadError> {
+    let row: Option<(String, Value, Value)> =
+        sqlx::query_as("SELECT id::text, weights, thresholds FROM formula_versions WHERE id = $1::uuid")
+            .bind(id)
+            .fetch_optional(connection)
+            .await?;
+    Ok(row.map(|(id, weights, thresholds)| FormulaRow {
+        id,
+        weights,
+        thresholds,
+    }))
+}
+
 // Creates and activates the Formula Version an App and OS evaluate under when nobody has set one. It is a system
 // version (created_by NULL); a person's version made later in Settings retires it like any other.
 pub async fn insert_default_formula(

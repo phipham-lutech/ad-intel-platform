@@ -8,11 +8,12 @@ use serde_json::{Map, Value};
 
 use super::facts::{AccountTrustFacts, ScopeContext, SubjectFacts};
 use super::hash::{HashParts, inputs_hash};
-use super::measure::measure;
+use super::measure::{Measured, measure};
 use super::trust::trust_basis;
 use super::window::EvalWindow;
 use crate::eval::label::{
-    GateThresholds, Label, LabelDecision, LabelInputs, LabelSubject, ThresholdsError, decide_label, good_time_ratio,
+    GateInputs, GateThresholds, Label, LabelDecision, LabelInputs, LabelSubject, ThresholdsError, decide_label,
+    good_time_ratio,
 };
 use crate::eval::opportunity::{headroom, opportunity};
 use crate::eval::score::{
@@ -80,9 +81,26 @@ pub struct EvaluationRecord {
     pub decision: LabelDecision,
 }
 
+// One evaluated subject with what it was measured from, for the Evidence Pack: the Gate inputs (Data Trust, Coverage and
+// Good Time Ratio filled in) and the metrics and daily series of the window.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EvaluatedSubject {
+    pub record: EvaluationRecord,
+    pub measured: Measured,
+    pub gate_inputs: GateInputs,
+}
+
 // Evaluates every subject of one App and OS under its Formula Version: measure, Data Trust, Score within the Peer
 // Group, Good Time Ratio, Gates, Label. Pure: no clock and no database, so the same input gives the same records.
 pub fn evaluate_scope(input: &ScopeInput<'_>) -> Result<Vec<EvaluationRecord>, EvaluateError> {
+    Ok(evaluate_scope_measured(input)?
+        .into_iter()
+        .map(|evaluated| evaluated.record)
+        .collect())
+}
+
+// The same run as evaluate_scope, keeping the measurements each record came from.
+pub fn evaluate_scope_measured(input: &ScopeInput<'_>) -> Result<Vec<EvaluatedSubject>, EvaluateError> {
     let weights = Weights::from_json(&input.scope.weights).map_err(EvaluateError::Weights)?;
     let defaults = GateThresholds::spec_default(input.scope.os, input.scope.subscription);
     let thresholds = GateThresholds::from_json(&input.scope.thresholds, input.scope.os, &defaults)
@@ -154,7 +172,7 @@ pub fn evaluate_scope(input: &ScopeInput<'_>) -> Result<Vec<EvaluationRecord>, E
                 past_scores,
                 previous_label: previous,
             });
-            EvaluationRecord {
+            let record = EvaluationRecord {
                 eval_date: input.window.eval_date,
                 subject,
                 cohort_age: input.cohort_age,
@@ -175,6 +193,11 @@ pub fn evaluate_scope(input: &ScopeInput<'_>) -> Result<Vec<EvaluationRecord>, E
                 platform_only: outcome.platform_only,
                 inputs_hash: hash,
                 decision,
+            };
+            EvaluatedSubject {
+                record,
+                measured: item.measured,
+                gate_inputs: gates,
             }
         })
         .collect();

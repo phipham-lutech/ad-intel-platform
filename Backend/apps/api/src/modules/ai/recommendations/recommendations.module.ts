@@ -1,13 +1,15 @@
 import { SqlLlmKeyStore, SqlLlmSettingsSource, SqlLlmStore } from "@adintel/llm-gateway";
 import { Module } from "@nestjs/common";
 
-import { EVIDENCE_PACK_SOURCE, UnavailableEvidencePackSource } from "./evidence-pack.source";
+import { DataCoreEvidencePackSource } from "./data-core-evidence-pack.source";
+import { EVIDENCE_PACK_SOURCE } from "./evidence-pack.source";
 import { PgRecommendationRepository } from "./pg-recommendation-repository";
 import { createRecommendationLlm, RECOMMENDATION_LLM } from "./recommendation-llm";
 import { RecommendationsController } from "./recommendations.controller";
 import { RECOMMENDATION_REPOSITORY } from "./recommendations.repository";
 import { RecommendationsService } from "./recommendations.service";
 import { loadApiEnv } from "../../../env";
+import { dataCoreOptionsFromEnv } from "../../analytics/data-core.options";
 import { createCipher } from "../../connections/connections.tokens";
 import { AuthModule, PG_POOL } from "../../iam/auth/auth.module";
 
@@ -38,7 +40,10 @@ import type { Pool } from "pg";
       },
       inject: [PG_POOL],
     },
-    { provide: EVIDENCE_PACK_SOURCE, useClass: UnavailableEvidencePackSource },
+    {
+      provide: EVIDENCE_PACK_SOURCE,
+      useFactory: () => new DataCoreEvidencePackSource(dataCoreOptionsFromEnv()),
+    },
   ],
 })
 export class RecommendationsModule {}

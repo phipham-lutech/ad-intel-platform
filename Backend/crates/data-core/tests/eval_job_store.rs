@@ -686,6 +686,83 @@ async fn an_app_discovered_without_monetization_is_evaluated_as_iaa() {
     db.close().await;
 }
 
+async fn evidence_pack_reply(pool: &PgPool, apps: &[&str], evaluation_id: &str) -> (u16, serde_json::Value) {
+    use axum::body::Body;
+    use axum::http::{Request, header};
+    use data_core::http::analytics::{AnalyticsState, router};
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+
+    let clock: data_core::writer::Clock = Arc::new(Utc::now);
+    let state = AnalyticsState {
+        pool: pool.clone(),
+        clock,
+        lookback_days: data_core::eval::job::DEFAULT_LOOKBACK_DAYS,
+    };
+    let body = serde_json::json!({"evaluation_id": evaluation_id, "app_ids": apps}).to_string();
+    let request = Request::builder()
+        .method("POST")
+        .uri("/internal/analytics/evidence-pack")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::AUTHORIZATION, "Bearer test-token")
+        .body(Body::from(body))
+        .unwrap();
+    let response = router(state, "test-token").oneshot(request).await.unwrap();
+    let status = response.status().as_u16();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null))
+}
+
+#[tokio::test]
+async fn the_evidence_pack_of_a_stored_evaluation_is_built_from_a_replay_of_its_scope() {
+    let Some(url) = database_url("evidence pack") else {
+        return;
+    };
+    let db = Isolated::open(&url, "evidencepack").await;
+    seed_base(&db.pool, "iaa").await;
+    seed_formula(&db.pool, FORMULA_A, r#"{"winner_min_days": 7}"#).await;
+    seed_campaigns(&db.pool).await;
+    run(&db.pool, "2026-12-14").await;
+    let (evaluation_id, score, label): (String, Option<String>, String) = sqlx::query_as(
+        "SELECT id::text, score::text, label FROM evaluations WHERE level = 'campaign' AND subject_id = $1::uuid",
+    )
+    .bind(campaign_id(1))
+    .fetch_one(&db.pool)
+    .await
+    .unwrap();
+
+    let (status, pack) = evidence_pack_reply(&db.pool, &[APP_ID], &evaluation_id).await;
+
+    assert_eq!(status, 200, "{pack}");
+    assert_eq!(pack["evaluation_id"], evaluation_id);
+    assert_eq!(pack["formula_version_id"], FORMULA_A);
+    assert_eq!(pack["subject"]["subject_id"], campaign_id(1));
+    assert_eq!(pack["subject"]["eval_date"], "2026-12-14");
+    assert_eq!(pack["gates"].as_array().unwrap().len(), 5);
+    let facts = pack["facts"].as_array().unwrap();
+    let value_of = |metric: &str| {
+        facts
+            .iter()
+            .find(|fact| fact["metric"] == metric && fact["stat"] == "value")
+            .unwrap_or_else(|| panic!("no {metric} fact in {pack}"))["value"]
+            .clone()
+    };
+    assert_eq!(
+        value_of("score").as_str().map(|text| text.parse::<f64>().unwrap()),
+        score.map(|text| text.parse::<f64>().unwrap()),
+    );
+    assert!(value_of("spend_usd").is_string(), "the Spend the Gates saw is in the pack");
+    assert!(value_of("active_days").is_string());
+    // The pack never carries the Label, the operator's opinion or a person (ADR 0005).
+    assert!(pack.get("label").is_none() && pack["subject"].get("label").is_none(), "no Label in the pack of a {label}");
+
+    let (outside, _) = evidence_pack_reply(&db.pool, &["00000000-0000-0000-0000-0000000000e1"], &evaluation_id).await;
+    assert_eq!(outside, 404, "an Evaluation outside the App Scope is not found");
+    let (nobody, _) = evidence_pack_reply(&db.pool, &[], &evaluation_id).await;
+    assert_eq!(nobody, 404, "an empty App Scope sees nothing");
+    db.close().await;
+}
+
 #[tokio::test]
 async fn a_label_change_on_a_later_day_adds_one_history_row_and_keeps_the_earlier_one() {
     let Some(url) = database_url("label history") else {
