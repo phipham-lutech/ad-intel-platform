@@ -108,6 +108,9 @@ services:
       ADS_MANAGEMENT_ENABLED: ${ADS_MANAGEMENT_ENABLED:-false}
       ADS_MANAGEMENT_URL: ${ADS_MANAGEMENT_URL:-}
       ADS_MANAGEMENT_API_KEY: ${ADS_MANAGEMENT_API_KEY:-}
+    # A video-facts tick may be mid-video (ffmpeg proxy up to 120 s, model call up to 150 s) when SIGTERM arrives; the
+    # workers close their queues gracefully and wait for it, so give it time before Docker sends SIGKILL.
+    stop_grace_period: 5m
     depends_on:
       migrate: { condition: service_completed_successfully }
       postgres: { condition: service_healthy }
