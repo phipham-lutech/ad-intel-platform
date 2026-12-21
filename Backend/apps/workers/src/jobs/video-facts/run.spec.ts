@@ -234,13 +234,14 @@ describe("runVideoFacts", () => {
   });
 
   it("stops the tick, recording nothing, when Meta is unavailable", async () => {
-    const { store, run } = setup([candidate("v1"), candidate("v2")], {
+    const { store, run, warnings } = setup([candidate("v1"), candidate("v2")], {
       source: { kind: "retry", reason: "RATE_LIMIT" },
     });
 
     const outcome = await run();
 
     expect(outcome).toMatchObject({ stopped: "meta_unavailable", analyzed: 0, failed: 0 });
+    expect(warnings).toEqual(["video-facts video=v1 Meta unavailable (RATE_LIMIT)"]);
     expect(store.failed.size + store.ready.size).toBe(0);
   });
 

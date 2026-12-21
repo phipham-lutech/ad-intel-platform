@@ -177,7 +177,10 @@ export async function runVideoFacts(deps: VideoFactsDeps): Promise<Extract<Video
       return { kind: "skipped" };
     }
     const source = await media.resolveSource(lookup.credential, candidate.videoId);
-    if (source.kind === "retry") return { kind: "stop", reason: "meta_unavailable" };
+    if (source.kind === "retry") {
+      warn(`video-facts video=${candidate.videoId} Meta unavailable (${source.reason})`);
+      return { kind: "stop", reason: "meta_unavailable" };
+    }
     if (source.kind === "failed") return fail(candidate, source.error);
     if (source.durationMs !== null && source.durationMs > VIDEO_FACTS_MAX_DURATION_MS) {
       return fail(candidate, "too_long");
