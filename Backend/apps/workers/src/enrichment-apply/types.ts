@@ -1,5 +1,4 @@
 import type { AdRef, PlatformRef } from "./refs";
-import type { VideoFactsWrite } from "./video-facts";
 import type { EnrichmentCreative } from "../pullers/ads-management/client";
 import type { AttributeCatalog, CreativeAttribute } from "@adintel/shared";
 
@@ -63,9 +62,6 @@ export interface ApplyTransaction {
   // Deletes a Creative that no Platform Media, link or attribute points at any more.
   releaseIfEmpty(creativeId: string): Promise<void>;
   markApplied(assetId: string, version: string): Promise<boolean>;
-  // Stores the facts on every video of the write; per video the newest source_updated_at wins. Open analysis requests
-  // for those videos are closed once the facts are final (ready, failed or not_video).
-  writeVideoFacts(write: VideoFactsWrite): Promise<void>;
   // Leaves the row unapplied and skips it until retryAt, unless the puller stores a newer version first.
   deferRetry(assetId: string, version: string, retryAt: Date): Promise<void>;
 }

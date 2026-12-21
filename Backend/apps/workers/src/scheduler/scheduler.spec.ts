@@ -177,6 +177,7 @@ describe("createScheduler queue handlers", () => {
       "mmp-hot",
       "enrichment-sync",
       "ai-attributes",
+      "video-facts",
       "ai-insights",
     ];
     for (const name of names) {

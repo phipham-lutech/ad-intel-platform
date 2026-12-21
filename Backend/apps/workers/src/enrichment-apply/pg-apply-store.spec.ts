@@ -6,7 +6,7 @@ import { runEnrichmentApply } from "./enrichment-apply-job";
 import { PgEnrichmentApplyStore } from "./pg-apply-store";
 import { SqlEnrichmentStagingStore } from "../pullers/ads-management/staging-store";
 import { creative } from "../pullers/ads-management/testing/fixture";
-import { readyFacts, videoFacts, withFacts } from "../pullers/ads-management/testing/video-facts";
+import { readyFacts } from "../pullers/ads-management/testing/video-facts";
 
 import type { EnrichmentApplyDeps } from "./enrichment-apply-job";
 import type { EnrichmentApplyStore, StagedEnrichment, StagingCursor } from "./types";
@@ -126,7 +126,6 @@ suite("enrichment apply against Postgres", () => {
 
   afterAll(async () => {
     await pool.query("DELETE FROM creative_video_facts WHERE external_ref LIKE $1", [`${tag}-%`]);
-    await pool.query("DELETE FROM video_analysis_requests WHERE external_ref LIKE $1", [`${tag}-%`]);
     await pool.query("DELETE FROM creative_enrichment_staging WHERE asset_id = ANY($1::uuid[])", [assetIds]);
     await pool.query(
       `DELETE FROM creatives WHERE id IN (
@@ -291,57 +290,21 @@ suite("enrichment apply against Postgres", () => {
     expect(await effective(creativeA, "aspect_ratio")).toBeNull();
   });
 
-  it("stores video facts per Meta video, newest version wins, and closes the open analysis request", async () => {
+  it("does not apply the video facts of the feed: ad-intel analyzes the videos itself", async () => {
     const video = `${tag}-vf1`;
-    const factsRow = async () =>
-      (
-        await pool.query(
-          `SELECT asset_id::text, status, error, facts_version, model, facts, analyzed_at, updated_at
-             FROM creative_video_facts WHERE platform_code = 'meta' AND external_ref = $1`,
-          [video],
-        )
-      ).rows[0] as Record<string, unknown> | undefined;
-    await pool.query(
-      `INSERT INTO video_analysis_requests (platform_code, external_ref, ad_account_external_id, request_id, status)
-       VALUES ('meta', $1, $2, 'r-1', 'queued')`,
-      [video, accountExternalId],
-    );
     const ready = readyFacts(item(40, "2026-12-19T05:00:00Z", [video]));
     await staging.upsertMany([ready]);
 
     await runEnrichmentApply(deps);
 
-    expect(await factsRow()).toMatchObject({
-      asset_id: ready.asset_id,
-      status: "ready",
-      error: null,
-      facts_version: 1,
-      model: "gemini/gemini-2.5-flash",
-      facts: videoFacts(),
-      analyzed_at: new Date("2026-12-19T03:10:00Z"),
-    });
-    const request = await pool.query("SELECT status, reason FROM video_analysis_requests WHERE external_ref = $1", [
-      video,
+    const staged = await pool.query("SELECT video_facts_status FROM creative_enrichment_staging WHERE asset_id = $1", [
+      ready.asset_id,
     ]);
-    expect(request.rows).toEqual([{ status: "done", reason: null }]);
-    const firstWrite = (await factsRow())?.updated_at;
-
-    const older = withFacts(item(41, "2026-12-19T01:00:00Z", [video]), {
-      video_facts_status: "failed",
-      video_facts_error: "timeout",
-    });
-    await staging.upsertMany([older]);
-    await pool.query("UPDATE creative_enrichment_staging SET applied_at = NULL WHERE asset_id = $1", [ready.asset_id]);
-    await runEnrichmentApply(deps);
-    expect(await factsRow()).toMatchObject({ asset_id: ready.asset_id, status: "ready", updated_at: firstWrite });
-
-    const newer = withFacts(item(42, "2026-12-19T09:00:00Z", [video]), {
-      video_facts_status: "failed",
-      video_facts_error: "not_permitted",
-    });
-    await staging.upsertMany([newer]);
-    await runEnrichmentApply(deps);
-    expect(await factsRow()).toMatchObject({ asset_id: newer.asset_id, status: "failed", error: "not_permitted" });
-    expect((await factsRow())?.facts).toBeNull();
+    expect(staged.rows).toEqual([{ video_facts_status: "ready" }]);
+    const stored = await pool.query(
+      "SELECT 1 FROM creative_video_facts WHERE platform_code = 'meta' AND external_ref = $1",
+      [video],
+    );
+    expect(stored.rows).toEqual([]);
   });
 });

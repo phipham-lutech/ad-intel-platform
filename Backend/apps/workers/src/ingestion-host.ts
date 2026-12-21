@@ -5,7 +5,7 @@ import { CREATIVE_IDENTITY_JOB, createCreativeIdentityHandler, liveCreativeIdent
 import { createEnrichmentApplyHandler, ENRICHMENT_APPLY_JOB, liveEnrichmentApplyDeps } from "./enrichment-apply";
 import { AI_ATTRIBUTES_QUEUE, liveAiAttributesTick } from "./jobs/ai-attributes";
 import { createFxDailyTick, liveFxFetchers, PgFxRateStore, RedisFxEventPublisher } from "./jobs/fx";
-import { liveVideoAnalysisTick, VIDEO_ANALYSIS_EVERY_MS, VIDEO_ANALYSIS_JOB } from "./jobs/video-analysis";
+import { liveVideoFactsTick, VIDEO_FACTS_QUEUE } from "./jobs/video-facts";
 import {
   createAdjustAppSync,
   PgAdjustAppDirectory,
@@ -99,32 +99,28 @@ export function startAiAttributes(runtime: Pick<WorkerRuntime, "startQueueWorker
   return runtime.startQueueWorker(AI_ATTRIBUTES_QUEUE, { tick });
 }
 
+// Runs the video-facts tick on its own queue (every 5 minutes): a video takes up to a few minutes, so it must not
+// share a worker with the enrichment sync. Without an LLM key it idles and picks one up on the next tick.
+export function startVideoFacts(runtime: Pick<WorkerRuntime, "startQueueWorker">, tick: Processor): Worker {
+  return runtime.startQueueWorker(VIDEO_FACTS_QUEUE, { tick });
+}
+
 // The enrichment-sync queue: the Ads Management sync tick, then an enrichment-apply job for what it staged
-// (deduplicated, so a slow apply never stacks up), and the video analysis requests on their own 15 minute repeat. The
-// worker always runs; without an Ads Management connection the sync and the requests report disabled, while apply still
-// resolves staged rows whose Platform Media arrive later.
-export async function startEnrichment(
+// (deduplicated, so a slow apply never stacks up). The worker always runs; without an Ads Management connection the
+// sync reports disabled, while apply still resolves staged rows whose Platform Media arrive later.
+export function startEnrichment(
   runtime: Pick<WorkerRuntime, "redis" | "startQueueWorker" | "queue">,
   wiring: Omit<EnrichmentSyncWiring, "redis">,
-  jobs: { apply: Processor; videoAnalysis: Processor },
-): Promise<Worker> {
-  const worker = startEnrichmentSyncWorker(runtime, wiring, {
-    jobs: { [ENRICHMENT_APPLY_JOB]: jobs.apply, [VIDEO_ANALYSIS_JOB]: jobs.videoAnalysis },
+  jobs: { apply: Processor },
+): Worker {
+  return startEnrichmentSyncWorker(runtime, wiring, {
+    jobs: { [ENRICHMENT_APPLY_JOB]: jobs.apply },
     afterTick: async () => {
       await runtime
         .queue(ENRICHMENT_SYNC_QUEUE)
         .add(ENRICHMENT_APPLY_JOB, {}, { deduplication: { id: ENRICHMENT_APPLY_JOB } });
     },
   });
-  await runtime.queue(ENRICHMENT_SYNC_QUEUE).upsertJobScheduler(
-    `${VIDEO_ANALYSIS_JOB}-schedule`,
-    { every: VIDEO_ANALYSIS_EVERY_MS },
-    {
-      name: VIDEO_ANALYSIS_JOB,
-      data: {},
-    },
-  );
-  return worker;
 }
 
 // Repeat ticks only for the queues that got a worker in this process (watch report F1).
@@ -155,7 +151,7 @@ function clientLogger(observability: WorkersObservability): ClientLogger {
 
 // The ingestion pipeline of the workers process, wired to Redis, R2 and Postgres: the Meta pulls, the two Adjust queues
 // (whose cohort-maturity batch triggers the Evaluation in data-core), the daily FX rates, Creative Identity, the AI
-// Creative Attributes and the Ads Management enrichment (sync, apply, video analysis requests).
+// Creative Attributes, the video facts of the videos behind them and the Ads Management enrichment (sync, apply).
 // Credential secrets are decrypted with the CREDENTIAL_ENCRYPTION_KEY the api encrypts them with.
 export function createIngestionHost(observability: WorkersObservability, source: Source = process.env): IngestionHost {
   const key = source.CREDENTIAL_ENCRYPTION_KEY;
@@ -179,7 +175,7 @@ export function createIngestionHost(observability: WorkersObservability, source:
   const decrypt = (stored: string): string => cipher.decrypt(stored);
   const meta = buildMetaPullHandler({ sql: pool, decrypt, logger: clientLogger(observability) });
   let closeAdjust: () => Promise<void> = () => Promise.resolve();
-  const startEnrichmentQueue = (sql: PgPool): Promise<Worker> => {
+  const startEnrichmentQueue = (sql: PgPool): Worker => {
     const enrichmentLogger = observability.logger.child({ component: "enrichment" });
     const log = {
       info: (message: string) => {
@@ -200,7 +196,6 @@ export function createIngestionHost(observability: WorkersObservability, source:
           if (result.processed > 0) log.info(`enrichment-apply ${JSON.stringify(result)}`);
           return result;
         },
-        videoAnalysis: liveVideoAnalysisTick(sql, settings, source, log),
       },
     );
   };
@@ -250,7 +245,21 @@ export function createIngestionHost(observability: WorkersObservability, source:
         },
       };
       workers.push(startAiAttributes(runtime, liveAiAttributesTick(pool, source, attributesLog)));
-      workers.push(await startEnrichmentQueue(pool));
+      const videoFactsLogger = observability.logger.child({ component: "video-facts" });
+      workers.push(
+        startVideoFacts(
+          runtime,
+          liveVideoFactsTick(pool, source, decrypt, {
+            info: (message) => {
+              videoFactsLogger.info(message);
+            },
+            warn: (message) => {
+              videoFactsLogger.warn(message);
+            },
+          }),
+        ),
+      );
+      workers.push(startEnrichmentQueue(pool));
       await syncServedSchedulers(runtime, workers);
       observability.logger.info({ queues: workers.map((worker) => worker.name) }, "ingestion pipeline started");
     },

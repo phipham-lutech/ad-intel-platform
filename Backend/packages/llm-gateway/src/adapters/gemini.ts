@@ -51,6 +51,9 @@ export class GeminiAdapter implements LlmProviderAdapter {
     for (const image of params.input.images ?? []) {
       parts.push({ inlineData: { mimeType: image.mimeType, data: image.dataBase64 } });
     }
+    for (const video of params.input.videos ?? []) {
+      parts.push({ inlineData: { mimeType: video.mimeType, data: video.dataBase64 } });
+    }
     const body = {
       ...(params.input.system === undefined ? {} : { systemInstruction: { parts: [{ text: params.input.system }] } }),
       contents: [{ role: "user", parts }],

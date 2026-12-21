@@ -20,6 +20,11 @@ RUN --mount=type=cache,id=adintel-pnpm-store,target=/pnpm/store \
 FROM ${NODE_IMAGE} AS runtime
 ENV NODE_ENV=production
 ENV WORKERS_HEALTH_PORT=3001
+# ffmpeg: the video-facts job streams a Meta video through it into a 480p proxy and counts its scene cuts. The proxy
+# lives in the temp directory only while one video is analyzed.
+RUN apt-get update \
+  && apt-get install --yes --no-install-recommends ffmpeg \
+  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build --chown=node:node /out/ ./
 USER node

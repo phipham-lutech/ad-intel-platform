@@ -4,6 +4,7 @@ import {
   PULL_QUEUES,
   scheduleCreativeIdentity,
   startAiAttributes,
+  startVideoFacts,
   startEnrichment,
   startPullQueues,
   syncServedSchedulers,
@@ -113,6 +114,18 @@ describe("startAiAttributes", () => {
   });
 });
 
+describe("startVideoFacts", () => {
+  it("runs the video-facts tick on its own queue", () => {
+    const { runtime, started } = fakeRuntime();
+    const tick = (): Promise<string> => Promise.resolve("ran");
+
+    startVideoFacts(runtime, tick);
+
+    expect([...started.keys()]).toEqual(["video-facts"]);
+    expect(started.get("video-facts")?.tick).toBe(tick);
+  });
+});
+
 describe("startEnrichment", () => {
   function enrichmentRuntime() {
     const started = new Map<string, QueueWorkerHandlers>();
@@ -129,41 +142,26 @@ describe("startEnrichment", () => {
     return { runtime, started, add, upsertJobScheduler };
   }
 
-  it("runs the sync tick, apply and video analysis jobs on enrichment-sync and repeats the requests", async () => {
+  it("runs the sync tick and the apply job on enrichment-sync and schedules nothing else", () => {
     const { runtime, started, upsertJobScheduler } = enrichmentRuntime();
     const apply = (): Promise<string> => Promise.resolve("applied");
-    const videoAnalysis = (): Promise<string> => Promise.resolve("requested");
     const settings = { current: () => Promise.resolve(null) };
 
-    await startEnrichment(
-      runtime as never,
-      { settings, sql: { query: () => Promise.resolve({ rows: [] }) } },
-      {
-        apply,
-        videoAnalysis,
-      },
-    );
+    startEnrichment(runtime as never, { settings, sql: { query: () => Promise.resolve({ rows: [] }) } }, { apply });
 
     const handlers = started.get("enrichment-sync");
     expect(handlers?.tick).toBeDefined();
-    expect(handlers?.jobs).toEqual({ "enrichment-apply": apply, "video-analysis-requests": videoAnalysis });
-    expect(upsertJobScheduler).toHaveBeenCalledWith(
-      "video-analysis-requests-schedule",
-      { every: 15 * 60_000 },
-      { name: "video-analysis-requests", data: {} },
-    );
+    expect(handlers?.jobs).toEqual({ "enrichment-apply": apply });
+    expect(upsertJobScheduler).not.toHaveBeenCalled();
   });
 
   it("enqueues one deduplicated apply job after every tick, even while the connection is off", async () => {
     const { runtime, started, add } = enrichmentRuntime();
     const settings = { current: () => Promise.resolve(null) };
-    await startEnrichment(
+    startEnrichment(
       runtime as never,
       { settings, sql: { query: () => Promise.resolve({ rows: [] }) } },
-      {
-        apply: () => Promise.resolve(),
-        videoAnalysis: () => Promise.resolve(),
-      },
+      { apply: () => Promise.resolve() },
     );
 
     const outcome: unknown = await started.get("enrichment-sync")?.tick?.({} as never);
