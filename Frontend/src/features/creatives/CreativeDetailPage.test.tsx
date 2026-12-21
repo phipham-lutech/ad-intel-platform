@@ -271,9 +271,9 @@ describe("Creative detail: attributes", () => {
     await user.click(save);
     expect(await screen.findByText("Đã lưu attribute")).toBeInTheDocument();
     const row = await attributeRow("Hook Timing");
-    const valueCell = within(row).getAllByRole("cell")[0] as HTMLElement;
+    const [valueCell, sourceCell] = within(row).getAllByRole("cell") as [HTMLElement, HTMLElement];
     expect(within(valueCell).getByText("4")).toBeInTheDocument();
-    expect(within(valueCell).getByText("Nhập tay")).toBeInTheDocument();
+    expect(within(sourceCell).getByText("Nhập tay")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Lưu" })).not.toBeInTheDocument();
   });
 

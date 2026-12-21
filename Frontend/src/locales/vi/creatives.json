@@ -92,6 +92,8 @@
     "caption": "Attribute của creative",
     "name": "Attribute",
     "value": "Giá trị",
+    "source": "Nguồn",
+    "basisColumn": "Căn cứ",
     "edit": "Sửa",
     "save": "Lưu",
     "cancel": "Hủy",
@@ -137,21 +139,8 @@
     },
     "confirm": "Xác nhận",
     "confirmLabel": "Xác nhận {{name}} là nhập tay",
-    "scope": "Số của {{app}}{{os}} · {{window}}",
-    "scopeApp": "App này",
     "typical": "Giá trị điển hình",
-    "typicalTip": "Giá trị điển hình của Top Creative trong App (Winning Pattern)",
-    "numbersError": "Không tải được số liệu của Attribute",
-    "noNumbers": "Không có Spend cho giá trị này trong phạm vi",
-    "roasPending": "Chưa có Cohort để tính ROAS",
-    "vsAppPending": "Cần ROAS của giá trị và của App",
-    "roasCoverage": "phủ {{percent}}%",
-    "numbers": {
-      "creatives": "Creative",
-      "spend": "Spend",
-      "roas": "ROAS",
-      "vsApp": "so với App"
-    }
+    "typicalTip": "Giá trị điển hình của Top Creative trong App (Winning Pattern)"
   },
   "source": {
     "manual": "Nhập tay",
