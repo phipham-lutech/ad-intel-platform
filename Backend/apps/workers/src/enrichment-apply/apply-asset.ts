@@ -1,6 +1,5 @@
 import { deriveAttributes } from "./attributes";
 import { adRefKey, platformRefKey } from "./refs";
-import { videoFactsWrite } from "./video-facts";
 
 import type { ApplyTransaction, AssetOutcome, MediaState, ResolvedRef, StagedEnrichment } from "./types";
 import type { AttributeCatalog } from "@adintel/shared";
@@ -73,9 +72,7 @@ export async function applyAsset(
 ): Promise<AssetOutcome> {
   const { creative } = staged;
   const assetId = creative.asset_id;
-  // Video facts are keyed by the video id alone, so they are stored even before any Platform Media of the asset exists.
-  const videoFacts = videoFactsWrite(creative);
-  if (videoFacts !== null) await tx.writeVideoFacts(videoFacts);
+  // The video facts of the feed are not applied: ad-intel analyzes the videos itself (job video-facts).
   const referenced = creative.platform_refs.length + creative.ad_refs.length;
   if (referenced === 0) {
     await tx.markApplied(assetId, staged.version);

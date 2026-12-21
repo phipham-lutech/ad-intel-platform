@@ -51,6 +51,9 @@ export const QUEUE_DEFINITIONS = [
   // Spec 8.2 runs ai-attributes continuously under a budget: a short tick lets AI-005 pick the next creatives and stop
   // for the day once the budget is spent.
   { name: "ai-attributes", schedule: { type: "every", everyMs: 5 * MINUTE_MS }, priority: PRIORITY_AI },
+  // video-facts streams a few videos per tick from Meta, makes a 480p proxy and asks the model for their facts; one
+  // video takes up to a few minutes, so it has its own queue and never holds the enrichment sync back.
+  { name: "video-facts", schedule: { type: "every", everyMs: 5 * MINUTE_MS }, priority: PRIORITY_AI },
   // ai-insights has no clock: the daily Evaluation enqueues it when it finishes (spec 8.2, AI-004).
   { name: "ai-insights", schedule: { type: "after", event: DAILY_EVALUATION_EVENT }, priority: PRIORITY_AI },
 ] as const satisfies readonly QueueDefinition[];

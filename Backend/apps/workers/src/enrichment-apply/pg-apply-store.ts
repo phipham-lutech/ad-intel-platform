@@ -1,9 +1,7 @@
 import { enrichmentCreativesV1 } from "@adintel/contracts";
-import { VIDEO_FACTS_STATUSES, type VideoFactsStatus } from "@adintel/shared";
 
 import { PLATFORM_CODES, refKey } from "./refs";
 import { IDENTITY_LOCK_KEY } from "../creative-identity/pg-identity-store";
-import { readVideoFacts } from "../pullers/ads-management/feed";
 
 import type { AdRef, PlatformRef } from "./refs";
 import type {
@@ -16,7 +14,6 @@ import type {
   StagedEnrichment,
   StagingCursor,
 } from "./types";
-import type { VideoFactsWrite } from "./video-facts";
 import type { AttributeCatalog, CreativeAttribute } from "@adintel/shared";
 import type { Pool, PoolClient } from "pg";
 
@@ -50,8 +47,7 @@ const BY_AD_REFS_SQL = `
 const LIST_DUE_SQL = `
   SELECT s.asset_id::text AS asset_id, s.sha256, s.original_name, s.mime_type, s.source_updated_at,
          s.source_updated_at::text AS version, s.naming, s.media, s.analysis, s.platform_refs, s.ad_refs,
-         s.fetched_at, s.creative_id::text AS creative_id, s.retry,
-         s.video_facts_status, s.video_facts_error, s.video_facts
+         s.fetched_at, s.creative_id::text AS creative_id, s.retry
     FROM (SELECT staging.*, attempted_version IS NOT DISTINCT FROM source_updated_at AS retry
             FROM creative_enrichment_staging staging
            WHERE applied_at IS NULL) s
@@ -74,34 +70,6 @@ const WRITE_ATTRIBUTES_SQL = `
     FROM unnest($2::text[], $3::text[], $4::numeric[]) AS entry (attribute, value, confidence)
   ON CONFLICT (creative_id, attribute, source)
   DO UPDATE SET value = EXCLUDED.value, confidence = EXCLUDED.confidence, updated_at = now()`;
-
-// Per video the newest source_updated_at wins; a re-apply of the same version only writes when something differs, so
-// a pending asset retried every half hour does not keep touching updated_at.
-const WRITE_VIDEO_FACTS_SQL = `
-  INSERT INTO creative_video_facts
-    (platform_code, external_ref, asset_id, status, error, facts_version, model, facts, analyzed_at, source_updated_at)
-  SELECT 'meta', ref, $2::uuid, $3, $4, $5, $6, $7::jsonb, $8::timestamptz, $9::timestamptz
-    FROM unnest($1::text[]) AS ref
-  ON CONFLICT (platform_code, external_ref) DO UPDATE SET
-    asset_id = EXCLUDED.asset_id, status = EXCLUDED.status, error = EXCLUDED.error,
-    facts_version = EXCLUDED.facts_version, model = EXCLUDED.model, facts = EXCLUDED.facts,
-    analyzed_at = EXCLUDED.analyzed_at, source_updated_at = EXCLUDED.source_updated_at, updated_at = now()
-  WHERE creative_video_facts.source_updated_at < EXCLUDED.source_updated_at
-     OR (creative_video_facts.source_updated_at = EXCLUDED.source_updated_at
-         AND (creative_video_facts.asset_id, creative_video_facts.status, creative_video_facts.error,
-              creative_video_facts.facts_version, creative_video_facts.model, creative_video_facts.facts,
-              creative_video_facts.analyzed_at)
-             IS DISTINCT FROM (EXCLUDED.asset_id, EXCLUDED.status, EXCLUDED.error, EXCLUDED.facts_version,
-                               EXCLUDED.model, EXCLUDED.facts, EXCLUDED.analyzed_at))`;
-
-// Final facts close the open request of the video: ready means done, failed and not_video mean Ads Management could
-// not analyze it.
-const CLOSE_VIDEO_REQUESTS_SQL = `
-  UPDATE video_analysis_requests
-     SET status = CASE WHEN $2 = 'ready' THEN 'done' ELSE 'failed' END,
-         reason = CASE WHEN $2 = 'ready' THEN NULL ELSE COALESCE($3, $2) END,
-         checked_at = now()
-   WHERE platform_code = 'meta' AND external_ref = ANY($1::text[]) AND status IN ('queued', 'already_ready')`;
 
 interface MediaStateRow {
   platform_code: string;
@@ -129,9 +97,6 @@ interface StagingRow {
   fetched_at: Date;
   creative_id: string | null;
   retry: boolean;
-  video_facts_status: string | null;
-  video_facts_error: string | null;
-  video_facts: unknown;
 }
 
 function toResolved(rows: readonly MediaStateRow[]): ResolvedRef[] {
@@ -244,22 +209,6 @@ class PgApplyTransaction implements ApplyTransaction {
     ]);
   }
 
-  async writeVideoFacts(write: VideoFactsWrite): Promise<void> {
-    await this.client.query(WRITE_VIDEO_FACTS_SQL, [
-      write.externalRefs,
-      write.assetId,
-      write.status,
-      write.error,
-      write.factsVersion,
-      write.model,
-      write.facts === null ? null : JSON.stringify(write.facts),
-      write.analyzedAt,
-      write.sourceUpdatedAt,
-    ]);
-    if (write.status === "pending") return;
-    await this.client.query(CLOSE_VIDEO_REQUESTS_SQL, [write.externalRefs, write.status, write.error]);
-  }
-
   async deferRetry(assetId: string, version: string, retryAt: Date): Promise<void> {
     await this.client.query(
       `UPDATE creative_enrichment_staging SET attempted_version = source_updated_at, retry_at = $3
@@ -269,12 +218,7 @@ class PgApplyTransaction implements ApplyTransaction {
   }
 }
 
-function videoFactsStatus(value: string | null): VideoFactsStatus | null {
-  return VIDEO_FACTS_STATUSES.find((status) => status === value) ?? null;
-}
-
-// Facts were checked when they were staged; they are checked again so a row written before a stricter schema still
-// reaches the apply step as failed/invalid_facts instead of untyped JSON.
+// The video facts staged with the asset are not read: ad-intel analyzes the videos itself (job video-facts).
 function toStaged(row: StagingRow): StagedEnrichment | null {
   const parsed = enrichmentCreativesV1.EnrichmentCreative.safeParse({
     asset_id: row.asset_id,
@@ -289,13 +233,8 @@ function toStaged(row: StagingRow): StagedEnrichment | null {
     ad_refs: row.ad_refs,
   });
   if (!parsed.success) return null;
-  const status = videoFactsStatus(row.video_facts_status);
-  const videoFacts =
-    status === null
-      ? {}
-      : readVideoFacts(row.asset_id, status, row.video_facts_error, row.video_facts, () => undefined);
   return {
-    creative: { ...parsed.data, ...videoFacts },
+    creative: parsed.data,
     version: row.version,
     fetchedAt: row.fetched_at,
     creativeId: row.creative_id,

@@ -14,7 +14,6 @@ import type {
   StagedEnrichment,
   StagingCursor,
 } from "../types";
-import type { VideoFactsWrite } from "../video-facts";
 import type { AttributeCatalog, AttributeSource, CreativeAttribute } from "@adintel/shared";
 
 export interface MemoryMedia {
@@ -77,8 +76,6 @@ export class MemoryApplyStore implements EnrichmentApplyStore {
   readonly attributes: MemoryAttribute[] = [];
   readonly staged = new Map<string, StagedRow>();
   readonly ads = new Map<string, string>();
-  // Meta video id to the facts stored for it, like creative_video_facts.
-  readonly videoFacts = new Map<string, VideoFactsWrite>();
   catalog: AttributeCatalog = {};
   failOnAsset: string | null = null;
   private clock = 0;
@@ -292,16 +289,6 @@ class MemoryApplyTransaction implements ApplyTransaction {
     if (row?.appliedAt === null && String(row.version) === version) {
       row.attemptedVersion = row.version;
       row.retryAt = retryAt;
-    }
-    return Promise.resolve();
-  }
-
-  writeVideoFacts(write: VideoFactsWrite): Promise<void> {
-    for (const ref of write.externalRefs) {
-      const known = this.store.videoFacts.get(ref);
-      if (!known || Date.parse(known.sourceUpdatedAt) <= Date.parse(write.sourceUpdatedAt)) {
-        this.store.videoFacts.set(ref, { ...write, externalRefs: [ref] });
-      }
     }
     return Promise.resolve();
   }

@@ -1,6 +1,11 @@
 # Hợp đồng dữ kiện video: ads-management → ad-intel
 
-Trạng thái: đề xuất (2026-12-19). Người nhận: đội triển khai `ads-management`. Bối cảnh và bằng chứng:
+Trạng thái: đề xuất (2026-12-19), **đã thay đổi hướng ngày 2026-12-21**: ad-intel không bắt ads-management tải hay phân
+tích video giúp nữa (mục 5 và endpoint `/internal/v1/video-analyses` không còn được dùng), và không áp dụng `video_facts`
+của feed. Job `video-facts` của ad-intel tự lấy video từ Meta, tạo bản 480p, hỏi model và lưu facts vào
+`creative_video_facts` (`source = 'self'`), theo cùng pipeline, cùng hình dạng facts ở mục 3 và 4 (phiên bản facts riêng
+của ad-intel, `VIDEO_FACTS_VERSION`). Các mục 3 và 4 vẫn là tham chiếu hình dạng. Người nhận gốc: đội triển khai
+`ads-management`. Bối cảnh và bằng chứng:
 `docs/research/2026-12-18-video-analysis-and-claude-gateway.md` (mục "Cập nhật 2026-12-19").
 
 ## 1. Mục đích và phân vai

@@ -1,6 +1,7 @@
 import { runEnrichmentApply } from "./enrichment-apply-job";
 import { MemoryApplyStore } from "./testing/memory-apply-store";
 import { creative } from "../pullers/ads-management/testing/fixture";
+import { readyFacts } from "../pullers/ads-management/testing/video-facts";
 
 import type { EnrichmentApplyDeps } from "./enrichment-apply-job";
 
@@ -44,6 +45,32 @@ function setup(overrides: Partial<EnrichmentApplyDeps> = {}) {
 }
 
 describe("runEnrichmentApply", () => {
+  it("applies an asset with ready video facts without writing any video facts", async () => {
+    const { store, deps } = setup();
+    const mediaId = store.addMedia("META", META, "video_77");
+    const called: string[] = [];
+    const transaction = store.transaction.bind(store);
+    store.transaction = (work) =>
+      transaction((tx) =>
+        work(
+          new Proxy(tx, {
+            get(target, name, receiver) {
+              called.push(String(name));
+              return Reflect.get(target, name, receiver) as unknown;
+            },
+          }),
+        ),
+      );
+    const item = readyFacts(creative(1, "2026-12-14T00:00:00Z", { platform_refs: refs("video_77"), ad_refs: [] }));
+    store.stage(item);
+
+    const result = await runEnrichmentApply(deps);
+
+    expect(result).toMatchObject({ processed: 1, applied: 1, relinkedMedia: 1 });
+    expect(store.linksOf(mediaId)).toHaveLength(1);
+    expect(called.filter((name) => /video/iu.test(name))).toEqual([]);
+  });
+
   it("links a Platform Media whose id matches the enrichment with source enrichment", async () => {
     const { store, deps } = setup();
     const mediaId = store.addMedia("META", META, "video_77");

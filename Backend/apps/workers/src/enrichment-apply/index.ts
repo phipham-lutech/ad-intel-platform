@@ -14,8 +14,6 @@ export { deriveAttributes, MEASURED_CONFIDENCE, NAMING_CONFIDENCE } from "./attr
 export { enrichmentApplyEnvSchema, loadEnrichmentApplyEnv } from "./config";
 export { ENRICHMENT_APPLY_JOB, runEnrichmentApply } from "./enrichment-apply-job";
 export type { EnrichmentApplyDeps, EnrichmentApplyLogger, EnrichmentApplyResult } from "./enrichment-apply-job";
-export { videoFactsWrite } from "./video-facts";
-export type { VideoFactsWrite } from "./video-facts";
 export { PgEnrichmentApplyStore } from "./pg-apply-store";
 export type * from "./types";
 

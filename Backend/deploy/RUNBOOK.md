@@ -38,7 +38,10 @@ Không chạy hai cách cùng lúc: hai bộ `workers` sẽ cùng lấy job từ
 Postgres, Redis, `migrate` và `data-core` chạy trong Docker của `compose.local.yml`; `api`, `workers` và web
 chạy thẳng trên máy bằng Node. File `compose.dev.yml` chỉ mở thêm cổng `127.0.0.1:8081`
 (data-core) cho các process trên máy; `compose.local.yml` không đổi. Yêu cầu Node 26, pnpm 10.34.5 và `pnpm install` đã
-chạy ở `Backend` và `Frontend`.
+chạy ở `Backend` và `Frontend`. Job `video-facts` cần `ffmpeg` trong `PATH` của máy (`brew install ffmpeg`): nó đọc video
+Meta, tạo bản 480p rồi xoá ngay; không có `ffmpeg` thì tick báo `stopped: "no_ffmpeg"` và không làm gì. Image `workers`
+đã cài sẵn `ffmpeg`. Các file tạm nằm ở `$TMPDIR/adintel-video-facts` (tiền tố `adintel-vf-`); mỗi tick xoá file quá 1 giờ
+do worker bị kill giữa chừng để lại.
 
 ### Thứ tự chạy
 

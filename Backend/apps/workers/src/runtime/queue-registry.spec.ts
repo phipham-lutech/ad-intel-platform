@@ -15,7 +15,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 describe("queue definitions (spec 8.2)", () => {
-  it("lists exactly the fourteen queues, including the reconciliation pair", () => {
+  it("lists exactly the fifteen queues, including the reconciliation pair", () => {
     expect([...QUEUE_NAMES].sort()).toEqual(
       [
         "account-discovery",
@@ -32,6 +32,7 @@ describe("queue definitions (spec 8.2)", () => {
         "gap-recovery",
         "mmp-hot",
         "structure-sync",
+        "video-facts",
       ].sort(),
     );
   });
@@ -54,6 +55,7 @@ describe("queue definitions (spec 8.2)", () => {
     ["gap-recovery", { type: "every", everyMs: 30 * MINUTE }],
     ["backfill", { type: "on-demand" }],
     ["ai-attributes", { type: "every", everyMs: 5 * MINUTE }],
+    ["video-facts", { type: "every", everyMs: 5 * MINUTE }],
     ["ai-insights", { type: "after", event: "evaluation.daily-completed" }],
   ] as const)("schedules %s as in the spec", (name, schedule) => {
     expect(queueDefinition(name).schedule).toEqual(schedule);
