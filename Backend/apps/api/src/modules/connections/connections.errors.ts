@@ -36,7 +36,11 @@ export class CredentialRejectedError extends Error {
 
 // The platform could not give an answer (network, quota, 5xx): says nothing about the credential, so nothing is saved.
 export class PlatformUnavailableError extends Error {
-  constructor(readonly provider: string) {
+  // `platformErrorCode` is ours or the platform's numeric code (META_190, TIKTOK_40100), never platform text.
+  constructor(
+    readonly provider: string,
+    readonly platformErrorCode?: string,
+  ) {
     super(`${provider} did not answer`);
     this.name = "PlatformUnavailableError";
   }
@@ -48,8 +52,11 @@ export const connectionErrors = {
       platform: provider,
       platform_error_code: platformErrorCode,
     }),
-  platformUnavailable: (provider: string): ConnectionError =>
-    new ConnectionError(CONNECTION_CODES.platformUnavailable, HttpStatus.BAD_GATEWAY, { platform: provider }),
+  platformUnavailable: (provider: string, platformErrorCode?: string): ConnectionError =>
+    new ConnectionError(CONNECTION_CODES.platformUnavailable, HttpStatus.BAD_GATEWAY, {
+      platform: provider,
+      ...(platformErrorCode === undefined ? {} : { platform_error_code: platformErrorCode }),
+    }),
   credentialStoreUnavailable: (): ConnectionError =>
     new ConnectionError(CONNECTION_CODES.credentialStoreUnavailable, HttpStatus.SERVICE_UNAVAILABLE),
   credentialNotFound: (): ConnectionError =>

@@ -131,6 +131,16 @@ describe("TiktokConnector", () => {
     );
   });
 
+  it("keeps the TikTok numeric code on an answer it cannot classify", async () => {
+    const { connector } = tiktok(() => ({ code: 40100, message: "something we have not measured" }));
+
+    await expect(connector.validate(tiktokDraft())).rejects.toMatchObject({
+      provider: "tiktok",
+      platformErrorCode: "TIKTOK_40100",
+    });
+    await expect(connector.validate(tiktokDraft())).rejects.toBeInstanceOf(PlatformUnavailableError);
+  });
+
   it("rejects a bad auth code with the TikTok failure reason", async () => {
     const { connector } = tiktok(() => ({
       code: 40002,

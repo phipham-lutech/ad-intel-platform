@@ -86,7 +86,8 @@ export class CredentialService {
       if (error instanceof CredentialRejectedError) {
         throw connectionErrors.credentialInvalid(error.provider, error.platformErrorCode);
       }
-      if (error instanceof PlatformUnavailableError) throw connectionErrors.platformUnavailable(error.provider);
+      if (error instanceof PlatformUnavailableError)
+        throw connectionErrors.platformUnavailable(error.provider, error.platformErrorCode);
       throw error;
     }
   }
