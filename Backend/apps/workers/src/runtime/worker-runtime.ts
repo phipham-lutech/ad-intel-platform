@@ -24,6 +24,7 @@ export interface WorkerRuntimeOptions {
   rateLimits?: RateLimitConfig;
   lock?: PullLockOptions;
   backoffBaseMs?: number;
+  closeGraceMs?: number;
   concurrency?: number;
   observability?: WorkersObservability;
 }
@@ -74,6 +75,7 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions = {}): WorkerR
   const registry = new QueueRegistry(redis, {
     ...(prefix === undefined ? {} : { prefix }),
     ...(options.backoffBaseMs === undefined ? {} : { backoffBaseMs: options.backoffBaseMs }),
+    ...(options.closeGraceMs === undefined ? {} : { closeGraceMs: options.closeGraceMs }),
   });
   const deadLetters = new DeadLetterQueue(redis, prefix === undefined ? {} : { prefix });
   const ingest = new IngestPipeline(

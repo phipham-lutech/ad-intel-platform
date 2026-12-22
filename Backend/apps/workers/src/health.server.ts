@@ -82,6 +82,7 @@ export class HealthServer implements OnModuleInit, OnModuleDestroy {
         }
         resolve();
       });
+      this.server.closeAllConnections();
     });
   }
 }

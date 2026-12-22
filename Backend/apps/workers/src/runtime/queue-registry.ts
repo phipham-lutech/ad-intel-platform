@@ -16,6 +16,7 @@ export interface QueueDefinition {
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
+const IN_FLIGHT_POLL_MS = 200;
 const REPORTING_TZ = "Asia/Ho_Chi_Minh";
 
 export const DAILY_EVALUATION_EVENT = "evaluation.daily-completed";
@@ -106,11 +107,13 @@ export function queueDefinition(name: QueueName): QueueDefinition {
 export interface QueueRegistryOptions {
   prefix?: string;
   backoffBaseMs?: number;
+  closeGraceMs?: number;
 }
 
 export class QueueRegistry {
   private readonly queues = new Map<QueueName, Queue>();
   private readonly workers = new Set<Worker>();
+  private readonly inFlight = new Map<Worker, number>();
 
   constructor(
     private readonly connection: Redis,
@@ -132,7 +135,16 @@ export class QueueRegistry {
   }
 
   worker(name: QueueName, processor: Processor, options: Partial<WorkerOptions> = {}): Worker {
-    const created = new Worker(name, processor, {
+    const tracked: Processor = async (...args) => {
+      this.inFlight.set(created, (this.inFlight.get(created) ?? 0) + 1);
+      try {
+        const result: unknown = await processor(...args);
+        return result;
+      } finally {
+        this.inFlight.set(created, (this.inFlight.get(created) ?? 1) - 1);
+      }
+    };
+    const created = new Worker(name, tracked, {
       connection: this.connection,
       ...(this.options.prefix === undefined ? {} : { prefix: this.options.prefix }),
       ...options,
@@ -165,10 +177,27 @@ export class QueueRegistry {
   }
 
   async close(): Promise<void> {
-    await Promise.all([...this.workers].map((worker) => worker.close()));
+    await Promise.all([...this.workers].map((worker) => this.closeWorker(worker)));
     await Promise.all([...this.queues.values()].map((queue) => queue.close()));
     this.workers.clear();
     this.queues.clear();
+  }
+
+  // A worker stops taking jobs and waits for the one in flight, but only for the grace period: after that it is closed
+  // by force and the job is left to BullMQ's stalled check, which hands it to the next worker. BullMQ cannot force a
+  // worker that is already closing, so the wait happens before close() and uses our own count of jobs in flight.
+  private async closeWorker(worker: Worker): Promise<void> {
+    const graceMs = this.options.closeGraceMs;
+    if (graceMs === undefined) {
+      await worker.close();
+      return;
+    }
+    await worker.pause(true);
+    const deadline = Date.now() + graceMs;
+    while ((this.inFlight.get(worker) ?? 0) > 0 && Date.now() < deadline) {
+      await new Promise<void>((resolve) => setTimeout(resolve, IN_FLIGHT_POLL_MS));
+    }
+    await worker.close((this.inFlight.get(worker) ?? 0) > 0);
   }
 
   private jobOptions(name: QueueName): JobsOptions {

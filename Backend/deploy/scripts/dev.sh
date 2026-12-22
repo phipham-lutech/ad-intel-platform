@@ -5,9 +5,10 @@
 # infra     starts the Docker services above and stops the api, workers, web and edge containers, so the host processes
 #           are the only ones consuming the queues. `local.sh up` brings the full Docker stack back.
 # backend   builds the packages and apps, then runs api (:3102) and workers (:3001). No reload on save: Ctrl+C and run
-#           it again to apply a change. Ctrl+C waits until both have exited, and the workers first finish the job in
-#           flight; a second Ctrl+C, or LOCAL_STOP_TIMEOUT seconds (default 180), kills them. It will not start while
-#           api or workers of this checkout are still running from an earlier run.
+#           it again to apply a change. Ctrl+C waits until both have exited: the workers stop taking jobs and give
+#           the job in flight SHUTDOWN_GRACE_SECONDS (default 20) before closing by force, and BullMQ hands that job
+#           to the next worker. A second Ctrl+C, or LOCAL_STOP_TIMEOUT seconds (default 60), kills them. It will not
+#           start while api or workers of this checkout are still running from an earlier run.
 # web       runs Vite against the host api (http://localhost:5173), with the MSW mocks off.
 # data-core stops the data-core container and runs it with cargo, for work on the Rust crate.
 # migrate   rebuilds the migrations image and applies new migrations.
@@ -23,12 +24,12 @@ DRY_RUN="${LOCAL_DRY_RUN:-0}"
 INFRA_SERVICES=(postgres redis migrate data-core)
 APP_CONTAINERS=(api workers web edge)
 TS_PACKAGES=(--filter './packages/*' --filter @adintel/api --filter @adintel/workers)
-STOP_TIMEOUT="${LOCAL_STOP_TIMEOUT:-180}"
+STOP_TIMEOUT="${LOCAL_STOP_TIMEOUT:-60}"
 BACKEND_PIDS=()
 STOP_FORCE=0
 
 usage() {
-  sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 

@@ -1,6 +1,6 @@
 import "reflect-metadata";
 
-import { NestLoggerAdapter } from "@adintel/shared";
+import { installGracefulShutdown, NestLoggerAdapter, shutdownGraceMs } from "@adintel/shared";
 import { Logger } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
@@ -19,9 +19,21 @@ async function bootstrap(): Promise<void> {
   // Install a redacting JSON logger before Nest boots, so module-init lines and boot errors are JSON and redacted too.
   Logger.overrideLogger(new NestLoggerAdapter(createApiLogger()));
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());
-  app.useLogger(new NestLoggerAdapter(app.get<AppLogger>(APP_LOGGER)));
+  const logger = app.get<AppLogger>(APP_LOGGER);
+  app.useLogger(new NestLoggerAdapter(logger));
   configureApiPrefix(app);
-  app.enableShutdownHooks();
+  installGracefulShutdown({
+    close: () => app.close(),
+    graceMs: shutdownGraceMs(),
+    log: {
+      info: (message) => {
+        logger.info(message);
+      },
+      error: (message) => {
+        logger.error(message);
+      },
+    },
+  });
   await app.listen(env.API_PORT, env.API_HOST);
 }
 

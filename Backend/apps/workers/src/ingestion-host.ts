@@ -1,4 +1,5 @@
 import { SecretCipher, type ClientLogger } from "@adintel/platform-clients";
+import { shutdownGraceMs } from "@adintel/shared";
 import { Pool } from "pg";
 
 import { CREATIVE_IDENTITY_JOB, createCreativeIdentityHandler, liveCreativeIdentityDeps } from "./creative-identity";
@@ -159,7 +160,7 @@ export function createIngestionHost(observability: WorkersObservability, source:
     throw new Error("CREDENTIAL_ENCRYPTION_KEY is required to run the pullers");
   }
   const cipher = new SecretCipher(key);
-  const runtime = createWorkerRuntime({ source, observability });
+  const runtime = createWorkerRuntime({ source, observability, closeGraceMs: shutdownGraceMs(source) });
   const pool = new Pool({ connectionString: source.DATABASE_URL, max: 8 });
   pool.on("error", (error) => {
     observability.logger.error({ err: error }, "postgres pool error");

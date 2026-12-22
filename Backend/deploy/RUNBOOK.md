@@ -52,8 +52,9 @@ và `status` không thuộc thứ tự này: chỉ chạy khi cần (xem mục K
    xong thì thoát; chạy lại bao nhiêu lần cũng được.
 2. `bash scripts/dev.sh backend`: build `packages/*`, `api`, `workers` (khoảng 4 giây) rồi chạy `api` ở cổng 3102 và
    `workers` ở cổng 3001. Để terminal này mở. Ctrl+C dừng cả hai và chỉ trả terminal khi cả hai đã thoát hẳn: `workers`
-   làm xong job đang chạy trước (có job kéo dài vài phút, terminal sẽ báo "waiting for PID ..."). Ctrl+C lần hai, hoặc
-   sau `LOCAL_STOP_TIMEOUT` giây (mặc định 180), sẽ kill luôn. Nếu còn `api` hoặc `workers` của lần chạy trước (mở
+   ngừng nhận job mới và chờ job đang chạy tối đa `SHUTDOWN_GRACE_SECONDS` giây (mặc định 20); quá hạn thì đóng cưỡng
+   bức, job dở dang được BullMQ giao lại cho worker kế tiếp (khóa pull tự hết hạn sau tối đa 120 giây). Ctrl+C lần hai,
+   hoặc sau `LOCAL_STOP_TIMEOUT` giây (mặc định 60), sẽ kill luôn. Nếu còn `api` hoặc `workers` của lần chạy trước (mở
    terminal khác, hoặc terminal cũ bị đóng giữa chừng), lệnh từ chối chạy và in PID để chờ hoặc `kill`: hai bộ
    `workers` cùng lấy job từ một hàng đợi, và bộ cũ vẫn chạy code cũ.
 3. `bash scripts/dev.sh web`: Vite ở `http://localhost:5173`, tắt MSW mock (`VITE_USE_MOCKS=false`). Vite proxy
