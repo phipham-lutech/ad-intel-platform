@@ -3,6 +3,7 @@ import { HOURLY_RETENTION_DAYS, granularityOf, planOf } from "./tiers";
 describe("planOf", () => {
   it("routes each delivery queue to its Lookback Tier", () => {
     expect(planOf("delivery-hot", "delivery")).toEqual({ tier: "hot", kind: "delivery" });
+    expect(planOf("delivery-today", "delivery")).toEqual({ tier: "hot", kind: "delivery" });
     expect(planOf("delivery-stabilize", "delivery")).toEqual({ tier: "stabilize", kind: "delivery" });
     expect(planOf("backfill", "delivery")).toEqual({ tier: "backfill", kind: "delivery" });
   });
