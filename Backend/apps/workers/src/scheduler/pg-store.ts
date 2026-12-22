@@ -150,6 +150,18 @@ export class PgSchedulerStore implements SchedulerStore {
     );
   }
 
+  async dropSupersededHours(from: string, to: string): Promise<void> {
+    await this.pool.query(
+      `DELETE FROM ingestion_watermarks w
+       USING ingestion_watermarks d
+       WHERE w.kind = 'delivery' AND d.kind = 'delivery' AND w.source = d.source AND w.account_ref = d.account_ref
+         AND w.reporting_date = d.reporting_date AND d.reporting_hour = 0 AND d.hourly_unavailable AND d.status = 'ok'
+         AND w.reporting_hour <> 0 AND w.status IN ('pending', 'gap_retrying')
+         AND w.reporting_date BETWEEN $1::date AND $2::date`,
+      [from, to],
+    );
+  }
+
   async markGapHours(gaps: readonly GapHour[]): Promise<void> {
     if (gaps.length === 0) {
       return;

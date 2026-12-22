@@ -106,9 +106,51 @@ describe("runGapRecovery", () => {
 
     expect(sink.jobs).toHaveLength(2);
     expect(sink.jobs).toMatchObject([
-      { queue: "delivery-stabilize", data: { date: "2026-11-13", hours: [0], tier: "stabilization" } },
       { queue: "delivery-stabilize", data: { date: "2026-12-05", hours: [5, 6, 20], tier: "stabilization" } },
+      { queue: "delivery-stabilize", data: { date: "2026-11-13", hours: [0], tier: "stabilization" } },
     ]);
+  });
+
+  it("takes the newest day first and gives each job the priority of its age", async () => {
+    const { store, sink, accountId } = trackedStore();
+    fillOk(store, accountId);
+    for (const [date, hour] of [
+      ["2026-11-20", 2],
+      ["2026-12-13", 3],
+      ["2026-12-10", 4],
+      ["2026-12-05", 5],
+    ] as const) {
+      store.watermarks.delete(`${accountId}|${date}|${String(hour)}`);
+    }
+
+    await run(store, sink);
+
+    expect(sink.jobs.map((job) => [job.data.date, job.priority])).toEqual([
+      ["2026-12-13", 1],
+      ["2026-12-10", 4],
+      ["2026-12-05", 1],
+      ["2026-11-20", 16],
+    ]);
+  });
+
+  it("drops the open hours of a day the platform answers as day totals", async () => {
+    const { store, sink, accountId } = trackedStore();
+    fillOk(store, accountId);
+    for (const hour of [0, 1, 2]) {
+      store.setWatermark({
+        adAccountId: accountId,
+        reportingDate: "2026-12-12",
+        reportingHour: hour,
+        status: hour === 0 ? "ok" : "gap_retrying",
+        hourlyUnavailable: hour === 0,
+      });
+    }
+
+    const report = await run(store, sink);
+
+    expect(report).toEqual({ gapHours: 0, jobs: 0 });
+    expect(store.watermarks.has(`${accountId}|2026-12-12|1`)).toBe(false);
+    expect(store.watermarks.has(`${accountId}|2026-12-12|0`)).toBe(true);
   });
 
   it("builds job data the pull processor accepts", async () => {
