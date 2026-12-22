@@ -27,6 +27,9 @@ const schedulerEnvSchema = z.object({
   ),
   SCHEDULER_BACKFILL_DAYS_PER_SCAN: days(10, 90),
   SCHEDULER_DISCOVERY_LOOKBACK_DAYS: days(7, 90),
+  // An account with no Spend for this many days stops being pulled every 15 minutes and is looked at every 6 hours;
+  // 0 turns the slow lane off.
+  SCHEDULER_IDLE_AFTER_DAYS: z.preprocess(blankAsUnset, z.coerce.number().int().min(0).max(90).default(14)),
   // UNVERIFIED(SPK-003): how many days Meta keeps the hourly breakdown is unknown, the whole backfill window is assumed
   SCHEDULER_HOURLY_RETENTION_DAYS_META: days(90, 365),
   // UNVERIFIED(SPK-001): how many days Google Ads serves segments.hour at ad level is unknown, 90 is assumed
@@ -40,6 +43,7 @@ export interface SchedulerConfig {
   backfillDays: number;
   backfillDaysPerScan: number;
   discoveryLookbackDays: number;
+  idleAfterDays: number;
   defaultHourlyRetentionDays: number;
   hourlyRetentionByPlatform: Readonly<Record<string, number>>;
 }
@@ -51,6 +55,7 @@ export function loadSchedulerConfig(source: Record<string, string | undefined> =
     backfillDays: env.SCHEDULER_BACKFILL_DAYS,
     backfillDaysPerScan: env.SCHEDULER_BACKFILL_DAYS_PER_SCAN,
     discoveryLookbackDays: env.SCHEDULER_DISCOVERY_LOOKBACK_DAYS,
+    idleAfterDays: env.SCHEDULER_IDLE_AFTER_DAYS,
     defaultHourlyRetentionDays: DEFAULT_HOURLY_RETENTION_DAYS,
     hourlyRetentionByPlatform: {
       meta: env.SCHEDULER_HOURLY_RETENTION_DAYS_META,

@@ -39,7 +39,7 @@ export const SECRET_UNREADABLE = "SECRET_UNREADABLE";
 export const TIKTOK_TOKEN_INVALID = "TIKTOK_TOKEN_INVALID";
 
 const ACCOUNT_SQL = `
-SELECT a.id::text AS ad_account_id, a.timezone, a.is_tracked,
+SELECT a.id::text AS ad_account_id, a.timezone, (a.is_tracked AND a.platform_status <> 'inactive') AS is_tracked,
        c.id::text AS credential_id, c.status AS credential_status, c.secret_enc
 FROM ad_accounts a
 LEFT JOIN credentials c ON c.id = a.credential_id

@@ -16,7 +16,8 @@ import type {
 } from "./ports";
 
 const ACCOUNT_SQL = `
-SELECT id::text AS id, external_id, currency, timezone, is_tracked, credential_id::text AS credential_id
+SELECT id::text AS id, external_id, currency, timezone, (is_tracked AND platform_status <> 'inactive') AS is_tracked,
+       credential_id::text AS credential_id
 FROM ad_accounts
 WHERE platform_code = 'meta' AND external_id = $1`;
 

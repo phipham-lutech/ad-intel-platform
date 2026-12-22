@@ -24,6 +24,8 @@ interface MemoryAccount {
   isTracked: boolean;
   credentialId: string | null;
   lastSeenSpendAt: Date | null;
+  inactive?: boolean;
+  idle?: boolean;
 }
 
 interface MemoryCredential extends DiscoveryCredential {
@@ -78,6 +80,10 @@ export class MemorySchedulerStore implements SchedulerStore {
     externalId: string;
     isTracked: boolean;
     credentialId: string | null;
+    // The platform reports the account disabled, suspended or closed.
+    inactive?: boolean;
+    // No Spend for a while after its backfill: slow lane only (counts only when idle detection is on).
+    idle?: boolean;
   }): TrackedAccount {
     this.accounts.set(init.id, { ...init, name: init.externalId, lastSeenSpendAt: null });
     return { id: init.id, platform: init.platform, externalId: init.externalId, credentialId: init.credentialId ?? "" };
@@ -103,16 +109,17 @@ export class MemorySchedulerStore implements SchedulerStore {
     return this.alerts.filter((alert) => alert.kind === kind && alert.status === "open");
   }
 
-  trackedAccounts(): Promise<TrackedAccount[]> {
+  trackedAccounts(idleAfterDays = 0): Promise<TrackedAccount[]> {
     const tracked: TrackedAccount[] = [];
     for (const account of this.accounts.values()) {
       const credential = account.credentialId === null ? undefined : this.credentials.get(account.credentialId);
-      if (account.isTracked && credential?.status === "active") {
+      if (account.isTracked && account.inactive !== true && credential?.status === "active") {
         tracked.push({
           id: account.id,
           platform: account.platform,
           externalId: account.externalId,
           credentialId: credential.id,
+          ...(idleAfterDays > 0 ? { idle: account.idle === true } : {}),
         });
       }
     }
@@ -127,7 +134,9 @@ export class MemorySchedulerStore implements SchedulerStore {
     for (const account of this.accounts.values()) {
       if (account.platform === platform && account.externalId === externalId) {
         const credential = account.credentialId === null ? undefined : this.credentials.get(account.credentialId);
-        return Promise.resolve({ tracked: account.isTracked, credentialStatus: credential?.status ?? null });
+        return Promise.resolve({
+          tracked: account.isTracked && account.inactive !== true,
+          credentialStatus: credential?.status ?? null });
       }
     }
     return Promise.resolve(null);

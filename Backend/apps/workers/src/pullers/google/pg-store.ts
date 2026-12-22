@@ -27,7 +27,8 @@ export function sqlClientOf(pool: Pick<Pool, "query">): SqlClient {
 }
 
 const ACCOUNT_SQL = `
-SELECT a.id::text AS ad_account_id, a.external_id, a.currency, a.timezone, a.is_tracked,
+SELECT a.id::text AS ad_account_id, a.external_id, a.currency, a.timezone,
+       (a.is_tracked AND a.platform_status <> 'inactive') AS is_tracked,
        c.id::text AS credential_id, c.status AS credential_status, c.secret_enc, c.meta
 FROM ad_accounts a
 LEFT JOIN credentials c ON c.id = a.credential_id

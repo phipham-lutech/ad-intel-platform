@@ -24,25 +24,61 @@ interface TrackedRow {
   credential_id: string;
 }
 
+// An account is pulled when the admin tracks it and the platform has not reported it disabled, suspended, closed or no
+// longer listed (platform_status, read when its credential is created or rotated).
+const PULLABLE = "a.is_tracked AND a.platform_status <> 'inactive'";
+
 const TRACKED_FROM = `
   FROM ad_accounts a
   JOIN credentials c ON c.id = a.credential_id AND c.status = 'active'
   JOIN ad_platforms p ON p.code = a.platform_code AND p.is_active
-  WHERE a.is_tracked`;
+  WHERE ${PULLABLE}`;
+
+const SPENDING_CACHE_MS = 30 * 60_000;
 
 function trackedOf(row: TrackedRow): TrackedAccount {
   return { id: row.id, platform: row.platform_code, externalId: row.external_id, credentialId: row.credential_id };
 }
 
 export class PgSchedulerStore implements SchedulerStore {
+  private spending: { loadedAt: number; days: number; ids: ReadonlySet<string> } | null = null;
+
   constructor(private readonly pool: Pool) {}
 
-  async trackedAccounts(): Promise<TrackedAccount[]> {
-    const result = await this.pool.query<TrackedRow>(
-      `SELECT a.id, a.platform_code, a.external_id, a.credential_id ${TRACKED_FROM}
+  async trackedAccounts(idleAfterDays = 0): Promise<TrackedAccount[]> {
+    const result = await this.pool.query<TrackedRow & { history_done: boolean }>(
+      `SELECT a.id, a.platform_code, a.external_id, a.credential_id,
+              (bp.completed_at IS NOT NULL) AS history_done
+       FROM ad_accounts a
+       JOIN credentials c ON c.id = a.credential_id AND c.status = 'active'
+       JOIN ad_platforms p ON p.code = a.platform_code AND p.is_active
+       LEFT JOIN backfill_plans bp ON bp.ad_account_id = a.id AND bp.kind = 'delivery'
+       WHERE ${PULLABLE}
        ORDER BY a.platform_code, a.external_id`,
     );
-    return result.rows.map(trackedOf);
+    if (idleAfterDays <= 0) {
+      return result.rows.map(trackedOf);
+    }
+    const spending = await this.spendingAccountIds(idleAfterDays);
+    return result.rows.map((row) => ({ ...trackedOf(row), idle: row.history_done && !spending.has(row.id) }));
+  }
+
+  // Ad Accounts that had Spend in the last `days` Reporting Dates. The scan reads fact rows, so it is kept for a while
+  // instead of running on every 15 minute tick.
+  private async spendingAccountIds(days: number): Promise<ReadonlySet<string>> {
+    const cached = this.spending;
+    if (cached !== null && cached.days === days && Date.now() - cached.loadedAt < SPENDING_CACHE_MS) {
+      return cached.ids;
+    }
+    const result = await this.pool.query<{ id: string }>(
+      `SELECT DISTINCT c.ad_account_id::text AS id
+       FROM fact_delivery_hourly f JOIN campaigns c ON c.id = f.campaign_id
+       WHERE f.reporting_date >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - $1::int AND f.spend_original > 0`,
+      [days],
+    );
+    const ids = new Set(result.rows.map((row) => row.id));
+    this.spending = { loadedAt: Date.now(), days, ids };
+    return ids;
   }
 
   async trackedAccount(adAccountId: string): Promise<TrackedAccount | null> {
@@ -56,7 +92,7 @@ export class PgSchedulerStore implements SchedulerStore {
 
   async accountState(platform: string, externalId: string): Promise<AccountState | null> {
     const result = await this.pool.query<{ is_tracked: boolean; status: CredentialStatus | null }>(
-      `SELECT a.is_tracked, c.status
+      `SELECT (${PULLABLE}) AS is_tracked, c.status
        FROM ad_accounts a LEFT JOIN credentials c ON c.id = a.credential_id
        WHERE a.platform_code = $1 AND a.external_id = $2`,
       [platform, externalId],
@@ -76,7 +112,7 @@ export class PgSchedulerStore implements SchedulerStore {
       `SELECT w.ad_account_id, w.reporting_date::text AS reporting_date, w.reporting_hour::int AS reporting_hour,
               w.status, w.hourly_unavailable
        FROM ingestion_watermarks w
-       JOIN ad_accounts a ON a.id = w.ad_account_id AND a.is_tracked
+       JOIN ad_accounts a ON a.id = w.ad_account_id AND a.is_tracked AND a.platform_status <> 'inactive'
        WHERE w.kind = 'delivery' AND w.source = a.platform_code AND w.reporting_date BETWEEN $1::date AND $2::date`,
       [from, to],
     );
@@ -101,7 +137,7 @@ export class PgSchedulerStore implements SchedulerStore {
       `SELECT a.id, a.platform_code, a.external_id, a.credential_id,
               w.reporting_date::text AS reporting_date, w.reporting_hour::int AS reporting_hour
        FROM ingestion_watermarks w
-       JOIN ad_accounts a ON a.id = w.ad_account_id AND a.is_tracked
+       JOIN ad_accounts a ON a.id = w.ad_account_id AND a.is_tracked AND a.platform_status <> 'inactive'
        WHERE w.kind = 'delivery' AND w.source = a.platform_code AND w.suspect
          AND w.reporting_date BETWEEN $1::date AND $2::date
        ORDER BY w.reporting_date DESC, w.reporting_hour DESC`,
@@ -131,10 +167,11 @@ export class PgSchedulerStore implements SchedulerStore {
   }
 
   async finishReconcileRequest(id: string, status: "done" | "failed", error: string | null): Promise<void> {
-    await this.pool.query(
-      `UPDATE reconcile_requests SET status = $2, finished_at = now(), error = $3 WHERE id = $1`,
-      [id, status, error],
-    );
+    await this.pool.query(`UPDATE reconcile_requests SET status = $2, finished_at = now(), error = $3 WHERE id = $1`, [
+      id,
+      status,
+      error,
+    ]);
   }
 
   async recordReconciliation(run: ReconciliationRun): Promise<void> {
@@ -222,7 +259,7 @@ export class PgSchedulerStore implements SchedulerStore {
               array_agg(w.reporting_hour::int ORDER BY w.reporting_hour) AS hours,
               bool_or(w.hourly_unavailable) AS hourly_unavailable
        FROM backfill_plans bp
-       JOIN ad_accounts a ON a.id = bp.ad_account_id AND a.is_tracked
+       JOIN ad_accounts a ON a.id = bp.ad_account_id AND a.is_tracked AND a.platform_status <> 'inactive'
        JOIN credentials c ON c.id = a.credential_id AND c.status = 'active'
        JOIN ad_platforms p ON p.code = a.platform_code AND p.is_active
        JOIN ingestion_watermarks w ON w.ad_account_id = a.id AND w.source = a.platform_code AND w.kind = bp.kind
