@@ -25,8 +25,11 @@ export class GoogleRequestError extends GoogleStopError {
   constructor(
     readonly reason: "access_denied" | "bad_request" | "bad_response" | "response_too_large",
     readonly httpStatus: number | null,
+    detail?: string,
   ) {
-    super(`google ads request failed: ${reason}${httpStatus === null ? "" : ` (HTTP ${String(httpStatus)})`}`);
+    super(
+      `google ads request failed: ${reason}${httpStatus === null ? "" : ` (HTTP ${String(httpStatus)})`}${detail ? ` — ${detail}` : ""}`,
+    );
   }
 }
 
