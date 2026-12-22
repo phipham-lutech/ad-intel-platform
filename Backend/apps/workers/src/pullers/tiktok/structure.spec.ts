@@ -1,6 +1,6 @@
 import { createReader } from "./reader";
-import { collectStructure } from "./structure";
-import { fakeTiktok, fixture, success, type FakeRoute } from "./testing/fake-tiktok";
+import { MEDIA_INFO_BATCH, MEDIA_INFO_MAX_SPLITS, collectStructure } from "./structure";
+import { fakeTiktok, fixture, success, tiktokError, type FakeRoute } from "./testing/fake-tiktok";
 
 const ADVERTISER = "9900000111001";
 const EMPTY = { list: [], page_info: { page: 1, total_page: 1 } };
@@ -116,6 +116,51 @@ describe("collectStructure", () => {
     expect(payload.videos).toEqual([]);
     expect(payload.images).toEqual([]);
     expect(served.calls.some((call) => call.path.startsWith("file/"))).toBe(false);
+  });
+
+  it("keeps the readable images when TikTok refuses a batch for the ones it may not read", async () => {
+    const ids = Array.from({ length: 6 }, (_, index) => `img${String(index)}`);
+    const denied = new Set(["img1", "img4"]);
+    const served = serve({
+      "ad/get/": () =>
+        success({
+          list: [{ ad_id: "9900000119001", ad_name: "Ad", image_ids: ids }],
+          page_info: { page: 1, total_page: 1 },
+        }),
+      "file/image/ad/info/": (call) => {
+        const asked = JSON.parse(call.query.get("image_ids") ?? "[]") as string[];
+        return asked.some((id) => denied.has(id))
+          ? tiktokError(40001, "Insufficient permissions for some images")
+          : success({ list: asked.map((id) => ({ image_id: id, image_url: `https://cdn.example.test/${id}.jpg` })) });
+      },
+    });
+    const payload = await payloadOf(served);
+    expect((payload.images as Section).map((image) => image.image_id)).toEqual(["img0", "img2", "img3", "img5"]);
+  });
+
+  it("stops halving after the split budget and leaves the rest of the images out", async () => {
+    const ids = Array.from({ length: MEDIA_INFO_BATCH }, (_, index) => `img${String(index)}`);
+    const served = serve({
+      "ad/get/": () =>
+        success({
+          list: [{ ad_id: "9900000119002", ad_name: "Ad", image_ids: ids }],
+          page_info: { page: 1, total_page: 1 },
+        }),
+      "file/image/ad/info/": () => tiktokError(40001, "Insufficient permissions for some images"),
+    });
+    const payload = await payloadOf(served);
+    expect(payload.images).toEqual([]);
+    const imageCalls = served.calls.filter((call) => call.path === "file/image/ad/info/");
+    expect(imageCalls.length).toBeLessThanOrEqual(1 + 2 * MEDIA_INFO_MAX_SPLITS);
+  });
+
+  it("still fails the pull on another media error", async () => {
+    const served = serve({
+      "ad/get/": () =>
+        success({ list: [{ ad_id: "9900000119003", image_ids: ["img0"] }], page_info: { page: 1, total_page: 1 } }),
+      "file/image/ad/info/": () => tiktokError(50000, "System error"),
+    });
+    await expect(payloadOf(served)).rejects.toMatchObject({ reason: "TIKTOK_UNAVAILABLE" });
   });
 
   it("splits a long list of media ids across requests", async () => {

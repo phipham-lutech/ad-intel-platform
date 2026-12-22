@@ -1,3 +1,5 @@
+import { TiktokPlatformError } from "@adintel/platform-clients";
+
 import { listPages } from "./paging";
 
 import type { TiktokRead } from "./ports";
@@ -8,6 +10,11 @@ export const STRUCTURE_PAGE_SIZE = 1_000;
 export const SMART_PLUS_AD_PAGE_SIZE = 100;
 // UNVERIFIED(SPK-003): file/video/ad/info and file/image/ad/info accept at most 100 ids per request; stay below
 export const MEDIA_INFO_BATCH = 50;
+// UNVERIFIED(SPK-003): file/image/ad/info answers 40001 for the whole batch when one image is not readable with the
+// token of the advertiser (seen with tos-* ids). A thumbnail is a nicety, so a batch that fails is halved to keep the
+// readable ones, and a single unreadable id is left out. Each halving costs two requests; this caps them per kind.
+export const MEDIA_INFO_MAX_SPLITS = 20;
+const TIKTOK_MEDIA_DENIED_CODE = 40001;
 
 type Row = Record<string, unknown>;
 
@@ -92,6 +99,37 @@ function addMediaOf(ad: Row, refs: MediaRefs): void {
   }
 }
 
+interface SplitBudget {
+  left: number;
+}
+
+async function readMediaBatch(
+  read: TiktokRead,
+  advertiserId: string,
+  path: string,
+  param: string,
+  ids: readonly string[],
+  budget: SplitBudget,
+): Promise<unknown[]> {
+  try {
+    const data = asRow(await read(path, { advertiser_id: advertiserId, [param]: JSON.stringify(ids) }));
+    return Array.isArray(data?.list) ? (data.list as unknown[]) : [];
+  } catch (error) {
+    const denied = error instanceof TiktokPlatformError && error.tiktokCode === TIKTOK_MEDIA_DENIED_CODE;
+    if (!denied) {
+      throw error;
+    }
+    if (ids.length === 1 || budget.left <= 0) {
+      return [];
+    }
+    budget.left -= 1;
+    const middle = Math.ceil(ids.length / 2);
+    const first = await readMediaBatch(read, advertiserId, path, param, ids.slice(0, middle), budget);
+    const second = await readMediaBatch(read, advertiserId, path, param, ids.slice(middle), budget);
+    return [...first, ...second];
+  }
+}
+
 // UNVERIFIED(SPK-003): video_cover_url and image_url stay reachable long enough to download for pHash
 async function collectMedia(
   read: TiktokRead,
@@ -103,15 +141,10 @@ async function collectMedia(
 ): Promise<Row[]> {
   const sorted = [...ids].sort(compareIds);
   const byId = new Map<string, Row>();
+  const budget: SplitBudget = { left: MEDIA_INFO_MAX_SPLITS };
   for (let start = 0; start < sorted.length; start += MEDIA_INFO_BATCH) {
-    const data = asRow(
-      await read(path, {
-        advertiser_id: advertiserId,
-        [param]: JSON.stringify(sorted.slice(start, start + MEDIA_INFO_BATCH)),
-      }),
-    );
-    const list = Array.isArray(data?.list) ? (data.list as unknown[]) : [];
-    for (const item of list) {
+    const batch = sorted.slice(start, start + MEDIA_INFO_BATCH);
+    for (const item of await readMediaBatch(read, advertiserId, path, param, batch, budget)) {
       const row = asRow(item);
       const id = idText(row?.[idField]);
       if (row && id !== null) {
