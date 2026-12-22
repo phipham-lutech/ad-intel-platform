@@ -61,8 +61,9 @@ async function readJsonBody(response: Response): Promise<unknown> {
   }
 }
 
-// Một request có hạn 15 giây. Mạng hỏng hoặc quá hạn ⇒ `GOOGLE_UNAVAILABLE`; chỉ ghi `error.name` vào log vì
-// message của lỗi mạng có thể chứa URL. HTTP lỗi **không** ném ở đây — nơi gọi quyết định theo status.
+// Một request có hạn 15 giây. Mạng hỏng hoặc quá hạn ⇒ `GOOGLE_UNAVAILABLE`; phản hồi vượt trần dung lượng ⇒
+// `GOOGLE_RESPONSE_TOO_LARGE` (thử lại không giúp được gì). Chỉ ghi `error.name` vào log vì message của lỗi mạng
+// có thể chứa URL. HTTP lỗi **không** ném ở đây — nơi gọi quyết định theo status.
 export async function sendJson(
   fetchImpl: FetchLike,
   url: string,
@@ -82,7 +83,9 @@ export async function sendJson(
     return { status: response.status, ok: response.ok, body: await readJsonBody(response), requestId };
   } catch (error) {
     logger.warn(`Google ${phase}: không gọi được (${error instanceof Error ? error.name : "unknown"})`);
-    throw new GooglePlatformError("GOOGLE_UNAVAILABLE");
+    throw new GooglePlatformError(
+      error instanceof ResponseTooLargeError ? "GOOGLE_RESPONSE_TOO_LARGE" : "GOOGLE_UNAVAILABLE",
+    );
   }
 }
 

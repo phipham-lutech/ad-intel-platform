@@ -19,10 +19,11 @@ export class GoogleCredentialError extends GoogleStopError {
   }
 }
 
-// Google answered with a refusal that retrying cannot fix: no access (403) or a query it rejects (400).
+// Google answered with something retrying cannot fix: no access (403), a query it rejects (400) or an answer larger
+// than the client accepts.
 export class GoogleRequestError extends GoogleStopError {
   constructor(
-    readonly reason: "access_denied" | "bad_request" | "bad_response",
+    readonly reason: "access_denied" | "bad_request" | "bad_response" | "response_too_large",
     readonly httpStatus: number | null,
   ) {
     super(`google ads request failed: ${reason}${httpStatus === null ? "" : ` (HTTP ${String(httpStatus)})`}`);

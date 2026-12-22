@@ -17,7 +17,14 @@ export class BullJobSink implements JobSink {
     }
     for (const [name, specs] of byQueue) {
       await this.queueOf(name).addBulk(
-        specs.map((spec) => ({ name: PULL_JOB_NAME, data: spec.data, opts: { deduplication: { id: spec.dedupeId } } })),
+        specs.map((spec) => ({
+          name: PULL_JOB_NAME,
+          data: spec.data,
+          opts: {
+            deduplication: { id: spec.dedupeId },
+            ...(spec.priority === undefined ? {} : { priority: spec.priority }),
+          },
+        })),
       );
     }
   }

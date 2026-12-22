@@ -77,6 +77,17 @@ describeRedis("worker runtime pull budgets", () => {
     expect(runtime.startPullWorker("delivery-hot", handler).concurrency).toBe(6);
     await runtime.close();
   });
+
+  it("takes the hot tier concurrency from WORKER_CONCURRENCY when none is passed", async () => {
+    const runtime = createWorkerRuntime({
+      source: { ...baseEnv, REDIS_URL: redisUrl ?? "", WORKER_CONCURRENCY: "24" },
+      objectStore: new MemoryObjectStore(),
+      queuePrefix: uniqueName("bull-budget"),
+    });
+    const handler: PullHandler<null> = () => Promise.resolve(null);
+    expect(runtime.startPullWorker("delivery-hot", handler).concurrency).toBe(24);
+    await runtime.close();
+  });
 });
 
 const r2Ready = Boolean(process.env.R2_ENDPOINT && process.env.R2_BUCKET_RAW && redisUrl);

@@ -235,6 +235,10 @@ sequenceDiagram
   hoạt động thì tự chạy lại; cờ `is_tracked` của admin không bị đổi.
 - "Theo dõi tất cả" bỏ qua account inactive.
 
+**Thứ tự trong một tick:** mỗi tier kéo ngày mới nhất của mọi account trước (T-0), rồi mới tới các ngày cũ hơn, và số liệu
+theo quốc gia (tổng hợp) kéo sau cùng. Mỗi job mang priority BullMQ (ngày càng mới, số càng nhỏ) nên T-0 vẫn đi trước dù
+hàng đợi còn tồn từ tick trước. Số job chạy song song mỗi queue là `WORKER_CONCURRENCY` (mặc định 16, tối đa 256).
+
 Mọi account đang hoạt động đều được kéo đủ nhịp, kể cả khi vài ngày chưa có Spend: đội khách hàng cần số liệu tươi nhất.
 
 Ý tưởng "tier": số liệu **càng mới càng hay đổi** nên kéo dày; số liệu cũ ổn định hơn nên kéo thưa. Sau

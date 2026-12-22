@@ -10,6 +10,9 @@ import {
   pullData,
 } from "./testing/fake-google";
 
+// One byte over the 8 MiB the Google client accepts per response.
+const OVER_RESPONSE_CAP_BYTES = 8 * 1024 * 1024 + 1;
+
 const REJECTED_KEY = () => jsonResponse(400, { error: "invalid_grant", error_description: "Invalid JWT Signature." });
 
 describe("a token error stops the Ad Account", () => {
@@ -126,6 +129,16 @@ describe("other failures", () => {
     await expect(garbled.handler(pullData(), garbled.harness.context())).rejects.toMatchObject({
       reason: "bad_response",
     });
+  });
+
+  it("stops without retry when the answer is larger than the client accepts", async () => {
+    const { handler, harness, store } = buildPuller({
+      ads: () => new Response("x".repeat(OVER_RESPONSE_CAP_BYTES), { status: 200 }),
+    });
+    const failure = await handler(pullData(), harness.context()).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(GoogleRequestError);
+    expect(failure).toMatchObject({ name: "UnrecoverableError", reason: "response_too_large", httpStatus: null });
+    expect(store.events.some((event) => event.type === "credential-error")).toBe(false);
   });
 
   it("stops between pages when the lock is lost", async () => {

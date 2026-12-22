@@ -31,6 +31,8 @@ export interface PullJobSpec {
   queue: QueueName;
   data: ScheduledPullData;
   dedupeId: string;
+  // BullMQ priority inside the queue: a lower number is taken first. Absent means no ordering beyond arrival.
+  priority?: number;
 }
 
 export interface JobSink {

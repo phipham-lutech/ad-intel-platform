@@ -282,11 +282,11 @@ describe("GoogleAdsClient", () => {
       }
     });
 
-    it("phản hồi vượt trần dung lượng thì ném GOOGLE_UNAVAILABLE", async () => {
+    it("phản hồi vượt trần dung lượng thì ném GOOGLE_RESPONSE_TOO_LARGE", async () => {
       handler = () => new Response("x".repeat(GOOGLE_RESPONSE_MAX_BYTES + 1), { status: 200 });
 
       await expect(client.search(ORGANIZATION, serviceAccountKey(), search)).rejects.toMatchObject({
-        reason: "GOOGLE_UNAVAILABLE",
+        reason: "GOOGLE_RESPONSE_TOO_LARGE",
       });
     });
 

@@ -30,6 +30,16 @@ describe("loadRuntimeEnv", () => {
     expect(loadRuntimeEnv({ ...valid, BACKFILL_BUCKET_SHARE: "" }).BACKFILL_BUCKET_SHARE).toBe(0.2);
   });
 
+  it("runs 16 jobs at a time per queue unless WORKER_CONCURRENCY says otherwise", () => {
+    expect(loadRuntimeEnv(valid).WORKER_CONCURRENCY).toBe(16);
+    expect(loadRuntimeEnv({ ...valid, WORKER_CONCURRENCY: "32" }).WORKER_CONCURRENCY).toBe(32);
+    expect(loadRuntimeEnv({ ...valid, WORKER_CONCURRENCY: "" }).WORKER_CONCURRENCY).toBe(16);
+  });
+
+  it.each(["0", "-1", "2.5", "257", "abc"])("rejects WORKER_CONCURRENCY=%s", (value) => {
+    expect(() => loadRuntimeEnv({ ...valid, WORKER_CONCURRENCY: value })).toThrow(/WORKER_CONCURRENCY/);
+  });
+
   it.each(["0", "1", "-0.2", "abc"])("rejects BACKFILL_BUCKET_SHARE=%s", (value) => {
     expect(() => loadRuntimeEnv({ ...valid, BACKFILL_BUCKET_SHARE: value })).toThrow(/BACKFILL_BUCKET_SHARE/);
   });
