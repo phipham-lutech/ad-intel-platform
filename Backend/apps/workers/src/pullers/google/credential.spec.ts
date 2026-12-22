@@ -24,6 +24,19 @@ describe("readGoogleAccess", () => {
     });
   });
 
+  it("reads the layout the API stores: the key file as text next to the MCC id and developer token", () => {
+    const stored = {
+      service_account_json: JSON.stringify(SECRET),
+      login_customer_id: "783-784-3880",
+      developer_token: "dev-secret",
+    };
+    expect(readGoogleAccess(credentialRecord(), readerOf(stored))).toEqual({
+      key: { clientEmail: SECRET.client_email, privateKey: SECRET.private_key, tokenUri: SECRET.token_uri },
+      loginCustomerId: "7837843880",
+      developerToken: "dev-secret",
+    });
+  });
+
   it("falls back to the Google token endpoint when the key names none", () => {
     const access = readGoogleAccess(credentialRecord(), readerOf({ ...SECRET, token_uri: undefined }));
     expect(access.key.tokenUri).toBe("https://oauth2.googleapis.com/token");
@@ -50,7 +63,14 @@ describe("readGoogleAccess", () => {
     };
     expect(() => readGoogleAccess(credentialRecord(), unreadable)).toThrow(GoogleCredentialError);
     expect(() => readGoogleAccess(credentialRecord(), unreadable)).toThrow(/SECRET_UNREADABLE/);
-    for (const bad of ["{oops", { client_email: "x@y.z" }, { ...SECRET, login_customer_id: "12" }]) {
+    const badSecrets = [
+      "{oops",
+      { service_account_json: "{oops" },
+      { service_account_json: "[]" },
+      { client_email: "x@y.z" },
+      { ...SECRET, login_customer_id: "12" },
+    ];
+    for (const bad of badSecrets) {
       expect(() => readGoogleAccess(credentialRecord(), readerOf(bad))).toThrow(/GOOGLE_KEY_INVALID/);
     }
   });

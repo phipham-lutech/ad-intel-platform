@@ -13,10 +13,21 @@ const DEFAULT_TOKEN_URI = "https://oauth2.googleapis.com/token";
 export const CREDENTIAL_SECRET_UNREADABLE = "SECRET_UNREADABLE";
 export const CREDENTIAL_SECRET_INVALID = "GOOGLE_KEY_INVALID";
 
-const secretSchema = z.looseObject({
+const keySchema = z.looseObject({
   client_email: z.string().min(1),
   private_key: z.string().min(1),
   token_uri: z.string().min(1).optional(),
+});
+
+const secretSchema = keySchema.extend({
+  login_customer_id: z.union([z.string(), z.number()]).optional(),
+  developer_token: z.string().min(1).optional(),
+});
+
+// The API stores { service_account_json: "<key file as text>", login_customer_id, developer_token }; the key file
+// itself (flat layout) is still accepted.
+const wrappedSchema = z.looseObject({
+  service_account_json: z.string().min(1),
   login_customer_id: z.union([z.string(), z.number()]).optional(),
   developer_token: z.string().min(1).optional(),
 });
@@ -44,6 +55,19 @@ function parseJson(text: string): unknown {
   }
 }
 
+function unwrapSecret(plain: string): unknown {
+  const parsed = parseJson(plain);
+  const wrapped = wrappedSchema.safeParse(parsed);
+  if (!wrapped.success) return parsed;
+  const key = parseJson(wrapped.data.service_account_json);
+  if (typeof key !== "object" || key === null) return null;
+  return {
+    ...key,
+    ...(wrapped.data.login_customer_id === undefined ? {} : { login_customer_id: wrapped.data.login_customer_id }),
+    ...(wrapped.data.developer_token === undefined ? {} : { developer_token: wrapped.data.developer_token }),
+  };
+}
+
 export function readGoogleAccess(credential: GoogleCredentialRecord, reader: SecretReader): GoogleAccess {
   let plain: string;
   try {
@@ -54,7 +78,7 @@ export function readGoogleAccess(credential: GoogleCredentialRecord, reader: Sec
     }
     throw error;
   }
-  const secret = secretSchema.safeParse(parseJson(plain));
+  const secret = secretSchema.safeParse(unwrapSecret(plain));
   const meta = metaSchema.safeParse(credential.meta);
   if (!secret.success) {
     throw new GoogleCredentialError(CREDENTIAL_SECRET_INVALID, credential.id);
