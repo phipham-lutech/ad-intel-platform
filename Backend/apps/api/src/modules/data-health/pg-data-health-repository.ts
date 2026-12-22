@@ -4,6 +4,8 @@ import type {
   AlertRecord,
   AlertStatus,
   DataHealthRepository,
+  FreshnessFilter,
+  FreshnessRecord,
   GapFilter,
   GapRecord,
   GapStatus,
@@ -39,6 +41,15 @@ interface HoldRow {
   status: HoldStatus;
   resolved_by: string | null;
   created_at: Date;
+}
+
+interface FreshnessRow {
+  platform_code: string;
+  ad_account_id: string;
+  ad_account_name: string;
+  latest_ok_date: string | null;
+  latest_ok_hour: number | null;
+  last_synced_at: Date | null;
 }
 
 interface AlertRow {
@@ -134,6 +145,41 @@ export class PgDataHealthRepository implements DataHealthRepository {
       [filter.platform ?? null, filter.adAccountId ?? null, filter.offset, filter.limit],
     );
     return result.rows.map(toGap);
+  }
+
+  // Every tracked Ad Account, even one without a successful delivery pull yet (its fields are null then). The newest
+  // hour and the newest sync come from the Account's ok delivery watermarks only.
+  async listFreshness(filter: FreshnessFilter): Promise<FreshnessRecord[]> {
+    const result = await this.pool.query<FreshnessRow>(
+      `SELECT a.platform_code, a.id AS ad_account_id, a.name AS ad_account_name,
+              latest.reporting_date AS latest_ok_date, latest.reporting_hour AS latest_ok_hour,
+              synced.last_synced_at
+       FROM ad_accounts a
+       LEFT JOIN LATERAL (
+         SELECT to_char(w.reporting_date, 'YYYY-MM-DD') AS reporting_date, w.reporting_hour::int AS reporting_hour
+         FROM ingestion_watermarks w
+         WHERE w.ad_account_id = a.id AND w.kind = 'delivery' AND w.status = 'ok'
+         ORDER BY w.reporting_date DESC, w.reporting_hour DESC
+         LIMIT 1
+       ) latest ON true
+       LEFT JOIN LATERAL (
+         SELECT max(w.last_synced_at) AS last_synced_at
+         FROM ingestion_watermarks w
+         WHERE w.ad_account_id = a.id AND w.kind = 'delivery' AND w.status = 'ok'
+       ) synced ON true
+       WHERE a.is_tracked AND ($1::text IS NULL OR a.platform_code = $1)
+       ORDER BY a.name, a.id
+       OFFSET $2 LIMIT $3`,
+      [filter.platform ?? null, filter.offset, filter.limit],
+    );
+    return result.rows.map((row) => ({
+      platform: row.platform_code,
+      adAccountId: row.ad_account_id,
+      adAccountName: row.ad_account_name,
+      latestOkDate: row.latest_ok_date,
+      latestOkHour: row.latest_ok_hour,
+      lastSyncedAt: row.last_synced_at,
+    }));
   }
 
   async listHolds(filter: HoldFilter): Promise<HoldRecord[]> {

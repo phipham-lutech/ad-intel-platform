@@ -1565,6 +1565,24 @@
   },
   {
     "method": "get",
+    "path": "/data-health/freshness",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "platform": "meta",
+          "ad_account_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "ad_account_name": "LT Games VN 01",
+          "latest_ok_date": "2026-12-18",
+          "latest_ok_hour": 23,
+          "last_synced_at": null
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "method": "get",
     "path": "/data-health/gaps",
     "status": 200,
     "body": {

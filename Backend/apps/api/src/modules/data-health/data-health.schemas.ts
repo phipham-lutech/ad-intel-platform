@@ -15,6 +15,11 @@ export const gapQuerySchema = z.object({
   ad_account_id: z.uuid().optional(),
 });
 
+export const freshnessQuerySchema = z.object({
+  ...page,
+  platform: z.string().regex(PLATFORM).optional(),
+});
+
 export const holdQuerySchema = gapQuerySchema.extend({
   status: z.enum(["open", "released"]).default("open"),
 });
@@ -42,5 +47,6 @@ export const reconcileRequestSchema = z
   .strict();
 
 export type GapQuery = z.output<typeof gapQuerySchema>;
+export type FreshnessQuery = z.output<typeof freshnessQuerySchema>;
 export type HoldQuery = z.output<typeof holdQuerySchema>;
 export type AlertQuery = z.output<typeof alertQuerySchema>;

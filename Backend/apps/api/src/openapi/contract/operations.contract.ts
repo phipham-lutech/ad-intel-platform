@@ -72,6 +72,28 @@ export class ReconcileQueued {
 
 export const GapPage = cursorPage(Gap, "GapPage");
 
+export class Freshness {
+  @platformProperty()
+  platform!: string;
+
+  @uuidProperty()
+  ad_account_id!: string;
+
+  @ApiProperty({ type: String, example: "LT Games VN 01" })
+  ad_account_name!: string;
+
+  @ApiProperty({ type: String, format: "date", nullable: true, example: "2026-12-18" })
+  latest_ok_date!: string | null;
+
+  @ApiProperty({ type: Number, nullable: true, minimum: 0, maximum: 23, example: 23 })
+  latest_ok_hour!: number | null;
+
+  @dateTimeProperty(undefined, true)
+  last_synced_at!: string | null;
+}
+
+export const FreshnessPage = cursorPage(Freshness, "FreshnessPage");
+
 export class DataHealthQuery extends CursorQuery {
   @ApiPropertyOptional({ type: String, example: "meta" })
   platform?: string;

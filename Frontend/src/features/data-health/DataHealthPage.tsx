@@ -11,12 +11,21 @@ import {
   MAX_PAGES,
   PAGE_LIMIT,
   useAnomalyHolds,
+  useFreshness,
   useGaps,
   useHealthAlerts,
   useReconciliationSummary,
   useTrackedAccounts,
 } from "./api";
-import { buildAlertRows, buildHeatmap, countByKind, filterAlertsByPlatform, partialKinds } from "./model";
+import { FreshnessPanel } from "./FreshnessPanel";
+import {
+  buildAlertRows,
+  buildFreshnessRows,
+  buildHeatmap,
+  countByKind,
+  filterAlertsByPlatform,
+  partialKinds,
+} from "./model";
 import { RunReconcileButton } from "./RunReconcileButton";
 import { StatusStrip } from "./StatusStrip";
 import { WatermarkHeatmap } from "./WatermarkHeatmap";
@@ -53,6 +62,7 @@ export function DataHealthPage() {
   const alerts = useHealthAlerts();
   const accounts = useTrackedAccounts(platform);
   const reconciliation = useReconciliationSummary();
+  const freshness = useFreshness(platform);
 
   const gapList = gaps.data?.items;
   const holdList = holds.data?.items;
@@ -81,7 +91,11 @@ export function DataHealthPage() {
       }),
     [gaps.data?.truncated, holds.data?.truncated, alerts.data?.truncated],
   );
-  const updatedAt = Math.max(gaps.dataUpdatedAt, holds.dataUpdatedAt, alerts.dataUpdatedAt);
+  const updatedAt = Math.max(gaps.dataUpdatedAt, holds.dataUpdatedAt, alerts.dataUpdatedAt, freshness.dataUpdatedAt);
+  const freshnessRows = useMemo(
+    () => (freshness.data ? buildFreshnessRows(freshness.data.items, updatedAt) : null),
+    [freshness.data, updatedAt],
+  );
   const heatmap = useMemo(
     () =>
       gapList && holdList && accountList
@@ -99,6 +113,10 @@ export function DataHealthPage() {
   };
   const refetchHeatmap = (): void => {
     void Promise.all([gaps.refetch(), holds.refetch(), accounts.refetch()]);
+  };
+  const freshnessStatus = statusOf(freshness);
+  const refetchFreshness = (): void => {
+    void freshness.refetch();
   };
 
   return (
@@ -125,6 +143,7 @@ export function DataHealthPage() {
           : { lastRunAt: reconciliation.data.last_run_at, suspectHours: reconciliation.data.suspect_hours }}
       />
       {platform === "all" ? null : <p className="-mt-2 text-caption text-foreground-muted">{t("globalNote")}</p>}
+      <FreshnessPanel rows={freshnessRows} status={freshnessStatus} onRetry={refetchFreshness} />
       <AlertsPanel
         rows={alertRows}
         counts={counts}

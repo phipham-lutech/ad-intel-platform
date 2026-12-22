@@ -652,6 +652,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/data-health/freshness": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Newest successful delivery hour and sync time per tracked Ad Account
+    get: operations["listFreshness"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/data-health/gaps": {
     parameters: {
       query?: never;
@@ -2294,6 +2311,28 @@ export interface components {
       stab: string;
       // @example 0.10
       trust: string;
+    };
+    Freshness: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      ad_account_id: string;
+      // @example LT Games VN 01
+      ad_account_name: string;
+      // Format: date-time
+      // @example null
+      last_synced_at: string | null;
+      // Format: date
+      // @example 2026-12-18
+      latest_ok_date: string | null;
+      // @example 23
+      latest_ok_hour: number | null;
+      // @example meta
+      platform: string;
+    };
+    FreshnessPage: {
+      items: components["schemas"]["Freshness"][];
+      // @example null
+      next_cursor: string | null;
     };
     FxRate: {
       // Format: date-time
@@ -7594,6 +7633,60 @@ export interface operations {
           //       "created_at": "2026-12-13T09:15:00+07:00"
           //     }
           "application/json": components["schemas"]["AnomalyHold"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listFreshness: {
+    parameters: {
+      query?: {
+        ad_account_id?: string;
+        // @description Opaque cursor from next_cursor of the previous page
+        cursor?: string;
+        limit?: number;
+        platform?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "platform": "meta",
+          //           "ad_account_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "ad_account_name": "LT Games VN 01",
+          //           "latest_ok_date": "2026-12-18",
+          //           "latest_ok_hour": 23,
+          //           "last_synced_at": null
+          //         }
+          //       ],
+          //       "next_cursor": null
+          //     }
+          "application/json": components["schemas"]["FreshnessPage"];
         };
       };
       // @description Error: { code, params }

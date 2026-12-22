@@ -39,6 +39,17 @@ export interface HoldRecord {
   readonly createdAt: Date;
 }
 
+// One Ad Account the Data Health page tracks, with the newest hour that was written successfully and the newest sync.
+// Both are null until the Account has a successful delivery pull.
+export interface FreshnessRecord {
+  readonly platform: string;
+  readonly adAccountId: string;
+  readonly adAccountName: string;
+  readonly latestOkDate: string | null;
+  readonly latestOkHour: number | null;
+  readonly lastSyncedAt: Date | null;
+}
+
 export interface AlertRecord {
   readonly id: string;
   readonly kind: AlertKind;
@@ -58,6 +69,12 @@ export interface HoldFilter extends GapFilter {
   readonly status: HoldStatus;
 }
 
+export interface FreshnessFilter {
+  readonly platform: string | undefined;
+  readonly offset: number;
+  readonly limit: number;
+}
+
 export interface AlertFilter {
   readonly kind: AlertKind | undefined;
   readonly status: AlertStatus;
@@ -75,6 +92,7 @@ export interface HoldTransaction {
 
 export interface DataHealthRepository {
   listGaps(filter: GapFilter): Promise<GapRecord[]>;
+  listFreshness(filter: FreshnessFilter): Promise<FreshnessRecord[]>;
   listHolds(filter: HoldFilter): Promise<HoldRecord[]>;
   listAlerts(filter: AlertFilter): Promise<AlertRecord[]>;
   transaction<T>(work: (tx: HoldTransaction) => Promise<T>): Promise<T>;
