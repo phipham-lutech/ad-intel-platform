@@ -5,8 +5,8 @@ import { reconcileBackfill, type BackfillReport } from "./backfill";
 import { guardPullHandlers } from "./credential-guard";
 import { runAccountDiscovery, type AccountDiscoverySources, type DiscoveryReport } from "./discovery";
 import { runGapRecovery, type GapRecoveryReport } from "./gap-recovery";
-import { runReconciliation, type ReconcileReport } from "./reconcile";
 import { structureJob } from "./pull-jobs";
+import { runReconciliation, type ReconcileReport } from "./reconcile";
 import { reportingDateOf } from "./reporting-time";
 import { hotAgesAt, planTierJobs, tierCarriesCountry, type TierQueue } from "./tiers";
 
@@ -27,6 +27,7 @@ export type SchedulerTickQueue =
   | "reconcile-requests";
 
 const TICK_QUEUES: readonly QueueName[] = [
+  "delivery-today",
   "delivery-hot",
   "delivery-stabilize",
   "structure-sync",
@@ -81,6 +82,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     const jobs = planTierJobs(queue, accounts, reportingDateOf(nowMs), {
       country: tierCarriesCountry(queue, nowMs),
       ...(queue === "delivery-hot" ? { ages: hotAgesAt(nowMs) } : {}),
+      ...(queue === "delivery-today" ? { ages: [0] } : {}),
     });
     if (jobs.length > 0) {
       await deps.sink.enqueue(jobs);
@@ -166,5 +168,14 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     return handlers;
   };
 
-  return { tick, queueHandlers, runTier, runAccountTracked, runGapRecovery: runGap, runBackfill, runDiscovery, runReconcile };
+  return {
+    tick,
+    queueHandlers,
+    runTier,
+    runAccountTracked,
+    runGapRecovery: runGap,
+    runBackfill,
+    runDiscovery,
+    runReconcile,
+  };
 }

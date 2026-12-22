@@ -44,8 +44,9 @@ export async function runGapRecovery(deps: GapRecoveryDeps): Promise<GapRecovery
     .sort((left, right) => left.age - right.age)
     .map(({ day, age }) => {
       const hot = lookbackTierOfAge(age) === "hot";
+      const queue = age === 0 ? "delivery-today" : hot ? "delivery-hot" : "delivery-stabilize";
       const job = deliveryJob(
-        hot ? "delivery-hot" : "delivery-stabilize",
+        queue,
         hot ? "hot" : "stabilization",
         day.account,
         day.reportingDate,

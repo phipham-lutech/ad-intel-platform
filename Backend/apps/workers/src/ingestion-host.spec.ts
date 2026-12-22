@@ -39,9 +39,9 @@ describe("startPullQueues", () => {
     const workers = await startPullQueues(runtime, host, { meta });
 
     expect([...started.keys()].sort()).toEqual(
-      ["account-discovery", "backfill", "delivery-hot", "delivery-stabilize", "gap-recovery", "structure-sync"].sort(),
+      ["account-discovery", "backfill", "delivery-hot", "delivery-stabilize", "delivery-today", "gap-recovery", "structure-sync"].sort(),
     );
-    expect(workers).toHaveLength(6);
+    expect(workers).toHaveLength(7);
   });
 
   it("gives every pull queue the meta handler next to the scheduler tick or plan job", async () => {
