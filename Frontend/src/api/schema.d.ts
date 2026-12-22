@@ -35,6 +35,23 @@ export interface paths {
     patch: operations["updateAdAccount"];
     trace?: never;
   };
+  "/ad-accounts/tracking": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    // Track or untrack every Ad Account matching a filter
+    post: operations["trackAdAccounts"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/adjust-mappings": {
     parameters: {
       query?: never;
@@ -1146,10 +1163,29 @@ export interface components {
       // @example Asia/Ho_Chi_Minh
       timezone: string;
     };
+    AdAccountBulkTrack: {
+      // @description Only accounts in this tracking state, as in the list filter
+      current_is_tracked?: boolean;
+      // @description The tracking state to set
+      // @example true
+      is_tracked: boolean;
+      // @example google
+      platform?: string;
+      // @description Same search as the list
+      q?: string;
+    };
+    AdAccountBulkTrackResult: {
+      // @description Accounts whose tracking state changed
+      // @example 12
+      updated: number;
+    };
     AdAccountPage: {
       items: components["schemas"]["AdAccount"][];
       // @example null
       next_cursor: string | null;
+      // @description Accounts matching the filter, across all pages
+      // @example 42
+      total: number;
     };
     AdAccountUpdate: {
       // @example true
@@ -3147,6 +3183,8 @@ export interface operations {
         is_tracked?: boolean;
         limit?: number;
         platform?: string;
+        // @description Search the account name, its platform id (customer / advertiser / act_ id) or its credential label
+        q?: string;
       };
       header?: never;
       path?: never;
@@ -3174,7 +3212,8 @@ export interface operations {
           //           "last_seen_spend_at": null
           //         }
           //       ],
-          //       "next_cursor": null
+          //       "next_cursor": null,
+          //       "total": 42
           //     }
           "application/json": components["schemas"]["AdAccountPage"];
         };
@@ -3229,6 +3268,48 @@ export interface operations {
           //       "last_seen_spend_at": null
           //     }
           "application/json": components["schemas"]["AdAccount"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  trackAdAccounts: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdAccountBulkTrack"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "updated": 12
+          //     }
+          "application/json": components["schemas"]["AdAccountBulkTrackResult"];
         };
       };
       // @description Error: { code, params }

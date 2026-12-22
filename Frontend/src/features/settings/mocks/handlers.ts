@@ -20,6 +20,20 @@ import type { Schemas } from "../../../api/client";
 import type { HttpHandler } from "msw";
 
 const ROOT = `*${API_BASE_PATH}`;
+
+function matchesSearch(row: Schemas["AdAccount"], q: string | null): boolean {
+  if (q === null) return true;
+  const needle = q.toLowerCase();
+  const compact = q.replace(/[-\s]/g, "").toLowerCase();
+  return (
+    row.name.toLowerCase().includes(needle) ||
+    row.external_id.toLowerCase().includes(needle) ||
+    row.external_id
+      .replace(/-/g, "")
+      .toLowerCase()
+      .includes(compact === "" ? needle : compact)
+  );
+}
 const STEP_UP_MS = 10 * 60_000;
 const MAX_DELAY_MS = 3000;
 const SECRET_REJECTED = "invalid";
@@ -349,9 +363,25 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
       const tracked = url.searchParams.get("is_tracked");
       const items = adAccounts.filter(
         (row) =>
-          (platform === null || row.platform === platform) && (tracked === null || String(row.is_tracked) === tracked),
+          (platform === null || row.platform === platform) &&
+          (tracked === null || String(row.is_tracked) === tracked) &&
+          matchesSearch(row, url.searchParams.get("q")),
       );
-      return HttpResponse.json({ items, next_cursor: null });
+      return HttpResponse.json({ items, next_cursor: null, total: items.length });
+    }),
+    http.post(`${ROOT}/ad-accounts/tracking`, async ({ request }) => {
+      const body = (await request.json()) as Schemas["AdAccountBulkTrack"];
+      let updated = 0;
+      adAccounts.forEach((row, index) => {
+        const inScope =
+          (body.platform === undefined || row.platform === body.platform) &&
+          (body.current_is_tracked === undefined || row.is_tracked === body.current_is_tracked) &&
+          matchesSearch(row, body.q ?? null);
+        if (!inScope || row.is_tracked === body.is_tracked) return;
+        adAccounts[index] = { ...row, is_tracked: body.is_tracked };
+        updated += 1;
+      });
+      return HttpResponse.json({ updated });
     }),
     http.patch(`${ROOT}/ad-accounts/:id`, async ({ request, params }) => {
       const body = (await request.json()) as Schemas["AdAccountUpdate"];

@@ -1,14 +1,18 @@
+import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../../../components/Button";
+import { cn } from "../../../components/cn";
 import { DataTable } from "../../../components/DataTable";
+import { ConfirmDialog } from "../../../components/Dialog";
 import { EmptyState } from "../../../components/EmptyState";
 import { Panel } from "../../../components/Panel";
 import { SelectField } from "../../../components/SelectField";
 import { useToast } from "../../../components/Toast";
+import { useDebounced } from "../access/useDebounced";
 
-import { useAdAccounts, useTrackAdAccount } from "./api";
+import { useAdAccounts, useTrackAdAccount, useTrackAllAdAccounts } from "./api";
 import { formatDateTime, StatusPill, tableStatus } from "./form-kit";
 
 import type { Schemas } from "../../../api/client";
@@ -16,7 +20,10 @@ import type { DataTableColumn } from "../../../components/DataTable";
 import type { AdAccountFilter } from "./api";
 
 const PLATFORMS = ["meta", "google", "tiktok"] as const;
+const SEARCH_DELAY_MS = 250;
 const TRACKED_VALUES = ["all", "tracked", "untracked"] as const;
+
+const isPlatform = (value: string): value is (typeof PLATFORMS)[number] => PLATFORMS.some((item) => item === value);
 
 const isTrackedValue = (value: string): value is AdAccountFilter["tracked"] =>
   TRACKED_VALUES.some((item) => item === value);
@@ -54,9 +61,23 @@ function TrackSwitch({ row, canManage }: { row: Schemas["AdAccount"]; canManage:
 export function AdAccountsPanel({ canManage }: { canManage: boolean }) {
   const { t } = useTranslation("settingsConnections");
   const { t: tc } = useTranslation("settingsCommon");
-  const [filter, setFilter] = useState<AdAccountFilter>({ platform: "all", tracked: "all" });
+  const { toast } = useToast();
+  const [platform, setPlatform] = useState("all");
+  const [tracked, setTracked] = useState<AdAccountFilter["tracked"]>("all");
+  const [search, setSearch] = useState("");
+  const [bulk, setBulk] = useState<boolean | null>(null);
+  const q = useDebounced(search.trim(), SEARCH_DELAY_MS);
+  const filter = useMemo<AdAccountFilter>(() => ({ platform, tracked, q }), [platform, tracked, q]);
   const query = useAdAccounts(filter);
+  const trackAll = useTrackAllAdAccounts();
   const rows = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data]);
+  const total = query.data?.pages[0]?.total ?? 0;
+  const isFiltered = platform !== "all" || tracked !== "all" || q !== "";
+  const platformLabel = (code: string): string => (isPlatform(code) ? t(`providers.${code}`) : code);
+  const scope = [
+    platform === "all" ? t("adAccounts.bulk.scopeAll") : platformLabel(platform),
+    ...(q === "" ? [] : [t("adAccounts.bulk.scopeSearch", { q })]),
+  ].join(", ");
 
   const columns = useMemo<DataTableColumn<Schemas["AdAccount"]>[]>(
     () => [
@@ -70,7 +91,11 @@ export function AdAccountsPanel({ canManage }: { canManage: boolean }) {
           </span>
         ),
       },
-      { id: "platform", header: t("adAccounts.columns.platform"), cell: (row) => row.platform },
+      {
+        id: "platform",
+        header: t("adAccounts.columns.platform"),
+        cell: (row) => (isPlatform(row.platform) ? t(`providers.${row.platform}`) : row.platform),
+      },
       { id: "currency", header: t("adAccounts.columns.currency"), cell: (row) => row.currency },
       {
         id: "lastSpend",
@@ -98,34 +123,96 @@ export function AdAccountsPanel({ canManage }: { canManage: boolean }) {
     [t, canManage],
   );
 
+  const confirmBulk = (isTracked: boolean) => {
+    trackAll.mutate(
+      { filter, isTracked },
+      {
+        onSuccess: ({ updated }) => {
+          setBulk(null);
+          toast({
+            message: t(isTracked ? "adAccounts.bulk.done" : "adAccounts.bulk.doneOff", { count: updated }),
+            kind: "success",
+          });
+        },
+        onError: () => {
+          setBulk(null);
+          toast({ message: t("adAccounts.bulk.failed"), kind: "error" });
+        },
+      },
+    );
+  };
+
   return (
     <Panel
       title={t("adAccounts.title")}
       bodyClassName="p-0"
       actions={
-        <>
-          <SelectField
-            label={t("adAccounts.platformFilter")}
-            value={filter.platform}
-            options={[
-              { value: "all", label: t("adAccounts.allPlatforms") },
-              ...PLATFORMS.map((platform) => ({ value: platform, label: t(`providers.${platform}`) })),
-            ]}
-            onChange={(platform) => {
-              setFilter((current) => ({ ...current, platform }));
-            }}
-          />
-          <SelectField
-            label={t("adAccounts.trackedFilter")}
-            value={filter.tracked}
-            options={TRACKED_VALUES.map((value) => ({ value, label: t(`adAccounts.tracked.${value}`) }))}
-            onChange={(tracked) => {
-              if (isTrackedValue(tracked)) setFilter((current) => ({ ...current, tracked }));
-            }}
-          />
-        </>
+        <span aria-live="polite" className="text-label font-normal text-foreground-muted">
+          {query.isSuccess ? t("adAccounts.count", { count: total }) : null}
+        </span>
       }
     >
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2.5">
+        <label className="relative block min-w-0 max-lg:flex-1 lg:w-80">
+          <span className="sr-only">{t("adAccounts.search")}</span>
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-foreground-subtle"
+          />
+          <input
+            type="search"
+            value={search}
+            placeholder={t("adAccounts.searchPlaceholder")}
+            title={t("adAccounts.searchHint")}
+            onChange={(event) => {
+              setSearch(event.target.value);
+            }}
+            className={cn(
+              "h-8 w-full rounded-control border border-border-strong bg-surface pr-2.5 pl-8 text-table",
+              "placeholder:text-foreground-subtle hover:border-foreground-subtle",
+              q !== "" && "border-primary/50 bg-primary-soft",
+            )}
+          />
+        </label>
+        <SelectField
+          label={t("adAccounts.platformFilter")}
+          value={platform}
+          active={platform !== "all"}
+          options={[
+            { value: "all", label: t("adAccounts.allPlatforms") },
+            ...PLATFORMS.map((code) => ({ value: code, label: t(`providers.${code}`) })),
+          ]}
+          onChange={setPlatform}
+        />
+        <SelectField
+          label={t("adAccounts.trackedFilter")}
+          value={tracked}
+          active={tracked !== "all"}
+          options={TRACKED_VALUES.map((value) => ({ value, label: t(`adAccounts.tracked.${value}`) }))}
+          onChange={(value) => {
+            if (isTrackedValue(value)) setTracked(value);
+          }}
+        />
+        <span className="ml-auto flex items-center gap-2">
+          <Button
+            variant="secondary"
+            disabled={!canManage || total === 0}
+            onClick={() => {
+              setBulk(false);
+            }}
+          >
+            {t("adAccounts.untrackAll")}
+          </Button>
+          <Button
+            disabled={!canManage || total === 0}
+            onClick={() => {
+              setBulk(true);
+            }}
+          >
+            {t("adAccounts.trackAll")}
+          </Button>
+        </span>
+      </div>
       <DataTable
         caption={t("adAccounts.caption")}
         columns={columns}
@@ -134,7 +221,13 @@ export function AdAccountsPanel({ canManage }: { canManage: boolean }) {
         rowLabel={(row) => row.name}
         status={tableStatus(query)}
         onRetry={() => void query.refetch()}
-        emptyState={<EmptyState title={t("adAccounts.empty")} description={t("adAccounts.emptyHint")} />}
+        emptyState={
+          isFiltered ? (
+            <EmptyState title={t("adAccounts.emptySearch")} description={t("adAccounts.emptySearchHint")} />
+          ) : (
+            <EmptyState title={t("adAccounts.empty")} description={t("adAccounts.emptyHint")} />
+          )
+        }
       />
       <div className="flex items-center gap-2 border-t border-border px-4 py-2.5">
         <p className="text-label font-normal text-foreground-muted">{t("adAccounts.mappingNote")}</p>
@@ -149,6 +242,23 @@ export function AdAccountsPanel({ canManage }: { canManage: boolean }) {
           </Button>
         ) : null}
       </div>
+      <ConfirmDialog
+        open={bulk !== null}
+        onOpenChange={(open) => {
+          if (!open) setBulk(null);
+        }}
+        title={t(bulk === false ? "adAccounts.bulk.untrackTitle" : "adAccounts.bulk.trackTitle")}
+        description={t(bulk === false ? "adAccounts.bulk.untrackBody" : "adAccounts.bulk.trackBody", {
+          count: total,
+          scope,
+        })}
+        confirmLabel={t(bulk === false ? "adAccounts.untrackAll" : "adAccounts.trackAll")}
+        destructive={bulk === false}
+        loading={trackAll.isPending}
+        onConfirm={() => {
+          if (bulk !== null) confirmBulk(bulk);
+        }}
+      />
     </Panel>
   );
 }

@@ -48,6 +48,7 @@ export const useSaveCredential = (
 export interface AdAccountFilter {
   platform: string;
   tracked: "all" | "tracked" | "untracked";
+  q: string;
 }
 
 export const useAdAccounts = (
@@ -72,6 +73,7 @@ export const useAdAccounts = (
               ...(pageParam === undefined ? {} : { cursor: pageParam }),
               ...(filter.platform === "all" ? {} : { platform: filter.platform }),
               ...(filter.tracked === "all" ? {} : { is_tracked: filter.tracked === "tracked" }),
+              ...(filter.q === "" ? {} : { q: filter.q }),
             },
           },
         }),
@@ -87,6 +89,30 @@ export const useTrackAdAccount = (): UseMutationResult<
   return useMutation<Schemas["AdAccount"], ApiError, { id: string; isTracked: boolean }>({
     mutationFn: async ({ id, isTracked }) =>
       unwrap(await getApi().PATCH("/ad-accounts/{id}", { params: { path: { id } }, body: { is_tracked: isTracked } })),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AD_ACCOUNTS_KEY });
+    },
+  });
+};
+
+export const useTrackAllAdAccounts = (): UseMutationResult<
+  Schemas["AdAccountBulkTrackResult"],
+  ApiError,
+  { filter: AdAccountFilter; isTracked: boolean }
+> => {
+  const queryClient = useQueryClient();
+  return useMutation<Schemas["AdAccountBulkTrackResult"], ApiError, { filter: AdAccountFilter; isTracked: boolean }>({
+    mutationFn: async ({ filter, isTracked }) =>
+      unwrap(
+        await getApi().POST("/ad-accounts/tracking", {
+          body: {
+            is_tracked: isTracked,
+            ...(filter.platform === "all" ? {} : { platform: filter.platform }),
+            ...(filter.q === "" ? {} : { q: filter.q }),
+            ...(filter.tracked === "all" ? {} : { current_is_tracked: filter.tracked === "tracked" }),
+          },
+        }),
+      ),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: AD_ACCOUNTS_KEY });
     },
