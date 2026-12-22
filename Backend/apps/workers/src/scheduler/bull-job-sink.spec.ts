@@ -41,6 +41,19 @@ describeRedis("BullJobSink", () => {
     expect(job?.data).toMatchObject({ platform: "meta", accountId: meta.externalId, kind: "delivery", tier: "hot" });
   });
 
+  it("hands a job its priority so today is taken before an older day already in the queue", async () => {
+    const other = account("meta", uniqueName("act"));
+    await sink.enqueue([
+      { ...deliveryJob("delivery-hot", "hot", other, "2026-11-06"), priority: 8 },
+      { ...deliveryJob("delivery-hot", "hot", other, "2026-11-13"), priority: 1 },
+    ]);
+
+    const jobs = await registry.queue("delivery-hot").getJobs(["prioritized"]);
+    const byDate = new Map(jobs.map((job) => [(job.data as { date: string }).date, job.priority]));
+    expect(byDate.get("2026-11-13")).toBe(1);
+    expect(byDate.get("2026-11-06")).toBe(8);
+  });
+
   it("keeps one job per pull while an earlier one is still waiting", async () => {
     await sink.enqueue([deliveryJob("delivery-hot", "hot", meta, "2026-12-13")]);
     await sink.enqueue([deliveryJob("delivery-hot", "hot", meta, "2026-12-13")]);

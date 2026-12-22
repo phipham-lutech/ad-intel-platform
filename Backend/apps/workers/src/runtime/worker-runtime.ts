@@ -51,8 +51,6 @@ export interface WorkerRuntime {
   close(): Promise<void>;
 }
 
-const DEFAULT_CONCURRENCY = 4;
-
 const skipTick: Processor = () =>
   Promise.resolve({ status: "skipped", reason: "no-tick-handler" } satisfies TickOutcome);
 
@@ -101,7 +99,7 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions = {}): WorkerR
         handlers.pull,
       );
     }
-    const concurrency = options.concurrency ?? DEFAULT_CONCURRENCY;
+    const concurrency = options.concurrency ?? env.WORKER_CONCURRENCY;
     const worker = registry.worker(name, createJobRouter(routes), {
       concurrency: budget.maxConcurrency === null ? concurrency : Math.min(concurrency, budget.maxConcurrency),
     });

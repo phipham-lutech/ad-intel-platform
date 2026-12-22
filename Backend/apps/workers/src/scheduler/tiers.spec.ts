@@ -31,6 +31,26 @@ describe("planTierJobs", () => {
     });
   });
 
+  it("pulls today for every account before any older day, and the by-country aggregates last", () => {
+    const jobs = planTierJobs("delivery-hot", [meta, google], today, { country: true });
+    expect(jobs.slice(0, 2).map((job) => [job.data.platform, job.data.date, job.data.kind])).toEqual([
+      ["meta", "2026-12-13", "delivery"],
+      ["google", "2026-12-13", "delivery"],
+    ]);
+    expect(jobs[2]?.data.date).toBe("2026-12-12");
+    const firstCountry = jobs.findIndex((job) => job.data.kind === "delivery_country");
+    expect(jobs.slice(0, firstCountry).every((job) => job.data.kind === "delivery")).toBe(true);
+    expect(jobs.slice(firstCountry).every((job) => job.data.kind === "delivery_country")).toBe(true);
+  });
+
+  it("gives a younger day a lower priority number so it is taken first, delivery before country", () => {
+    const jobs = planTierJobs("delivery-hot", [meta], today, { country: true });
+    const delivery = jobs.filter((job) => job.data.kind === "delivery").map((job) => job.priority);
+    const country = jobs.filter((job) => job.data.kind === "delivery_country").map((job) => job.priority);
+    expect(delivery).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(country).toEqual([9, 10, 11, 12, 13, 14, 15, 16]);
+  });
+
   it("pushes the delivery of T-8 to T-30 on the stabilization tier (4 hours)", () => {
     const jobs = planTierJobs("delivery-stabilize", [meta], today);
     expect(jobs).toHaveLength(23);
