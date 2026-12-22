@@ -4,7 +4,7 @@ import { AD_ACCOUNT_REPOSITORY } from "./ad-account.repository";
 import { authErrors } from "../../iam/auth/auth.errors";
 import { parseBody } from "../../iam/auth/auth.schemas";
 import { connectionErrors } from "../connections.errors";
-import { adAccountListSchema, adAccountUpdateSchema, parseId } from "../connections.schemas";
+import { adAccountBulkTrackSchema, adAccountListSchema, adAccountUpdateSchema, parseId } from "../connections.schemas";
 
 import type { AdAccountRecord, AdAccountRepository } from "./ad-account.repository";
 
@@ -18,6 +18,12 @@ export interface AdAccountView {
   is_tracked: boolean;
   credential_id: string | null;
   last_seen_spend_at: string | null;
+}
+
+export interface AdAccountPageView {
+  items: AdAccountView[];
+  next_cursor: string | null;
+  total: number;
 }
 
 export function toAdAccountView(record: AdAccountRecord): AdAccountView {
@@ -52,20 +58,29 @@ function encodeCursor(offset: number): string {
 export class AdAccountService {
   constructor(@Inject(AD_ACCOUNT_REPOSITORY) private readonly accounts: AdAccountRepository) {}
 
-  async list(rawQuery: unknown): Promise<{ items: AdAccountView[]; next_cursor: string | null }> {
+  async list(rawQuery: unknown): Promise<AdAccountPageView> {
     const query = parseBody(adAccountListSchema, rawQuery);
     const offset = offsetOf(query.cursor);
-    const rows = await this.accounts.list({
-      platform: query.platform,
-      isTracked: query.is_tracked,
-      offset,
-      limit: query.limit + 1,
-    });
+    const filter = { platform: query.platform, isTracked: query.is_tracked, search: query.q };
+    const [rows, total] = await Promise.all([
+      this.accounts.list({ ...filter, offset, limit: query.limit + 1 }),
+      this.accounts.count(filter),
+    ]);
     const page = rows.slice(0, query.limit);
     return {
       items: page.map(toAdAccountView),
       next_cursor: rows.length > query.limit ? encodeCursor(offset + query.limit) : null,
+      total,
     };
+  }
+
+  async setTrackedMany(body: unknown): Promise<{ updated: number }> {
+    const input = parseBody(adAccountBulkTrackSchema, body);
+    const updated = await this.accounts.setTrackedMany(
+      { platform: input.platform, isTracked: input.current_is_tracked, search: input.q },
+      input.is_tracked,
+    );
+    return { updated };
   }
 
   async setTracked(id: string, body: unknown): Promise<AdAccountView> {

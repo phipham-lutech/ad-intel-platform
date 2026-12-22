@@ -71,6 +71,18 @@ export function parseCredentialDraft(body: unknown): CredentialDraft {
 }
 
 export const adAccountUpdateSchema = z.object({ is_tracked: z.boolean() });
+
+const SEARCH_MAX_LENGTH = 100;
+const platformCode = z.string().regex(/^[a-z][a-z0-9_]*$/);
+const searchText = z.string().trim().min(1).max(SEARCH_MAX_LENGTH);
+
+// The filter a bulk change applies to: the same one the list was filtered by, so "all" means all that were listed.
+export const adAccountBulkTrackSchema = z.object({
+  is_tracked: z.boolean(),
+  platform: platformCode.optional(),
+  q: searchText.optional(),
+  current_is_tracked: z.boolean().optional(),
+});
 export const campaignAssignmentSchema = z.object({ app_id: z.uuid() });
 export const adjustMappingSchema = z.object({ adjust_app_token: z.string().trim().min(1).max(64) });
 
@@ -84,11 +96,9 @@ const booleanQuery = z.enum(["true", "false"]).transform((value) => value === "t
 export const adAccountListSchema = z.object({
   cursor: z.string().min(1).max(256).optional(),
   limit: z.coerce.number().int().min(1).max(MAX_LIMIT).default(DEFAULT_LIMIT),
-  platform: z
-    .string()
-    .regex(/^[a-z][a-z0-9_]*$/)
-    .optional(),
+  platform: platformCode.optional(),
   is_tracked: booleanQuery.optional(),
+  q: searchText.optional(),
 });
 
 export function parseId(value: string, field: string): string {

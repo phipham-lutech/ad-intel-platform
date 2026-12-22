@@ -52,6 +52,7 @@ describe("settings connections", () => {
     await user.type(within(drawer).getByLabelText("Tên gợi nhớ"), "Meta system user SEA");
     await user.type(within(drawer).getByLabelText("System User token"), "EAAB-secret");
     await user.type(within(drawer).getByLabelText("App ID"), "1234567890");
+    // Matches the Meta act_ id, the Google customer 123-456-7890 (dashes ignored) and the TikTok advertiser id.
     await user.type(within(drawer).getByLabelText("App secret"), "shh");
     await user.click(within(drawer).getByRole("button", { name: "Kiểm tra và lưu" }));
 
@@ -88,6 +89,7 @@ describe("settings connections", () => {
     await user.type(within(drawer).getByLabelText("Tên gợi nhớ"), "Bad token");
     await user.type(within(drawer).getByLabelText("System User token"), "invalid-token");
     await user.type(within(drawer).getByLabelText("App ID"), "1234567890");
+    // Matches the Meta act_ id, the Google customer 123-456-7890 (dashes ignored) and the TikTok advertiser id.
     await user.type(within(drawer).getByLabelText("App secret"), "s");
     await user.click(within(drawer).getByRole("button", { name: "Kiểm tra và lưu" }));
     await confirmStepUp(user);
@@ -114,6 +116,7 @@ describe("settings connections", () => {
     await user.type(within(drawer).getByLabelText("Tên gợi nhớ"), "Meta VN");
     await user.type(within(drawer).getByLabelText("System User token"), "EAAB-secret");
     await user.type(within(drawer).getByLabelText("App ID"), "1234567890");
+    // Matches the Meta act_ id, the Google customer 123-456-7890 (dashes ignored) and the TikTok advertiser id.
     await user.type(within(drawer).getByLabelText("App secret"), "s");
     await user.click(within(drawer).getByRole("button", { name: "Kiểm tra và lưu" }));
     await confirmStepUp(user);
@@ -149,6 +152,7 @@ describe("settings connections", () => {
     expect(within(drawer).getByLabelText("Nền tảng")).toBeDisabled();
     await user.type(within(drawer).getByLabelText("System User token"), "new-token");
     await user.type(within(drawer).getByLabelText("App ID"), "1234567890");
+    // Matches the Meta act_ id, the Google customer 123-456-7890 (dashes ignored) and the TikTok advertiser id.
     await user.type(within(drawer).getByLabelText("App secret"), "new-secret");
     await user.click(within(drawer).getByRole("button", { name: "Kiểm tra và lưu" }));
     await confirmStepUp(user);
@@ -173,6 +177,40 @@ describe("settings connections", () => {
     expect(toggle).not.toBeChecked();
     await user.click(toggle);
     expect(await screen.findByText("Đã bật theo dõi")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole("switch", { name: "Theo dõi LT Games SEA 02" })).toBeChecked();
+    });
+  });
+
+  it("searches Ad Accounts by name or platform id and tracks everything that matches the filter", async () => {
+    const user = userEvent.setup();
+    await mountSettings("/settings/connections");
+    const tableName = { name: "Danh sách Ad Account" };
+    await within(await screen.findByRole("table", tableName)).findByText("LT Games SEA 02");
+
+    await user.type(screen.getByRole("searchbox", { name: /Tìm Ad Account/ }), "1234567890");
+    // Matches the Meta act_ id, the Google customer 123-456-7890 (dashes ignored) and the TikTok advertiser id.
+    await waitFor(() => {
+      expect(within(screen.getByRole("table", tableName)).queryByText("LT Games SEA 02")).toBeNull();
+    });
+    expect(await screen.findByText("3 Ad Account khớp bộ lọc")).toBeInTheDocument();
+
+    await user.clear(screen.getByRole("searchbox", { name: /Tìm Ad Account/ }));
+    await user.type(screen.getByRole("searchbox", { name: /Tìm Ad Account/ }), "zzz");
+    expect(await screen.findByText("Không có Ad Account nào khớp bộ lọc")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Theo dõi tất cả" })).toBeDisabled();
+
+    await user.clear(screen.getByRole("searchbox", { name: /Tìm Ad Account/ }));
+    await user.selectOptions(screen.getByLabelText("Lọc theo nền tảng"), "meta");
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Theo dõi tất cả" })).toBeEnabled();
+    });
+    await user.click(screen.getByRole("button", { name: "Theo dõi tất cả" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/2 Ad Account khớp bộ lọc hiện tại \(Meta\)/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Theo dõi tất cả" }));
+
+    expect(await screen.findByText("Đã bật theo dõi cho 1 Ad Account")).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByRole("switch", { name: "Theo dõi LT Games SEA 02" })).toBeChecked();
     });

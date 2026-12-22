@@ -113,7 +113,13 @@ suite("connections against real Postgres and Redis", () => {
     expect(JSON.parse(cipher.decrypt(stored.rows[0]?.secret_enc ?? ""))).toEqual(META_BODY.secret);
 
     const accounts = new PgAdAccountRepository(pool);
-    const before = await accounts.list({ platform: "meta", isTracked: undefined, offset: 0, limit: 200 });
+    const before = await accounts.list({
+      platform: "meta",
+      isTracked: undefined,
+      search: undefined,
+      offset: 0,
+      limit: 200,
+    });
     const first = before.find((row) => row.externalId === `${TAG}1`);
     await accounts.setTracked(first?.id ?? "", true);
 
@@ -125,9 +131,9 @@ suite("connections against real Postgres and Redis", () => {
 
     expect(replaced.id).toBe(created.id);
     expect(replaced.rotated_at).not.toBeNull();
-    const after = (await accounts.list({ platform: "meta", isTracked: undefined, offset: 0, limit: 200 })).filter(
-      (row) => row.externalId.startsWith(TAG),
-    );
+    const after = (
+      await accounts.list({ platform: "meta", isTracked: undefined, search: undefined, offset: 0, limit: 200 })
+    ).filter((row) => row.externalId.startsWith(TAG));
     expect(after.map((row) => row.externalId).sort()).toEqual([`${TAG}1`, `${TAG}2`, `${TAG}3`]);
     expect(after.find((row) => row.externalId === `${TAG}1`)).toMatchObject({
       id: first?.id,

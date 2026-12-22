@@ -36,6 +36,12 @@ paths:
           description: Filter by tracking state; untracked accounts with Spend first
           schema:
             type: boolean
+        - name: q
+          required: false
+          in: query
+          description: Search the account name, its platform id (customer / advertiser / act_ id) or its credential label
+          schema:
+            type: string
       responses:
         "200":
           description: Success
@@ -55,6 +61,7 @@ paths:
                     credential_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                     last_seen_spend_at: null
                 next_cursor: null
+                total: 42
         default:
           description: "Error: { code, params }"
           content:
@@ -68,6 +75,41 @@ paths:
       security:
         - session: []
       summary: Ad Accounts discovered by credentials
+      tags:
+        - catalog
+  /ad-accounts/tracking:
+    post:
+      operationId: trackAdAccounts
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdAccountBulkTrack"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdAccountBulkTrackResult"
+              example:
+                updated: 12
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Track or untrack every Ad Account matching a filter
       tags:
         - catalog
   /ad-accounts/{id}:
@@ -5544,6 +5586,33 @@ components:
         - is_tracked
         - credential_id
         - last_seen_spend_at
+    AdAccountBulkTrack:
+      type: object
+      properties:
+        is_tracked:
+          type: boolean
+          example: true
+          description: The tracking state to set
+        platform:
+          type: string
+          example: google
+        q:
+          type: string
+          description: Same search as the list
+        current_is_tracked:
+          type: boolean
+          description: Only accounts in this tracking state, as in the list filter
+      required:
+        - is_tracked
+    AdAccountBulkTrackResult:
+      type: object
+      properties:
+        updated:
+          type: number
+          example: 12
+          description: Accounts whose tracking state changed
+      required:
+        - updated
     AdAccountPage:
       type: object
       properties:
@@ -5556,9 +5625,14 @@ components:
             - string
             - "null"
           example: null
+        total:
+          type: number
+          example: 42
+          description: Accounts matching the filter, across all pages
       required:
         - items
         - next_cursor
+        - total
     AdAccountUpdate:
       type: object
       properties:

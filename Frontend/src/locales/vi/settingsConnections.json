@@ -152,7 +152,26 @@
     "trackedOn": "Đã bật theo dõi",
     "trackedOff": "Đã tắt theo dõi",
     "failed": "Không đổi được trạng thái theo dõi",
-    "mappingNote": "Gán App cho Campaign nằm ở mục Apps & mapping."
+    "mappingNote": "Gán App cho Campaign nằm ở mục Apps & mapping.",
+    "search": "Tìm Ad Account, Customer ID, Advertiser ID hoặc credential",
+    "searchPlaceholder": "Tên, Customer ID, Advertiser ID",
+    "searchHint": "Tìm theo tên, ID Google Customer / TikTok Advertiser / Meta act_ (gõ có hoặc không có dấu gạch) hoặc tên credential",
+    "emptySearch": "Không có Ad Account nào khớp bộ lọc",
+    "emptySearchHint": "Thử bỏ bớt từ khoá hoặc đổi nền tảng, trạng thái theo dõi.",
+    "count": "{{count}} Ad Account khớp bộ lọc",
+    "trackAll": "Theo dõi tất cả",
+    "untrackAll": "Bỏ theo dõi tất cả",
+    "bulk": {
+      "trackTitle": "Theo dõi tất cả Ad Account đang lọc?",
+      "untrackTitle": "Bỏ theo dõi tất cả Ad Account đang lọc?",
+      "trackBody": "{{count}} Ad Account khớp bộ lọc hiện tại ({{scope}}) sẽ được bật theo dõi. Account đã theo dõi giữ nguyên.",
+      "untrackBody": "{{count}} Ad Account khớp bộ lọc hiện tại ({{scope}}) sẽ bị tắt theo dõi và ngừng kéo dữ liệu mới.",
+      "scopeAll": "mọi nền tảng",
+      "scopeSearch": "từ khoá \"{{q}}\"",
+      "done": "Đã bật theo dõi cho {{count}} Ad Account",
+      "doneOff": "Đã tắt theo dõi cho {{count}} Ad Account",
+      "failed": "Không đổi được trạng thái theo dõi hàng loạt"
+    }
   },
   "llmKeys": {
     "title": "Kho key AI",

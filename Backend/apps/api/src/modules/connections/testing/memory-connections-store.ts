@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 
 import type { AppScope } from "../../iam/rbac/app-scope";
-import type { AdAccountListQuery, AdAccountRecord, AdAccountRepository } from "../ad-accounts/ad-account.repository";
+import type {
+  AdAccountFilter,
+  AdAccountListQuery,
+  AdAccountRecord,
+  AdAccountRepository,
+} from "../ad-accounts/ad-account.repository";
 import type { CredentialRecord, CredentialRepository, CredentialWrite } from "../credentials/credential.repository";
 import type { MappingChangeNotice, MappingEventPublisher } from "../mappings/mapping-event.publisher";
 import type {
@@ -67,6 +72,8 @@ export class MemoryConnectionsStore {
 
   readonly adAccountRepository: AdAccountRepository = {
     list: (query) => this.listAccounts(query),
+    count: (filter) => this.countAccounts(filter),
+    setTrackedMany: (filter, isTracked) => this.setTrackedMany(filter, isTracked),
     setTracked: (id, isTracked) => this.setTracked(id, isTracked),
   };
 
@@ -89,12 +96,42 @@ export class MemoryConnectionsStore {
     };
   }
 
+  private matchingAccounts(filter: AdAccountFilter): AdAccountRecord[] {
+    const search = filter.search?.toLowerCase();
+    const compact = search?.replace(/[-\s]/g, "");
+    return [...this.accounts.values()]
+      .filter((row) => filter.platform === undefined || row.platform === filter.platform)
+      .filter((row) => filter.isTracked === undefined || row.isTracked === filter.isTracked)
+      .filter((row) => {
+        if (search === undefined || compact === undefined) return true;
+        const label = row.credentialId === null ? "" : (this.credentials.get(row.credentialId)?.label ?? "");
+        return (
+          row.name.toLowerCase().includes(search) ||
+          row.externalId.toLowerCase().includes(search) ||
+          row.externalId
+            .replace(/-/g, "")
+            .toLowerCase()
+            .includes(compact === "" ? search : compact) ||
+          label.toLowerCase().includes(search)
+        );
+      });
+  }
+
   private listAccounts(query: AdAccountListQuery): Promise<AdAccountRecord[]> {
-    const rows = [...this.accounts.values()]
-      .filter((row) => query.platform === undefined || row.platform === query.platform)
-      .filter((row) => query.isTracked === undefined || row.isTracked === query.isTracked)
-      .sort((a, b) => Number(a.isTracked) - Number(b.isTracked) || a.name.localeCompare(b.name));
+    const rows = this.matchingAccounts(query).sort(
+      (a, b) => Number(a.isTracked) - Number(b.isTracked) || a.name.localeCompare(b.name),
+    );
     return Promise.resolve(rows.slice(query.offset, query.offset + query.limit));
+  }
+
+  private countAccounts(filter: AdAccountFilter): Promise<number> {
+    return Promise.resolve(this.matchingAccounts(filter).length);
+  }
+
+  private setTrackedMany(filter: AdAccountFilter, isTracked: boolean): Promise<number> {
+    const changing = this.matchingAccounts(filter).filter((row) => row.isTracked !== isTracked);
+    for (const row of changing) this.accounts.set(row.id, { ...row, isTracked });
+    return Promise.resolve(changing.length);
   }
 
   private createCredential(write: CredentialWrite): Promise<CredentialRecord> {

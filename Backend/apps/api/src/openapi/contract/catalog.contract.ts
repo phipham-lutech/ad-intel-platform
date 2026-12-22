@@ -202,7 +202,10 @@ export class AdAccount {
   last_seen_spend_at!: string | null;
 }
 
-export const AdAccountPage = cursorPage(AdAccount, "AdAccountPage");
+export class AdAccountPage extends cursorPage(AdAccount, "AdAccountPageBase") {
+  @ApiProperty({ type: Number, example: 42, description: "Accounts matching the filter, across all pages" })
+  total!: number;
+}
 
 export class AdAccountListQuery extends CursorQuery {
   @ApiPropertyOptional({ type: String, example: "meta" })
@@ -210,6 +213,31 @@ export class AdAccountListQuery extends CursorQuery {
 
   @ApiPropertyOptional({ type: Boolean, description: "Filter by tracking state; untracked accounts with Spend first" })
   is_tracked?: boolean;
+
+  @ApiPropertyOptional({
+    type: String,
+    description: "Search the account name, its platform id (customer / advertiser / act_ id) or its credential label",
+  })
+  q?: string;
+}
+
+export class AdAccountBulkTrack {
+  @ApiProperty({ type: Boolean, example: true, description: "The tracking state to set" })
+  is_tracked!: boolean;
+
+  @ApiPropertyOptional({ type: String, example: "google" })
+  platform?: string;
+
+  @ApiPropertyOptional({ type: String, description: "Same search as the list" })
+  q?: string;
+
+  @ApiPropertyOptional({ type: Boolean, description: "Only accounts in this tracking state, as in the list filter" })
+  current_is_tracked?: boolean;
+}
+
+export class AdAccountBulkTrackResult {
+  @ApiProperty({ type: Number, example: 12, description: "Accounts whose tracking state changed" })
+  updated!: number;
 }
 
 export class AdAccountUpdate {
