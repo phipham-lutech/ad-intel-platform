@@ -28,6 +28,33 @@ const isPlatform = (value: string): value is (typeof PLATFORMS)[number] => PLATF
 const isTrackedValue = (value: string): value is AdAccountFilter["tracked"] =>
   TRACKED_VALUES.some((item) => item === value);
 
+function PlatformStatus({ row }: { row: Schemas["AdAccount"] }) {
+  const { t } = useTranslation("settingsConnections");
+  const checked = formatDateTime(row.status_checked_at);
+  const checkedNote = checked === null ? "" : t("adAccounts.status.checkedAt", { time: checked });
+  if (row.platform_status === "inactive") {
+    return (
+      <span title={t("adAccounts.inactiveHint", { reason: row.platform_status_reason ?? "" }) + checkedNote}>
+        <StatusPill tone="danger">
+          {t(row.is_tracked ? "adAccounts.inactiveTracked" : "adAccounts.inactive")}
+        </StatusPill>
+      </span>
+    );
+  }
+  if (row.platform_status === "active") {
+    return (
+      <span title={t("adAccounts.status.activeHint") + checkedNote}>
+        <StatusPill tone="success">{t("adAccounts.status.active")}</StatusPill>
+      </span>
+    );
+  }
+  return (
+    <span title={t("adAccounts.status.unknownHint")}>
+      <StatusPill tone="neutral">{t("adAccounts.status.unknown")}</StatusPill>
+    </span>
+  );
+}
+
 function TrackSwitch({ row, canManage }: { row: Schemas["AdAccount"]; canManage: boolean }) {
   const { t } = useTranslation("settingsConnections");
   const { toast } = useToast();
@@ -96,6 +123,11 @@ export function AdAccountsPanel({ canManage }: { canManage: boolean }) {
         header: t("adAccounts.columns.platform"),
         cell: (row) => (isPlatform(row.platform) ? t(`providers.${row.platform}`) : row.platform),
       },
+      {
+        id: "status",
+        header: t("adAccounts.columns.status"),
+        cell: (row) => <PlatformStatus row={row} />,
+      },
       { id: "currency", header: t("adAccounts.columns.currency"), cell: (row) => row.currency },
       {
         id: "lastSpend",
@@ -117,18 +149,7 @@ export function AdAccountsPanel({ canManage }: { canManage: boolean }) {
       {
         id: "tracking",
         header: t("adAccounts.columns.tracking"),
-        cell: (row) => (
-          <span className="inline-flex items-center gap-2">
-            <TrackSwitch row={row} canManage={canManage} />
-            {row.platform_status === "inactive" ? (
-              <span title={t("adAccounts.inactiveHint", { reason: row.platform_status_reason ?? "" })}>
-                <StatusPill tone={row.is_tracked ? "warning" : "neutral"}>
-                  {t(row.is_tracked ? "adAccounts.inactiveTracked" : "adAccounts.inactive")}
-                </StatusPill>
-              </span>
-            ) : null}
-          </span>
-        ),
+        cell: (row) => <TrackSwitch row={row} canManage={canManage} />,
       },
     ],
     [t, canManage],

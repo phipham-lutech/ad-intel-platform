@@ -269,6 +269,16 @@ describe("settings connections", () => {
     expect(within(table).getAllByText(/Ngừng hoạt động/)).toHaveLength(1);
   });
 
+  it("shows a status for every Ad Account, not only the inactive ones", async () => {
+    await mountSettings("/settings/connections");
+    const table = await screen.findByRole("table", { name: "Danh sách Ad Account" });
+    await within(table).findByText("LT Games Old 03");
+
+    expect(within(table).getAllByText("Hoạt động")).toHaveLength(3);
+    expect(within(table).getAllByText("Chưa kiểm tra")).toHaveLength(1);
+    expect(within(table).getAllByText("Ngừng hoạt động")).toHaveLength(1);
+  });
+
   it("hides write controls and explains the read-only state without connections.manage", async () => {
     harness.server.use(
       http.get("*/api/v1/auth/me", () =>
