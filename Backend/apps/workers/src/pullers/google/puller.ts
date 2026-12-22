@@ -18,7 +18,7 @@ import {
   selectDeliveryRows,
   type DeliveryPlan,
 } from "./delivery";
-import { GoogleCredentialError } from "./errors";
+import { GoogleCredentialError, GoogleRequestError } from "./errors";
 import { ZoneClock } from "./reporting-window";
 import { searchAll, type GoogleSearchTarget, type SearchHooks } from "./search";
 import { structurePayloads, structureQueries } from "./structure";
@@ -236,6 +236,9 @@ export function createGooglePullHandler(deps: GooglePullerDeps): PullHandler<Goo
       };
       return await run(extras.data.kind, scope, extras.data.hours ?? null);
     } catch (error) {
+      if (error instanceof GooglePlatformError && error.reason === "GOOGLE_RESPONSE_TOO_LARGE") {
+        throw new GoogleRequestError("response_too_large", null);
+      }
       const code = credentialFailureCode(error);
       if (code === null) {
         throw error;
