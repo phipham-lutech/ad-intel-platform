@@ -37,20 +37,67 @@ export function laneOf(input: LaneInput, nowMs: number): PullLane {
 
 export type GateVerdict = { ok: true } | { ok: false; retryAfterMs: number; backlog: number };
 
-export interface StreamDepth {
-  xlen(key: string): Promise<number>;
+// How many messages of a stream the consumer group has not finished: not yet read plus read and not acknowledged.
+// XLEN is not that number: the stream keeps acknowledged messages, so its length only grows.
+export interface GroupBacklog {
+  backlog(stream: string, group: string): Promise<number | null>;
 }
 
-// Reads how many messages wait in the ingest stream (acknowledged ones are removed). The depth is cached for a short
-// while so a worker running many jobs at once asks Redis once, and a failed read lets the pull go on rather than stall
-// the whole pipeline.
+type FieldMap = Record<string, unknown>;
+
+function fieldsOf(flat: unknown): FieldMap {
+  const fields: FieldMap = {};
+  if (Array.isArray(flat)) {
+    for (let index = 0; index + 1 < flat.length; index += 2) fields[String(flat[index])] = flat[index + 1];
+  }
+  return fields;
+}
+
+export interface BacklogRedis {
+  call(command: string, ...args: string[]): Promise<unknown>;
+}
+
+export class RedisGroupBacklog implements GroupBacklog {
+  // `cap` bounds the fallback count used when Redis cannot tell the lag (after entries were deleted from the stream).
+  constructor(
+    private readonly redis: BacklogRedis,
+    private readonly cap: number,
+  ) {}
+
+  async backlog(stream: string, group: string): Promise<number | null> {
+    let reply: unknown;
+    try {
+      reply = await this.redis.call("XINFO", "GROUPS", stream);
+    } catch {
+      return 0;
+    }
+    const found = (Array.isArray(reply) ? reply : []).map(fieldsOf).find((fields) => fields.name === group);
+    if (found === undefined) return 0;
+    const pending = Number(found.pending ?? 0);
+    if (typeof found.lag === "number") return found.lag + pending;
+    const waiting = await this.redis.call(
+      "XRANGE",
+      stream,
+      `(${String(found["last-delivered-id"])}`,
+      "+",
+      "COUNT",
+      String(this.cap),
+    );
+    return (Array.isArray(waiting) ? waiting.length : 0) + pending;
+  }
+}
+
+// Reads the group backlog and holds a pull whose lane limit it exceeds. The backlog is cached for a short while so a
+// worker running many jobs at once asks Redis once, and a failed read lets the pull go on rather than stall the
+// whole pipeline.
 export class BacklogGate {
   private cached: { at: number; depth: number } | null = null;
   private inFlight: Promise<number | null> | null = null;
 
   constructor(
-    private readonly redis: StreamDepth,
+    private readonly reader: GroupBacklog,
     private readonly stream: string,
+    private readonly group: string,
     private readonly limits: BacklogLimits = DEFAULT_BACKLOG_LIMITS,
     private readonly now: () => number = Date.now,
     private readonly cacheMs = 2_000,
@@ -59,10 +106,10 @@ export class BacklogGate {
   private depth(): Promise<number | null> {
     const at = this.now();
     if (this.cached !== null && at - this.cached.at < this.cacheMs) return Promise.resolve(this.cached.depth);
-    this.inFlight ??= this.redis
-      .xlen(this.stream)
+    this.inFlight ??= this.reader
+      .backlog(this.stream, this.group)
       .then((depth) => {
-        this.cached = { at, depth };
+        if (depth !== null) this.cached = { at, depth };
         return depth;
       })
       .catch(() => null)

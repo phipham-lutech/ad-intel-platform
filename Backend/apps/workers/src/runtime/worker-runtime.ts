@@ -1,6 +1,6 @@
 import { Redis } from "ioredis";
 
-import { BacklogGate } from "./backlog-gate";
+import { BacklogGate, DEFAULT_BACKLOG_LIMITS, RedisGroupBacklog } from "./backlog-gate";
 import { DeadLetterQueue } from "./dead-letter";
 import { loadRuntimeEnv, type RuntimeEnv } from "./env";
 import { IngestPipeline } from "./ingest-pipeline";
@@ -84,12 +84,17 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions = {}): WorkerR
   const lock = new PullLock(redis, options.lock);
   const limiter = new TokenBucketLimiter(redis, options.rateLimits ?? DEFAULT_RATE_LIMITS);
   const backlog = {
-    gate: new BacklogGate(redis, options.streamName ?? INGEST_RAW_STREAM, {
-      fresh: env.INGEST_BACKLOG_FRESH,
-      yesterday: env.INGEST_BACKLOG_YESTERDAY,
-      recent: env.INGEST_BACKLOG_RECENT,
-      bulk: env.INGEST_BACKLOG_BULK,
-    }),
+    gate: new BacklogGate(
+      new RedisGroupBacklog(redis, Math.max(...Object.values(DEFAULT_BACKLOG_LIMITS), env.INGEST_BACKLOG_FRESH) + 1),
+      options.streamName ?? INGEST_RAW_STREAM,
+      env.INGEST_GROUP,
+      {
+        fresh: env.INGEST_BACKLOG_FRESH,
+        yesterday: env.INGEST_BACKLOG_YESTERDAY,
+        recent: env.INGEST_BACKLOG_RECENT,
+        bulk: env.INGEST_BACKLOG_BULK,
+      },
+    ),
   };
 
   const started = new Set<QueueName>();

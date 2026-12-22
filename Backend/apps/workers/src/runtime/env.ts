@@ -30,6 +30,7 @@ export const runtimeEnvSchema = z.object({
   R2_REGION: requiredText.default("us-east-1"),
   BACKFILL_BUCKET_SHARE: backfillShare,
   WORKER_CONCURRENCY: workerConcurrency,
+  INGEST_GROUP: z.string().min(1).default("data-core"),
   INGEST_BACKLOG_FRESH: backlogLimit(DEFAULT_BACKLOG_LIMITS.fresh),
   INGEST_BACKLOG_YESTERDAY: backlogLimit(DEFAULT_BACKLOG_LIMITS.yesterday),
   INGEST_BACKLOG_RECENT: backlogLimit(DEFAULT_BACKLOG_LIMITS.recent),

@@ -454,7 +454,8 @@ describeRedis("pull processor on BullMQ", () => {
   });
   it("holds an old day back while data-core is behind, without calling the platform or failing the job", async () => {
     const depth = { value: 5_000 };
-    const gate = new BacklogGate({ xlen: () => Promise.resolve(depth.value) }, stream, undefined, Date.now, 0);
+    const reader = { backlog: () => Promise.resolve(depth.value) };
+    const gate = new BacklogGate(reader, stream, "data-core", undefined, Date.now, 0);
     let calls = 0;
     start(
       () => {
@@ -471,7 +472,8 @@ describeRedis("pull processor on BullMQ", () => {
   });
 
   it("still pulls today while an older day waits behind the same backlog", async () => {
-    const gate = new BacklogGate({ xlen: () => Promise.resolve(1_000) }, stream, undefined, Date.now, 0);
+    const reader = { backlog: () => Promise.resolve(1_000) };
+    const gate = new BacklogGate(reader, stream, "data-core", undefined, Date.now, 0);
     let calls = 0;
     start(
       () => {
