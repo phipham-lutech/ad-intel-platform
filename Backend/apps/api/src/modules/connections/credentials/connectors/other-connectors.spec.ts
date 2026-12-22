@@ -33,11 +33,14 @@ function adsDraft(baseUrl: string): CredentialDraft {
 }
 
 describe("GoogleConnector", () => {
-  function connector(search: jest.Mock): { connector: GoogleConnector; developerTokens: (string | undefined)[] } {
+  function connector(
+    search: jest.Mock,
+    resolveLoginCustomerId: jest.Mock = jest.fn().mockResolvedValue("1234567890"),
+  ): { connector: GoogleConnector; developerTokens: (string | undefined)[] } {
     const developerTokens: (string | undefined)[] = [];
     const clientFor = (developerToken: string | undefined): GoogleAdsClient => {
       developerTokens.push(developerToken);
-      return { search } as unknown as GoogleAdsClient;
+      return { search, resolveLoginCustomerId } as unknown as GoogleAdsClient;
     };
     return { connector: new GoogleConnector(clientFor), developerTokens };
   }
@@ -78,6 +81,7 @@ describe("GoogleConnector", () => {
     });
     expect(result.meta).toEqual({
       login_customer_id: "1234567890",
+      manager_customer_id: "1234567890",
       client_email: "reader@proj.iam.gserviceaccount.com",
     });
     expect(developerTokens).toEqual(["dev-tok"]);
@@ -86,6 +90,56 @@ describe("GoogleConnector", () => {
       expect.objectContaining({ clientEmail: "reader@proj.iam.gserviceaccount.com" }),
       expect.objectContaining({ customerId: "1234567890", loginCustomerId: "1234567890" }),
     );
+  });
+
+  it("reads a sub-MCC through the directly-added MCC and stores that one as the login id", async () => {
+    const search = jest
+      .fn()
+      .mockResolvedValue([
+        { customerClient: { id: "1111111111", descriptiveName: "A", currencyCode: "USD", timeZone: "UTC" } },
+      ]);
+    const resolve = jest.fn().mockResolvedValue("9999999999");
+    const { connector: google } = connector(search, resolve);
+
+    const result = await google.validate(googleDraft());
+
+    expect(resolve).toHaveBeenCalledWith("adintel", expect.anything(), "1234567890");
+    expect(search).toHaveBeenCalledWith(
+      "adintel",
+      expect.anything(),
+      expect.objectContaining({
+        customerId: "1234567890",
+        loginCustomerId: "9999999999",
+        query: expect.stringContaining("customer_client.level <= 3") as unknown,
+      }),
+    );
+    expect(result.storedSecret).toMatchObject({ login_customer_id: "9999999999" });
+    expect(result.meta).toMatchObject({ login_customer_id: "9999999999", manager_customer_id: "1234567890" });
+  });
+
+  it("rejects an MCC that holds no client account instead of saving an empty connection", async () => {
+    const onlyManagers = jest
+      .fn()
+      .mockResolvedValue([
+        { customerClient: { id: "2222222222", manager: true, currencyCode: "USD", timeZone: "UTC" } },
+      ]);
+
+    await expect(connector(onlyManagers).connector.validate(googleDraft())).rejects.toEqual(
+      new CredentialRejectedError("google", "GOOGLE_MCC_EMPTY"),
+    );
+    await expect(connector(jest.fn().mockResolvedValue([])).connector.validate(googleDraft())).rejects.toEqual(
+      new CredentialRejectedError("google", "GOOGLE_MCC_EMPTY"),
+    );
+  });
+
+  it("rejects when no directly-added MCC can see the typed one", async () => {
+    const search = jest.fn();
+    const resolve = jest.fn().mockRejectedValue(new GooglePlatformError("GOOGLE_MCC_NOT_ACCESSIBLE"));
+
+    await expect(connector(search, resolve).connector.validate(googleDraft())).rejects.toEqual(
+      new CredentialRejectedError("google", "GOOGLE_MCC_NOT_ACCESSIBLE"),
+    );
+    expect(search).not.toHaveBeenCalled();
   });
 
   it("rejects a malformed key file and a malformed MCC id without calling Google", async () => {

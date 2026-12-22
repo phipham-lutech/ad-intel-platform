@@ -5,7 +5,9 @@ import {
   GOOGLE_ADS_API_VERSION,
   GOOGLE_ADS_BASE_URL,
   GOOGLE_OPERATION_BUDGET_MS,
+  GOOGLE_PROBE_MAX_CANDIDATES,
   GOOGLE_SEARCH_MAX_PAGES,
+  customerClientProbeQuery,
 } from "./config";
 import { normalizeCustomerId } from "./customer-id";
 import { GooglePlatformError, type ServiceAccountKey } from "./errors";
@@ -88,6 +90,25 @@ export class GoogleAdsClient {
     });
   }
 
+  // MCC người dùng nhập có thể là MCC con, không được thêm trực tiếp cho service account. Header `login-customer-id`
+  // phải là MCC được thêm trực tiếp mà từ đó thấy được MCC đích: chính nó nếu có trong danh sách truy cập được, nếu
+  // không thì MCC đầu tiên (trong trần dò) mà truy vấn `customer_client` thấy nó. Không MCC nào thấy ⇒ không truy cập
+  // được.
+  async resolveLoginCustomerId(organizationId: string, key: ServiceAccountKey, managerId: string): Promise<string> {
+    const target = customerIdOf(managerId);
+    const deadline = Date.now() + GOOGLE_OPERATION_BUDGET_MS;
+    const accessible = await this.listAccessibleCustomers(organizationId, key);
+    if (accessible.includes(target)) return target;
+    if (accessible.length > GOOGLE_PROBE_MAX_CANDIDATES) {
+      const probed = String(GOOGLE_PROBE_MAX_CANDIDATES);
+      this.logger.warn(`Google API: ${String(accessible.length)} tài khoản truy cập được, chỉ dò ${probed}`);
+    }
+    for (const candidate of accessible.slice(0, GOOGLE_PROBE_MAX_CANDIDATES)) {
+      if (await this.canSee(organizationId, key, candidate, target, deadline)) return candidate;
+    }
+    throw new GooglePlatformError("GOOGLE_MCC_NOT_ACCESSIBLE");
+  }
+
   // Đi hết `nextPageToken`. Chạm trần số trang hoặc hết hạn thao tác thì ném, không trả kết quả bị cắt.
   async search(organizationId: string, key: ServiceAccountKey, request: GoogleSearchRequest): Promise<unknown[]> {
     const customerId = customerIdOf(request.customerId);
@@ -128,6 +149,28 @@ export class GoogleAdsClient {
     if (first.status !== HTTP_UNAUTHORIZED) return first;
     this.tokens.invalidate(organizationId, key, firstToken);
     return this.send(await this.tokens.tokenFor(organizationId, key), request);
+  }
+
+  private async canSee(
+    organizationId: string,
+    key: ServiceAccountKey,
+    candidate: string,
+    target: string,
+    deadline: number,
+  ): Promise<boolean> {
+    try {
+      const rows = await this.search(organizationId, key, {
+        customerId: candidate,
+        loginCustomerId: candidate,
+        query: customerClientProbeQuery(target),
+        deadline,
+        onRefusal: "GOOGLE_MCC_NOT_ACCESSIBLE",
+      });
+      return rows.length > 0;
+    } catch (error) {
+      if (error instanceof GooglePlatformError && error.reason === "GOOGLE_MCC_NOT_ACCESSIBLE") return false;
+      throw error;
+    }
   }
 
   private assertWithinBudget(deadline: number): void {

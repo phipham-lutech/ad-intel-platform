@@ -26,3 +26,16 @@ export const GOOGLE_SEARCH_MAX_PAGES = 50;
 
 // Tổng thời gian cho các request nối tiếp của MỘT thao tác; hết hạn ⇒ `GOOGLE_UNAVAILABLE`.
 export const GOOGLE_OPERATION_BUDGET_MS = 120_000;
+
+// Độ sâu cây tài khoản đọc một lượt (`customer_client.level <= …`): tài khoản nằm sâu hơn không được thấy.
+export const GOOGLE_TREE_MAX_LEVEL = 3;
+
+// Số tài khoản truy cập được tối đa đem đi dò từng cái khi tìm `login-customer-id`. Service account thật chỉ được thêm
+// trực tiếp vào vài MCC gốc; vượt trần thì phần còn lại không dò và kết luận "không thấy".
+export const GOOGLE_PROBE_MAX_CANDIDATES = 30;
+
+// Dò xem một MCC có nằm dưới tài khoản đang hỏi không. `customerId` đã chuẩn hoá 10 chữ số.
+export function customerClientProbeQuery(customerId: string): string {
+  if (!/^\d{10}$/.test(customerId)) throw new Error("Mã khách hàng Google phải đúng 10 chữ số");
+  return `SELECT customer_client.id FROM customer_client WHERE customer_client.id = ${customerId}`;
+}
