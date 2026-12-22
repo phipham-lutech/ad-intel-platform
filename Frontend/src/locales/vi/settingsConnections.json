@@ -155,6 +155,7 @@
     "columns": {
       "name": "Ad Account",
       "platform": "Nền tảng",
+      "status": "Trạng thái",
       "currency": "Tiền tệ",
       "lastSpend": "Spend gần nhất",
       "tracking": "Theo dõi"
@@ -162,6 +163,13 @@
     "toggle": "Theo dõi {{name}}",
     "untrackedSpend": "Chưa theo dõi nhưng đang có Spend",
     "noSpend": "Chưa có Spend",
+    "status": {
+      "active": "Hoạt động",
+      "unknown": "Chưa kiểm tra",
+      "activeHint": "Nền tảng báo account này đang hoạt động, được chạy lịch kéo dữ liệu khi bật theo dõi.",
+      "unknownHint": "Chưa có thông tin từ nền tảng (account chưa gắn credential hoặc chưa kiểm tra). Vẫn được chạy lịch nếu bật theo dõi.",
+      "checkedAt": " Kiểm tra lúc {{time}}."
+    },
     "inactive": "Ngừng hoạt động",
     "inactiveTracked": "Ngừng hoạt động · không chạy lịch",
     "inactiveHint": "Nền tảng báo account này bị tắt, đình chỉ, đóng hoặc không còn trong danh sách của credential ({{reason}}), nên không được chạy lịch kéo dữ liệu. Trạng thái được kiểm tra lại mỗi lần tạo hoặc xoay key.",
