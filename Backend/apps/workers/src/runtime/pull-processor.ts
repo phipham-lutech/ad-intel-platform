@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { DelayedError, UnrecoverableError, type Job, type Processor } from "bullmq";
 import { z } from "zod";
 
+import { laneOf, type BacklogGate } from "./backlog-gate";
 import { pullLockKey } from "./pull-lock";
 
 import type { IngestInput, IngestPipeline, IngestResult } from "./ingest-pipeline";
@@ -73,6 +74,7 @@ export interface PullProcessorDeps {
   maxRateLimitDelays?: number;
   maxBucketWaitMs?: number;
   bucketReserveRatio?: number;
+  backlog?: { gate: BacklogGate; now?: () => number };
   random?: () => number;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
@@ -117,6 +119,18 @@ export function createPullProcessor<R>(
     const handler = resolveHandler(handlers, data.platform);
     const key = pullLockKey({ platform: data.platform, accountId: data.accountId, date: data.date, kind: data.kind });
     const jobId = job.id ?? randomUUID();
+
+    // Hold the pull while data-core is behind, before any platform call or token is spent. The wait does not count
+    // against the rate limit delays, so a long backlog never fails the job.
+    if (deps.backlog !== undefined) {
+      const lane = laneOf({ queue: job.queueName, kind: data.kind, date: data.date }, (deps.backlog.now ?? Date.now)());
+      const verdict = await deps.backlog.gate.check(lane);
+      if (!verdict.ok) {
+        const waitMs = Math.ceil(verdict.retryAfterMs * (1 + DELAY_JITTER_RATIO * random()));
+        await job.moveToDelayed(Date.now() + waitMs, token);
+        throw new DelayedError();
+      }
+    }
 
     const takeToken = async (signal: AbortSignal, cost: number): Promise<void> => {
       for (;;) {

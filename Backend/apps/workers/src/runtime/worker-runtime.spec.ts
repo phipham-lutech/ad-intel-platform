@@ -70,6 +70,7 @@ describeRedis("worker runtime pull budgets", () => {
       source: { ...baseEnv, REDIS_URL: redisUrl ?? "" },
       objectStore: new MemoryObjectStore(),
       queuePrefix: uniqueName("bull-budget"),
+      streamName: uniqueName("ingest.raw.test"),
       concurrency: 6,
     });
     const handler: PullHandler<null> = () => Promise.resolve(null);
@@ -83,6 +84,7 @@ describeRedis("worker runtime pull budgets", () => {
       source: { ...baseEnv, REDIS_URL: redisUrl ?? "", WORKER_CONCURRENCY: "24" },
       objectStore: new MemoryObjectStore(),
       queuePrefix: uniqueName("bull-budget"),
+      streamName: uniqueName("ingest.raw.test"),
     });
     const handler: PullHandler<null> = () => Promise.resolve(null);
     expect(runtime.startPullWorker("delivery-hot", handler).concurrency).toBe(24);

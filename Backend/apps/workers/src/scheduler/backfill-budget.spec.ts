@@ -42,6 +42,7 @@ describeRedis("backfill token bucket share", () => {
       },
       objectStore: new MemoryObjectStore(),
       queuePrefix: uniqueName("bull-share"),
+      streamName: uniqueName("ingest.raw.test"),
       rateLimits,
     });
     const spend: PullHandler<number> = (_data, context) => spendUntilRefused(() => context.takeToken());

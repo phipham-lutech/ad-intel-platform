@@ -1,4 +1,4 @@
-import { planTierJobs, tierCarriesCountry } from "./tiers";
+import { hotAgesAt, planTierJobs, tierCarriesCountry } from "./tiers";
 import { pullJobDataSchema } from "../runtime/pull-processor";
 import { account } from "./testing/fixtures";
 
@@ -119,5 +119,46 @@ describe("planTierJobs", () => {
 
   it("plans nothing without tracked accounts", () => {
     expect(planTierJobs("delivery-hot", [], today)).toEqual([]);
+  });
+});
+
+describe("hotAgesAt", () => {
+  const HOUR = 3_600_000;
+  const at = (hour: number, minute: number) => Date.UTC(2026, 11, 22, hour, minute, 0);
+
+  it("pulls today on every tick", () => {
+    for (const minute of [0, 15, 30, 45, 7, 22]) {
+      expect(hotAgesAt(at(10, minute))).toContain(0);
+    }
+  });
+
+  it("pulls yesterday once an hour, on the first tick of it, whatever the phase of the repeat", () => {
+    for (const phase of [0, 4, 7, 11, 14]) {
+      const ticks = [0, 15, 30, 45].map((step) => at(10, phase + step - (phase + step >= 60 ? 60 : 0)));
+      const withYesterday = ticks.filter((tick) => hotAgesAt(tick).includes(1));
+      expect(withYesterday).toHaveLength(1);
+    }
+  });
+
+  it("pulls T-2 to T-7 once every 4 hours", () => {
+    const ticks = Array.from({ length: 16 }, (_, index) => at(8, 0) + index * 15 * 60_000 + 3 * 60_000);
+    const withOlder = ticks.filter((tick) => hotAgesAt(tick).includes(2));
+    expect(withOlder).toHaveLength(1);
+    expect(hotAgesAt(withOlder[0] ?? 0)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(HOUR).toBe(3_600_000);
+  });
+});
+
+describe("planTierJobs by freshness", () => {
+  it("plans only the asked ages, and the by-country pull for those ages", () => {
+    const jobs = planTierJobs("delivery-hot", [meta], today, { country: true, ages: [0, 1] });
+    expect(jobs.filter((job) => job.data.kind === "delivery").map((job) => job.data.date)).toEqual([
+      "2026-12-13",
+      "2026-12-12",
+    ]);
+    expect(jobs.filter((job) => job.data.kind === "delivery_country").map((job) => job.data.date)).toEqual([
+      "2026-12-13",
+      "2026-12-12",
+    ]);
   });
 });

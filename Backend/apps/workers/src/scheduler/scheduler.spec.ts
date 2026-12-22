@@ -38,18 +38,41 @@ function tickJob(queue: string): Job {
 const context = {} as PullContext;
 
 describe("createScheduler ticks", () => {
-  it("delivery-hot tick pushes T-0..T-7 for every tracked Ad Account", async () => {
-    const { sink, scheduler } = setup();
-    await scheduler.tick("delivery-hot")(tickJob("delivery-hot"));
-    expect(sink.jobs.map((job) => [job.queue, job.data.date])).toEqual([
-      ["delivery-hot", "2026-12-13"],
-      ["delivery-hot", "2026-12-12"],
-      ["delivery-hot", "2026-12-11"],
-      ["delivery-hot", "2026-12-10"],
-      ["delivery-hot", "2026-12-09"],
-      ["delivery-hot", "2026-12-08"],
-      ["delivery-hot", "2026-12-07"],
-      ["delivery-hot", "2026-12-06"],
+  function hotAt(iso: string) {
+    const sink = new MemoryJobSink();
+    const { store } = setup();
+    const scheduler = createScheduler({ store, sink, config: loadSchedulerConfig({}), now: () => Date.parse(iso) });
+    return { sink, tick: () => scheduler.tick("delivery-hot")(tickJob("delivery-hot")) };
+  }
+
+  const delivery = (jobs: readonly { data: { kind: string; date: string } }[]) =>
+    jobs.filter((job) => job.data.kind === "delivery").map((job) => job.data.date);
+
+  it("delivery-hot tick pulls today on every tick, newest day first", async () => {
+    const run = hotAt("2026-12-13T10:15:02+07:00");
+    await run.tick();
+    expect(delivery(run.sink.jobs)).toEqual(["2026-12-13"]);
+    expect(run.sink.jobs.every((job) => job.queue === "delivery-hot")).toBe(true);
+  });
+
+  it("delivery-hot tick adds yesterday on the first tick of an hour", async () => {
+    const run = hotAt("2026-12-13T10:00:04+07:00");
+    await run.tick();
+    expect(delivery(run.sink.jobs)).toEqual(["2026-12-13", "2026-12-12"]);
+  });
+
+  it("delivery-hot tick adds T-2..T-7 on the first tick of every 4 hours", async () => {
+    const run = hotAt("2026-12-13T19:00:04+07:00");
+    await run.tick();
+    expect(delivery(run.sink.jobs)).toEqual([
+      "2026-12-13",
+      "2026-12-12",
+      "2026-12-11",
+      "2026-12-10",
+      "2026-12-09",
+      "2026-12-08",
+      "2026-12-07",
+      "2026-12-06",
     ]);
   });
 
@@ -63,28 +86,13 @@ describe("createScheduler ticks", () => {
     expect(country).toEqual(dates);
   });
 
-  it("delivery-hot tick adds T-0..T-7 by country on the first tick of an hour only", async () => {
-    const at = (iso: string) => {
-      const sink = new MemoryJobSink();
-      const { store } = setup();
-      const scheduler = createScheduler({ store, sink, config: loadSchedulerConfig({}), now: () => Date.parse(iso) });
-      return { sink, tick: () => scheduler.tick("delivery-hot")(tickJob("delivery-hot")) };
-    };
-    const first = at("2026-12-13T10:00:04+07:00");
+  it("delivery-hot tick adds the by-country pull for the same days on the first tick of an hour only", async () => {
+    const first = hotAt("2026-12-13T10:00:04+07:00");
     await first.tick();
     const country = first.sink.jobs.filter((job) => job.data.kind === "delivery_country");
-    expect(country.map((job) => job.data.date)).toEqual([
-      "2026-12-13",
-      "2026-12-12",
-      "2026-12-11",
-      "2026-12-10",
-      "2026-12-09",
-      "2026-12-08",
-      "2026-12-07",
-      "2026-12-06",
-    ]);
+    expect(country.map((job) => job.data.date)).toEqual(["2026-12-13", "2026-12-12"]);
     expect(country.every((job) => job.data.tier === "hot" && job.queue === "delivery-hot")).toBe(true);
-    const later = at("2026-12-13T10:15:02+07:00");
+    const later = hotAt("2026-12-13T10:15:02+07:00");
     await later.tick();
     expect(later.sink.jobs.some((job) => job.data.kind === "delivery_country")).toBe(false);
   });
