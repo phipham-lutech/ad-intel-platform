@@ -10,6 +10,9 @@ export interface AdAccountRecord {
   readonly isTracked: boolean;
   readonly credentialId: string | null;
   readonly lastSeenSpendAt: Date | null;
+  readonly platformStatus: "active" | "inactive" | "unknown";
+  readonly platformStatusReason: string | null;
+  readonly statusCheckedAt: Date | null;
 }
 
 export interface AdAccountFilter {
@@ -29,7 +32,8 @@ export interface AdAccountRepository {
   // Untracked accounts that have Spend come first so an admin sees what is missing from tracking.
   list(query: AdAccountListQuery): Promise<AdAccountRecord[]>;
   count(filter: AdAccountFilter): Promise<number>;
-  // Returns how many accounts actually changed state.
+  // Returns how many accounts actually changed state. Turning tracking on skips an account the platform reports
+  // inactive: it would be tracked and never pulled.
   setTrackedMany(filter: AdAccountFilter, isTracked: boolean): Promise<number>;
   setTracked(id: string, isTracked: boolean): Promise<AdAccountRecord | null>;
 }

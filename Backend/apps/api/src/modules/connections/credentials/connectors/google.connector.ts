@@ -1,7 +1,7 @@
 import { GOOGLE_TREE_MAX_LEVEL, GooglePlatformError, normalizeCustomerId } from "@adintel/platform-clients";
 import { z } from "zod";
 
-import { guarded, nonBlank, usableAccount } from "../platform-connector";
+import { guarded, nonBlank, readStatus, usableAccount } from "../platform-connector";
 
 import type { CredentialDraft } from "../../connections.schemas";
 import type { DiscoveredAccount, PlatformConnector, ValidatedConnection } from "../platform-connector";
@@ -17,6 +17,9 @@ const CUSTOMER_CLIENT_QUERY =
   "customer_client.time_zone, customer_client.manager, customer_client.status, customer_client.level " +
   `FROM customer_client WHERE customer_client.level <= ${String(GOOGLE_TREE_MAX_LEVEL)}`;
 
+// customer_client.status: a canceled, suspended or closed customer serves nothing.
+const GOOGLE_STATUS = { active: ["ENABLED"], inactive: ["CANCELED", "SUSPENDED", "CLOSED"] } as const;
+
 const keyFileSchema = z.object({
   client_email: z.string().min(1),
   private_key: z.string().min(1),
@@ -30,6 +33,7 @@ const customerClientSchema = z.object({
     currencyCode: z.string().optional(),
     timeZone: z.string().optional(),
     manager: z.boolean().optional(),
+    status: z.string().optional(),
   }),
 });
 
@@ -84,6 +88,7 @@ export class GoogleConnector implements PlatformConnector {
           name: nonBlank(client.descriptiveName) ?? id,
           currency: (client.currencyCode ?? "").toUpperCase(),
           timezone: client.timeZone ?? "",
+          ...readStatus("GOOGLE_STATUS", client.status, GOOGLE_STATUS),
         });
       }
       const usable = accounts.filter(usableAccount);

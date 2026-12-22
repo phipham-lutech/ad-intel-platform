@@ -60,6 +60,30 @@ describe("MetaConnector", () => {
     expect(urls[0]).toContain("/me/adaccounts");
   });
 
+  it("reads account_status: disabled and closed are inactive, ACTIVE is active, the rest unknown", async () => {
+    const row = (id: string, status?: number): Record<string, unknown> => ({
+      id: `act_${id}`,
+      account_id: id,
+      name: id,
+      currency: "USD",
+      timezone_name: "UTC",
+      ...(status === undefined ? {} : { account_status: status }),
+    });
+    const connector = metaConnector(() =>
+      Promise.resolve(json({ data: [row("1", 1), row("2", 2), row("3", 101), row("4", 3), row("5")] })),
+    );
+
+    const result = await connector.validate(metaDraft());
+
+    expect(result.accounts.map((found) => [found.externalId, found.status, found.statusReason])).toEqual([
+      ["act_1", "active", undefined],
+      ["act_2", "inactive", "META_ACCOUNT_STATUS_2"],
+      ["act_3", "inactive", "META_ACCOUNT_STATUS_101"],
+      ["act_4", undefined, undefined],
+      ["act_5", undefined, undefined],
+    ]);
+  });
+
   it("maps an expired token to a rejection carrying the Meta error code", async () => {
     const connector = metaConnector(() =>
       Promise.resolve(
@@ -174,6 +198,31 @@ describe("TiktokConnector", () => {
       platformErrorCode: "TIKTOK_40100",
     });
     await expect(connector.validate(tiktokDraft())).rejects.toBeInstanceOf(PlatformUnavailableError);
+  });
+
+  it("reads the advertiser status: a disabled advertiser is inactive", async () => {
+    const { connector } = tiktok((url) => {
+      if (url.includes("oauth2/access_token")) return { code: 0, data: { access_token: "long-lived", scope: [1] } };
+      if (url.includes("oauth2/advertiser/get")) {
+        return { code: 0, data: { list: [{ advertiser_id: "7001" }, { advertiser_id: "7002" }] } };
+      }
+      return {
+        code: 0,
+        data: {
+          list: [
+            { advertiser_id: "7001", name: "On", currency: "VND", display_timezone: "UTC", status: "STATUS_ENABLE" },
+            { advertiser_id: "7002", name: "Off", currency: "VND", display_timezone: "UTC", status: "STATUS_DISABLE" },
+          ],
+        },
+      };
+    });
+
+    const result = await connector.validate(tiktokDraft());
+
+    expect(result.accounts.map((found) => [found.externalId, found.status, found.statusReason])).toEqual([
+      ["7001", "active", undefined],
+      ["7002", "inactive", "TIKTOK_STATUS_DISABLE"],
+    ]);
   });
 
   it("rejects a bad auth code with the TikTok failure reason", async () => {

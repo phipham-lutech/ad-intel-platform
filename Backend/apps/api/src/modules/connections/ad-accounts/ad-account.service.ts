@@ -18,6 +18,9 @@ export interface AdAccountView {
   is_tracked: boolean;
   credential_id: string | null;
   last_seen_spend_at: string | null;
+  platform_status: "active" | "inactive" | "unknown";
+  platform_status_reason: string | null;
+  status_checked_at: string | null;
 }
 
 export interface AdAccountPageView {
@@ -37,6 +40,9 @@ export function toAdAccountView(record: AdAccountRecord): AdAccountView {
     is_tracked: record.isTracked,
     credential_id: record.credentialId,
     last_seen_spend_at: record.lastSeenSpendAt === null ? null : record.lastSeenSpendAt.toISOString(),
+    platform_status: record.platformStatus,
+    platform_status_reason: record.platformStatusReason,
+    status_checked_at: record.statusCheckedAt === null ? null : record.statusCheckedAt.toISOString(),
   };
 }
 
