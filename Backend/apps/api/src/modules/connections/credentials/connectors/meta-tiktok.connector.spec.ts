@@ -131,6 +131,41 @@ describe("TiktokConnector", () => {
     );
   });
 
+  it("uses a pasted access token as is, without spending an auth code", async () => {
+    const { connector, urls } = tiktok((url) =>
+      url.includes("oauth2/advertiser/get")
+        ? { code: 0, data: { list: [{ advertiser_id: "7001" }] } }
+        : {
+            code: 0,
+            data: { list: [{ advertiser_id: "7001", name: "TT One", currency: "USD", display_timezone: "UTC" }] },
+          },
+    );
+
+    const result = await connector.validate({
+      provider: "tiktok",
+      kind: "access_token",
+      label: "TikTok",
+      secret: { app_id: "77", app_secret: "tt-secret", access_token: "long-lived" },
+    });
+
+    expect(urls.some((url) => url.includes("oauth2/access_token"))).toBe(false);
+    expect(result.storedSecret).toEqual({ app_id: "77", app_secret: "tt-secret", access_token: "long-lived" });
+    expect(result.accounts).toHaveLength(1);
+  });
+
+  it("rejects a revoked pasted access token", async () => {
+    const { connector } = tiktok(() => ({ code: 40105, message: "Access token is incorrect or has been revoked." }));
+
+    await expect(
+      connector.validate({
+        provider: "tiktok",
+        kind: "access_token",
+        label: "TikTok",
+        secret: { app_id: "77", app_secret: "tt-secret", access_token: "dead" },
+      }),
+    ).rejects.toEqual(new CredentialRejectedError("tiktok", "TIKTOK_TOKEN_REJECTED"));
+  });
+
   it("keeps the TikTok numeric code on an answer it cannot classify", async () => {
     const { connector } = tiktok(() => ({ code: 40100, message: "something we have not measured" }));
 

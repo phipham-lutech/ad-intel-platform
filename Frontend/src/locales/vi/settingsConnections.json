@@ -54,6 +54,13 @@
     "addTitle": "Thêm credential",
     "replaceTitle": "Thay secret",
     "provider": "Nền tảng",
+    "kind": "Cách cấp quyền",
+    "kinds": {
+      "tiktok": {
+        "auth_code": "Mã uỷ quyền (auth_code)",
+        "access_token": "Access token có sẵn"
+      }
+    },
     "label": "Tên gợi nhớ",
     "labelHint": "Ví dụ: Meta system user VN",
     "secretNote": "Secret chỉ ghi, không bao giờ hiển thị lại. Hệ thống kiểm tra với nền tảng rồi mới mã hóa lưu.",
@@ -90,6 +97,12 @@
       "invalidHeaders": "Mỗi dòng phải có dạng Tên: Giá trị; không đặt Authorization, x-api-key, anthropic-version, Content-Type hay Host"
     },
     "providerFields": {
+      "tiktok": {
+        "access_token": {
+          "label": "Access token TikTok",
+          "hint": "Token dài hạn đã có, dùng được nhiều lần; không cần auth_code. Hệ thống kiểm tra token với App ID và secret rồi mới lưu."
+        }
+      },
       "anthropic": {
         "base_url": {
           "label": "Gateway base URL",

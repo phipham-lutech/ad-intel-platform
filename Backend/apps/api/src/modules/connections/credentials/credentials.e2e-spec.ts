@@ -110,6 +110,21 @@ describe("credentials", () => {
     expect(t.connectors.meta.seen).toHaveLength(0);
   });
 
+  it("accepts a TikTok access token kind and refuses the auth code field on it", async () => {
+    const tiktok = { provider: "tiktok", kind: "access_token", label: "TikTok" };
+    const secret = { app_id: "77", app_secret: "s", access_token: "long-lived" };
+
+    const created = await t.request("POST", "/credentials", { headers: admin, payload: { ...tiktok, secret } });
+    const mixed = await t.request("POST", "/credentials", {
+      headers: admin,
+      payload: { ...tiktok, secret: { ...secret, auth_code: "c" } },
+    });
+
+    expect(created.status).toBe(201);
+    expect(t.connectors.tiktok.seen[0]?.kind).toBe("access_token");
+    expect(mixed.body).toEqual({ code: "VALIDATION_FAILED", params: { field: "secret.auth_code" } });
+  });
+
   it("requires step-up and connections.manage for every write", async () => {
     const viewer = await t.addUser("viewer", { roleCode: "viewer" });
     const fresh = await t.addUser("fresh", { roleCode: "admin" });

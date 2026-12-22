@@ -30,7 +30,11 @@ export const SECRET_SHAPES: Readonly<Record<Provider, Readonly<Record<string, Se
       optional: ["developer_token"],
     },
   },
-  tiktok: { auth_code: { required: ["app_id", "app_secret", "auth_code"], optional: [] } },
+  // An auth_code is spent on its first exchange; a long-lived access_token already in hand skips the exchange.
+  tiktok: {
+    auth_code: { required: ["app_id", "app_secret", "auth_code"], optional: [] },
+    access_token: { required: ["app_id", "app_secret", "access_token"], optional: [] },
+  },
   adjust: { api_token: { required: ["api_token"], optional: [] } },
   ads_management: { api_key: { required: ["base_url", "api_key"], optional: [] } },
   // Claude through an Anthropic-compatible gateway: ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN, ANTHROPIC_CUSTOM_HEADERS.

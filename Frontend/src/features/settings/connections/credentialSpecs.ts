@@ -81,8 +81,29 @@ export const PROVIDER_SPECS: readonly ProviderSpec[] = [
   { provider: "openai", kind: "api_key", fields: [{ key: "api_key", mono: true }] },
 ];
 
-export const specFor = (provider: CredentialProvider): ProviderSpec => {
-  const found = PROVIDER_SPECS.find((spec) => spec.provider === provider);
+// A provider can take its secret in more than one way; the first spec above is the default, these are the others.
+export const ALTERNATIVE_SPECS: readonly ProviderSpec[] = [
+  {
+    // A long-lived token already in hand skips the single-use auth_code exchange
+    provider: "tiktok",
+    kind: "access_token",
+    fields: [
+      { key: "app_id", plain: true },
+      { key: "app_secret", mono: true },
+      { key: "access_token", mono: true },
+    ],
+  },
+];
+
+export const kindsFor = (provider: CredentialProvider): string[] => [
+  ...PROVIDER_SPECS.filter((spec) => spec.provider === provider).map((spec) => spec.kind),
+  ...ALTERNATIVE_SPECS.filter((spec) => spec.provider === provider).map((spec) => spec.kind),
+];
+
+export const specFor = (provider: CredentialProvider, kind?: string): ProviderSpec => {
+  const wanted =
+    kind === undefined ? undefined : ALTERNATIVE_SPECS.find((s) => s.provider === provider && s.kind === kind);
+  const found = wanted ?? PROVIDER_SPECS.find((spec) => spec.provider === provider);
   return found ?? (PROVIDER_SPECS[0] as ProviderSpec);
 };
 

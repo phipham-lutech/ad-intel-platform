@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { ApiError } from "../../../app/api";
 
-import { buildSecret, PROVIDER_SPECS, serverFieldError, specFor, validateSecret } from "./credentialSpecs";
+import { buildSecret, kindsFor, PROVIDER_SPECS, serverFieldError, specFor, validateSecret } from "./credentialSpecs";
 
 describe("credential specs", () => {
   it("covers the ad platforms, Adjust, Ads Management and the three LLM providers", () => {
@@ -98,5 +98,19 @@ describe("credential specs", () => {
       buildSecret(specFor("google"), { service_account_json: ' {"a":1} ', login_customer_id: "123-456-7890" }),
     ).toEqual({ service_account_json: '{"a":1}', login_customer_id: "1234567890" });
     expect(buildSecret(specFor("adjust"), { api_token: " tok " })).toEqual({ api_token: "tok" });
+  });
+
+  it("offers a pasted access token next to the auth code for TikTok only", () => {
+    expect(kindsFor("tiktok")).toEqual(["auth_code", "access_token"]);
+    expect(kindsFor("meta")).toEqual(["system_user_token"]);
+    expect(specFor("tiktok").kind).toBe("auth_code");
+    const spec = specFor("tiktok", "access_token");
+    expect(spec.fields.map((field) => field.key)).toEqual(["app_id", "app_secret", "access_token"]);
+    expect(specFor("meta", "access_token").kind).toBe("system_user_token");
+    expect(buildSecret(spec, { app_id: "1", app_secret: "s", access_token: " tok " })).toEqual({
+      app_id: "1",
+      app_secret: "s",
+      access_token: "tok",
+    });
   });
 });

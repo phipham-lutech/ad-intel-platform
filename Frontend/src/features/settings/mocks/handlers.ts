@@ -54,7 +54,10 @@ const SECRET_SHAPES: Readonly<Record<string, Readonly<Record<string, { required:
   google: {
     service_account: { required: ["service_account_json", "login_customer_id"], optional: ["developer_token"] },
   },
-  tiktok: { auth_code: { required: ["app_id", "app_secret", "auth_code"], optional: [] } },
+  tiktok: {
+    auth_code: { required: ["app_id", "app_secret", "auth_code"], optional: [] },
+    access_token: { required: ["app_id", "app_secret", "access_token"], optional: [] },
+  },
   adjust: { api_token: { required: ["api_token"], optional: ["app_token"] } },
   ads_management: { api_key: { required: ["base_url", "api_key"], optional: [] } },
   anthropic: { gateway: { required: ["base_url", "auth_token"], optional: ["custom_headers"] } },

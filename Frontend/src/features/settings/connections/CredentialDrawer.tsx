@@ -7,7 +7,7 @@ import { Drawer } from "../../../components/Drawer";
 import { useToast } from "../../../components/Toast";
 
 import { useSaveCredential } from "./api";
-import { buildSecret, PROVIDER_SPECS, serverFieldError, specFor, validateSecret } from "./credentialSpecs";
+import { buildSecret, kindsFor, PROVIDER_SPECS, serverFieldError, specFor, validateSecret } from "./credentialSpecs";
 import { errorMessage, FormSelect, isCancelled, TextField } from "./form-kit";
 
 import type { Schemas } from "../../../api/client";
@@ -36,13 +36,15 @@ export function CredentialDrawer({ open, onOpenChange, existing, stepUp }: Crede
   const { toast } = useToast();
   const save = useSaveCredential(stepUp);
   const [provider, setProvider] = useState<CredentialProvider>(existing?.provider ?? "meta");
+  const [kind, setKind] = useState<string | undefined>(existing?.kind);
   const [label, setLabel] = useState(existing?.label ?? "");
   const [values, setValues] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<SecretErrors>({});
   const [labelError, setLabelError] = useState(false);
   const [submitError, setSubmitError] = useState<unknown>(null);
 
-  const spec = specFor(provider);
+  const spec = specFor(provider, kind);
+  const kinds = kindsFor(provider);
   // AI keys live in the shared pool; only an existing LLM credential can still be replaced here.
   const providerSpecs = existing ? PROVIDER_SPECS : PROVIDER_SPECS.filter((item) => !LLM_PROVIDERS.has(item.provider));
 
@@ -112,10 +114,23 @@ export function CredentialDrawer({ open, onOpenChange, existing, stepUp }: Crede
           options={providerSpecs.map((item) => ({ value: item.provider, label: t(`providers.${item.provider}`) }))}
           onChange={(next) => {
             setProvider(next as CredentialProvider);
+            setKind(undefined);
             setValues({});
             setErrors({});
           }}
         />
+        {kinds.length > 1 ? (
+          <FormSelect
+            label={t("form.kind")}
+            value={spec.kind}
+            options={kinds.map((item) => ({ value: item, label: t(`form.kinds.${provider}.${item}`) }))}
+            onChange={(next) => {
+              setKind(next);
+              setValues({});
+              setErrors({});
+            }}
+          />
+        ) : null}
         <TextField
           label={t("form.label")}
           hint={t("form.labelHint")}
