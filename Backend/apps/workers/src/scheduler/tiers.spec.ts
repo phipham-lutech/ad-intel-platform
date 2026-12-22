@@ -7,12 +7,11 @@ const google = account("google", "202");
 const today = "2026-12-13";
 
 describe("planTierJobs", () => {
-  it("pushes the delivery of T-0 to T-7 for every tracked account on the hot tier (15 minutes)", () => {
+  it("pushes the delivery of T-1 to T-7 for every tracked account on the hot tier (15 minutes)", () => {
     const jobs = planTierJobs("delivery-hot", [meta, google], today);
-    expect(jobs).toHaveLength(16);
+    expect(jobs).toHaveLength(14);
     expect(jobs.every((job) => job.queue === "delivery-hot")).toBe(true);
     expect(jobs.filter((job) => job.data.platform === "meta").map((job) => job.data.date)).toEqual([
-      "2026-12-13",
       "2026-12-12",
       "2026-12-11",
       "2026-12-10",
@@ -24,7 +23,7 @@ describe("planTierJobs", () => {
     expect(jobs[0]?.data).toEqual({
       platform: "meta",
       accountId: "101",
-      date: "2026-12-13",
+      date: "2026-12-12",
       kind: "delivery",
       tier: "hot",
       granularity: "hourly",
@@ -32,12 +31,12 @@ describe("planTierJobs", () => {
   });
 
   it("pulls today for every account before any older day, and the by-country aggregates last", () => {
-    const jobs = planTierJobs("delivery-hot", [meta, google], today, { country: true });
+    const jobs = planTierJobs("delivery-today", [meta, google], today, { country: true, ages: [0] });
     expect(jobs.slice(0, 2).map((job) => [job.data.platform, job.data.date, job.data.kind])).toEqual([
       ["meta", "2026-12-13", "delivery"],
       ["google", "2026-12-13", "delivery"],
     ]);
-    expect(jobs[2]?.data.date).toBe("2026-12-12");
+    expect(jobs[2]?.data).toMatchObject({ platform: "meta", kind: "delivery_country", date: today });
     const firstCountry = jobs.findIndex((job) => job.data.kind === "delivery_country");
     expect(jobs.slice(0, firstCountry).every((job) => job.data.kind === "delivery")).toBe(true);
     expect(jobs.slice(firstCountry).every((job) => job.data.kind === "delivery_country")).toBe(true);
@@ -47,8 +46,8 @@ describe("planTierJobs", () => {
     const jobs = planTierJobs("delivery-hot", [meta], today, { country: true });
     const delivery = jobs.filter((job) => job.data.kind === "delivery").map((job) => job.priority);
     const country = jobs.filter((job) => job.data.kind === "delivery_country").map((job) => job.priority);
-    expect(delivery).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    expect(country).toEqual([9, 10, 11, 12, 13, 14, 15, 16]);
+    expect(delivery).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(country).toEqual([8, 9, 10, 11, 12, 13, 14]);
   });
 
   it("pushes the delivery of T-8 to T-30 on the stabilization tier (4 hours)", () => {
@@ -90,11 +89,11 @@ describe("planTierJobs", () => {
   it("adds the same days by country for a platform that has that pull, when asked to", () => {
     const hot = planTierJobs("delivery-hot", [meta, google], today, { country: true });
     const country = hot.filter((job) => job.data.kind === "delivery_country");
-    expect(country).toHaveLength(8);
+    expect(country).toHaveLength(7);
     expect(country[0]?.data).toEqual({
       platform: "meta",
       accountId: "101",
-      date: today,
+      date: "2026-12-12",
       kind: "delivery_country",
       tier: "hot",
     });
@@ -122,13 +121,21 @@ describe("planTierJobs", () => {
   });
 });
 
+describe("delivery-today", () => {
+  it("plans only today, on its own queue, and never an older day", () => {
+    const jobs = planTierJobs("delivery-today", [meta, google], today, { country: true, ages: [0] });
+    expect(new Set(jobs.map((job) => job.data.date))).toEqual(new Set([today]));
+    expect(new Set(jobs.map((job) => job.queue))).toEqual(new Set(["delivery-today"]));
+  });
+});
+
 describe("hotAgesAt", () => {
   const HOUR = 3_600_000;
   const at = (hour: number, minute: number) => Date.UTC(2026, 11, 22, hour, minute, 0);
 
-  it("pulls today on every tick", () => {
+  it("never pulls today: that is delivery-today's job, on every tick", () => {
     for (const minute of [0, 15, 30, 45, 7, 22]) {
-      expect(hotAgesAt(at(10, minute))).toContain(0);
+      expect(hotAgesAt(at(10, minute))).not.toContain(0);
     }
   });
 
@@ -144,21 +151,21 @@ describe("hotAgesAt", () => {
     const ticks = Array.from({ length: 16 }, (_, index) => at(8, 0) + index * 15 * 60_000 + 3 * 60_000);
     const withOlder = ticks.filter((tick) => hotAgesAt(tick).includes(2));
     expect(withOlder).toHaveLength(1);
-    expect(hotAgesAt(withOlder[0] ?? 0)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(hotAgesAt(withOlder[0] ?? 0)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(HOUR).toBe(3_600_000);
   });
 });
 
 describe("planTierJobs by freshness", () => {
   it("plans only the asked ages, and the by-country pull for those ages", () => {
-    const jobs = planTierJobs("delivery-hot", [meta], today, { country: true, ages: [0, 1] });
+    const jobs = planTierJobs("delivery-hot", [meta], today, { country: true, ages: [1, 2] });
     expect(jobs.filter((job) => job.data.kind === "delivery").map((job) => job.data.date)).toEqual([
-      "2026-12-13",
       "2026-12-12",
+      "2026-12-11",
     ]);
     expect(jobs.filter((job) => job.data.kind === "delivery_country").map((job) => job.data.date)).toEqual([
-      "2026-12-13",
       "2026-12-12",
+      "2026-12-11",
     ]);
   });
 });

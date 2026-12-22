@@ -41,6 +41,7 @@ import type { Pool as PgPool } from "pg";
 // Queues that carry the pull jobs of the pullers next to the scheduler tick (or the backfill plan job). A queue has one
 // worker, so every platform handler of a queue is passed in the same startQueueWorker call.
 export const PULL_QUEUES = [
+  "delivery-today",
   "delivery-hot",
   "delivery-stabilize",
   "structure-sync",

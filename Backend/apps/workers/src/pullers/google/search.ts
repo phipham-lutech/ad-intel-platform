@@ -73,6 +73,12 @@ export function quotaDelayMs(body: unknown): number {
   return Math.min(MAX_QUOTA_DELAY_MS, Math.max(MS_PER_SECOND, found ?? DEFAULT_QUOTA_DELAY_MS));
 }
 
+// Google's own words for a refusal (error.message), kept on the dead letter so the cause is not hidden behind the reason.
+function googleMessageOf(body: unknown): string | undefined {
+  const message = (body as { error?: { message?: unknown } } | null)?.error?.message;
+  return typeof message === "string" ? message.slice(0, 300) : undefined;
+}
+
 function failureOf(status: number, body: unknown, credentialId: string): Error {
   if (status === HTTP_UNAUTHORIZED) {
     return new GoogleCredentialError(TOKEN_REJECTED, credentialId);
@@ -86,7 +92,7 @@ function failureOf(status: number, body: unknown, credentialId: string): Error {
   if (status === HTTP_REQUEST_TIMEOUT || status >= HTTP_SERVER_ERROR_MIN) {
     return new GooglePlatformError("GOOGLE_UNAVAILABLE");
   }
-  return new GoogleRequestError("bad_request", status);
+  return new GoogleRequestError("bad_request", status, googleMessageOf(body));
 }
 
 // Pages through googleAds:search one request at a time so each request takes a token from the Ad Account bucket and a

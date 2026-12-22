@@ -33,7 +33,9 @@ export async function runReconciliation(deps: ReconcileDeps): Promise<ReconcileR
   const windowTo = shiftDate(today, -1);
 
   const suspects = await deps.store.suspectHours(windowFrom, windowTo);
-  const suspectJobs = groupSuspects(suspects).map((day) => jobFor(day.account, day.reportingDate, day.hours, "suspect", today));
+  const suspectJobs = groupSuspects(suspects).map((day) =>
+    jobFor(day.account, day.reportingDate, day.hours, "suspect", today),
+  );
 
   const accounts = await deps.store.trackedAccounts();
   const windowJobs: PullJobSpec[] = [];
@@ -84,8 +86,10 @@ function jobFor(
   scope: "suspect" | "reconcile",
   today: string,
 ): PullJobSpec {
-  const hot = lookbackTierOfAge(daysBetween(date, today)) === "hot";
-  return deliveryJob(hot ? "delivery-hot" : "delivery-stabilize", hot ? "hot" : "stabilization", account, date, {
+  const age = daysBetween(date, today);
+  const hot = lookbackTierOfAge(age) === "hot";
+  const queue = age === 0 ? "delivery-today" : hot ? "delivery-hot" : "delivery-stabilize";
+  return deliveryJob(queue, hot ? "hot" : "stabilization", account, date, {
     scope,
     ...(hours === undefined ? {} : { hours }),
   });

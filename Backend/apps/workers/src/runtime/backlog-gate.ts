@@ -27,6 +27,7 @@ export interface LaneInput {
 export function laneOf(input: LaneInput, nowMs: number): PullLane {
   if (BULK_QUEUES.has(input.queue)) return "bulk";
   const age = daysBetween(input.date, reportingDateOf(nowMs));
+  if (input.queue === "delivery-today" && input.kind === "delivery") return "fresh";
   if (input.queue === "delivery-hot" && input.kind === "delivery") {
     if (age <= 0) return "fresh";
     return age === 1 ? "yesterday" : "recent";

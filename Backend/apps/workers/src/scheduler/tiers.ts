@@ -4,7 +4,7 @@ import { HOT_MAX_AGE_DAYS, STABILIZATION_MAX_AGE_DAYS } from "../runtime/lookbac
 
 import type { TrackedAccount } from "./types";
 
-export type TierQueue = "delivery-hot" | "delivery-stabilize" | "structure-sync";
+export type TierQueue = "delivery-today" | "delivery-hot" | "delivery-stabilize" | "structure-sync";
 
 const HOT_TICK_MS = 15 * 60_000;
 const HOUR_MS = 3_600_000;
@@ -27,7 +27,8 @@ const FOUR_HOURS_MS = 4 * HOUR_MS;
 // days barely move, so repeating them every tick only fills data-core's queue and spends platform quota. Each window is
 // the first tick of its period, which exists for any phase of a 15 minute repeat.
 export function hotAgesAt(nowMs: number): number[] {
-  const ages = [0];
+  // Age 0 has its own queue (delivery-today), so the hot queue starts at yesterday.
+  const ages: number[] = [];
   if (nowMs % HOUR_MS < HOT_TICK_MS) ages.push(1);
   if (nowMs % FOUR_HOURS_MS < HOT_TICK_MS) {
     for (let age = 2; age <= HOT_MAX_AGE_DAYS; age += 1) ages.push(age);
@@ -44,8 +45,14 @@ export function planTierJobs(
   if (queue === "structure-sync") {
     return accounts.map((account) => structureJob(account, today));
   }
-  const tier = queue === "delivery-hot" ? "hot" : "stabilization";
-  const [from, to] = tier === "hot" ? [0, HOT_MAX_AGE_DAYS] : [HOT_MAX_AGE_DAYS + 1, STABILIZATION_MAX_AGE_DAYS];
+  const tier = queue === "delivery-today" || queue === "delivery-hot" ? "hot" : "stabilization";
+  // delivery-today is only the freshest day: the other hot ages stay on delivery-hot.
+  const [from, to] =
+    queue === "delivery-today"
+      ? [0, 0]
+      : tier === "hot"
+        ? [1, HOT_MAX_AGE_DAYS]
+        : [HOT_MAX_AGE_DAYS + 1, STABILIZATION_MAX_AGE_DAYS];
   const span = to - from + 1;
   const wanted = options.ages === undefined ? null : new Set(options.ages);
   const ages: number[] = [];

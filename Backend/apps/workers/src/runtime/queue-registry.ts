@@ -21,6 +21,8 @@ const REPORTING_TZ = "Asia/Ho_Chi_Minh";
 
 export const DAILY_EVALUATION_EVENT = "evaluation.daily-completed";
 
+export const DEFAULT_DELIVERY_TODAY_EVERY_MS = 15 * MINUTE_MS;
+
 const PRIORITY_CRITICAL = 1;
 const PRIORITY_HOT = 2;
 const PRIORITY_REGULAR = 3;
@@ -34,6 +36,13 @@ export const QUEUE_DEFINITIONS = [
     schedule: { type: "cron", pattern: "5 0 * * *", tz: REPORTING_TZ },
     priority: PRIORITY_CRITICAL,
   },
+  // Today (age 0) of every platform, on its own queue, so no older day or backfill can hold it back. Its interval
+  // is set by DELIVERY_TODAY_EVERY_MS (default 15 minutes, the same as delivery-hot).
+  {
+    name: "delivery-today",
+    schedule: { type: "every", everyMs: DEFAULT_DELIVERY_TODAY_EVERY_MS },
+    priority: PRIORITY_CRITICAL,
+  },
   { name: "delivery-hot", schedule: { type: "every", everyMs: 15 * MINUTE_MS }, priority: PRIORITY_HOT },
   { name: "delivery-stabilize", schedule: { type: "every", everyMs: 4 * HOUR_MS }, priority: PRIORITY_REGULAR },
   { name: "structure-sync", schedule: { type: "every", everyMs: HOUR_MS }, priority: PRIORITY_REGULAR },
@@ -45,7 +54,11 @@ export const QUEUE_DEFINITIONS = [
   { name: "account-discovery", schedule: { type: "every", everyMs: 24 * HOUR_MS }, priority: PRIORITY_BACKGROUND },
   { name: "mmp-hot", schedule: { type: "every", everyMs: 15 * MINUTE_MS }, priority: PRIORITY_HOT },
   { name: "reconcile-requests", schedule: { type: "every", everyMs: MINUTE_MS }, priority: PRIORITY_BACKGROUND },
-  { name: "reconciliation", schedule: { type: "cron", pattern: "0 3 * * *", tz: REPORTING_TZ }, priority: PRIORITY_BACKGROUND },
+  {
+    name: "reconciliation",
+    schedule: { type: "cron", pattern: "0 3 * * *", tz: REPORTING_TZ },
+    priority: PRIORITY_BACKGROUND,
+  },
   { name: "backfill", schedule: { type: "on-demand" }, priority: PRIORITY_BACKFILL },
   { name: "enrichment-sync", schedule: { type: "every", everyMs: 15 * MINUTE_MS }, priority: PRIORITY_BACKGROUND },
   { name: "gap-recovery", schedule: { type: "every", everyMs: 30 * MINUTE_MS }, priority: PRIORITY_REGULAR },
