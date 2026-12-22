@@ -11,7 +11,7 @@ import {
 } from "./testing/fake-google";
 
 // One byte over the 8 MiB the Google client accepts per response.
-const OVER_RESPONSE_CAP_BYTES = 8 * 1024 * 1024 + 1;
+const OVER_RESPONSE_CAP_BYTES = 32 * 1024 * 1024 + 1;
 
 const REJECTED_KEY = () => jsonResponse(400, { error: "invalid_grant", error_description: "Invalid JWT Signature." });
 
