@@ -125,6 +125,45 @@ describe("settings connections", () => {
     expect(alert).toHaveTextContent("Mã lỗi nền tảng: GOOGLE_MCC_NOT_ACCESSIBLE");
   });
 
+  it("lets TikTok take a pasted access token instead of an auth code and saves it as that kind", async () => {
+    let sent: { kind?: string; secret?: Record<string, string> } = {};
+    harness.server.use(
+      http.post("*/api/v1/credentials", async ({ request }) => {
+        sent = (await request.json()) as typeof sent;
+        return HttpResponse.json(
+          {
+            id: "c-tt",
+            provider: "tiktok",
+            kind: "access_token",
+            label: "TT",
+            status: "active",
+            last_error_code: null,
+            rotated_at: null,
+            created_at: "2026-12-22T00:00:00Z",
+          },
+          { status: 201 },
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    await mountSettings("/settings/connections");
+    const drawer = await openAddDrawer(user);
+    await user.selectOptions(within(drawer).getByLabelText("Nền tảng"), "tiktok");
+    expect(within(drawer).getByLabelText("auth_code")).toBeInTheDocument();
+    await user.selectOptions(within(drawer).getByLabelText("Cách cấp quyền"), "access_token");
+    expect(within(drawer).queryByLabelText("auth_code")).not.toBeInTheDocument();
+    await user.type(within(drawer).getByLabelText("Tên gợi nhớ"), "TT token");
+    await user.type(within(drawer).getByLabelText("App ID"), "77");
+    await user.type(within(drawer).getByLabelText("App secret"), "s");
+    await user.type(within(drawer).getByLabelText("Access token TikTok"), "long-lived");
+    await user.click(within(drawer).getByRole("button", { name: "Kiểm tra và lưu" }));
+    await confirmStepUp(user);
+
+    expect(await screen.findByText("Đã lưu credential")).toBeInTheDocument();
+    expect(sent.kind).toBe("access_token");
+    expect(sent.secret).toEqual({ app_id: "77", app_secret: "s", access_token: "long-lived" });
+  });
+
   it("marks the field the API rejects instead of only showing a generic banner", async () => {
     harness.server.use(
       http.post("*/api/v1/credentials", () =>
