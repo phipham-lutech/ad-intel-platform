@@ -224,7 +224,7 @@ sequenceDiagram
 | `enrichment-sync`    | 15 phút                    | Kéo Creative Attribute và video facts từ Ads Management              |
 | `ai-attributes`      | 5 phút một nhịp            | AI gắn Attribute cho Creative thiếu, dừng khi hết ngân sách ngày     |
 | `ai-insights`        | Sau Evaluation hằng ngày   | AI diễn giải Lift thành Insight                                      |
-| `backfill`           | Khi kết nối Ad Account mới | 90 ngày lịch sử, ưu tiên thấp nhất                                   |
+| `backfill`           | Khi kết nối Ad Account mới | 60 ngày lịch sử, ưu tiên thấp nhất                                   |
 
 Ý tưởng "tier": số liệu **càng mới càng hay đổi** nên kéo dày; số liệu cũ ổn định hơn nên kéo thưa. Sau
 `cohort_max_window_days` (mặc định 60) số liệu thành **Finalized** và không kéo nữa.

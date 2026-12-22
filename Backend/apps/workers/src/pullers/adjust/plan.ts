@@ -51,7 +51,7 @@ export const COHORT_BATCH_JOB_NAME = "batch-complete";
 
 // Spec 7.5b: Adjust is backfilled as far back as delivery. Cohort Maturity reads up to D_max every day, so the
 // by-country backfill only covers the older install days, once.
-export const COUNTRY_BACKFILL_DAYS = 90;
+export const COUNTRY_BACKFILL_DAYS = 60;
 
 export function cohortDaysOf(profile: AdjustProfile): readonly number[] {
   return profile === "mmp_hot" ? MMP_HOT_COHORT_DAYS : MATURITY_COHORT_DAYS;

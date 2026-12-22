@@ -1,10 +1,10 @@
 import { GAP_WINDOW_DAYS, hourlyRetentionDays, loadSchedulerConfig } from "./config";
 
 describe("loadSchedulerConfig", () => {
-  it("defaults to a 30 minute grace, a 90 day backfill and a 7 day discovery lookback", () => {
+  it("defaults to a 30 minute grace, a 60 day backfill and a 7 day discovery lookback", () => {
     expect(loadSchedulerConfig({})).toMatchObject({
       gapGraceMinutes: 30,
-      backfillDays: 90,
+      backfillDays: 60,
       backfillDaysPerScan: 10,
       discoveryLookbackDays: 7,
     });
@@ -29,7 +29,7 @@ describe("loadSchedulerConfig", () => {
   });
 
   it("treats blank values as not set", () => {
-    expect(loadSchedulerConfig({ SCHEDULER_BACKFILL_DAYS: "" }).backfillDays).toBe(90);
+    expect(loadSchedulerConfig({ SCHEDULER_BACKFILL_DAYS: "" }).backfillDays).toBe(60);
   });
 
   it("falls back to the default retention for a platform without its own setting", () => {

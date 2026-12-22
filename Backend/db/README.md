@@ -59,7 +59,7 @@ The five fact tables (`fact_delivery_hourly`, `fact_delivery_daily_reach`, `fact
   A writer calls it for the date range of a batch before `COPY`, in its own short transaction that commits before
   the `COPY`/upsert transaction starts (see Locking). `ensure_fact_partitions_ahead(months_ahead)` covers the
   current Reporting Date month and the following `months_ahead` months (default two); schedule it at least monthly. The
-  migration creates the three previous months (90 day backfill, 60 day cohort window) and the next two.
+  migration creates the three previous months (60 day backfill, 60 day cohort window) and the next two.
 - **Locking.** `CREATE TABLE ... PARTITION OF` takes an `ACCESS EXCLUSIVE` lock on the parent fact table, held until
   the caller's transaction ends. Called inside a long `COPY`/upsert transaction, it would block every Cost Export read
   for the whole batch whenever a new month is created, so always call it in its own transaction. The function sets

@@ -23,7 +23,7 @@ const schedulerEnvSchema = z.object({
       .int()
       .min(GAP_WINDOW_DAYS + 1)
       .max(365)
-      .default(90),
+      .default(60),
   ),
   SCHEDULER_BACKFILL_DAYS_PER_SCAN: days(10, 90),
   SCHEDULER_DISCOVERY_LOOKBACK_DAYS: days(7, 90),

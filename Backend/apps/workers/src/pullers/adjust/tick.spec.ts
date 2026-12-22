@@ -255,18 +255,18 @@ describe("createCohortMaturityTick by country", () => {
       batches,
       pulls,
       countryCoverage: coverage,
-      maxWindowDays: 60,
+      maxWindowDays: 30,
       clock: () => NOW,
     });
 
     expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 2, batchDate: "2026-12-13" });
     expect(batches.plans[0]?.pulls.every((pull) => pull.data.kind === "cohort")).toBe(true);
     expect(pulls.enqueued.flat().map((pull) => [pull.data.accountId, pull.data.profile, pull.data.fromDate])).toEqual([
-      [ANDROID_TOKEN, "cohort_maturity", "2026-10-14"],
-      [IOS_TOKEN, "cohort_maturity", "2026-10-14"],
-      [IOS_TOKEN, "backfill", "2026-09-14"],
+      [ANDROID_TOKEN, "cohort_maturity", "2026-11-13"],
+      [IOS_TOKEN, "cohort_maturity", "2026-11-13"],
+      [IOS_TOKEN, "backfill", "2026-10-14"],
     ]);
-    expect(coverage.asked).toEqual([{ tokens: [ANDROID_TOKEN, IOS_TOKEN], from: "2026-09-14", to: "2026-10-13" }]);
+    expect(coverage.asked).toEqual([{ tokens: [ANDROID_TOKEN, IOS_TOKEN], from: "2026-10-14", to: "2026-11-12" }]);
   });
 
   it("still enqueues the country pulls when the batch of the day already exists", async () => {

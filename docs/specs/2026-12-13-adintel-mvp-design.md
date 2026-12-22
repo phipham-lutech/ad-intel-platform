@@ -300,10 +300,10 @@ Creative level **[Đã chốt]**: Attributed Install và doanh thu Cohort cấp 
   Google App campaign `app_id`, TikTok `app_id`); không có thì admin gán tay. Chưa gán được → Spend vẫn lưu với
   `app_id = NULL`, alert `unmapped_campaign` ở Data Health, **không** tính vào Cost Export; khi gán xong thì tự tính lại
   rollup.
-- **Backfill khi kết nối Ad Account**: 90 ngày, queue ưu tiên thấp (`backfill`), không tranh quota với Hot tier. Bắt
+- **Backfill khi kết nối Ad Account**: 60 ngày (khớp cửa sổ Cohort và lookback của Gate), queue ưu tiên thấp (`backfill`), không tranh quota với Hot tier. Bắt
   đầu từ T-31 vì T-0…T-30 đã do Hot và Stabilization kéo ngay khi Ad Account được theo dõi, không ngày nào bị kéo hai
   lần. Dữ liệu theo giờ lấy trong giới hạn nền tảng còn giữ; cũ hơn lấy theo ngày, ghi `reporting_hour = 0` và cờ
-  `hourly_unavailable`. Adjust backfill 90 ngày tương ứng.
+  `hourly_unavailable`. Adjust backfill 60 ngày tương ứng.
 - **iOS SKAN**: Evaluation iOS dùng số liệu Adjust thông thường (ATT + phần Adjust ước lượng). SKAN lưu bảng riêng
   `fact_skan_daily` (theo ngày nhận postback, cấp Campaign), cờ `estimated`, chỉ để đối soát và hiển thị.
 - **FX Vietcombank**: dùng tỷ giá **bán**.
@@ -373,7 +373,7 @@ Cost Consumer ──HTTP (API key)──> data-core /api/export/cost
 | `cohort-maturity` | 02:00 | Adjust cho Cohort chưa Finalized |
 | `account-discovery` | 1 ngày | Tìm Untracked Ad Account |
 | `mmp-hot` | 15 phút | Adjust T-0…T-7 |
-| `backfill` | khi kết nối Ad Account, ưu tiên thấp | 90 ngày delivery (từ T-31) + Adjust |
+| `backfill` | khi kết nối Ad Account, ưu tiên thấp | 60 ngày delivery (từ T-31) + Adjust |
 | `enrichment-sync` | 15 phút | Ads Management |
 | `gap-recovery` | 30 phút | Quét Watermark, đẩy job bù |
 | `ai-attributes` | liên tục, giới hạn ngân sách | Gắn Creative Attribute bằng AI |

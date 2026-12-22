@@ -184,17 +184,17 @@ describe("by-country pulls", () => {
     expect(planCohortMaturityCountry([ANDROID], NOW, 7)).toEqual([]);
   });
 
-  it("backfills the install days between D_max and 90 days back, once a day at most", () => {
-    const range = countryBackfillRange(NOW, 60);
-    expect(range).toEqual({ from: "2026-09-14", to: "2026-10-13" });
-    expect(countryBackfillRange(NOW, 90)).toBeNull();
-    const pulls = planCountryBackfill([IOS], { from: "2026-09-14", to: "2026-10-13" }, NOW);
+  it("backfills the install days between D_max and 60 days back, once a day at most", () => {
+    const range = countryBackfillRange(NOW, 30);
+    expect(range).toEqual({ from: "2026-10-14", to: "2026-11-12" });
+    expect(countryBackfillRange(NOW, 60)).toBeNull();
+    const pulls = planCountryBackfill([IOS], { from: "2026-10-14", to: "2026-11-12" }, NOW);
     expect(pulls.map((pull) => pull.data)).toEqual([
       {
         platform: "adjust",
         accountId: "tokios",
-        date: "2026-10-13",
-        fromDate: "2026-09-14",
+        date: "2026-11-12",
+        fromDate: "2026-10-14",
         kind: "cohort_country",
         profile: "backfill",
       },

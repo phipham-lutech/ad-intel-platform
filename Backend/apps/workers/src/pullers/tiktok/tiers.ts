@@ -11,7 +11,7 @@ export interface PullPlan {
 export const HOURLY_RETENTION_DAYS = 30;
 
 // One job pulls one Reporting Date. The scheduler (spec 7.6) puts T-0..T-7 on delivery-hot, T-8..T-30 on
-// delivery-stabilize and the older days of the 90 day backfill on backfill; the queue is what tells this adapter the
+// delivery-stabilize and the older days of the 60 day backfill on backfill; the queue is what tells this adapter the
 // tier.
 const PLAN_BY_QUEUE: Readonly<Record<string, PullPlan>> = {
   "delivery-hot": { tier: "hot", kind: "delivery" },
