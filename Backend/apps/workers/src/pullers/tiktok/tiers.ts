@@ -14,6 +14,7 @@ export const HOURLY_RETENTION_DAYS = 30;
 // delivery-stabilize and the older days of the 60 day backfill on backfill; the queue is what tells this adapter the
 // tier.
 const PLAN_BY_QUEUE: Readonly<Record<string, PullPlan>> = {
+  "delivery-today": { tier: "hot", kind: "delivery" },
   "delivery-hot": { tier: "hot", kind: "delivery" },
   "delivery-stabilize": { tier: "stabilize", kind: "delivery" },
   backfill: { tier: "backfill", kind: "delivery" },
