@@ -63,10 +63,12 @@ export class TiktokConnector implements PlatformConnector {
           });
         }
       }
+      const usable = accounts.filter(usableAccount);
+      if (usable.length === 0) throw new TiktokPlatformError("TIKTOK_NO_ADVERTISERS");
       return {
         storedSecret: { app_id: appId, app_secret: appSecret, access_token: grant.accessToken },
         meta: { app_id: appId },
-        accounts: accounts.filter(usableAccount),
+        accounts: usable,
       };
     });
   }

@@ -114,6 +114,23 @@ describe("TiktokConnector", () => {
     expect(urls.filter((url) => url.includes("oauth2/access_token"))).toHaveLength(1);
   });
 
+  it("rejects a token that sees no usable advertiser instead of saving an empty connection", async () => {
+    const answer = (advertisers: unknown[], info: unknown[]) => (url: string) => {
+      if (url.includes("oauth2/access_token")) return { code: 0, data: { access_token: "t", scope: [] } };
+      if (url.includes("oauth2/advertiser/get")) return { code: 0, data: { list: advertisers } };
+      return { code: 0, data: { list: info } };
+    };
+    const none = tiktok(answer([], []));
+    const unusable = tiktok(answer([{ advertiser_id: "7001" }], [{ advertiser_id: "7001", name: "No currency" }]));
+
+    await expect(none.connector.validate(tiktokDraft())).rejects.toEqual(
+      new CredentialRejectedError("tiktok", "TIKTOK_NO_ADVERTISERS"),
+    );
+    await expect(unusable.connector.validate(tiktokDraft())).rejects.toEqual(
+      new CredentialRejectedError("tiktok", "TIKTOK_NO_ADVERTISERS"),
+    );
+  });
+
   it("rejects a bad auth code with the TikTok failure reason", async () => {
     const { connector } = tiktok(() => ({
       code: 40002,
