@@ -381,6 +381,7 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
           (body.current_is_tracked === undefined || row.is_tracked === body.current_is_tracked) &&
           matchesSearch(row, body.q ?? null);
         if (!inScope || row.is_tracked === body.is_tracked) return;
+        if (body.is_tracked && row.platform_status === "inactive") return;
         adAccounts[index] = { ...row, is_tracked: body.is_tracked };
         updated += 1;
       });

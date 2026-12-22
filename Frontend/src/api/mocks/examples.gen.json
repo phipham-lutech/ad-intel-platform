@@ -14,7 +14,10 @@
           "timezone": "Asia/Ho_Chi_Minh",
           "is_tracked": true,
           "credential_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
-          "last_seen_spend_at": null
+          "last_seen_spend_at": null,
+          "platform_status": "active",
+          "platform_status_reason": "META_ACCOUNT_STATUS_2",
+          "status_checked_at": null
         }
       ],
       "next_cursor": null,
@@ -35,7 +38,10 @@
       "timezone": "Asia/Ho_Chi_Minh",
       "is_tracked": true,
       "credential_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
-      "last_seen_spend_at": null
+      "last_seen_spend_at": null,
+      "platform_status": "active",
+      "platform_status_reason": "META_ACCOUNT_STATUS_2",
+      "status_checked_at": null
     }
   },
   {

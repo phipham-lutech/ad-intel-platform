@@ -246,13 +246,27 @@ describe("settings connections", () => {
     });
     await user.click(screen.getByRole("button", { name: "Theo dõi tất cả" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText(/2 Ad Account khớp bộ lọc hiện tại \(Meta\)/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/3 Ad Account khớp bộ lọc hiện tại \(Meta\)/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Theo dõi tất cả" }));
 
     expect(await screen.findByText("Đã bật theo dõi cho 1 Ad Account")).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByRole("switch", { name: "Theo dõi LT Games SEA 02" })).toBeChecked();
     });
+    // The account the platform reports inactive is left out of "track all".
+    expect(screen.getByRole("switch", { name: "Theo dõi LT Games Old 03" })).not.toBeChecked();
+  });
+
+  it("marks an Ad Account the platform reports inactive, with the reason on hover", async () => {
+    await mountSettings("/settings/connections");
+    const table = await screen.findByRole("table", { name: "Danh sách Ad Account" });
+
+    const row = (await within(table).findByText("LT Games Old 03")).closest("tr");
+
+    expect(row).not.toBeNull();
+    const pill = within(row as HTMLElement).getByText("Ngừng hoạt động");
+    expect(pill.closest("[title]")?.getAttribute("title")).toContain("META_ACCOUNT_STATUS_2");
+    expect(within(table).getAllByText(/Ngừng hoạt động/)).toHaveLength(1);
   });
 
   it("hides write controls and explains the read-only state without connections.manage", async () => {

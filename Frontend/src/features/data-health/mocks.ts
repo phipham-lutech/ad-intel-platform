@@ -20,6 +20,9 @@ const makeAccount = (n: number, platform: string, name: string, tracked: boolean
   is_tracked: tracked,
   credential_id: null,
   last_seen_spend_at: null,
+  platform_status: "active",
+  platform_status_reason: null,
+  status_checked_at: null,
 });
 
 const META_VN = makeAccount(1, "meta", "LT Games VN 01", true);

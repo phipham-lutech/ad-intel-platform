@@ -1160,6 +1160,15 @@ export interface components {
       name: string;
       // @example meta
       platform: string;
+      // @description What the platform says about the account, read when its credential is created or rotated. An inactive account (disabled, suspended, closed or no longer listed) is not scheduled even when is_tracked is true.
+      // @example active
+      // @enum {string}
+      platform_status: "active" | "inactive" | "unknown";
+      // @example META_ACCOUNT_STATUS_2
+      platform_status_reason: string | null;
+      // Format: date-time
+      // @example null
+      status_checked_at: string | null;
       // @example Asia/Ho_Chi_Minh
       timezone: string;
     };
@@ -3209,7 +3218,10 @@ export interface operations {
           //           "timezone": "Asia/Ho_Chi_Minh",
           //           "is_tracked": true,
           //           "credential_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
-          //           "last_seen_spend_at": null
+          //           "last_seen_spend_at": null,
+          //           "platform_status": "active",
+          //           "platform_status_reason": "META_ACCOUNT_STATUS_2",
+          //           "status_checked_at": null
           //         }
           //       ],
           //       "next_cursor": null,
@@ -3265,7 +3277,10 @@ export interface operations {
           //       "timezone": "Asia/Ho_Chi_Minh",
           //       "is_tracked": true,
           //       "credential_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
-          //       "last_seen_spend_at": null
+          //       "last_seen_spend_at": null,
+          //       "platform_status": "active",
+          //       "platform_status_reason": "META_ACCOUNT_STATUS_2",
+          //       "status_checked_at": null
           //     }
           "application/json": components["schemas"]["AdAccount"];
         };
