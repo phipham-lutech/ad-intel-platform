@@ -23,9 +23,11 @@ import {
   startEnrichmentSyncWorker,
   type EnrichmentSyncWiring,
 } from "./pullers/ads-management";
+import { createGooglePuller, sqlClientOf } from "./pullers/google";
 import { buildMetaPullHandler } from "./pullers/meta/wiring";
 import { QUEUE_NAMES } from "./runtime/queue-registry";
 import { createWorkerRuntime, type WorkerRuntime } from "./runtime/worker-runtime";
+import { hourlyRetentionDays, loadSchedulerConfig } from "./scheduler/config";
 import { createSchedulerHost, type SchedulerHost, type SchedulerRuntime } from "./scheduler/host";
 import { PgSchedulerStore } from "./scheduler/pg-store";
 
@@ -150,9 +152,10 @@ function clientLogger(observability: WorkersObservability): ClientLogger {
   };
 }
 
-// The ingestion pipeline of the workers process, wired to Redis, R2 and Postgres: the Meta pulls, the two Adjust queues
-// (whose cohort-maturity batch triggers the Evaluation in data-core), the daily FX rates, Creative Identity, the AI
-// Creative Attributes, the video facts of the videos behind them and the Ads Management enrichment (sync, apply).
+// The ingestion pipeline of the workers process, wired to Redis, R2 and Postgres: the Meta and Google pulls, the two
+// Adjust queues (whose cohort-maturity batch triggers the Evaluation in data-core), the daily FX rates, Creative
+// Identity, the AI Creative Attributes, the video facts of the videos behind them and the Ads Management enrichment
+// (sync, apply).
 // Credential secrets are decrypted with the CREDENTIAL_ENCRYPTION_KEY the api encrypts them with.
 export function createIngestionHost(observability: WorkersObservability, source: Source = process.env): IngestionHost {
   const key = source.CREDENTIAL_ENCRYPTION_KEY;
@@ -175,6 +178,12 @@ export function createIngestionHost(observability: WorkersObservability, source:
   });
   const decrypt = (stored: string): string => cipher.decrypt(stored);
   const meta = buildMetaPullHandler({ sql: pool, decrypt, logger: clientLogger(observability) });
+  const google = createGooglePuller({
+    sql: sqlClientOf(pool),
+    encryptionKey: key,
+    logger: clientLogger(observability),
+    hourlyRetentionDays: hourlyRetentionDays(loadSchedulerConfig(source), "google"),
+  });
   let closeAdjust: () => Promise<void> = () => Promise.resolve();
   const startEnrichmentQueue = (sql: PgPool): Worker => {
     const enrichmentLogger = observability.logger.child({ component: "enrichment" });
@@ -206,7 +215,7 @@ export function createIngestionHost(observability: WorkersObservability, source:
       const workers = await startPullQueues(
         runtime,
         scheduler,
-        { meta },
+        { meta, google },
         { "structure-sync": { [CREATIVE_IDENTITY_JOB]: creativeIdentity } },
       );
       await scheduleCreativeIdentity(runtime);
