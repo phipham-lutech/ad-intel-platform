@@ -58,6 +58,18 @@ const hourly = {
 } as const;
 
 describe("collectDelivery", () => {
+  it("changes the payload when more hours have ended though no row changed", async () => {
+    const empty = singlePage([]);
+    const early = await collectDelivery(reader(empty).read, { ...hourly, hours: ALL_HOURS.slice(0, 17) });
+    const later = await collectDelivery(reader(empty).read, { ...hourly, hours: ALL_HOURS.slice(0, 19) });
+    expect(batchAt(early, 0).payload).not.toBe(batchAt(later, 0).payload);
+    expect(JSON.parse(batchAt(later, 0).payload)).toMatchObject({
+      pull: { reporting_date: "2026-12-12", hours: ALL_HOURS.slice(0, 19) },
+    });
+    const same = await collectDelivery(reader(empty).read, { ...hourly, hours: ALL_HOURS.slice(0, 19) });
+    expect(batchAt(same, 0).payload).toBe(batchAt(later, 0).payload);
+  });
+
   it("reads every page of a multi page report and keeps all rows", async () => {
     const { read, calls } = reader(
       paged([fixture("report-page-1.json"), fixture("report-page-2.json"), fixture("report-page-3.json")]),

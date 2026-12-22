@@ -61,8 +61,13 @@ function pad2(value: number): string {
 // The payload keeps the shape of a TikTok report response (code, data.list, page_info) so the normalizer reads it as it
 // would a single page. Nothing that changes between identical pulls (request id, fetch time) goes in, and rows are put
 // in a fixed order, so an unchanged day hashes to the same SHA-256 and is not published twice (FR-ING-04).
-function envelope(rows: ReportRow[]): string {
-  return JSON.stringify({ code: 0, message: "OK", data: { list: rows, page_info: { page: 1, total_page: 1 } } });
+function envelope(rows: ReportRow[], reportingDate: string, hours: readonly number[]): string {
+  return JSON.stringify({
+    code: 0,
+    message: "OK",
+    data: { list: rows, page_info: { page: 1, total_page: 1 } },
+    pull: { reporting_date: reportingDate, hours },
+  });
 }
 
 export async function collectDelivery(read: TiktokRead, request: DeliveryRequest): Promise<DeliveryBatch[]> {
@@ -128,7 +133,7 @@ export async function collectDelivery(read: TiktokRead, request: DeliveryRequest
     const first = group.hours[0];
     const last = group.hours[group.hours.length - 1];
     return {
-      payload: envelope(group.rows),
+      payload: envelope(group.rows, request.reportingDate, group.hours),
       ...(groups.length > 1 && first !== undefined && last !== undefined
         ? { part: `h${pad2(first)}-${pad2(last)}` }
         : {}),
