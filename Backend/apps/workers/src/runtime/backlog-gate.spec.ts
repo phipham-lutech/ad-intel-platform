@@ -1,4 +1,5 @@
-import { BacklogGate, DEFAULT_BACKLOG_LIMITS, laneOf } from "./backlog-gate";
+import { BacklogGate, DEFAULT_BACKLOG_LIMITS, RedisGroupBacklog, laneOf } from "./backlog-gate";
+import { connectTestRedis, describeRedis, uniqueName } from "./testing/redis-test-kit";
 
 // 2026-12-22 17:00 in Asia/Ho_Chi_Minh.
 const NOW = Date.UTC(2026, 11, 22, 10, 0, 0);
@@ -33,13 +34,13 @@ describe("laneOf", () => {
 describe("BacklogGate", () => {
   function gateWith(depth: number | Error, now: () => number = () => 0) {
     const calls: string[] = [];
-    const redis = {
-      xlen: (key: string) => {
-        calls.push(key);
+    const reader = {
+      backlog: (stream: string) => {
+        calls.push(stream);
         return depth instanceof Error ? Promise.reject(depth) : Promise.resolve(depth);
       },
     };
-    return { gate: new BacklogGate(redis, "ingest.raw", DEFAULT_BACKLOG_LIMITS, now), calls };
+    return { gate: new BacklogGate(reader, "ingest.raw", "data-core", DEFAULT_BACKLOG_LIMITS, now), calls };
   }
 
   it("lets every lane through while data-core keeps up", async () => {
@@ -76,5 +77,61 @@ describe("BacklogGate", () => {
   it("lets the pull go on when the depth cannot be read", async () => {
     const { gate } = gateWith(new Error("redis down"));
     expect(await gate.check("bulk")).toEqual({ ok: true });
+  });
+});
+
+describeRedis("RedisGroupBacklog", () => {
+  const redis = connectTestRedis();
+  let stream: string;
+
+  beforeEach(() => {
+    stream = uniqueName("ingest.raw.backlog");
+  });
+
+  afterAll(async () => {
+    await redis.quit();
+  });
+
+  async function add(count: number): Promise<string[]> {
+    const ids: string[] = [];
+    for (let index = 0; index < count; index += 1) {
+      ids.push((await redis.xadd(stream, "*", "payload", String(index))) ?? "");
+    }
+    return ids;
+  }
+
+  it("counts what the group has not finished, and not the messages it acknowledged", async () => {
+    const reader = new RedisGroupBacklog(redis, 100);
+    await add(5);
+    await redis.xgroup("CREATE", stream, "data-core", "0");
+    expect(await reader.backlog(stream, "data-core")).toBe(5);
+
+    const read = (await redis.xreadgroup("GROUP", "data-core", "c1", "COUNT", 3, "STREAMS", stream, ">")) as
+      | [string, [string, string[]][]][]
+      | null;
+    const ids = (read?.[0]?.[1] ?? []).map(([id]) => id);
+    expect(await reader.backlog(stream, "data-core")).toBe(5);
+    await redis.xack(stream, "data-core", ...ids);
+    expect(await reader.backlog(stream, "data-core")).toBe(2);
+    expect(await redis.xlen(stream)).toBe(5);
+    await redis.del(stream);
+  });
+
+  it("still counts the waiting messages after some were deleted from the stream", async () => {
+    const reader = new RedisGroupBacklog(redis, 100);
+    const ids = await add(6);
+    await redis.xgroup("CREATE", stream, "data-core", "0");
+    await redis.xreadgroup("GROUP", "data-core", "c1", "COUNT", 2, "STREAMS", stream, ">");
+    await redis.xdel(stream, ids[4] ?? "");
+    expect(await reader.backlog(stream, "data-core")).toBe(2 + 3);
+    await redis.del(stream);
+  });
+
+  it("is zero when the stream or the group does not exist yet", async () => {
+    const reader = new RedisGroupBacklog(redis, 100);
+    expect(await reader.backlog(stream, "data-core")).toBe(0);
+    await add(2);
+    expect(await reader.backlog(stream, "data-core")).toBe(0);
+    await redis.del(stream);
   });
 });

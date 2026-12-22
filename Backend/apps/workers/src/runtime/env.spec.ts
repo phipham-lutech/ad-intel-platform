@@ -45,6 +45,7 @@ describe("loadRuntimeEnv", () => {
     const limits = [env.INGEST_BACKLOG_FRESH, env.INGEST_BACKLOG_YESTERDAY, env.INGEST_BACKLOG_RECENT];
     expect([...limits, env.INGEST_BACKLOG_BULK]).toEqual([1500, 600, 250, 100]);
     expect(loadRuntimeEnv({ ...valid, INGEST_BACKLOG_BULK: "40" }).INGEST_BACKLOG_BULK).toBe(40);
+    expect(env.INGEST_GROUP).toBe("data-core");
     expect(() => loadRuntimeEnv({ ...valid, INGEST_BACKLOG_BULK: "0" })).toThrow(/INGEST_BACKLOG_BULK/);
   });
 
