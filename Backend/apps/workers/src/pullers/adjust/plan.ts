@@ -53,6 +53,10 @@ export const COHORT_BATCH_JOB_NAME = "batch-complete";
 // by-country backfill only covers the older install days, once.
 export const COUNTRY_BACKFILL_DAYS = 60;
 
+// Adjust answers a by-country report slowly: one call over the whole window outruns the 60 second request timeout. The
+// install days are split into slices of at most this many days, one job each, so a slow slice is retried on its own.
+export const COUNTRY_SLICE_DAYS = 14;
+
 export function cohortDaysOf(profile: AdjustProfile): readonly number[] {
   return profile === "mmp_hot" ? MMP_HOT_COHORT_DAYS : MATURITY_COHORT_DAYS;
 }
@@ -131,6 +135,28 @@ function countryPull(
   };
 }
 
+// The range cut into slices of at most `sliceDays` days, newest first: the recent install days are the ones the reports
+// read, so they land first. The slice id is its first day, so the same range always gives the same job ids.
+export function sliceRange(range: { from: string; to: string }, sliceDays: number = COUNTRY_SLICE_DAYS) {
+  const slices: { from: string; to: string }[] = [];
+  let to = range.to;
+  while (to >= range.from) {
+    const from = addDays(to, -(sliceDays - 1));
+    slices.push({ from: from < range.from ? range.from : from, to });
+    to = addDays(to, -sliceDays);
+  }
+  return slices;
+}
+
+function countryPulls(
+  app: AdjustTrackedApp,
+  jobIdPrefix: string,
+  range: { from: string; to: string },
+  profile: AdjustProfile,
+): PlannedPull[] {
+  return sliceRange(range).map((slice) => countryPull(app, `${jobIdPrefix}-${slice.from}`, slice, profile));
+}
+
 // The Cohort by country over T-7..T-0, once per UTC+7 hour: a lighter cadence than the 15 minute pulls, because the
 // country breakdown multiplies the rows Adjust returns. The hour in the job id keeps the quarter hour ticks from
 // enqueueing it more than once.
@@ -155,8 +181,8 @@ export function planCohortMaturityCountry(
   }
   const batchDate = reportingDay(now);
   const range = { from: addDays(batchDate, -maxWindowDays), to: addDays(batchDate, -MATURITY_START_DAYS) };
-  return apps.map((app) =>
-    countryPull(
+  return apps.flatMap((app) =>
+    countryPulls(
       app,
       `adjust-cohort-maturity-${idPart(app.appToken)}-cohort_country-${batchDate}`,
       range,
@@ -177,15 +203,15 @@ export function countryBackfillRange(
   return { from: addDays(today, -COUNTRY_BACKFILL_DAYS), to: addDays(today, -(maxWindowDays + 1)) };
 }
 
-// One by-country backfill pull per app that has none of those days yet, keyed by day so a failed one is tried again the
-// next day and a finished one is never asked for again.
+// The by-country backfill pulls, in slices, for each app that has none of those days yet, keyed by day so a failed one
+// is tried again the next day and a finished one is never asked for again.
 export function planCountryBackfill(
   apps: readonly AdjustTrackedApp[],
   range: { from: string; to: string },
   now: Date,
 ): PlannedPull[] {
   const day = reportingDay(now);
-  return apps.map((app) =>
-    countryPull(app, `adjust-country-backfill-${idPart(app.appToken)}-${day}`, range, "backfill"),
+  return apps.flatMap((app) =>
+    countryPulls(app, `adjust-country-backfill-${idPart(app.appToken)}-${day}`, range, "backfill"),
   );
 }

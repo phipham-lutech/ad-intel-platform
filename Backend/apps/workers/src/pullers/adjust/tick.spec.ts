@@ -262,8 +262,12 @@ describe("createCohortMaturityTick by country", () => {
     expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 2, batchDate: "2026-12-13" });
     expect(batches.plans[0]?.pulls.every((pull) => pull.data.kind === "cohort")).toBe(true);
     expect(pulls.enqueued.flat().map((pull) => [pull.data.accountId, pull.data.profile, pull.data.fromDate])).toEqual([
+      [ANDROID_TOKEN, "cohort_maturity", "2026-11-22"],
       [ANDROID_TOKEN, "cohort_maturity", "2026-11-13"],
+      [IOS_TOKEN, "cohort_maturity", "2026-11-22"],
       [IOS_TOKEN, "cohort_maturity", "2026-11-13"],
+      [IOS_TOKEN, "backfill", "2026-10-30"],
+      [IOS_TOKEN, "backfill", "2026-10-16"],
       [IOS_TOKEN, "backfill", "2026-10-14"],
     ]);
     expect(coverage.asked).toEqual([{ tokens: [ANDROID_TOKEN, IOS_TOKEN], from: "2026-10-14", to: "2026-11-12" }]);
@@ -281,6 +285,6 @@ describe("createCohortMaturityTick by country", () => {
     });
     await tick();
     expect(await tick()).toEqual({ status: "skipped", reason: "already-planned" });
-    expect(pulls.enqueued.map((list) => list.length)).toEqual([2, 2]);
+    expect(pulls.enqueued.map((list) => list.length)).toEqual([8, 8]);
   });
 });

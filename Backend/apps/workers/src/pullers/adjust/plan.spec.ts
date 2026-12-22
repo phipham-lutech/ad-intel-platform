@@ -6,6 +6,7 @@ import {
   planCountryBackfill,
   planMmpHot,
   planMmpHotCountry,
+  sliceRange,
   type AdjustTrackedApp,
   type CohortBatchPlan,
   type PlannedPull,
@@ -167,42 +168,76 @@ describe("by-country pulls", () => {
     expect(planMmpHot([ANDROID], NOW).some((pull) => ids("2026-12-13T05:20:00Z").includes(pull.jobId))).toBe(false);
   });
 
-  it("reads T-8..D_max by country once per UTC+7 day, apart from the batch", () => {
+  it("reads T-8..D_max by country once per UTC+7 day in slices of 14 days, apart from the batch", () => {
     const pulls = planCohortMaturityCountry([ANDROID], NOW, 60);
-    expect(pulls.map((pull) => pull.data)).toEqual([
-      {
-        platform: "adjust",
-        accountId: "tokandroid",
-        date: "2026-12-05",
-        fromDate: "2026-10-14",
-        kind: "cohort_country",
-        profile: "cohort_maturity",
-      },
+    expect(pulls.map((pull) => [pull.data.fromDate, pull.data.date])).toEqual([
+      ["2026-11-22", "2026-12-05"],
+      ["2026-11-08", "2026-11-21"],
+      ["2026-10-25", "2026-11-07"],
+      ["2026-10-14", "2026-10-24"],
+    ]);
+    expect(
+      pulls.every(
+        (pull) =>
+          pull.data.accountId === "tokandroid" &&
+          pull.data.kind === "cohort_country" &&
+          pull.data.profile === "cohort_maturity",
+      ),
+    ).toBe(true);
+    expect(pulls.map((pull) => pull.jobId)).toEqual([
+      "adjust-cohort-maturity-tokandroid-cohort_country-2026-12-13-2026-11-22",
+      "adjust-cohort-maturity-tokandroid-cohort_country-2026-12-13-2026-11-08",
+      "adjust-cohort-maturity-tokandroid-cohort_country-2026-12-13-2026-10-25",
+      "adjust-cohort-maturity-tokandroid-cohort_country-2026-12-13-2026-10-14",
     ]);
     const batch = required(planCohortMaturity([ANDROID], NOW, 60));
-    expect(batch.pulls.some((pull) => pull.jobId === pulls[0]?.jobId)).toBe(false);
+    expect(batch.pulls.some((pull) => pulls.some((country) => country.jobId === pull.jobId))).toBe(false);
     expect(planCohortMaturityCountry([ANDROID], NOW, 7)).toEqual([]);
   });
 
-  it("backfills the install days between D_max and 60 days back, once a day at most", () => {
+  it("backfills the install days between D_max and 60 days back in slices, once a day at most", () => {
     const range = countryBackfillRange(NOW, 30);
     expect(range).toEqual({ from: "2026-10-14", to: "2026-11-12" });
     expect(countryBackfillRange(NOW, 60)).toBeNull();
     const pulls = planCountryBackfill([IOS], { from: "2026-10-14", to: "2026-11-12" }, NOW);
-    expect(pulls.map((pull) => pull.data)).toEqual([
-      {
+    expect(pulls.map((pull) => pull.data)).toEqual(
+      [
+        ["2026-10-30", "2026-11-12"],
+        ["2026-10-16", "2026-10-29"],
+        ["2026-10-14", "2026-10-15"],
+      ].map(([fromDate, date]) => ({
         platform: "adjust",
         accountId: "tokios",
-        date: "2026-11-12",
-        fromDate: "2026-10-14",
+        date,
+        fromDate,
         kind: "cohort_country",
         profile: "backfill",
-      },
+      })),
+    );
+    expect(pulls.map((pull) => pull.jobId)).toEqual([
+      "adjust-country-backfill-tokios-2026-12-13-2026-10-30",
+      "adjust-country-backfill-tokios-2026-12-13-2026-10-16",
+      "adjust-country-backfill-tokios-2026-12-13-2026-10-14",
     ]);
-    expect(pulls[0]?.jobId).toBe("adjust-country-backfill-tokios-2026-12-13");
   });
 
   it("reads every Cohort Age for a backfill", () => {
     expect(cohortDaysOf("backfill")).toEqual([0, 1, 3, 7, 14, 30]);
+  });
+});
+
+describe("sliceRange", () => {
+  it("keeps a short range whole and cuts a long one into slices of at most the size, newest first", () => {
+    expect(sliceRange({ from: "2026-12-01", to: "2026-12-14" })).toEqual([{ from: "2026-12-01", to: "2026-12-14" }]);
+    expect(sliceRange({ from: "2026-12-01", to: "2026-12-01" })).toEqual([{ from: "2026-12-01", to: "2026-12-01" }]);
+    expect(sliceRange({ from: "2026-12-01", to: "2026-12-15" }, 7)).toEqual([
+      { from: "2026-12-09", to: "2026-12-15" },
+      { from: "2026-12-02", to: "2026-12-08" },
+      { from: "2026-12-01", to: "2026-12-01" },
+    ]);
+  });
+
+  it("gives nothing for a reversed range", () => {
+    expect(sliceRange({ from: "2026-12-05", to: "2026-12-01" })).toEqual([]);
   });
 });
