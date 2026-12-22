@@ -54,6 +54,7 @@ pub struct IngestConfig {
     pub dead_letter_stream: String,
     pub consumer_name: String,
     pub batch_size: usize,
+    pub concurrency: usize,
     pub block: Duration,
     pub claim_min_idle: Duration,
     pub max_deliveries: u32,
@@ -72,6 +73,7 @@ impl fmt::Debug for IngestConfig {
             .field("dead_letter_stream", &self.dead_letter_stream)
             .field("consumer_name", &self.consumer_name)
             .field("batch_size", &self.batch_size)
+            .field("concurrency", &self.concurrency)
             .field("block", &self.block)
             .field("claim_min_idle", &self.claim_min_idle)
             .field("max_deliveries", &self.max_deliveries)
@@ -119,7 +121,8 @@ impl IngestConfig {
             group: text("INGEST_GROUP", DEFAULT_GROUP),
             dead_letter_stream: text("INGEST_DEAD_LETTER_STREAM", DEFAULT_DEAD_LETTER_STREAM),
             consumer_name: text("INGEST_CONSUMER_NAME", &format!("data-core-{}", std::process::id())),
-            batch_size: number("INGEST_BATCH_SIZE", 10, 1)? as usize,
+            batch_size: number("INGEST_BATCH_SIZE", 64, 1)? as usize,
+            concurrency: number("INGEST_CONCURRENCY", 16, 1)?.min(256) as usize,
             block: Duration::from_millis(number("INGEST_BLOCK_MS", 2_000, 1)?),
             claim_min_idle: Duration::from_millis(number("INGEST_CLAIM_IDLE_MS", 30_000, 1)?),
             max_deliveries: number("INGEST_MAX_DELIVERIES", 10, 1)?.min(u64::from(u32::MAX)) as u32,
@@ -161,7 +164,7 @@ mod tests {
         assert_eq!(config.group, "data-core");
         assert_eq!(config.dead_letter_stream, "ingest.raw.dead");
         assert_eq!(config.r2.region, "us-east-1");
-        assert_eq!(config.batch_size, 10);
+        assert_eq!((config.batch_size, config.concurrency), (64, 16));
         assert_eq!(config.max_deliveries, 10);
         assert_eq!(config.max_payload_bytes, 64 * 1024 * 1024);
     }
@@ -187,8 +190,21 @@ mod tests {
         let mut values = base();
         values.insert("INGEST_BATCH_SIZE", "50");
         values.insert("INGEST_MAX_DELIVERIES", "3");
+        values.insert("INGEST_CONCURRENCY", "32");
         let config = load(&values).unwrap();
-        assert_eq!((config.batch_size, config.max_deliveries), (50, 3));
+        assert_eq!(
+            (config.batch_size, config.max_deliveries, config.concurrency),
+            (50, 3, 32)
+        );
+        values.insert("INGEST_CONCURRENCY", "0");
+        assert!(matches!(
+            load(&values),
+            Err(IngestConfigError::Invalid {
+                name: "INGEST_CONCURRENCY",
+                ..
+            })
+        ));
+        values.insert("INGEST_CONCURRENCY", "16");
         values.insert("INGEST_BATCH_SIZE", "0");
         assert!(matches!(
             load(&values),

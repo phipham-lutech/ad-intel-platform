@@ -45,7 +45,7 @@ impl IngestRuntime {
         sink: Arc<dyn BatchSink>,
     ) -> Result<Self, RuntimeError> {
         let pool = PgPoolOptions::new()
-            .max_connections(4)
+            .max_connections(config.concurrency.saturating_add(2) as u32)
             .acquire_timeout(Duration::from_secs(10))
             .connect(&config.database_url)
             .await
@@ -73,6 +73,7 @@ impl IngestRuntime {
         ));
         let settings = ConsumerSettings {
             batch_size: config.batch_size,
+            concurrency: config.concurrency,
             block: config.block,
             claim_min_idle: config.claim_min_idle,
             max_deliveries: config.max_deliveries,

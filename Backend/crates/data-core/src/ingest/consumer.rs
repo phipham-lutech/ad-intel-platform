@@ -1,7 +1,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use tokio::sync::watch;
+use tokio::sync::{Semaphore, watch};
+use tokio::task::JoinSet;
 
 use super::bus::{BusError, DeadLetter, StreamBus, StreamEntry};
 use super::error::{ProcessError, Rejection, reason};
@@ -12,6 +13,8 @@ use crate::observability::Metrics;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConsumerSettings {
     pub batch_size: usize,
+    // Messages of different Ad Accounts handled at the same time; those of one account keep their stream order.
+    pub concurrency: usize,
     pub block: Duration,
     pub claim_min_idle: Duration,
     pub max_deliveries: u32,
@@ -24,6 +27,7 @@ impl Default for ConsumerSettings {
     fn default() -> Self {
         Self {
             batch_size: 10,
+            concurrency: 1,
             block: Duration::from_secs(2),
             claim_min_idle: Duration::from_secs(30),
             max_deliveries: 10,
@@ -45,11 +49,16 @@ const MAX_BACKOFF: Duration = Duration::from_secs(10);
 const MIN_BACKOFF: Duration = Duration::from_millis(100);
 
 pub struct Consumer {
+    core: Arc<Core>,
+    metrics: Option<Arc<Metrics>>,
+}
+
+// What a message needs to be handled, shared by the tasks that handle messages side by side.
+struct Core {
     bus: Arc<dyn StreamBus>,
     pipeline: Arc<Pipeline>,
     sink: Arc<dyn BatchSink>,
     settings: ConsumerSettings,
-    metrics: Option<Arc<Metrics>>,
 }
 
 impl Consumer {
@@ -60,10 +69,12 @@ impl Consumer {
         settings: ConsumerSettings,
     ) -> Self {
         Self {
-            bus,
-            pipeline,
-            sink,
-            settings,
+            core: Arc::new(Core {
+                bus,
+                pipeline,
+                sink,
+                settings,
+            }),
             metrics: None,
         }
     }
@@ -74,26 +85,52 @@ impl Consumer {
     }
 
     pub async fn ensure_group(&self) -> Result<(), BusError> {
-        self.bus.ensure_group().await
+        self.core.bus.ensure_group().await
     }
 
     // One pass: first the messages that were given to a consumer and never acknowledged (XAUTOCLAIM after the idle
     // time), then new ones (XREADGROUP). A message that cannot be processed never fails the pass: it is dead-lettered
     // or left pending. Only a stream error reaches the caller.
+    //
+    // The messages of one pass are grouped by Ad Account. Groups run side by side, up to `concurrency` at a time; the
+    // messages of one group run in stream order, so a later payload of an account never overtakes an earlier one.
     pub async fn tick(&self) -> Result<TickStats, BusError> {
+        let settings = self.core.settings;
         let mut stats = TickStats::default();
-        let claimed = self
+        let mut entries = self
+            .core
             .bus
-            .claim_idle(self.settings.claim_min_idle, self.settings.batch_size)
+            .claim_idle(settings.claim_min_idle, settings.batch_size)
             .await?;
-        stats.claimed = claimed.len();
-        for entry in claimed {
-            self.handle(entry, &mut stats).await;
-        }
-        let fresh = self.bus.read_new(self.settings.batch_size, self.settings.block).await?;
+        stats.claimed = entries.len();
+        let fresh = self.core.bus.read_new(settings.batch_size, settings.block).await?;
         stats.read = fresh.len();
-        for entry in fresh {
-            self.handle(entry, &mut stats).await;
+        entries.extend(fresh);
+
+        let limit = Arc::new(Semaphore::new(settings.concurrency.max(1)));
+        let mut tasks = JoinSet::new();
+        for group in group_by_account(entries) {
+            let core = self.core.clone();
+            let limit = limit.clone();
+            tasks.spawn(async move {
+                let _permit = limit.acquire_owned().await;
+                let mut done = TickStats::default();
+                for entry in group {
+                    core.handle(entry, &mut done).await;
+                }
+                done
+            });
+        }
+        while let Some(joined) = tasks.join_next().await {
+            match joined {
+                Ok(done) => {
+                    stats.acked += done.acked;
+                    stats.dead_lettered += done.dead_lettered;
+                    stats.left_pending += done.left_pending;
+                }
+                // A panic leaves the messages of that group unacknowledged: they are claimed again after the idle time.
+                Err(err) => tracing::error!(%err, "a group of ingest messages stopped unexpectedly"),
+            }
         }
         if let Some(metrics) = &self.metrics {
             metrics.record_tick(&stats);
@@ -125,7 +162,7 @@ impl Consumer {
                             }
                         }
                     }
-                    if let Err(err) = self.bus.ensure_group().await {
+                    if let Err(err) = self.core.bus.ensure_group().await {
                         tracing::error!(%err, "could not ensure the consumer group");
                     }
                 }
@@ -133,7 +170,9 @@ impl Consumer {
         }
         tracing::info!("ingest consumer stopped");
     }
+}
 
+impl Core {
     async fn handle(&self, entry: StreamEntry, stats: &mut TickStats) {
         // A message that has only failed transiently is governed by the transient budget, not by delivery_count:
         // an outage that outlasts max_deliveries must not cost the data. Only a message that keeps failing for a
@@ -251,6 +290,39 @@ impl Consumer {
                 stats.left_pending += 1;
             }
         }
+    }
+}
+
+// The stream order is kept per Ad Account: messages of one (source, account) share a group, in the order they arrived.
+// A message that cannot be read stands alone, so it never holds another one back.
+fn group_by_account(entries: Vec<StreamEntry>) -> Vec<Vec<StreamEntry>> {
+    let mut slots: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut groups: Vec<Vec<StreamEntry>> = Vec::new();
+    for entry in entries {
+        let key = account_key(&entry);
+        match slots.get(&key) {
+            Some(&slot) => groups[slot].push(entry),
+            None => {
+                slots.insert(key, groups.len());
+                groups.push(vec![entry]);
+            }
+        }
+    }
+    groups
+}
+
+fn account_key(entry: &StreamEntry) -> String {
+    let parsed = entry
+        .payload()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok());
+    let part = |name: &str| {
+        parsed
+            .as_ref()
+            .and_then(|value| value[name].as_str().map(str::to_owned))
+    };
+    match (part("source"), part("account_id")) {
+        (Some(source), Some(account)) => format!("{source}/{account}"),
+        _ => format!("entry/{}", entry.id),
     }
 }
 

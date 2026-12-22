@@ -94,12 +94,22 @@ struct RecordingSink {
     batches: Mutex<Vec<NormalizedBatch>>,
     calls: AtomicUsize,
     fail_with: Mutex<Option<SinkError>>,
+    delay_ms: AtomicUsize,
+    in_flight: AtomicUsize,
+    max_in_flight: AtomicUsize,
 }
 
 #[async_trait]
 impl BatchSink for RecordingSink {
     async fn write(&self, batch: &NormalizedBatch) -> Result<(), SinkError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
+        let now = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+        self.max_in_flight.fetch_max(now, Ordering::SeqCst);
+        let delay = self.delay_ms.load(Ordering::SeqCst);
+        if delay > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(delay as u64)).await;
+        }
+        self.in_flight.fetch_sub(1, Ordering::SeqCst);
         if let Some(err) = self.fail_with.lock().unwrap().clone() {
             return Err(err);
         }
@@ -116,6 +126,10 @@ struct Harness {
 }
 
 fn harness(fx: StaticFx, max_deliveries: u32) -> Harness {
+    harness_sized(fx, max_deliveries, 1)
+}
+
+fn harness_sized(fx: StaticFx, max_deliveries: u32, concurrency: usize) -> Harness {
     let bus = Arc::new(MemoryBus::new());
     let objects = Arc::new(MemoryObjects::default());
     let sink = Arc::new(RecordingSink::default());
@@ -123,6 +137,9 @@ fn harness(fx: StaticFx, max_deliveries: u32) -> Harness {
         StaticAccounts::new()
             .with_account("meta", "act_1", "USD", "America/Phoenix")
             .with_account("meta", "act_vnd", "VND", "Asia/Ho_Chi_Minh")
+            .with_account("meta", "act_2", "USD", "America/Phoenix")
+            .with_account("meta", "act_3", "USD", "America/Phoenix")
+            .with_account("meta", "act_4", "USD", "America/Phoenix")
             .with_account("tiktok", "tt_1", "USD", "Asia/Ho_Chi_Minh"),
     );
     let fx: Arc<dyn FxRates> = Arc::new(fx);
@@ -139,6 +156,7 @@ fn harness(fx: StaticFx, max_deliveries: u32) -> Harness {
     ));
     let settings = ConsumerSettings {
         batch_size: 10,
+        concurrency,
         block: std::time::Duration::from_millis(1),
         claim_min_idle: std::time::Duration::from_millis(1),
         max_deliveries,
@@ -486,4 +504,93 @@ async fn a_message_that_exhausts_the_transient_budget_is_dead_lettered_with_its_
     let (_, letter) = h.bus.dead_letters().remove(0);
     assert_eq!(letter.code, reason::TRANSIENT_RETRIES_EXCEEDED);
     assert!(letter.detail.contains("database is down"));
+}
+
+#[tokio::test]
+async fn messages_of_different_accounts_are_handled_side_by_side() {
+    let h = harness_sized(StaticFx::new(), 5, 4);
+    h.sink.delay_ms.store(120, Ordering::SeqCst);
+    for account in ["act_1", "act_2", "act_3", "act_4"] {
+        h.publish(
+            account,
+            "2026-12-12",
+            &rows(&[("ad1", "2026-12-12", 1, "1", Some("USD"))]),
+        );
+    }
+    let started = std::time::Instant::now();
+    let stats = h.consumer.tick().await.unwrap();
+    assert_eq!((stats.read, stats.acked), (4, 4));
+    assert_eq!(h.sink.max_in_flight.load(Ordering::SeqCst), 4);
+    assert!(
+        started.elapsed() < std::time::Duration::from_millis(400),
+        "{:?}",
+        started.elapsed()
+    );
+}
+
+#[tokio::test]
+async fn the_concurrency_limit_caps_how_many_run_at_once() {
+    let h = harness_sized(StaticFx::new(), 5, 2);
+    h.sink.delay_ms.store(60, Ordering::SeqCst);
+    for account in ["act_1", "act_2", "act_3", "act_4"] {
+        h.publish(
+            account,
+            "2026-12-12",
+            &rows(&[("ad1", "2026-12-12", 1, "1", Some("USD"))]),
+        );
+    }
+    let stats = h.consumer.tick().await.unwrap();
+    assert_eq!(stats.acked, 4);
+    assert_eq!(h.sink.max_in_flight.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn messages_of_one_account_keep_their_stream_order_even_when_many_run_at_once() {
+    let h = harness_sized(StaticFx::new(), 5, 8);
+    h.sink.delay_ms.store(30, Ordering::SeqCst);
+    let first = h.publish(
+        "act_1",
+        "2026-12-12",
+        &rows(&[("ad1", "2026-12-12", 1, "1", Some("USD"))]),
+    );
+    h.publish(
+        "act_2",
+        "2026-12-12",
+        &rows(&[("ad1", "2026-12-12", 1, "5", Some("USD"))]),
+    );
+    let second = h.publish(
+        "act_1",
+        "2026-12-12",
+        &rows(&[("ad1", "2026-12-12", 1, "2", Some("USD"))]),
+    );
+    let stats = h.consumer.tick().await.unwrap();
+    assert_eq!(stats.acked, 3);
+    let spends: Vec<String> = h
+        .sink
+        .batches
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|batch| batch.message.account_id.as_str() == "act_1")
+        .map(|batch| batch.rows[0].as_delivery().unwrap().spend_original.to_string())
+        .collect();
+    assert_eq!(spends, vec!["1".to_owned(), "2".to_owned()]);
+    let acked = h.bus.acked();
+    let position = |id: &String| acked.iter().position(|acked| acked == id).unwrap();
+    assert!(position(&first) < position(&second));
+    assert_eq!(h.sink.max_in_flight.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn one_failing_message_does_not_hold_back_the_other_accounts() {
+    let h = harness_sized(StaticFx::new(), 5, 4);
+    h.bus.push("{ this is not json");
+    let good = h.publish(
+        "act_2",
+        "2026-12-12",
+        &rows(&[("ad1", "2026-12-12", 1, "1", Some("USD"))]),
+    );
+    let stats = h.consumer.tick().await.unwrap();
+    assert_eq!((stats.dead_lettered, stats.acked), (1, 1));
+    assert_eq!(h.bus.acked(), vec![good]);
 }
