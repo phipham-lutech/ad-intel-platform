@@ -57,3 +57,6 @@ Backend/deploy/host-dev.env.local
 
 # Local compose override that points at real R2 credentials
 Backend/deploy/compose.r2.override.yml
+
+# Local visual-QA screenshots (not tracked)
+docs/design/qa-local/
