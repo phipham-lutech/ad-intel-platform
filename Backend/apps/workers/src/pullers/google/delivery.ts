@@ -16,8 +16,9 @@ import { lookbackTierOfAge } from "../../runtime/lookback";
 import type { ZoneClock } from "./reporting-window";
 import type { LookbackTier } from "./types";
 
-// UNVERIFIED(SPK-001): how far back Google Ads still returns segments.hour; older days are pulled per day
-export const DEFAULT_HOURLY_RETENTION_DAYS = 30;
+// Google Ads refuses segments.hour on ad_group_ad (PROHIBITED_SEGMENT_IN_SELECT_OR_WHERE_CLAUSE), so no day has a per
+// hour read at the ad level: every day is pulled as one day. Raise it to bring the hourly read back where it works.
+export const DEFAULT_HOURLY_RETENTION_DAYS = -1;
 
 export function lookbackTierOf(reportingDate: string, nowMs: number): LookbackTier | null {
   const age = daysBetween(reportingDate, reportingDateOf(nowMs));
@@ -40,16 +41,16 @@ export interface DeliveryPlanInput {
   hourlyRetentionDays: number;
 }
 
-// Hot (T-0 to T-7) and Stabilization (T-8 to T-30) pull the Reporting Hours that have ended, per hour. A backfill day
-// older than the hourly limit of the platform is pulled as one day and lands on Reporting Hour 0 (spec 7.5b).
+// A day older than the hourly limit of the platform is pulled as one day and lands on Reporting Hour 0 (spec 7.5b).
+// A day still running (Hot) is pulled as it stands, so the cost of today is there before the day ends.
 export function planDelivery(input: DeliveryPlanInput): DeliveryPlan | null {
   const tier = lookbackTierOf(input.reportingDate, input.nowMs);
   if (tier === null) {
     return null;
   }
   const age = daysBetween(input.reportingDate, reportingDateOf(input.nowMs));
-  if (tier === "backfill" && age > input.hourlyRetentionDays) {
-    if (!isLocalDayComplete(input.reportingDate, input.zone, input.nowMs)) {
+  if (age > input.hourlyRetentionDays) {
+    if (tier === "backfill" && !isLocalDayComplete(input.reportingDate, input.zone, input.nowMs)) {
       return null;
     }
     return {

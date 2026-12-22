@@ -11,8 +11,9 @@ export const GOOGLE_REQUEST_TIMEOUT_MS = 15_000;
 // Thời sống của JWT ký gửi lên token endpoint — Google không nhận quá 1 giờ.
 export const GOOGLE_JWT_LIFETIME_SECONDS = 3600;
 
-// Thân phản hồi lớn hơn mức này bị bỏ: một trang `googleAds:search` thật chỉ vài trăm KB.
-export const GOOGLE_RESPONSE_MAX_BYTES = 8 * 1024 * 1024;
+// Thân phản hồi lớn hơn mức này bị bỏ. Một trang `googleAds:search` có tới 10.000 dòng và `pageSize` bị v24 từ chối,
+// nên trang asset của tài khoản lớn (mỗi dòng mang URL ảnh) vượt 8 MB; 32 MB vẫn dưới trần payload của data-core.
+export const GOOGLE_RESPONSE_MAX_BYTES = 32 * 1024 * 1024;
 
 // Trần thời sống access token ta tin, bất kể `expires_in` Google nói gì (token thật sống 1 giờ).
 export const GOOGLE_TOKEN_MAX_LIFETIME_SECONDS = 3600;

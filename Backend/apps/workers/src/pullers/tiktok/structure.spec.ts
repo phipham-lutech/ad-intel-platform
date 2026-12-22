@@ -35,6 +35,16 @@ async function payloadOf(served: Served): Promise<Record<string, Section | strin
 }
 
 describe("collectStructure", () => {
+  it("asks for at most 100 Smart+ ads per page and for 1000 of every other object", async () => {
+    const served = serve();
+    await payloadOf(served);
+    const sizeOf = (path: string): string | null | undefined =>
+      served.calls.find((call) => call.path === path)?.query.get("page_size");
+    expect(sizeOf("smart_plus/ad/get/")).toBe("100");
+    expect(sizeOf("campaign/get/")).toBe("1000");
+    expect(sizeOf("smart_plus/adgroup/get/")).toBe("1000");
+  });
+
   it("collects campaigns across all pages with their app id and status", async () => {
     const payload = await payloadOf(serve());
     const campaigns = payload.campaigns as Section;

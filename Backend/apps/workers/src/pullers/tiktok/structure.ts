@@ -2,8 +2,10 @@ import { listPages } from "./paging";
 
 import type { TiktokRead } from "./ports";
 
-// UNVERIFIED(SPK-003): page_size 1000 accepted by every list path below, smart_plus/* included (a lower cap fails all)
+// UNVERIFIED(SPK-003): page_size 1000 accepted by the list paths below, except smart_plus/ad/get/ (code 40002: at most
+// 100), which fails every Smart+ ad read of an advertiser
 export const STRUCTURE_PAGE_SIZE = 1_000;
+export const SMART_PLUS_AD_PAGE_SIZE = 100;
 // UNVERIFIED(SPK-003): file/video/ad/info and file/image/ad/info accept at most 100 ids per request; stay below
 export const MEDIA_INFO_BATCH = 50;
 
@@ -13,6 +15,7 @@ interface ListSource {
   section: string;
   path: string;
   idField: string;
+  pageSize?: number;
 }
 
 // campaign/adgroup/ad are the classic objects; the smart_plus paths read the Smart+ objects the publisher in
@@ -24,7 +27,12 @@ const LIST_SOURCES: readonly ListSource[] = [
   { section: "ads", path: "ad/get/", idField: "ad_id" },
   { section: "smart_plus_campaigns", path: "smart_plus/campaign/get/", idField: "campaign_id" },
   { section: "smart_plus_adgroups", path: "smart_plus/adgroup/get/", idField: "adgroup_id" },
-  { section: "smart_plus_ads", path: "smart_plus/ad/get/", idField: "smart_plus_ad_id" },
+  {
+    section: "smart_plus_ads",
+    path: "smart_plus/ad/get/",
+    idField: "smart_plus_ad_id",
+    pageSize: SMART_PLUS_AD_PAGE_SIZE,
+  },
 ];
 
 function asRow(value: unknown): Row | null {
@@ -41,7 +49,8 @@ function compareIds(left: string, right: string): number {
 
 async function collectList(read: TiktokRead, advertiserId: string, source: ListSource): Promise<Row[]> {
   const byId = new Map<string, Row>();
-  for await (const page of listPages(read, source.path, { advertiser_id: advertiserId }, STRUCTURE_PAGE_SIZE)) {
+  const pageSize = source.pageSize ?? STRUCTURE_PAGE_SIZE;
+  for await (const page of listPages(read, source.path, { advertiser_id: advertiserId }, pageSize)) {
     for (const row of page) {
       const id = idText(row[source.idField]);
       if (id !== null) {
