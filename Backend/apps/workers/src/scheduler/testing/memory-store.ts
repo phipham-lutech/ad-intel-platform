@@ -175,6 +175,23 @@ export class MemorySchedulerStore implements SchedulerStore {
     return Promise.resolve();
   }
 
+  dropSupersededHours(from: string, to: string): Promise<void> {
+    const dayLevel = new Set<string>();
+    for (const row of this.watermarks.values()) {
+      if (row.reportingHour === 0 && row.hourlyUnavailable && row.status === "ok") {
+        dayLevel.add(`${row.adAccountId}|${row.reportingDate}`);
+      }
+    }
+    for (const [key, row] of this.watermarks) {
+      const open = row.status === "pending" || row.status === "gap_retrying";
+      const inWindow = row.reportingDate >= from && row.reportingDate <= to;
+      if (row.reportingHour !== 0 && open && inWindow && dayLevel.has(`${row.adAccountId}|${row.reportingDate}`)) {
+        this.watermarks.delete(key);
+      }
+    }
+    return Promise.resolve();
+  }
+
   markGapHours(gaps: readonly GapHour[]): Promise<void> {
     for (const gap of gaps) {
       const key = watermarkKey(gap.account.id, gap.reportingDate, gap.reportingHour);

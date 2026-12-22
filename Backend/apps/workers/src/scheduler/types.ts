@@ -98,6 +98,9 @@ export interface SchedulerStore {
   accountState(platform: string, externalId: string): Promise<AccountState | null>;
   deliveryWatermarks(from: string, to: string): Promise<DeliveryWatermark[]>;
   markGapHours(gaps: readonly GapHour[]): Promise<void>;
+  // A day a platform answers as day totals (hourly_unavailable, ok) is one row on hour 0. Rows of other hours that
+  // were opened before the day was known to be a day-level one never close, so they are removed.
+  dropSupersededHours(from: string, to: string): Promise<void>;
   suspectHours(from: string, to: string): Promise<SuspectHour[]>;
   recordReconciliation(run: ReconciliationRun): Promise<void>;
   // Takes the oldest queued Run now request and marks it running; null when none is waiting.
