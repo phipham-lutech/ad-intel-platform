@@ -23,6 +23,7 @@ describeRedis("queue worker routing", () => {
       source: { ...baseEnv, REDIS_URL: redisUrl ?? "" },
       objectStore: new MemoryObjectStore(),
       queuePrefix: uniqueName("bull-route"),
+      streamName: uniqueName("ingest.raw.test"),
       backoffBaseMs: 5,
     });
   });

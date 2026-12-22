@@ -1,3 +1,4 @@
+import { BacklogGate } from "./backlog-gate";
 import { DeadLetterQueue } from "./dead-letter";
 import { IngestPipeline } from "./ingest-pipeline";
 import { IngestPublisher } from "./ingest-publisher";
@@ -12,6 +13,7 @@ import { TokenBucketLimiter, type BucketConfig } from "./token-bucket";
 import type { Redis } from "ioredis";
 
 const QUEUE: QueueName = "delivery-hot";
+const HOT_NOW = Date.UTC(2026, 11, 12, 10);
 
 describeRedis("pull processor on BullMQ", () => {
   let redis: Redis;
@@ -51,6 +53,7 @@ describeRedis("pull processor on BullMQ", () => {
     maxRateLimitDelays?: number;
     maxBucketWaitMs?: number;
     bucketReserveRatio?: number;
+    backlog?: BacklogGate;
   }
 
   function start<R>(handler: PullHandler<R>, options: StartOptions = {}) {
@@ -61,6 +64,7 @@ describeRedis("pull processor on BullMQ", () => {
         limiter,
         ingest,
         random: () => 0,
+        ...(options.backlog === undefined ? {} : { backlog: { gate: options.backlog, now: () => HOT_NOW } }),
         ...(options.maxRateLimitDelays === undefined ? {} : { maxRateLimitDelays: options.maxRateLimitDelays }),
         ...(options.maxBucketWaitMs === undefined ? {} : { maxBucketWaitMs: options.maxBucketWaitMs }),
         ...(options.bucketReserveRatio === undefined ? {} : { bucketReserveRatio: options.bucketReserveRatio }),
@@ -447,5 +451,38 @@ describeRedis("pull processor on BullMQ", () => {
     await settle(1);
     expect(calls).toBe(0);
     expect((await queue.getJobs(["failed"]))[0]?.failedReason).toMatch(/cannot run job tick/);
+  });
+  it("holds an old day back while data-core is behind, without calling the platform or failing the job", async () => {
+    const depth = { value: 5_000 };
+    const gate = new BacklogGate({ xlen: () => Promise.resolve(depth.value) }, stream, undefined, Date.now, 0);
+    let calls = 0;
+    start(
+      () => {
+        calls += 1;
+        return Promise.resolve("pulled");
+      },
+      { backlog: gate },
+    );
+    const queue = registry.queue(QUEUE);
+    const old = await queue.add("pull", data(uniqueName("act"), { date: "2026-12-05" }));
+    await waitFor(async () => ((await old.getState()) === "delayed" ? true : undefined));
+    expect(calls).toBe(0);
+    expect((await queue.getJob(old.id ?? ""))?.data).not.toHaveProperty("rateLimitDelays");
+  });
+
+  it("still pulls today while an older day waits behind the same backlog", async () => {
+    const gate = new BacklogGate({ xlen: () => Promise.resolve(1_000) }, stream, undefined, Date.now, 0);
+    let calls = 0;
+    start(
+      () => {
+        calls += 1;
+        return Promise.resolve("pulled");
+      },
+      { backlog: gate },
+    );
+    const queue = registry.queue(QUEUE);
+    await queue.add("pull", data(uniqueName("act"), { date: "2026-12-12" }));
+    await settle(1);
+    expect(calls).toBe(1);
   });
 });

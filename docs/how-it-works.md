@@ -213,7 +213,7 @@ sequenceDiagram
 | Queue                | Nhịp                       | Việc                                                                 |
 | -------------------- | -------------------------- | -------------------------------------------------------------------- |
 | `fx-daily`           | 00:05 hằng ngày            | Lấy tỷ giá, quy ra USD                                               |
-| `delivery-hot`       | 15 phút                    | Spend, impression, click của 8 ngày gần nhất (T-0 tới T-7), theo giờ |
+| `delivery-hot`       | 15 phút                    | Hôm nay (T-0) mỗi tick; hôm qua mỗi giờ; T-2 tới T-7 mỗi 4 giờ, theo giờ |
 | `mmp-hot`            | 15 phút                    | Install và doanh thu Adjust của 8 ngày gần nhất                      |
 | `delivery-stabilize` | 4 giờ                      | Kéo lại T-8 tới T-30 để bắt các điều chỉnh muộn của Ad Platform      |
 | `structure-sync`     | 1 giờ                      | Cấu trúc Campaign, Ad, Platform Media, thumbnail                     |
@@ -238,6 +238,20 @@ sequenceDiagram
 **Thứ tự trong một tick:** mỗi tier kéo ngày mới nhất của mọi account trước (T-0), rồi mới tới các ngày cũ hơn, và số liệu
 theo quốc gia (tổng hợp) kéo sau cùng. Mỗi job mang priority BullMQ (ngày càng mới, số càng nhỏ) nên T-0 vẫn đi trước dù
 hàng đợi còn tồn từ tick trước. Số job chạy song song mỗi queue là `WORKER_CONCURRENCY` (mặc định 16, tối đa 256).
+
+**Số tươi đi trước, có phanh khi data-core chậm.** Số của ngày hôm nay (T-0) được kéo mỗi 15 phút cho mọi account; số cũ
+hơn thưa dần (hôm qua mỗi giờ, T-2 tới T-7 mỗi 4 giờ) vì chúng ít đổi. Trước khi gọi Ad Platform, mỗi job hỏi độ dài hàng
+đợi `ingest.raw` của data-core. Hàng đợi càng dài thì càng nhiều loại job bị hoãn, từ cũ đến mới:
+
+| Loại job                                              | Hoãn khi hàng đợi dài hơn (biến môi trường)    |
+| ----------------------------------------------------- | ---------------------------------------------- |
+| Hôm nay                                               | 1500 (`INGEST_BACKLOG_FRESH`)                  |
+| Hôm qua                                               | 600 (`INGEST_BACKLOG_YESTERDAY`)               |
+| T-2 tới T-7, cấu trúc, số liệu theo quốc gia gần đây  | 250 (`INGEST_BACKLOG_RECENT`)                  |
+| Backfill, stabilize, cohort Adjust                    | 100 (`INGEST_BACKLOG_BULK`)                    |
+
+Job bị hoãn không gọi API và không tốn token của kết nối, cũng không tính vào số lần bị rate limit nên không bao giờ thất
+bại vì chờ lâu. Đọc độ dài hàng đợi lỗi thì job vẫn chạy.
 
 Mọi account đang hoạt động đều được kéo đủ nhịp, kể cả khi vài ngày chưa có Spend: đội khách hàng cần số liệu tươi nhất.
 

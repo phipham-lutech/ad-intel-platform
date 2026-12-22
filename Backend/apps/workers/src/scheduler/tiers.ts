@@ -21,11 +21,25 @@ export function tierCarriesCountry(queue: TierQueue, nowMs: number): boolean {
 // Today comes first. A tier pulls the freshest day for every account before it pulls the older ones, and the by-country
 // breakdown (an aggregate) after every delivery day. Each job also carries a priority (the younger the day, the lower
 // the number) so that today still goes first when the queue holds a backlog from an earlier tick.
+const FOUR_HOURS_MS = 4 * HOUR_MS;
+
+// What a hot tick pulls. Today every tick (15 minutes); yesterday once an hour; T-2 to T-7 once every 4 hours. Old
+// days barely move, so repeating them every tick only fills data-core's queue and spends platform quota. Each window is
+// the first tick of its period, which exists for any phase of a 15 minute repeat.
+export function hotAgesAt(nowMs: number): number[] {
+  const ages = [0];
+  if (nowMs % HOUR_MS < HOT_TICK_MS) ages.push(1);
+  if (nowMs % FOUR_HOURS_MS < HOT_TICK_MS) {
+    for (let age = 2; age <= HOT_MAX_AGE_DAYS; age += 1) ages.push(age);
+  }
+  return ages;
+}
+
 export function planTierJobs(
   queue: TierQueue,
   accounts: readonly TrackedAccount[],
   today: string,
-  options: { country?: boolean } = {},
+  options: { country?: boolean; ages?: readonly number[] } = {},
 ): PullJobSpec[] {
   if (queue === "structure-sync") {
     return accounts.map((account) => structureJob(account, today));
@@ -33,14 +47,19 @@ export function planTierJobs(
   const tier = queue === "delivery-hot" ? "hot" : "stabilization";
   const [from, to] = tier === "hot" ? [0, HOT_MAX_AGE_DAYS] : [HOT_MAX_AGE_DAYS + 1, STABILIZATION_MAX_AGE_DAYS];
   const span = to - from + 1;
-  const jobs: PullJobSpec[] = [];
+  const wanted = options.ages === undefined ? null : new Set(options.ages);
+  const ages: number[] = [];
   for (let age = from; age <= to; age += 1) {
+    if (wanted === null || wanted.has(age)) ages.push(age);
+  }
+  const jobs: PullJobSpec[] = [];
+  for (const age of ages) {
     const date = shiftDate(today, -age);
     for (const account of accounts) {
       jobs.push({ ...deliveryJob(queue, tier, account, date), priority: age - from + 1 });
     }
   }
-  for (let age = from; options.country === true && age <= to; age += 1) {
+  for (const age of options.country === true ? ages : []) {
     const date = shiftDate(today, -age);
     for (const account of accounts) {
       if (COUNTRY_PLATFORMS.has(account.platform)) {

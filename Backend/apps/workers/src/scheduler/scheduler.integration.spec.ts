@@ -51,6 +51,7 @@ describeStack("scheduler on Redis and Postgres (needs REDIS_URL and TEST_DATABAS
       source: { ...baseEnv, REDIS_URL: redisUrl ?? "" },
       objectStore: new MemoryObjectStore(),
       queuePrefix: uniqueName("bull-sched"),
+      streamName: uniqueName("ingest.raw.test"),
       backoffBaseMs: 5,
     });
     discoverySource = { listAccounts: () => Promise.resolve([]) };

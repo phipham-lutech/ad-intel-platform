@@ -40,6 +40,14 @@ describe("loadRuntimeEnv", () => {
     expect(() => loadRuntimeEnv({ ...valid, WORKER_CONCURRENCY: value })).toThrow(/WORKER_CONCURRENCY/);
   });
 
+  it("holds older pulls back once data-core is behind, with limits that can be tuned", () => {
+    const env = loadRuntimeEnv(valid);
+    const limits = [env.INGEST_BACKLOG_FRESH, env.INGEST_BACKLOG_YESTERDAY, env.INGEST_BACKLOG_RECENT];
+    expect([...limits, env.INGEST_BACKLOG_BULK]).toEqual([1500, 600, 250, 100]);
+    expect(loadRuntimeEnv({ ...valid, INGEST_BACKLOG_BULK: "40" }).INGEST_BACKLOG_BULK).toBe(40);
+    expect(() => loadRuntimeEnv({ ...valid, INGEST_BACKLOG_BULK: "0" })).toThrow(/INGEST_BACKLOG_BULK/);
+  });
+
   it.each(["0", "1", "-0.2", "abc"])("rejects BACKFILL_BUCKET_SHARE=%s", (value) => {
     expect(() => loadRuntimeEnv({ ...valid, BACKFILL_BUCKET_SHARE: value })).toThrow(/BACKFILL_BUCKET_SHARE/);
   });
