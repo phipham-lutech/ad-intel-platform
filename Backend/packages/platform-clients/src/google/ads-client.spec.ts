@@ -2,6 +2,7 @@ import { GoogleAdsClient } from "./ads-client";
 import {
   GOOGLE_ADS_API_VERSION,
   GOOGLE_OPERATION_BUDGET_MS,
+  GOOGLE_PROBE_MAX_CANDIDATES,
   GOOGLE_RESPONSE_MAX_BYTES,
   GOOGLE_SEARCH_MAX_PAGES,
 } from "./config";
@@ -108,6 +109,82 @@ describe("GoogleAdsClient", () => {
       await expect(client.listAccessibleCustomers(ORGANIZATION, serviceAccountKey())).rejects.toMatchObject({
         reason: "GOOGLE_UNAVAILABLE",
       });
+    });
+  });
+
+  describe("resolveLoginCustomerId", () => {
+    const TARGET = "5556667770";
+
+    function respond(accessible: string[], seen: Record<string, boolean>): ApiHandler {
+      return (call) => {
+        if (call.url.endsWith("customers:listAccessibleCustomers")) return accessibleResponse(...accessible);
+        const candidate = /customers\/(\d{10})\/googleAds:search$/.exec(call.url)?.[1] ?? "";
+        if (seen[candidate] === undefined) return jsonResponse(403, { error: { status: "PERMISSION_DENIED" } });
+        return searchResponse(seen[candidate] ? [{ customerClient: { id: TARGET } }] : []);
+      };
+    }
+
+    it("dùng chính MCC nhập khi service account được thêm trực tiếp, không dò thêm", async () => {
+      handler = respond([ROOT, TARGET], {});
+
+      await expect(client.resolveLoginCustomerId(ORGANIZATION, serviceAccountKey(), TARGET)).resolves.toBe(TARGET);
+
+      expect(apiCalls).toHaveLength(1);
+    });
+
+    it("MCC con: dùng MCC được thêm trực tiếp đầu tiên mà thấy nó, bỏ qua MCC bị từ chối hay không thấy", async () => {
+      handler = respond(["1000000001", "1000000002", ROOT], { "1000000002": false, [ROOT]: true });
+
+      await expect(client.resolveLoginCustomerId(ORGANIZATION, serviceAccountKey(), TARGET)).resolves.toBe(ROOT);
+
+      expect(apiCalls.map((call) => call.headers["login-customer-id"])).toEqual([
+        undefined,
+        "1000000001",
+        "1000000002",
+        ROOT,
+      ]);
+      expect(apiCalls[3]?.body?.query).toContain(`customer_client.id = ${TARGET}`);
+    });
+
+    it("không MCC nào thấy, hoặc không được thêm vào đâu cả, thì GOOGLE_MCC_NOT_ACCESSIBLE", async () => {
+      handler = respond(["1000000001", ROOT], { [ROOT]: false });
+      await expect(client.resolveLoginCustomerId(ORGANIZATION, serviceAccountKey(), TARGET)).rejects.toMatchObject({
+        reason: "GOOGLE_MCC_NOT_ACCESSIBLE",
+      });
+
+      handler = respond([], {});
+      await expect(client.resolveLoginCustomerId(ORGANIZATION, serviceAccountKey(), TARGET)).rejects.toMatchObject({
+        reason: "GOOGLE_MCC_NOT_ACCESSIBLE",
+      });
+    });
+
+    it("lỗi tạm (5xx) khi dò không bị đọc thành 'không thấy'", async () => {
+      handler = (call) =>
+        call.url.endsWith("customers:listAccessibleCustomers")
+          ? accessibleResponse(ROOT)
+          : jsonResponse(500, { error: { status: "INTERNAL" } });
+
+      await expect(client.resolveLoginCustomerId(ORGANIZATION, serviceAccountKey(), TARGET)).rejects.toMatchObject({
+        reason: "GOOGLE_UNAVAILABLE",
+      });
+    });
+
+    it("chỉ dò tối đa GOOGLE_PROBE_MAX_CANDIDATES tài khoản", async () => {
+      const many = Array.from({ length: GOOGLE_PROBE_MAX_CANDIDATES + 5 }, (_, index) => String(2000000000 + index));
+      handler = respond(many, Object.fromEntries(many.map((id) => [id, false])));
+
+      await expect(client.resolveLoginCustomerId(ORGANIZATION, serviceAccountKey(), TARGET)).rejects.toMatchObject({
+        reason: "GOOGLE_MCC_NOT_ACCESSIBLE",
+      });
+
+      expect(apiCalls).toHaveLength(1 + GOOGLE_PROBE_MAX_CANDIDATES);
+    });
+
+    it("mã MCC sai dạng thì từ chối ngay, không gọi mạng", async () => {
+      await expect(client.resolveLoginCustomerId(ORGANIZATION, serviceAccountKey(), "12")).rejects.toMatchObject({
+        reason: "GOOGLE_MCC_NOT_ACCESSIBLE",
+      });
+      expect(apiCalls).toHaveLength(0);
     });
   });
 

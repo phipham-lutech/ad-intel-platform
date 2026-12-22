@@ -1,4 +1,4 @@
-import { GooglePlatformError, normalizeCustomerId } from "@adintel/platform-clients";
+import { GOOGLE_TREE_MAX_LEVEL, GooglePlatformError, normalizeCustomerId } from "@adintel/platform-clients";
 import { z } from "zod";
 
 import { guarded, nonBlank, usableAccount } from "../platform-connector";
@@ -10,11 +10,12 @@ import type { GoogleAdsClient, ServiceAccountKey } from "@adintel/platform-clien
 const ORGANIZATION = "adintel";
 const DEFAULT_TOKEN_URI = "https://oauth2.googleapis.com/token";
 
-// UNVERIFIED(SPK-001): customer_client resource names and the level filter follow the Google Ads API docs
+// UNVERIFIED(SPK-001): customer_client resource names follow the Google Ads API docs; the depth cap follows
+// ads-management
 const CUSTOMER_CLIENT_QUERY =
   "SELECT customer_client.id, customer_client.descriptive_name, customer_client.currency_code, " +
   "customer_client.time_zone, customer_client.manager, customer_client.status, customer_client.level " +
-  "FROM customer_client WHERE customer_client.level > 0";
+  `FROM customer_client WHERE customer_client.level <= ${String(GOOGLE_TREE_MAX_LEVEL)}`;
 
 const keyFileSchema = z.object({
   client_email: z.string().min(1),
@@ -50,7 +51,8 @@ export function parseServiceAccountKey(json: string): ServiceAccountKey {
 
 export type GoogleClientFactory = (developerToken: string | undefined) => GoogleAdsClient;
 
-// Validation signs in with the service account and reads the manager (MCC) tree, which doubles as discovery.
+// Validation signs in with the service account, finds the MCC the service account was added to directly (the typed MCC
+// may be a sub-MCC), and reads the manager (MCC) tree under the typed MCC, which doubles as discovery.
 export class GoogleConnector implements PlatformConnector {
   constructor(private readonly clientFor: GoogleClientFactory) {}
 
@@ -62,9 +64,11 @@ export class GoogleConnector implements PlatformConnector {
       const key = parseServiceAccountKey(json);
       const mcc = normalizeCustomerId(secret.login_customer_id ?? "");
       if (mcc === null) throw new GooglePlatformError("GOOGLE_MCC_NOT_ACCESSIBLE");
-      const rows = await this.clientFor(developerToken).search(ORGANIZATION, key, {
+      const ads = this.clientFor(developerToken);
+      const login = await ads.resolveLoginCustomerId(ORGANIZATION, key, mcc);
+      const rows = await ads.search(ORGANIZATION, key, {
         customerId: mcc,
-        loginCustomerId: mcc,
+        loginCustomerId: login,
         query: CUSTOMER_CLIENT_QUERY,
         onRefusal: "GOOGLE_MCC_NOT_ACCESSIBLE",
       });
@@ -82,14 +86,16 @@ export class GoogleConnector implements PlatformConnector {
           timezone: client.timeZone ?? "",
         });
       }
+      const usable = accounts.filter(usableAccount);
+      if (usable.length === 0) throw new GooglePlatformError("GOOGLE_MCC_EMPTY");
       return {
         storedSecret: {
           service_account_json: json,
-          login_customer_id: mcc,
+          login_customer_id: login,
           ...(developerToken === undefined ? {} : { developer_token: developerToken }),
         },
-        meta: { login_customer_id: mcc, client_email: key.clientEmail },
-        accounts: accounts.filter(usableAccount),
+        meta: { login_customer_id: login, manager_customer_id: mcc, client_email: key.clientEmail },
+        accounts: usable,
       };
     });
   }
