@@ -28,7 +28,6 @@ import { buildMetaPullHandler } from "./pullers/meta/wiring";
 import { createTiktokPuller, sqlClientOf as tiktokSqlClientOf } from "./pullers/tiktok";
 import { QUEUE_NAMES } from "./runtime/queue-registry";
 import { createWorkerRuntime, type WorkerRuntime } from "./runtime/worker-runtime";
-import { hourlyRetentionDays, loadSchedulerConfig } from "./scheduler/config";
 import { createSchedulerHost, type SchedulerHost, type SchedulerRuntime } from "./scheduler/host";
 import { PgSchedulerStore } from "./scheduler/pg-store";
 
@@ -183,7 +182,6 @@ export function createIngestionHost(observability: WorkersObservability, source:
     sql: sqlClientOf(pool),
     encryptionKey: key,
     logger: clientLogger(observability),
-    hourlyRetentionDays: hourlyRetentionDays(loadSchedulerConfig(source), "google"),
   });
   const tiktok = createTiktokPuller({ sql: tiktokSqlClientOf(pool), encryptionKey: key });
   let closeAdjust: () => Promise<void> = () => Promise.resolve();

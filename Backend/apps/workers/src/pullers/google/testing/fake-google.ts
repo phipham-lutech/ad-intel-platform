@@ -221,6 +221,9 @@ export interface BuildOptions {
   maxPayloadBytes?: number;
 }
 
+// The puller reads by day unless it is given a retention; most specs describe the hourly read, so they get one.
+const HOURLY_FIXTURE_RETENTION_DAYS = 30;
+
 export const DEFAULT_NOW = "2026-12-12T13:30:00Z";
 
 export function buildPuller(options: BuildOptions = {}): BuiltPuller {
@@ -237,7 +240,7 @@ export function buildPuller(options: BuildOptions = {}): BuiltPuller {
     secrets: readableSecrets,
     fetch: google.fetch,
     now: () => nowMs,
-    ...(options.hourlyRetentionDays === undefined ? {} : { hourlyRetentionDays: options.hourlyRetentionDays }),
+    hourlyRetentionDays: options.hourlyRetentionDays ?? HOURLY_FIXTURE_RETENTION_DAYS,
     ...(options.maxPayloadBytes === undefined ? {} : { maxPayloadBytes: options.maxPayloadBytes }),
   });
   return { handler, google, store, harness };

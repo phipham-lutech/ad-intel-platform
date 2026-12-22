@@ -1,3 +1,4 @@
+import { DEFAULT_HOURLY_RETENTION_DAYS } from "./delivery";
 import {
   ADS_ROOT,
   CUSTOMER,
@@ -207,6 +208,18 @@ describe("Google delivery by Lookback Tier", () => {
     const result = await handler(pullData(), harness.context());
     expect(result).toMatchObject({ tier: "hot", hours: hoursUpTo(9) });
     expect(google.adsCalls[0]?.query).toContain("segments.date BETWEEN '2026-12-12' AND '2026-12-12'");
+  });
+
+  it("pulls today as one day, without segments.hour, when Google has no hour at the ad level", async () => {
+    const { handler, harness, google, store } = buildPuller({
+      nowIso: "2026-12-12T03:10:00Z",
+      hourlyRetentionDays: DEFAULT_HOURLY_RETENTION_DAYS,
+    });
+    const result = await handler(pullData(), harness.context());
+    expect(result).toMatchObject({ tier: "hot", granularity: "daily", hours: [0] });
+    expect(google.adsCalls[0]?.query).not.toContain("segments.hour");
+    expect(google.adsCalls[0]?.query).toContain("segments.date = '2026-12-12'");
+    expect(store.events[0]).toMatchObject({ input: { hours: [0], hourlyUnavailable: true } });
   });
 
   it("keeps the last day of the first week on Hot", async () => {
