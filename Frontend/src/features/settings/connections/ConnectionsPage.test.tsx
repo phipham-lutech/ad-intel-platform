@@ -93,7 +93,33 @@ describe("settings connections", () => {
     await confirmStepUp(user);
     const alert = await within(drawer).findByRole("alert");
     expect(alert).toHaveTextContent("Nền tảng từ chối credential này");
-    expect(alert).toHaveTextContent("Mã lỗi nền tảng: 190");
+    expect(alert).toHaveTextContent("Mã lỗi nền tảng: META_190");
+  });
+
+  it("explains why the platform refused the credential when it names a known reason", async () => {
+    harness.server.use(
+      http.post("*/api/v1/credentials", () =>
+        HttpResponse.json(
+          {
+            code: "CREDENTIAL_INVALID",
+            params: { platform: "google", platform_error_code: "GOOGLE_MCC_NOT_ACCESSIBLE" },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    await mountSettings("/settings/connections");
+    const drawer = await openAddDrawer(user);
+    await user.type(within(drawer).getByLabelText("Tên gợi nhớ"), "Meta VN");
+    await user.type(within(drawer).getByLabelText("System User token"), "EAAB-secret");
+    await user.type(within(drawer).getByLabelText("App ID"), "1234567890");
+    await user.type(within(drawer).getByLabelText("App secret"), "s");
+    await user.click(within(drawer).getByRole("button", { name: "Kiểm tra và lưu" }));
+    await confirmStepUp(user);
+    const alert = await within(drawer).findByRole("alert");
+    expect(alert).toHaveTextContent("thêm email service account vào MCC");
+    expect(alert).toHaveTextContent("Mã lỗi nền tảng: GOOGLE_MCC_NOT_ACCESSIBLE");
   });
 
   it("marks the field the API rejects instead of only showing a generic banner", async () => {

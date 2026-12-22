@@ -175,7 +175,7 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
       const invalidField = invalidCredentialField(body);
       if (invalidField !== null) return fail(400, "VALIDATION_FAILED", { field: invalidField });
       if (Object.values(body.secret).some((value) => value.includes(SECRET_REJECTED))) {
-        return fail(422, "CREDENTIAL_INVALID", { platform_code: "190" });
+        return fail(422, "CREDENTIAL_INVALID", { platform: "meta", platform_error_code: "META_190" });
       }
       const created: Schemas["Credential"] = {
         id: nextId(),
@@ -197,7 +197,7 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
       const invalidField = invalidCredentialField(body);
       if (invalidField !== null) return fail(400, "VALIDATION_FAILED", { field: invalidField });
       if (Object.values(body.secret).some((value) => value.includes(SECRET_REJECTED))) {
-        return fail(422, "CREDENTIAL_INVALID", { platform_code: "190" });
+        return fail(422, "CREDENTIAL_INVALID", { platform: "meta", platform_error_code: "META_190" });
       }
       const index = credentials.findIndex((row) => row.id === params["id"]);
       const current = credentials[index];

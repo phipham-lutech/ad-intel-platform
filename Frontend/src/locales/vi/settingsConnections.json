@@ -21,7 +21,19 @@
       "error": "Lỗi",
       "disabled": "Đã tắt"
     },
-    "errorCode": "Mã lỗi nền tảng: {{code}}"
+    "errorCode": "Mã lỗi nền tảng: {{code}}",
+    "reasons": {
+      "GOOGLE_KEY_INVALID": "Tệp khoá service account không đúng định dạng. Dán lại nguyên tệp JSON tải từ Google Cloud (cần có client_email và private_key).",
+      "GOOGLE_KEY_REJECTED": "Google từ chối cấp quyền bằng khoá service account này. Khoá có thể đã bị xoá hoặc vô hiệu; tạo khoá mới rồi dán lại.",
+      "GOOGLE_MCC_NOT_ACCESSIBLE": "Google không cho service account đọc MCC này. Kiểm tra MCC ID, thêm email service account vào MCC, và chắc chắn Google Ads API đã bật, developer token hợp lệ.",
+      "TIKTOK_APP_REJECTED": "TikTok từ chối App ID hoặc App secret. Kiểm tra lại cặp giá trị này.",
+      "TIKTOK_AUTH_CODE_REJECTED": "TikTok từ chối auth_code. Mã chỉ dùng được một lần và hết hạn nhanh; lấy mã mới rồi thử lại.",
+      "TIKTOK_TOKEN_REJECTED": "TikTok từ chối access token này. Cấp lại token rồi thử lại.",
+      "ADJUST_TOKEN_REJECTED": "Adjust từ chối API token này. Kiểm tra token còn hiệu lực và đúng tài khoản.",
+      "ADJUST_REQUEST_REJECTED": "Adjust từ chối yêu cầu kiểm tra. Kiểm tra API token và quyền của token.",
+      "HTTP_401": "Nhà cung cấp trả 401: key sai hoặc đã bị thu hồi.",
+      "HTTP_403": "Nhà cung cấp trả 403: key không có quyền thực hiện thao tác này."
+    }
   },
   "providers": {
     "meta": "Meta",

@@ -25,7 +25,7 @@ const LLM_PROVIDERS: ReadonlySet<CredentialProvider> = new Set(["gemini", "opena
 
 const platformCode = (error: unknown): string | null => {
   if (!(error instanceof ApiError)) return null;
-  const code = error.params["platform_code"];
+  const code = error.params["platform_error_code"];
   return typeof code === "string" || typeof code === "number" ? String(code) : null;
 };
 
@@ -71,6 +71,7 @@ export function CredentialDrawer({ open, onOpenChange, existing, stepUp }: Crede
   };
 
   const code = platformCode(submitError);
+  const reason = code ? t(`credentials.reasons.${code}`, { defaultValue: "" }) : "";
   const rejectedField = serverFieldError(submitError);
   const rejected = t("form.errors.rejected");
 
@@ -151,6 +152,7 @@ export function CredentialDrawer({ open, onOpenChange, existing, stepUp }: Crede
         {submitError ? (
           <div role="alert" className="rounded-control bg-destructive-soft px-3 py-2 text-table text-destructive">
             <p>{errorMessage(t, submitError)}</p>
+            {code && reason ? <p className="mt-1">{reason}</p> : null}
             {code ? <p className="mt-1 font-mono text-caption">{t("credentials.errorCode", { code })}</p> : null}
           </div>
         ) : null}
