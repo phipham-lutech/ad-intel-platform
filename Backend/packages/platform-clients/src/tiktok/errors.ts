@@ -4,6 +4,7 @@ export const TIKTOK_FAILURE_REASONS = [
   "TIKTOK_APP_REJECTED",
   "TIKTOK_AUTH_CODE_REJECTED",
   "TIKTOK_TOKEN_REJECTED",
+  "TIKTOK_NO_ADVERTISERS",
   "TIKTOK_UNAVAILABLE",
 ] as const;
 export type TiktokFailureReason = (typeof TIKTOK_FAILURE_REASONS)[number];
@@ -13,6 +14,7 @@ const MESSAGE_BY_REASON: Readonly<Record<TiktokFailureReason, string>> = {
   TIKTOK_APP_REJECTED: "TikTok từ chối app id hoặc secret.",
   TIKTOK_AUTH_CODE_REJECTED: "TikTok từ chối mã uỷ quyền (sai, đã dùng hoặc hết hạn).",
   TIKTOK_TOKEN_REJECTED: "TikTok từ chối access token (sai hoặc đã bị thu hồi).",
+  TIKTOK_NO_ADVERTISERS: "Token này không thấy advertiser nào trên TikTok.",
   TIKTOK_UNAVAILABLE: "TikTok không phản hồi hoặc trả dữ liệu không dùng được.",
 };
 
@@ -22,6 +24,7 @@ const CODE_BY_REASON: Readonly<Record<TiktokFailureReason, TiktokErrorCode>> = {
   TIKTOK_APP_REJECTED: "UNPROCESSABLE",
   TIKTOK_AUTH_CODE_REJECTED: "UNPROCESSABLE",
   TIKTOK_TOKEN_REJECTED: "UNPROCESSABLE",
+  TIKTOK_NO_ADVERTISERS: "UNPROCESSABLE",
   TIKTOK_UNAVAILABLE: "UPSTREAM",
 };
 
@@ -32,7 +35,7 @@ export interface TiktokPlatformErrorOptions {
   readonly note?: string;
 }
 
-// Lỗi từ nền tảng TikTok đã quy về `reason` miền: ba reason đầu là lỗi người dùng sửa được, `TIKTOK_UNAVAILABLE` là
+// Lỗi từ nền tảng TikTok đã quy về `reason` miền: bốn reason đầu là lỗi người dùng sửa được, `TIKTOK_UNAVAILABLE` là
 // lỗi hệ ngoài.
 export class TiktokPlatformError extends DomainError {
   readonly code: TiktokErrorCode;

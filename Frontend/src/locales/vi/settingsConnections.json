@@ -28,6 +28,7 @@
       "GOOGLE_MCC_NOT_ACCESSIBLE": "Service account không thấy MCC này, kể cả qua các MCC nó được thêm trực tiếp. Kiểm tra MCC ID, thêm email service account vào MCC (hoặc MCC cha), và chắc chắn Google Ads API đã bật, developer token hợp lệ.",
       "GOOGLE_MCC_EMPTY": "MCC này không có tài khoản quảng cáo nào dưới nó (MCC con không tính). Kiểm tra lại MCC ID, hoặc thêm tài khoản quảng cáo vào MCC rồi thử lại.",
       "TIKTOK_APP_REJECTED": "TikTok từ chối App ID hoặc App secret. Kiểm tra lại cặp giá trị này.",
+      "TIKTOK_NO_ADVERTISERS": "Token này không thấy advertiser nào. Cấp quyền cho ít nhất một Ad Account khi uỷ quyền app rồi lấy auth_code mới.",
       "TIKTOK_AUTH_CODE_REJECTED": "TikTok từ chối auth_code. Mã chỉ dùng được một lần và hết hạn nhanh; lấy mã mới rồi thử lại.",
       "TIKTOK_TOKEN_REJECTED": "TikTok từ chối access token này. Cấp lại token rồi thử lại.",
       "ADJUST_TOKEN_REJECTED": "Adjust từ chối API token này. Kiểm tra token còn hiệu lực và đúng tài khoản.",
