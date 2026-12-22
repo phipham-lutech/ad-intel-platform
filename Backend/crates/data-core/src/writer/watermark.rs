@@ -105,10 +105,10 @@ pub(super) async fn mark_suspect(
         }
         let (dates, hours) = slot_arrays(slots);
         sqlx::query(
-            "UPDATE ingestion_watermarks m SET suspect = $7, suspect_checked_at = $8 \
-             FROM unnest($4::date[], $5::smallint[]) AS s(d, h) \
-             WHERE m.source = $1 AND m.account_ref = $2 AND m.kind = $6 \
-               AND m.reporting_date = s.d AND m.reporting_hour = s.h AND m.suspect IS DISTINCT FROM $7",
+            "UPDATE ingestion_watermarks m SET suspect = $6, suspect_checked_at = $7 \
+             FROM unnest($3::date[], $4::smallint[]) AS s(d, h) \
+             WHERE m.source = $1 AND m.account_ref = $2 AND m.kind = $5 \
+               AND m.reporting_date = s.d AND m.reporting_hour = s.h AND m.suspect IS DISTINCT FROM $6",
         )
         .bind(stamp.source)
         .bind(stamp.ad_account_id.to_string())

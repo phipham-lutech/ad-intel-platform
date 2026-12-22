@@ -292,6 +292,57 @@ async fn a_pull_back_to_normal_releases_the_hold_and_writes() {
     world.done().await;
 }
 
+async fn suspect_of(db: &TestDb, day: &str, hour: i16) -> Option<(bool, bool)> {
+    sqlx::query_as(
+        "SELECT suspect, suspect_checked_at IS NOT NULL FROM ingestion_watermarks \
+         WHERE reporting_date = $1::date AND reporting_hour = $2 AND kind = 'delivery'",
+    )
+    .bind(day)
+    .bind(hour)
+    .fetch_optional(&db.pool)
+    .await
+    .unwrap()
+}
+
+// Regression: mark_suspect numbered its placeholders against another order than its binds, so the hours array landed
+// where a date[] was cast and every write failed with "cannot cast type smallint[] to date[]".
+#[tokio::test]
+async fn an_hour_a_rule_fired_on_is_marked_suspect_and_a_later_clean_pull_clears_the_mark() {
+    let Some(world) = world().await else { return };
+    assert_eq!(
+        suspect_of(&world.db, "2026-12-12", 10).await,
+        Some((false, true)),
+        "a write with no finding is checked and clean"
+    );
+
+    pull(
+        &world,
+        "spike",
+        AFTER_HOUR_10,
+        vec![fact("ad-1", "2026-12-12", 10, "400")],
+    )
+    .await;
+    assert_eq!(
+        suspect_of(&world.db, "2026-12-12", 10).await,
+        Some((true, true)),
+        "a rule fired on the hour"
+    );
+
+    pull(
+        &world,
+        "normal",
+        "2026-12-12T11:45:00+07:00",
+        vec![fact("ad-1", "2026-12-12", 10, "104")],
+    )
+    .await;
+    assert_eq!(
+        suspect_of(&world.db, "2026-12-12", 10).await,
+        Some((false, true)),
+        "the later clean pull clears the mark"
+    );
+    world.done().await;
+}
+
 #[tokio::test]
 async fn link_clicks_falling_more_than_eighty_percent_while_spend_flows_hold_a_finished_hour() {
     let Some(world) = world().await else { return };

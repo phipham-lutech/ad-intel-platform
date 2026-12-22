@@ -25,6 +25,7 @@ import {
 } from "./pullers/ads-management";
 import { createGooglePuller, sqlClientOf } from "./pullers/google";
 import { buildMetaPullHandler } from "./pullers/meta/wiring";
+import { createTiktokPuller, sqlClientOf as tiktokSqlClientOf } from "./pullers/tiktok";
 import { QUEUE_NAMES } from "./runtime/queue-registry";
 import { createWorkerRuntime, type WorkerRuntime } from "./runtime/worker-runtime";
 import { hourlyRetentionDays, loadSchedulerConfig } from "./scheduler/config";
@@ -184,6 +185,7 @@ export function createIngestionHost(observability: WorkersObservability, source:
     logger: clientLogger(observability),
     hourlyRetentionDays: hourlyRetentionDays(loadSchedulerConfig(source), "google"),
   });
+  const tiktok = createTiktokPuller({ sql: tiktokSqlClientOf(pool), encryptionKey: key });
   let closeAdjust: () => Promise<void> = () => Promise.resolve();
   const startEnrichmentQueue = (sql: PgPool): Worker => {
     const enrichmentLogger = observability.logger.child({ component: "enrichment" });
@@ -215,7 +217,7 @@ export function createIngestionHost(observability: WorkersObservability, source:
       const workers = await startPullQueues(
         runtime,
         scheduler,
-        { meta, google },
+        { meta, google, tiktok },
         { "structure-sync": { [CREATIVE_IDENTITY_JOB]: creativeIdentity } },
       );
       await scheduleCreativeIdentity(runtime);
