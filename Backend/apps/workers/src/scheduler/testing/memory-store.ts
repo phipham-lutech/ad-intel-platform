@@ -25,7 +25,6 @@ interface MemoryAccount {
   credentialId: string | null;
   lastSeenSpendAt: Date | null;
   inactive?: boolean;
-  idle?: boolean;
 }
 
 interface MemoryCredential extends DiscoveryCredential {
@@ -82,8 +81,6 @@ export class MemorySchedulerStore implements SchedulerStore {
     credentialId: string | null;
     // The platform reports the account disabled, suspended or closed.
     inactive?: boolean;
-    // No Spend for a while after its backfill: slow lane only (counts only when idle detection is on).
-    idle?: boolean;
   }): TrackedAccount {
     this.accounts.set(init.id, { ...init, name: init.externalId, lastSeenSpendAt: null });
     return { id: init.id, platform: init.platform, externalId: init.externalId, credentialId: init.credentialId ?? "" };
@@ -109,7 +106,7 @@ export class MemorySchedulerStore implements SchedulerStore {
     return this.alerts.filter((alert) => alert.kind === kind && alert.status === "open");
   }
 
-  trackedAccounts(idleAfterDays = 0): Promise<TrackedAccount[]> {
+  trackedAccounts(): Promise<TrackedAccount[]> {
     const tracked: TrackedAccount[] = [];
     for (const account of this.accounts.values()) {
       const credential = account.credentialId === null ? undefined : this.credentials.get(account.credentialId);
@@ -119,7 +116,6 @@ export class MemorySchedulerStore implements SchedulerStore {
           platform: account.platform,
           externalId: account.externalId,
           credentialId: credential.id,
-          ...(idleAfterDays > 0 ? { idle: account.idle === true } : {}),
         });
       }
     }

@@ -11,12 +11,6 @@ describe("loadSchedulerConfig", () => {
     expect(GAP_WINDOW_DAYS).toBe(30);
   });
 
-  it("turns an account idle after 14 days without Spend, and 0 turns the slow lane off", () => {
-    expect(loadSchedulerConfig({}).idleAfterDays).toBe(14);
-    expect(loadSchedulerConfig({ SCHEDULER_IDLE_AFTER_DAYS: "30" }).idleAfterDays).toBe(30);
-    expect(loadSchedulerConfig({ SCHEDULER_IDLE_AFTER_DAYS: "0" }).idleAfterDays).toBe(0);
-  });
-
   it("reads every setting from the environment", () => {
     const config = loadSchedulerConfig({
       SCHEDULER_GAP_GRACE_MINUTES: "45",

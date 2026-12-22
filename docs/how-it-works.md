@@ -234,10 +234,8 @@ sequenceDiagram
   `CLOSED`). Account mà key mới không còn liệt kê được đánh dấu `NOT_LISTED`. Xoay key lần nữa, account liệt kê lại và
   hoạt động thì tự chạy lại; cờ `is_tracked` của admin không bị đổi.
 - "Theo dõi tất cả" bỏ qua account inactive.
-- Account đã theo dõi, đã backfill xong nhưng **không có Spend trong `SCHEDULER_IDLE_AFTER_DAYS` ngày** (mặc định 14, `0` là
-  tắt) rời nhịp 15 phút của `delivery-hot`, chỉ vào ở nhịp đầu của mỗi 6 giờ; `delivery-stabilize` và `structure-sync`
-  giữ nguyên. `gap-recovery` bỏ qua account idle. Có Spend trở lại thì tự vào lại nhịp 15 phút (danh sách có Spend được
-  nhớ 30 phút).
+
+Mọi account đang hoạt động đều được kéo đủ nhịp, kể cả khi vài ngày chưa có Spend: đội khách hàng cần số liệu tươi nhất.
 
 Ý tưởng "tier": số liệu **càng mới càng hay đổi** nên kéo dày; số liệu cũ ổn định hơn nên kéo thưa. Sau
 `cohort_max_window_days` (mặc định 60) số liệu thành **Finalized** và không kéo nữa.

@@ -8,7 +8,7 @@ import { runGapRecovery, type GapRecoveryReport } from "./gap-recovery";
 import { runReconciliation, type ReconcileReport } from "./reconcile";
 import { structureJob } from "./pull-jobs";
 import { reportingDateOf } from "./reporting-time";
-import { planTierJobs, tierCarriesCountry, tierCarriesIdle, type TierQueue } from "./tiers";
+import { planTierJobs, tierCarriesCountry, type TierQueue } from "./tiers";
 
 import type { SchedulerConfig } from "./config";
 import type { JobSink } from "./pull-jobs";
@@ -76,12 +76,9 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
   const gapDeps = { store: deps.store, sink: deps.sink, config: deps.config, now };
 
   const runTier = async (queue: TierQueue): Promise<TierReport> => {
-    const accounts = await deps.store.trackedAccounts(deps.config.idleAfterDays);
+    const accounts = await deps.store.trackedAccounts();
     const nowMs = now();
-    const jobs = planTierJobs(queue, accounts, reportingDateOf(nowMs), {
-      country: tierCarriesCountry(queue, nowMs),
-      idle: tierCarriesIdle(queue, nowMs),
-    });
+    const jobs = planTierJobs(queue, accounts, reportingDateOf(nowMs), { country: tierCarriesCountry(queue, nowMs) });
     if (jobs.length > 0) {
       await deps.sink.enqueue(jobs);
     }

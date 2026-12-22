@@ -18,27 +18,16 @@ export function tierCarriesCountry(queue: TierQueue, nowMs: number): boolean {
   return queue === "delivery-stabilize";
 }
 
-const IDLE_HOT_PERIOD_MS = 6 * HOUR_MS;
-
-// An idle account (tracked, no Spend for a while) leaves the 15 minute hot tick and is let in on the first tick of
-// every 6 hours instead, so spend that starts again is seen within hours. Stabilization and structure stay as they are.
-export function tierCarriesIdle(queue: TierQueue, nowMs: number): boolean {
-  return queue !== "delivery-hot" || nowMs % IDLE_HOT_PERIOD_MS < HOT_TICK_MS;
-}
-
 export function planTierJobs(
   queue: TierQueue,
   accounts: readonly TrackedAccount[],
   today: string,
-  options: { country?: boolean; idle?: boolean } = {},
+  options: { country?: boolean } = {},
 ): PullJobSpec[] {
   const jobs: PullJobSpec[] = [];
   for (const account of accounts) {
     if (queue === "structure-sync") {
       jobs.push(structureJob(account, today));
-      continue;
-    }
-    if (queue === "delivery-hot" && account.idle === true && options.idle === false) {
       continue;
     }
     const tier = queue === "delivery-hot" ? "hot" : "stabilization";
