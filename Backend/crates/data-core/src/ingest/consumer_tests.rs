@@ -97,12 +97,17 @@ struct RecordingSink {
     delay_ms: AtomicUsize,
     in_flight: AtomicUsize,
     max_in_flight: AtomicUsize,
+    hang_account: Mutex<Option<String>>,
 }
 
 #[async_trait]
 impl BatchSink for RecordingSink {
     async fn write(&self, batch: &NormalizedBatch) -> Result<(), SinkError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
+        let hangs = self.hang_account.lock().unwrap().clone();
+        if hangs.as_deref() == Some(batch.message.account_id.as_str()) {
+            std::future::pending::<()>().await;
+        }
         let now = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
         self.max_in_flight.fetch_max(now, Ordering::SeqCst);
         let delay = self.delay_ms.load(Ordering::SeqCst);
@@ -130,6 +135,20 @@ fn harness(fx: StaticFx, max_deliveries: u32) -> Harness {
 }
 
 fn harness_sized(fx: StaticFx, max_deliveries: u32, concurrency: usize) -> Harness {
+    harness_timed(
+        fx,
+        max_deliveries,
+        concurrency,
+        ConsumerSettings::default().message_timeout,
+    )
+}
+
+fn harness_timed(
+    fx: StaticFx,
+    max_deliveries: u32,
+    concurrency: usize,
+    message_timeout: std::time::Duration,
+) -> Harness {
     let bus = Arc::new(MemoryBus::new());
     let objects = Arc::new(MemoryObjects::default());
     let sink = Arc::new(RecordingSink::default());
@@ -160,6 +179,7 @@ fn harness_sized(fx: StaticFx, max_deliveries: u32, concurrency: usize) -> Harne
         block: std::time::Duration::from_millis(1),
         claim_min_idle: std::time::Duration::from_millis(1),
         max_deliveries,
+        message_timeout,
         ..ConsumerSettings::default()
     };
     let bus_dyn: Arc<dyn StreamBus> = bus.clone();
@@ -593,4 +613,48 @@ async fn one_failing_message_does_not_hold_back_the_other_accounts() {
     let stats = h.consumer.tick().await.unwrap();
     assert_eq!((stats.dead_lettered, stats.acked), (1, 1));
     assert_eq!(h.bus.acked(), vec![good]);
+}
+
+#[tokio::test]
+async fn a_message_that_hangs_is_left_pending_and_does_not_hold_back_the_other_accounts() {
+    let h = harness_timed(StaticFx::new(), 5, 4, std::time::Duration::from_millis(150));
+    *h.sink.hang_account.lock().unwrap() = Some("act_1".to_owned());
+    let stuck = h.publish(
+        "act_1",
+        "2026-12-12",
+        &rows(&[("ad1", "2026-12-12", 1, "1", Some("USD"))]),
+    );
+    let fine = h.publish(
+        "act_2",
+        "2026-12-12",
+        &rows(&[("ad1", "2026-12-12", 1, "1", Some("USD"))]),
+    );
+    let started = std::time::Instant::now();
+    let stats = h.consumer.tick().await.unwrap();
+    assert_eq!((stats.acked, stats.left_pending, stats.dead_lettered), (1, 1, 0));
+    assert_eq!(h.bus.acked(), vec![fine]);
+    assert!(!h.bus.acked().contains(&stuck));
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(2),
+        "{:?}",
+        started.elapsed()
+    );
+}
+
+#[tokio::test]
+async fn a_message_that_keeps_hanging_is_dead_lettered_by_the_delivery_limit() {
+    let h = harness_timed(StaticFx::new(), 2, 1, std::time::Duration::from_millis(50));
+    *h.sink.hang_account.lock().unwrap() = Some("act_1".to_owned());
+    h.publish(
+        "act_1",
+        "2026-12-12",
+        &rows(&[("ad1", "2026-12-12", 1, "1", Some("USD"))]),
+    );
+    for _ in 0..5 {
+        h.bus.make_pending_idle();
+        h.consumer.tick().await.unwrap();
+    }
+    let letters = h.bus.dead_letters();
+    assert_eq!(letters.len(), 1);
+    assert_eq!(letters[0].1.code, reason::MAX_DELIVERIES_EXCEEDED);
 }

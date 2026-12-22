@@ -78,6 +78,7 @@ impl IngestRuntime {
             claim_min_idle: config.claim_min_idle,
             max_deliveries: config.max_deliveries,
             max_transient: config.max_transient,
+            message_timeout: config.message_timeout,
         };
         let consumer = Consumer::new(bus, pipeline, sink, settings);
         consumer.ensure_group().await.map_err(RuntimeError::Stream)?;

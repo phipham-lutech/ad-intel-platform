@@ -21,6 +21,9 @@ pub struct ConsumerSettings {
     // Transient failures (platform, storage or writer outages) allowed per message before it is dead-lettered. Much
     // larger than max_deliveries, because an outage that clears on its own must not cost the data.
     pub max_transient: u32,
+    // The longest one message may take to download, normalize and write. A message past it is left pending and counts
+    // as a delivery, so one that hangs cannot hold the pass, and every other Ad Account behind it, forever.
+    pub message_timeout: Duration,
 }
 
 impl Default for ConsumerSettings {
@@ -32,6 +35,7 @@ impl Default for ConsumerSettings {
             claim_min_idle: Duration::from_secs(30),
             max_deliveries: 10,
             max_transient: 200,
+            message_timeout: Duration::from_secs(60),
         }
     }
 }
@@ -172,6 +176,11 @@ impl Consumer {
     }
 }
 
+enum Failure {
+    Process(ProcessError),
+    Sink(SinkError),
+}
+
 impl Core {
     async fn handle(&self, entry: StreamEntry, stats: &mut TickStats) {
         // A message that has only failed transiently is governed by the transient budget, not by delivery_count:
@@ -191,17 +200,28 @@ impl Core {
             self.dead_letter(&entry, rejection, stats).await;
             return;
         };
-        match self.pipeline.process(payload).await {
-            Ok(batch) => match self.sink.write(&batch).await {
-                Ok(()) => self.ack(&entry, stats).await,
-                Err(SinkError::Rejected(detail)) => {
-                    self.dead_letter(&entry, Rejection::new(reason::SINK_REJECTED, detail), stats)
-                        .await;
-                }
-                Err(SinkError::Transient(detail)) => self.transient(&entry, "writer", &detail, stats).await,
-            },
-            Err(ProcessError::Rejected(rejection)) => self.dead_letter(&entry, rejection, stats).await,
-            Err(ProcessError::Transient(transient)) => {
+        let work = async {
+            let batch = self.pipeline.process(payload).await.map_err(Failure::Process)?;
+            self.sink.write(&batch).await.map_err(Failure::Sink)
+        };
+        match tokio::time::timeout(self.settings.message_timeout, work).await {
+            Err(_) => {
+                let detail = format!("no answer after {} seconds", self.settings.message_timeout.as_secs());
+                tracing::error!(id = %entry.id, delivery = entry.delivery_count, detail, "message timed out");
+                self.leave_pending(&entry, "timeout", &detail, stats);
+            }
+            Ok(Ok(())) => self.ack(&entry, stats).await,
+            Ok(Err(Failure::Sink(SinkError::Rejected(detail)))) => {
+                self.dead_letter(&entry, Rejection::new(reason::SINK_REJECTED, detail), stats)
+                    .await;
+            }
+            Ok(Err(Failure::Sink(SinkError::Transient(detail)))) => {
+                self.transient(&entry, "writer", &detail, stats).await;
+            }
+            Ok(Err(Failure::Process(ProcessError::Rejected(rejection)))) => {
+                self.dead_letter(&entry, rejection, stats).await;
+            }
+            Ok(Err(Failure::Process(ProcessError::Transient(transient)))) => {
                 self.transient(&entry, transient.stage, &transient.detail, stats).await;
             }
         }
