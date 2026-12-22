@@ -44,6 +44,13 @@ export function usableAccount(account: DiscoveredAccount): boolean {
   return account.externalId !== "" && CURRENCY.test(account.currency) && account.timezone !== "";
 }
 
+// TikTok's numeric code is what tells an expired auth_code from an outage, so it travels with the reason.
+function unavailableCodeOf(error: GooglePlatformError | TiktokPlatformError | AdjustPlatformError): string {
+  return error instanceof TiktokPlatformError && error.tiktokCode !== undefined
+    ? `TIKTOK_${String(error.tiktokCode)}`
+    : error.reason;
+}
+
 // Turns a client error into one of our two outcomes. A client error that is not a DomainError is a bug and propagates.
 export function translateClientFailure(provider: Provider, error: unknown): Error {
   if (error instanceof CredentialRejectedError || error instanceof PlatformUnavailableError) return error;
@@ -51,7 +58,7 @@ export function translateClientFailure(provider: Provider, error: unknown): Erro
     const rejected = error.kind === "AUTH" || error.kind === "PERMANENT";
     return rejected
       ? new CredentialRejectedError(provider, `META_${String(error.metaCode ?? error.httpStatus)}`)
-      : new PlatformUnavailableError(provider);
+      : new PlatformUnavailableError(provider, `META_${String(error.metaCode ?? error.httpStatus)}`);
   }
   if (
     error instanceof GooglePlatformError ||
@@ -60,7 +67,7 @@ export function translateClientFailure(provider: Provider, error: unknown): Erro
   ) {
     return error.code === "UNPROCESSABLE"
       ? new CredentialRejectedError(provider, error.reason)
-      : new PlatformUnavailableError(provider);
+      : new PlatformUnavailableError(provider, unavailableCodeOf(error));
   }
   if (error instanceof DomainError) return new PlatformUnavailableError(provider);
   return error instanceof Error ? error : new Error(String(error));
