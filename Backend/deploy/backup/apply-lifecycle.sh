@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Applies the R2 lifecycle rules: Raw Payload objects expire after RAW_RETENTION_DAYS (180, spec 9.4) and database
+# Applies the R2 lifecycle rules: Raw Payload objects expire after RAW_RETENTION_DAYS (60, spec 9.4) and database
 # backups after BACKUP_RETENTION_DAYS. Idempotent. Applying needs an R2 token with bucket administration rights,
 # given as R2_ADMIN_ACCESS_KEY_ID and R2_ADMIN_SECRET_ACCESS_KEY (never stored in the env file).
 # `--print raw|backup` only prints.
@@ -16,7 +16,7 @@ positive_integer() {
   fi
 }
 
-RAW_DAYS="${RAW_RETENTION_DAYS:-180}"
+RAW_DAYS="${RAW_RETENTION_DAYS:-60}"
 BACKUP_DAYS="${BACKUP_RETENTION_DAYS:-30}"
 positive_integer RAW_RETENTION_DAYS "$RAW_DAYS"
 positive_integer BACKUP_RETENTION_DAYS "$BACKUP_DAYS"

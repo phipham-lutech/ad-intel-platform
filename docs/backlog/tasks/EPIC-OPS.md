@@ -56,7 +56,7 @@ CI, log/metrics, triển khai VPS.
 **Trong phạm vi:**
 - Dockerfile api, workers, data-core, frontend (static)
 - compose.prod.yml + Caddy
-- pg_dump hằng ngày lên R2_BUCKET_BACKUP; lifecycle Raw Payload 180 ngày
+- pg_dump hằng ngày lên R2_BUCKET_BACKUP; lifecycle Raw Payload 60 ngày
 - Runbook rollback
 
 **Ngoài phạm vi:** Chọn nhà cung cấp VPS

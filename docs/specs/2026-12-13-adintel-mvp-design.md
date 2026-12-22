@@ -514,7 +514,7 @@ khung này.
 ### 9.4 Lưu trữ
 
 - Fact giữ trong Postgres tối thiểu 13 tháng **[Builder call]**; partition cũ hơn có thể detach sau (Phase 2).
-- Raw Payload trên R2 giữ 180 ngày (lifecycle rule) **[Builder call]**.
+- Raw Payload trên R2 giữ 60 ngày (lifecycle rule) **[Builder call]**.
 - `ai_runs` giữ 90 ngày.
 
 ### 9.5 Port từ ads-management

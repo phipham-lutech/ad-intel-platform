@@ -215,7 +215,7 @@ services:
       R2_BUCKET_BACKUP: ${R2_BUCKET_BACKUP:?}
       BACKUP_TIME: ${BACKUP_TIME:-03:30}
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
-      RAW_RETENTION_DAYS: ${RAW_RETENTION_DAYS:-180}
+      RAW_RETENTION_DAYS: ${RAW_RETENTION_DAYS:-60}
     volumes:
       - backup-spool:/spool
     depends_on:

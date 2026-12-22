@@ -124,7 +124,7 @@ flowchart TB
 | **data-core** | Rust (Axum, sqlx, tokio)        | Đọc `ingest.raw`, chuẩn hóa, chặn bất thường, ghi fact, rollup, Evaluation, Lift, Evidence Pack, Cost Export                                       | Không gọi Ad Platform                |
 | **Postgres**  | Postgres 17                     | Lưu mọi dữ liệu (fact, evaluation, cấu hình, user)                                                                                                 |                                      |
 | **Redis**     | Redis 7                         | Session, hàng đợi BullMQ, stream `ingest.raw` và `events`, khóa chống chạy trùng                                                                   |                                      |
-| **R2**        | Cloudflare R2                   | Lưu phản hồi gốc (Raw Payload) nén zstd, giữ 180 ngày                                                                                              |                                      |
+| **R2**        | Cloudflare R2                   | Lưu phản hồi gốc (Raw Payload) nén zstd, giữ 60 ngày                                                                                               |                                      |
 
 Vì sao có hai ngôn ngữ? TypeScript hợp với việc gọi API bên ngoài, giao diện, đăng nhập. Rust hợp với việc tính toán và
 ghi hàng triệu dòng, và quan trọng hơn là **một nơi duy nhất chứa công thức**. Hai bên nói chuyện qua Redis Stream và

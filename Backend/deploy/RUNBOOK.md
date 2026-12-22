@@ -177,7 +177,7 @@ trong mạng Docker.
 Định tuyến ở Caddy: `/api/export/*` tới `data-core:8081`; `/api/v1/*` và `/healthz` tới `api:3000`; `/internal/*` trả
 404; mọi đường dẫn còn lại tới `web:8080` (SPA, deep link rơi về `index.html`).
 
-Raw Payload nằm ở bucket R2 `R2_BUCKET_RAW` (hết hạn sau 180 ngày); bản sao lưu Postgres nằm ở bucket riêng
+Raw Payload nằm ở bucket R2 `R2_BUCKET_RAW` (hết hạn sau 60 ngày); bản sao lưu Postgres nằm ở bucket riêng
 `R2_BUCKET_BACKUP`. Hai bucket dùng hai API token khác nhau: token ứng dụng chỉ có quyền trên bucket raw, token backup
 chỉ có quyền trên bucket backup, nên một ứng dụng bị chiếm không xóa được bản sao lưu.
 
@@ -217,9 +217,9 @@ chỉ có quyền trên bucket backup, nên một ứng dụng bị chiếm khô
    ```bash
    R2_ADMIN_ACCESS_KEY_ID=<token quản trị> R2_ADMIN_SECRET_ACCESS_KEY=<secret> bash scripts/deploy.sh lifecycle
    ```
-   Raw Payload hết hạn sau `RAW_RETENTION_DAYS` (180) ngày; backup hết hạn sau `BACKUP_RETENTION_DAYS` (30) ngày. Lệnh
+   Raw Payload hết hạn sau `RAW_RETENTION_DAYS` (60) ngày; backup hết hạn sau `BACKUP_RETENTION_DAYS` (30) ngày. Lệnh
    idempotent. Nếu Cloudflare từ chối thao tác này bằng API S3, đặt cùng quy tắc trong dashboard: R2, chọn bucket,
-   Settings, Object lifecycle rules, "Delete objects" sau 180 ngày với prefix rỗng.
+   Settings, Object lifecycle rules, "Delete objects" sau 60 ngày với prefix rỗng.
 8. **Kiểm tra sau khi dựng.**
    ```bash
    bash scripts/deploy.sh ps                      # mọi dòng ở trạng thái healthy (migrate đã chạy xong nên không hiện)
@@ -354,7 +354,7 @@ Cài mới rồi ghi kết quả của các bước sau; chỉ khi đủ chúng 
       chứng chỉ Let's Encrypt hợp lệ.
 - [ ] `https://<tên miền>/internal/...` trả 404 từ Internet; chỉ cổng 80/443 mở (quét từ máy ngoài).
 - [ ] Backup đầu tiên xuất hiện ở bucket R2 thật; `deploy.sh restore` vào database tạm báo số bảng và migration đúng.
-- [ ] Lifecycle áp được lên R2 thật (qua S3 API hoặc dashboard) và hiện đúng 180 ngày ở bucket raw.
+- [ ] Lifecycle áp được lên R2 thật (qua S3 API hoặc dashboard) và hiện đúng 60 ngày ở bucket raw.
 - [ ] Rollback một bản thử về bản trước, kiểm tra lại `/healthz`.
 - [ ] Hai token R2 tách phạm vi: token ứng dụng không ghi được vào bucket backup (thử `aws s3 cp` bị 403).
 - [ ] Máy chủ vận hành: tường lửa, cập nhật bảo mật tự động, SSH khóa công khai (ngoài phạm vi OPS-003, ghi lại để chủ
