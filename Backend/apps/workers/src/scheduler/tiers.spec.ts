@@ -1,4 +1,4 @@
-import { planTierJobs, tierCarriesCountry, tierCarriesIdle } from "./tiers";
+import { planTierJobs, tierCarriesCountry } from "./tiers";
 import { pullJobDataSchema } from "../runtime/pull-processor";
 import { account } from "./testing/fixtures";
 
@@ -29,29 +29,6 @@ describe("planTierJobs", () => {
       tier: "hot",
       granularity: "hourly",
     });
-  });
-
-  it("keeps an idle account off the hot tick except in the slow slot, and leaves the other tiers alone", () => {
-    const idle = account("meta", "303", { idle: true });
-
-    const busy = planTierJobs("delivery-hot", [meta, idle], today, { idle: false });
-    const slow = planTierJobs("delivery-hot", [meta, idle], today, { idle: true });
-    const stabilize = planTierJobs("delivery-stabilize", [idle], today, { idle: false });
-    const structure = planTierJobs("structure-sync", [idle], today, { idle: false });
-
-    expect(new Set(busy.map((job) => job.data.accountId))).toEqual(new Set(["101"]));
-    expect(new Set(slow.map((job) => job.data.accountId))).toEqual(new Set(["101", "303"]));
-    expect(stabilize).toHaveLength(23);
-    expect(structure).toHaveLength(1);
-  });
-
-  it("opens the slow slot on the first hot tick of every 6 hours", () => {
-    const sixHours = 6 * 3_600_000;
-
-    expect(tierCarriesIdle("delivery-hot", sixHours * 10)).toBe(true);
-    expect(tierCarriesIdle("delivery-hot", sixHours * 10 + 15 * 60_000)).toBe(false);
-    expect(tierCarriesIdle("delivery-hot", sixHours * 10 + 3 * 3_600_000)).toBe(false);
-    expect(tierCarriesIdle("delivery-stabilize", sixHours * 10 + 3 * 3_600_000)).toBe(true);
   });
 
   it("pushes the delivery of T-8 to T-30 on the stabilization tier (4 hours)", () => {

@@ -25,10 +25,7 @@ export interface GapRecoveryReport {
 export async function runGapRecovery(deps: GapRecoveryDeps): Promise<GapRecoveryReport> {
   const nowMs = deps.now();
   const today = reportingDateOf(nowMs);
-  // An idle account has no Spend, so a missing hour on it costs nothing; it is pulled on the slow lane instead.
-  const accounts = (await deps.store.trackedAccounts(deps.config.idleAfterDays)).filter(
-    (account) => account.idle !== true,
-  );
+  const accounts = await deps.store.trackedAccounts();
   if (accounts.length === 0) {
     return { gapHours: 0, jobs: 0 };
   }

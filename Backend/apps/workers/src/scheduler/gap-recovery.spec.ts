@@ -181,21 +181,4 @@ describe("runGapRecovery", () => {
     expect(await run(store, sink)).toEqual({ gapHours: 0, jobs: 0 });
     expect(sink.jobs).toEqual([]);
   });
-
-  it("leaves an idle Ad Account to the slow lane instead of chasing its missing hours", async () => {
-    const store = new MemorySchedulerStore();
-    store.addCredential(CREDENTIAL, "meta");
-    store.addAccount({
-      id: "acc-idle",
-      platform: "meta",
-      externalId: "act_idle",
-      isTracked: true,
-      credentialId: CREDENTIAL,
-      idle: true,
-    });
-    const sink = new MemoryJobSink();
-
-    expect(await run(store, sink)).toEqual({ gapHours: 0, jobs: 0 });
-    expect(sink.jobs).toEqual([]);
-  });
 });

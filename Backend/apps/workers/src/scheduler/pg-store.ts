@@ -34,51 +34,19 @@ const TRACKED_FROM = `
   JOIN ad_platforms p ON p.code = a.platform_code AND p.is_active
   WHERE ${PULLABLE}`;
 
-const SPENDING_CACHE_MS = 30 * 60_000;
-
 function trackedOf(row: TrackedRow): TrackedAccount {
   return { id: row.id, platform: row.platform_code, externalId: row.external_id, credentialId: row.credential_id };
 }
 
 export class PgSchedulerStore implements SchedulerStore {
-  private spending: { loadedAt: number; days: number; ids: ReadonlySet<string> } | null = null;
-
   constructor(private readonly pool: Pool) {}
 
-  async trackedAccounts(idleAfterDays = 0): Promise<TrackedAccount[]> {
-    const result = await this.pool.query<TrackedRow & { history_done: boolean }>(
-      `SELECT a.id, a.platform_code, a.external_id, a.credential_id,
-              (bp.completed_at IS NOT NULL) AS history_done
-       FROM ad_accounts a
-       JOIN credentials c ON c.id = a.credential_id AND c.status = 'active'
-       JOIN ad_platforms p ON p.code = a.platform_code AND p.is_active
-       LEFT JOIN backfill_plans bp ON bp.ad_account_id = a.id AND bp.kind = 'delivery'
-       WHERE ${PULLABLE}
+  async trackedAccounts(): Promise<TrackedAccount[]> {
+    const result = await this.pool.query<TrackedRow>(
+      `SELECT a.id, a.platform_code, a.external_id, a.credential_id ${TRACKED_FROM}
        ORDER BY a.platform_code, a.external_id`,
     );
-    if (idleAfterDays <= 0) {
-      return result.rows.map(trackedOf);
-    }
-    const spending = await this.spendingAccountIds(idleAfterDays);
-    return result.rows.map((row) => ({ ...trackedOf(row), idle: row.history_done && !spending.has(row.id) }));
-  }
-
-  // Ad Accounts that had Spend in the last `days` Reporting Dates. The scan reads fact rows, so it is kept for a while
-  // instead of running on every 15 minute tick.
-  private async spendingAccountIds(days: number): Promise<ReadonlySet<string>> {
-    const cached = this.spending;
-    if (cached !== null && cached.days === days && Date.now() - cached.loadedAt < SPENDING_CACHE_MS) {
-      return cached.ids;
-    }
-    const result = await this.pool.query<{ id: string }>(
-      `SELECT DISTINCT c.ad_account_id::text AS id
-       FROM fact_delivery_hourly f JOIN campaigns c ON c.id = f.campaign_id
-       WHERE f.reporting_date >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - $1::int AND f.spend_original > 0`,
-      [days],
-    );
-    const ids = new Set(result.rows.map((row) => row.id));
-    this.spending = { loadedAt: Date.now(), days, ids };
-    return ids;
+    return result.rows.map(trackedOf);
   }
 
   async trackedAccount(adAccountId: string): Promise<TrackedAccount | null> {
