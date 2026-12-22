@@ -5,6 +5,7 @@ export type GoogleFailureReason =
   | "GOOGLE_KEY_REJECTED"
   | "GOOGLE_MCC_NOT_ACCESSIBLE"
   | "GOOGLE_MCC_EMPTY"
+  | "GOOGLE_RESPONSE_TOO_LARGE"
   | "GOOGLE_UNAVAILABLE";
 
 const MESSAGES: Readonly<Record<GoogleFailureReason, string>> = {
@@ -13,6 +14,7 @@ const MESSAGES: Readonly<Record<GoogleFailureReason, string>> = {
   GOOGLE_MCC_NOT_ACCESSIBLE:
     "Service account không thấy tài khoản quản lý (MCC) này. Thêm email service account vào MCC.",
   GOOGLE_MCC_EMPTY: "MCC này không có tài khoản quảng cáo nào để theo dõi.",
+  GOOGLE_RESPONSE_TOO_LARGE: "Phản hồi của Google Ads vượt trần dung lượng cho phép.",
   GOOGLE_UNAVAILABLE: "Google Ads tạm thời không trả lời được. Thử lại sau.",
 };
 
@@ -23,6 +25,7 @@ const CODE_BY_REASON: Readonly<Record<GoogleFailureReason, GoogleErrorCode>> = {
   GOOGLE_KEY_REJECTED: "UNPROCESSABLE",
   GOOGLE_MCC_NOT_ACCESSIBLE: "UNPROCESSABLE",
   GOOGLE_MCC_EMPTY: "UNPROCESSABLE",
+  GOOGLE_RESPONSE_TOO_LARGE: "UPSTREAM",
   GOOGLE_UNAVAILABLE: "UPSTREAM",
 };
 

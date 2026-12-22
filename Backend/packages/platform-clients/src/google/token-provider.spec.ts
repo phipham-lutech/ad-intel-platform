@@ -160,11 +160,11 @@ describe("GoogleTokenProvider", () => {
     expect(JSON.stringify(provider)).not.toContain("token-secret-1");
   });
 
-  it("phản hồi vượt trần dung lượng là GOOGLE_UNAVAILABLE", async () => {
+  it("phản hồi vượt trần dung lượng là GOOGLE_RESPONSE_TOO_LARGE", async () => {
     const oversized = new Response("x".repeat(GOOGLE_RESPONSE_MAX_BYTES + 1), { status: 200 });
     fetchMock.mockResolvedValueOnce(oversized);
 
-    expect(await reasonOf(provider.tokenFor(ORGANIZATION, serviceAccountKey()))).toBe("GOOGLE_UNAVAILABLE");
+    expect(await reasonOf(provider.tokenFor(ORGANIZATION, serviceAccountKey()))).toBe("GOOGLE_RESPONSE_TOO_LARGE");
   });
 
   it("hai lượt đồng thời chỉ đổi token một lần", async () => {
