@@ -63,9 +63,9 @@ where
     None
 }
 
-async fn pool(url: &str) -> Result<PgPool, String> {
+async fn pool(url: &str, max_connections: u32) -> Result<PgPool, String> {
     PgPoolOptions::new()
-        .max_connections(4)
+        .max_connections(max_connections)
         .acquire_timeout(Duration::from_secs(10))
         .connect(url)
         .await
@@ -81,7 +81,8 @@ fn ingest_normalizers() -> NormalizerRegistry {
 }
 
 async fn connect_ingest(config: &IngestConfig, metrics: Arc<Metrics>) -> Result<IngestRuntime, String> {
-    let pool = pool(&config.database_url).await?;
+    // One writer connection per message handled at the same time, and a few spare for the structure sink.
+    let pool = pool(&config.database_url, config.concurrency.saturating_add(4) as u32).await?;
     let events = RedisEventPublisher::connect(&config.redis_url, EVENTS_STREAM)
         .await
         .map_err(|err| err.to_string())?;
@@ -133,7 +134,7 @@ async fn run_rollup(shutdown: watch::Receiver<bool>) {
 }
 
 async fn connect_relay(database_url: &str, redis_url: &str) -> Result<OutboxRelay, String> {
-    let pool = pool(database_url).await?;
+    let pool = pool(database_url, 4).await?;
     let publisher = outbox::RedisEventPublisher::connect(redis_url, outbox::EVENTS_STREAM)
         .await
         .map_err(|err| err.to_string())?;

@@ -317,6 +317,11 @@ flowchart LR
 
 ## 6. Bước 2: Chuẩn hóa và ghi (data-core)
 
+**Tốc độ nạp.** data-core đọc theo lô (`INGEST_BATCH_SIZE`, mặc định 64) và xử lý song song các Ad Account khác nhau, tối đa
+`INGEST_CONCURRENCY` (mặc định 16) message cùng lúc. Message của cùng một Ad Account luôn chạy theo thứ tự trong stream,
+nên payload mới không bị payload cũ ghi đè. Writer vốn đã khóa theo Ad Account (`pg_advisory_xact_lock`), nên hai
+message của cùng account không bao giờ ghi cùng lúc. Pool Postgres của consumer tự lớn theo `INGEST_CONCURRENCY`.
+
 `data-core` đọc stream `ingest.raw` theo consumer group. Nếu `data-core` đang chậm hoặc dừng, message nằm yên trong
 stream và được nhận lại khi chạy lại, `workers` không phải chờ.
 
