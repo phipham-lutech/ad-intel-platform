@@ -194,6 +194,42 @@ describe("credentials", () => {
       });
     });
 
+    it("rechecks every account on rotation: inactive, active again, NOT_LISTED when the key lost one", async () => {
+      t.connectors.meta.script = { accounts: [account("act_1"), account("act_2"), account("act_3")] };
+      const created = (await t.request("POST", "/credentials", { headers: admin, payload: META_BODY })).body as {
+        id: string;
+      };
+      const statusOf = (externalId: string): unknown => {
+        const row = [...t.store.accounts.values()].find((found) => found.externalId === externalId);
+        return [row?.platformStatus, row?.platformStatusReason];
+      };
+      expect(statusOf("act_1")).toEqual(["unknown", null]);
+
+      t.connectors.meta.script = {
+        accounts: [
+          { ...account("act_1"), status: "inactive", statusReason: "META_ACCOUNT_STATUS_2" },
+          { ...account("act_2"), status: "active" },
+        ],
+      };
+      await t.request("PUT", `/credentials/${created.id}`, { headers: admin, payload: META_BODY });
+
+      expect(statusOf("act_1")).toEqual(["inactive", "META_ACCOUNT_STATUS_2"]);
+      expect(statusOf("act_2")).toEqual(["active", null]);
+      expect(statusOf("act_3")).toEqual(["inactive", "NOT_LISTED"]);
+
+      t.connectors.meta.script = {
+        accounts: [
+          { ...account("act_1"), status: "active" },
+          { ...account("act_2"), status: "active" },
+          { ...account("act_3"), status: "active" },
+        ],
+      };
+      await t.request("PUT", `/credentials/${created.id}`, { headers: admin, payload: META_BODY });
+
+      expect(statusOf("act_1")).toEqual(["active", null]);
+      expect(statusOf("act_3")).toEqual(["active", null]);
+    });
+
     it("leaves the old secret in place when the new one is rejected", async () => {
       t.connectors.meta.script = { accounts: [account("act_1")] };
       const created = (await t.request("POST", "/credentials", { headers: admin, payload: META_BODY })).body as {

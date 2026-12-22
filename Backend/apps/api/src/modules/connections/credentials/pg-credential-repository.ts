@@ -34,14 +34,22 @@ function metaOf(write: CredentialWrite): string {
   return JSON.stringify({ ...write.meta, label: write.label });
 }
 
-// An Ad Account seen again keeps its id, its is_tracked choice, currency and timezone: only the name follows the
-// platform. It moves to this credential unless another active credential already owns it (first connection wins).
+// An Ad Account seen again keeps its id, its is_tracked choice, currency and timezone: only the name and what the
+// platform says about it follow the platform. It moves to this credential unless another active credential already owns
+// it (first connection wins). An account not read as active or inactive keeps the status it had.
 const UPSERT_ACCOUNTS = `
-  INSERT INTO ad_accounts (platform_code, external_id, name, currency, timezone, credential_id)
-  SELECT $1, a.external_id, a.name, a.currency, a.timezone, $2
-  FROM unnest($3::text[], $4::text[], $5::text[], $6::text[]) AS a(external_id, name, currency, timezone)
+  INSERT INTO ad_accounts (platform_code, external_id, name, currency, timezone, credential_id,
+                           platform_status, platform_status_reason, status_checked_at)
+  SELECT $1, a.external_id, a.name, a.currency, a.timezone, $2, a.status, a.reason, $8
+  FROM unnest($3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $9::text[])
+    AS a(external_id, name, currency, timezone, status, reason)
   ON CONFLICT (platform_code, external_id) DO UPDATE
   SET name = EXCLUDED.name,
+      platform_status = CASE WHEN EXCLUDED.platform_status = 'unknown'
+        THEN ad_accounts.platform_status ELSE EXCLUDED.platform_status END,
+      platform_status_reason = CASE WHEN EXCLUDED.platform_status = 'unknown'
+        THEN ad_accounts.platform_status_reason ELSE EXCLUDED.platform_status_reason END,
+      status_checked_at = EXCLUDED.status_checked_at,
       credential_id = CASE
         WHEN ad_accounts.credential_id IS NULL THEN EXCLUDED.credential_id
         WHEN ad_accounts.credential_id = EXCLUDED.credential_id THEN EXCLUDED.credential_id
@@ -50,16 +58,29 @@ const UPSERT_ACCOUNTS = `
         ELSE ad_accounts.credential_id
       END`;
 
+// An account this credential owned but no longer lists cannot be pulled with it: it is inactive until a credential
+// lists it again.
+const MARK_UNLISTED = `
+  UPDATE ad_accounts
+  SET platform_status = 'inactive', platform_status_reason = 'NOT_LISTED', status_checked_at = $4
+  WHERE credential_id = $2 AND platform_code = $1 AND NOT (external_id = ANY($3::text[]))
+    AND platform_status <> 'inactive'`;
+
 async function upsertAccounts(client: PoolClient, credentialId: string, write: CredentialWrite): Promise<void> {
   if (write.accounts.length === 0) return;
+  const externalIds = write.accounts.map((account) => account.externalId);
   await client.query(UPSERT_ACCOUNTS, [
     write.provider,
     credentialId,
-    write.accounts.map((account) => account.externalId),
+    externalIds,
     write.accounts.map((account) => account.name),
     write.accounts.map((account) => account.currency),
     write.accounts.map((account) => account.timezone),
+    write.accounts.map((account) => account.status ?? "unknown"),
+    write.now,
+    write.accounts.map((account) => account.statusReason ?? null),
   ]);
+  await client.query(MARK_UNLISTED, [write.provider, credentialId, externalIds, write.now]);
 }
 
 export class PgCredentialRepository implements CredentialRepository {

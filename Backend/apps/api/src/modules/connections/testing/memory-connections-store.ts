@@ -129,7 +129,9 @@ export class MemoryConnectionsStore {
   }
 
   private setTrackedMany(filter: AdAccountFilter, isTracked: boolean): Promise<number> {
-    const changing = this.matchingAccounts(filter).filter((row) => row.isTracked !== isTracked);
+    const changing = this.matchingAccounts(filter).filter(
+      (row) => row.isTracked !== isTracked && (!isTracked || row.platformStatus !== "inactive"),
+    );
     for (const row of changing) this.accounts.set(row.id, { ...row, isTracked });
     return Promise.resolve(changing.length);
   }
@@ -190,8 +192,33 @@ export class MemoryConnectionsStore {
         isTracked: existing?.isTracked ?? false,
         credentialId: keepOwner ? (existing?.credentialId ?? null) : credentialId,
         lastSeenSpendAt: existing?.lastSeenSpendAt ?? null,
+        platformStatus:
+          found.status === undefined || found.status === "unknown"
+            ? (existing?.platformStatus ?? "unknown")
+            : found.status,
+        platformStatusReason:
+          found.status === undefined || found.status === "unknown"
+            ? (existing?.platformStatusReason ?? null)
+            : (found.statusReason ?? null),
+        statusCheckedAt: write.now,
       };
       this.accounts.set(row.id, row);
+    }
+    const listed = new Set(write.accounts.map((found) => found.externalId));
+    for (const row of this.accounts.values()) {
+      if (
+        row.platform === write.provider &&
+        row.credentialId === credentialId &&
+        !listed.has(row.externalId) &&
+        row.platformStatus !== "inactive"
+      ) {
+        this.accounts.set(row.id, {
+          ...row,
+          platformStatus: "inactive",
+          platformStatusReason: "NOT_LISTED",
+          statusCheckedAt: write.now,
+        });
+      }
     }
   }
 

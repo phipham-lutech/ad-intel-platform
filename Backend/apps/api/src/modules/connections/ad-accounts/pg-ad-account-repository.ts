@@ -16,10 +16,14 @@ interface AdAccountRow {
   is_tracked: boolean;
   credential_id: string | null;
   last_seen_spend_at: Date | null;
+  platform_status: AdAccountRecord["platformStatus"];
+  platform_status_reason: string | null;
+  status_checked_at: Date | null;
 }
 
 const RETURNING =
-  "id, platform_code, external_id, name, currency, timezone, is_tracked, credential_id, last_seen_spend_at";
+  "id, platform_code, external_id, name, currency, timezone, is_tracked, credential_id, last_seen_spend_at," +
+  " platform_status, platform_status_reason, status_checked_at";
 const COLUMNS = RETURNING.split(", ")
   .map((column) => `a.${column}`)
   .join(", ");
@@ -35,6 +39,9 @@ function toRecord(row: AdAccountRow): AdAccountRecord {
     isTracked: row.is_tracked,
     credentialId: row.credential_id,
     lastSeenSpendAt: row.last_seen_spend_at,
+    platformStatus: row.platform_status,
+    platformStatusReason: row.platform_status_reason,
+    statusCheckedAt: row.status_checked_at,
   };
 }
 
@@ -88,7 +95,7 @@ export class PgAdAccountRepository implements AdAccountRepository {
   async setTrackedMany(filter: AdAccountFilter, isTracked: boolean): Promise<number> {
     const result = await this.pool.query(
       `UPDATE ad_accounts SET is_tracked = $5
-       WHERE is_tracked <> $5 AND id IN (
+       WHERE is_tracked <> $5 AND (NOT $5 OR platform_status <> 'inactive') AND id IN (
          SELECT a.id FROM ad_accounts a LEFT JOIN credentials c ON c.id = a.credential_id WHERE ${FILTER_SQL}
        )`,
       [...filterParams(filter), isTracked],

@@ -162,6 +162,9 @@
     "toggle": "Theo dõi {{name}}",
     "untrackedSpend": "Chưa theo dõi nhưng đang có Spend",
     "noSpend": "Chưa có Spend",
+    "inactive": "Ngừng hoạt động",
+    "inactiveTracked": "Ngừng hoạt động · không chạy lịch",
+    "inactiveHint": "Nền tảng báo account này bị tắt, đình chỉ, đóng hoặc không còn trong danh sách của credential ({{reason}}), nên không được chạy lịch kéo dữ liệu. Trạng thái được kiểm tra lại mỗi lần tạo hoặc xoay key.",
     "empty": "Chưa thấy Ad Account nào",
     "emptyHint": "Ad Account hiện ra sau khi credential được kết nối và quét lần đầu.",
     "trackedOn": "Đã bật theo dõi",
@@ -179,7 +182,7 @@
     "bulk": {
       "trackTitle": "Theo dõi tất cả Ad Account đang lọc?",
       "untrackTitle": "Bỏ theo dõi tất cả Ad Account đang lọc?",
-      "trackBody": "{{count}} Ad Account khớp bộ lọc hiện tại ({{scope}}) sẽ được bật theo dõi. Account đã theo dõi giữ nguyên.",
+      "trackBody": "{{count}} Ad Account khớp bộ lọc hiện tại ({{scope}}) sẽ được bật theo dõi. Account đã theo dõi giữ nguyên; account nền tảng báo ngừng hoạt động được bỏ qua.",
       "untrackBody": "{{count}} Ad Account khớp bộ lọc hiện tại ({{scope}}) sẽ bị tắt theo dõi và ngừng kéo dữ liệu mới.",
       "scopeAll": "mọi nền tảng",
       "scopeSearch": "từ khoá \"{{q}}\"",

@@ -60,6 +60,9 @@ paths:
                     is_tracked: true
                     credential_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                     last_seen_spend_at: null
+                    platform_status: active
+                    platform_status_reason: META_ACCOUNT_STATUS_2
+                    status_checked_at: null
                 next_cursor: null
                 total: 42
         default:
@@ -145,6 +148,9 @@ paths:
                 is_tracked: true
                 credential_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                 last_seen_spend_at: null
+                platform_status: active
+                platform_status_reason: META_ACCOUNT_STATUS_2
+                status_checked_at: null
         default:
           description: "Error: { code, params }"
           content:
@@ -5576,6 +5582,25 @@ components:
             - "null"
           format: date-time
           example: null
+        platform_status:
+          type: string
+          enum:
+            - active
+            - inactive
+            - unknown
+          example: active
+          description: What the platform says about the account, read when its credential is created or rotated. An inactive account (disabled, suspended, closed or no longer listed) is not scheduled even when is_tracked is true.
+        platform_status_reason:
+          type:
+            - string
+            - "null"
+          example: META_ACCOUNT_STATUS_2
+        status_checked_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
       required:
         - id
         - platform
@@ -5586,6 +5611,9 @@ components:
         - is_tracked
         - credential_id
         - last_seen_spend_at
+        - platform_status
+        - platform_status_reason
+        - status_checked_at
     AdAccountBulkTrack:
       type: object
       properties:

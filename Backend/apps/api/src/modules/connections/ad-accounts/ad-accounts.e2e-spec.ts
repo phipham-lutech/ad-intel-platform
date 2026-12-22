@@ -4,7 +4,15 @@ import { account } from "../testing/scripted-connectors";
 import type { ConnectionsTestApp } from "../testing/connections-test-app";
 
 interface Page {
-  items: { id: string; external_id: string; platform: string; is_tracked: boolean; credential_id: string | null }[];
+  items: {
+    id: string;
+    external_id: string;
+    platform: string;
+    is_tracked: boolean;
+    credential_id: string | null;
+    platform_status: string;
+    platform_status_reason: string | null;
+  }[];
   next_cursor: string | null;
   total: number;
 }
@@ -116,6 +124,40 @@ describe("ad accounts", () => {
     expect(again.body).toEqual({ updated: 0 });
     expect(tracked.items.map((item) => item.platform)).toEqual(["meta", "meta", "meta"]);
     expect(bad.body).toEqual({ code: "VALIDATION_FAILED", params: { field: "is_tracked" } });
+  });
+
+  it("does not track an account the platform reports inactive when tracking everything", async () => {
+    const meta = [...t.store.credentials.values()].find((row) => row.provider === "meta");
+    t.connectors.meta.script = {
+      accounts: [
+        account("act_1", "A"),
+        account("act_2", "B"),
+        { ...account("act_3", "C"), status: "inactive", statusReason: "META_ACCOUNT_STATUS_2" },
+      ],
+    };
+    await t.request("PUT", `/credentials/${meta?.id ?? ""}`, {
+      headers: admin,
+      payload: {
+        provider: "meta",
+        kind: "system_user_token",
+        label: "Meta",
+        secret: { access_token: "t2", app_id: "1", app_secret: "s" },
+      },
+    });
+
+    const result = await t.request("POST", "/ad-accounts/tracking", {
+      headers: admin,
+      payload: { is_tracked: true, platform: "meta" },
+    });
+    const list = (await t.request("GET", "/ad-accounts?platform=meta", { headers: admin })).body as Page;
+
+    expect(result.body).toEqual({ updated: 2 });
+    const inactive = list.items.find((item) => item.external_id === "act_3");
+    expect(inactive).toMatchObject({
+      is_tracked: false,
+      platform_status: "inactive",
+      platform_status_reason: "META_ACCOUNT_STATUS_2",
+    });
   });
 
   it("refuses a bulk change from a reader", async () => {

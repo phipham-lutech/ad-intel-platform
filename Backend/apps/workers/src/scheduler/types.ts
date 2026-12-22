@@ -7,6 +7,9 @@ export interface TrackedAccount {
   platform: string;
   externalId: string;
   credentialId: string;
+  // Tracked, active on the platform, but with no Spend for a while after its history was pulled: it keeps only the slow
+  // pulls (see tiers.ts). Set only when the caller asked for idle detection.
+  idle?: boolean;
 }
 
 export interface AccountState {
@@ -92,7 +95,9 @@ export interface SavedAccount {
 }
 
 export interface SchedulerStore {
-  trackedAccounts(): Promise<TrackedAccount[]>;
+  // Every Ad Account the scheduler pulls: tracked, on an active credential and not reported inactive by the platform.
+  // With idleAfterDays, an account with no Spend in that many days (once its backfill is done) comes back idle.
+  trackedAccounts(idleAfterDays?: number): Promise<TrackedAccount[]>;
   trackedAccount(adAccountId: string): Promise<TrackedAccount | null>;
   accountState(platform: string, externalId: string): Promise<AccountState | null>;
   deliveryWatermarks(from: string, to: string): Promise<DeliveryWatermark[]>;

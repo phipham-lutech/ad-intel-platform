@@ -117,7 +117,18 @@ export function AdAccountsPanel({ canManage }: { canManage: boolean }) {
       {
         id: "tracking",
         header: t("adAccounts.columns.tracking"),
-        cell: (row) => <TrackSwitch row={row} canManage={canManage} />,
+        cell: (row) => (
+          <span className="inline-flex items-center gap-2">
+            <TrackSwitch row={row} canManage={canManage} />
+            {row.platform_status === "inactive" ? (
+              <span title={t("adAccounts.inactiveHint", { reason: row.platform_status_reason ?? "" })}>
+                <StatusPill tone={row.is_tracked ? "warning" : "neutral"}>
+                  {t(row.is_tracked ? "adAccounts.inactiveTracked" : "adAccounts.inactive")}
+                </StatusPill>
+              </span>
+            ) : null}
+          </span>
+        ),
       },
     ],
     [t, canManage],

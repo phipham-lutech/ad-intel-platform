@@ -213,6 +213,9 @@ export const SEED_AD_ACCOUNTS: Schemas["AdAccount"][] = [
     is_tracked: true,
     credential_id: id("0001"),
     last_seen_spend_at: "2026-12-13T08:00:00+07:00",
+    platform_status: "active",
+    platform_status_reason: null,
+    status_checked_at: "2026-12-13T08:00:00+07:00",
   },
   {
     id: id("1002"),
@@ -224,6 +227,9 @@ export const SEED_AD_ACCOUNTS: Schemas["AdAccount"][] = [
     is_tracked: false,
     credential_id: id("0001"),
     last_seen_spend_at: "2026-12-12T21:00:00+07:00",
+    platform_status: "active",
+    platform_status_reason: null,
+    status_checked_at: "2026-12-13T08:00:00+07:00",
   },
   {
     id: id("1003"),
@@ -235,6 +241,9 @@ export const SEED_AD_ACCOUNTS: Schemas["AdAccount"][] = [
     is_tracked: true,
     credential_id: id("0002"),
     last_seen_spend_at: "2026-12-12T23:00:00+07:00",
+    platform_status: "active",
+    platform_status_reason: null,
+    status_checked_at: "2026-12-13T08:00:00+07:00",
   },
   {
     id: id("1004"),
@@ -246,6 +255,23 @@ export const SEED_AD_ACCOUNTS: Schemas["AdAccount"][] = [
     is_tracked: false,
     credential_id: null,
     last_seen_spend_at: null,
+    platform_status: "unknown",
+    platform_status_reason: null,
+    status_checked_at: null,
+  },
+  {
+    id: id("1005"),
+    platform: "meta",
+    external_id: "act_5550001112",
+    name: "LT Games Old 03",
+    currency: "USD",
+    timezone: "Asia/Bangkok",
+    is_tracked: false,
+    credential_id: id("0001"),
+    last_seen_spend_at: null,
+    platform_status: "inactive",
+    platform_status_reason: "META_ACCOUNT_STATUS_2",
+    status_checked_at: "2026-12-13T08:00:00+07:00",
   },
 ];
 

@@ -200,6 +200,22 @@ export class AdAccount {
 
   @dateTimeProperty(undefined, true)
   last_seen_spend_at!: string | null;
+
+  @ApiProperty({
+    type: String,
+    enum: ["active", "inactive", "unknown"],
+    example: "active",
+    description:
+      "What the platform says about the account, read when its credential is created or rotated. An inactive " +
+      "account (disabled, suspended, closed or no longer listed) is not scheduled even when is_tracked is true.",
+  })
+  platform_status!: "active" | "inactive" | "unknown";
+
+  @ApiProperty({ type: String, nullable: true, example: "META_ACCOUNT_STATUS_2" })
+  platform_status_reason!: string | null;
+
+  @dateTimeProperty(undefined, true)
+  status_checked_at!: string | null;
 }
 
 export class AdAccountPage extends cursorPage(AdAccount, "AdAccountPageBase") {
