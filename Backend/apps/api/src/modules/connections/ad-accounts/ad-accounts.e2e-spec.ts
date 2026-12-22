@@ -6,6 +6,7 @@ import type { ConnectionsTestApp } from "../testing/connections-test-app";
 interface Page {
   items: { id: string; external_id: string; platform: string; is_tracked: boolean; credential_id: string | null }[];
   next_cursor: string | null;
+  total: number;
 }
 
 describe("ad accounts", () => {
@@ -67,6 +68,62 @@ describe("ad accounts", () => {
     await t.request("PATCH", `/ad-accounts/${first?.id ?? ""}`, { headers: admin, payload: { is_tracked: true } });
     const tracked = (await t.request("GET", "/ad-accounts?is_tracked=true", { headers: admin })).body as Page;
     expect(tracked.items.map((item) => item.id)).toEqual([first?.id]);
+  });
+
+  it("searches by name, platform id (with or without dashes) and credential label, and reports the total", async () => {
+    t.connectors.meta.script = { accounts: [account("act_1", "Alpha"), account("act_2", "Beta")] };
+    t.connectors.tiktok.script = { accounts: [account("7001", "Alpha TikTok")] };
+    await t.request("POST", "/credentials", {
+      headers: admin,
+      payload: {
+        provider: "tiktok",
+        kind: "auth_code",
+        label: "Studio",
+        secret: { app_id: "1", app_secret: "s", auth_code: "c2" },
+      },
+    });
+    const find = async (q: string): Promise<Page> =>
+      (await t.request("GET", `/ad-accounts?q=${encodeURIComponent(q)}&limit=1`, { headers: admin })).body as Page;
+
+    const byName = await find("alpha");
+    const byId = await find("7001");
+    const byCredential = await find("Meta");
+    const none = await find("zzz");
+
+    expect(byName.total).toBeGreaterThanOrEqual(1);
+    expect(byName.items).toHaveLength(1);
+    expect(byId.total).toBeGreaterThanOrEqual(1);
+    expect(byCredential.total).toBeGreaterThanOrEqual(1);
+    expect(none).toMatchObject({ items: [], total: 0 });
+  });
+
+  it("tracks every account matching a filter, and only those", async () => {
+    const before = (await t.request("GET", "/ad-accounts", { headers: admin })).body as Page;
+
+    const result = await t.request("POST", "/ad-accounts/tracking", {
+      headers: admin,
+      payload: { is_tracked: true, platform: "meta" },
+    });
+    const again = await t.request("POST", "/ad-accounts/tracking", {
+      headers: admin,
+      payload: { is_tracked: true, platform: "meta" },
+    });
+    const tracked = (await t.request("GET", "/ad-accounts?is_tracked=true", { headers: admin })).body as Page;
+    const bad = await t.request("POST", "/ad-accounts/tracking", { headers: admin, payload: { platform: "meta" } });
+
+    expect(before.total).toBe(4);
+    expect(result).toEqual({ status: 200, body: { updated: 3 } });
+    expect(again.body).toEqual({ updated: 0 });
+    expect(tracked.items.map((item) => item.platform)).toEqual(["meta", "meta", "meta"]);
+    expect(bad.body).toEqual({ code: "VALIDATION_FAILED", params: { field: "is_tracked" } });
+  });
+
+  it("refuses a bulk change from a reader", async () => {
+    const viewer = await t.addUser("viewer", { roleCode: "viewer", grants: ["connections.view"] });
+
+    const write = await t.request("POST", "/ad-accounts/tracking", { headers: viewer, payload: { is_tracked: true } });
+
+    expect(write.status).toBe(403);
   });
 
   it("tracks and untracks an account and refuses bad input", async () => {

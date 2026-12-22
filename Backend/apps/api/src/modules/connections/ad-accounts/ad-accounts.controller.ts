@@ -1,16 +1,18 @@
-import { Body, Controller, Param, Query } from "@nestjs/common";
+import { Body, Controller, HttpStatus, Param, Query } from "@nestjs/common";
 
 import { AdAccountService } from "./ad-account.service";
 import {
   AdAccount,
   AdAccountListQuery,
+  AdAccountBulkTrack,
+  AdAccountBulkTrackResult,
   AdAccountPage,
   AdAccountUpdate,
 } from "../../../openapi/contract/catalog.contract";
 import { ContractTag, Endpoint } from "../../../openapi/contract/endpoint";
 import { RequirePermission } from "../../iam/rbac/access.decorators";
 
-import type { AdAccountView } from "./ad-account.service";
+import type { AdAccountPageView, AdAccountView } from "./ad-account.service";
 
 @ContractTag("catalog")
 @Controller()
@@ -23,8 +25,19 @@ export class AdAccountsController {
     summary: "Ad Accounts discovered by credentials",
     response: AdAccountPage,
   })
-  list(@Query() query: AdAccountListQuery): Promise<{ items: AdAccountView[]; next_cursor: string | null }> {
+  list(@Query() query: AdAccountListQuery): Promise<AdAccountPageView> {
     return this.accounts.list(query);
+  }
+
+  @RequirePermission("connections.manage")
+  @Endpoint.post("ad-accounts/tracking", {
+    operationId: "trackAdAccounts",
+    summary: "Track or untrack every Ad Account matching a filter",
+    response: AdAccountBulkTrackResult,
+    status: HttpStatus.OK,
+  })
+  trackMany(@Body() body: AdAccountBulkTrack): Promise<{ updated: number }> {
+    return this.accounts.setTrackedMany(body);
   }
 
   @RequirePermission("connections.manage")

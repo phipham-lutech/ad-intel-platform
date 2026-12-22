@@ -12,9 +12,15 @@ export interface AdAccountRecord {
   readonly lastSeenSpendAt: Date | null;
 }
 
-export interface AdAccountListQuery {
+export interface AdAccountFilter {
   readonly platform: string | undefined;
   readonly isTracked: boolean | undefined;
+  // Matches the account name, its platform id (Google customer id, TikTok advertiser id, Meta act_ id) or the label
+  // of the credential that discovered it.
+  readonly search: string | undefined;
+}
+
+export interface AdAccountListQuery extends AdAccountFilter {
   readonly offset: number;
   readonly limit: number;
 }
@@ -22,5 +28,8 @@ export interface AdAccountListQuery {
 export interface AdAccountRepository {
   // Untracked accounts that have Spend come first so an admin sees what is missing from tracking.
   list(query: AdAccountListQuery): Promise<AdAccountRecord[]>;
+  count(filter: AdAccountFilter): Promise<number>;
+  // Returns how many accounts actually changed state.
+  setTrackedMany(filter: AdAccountFilter, isTracked: boolean): Promise<number>;
   setTracked(id: string, isTracked: boolean): Promise<AdAccountRecord | null>;
 }
