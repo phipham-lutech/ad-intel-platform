@@ -171,6 +171,42 @@ export class DataHealthAlertQuery extends CursorQuery {
   status?: (typeof ALERT_STATUS_VALUES)[number];
 }
 
+export class DataHealthSummaryCounts {
+  @ApiProperty({ type: Number, minimum: 0, example: 20 })
+  gap!: number;
+
+  @ApiProperty({ type: Number, minimum: 0, example: 0 })
+  anomaly!: number;
+
+  @ApiProperty({ type: Number, minimum: 0, example: 1419 })
+  orphan_campaign!: number;
+
+  @ApiProperty({ type: Number, minimum: 0, example: 0 })
+  untracked_account!: number;
+
+  @ApiProperty({ type: Number, minimum: 0, example: 581 })
+  unmapped_campaign!: number;
+
+  @ApiProperty({ type: Number, minimum: 0, example: 0 })
+  enrichment_down!: number;
+
+  @ApiProperty({ type: Number, minimum: 0, example: 0 })
+  fx_provisional!: number;
+
+  @ApiProperty({ type: Number, minimum: 0, example: 0 })
+  app_mapping_conflict!: number;
+}
+
+export class DataHealthSummary {
+  @ApiProperty({ type: DataHealthSummaryCounts })
+  counts!: DataHealthSummaryCounts;
+}
+
+export class DataHealthSummaryQuery {
+  @ApiPropertyOptional({ type: String, example: "meta" })
+  platform?: string;
+}
+
 export class FormulaThresholds {
   @ApiProperty({ type: Number, example: 7 })
   winner_min_days_android!: number;

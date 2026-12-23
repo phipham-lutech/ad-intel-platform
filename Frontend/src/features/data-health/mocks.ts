@@ -139,6 +139,26 @@ const alertsAt = (now: number): Schemas["DataHealthAlert"][] => [
   makeAlert(5, "fx_provisional", { currency: "VND", date: slotAt(now, 3).reporting_date }, 60, now),
 ];
 
+const summaryAt = (now: number, platform: string | null): Schemas["DataHealthSummary"] => {
+  const alertsOf = (kind: Schemas["DataHealthAlertKind"]): number =>
+    alertsAt(now).filter((alert) => {
+      const tagged = alert.ref["platform"];
+      return alert.kind === kind && (typeof tagged !== "string" || matches(tagged, platform));
+    }).length;
+  return {
+    counts: {
+      gap: gapsAt(now).filter((gap) => matches(gap.platform, platform)).length,
+      anomaly: holdsAt(now).filter((hold) => hold.status === "open" && matches(hold.platform, platform)).length,
+      orphan_campaign: alertsOf("orphan_campaign"),
+      untracked_account: alertsOf("untracked_account"),
+      unmapped_campaign: alertsOf("unmapped_campaign"),
+      enrichment_down: alertsOf("enrichment_down"),
+      fx_provisional: alertsOf("fx_provisional"),
+      app_mapping_conflict: alertsOf("app_mapping_conflict"),
+    },
+  };
+};
+
 const page = <T>(items: T[]): { items: T[]; next_cursor: null } => ({ items, next_cursor: null });
 
 const matches = (value: string, wanted: string | null): boolean =>
@@ -153,6 +173,9 @@ export const createDataHealthHandlers = (root: string): HttpHandler[] => [
       page(ACCOUNTS.filter((account) => account.is_tracked && matches(account.platform, params.get("platform")))),
     );
   }),
+  http.get(`${root}/data-health/summary`, ({ request }) =>
+    HttpResponse.json(summaryAt(Date.now(), new URL(request.url).searchParams.get("platform"))),
+  ),
   http.get(`${root}/data-health/gaps`, ({ request }) => {
     const platform = new URL(request.url).searchParams.get("platform");
     return HttpResponse.json(page(gapsAt(Date.now()).filter((gap) => matches(gap.platform, platform))));

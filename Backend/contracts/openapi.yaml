@@ -4043,6 +4043,48 @@ paths:
       summary: Last reconciliation run and suspect hours
       tags:
         - data-health
+  /data-health/summary:
+    get:
+      operationId: getDataHealthSummary
+      parameters:
+        - name: platform
+          required: false
+          in: query
+          schema:
+            example: meta
+            type: string
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataHealthSummary"
+              example:
+                counts:
+                  gap: 20
+                  anomaly: 0
+                  orphan_campaign: 1419
+                  untracked_account: 0
+                  unmapped_campaign: 581
+                  enrichment_down: 0
+                  fx_provisional: 0
+                  app_mapping_conflict: 0
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Open count of every alert kind
+      tags:
+        - data-health
   /formula-versions:
     get:
       operationId: listFormulaVersions
@@ -8059,6 +8101,57 @@ components:
       enum:
         - open
         - resolved
+    DataHealthSummary:
+      type: object
+      properties:
+        counts:
+          $ref: "#/components/schemas/DataHealthSummaryCounts"
+      required:
+        - counts
+    DataHealthSummaryCounts:
+      type: object
+      properties:
+        gap:
+          type: number
+          minimum: 0
+          example: 20
+        anomaly:
+          type: number
+          minimum: 0
+          example: 0
+        orphan_campaign:
+          type: number
+          minimum: 0
+          example: 1419
+        untracked_account:
+          type: number
+          minimum: 0
+          example: 0
+        unmapped_campaign:
+          type: number
+          minimum: 0
+          example: 581
+        enrichment_down:
+          type: number
+          minimum: 0
+          example: 0
+        fx_provisional:
+          type: number
+          minimum: 0
+          example: 0
+        app_mapping_conflict:
+          type: number
+          minimum: 0
+          example: 0
+      required:
+        - gap
+        - anomaly
+        - orphan_campaign
+        - untracked_account
+        - unmapped_campaign
+        - enrichment_down
+        - fx_provisional
+        - app_mapping_conflict
     ErrorResponse:
       type: object
       properties:

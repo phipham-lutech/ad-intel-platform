@@ -9,6 +9,8 @@ import {
   DataHealthAlertPage,
   DataHealthAlertQuery,
   DataHealthQuery,
+  DataHealthSummary,
+  DataHealthSummaryQuery,
   FreshnessPage,
   GapPage,
   ReconcileQueued,
@@ -18,7 +20,14 @@ import { Audit } from "../iam/audit/audit.context";
 import { RequirePermission } from "../iam/rbac/access.decorators";
 import { CurrentAccess } from "../iam/rbac/current-access";
 
-import type { AlertView, FreshnessView, GapView, HoldView, ReconciliationSummaryView } from "./data-health.service";
+import type {
+  AlertView,
+  FreshnessView,
+  GapView,
+  HoldView,
+  ReconciliationSummaryView,
+  SummaryView,
+} from "./data-health.service";
 import type { OffsetPage } from "./offset-cursor";
 import type { AuditRecorder } from "../iam/audit/audit.context";
 import type { AccessContext } from "../iam/rbac/access-context";
@@ -29,6 +38,16 @@ const ID_PARAM = { id: { format: "uuid" as const } };
 @Controller("data-health")
 export class DataHealthController {
   constructor(private readonly health: DataHealthService) {}
+
+  @RequirePermission("data_health.view")
+  @Endpoint.get("summary", {
+    operationId: "getDataHealthSummary",
+    summary: "Open count of every alert kind",
+    response: DataHealthSummary,
+  })
+  summary(@Query() query: DataHealthSummaryQuery): Promise<SummaryView> {
+    return this.health.summary(query);
+  }
 
   @RequirePermission("data_health.view")
   @Endpoint.get("gaps", { operationId: "listGaps", summary: "Missing or retrying hours", response: GapPage })

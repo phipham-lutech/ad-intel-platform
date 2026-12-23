@@ -20,6 +20,10 @@ export const freshnessQuerySchema = z.object({
   platform: z.string().regex(PLATFORM).optional(),
 });
 
+export const summaryQuerySchema = z.object({
+  platform: z.string().regex(PLATFORM).optional(),
+});
+
 export const holdQuerySchema = gapQuerySchema.extend({
   status: z.enum(["open", "released"]).default("open"),
 });
@@ -42,9 +46,7 @@ export const alertQuerySchema = z.object({
 });
 
 // The optional Ad Account to re-check; without one the whole tracked set is reconciled.
-export const reconcileRequestSchema = z
-  .object({ adAccountId: z.uuid().optional() })
-  .strict();
+export const reconcileRequestSchema = z.object({ adAccountId: z.uuid().optional() }).strict();
 
 export type GapQuery = z.output<typeof gapQuerySchema>;
 export type FreshnessQuery = z.output<typeof freshnessQuerySchema>;

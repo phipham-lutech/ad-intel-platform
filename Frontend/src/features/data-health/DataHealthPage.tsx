@@ -8,24 +8,16 @@ import { PageHeader } from "../../components/PageHeader";
 
 import { AlertsPanel } from "./AlertsPanel";
 import {
-  MAX_PAGES,
-  PAGE_LIMIT,
   useAnomalyHolds,
   useFreshness,
   useGaps,
   useHealthAlerts,
+  useHealthSummary,
   useReconciliationSummary,
   useTrackedAccounts,
 } from "./api";
 import { FreshnessPanel } from "./FreshnessPanel";
-import {
-  buildAlertRows,
-  buildFreshnessRows,
-  buildHeatmap,
-  countByKind,
-  filterAlertsByPlatform,
-  partialKinds,
-} from "./model";
+import { buildAlertRows, buildFreshnessRows, buildHeatmap, countByKind, filterAlertsByPlatform } from "./model";
 import { RunReconcileButton } from "./RunReconcileButton";
 import { StatusStrip } from "./StatusStrip";
 import { WatermarkHeatmap } from "./WatermarkHeatmap";
@@ -57,6 +49,7 @@ export function DataHealthPage() {
   const { platform } = parseFilters(search);
   const [activeKind, setActiveKind] = useState<AlertKind | null>(null);
 
+  const summary = useHealthSummary(platform);
   const gaps = useGaps(platform);
   const holds = useAnomalyHolds(platform);
   const alerts = useHealthAlerts();
@@ -68,7 +61,6 @@ export function DataHealthPage() {
   const holdList = holds.data?.items;
   const alertList = alerts.data?.items;
   const accountList = accounts.data?.items;
-  const listsReady = gapList !== undefined && holdList !== undefined && alertList !== undefined;
   const alertRows = useMemo(
     () =>
       gapList && holdList && alertList
@@ -81,16 +73,10 @@ export function DataHealthPage() {
         : [],
     [gapList, holdList, alertList, accountList, platform],
   );
-  const counts = useMemo(() => countByKind(alertRows), [alertRows]);
-  const partial = useMemo(
-    () =>
-      partialKinds({
-        gaps: gaps.data?.truncated ?? false,
-        holds: holds.data?.truncated ?? false,
-        alerts: alerts.data?.truncated ?? false,
-      }),
-    [gaps.data?.truncated, holds.data?.truncated, alerts.data?.truncated],
-  );
+  // The lists stop at a page cap, so the totals come from the summary; the loaded rows only stand in until it answers.
+  const loadedCounts = useMemo(() => countByKind(alertRows), [alertRows]);
+  const counts = summary.data?.counts ?? loadedCounts;
+  const summaryStatus = statusOf(summary);
   const updatedAt = Math.max(gaps.dataUpdatedAt, holds.dataUpdatedAt, alerts.dataUpdatedAt, freshness.dataUpdatedAt);
   const freshnessRows = useMemo(
     () => (freshness.data ? buildFreshnessRows(freshness.data.items, updatedAt) : null),
@@ -109,7 +95,7 @@ export function DataHealthPage() {
   const clock = updatedAt > 0 ? formatClock(new Date(updatedAt).toISOString()) : null;
   const listsError = errorCodeOf(gaps, holds, alerts);
   const refetchLists = (): void => {
-    void Promise.all([gaps.refetch(), holds.refetch(), alerts.refetch()]);
+    void Promise.all([summary.refetch(), gaps.refetch(), holds.refetch(), alerts.refetch()]);
   };
   const refetchHeatmap = (): void => {
     void Promise.all([gaps.refetch(), holds.refetch(), accounts.refetch()]);
@@ -129,24 +115,25 @@ export function DataHealthPage() {
         <RunReconcileButton />
       </div>
       <StatusStrip
-        counts={listsReady ? counts : null}
-        partial={partial}
-        partialLimit={PAGE_LIMIT * MAX_PAGES}
-        loading={listsStatus === "loading"}
-        failed={listsStatus === "error"}
-        errorCode={listsError}
+        counts={summary.data?.counts ?? null}
+        loading={summaryStatus === "loading"}
+        failed={summaryStatus === "error"}
+        errorCode={errorCodeOf(summary)}
         onRetry={refetchLists}
         activeKind={activeKind}
         onSelectKind={setActiveKind}
-        reconciliation={reconciliation.data === undefined
-          ? undefined
-          : { lastRunAt: reconciliation.data.last_run_at, suspectHours: reconciliation.data.suspect_hours }}
+        reconciliation={
+          reconciliation.data === undefined
+            ? undefined
+            : { lastRunAt: reconciliation.data.last_run_at, suspectHours: reconciliation.data.suspect_hours }
+        }
       />
       {platform === "all" ? null : <p className="-mt-2 text-caption text-foreground-muted">{t("globalNote")}</p>}
       <FreshnessPanel rows={freshnessRows} status={freshnessStatus} onRetry={refetchFreshness} />
       <AlertsPanel
         rows={alertRows}
         counts={counts}
+        truncated={[gaps, holds, alerts].some((query) => query.data?.truncated === true)}
         status={listsStatus}
         errorCode={listsError}
         onRetry={refetchLists}

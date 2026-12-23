@@ -280,21 +280,6 @@ export const filterAlertsByPlatform = (
         return value === null || value === platform;
       });
 
-export interface TruncatedLists {
-  gaps: boolean;
-  holds: boolean;
-  alerts: boolean;
-}
-
-export const partialKinds = ({ gaps, holds, alerts }: TruncatedLists): Set<AlertKind> =>
-  new Set(
-    KIND_ORDER.filter((kind) => {
-      if (kind === "gap") return gaps;
-      if (kind === "anomaly") return holds;
-      return alerts;
-    }),
-  );
-
 // Freshness: the state comes from the newest successful sync (the pipeline is alive); the lag comes from the end of the
 // newest successful hour (how far the data reaches). An hour cannot be complete before it ends, so the lag never
 // reads as zero.

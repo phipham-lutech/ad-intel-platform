@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type {
+  AlertCounts,
   AlertFilter,
   AlertRecord,
   DataHealthRepository,
@@ -60,6 +61,7 @@ export class MemoryDataHealthStore {
     listFreshness: (filter) => Promise.resolve(this.pageOf(this.filterFreshness(filter), filter)),
     listHolds: (filter) => Promise.resolve(this.pageOf(this.filterHolds(filter), filter)),
     listAlerts: (filter) => Promise.resolve(this.pageOf(this.filterAlerts(filter), filter)),
+    countOpen: (platform) => Promise.resolve(this.countOpen(platform)),
     transaction: (work) => this.transaction(work),
     reconciliationSummary: () => Promise.resolve({ lastRunAt: null, suspectHours: 0 }),
     queueReconcile: (requestedBy, adAccountId) => {
@@ -103,6 +105,20 @@ export class MemoryDataHealthStore {
       .filter((alert) => alert.status === filter.status)
       .filter((alert) => filter.kind === undefined || alert.kind === filter.kind)
       .sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime());
+  }
+
+  private countOpen(platform: string | undefined): Partial<AlertCounts> {
+    const counts: Partial<AlertCounts> = {
+      gap: this.filterGaps({ platform, adAccountId: undefined, offset: 0, limit: 0 }).length,
+      anomaly: this.filterHolds({ platform, adAccountId: undefined, status: "open", offset: 0, limit: 0 }).length,
+    };
+    for (const alert of this.alerts) {
+      if (alert.status !== "open" || alert.kind === "gap" || alert.kind === "anomaly") continue;
+      const tagged = alert.ref.platform;
+      if (platform !== undefined && typeof tagged === "string" && tagged !== platform) continue;
+      counts[alert.kind] = (counts[alert.kind] ?? 0) + 1;
+    }
+    return counts;
   }
 
   // Works on a copy and swaps it in on success, so a failed publish leaves no trace, as a rollback would.

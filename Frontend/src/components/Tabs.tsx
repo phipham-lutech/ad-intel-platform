@@ -1,6 +1,7 @@
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 
 import { cn } from "./cn";
+import { formatInteger } from "./format";
 
 import type { ReactNode } from "react";
 
@@ -49,7 +50,7 @@ export function Tabs({
             >
               {item.label}
               {item.count === undefined ? null : (
-                <span className="num text-caption font-normal text-foreground-muted">{item.count}</span>
+                <span className="num text-caption font-normal text-foreground-muted">{formatInteger(item.count)}</span>
               )}
             </TabsPrimitive.Trigger>
           ))}
