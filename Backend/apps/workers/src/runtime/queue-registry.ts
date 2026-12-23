@@ -121,6 +121,8 @@ export interface QueueRegistryOptions {
   prefix?: string;
   backoffBaseMs?: number;
   closeGraceMs?: number;
+  // Interval of a queue with an "every" schedule, set from the environment in place of its default.
+  everyMs?: Partial<Record<QueueName, number>>;
 }
 
 export class QueueRegistry {
@@ -180,8 +182,11 @@ export class QueueRegistry {
         await this.queue(definition.name).removeJobScheduler(`${definition.name}-schedule`);
         continue;
       }
+      const every = this.options.everyMs?.[definition.name];
       const repeat =
-        schedule.type === "cron" ? { pattern: schedule.pattern, tz: schedule.tz } : { every: schedule.everyMs };
+        schedule.type === "cron"
+          ? { pattern: schedule.pattern, tz: schedule.tz }
+          : { every: every ?? schedule.everyMs };
       await this.queue(definition.name).upsertJobScheduler(`${definition.name}-schedule`, repeat, {
         name: TICK_JOB_NAME,
         data: { queue: definition.name },

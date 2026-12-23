@@ -157,4 +157,15 @@ describeRedis("QueueRegistry", () => {
     expect(await registry.queue("fx-daily").getJobSchedulers()).toHaveLength(1);
     expect(await registry.queue("delivery-hot").getJobSchedulers()).toHaveLength(1);
   });
+
+  it("ticks a queue at the interval set from the environment in place of its default", async () => {
+    const custom = new QueueRegistry(redis, {
+      prefix: uniqueName("bull-registry"),
+      everyMs: { "delivery-today": 5 * MINUTE },
+    });
+    await custom.syncSchedulers(["delivery-today", "delivery-hot"]);
+    expect((await custom.queue("delivery-today").getJobSchedulers())[0]).toMatchObject({ every: 5 * MINUTE });
+    expect((await custom.queue("delivery-hot").getJobSchedulers())[0]).toMatchObject({ every: 15 * MINUTE });
+    await custom.close();
+  });
 });
