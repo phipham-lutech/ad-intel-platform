@@ -128,25 +128,47 @@ export function appsListing(appTokens: readonly string[], status = 200): FetchMo
   return jsonFetch(status === 200 ? { apps: appTokens.map((id) => ({ id, name: id, stores: {} })) } : {}, status);
 }
 
+// filters_data answering each listing in turn: a list of app tokens, or an HTTP status with no apps. The last answer
+// repeats once the others are used up.
+export function appsListings(...answers: readonly (readonly string[] | number)[]): FetchMock {
+  let next = 0;
+  return jest.fn<Promise<Response>, [string, (RequestInit | undefined)?]>((url, init) => {
+    const answer = answers[Math.min(next, answers.length - 1)] ?? [];
+    next += 1;
+    return typeof answer === "number" ? appsListing([], answer)(url, init) : appsListing(answer)(url, init);
+  });
+}
+
 // Lists the apps through the real AdjustClient over `fetch`, so a failed listing fails the way it does in production,
-// and keeps each credential's list for `ttlMs`, read against the clock `now`.
+// and keeps each credential's list for `ttlMs`, read against the clock `now`. `fresh` lists again once the kept list
+// is `minAgeMs` old.
 export class MemoryVisibleApps implements AdjustVisibleApps {
-  private readonly lists = new Map<string, { apps: Set<string>; expiresAt: number }>();
+  private readonly lists = new Map<string, { apps: Set<string>; listedAt: number }>();
 
   constructor(
     public fetch: FetchLike,
     public ttlMs = 15 * 60 * 1000,
     public now: () => number = () => Date.now(),
+    public minAgeMs = 60 * 1000,
   ) {}
 
-  async visible(credentialKey: string, apiToken: string): Promise<Set<string>> {
+  visible(credentialKey: string, apiToken: string): Promise<Set<string>> {
+    return this.read(credentialKey, apiToken, this.ttlMs);
+  }
+
+  fresh(credentialKey: string, apiToken: string): Promise<Set<string>> {
+    return this.read(credentialKey, apiToken, this.minAgeMs);
+  }
+
+  private async read(credentialKey: string, apiToken: string, maxAgeMs: number): Promise<Set<string>> {
     const cached = this.lists.get(credentialKey);
-    if (cached !== undefined && cached.expiresAt > this.now()) {
+    if (cached !== undefined && this.now() - cached.listedAt < maxAgeMs) {
       return cached.apps;
     }
+    const listedAt = this.now();
     const listings = await new AdjustClient({ fetch: this.fetch }).listApps(apiToken);
     const apps = new Set(listings.map((listing) => listing.appToken));
-    this.lists.set(credentialKey, { apps, expiresAt: this.now() + this.ttlMs });
+    this.lists.set(credentialKey, { apps, listedAt });
     return apps;
   }
 }

@@ -245,7 +245,8 @@ app và mỗi ngày, nên data-core nhận đúng như trước. Adjust từ ch�
 bị từ chối, và chỉ app đó bị bỏ qua; credential chỉ bị đánh dấu lỗi khi mọi app đều bị từ chối. Vì Adjust lặng lẽ bỏ
 khỏi call nhóm app mà API token không đọc được (vẫn trả 200, chỉ thiếu row), trước mỗi call handler bỏ ra khỏi nhóm các
 app không có trong danh sách `filters_data` của API token (cache Redis 15 phút) và trả chúng về trong `notVisible`, không
-publish payload rỗng cho chúng.
+publish payload rỗng cho chúng. App quay về không có row nào từ call nhóm được đối chiếu lại với danh sách không cũ quá
+60 giây (đọc lại nếu cần) trước khi publish payload rỗng, nên app vừa bị thu quyền không bị ghi số 0.
 
 **Bao nhiêu pull mỗi ngày?** Với DB local (60 Ad Account, 285 Adjust app), chạy planner thật qua 24 giờ mô phỏng ra
 33,935 pull mỗi ngày: delivery 23,520 (`delivery-today` 6,240, `delivery-hot` 4,800, `delivery-stabilize` 11,040,

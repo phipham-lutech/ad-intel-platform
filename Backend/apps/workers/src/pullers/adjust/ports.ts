@@ -29,7 +29,11 @@ export interface AdjustRefusedApps {
 // app the token cannot read: Adjust answers 200 and the app's rows are simply missing. So the group is checked against
 // this list before the call. The list belongs to the credential (`credentialKey`): a new API token may see other apps.
 export interface AdjustVisibleApps {
+  // The cached list, however old within its lifetime.
   visible(credentialKey: string, apiToken: string): Promise<Set<string>>;
+  // A list young enough to tell whether an app the group call returned no rows for is still readable: the cached list
+  // while it is under the minimum age, otherwise a new listing.
+  fresh(credentialKey: string, apiToken: string): Promise<Set<string>>;
 }
 
 export interface CohortBatchNotice {

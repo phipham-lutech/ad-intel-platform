@@ -79,13 +79,27 @@ biết nó thuộc app nào, nên có thể đọc một nhóm app trong một c
    vậy, sau bước lọc bằng bộ nhớ app bị từ chối và trước call nhóm, handler bỏ ra khỏi nhóm mọi app không có trong danh
    sách app của API token (`listApps`, tức `filters_data`), và trả chúng về trong `notVisible`: không gọi, không
    ingest, không publish payload rỗng, không đánh dấu credential. Danh sách được cache trong Redis
-   (`adjust:visible-apps:<credentialKey>`) với TTL 15 phút (`VISIBLE_APPS_TTL_SECONDS`), đúng một chu kỳ `mmp-today`,
-   nên app bị thu quyền đọc được phát hiện trong vòng một chu kỳ. Job mà không app nào còn thấy được kết thúc với
+   (`adjust:visible-apps:<credentialKey>`, JSON gồm danh sách token và thời điểm đọc `listedAt`) với TTL 15 phút
+   (`VISIBLE_APPS_TTL_SECONDS`), đúng một chu kỳ `mmp-today`. Job mà không app nào còn thấy được kết thúc với
    `calls: 0`. Đọc danh sách bị 401/403 thì credential bị đánh dấu như một call báo cáo; lỗi khác (mạng, 5xx) thì job
    throw để BullMQ retry, không publish dữ liệu chưa rõ app có đọc được hay không. `batch-complete` chỉ đếm `appTokens`,
    nên app trong `notVisible` tính là thiếu. Gọi riêng một app như vậy thì Adjust trả 400 `Invalid app tokens`; client
    đổi lỗi này thành `ADJUST_APP_REFUSED` (không phải `ADJUST_REQUEST_REJECTED`), handler đưa app vào `rejected` và bộ
    nhớ app bị từ chối, kể cả khi đó là app duy nhất của job, và không coi đó là request sai hay lỗi của credential.
+
+   **Xác nhận app không có row sau call nhóm.** Danh sách cache có thể đã cũ tới 15 phút, nên app vừa bị thu quyền
+   vẫn vào nhóm và quay về không có row nào, giống hệt app không có dữ liệu. Vì vậy, sau một call thành công hỏi
+   **từ 2 app trở lên**, các app không có row nào trong cả khoảng ngày được đối chiếu với một danh sách không cũ quá
+   60 giây (`VISIBLE_APPS_MIN_AGE_SECONDS`) trước khi publish payload rỗng: danh sách cache còn trẻ hơn mức đó thì dùng
+   luôn, cũ hơn thì đọc lại `filters_data` và ghi đè cache. App không còn trong danh sách mới vào `notVisible`: không
+   publish slice nào, không đánh dấu credential, không ghi vào bộ nhớ app bị từ chối. App vẫn còn thì được publish như
+   cũ, vì ngày rỗng thật là hợp lệ. Đọc lại thất bại thì job throw để retry (401/403 thì đánh dấu credential như trên),
+   không publish số 0 có thể sai. Không có lượt đọc thêm khi mọi app đều có row, và không có khi call chỉ hỏi một app
+   (kể cả app được gọi riêng sau khi chia đôi), vì call một app không bỏ app lặng lẽ mà trả 400. Lượt đọc lại dùng
+   chung single-flight trong process với lượt đọc thường, và nhờ `listedAt` nằm trong Redis, các worker khác dùng lại
+   danh sách vừa đọc. Một đợt job của một tick vì vậy tốn thêm nhiều nhất một lượt đọc (2.7 MB, khoảng 5 giây) cho mỗi
+   credential trong mỗi 60 giây, và không tốn gì nếu danh sách vừa được đọc ở đầu tick. Hai process đọc cùng lúc thì
+   mỗi process có thể đọc một lần; prod chạy một container workers nên không có khoá Redis cho việc này.
 
 7. **`reconciliation` và `reconcile-requests` có worker** trong scheduler host, cùng `gap-recovery` và
    `account-discovery`.
@@ -116,8 +130,10 @@ T-0 (`8d4e282`), delivery là 23,520 và tổng 60,297. Lượng dữ liệu Adj
   (7.7 giây). Adjust vẫn có lúc chậm bất thường (cùng một call 62 giây rồi 10 giây), retry lo phần đó.
 - **Adjust lặng lẽ bỏ token không đọc được trong nhóm.** Một token không hợp lệ gọi riêng thì bị 400, nằm trong nhóm
   thì Adjust trả 200 với số của các app còn lại và không cảnh báo. Nhóm được lọc theo danh sách app mà API token thấy
-  (`filters_data`) trước khi gọi (mục 6). Danh sách cache 15 phút, nên app vừa bị thu quyền vẫn có thể nhận payload rỗng
-  trong tối đa một chu kỳ `mmp-today`.
+  (`filters_data`) trước khi gọi, và app quay về không có row từ call nhóm được xác nhận lại với danh sách không cũ quá
+  60 giây trước khi publish payload rỗng (mục 6). App bị thu quyền trong vòng 60 giây trước call vẫn có thể nhận payload
+  rỗng một lần. App thật sự không có dữ liệu (app chết) làm mỗi đợt job tốn thêm tối đa một lượt đọc `filters_data`
+  mỗi phút cho mỗi credential, và chỉ khi danh sách cache đã cũ hơn 60 giây.
 - T-1…T-7 của Adjust và T-2…T-7 của delivery chậm hơn tối đa 1 giờ / 4 giờ so với trước. Mất tick đầu giờ (worker
   restart đúng :00) thì T-1…T-7 trễ thêm 1 giờ; `gap-recovery` (delivery) và `cohort-maturity` (Adjust) vẫn bù.
 - Job Adjust xếp hàng trước khi deploy không có `accountIds`: handler mặc định `[accountId]`. Repeat 15 phút cũ của

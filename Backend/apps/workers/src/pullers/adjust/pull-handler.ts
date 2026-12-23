@@ -39,8 +39,9 @@ export interface AdjustPullResult {
   rejected: string[];
   // The apps left out without a call because Adjust refused them within the memory window (REFUSED_APP_TTL_SECONDS).
   skippedRefused: string[];
-  // The apps left out without a call because the API token cannot see them (filters_data does not list them). In a
-  // group call Adjust would drop them silently, and their empty days would read as days without installs.
+  // The apps the API token cannot see (filters_data does not list them): left out before the call, or missing from a
+  // fresh list after a group call returned no rows for them. Adjust drops such an app from a group call silently, and
+  // its empty days would read as days without installs, so none are published.
   notVisible: string[];
   // The Adjust calls this run made: 1 for a group read whole, more when a refused group was split.
   calls: number;
@@ -89,12 +90,18 @@ async function translate(error: unknown, deps: AdjustPullHandlerDeps): Promise<E
   }
 }
 
+interface FetchedSlices {
+  slices: DaySlice[];
+  // The asked apps that had at least one row in the whole range.
+  withRows: Set<string>;
+}
+
 async function fetchSlices(
   job: AdjustPullJob,
   tokens: readonly string[],
   token: string,
   deps: AdjustPullHandlerDeps,
-): Promise<DaySlice[]> {
+): Promise<FetchedSlices> {
   const capture = new BodyCapture(deps.fetch ?? fetch);
   const client = new AdjustClient({ fetch: capture.fetch });
   const query = { appTokens: tokens, fromDay: job.fromDate, toDay: job.date };
@@ -130,7 +137,8 @@ async function fetchSlices(
   if (capture.body === null) {
     throw new AdjustPlatformError("ADJUST_RESPONSE_INVALID", { note: "không giữ được body" });
   }
-  return sliceReport(capture.body, keys, { appTokens: tokens, from: job.fromDate, to: job.date });
+  const slices = sliceReport(capture.body, keys, { appTokens: tokens, from: job.fromDate, to: job.date });
+  return { slices, withRows: new Set(keys.map((key) => key.appToken)) };
 }
 
 const REJECTIONS = new Set(["ADJUST_REQUEST_REJECTED", "ADJUST_TOKEN_REJECTED", "ADJUST_APP_REFUSED"]);
@@ -147,6 +155,9 @@ interface GroupFetch {
   slices: DaySlice[];
   rejected: string[];
   calls: number;
+  // The apps a successful call of more than one app returned no row for. Adjust answers that way both for an app
+  // without data and for an app the API token can no longer read; a call of one app refuses the second instead.
+  emptyInGroup: string[];
   // The last refusal that could be the credential's fault. An app refusal names the app, so it never lands here.
   lastRejection: AdjustPlatformError | null;
 }
@@ -164,7 +175,11 @@ async function fetchSplitting(
   await context.takeToken();
   into.calls += 1;
   try {
-    into.slices.push(...(await fetchSlices(job, tokens, token, deps)));
+    const { slices, withRows } = await fetchSlices(job, tokens, token, deps);
+    into.slices.push(...slices);
+    if (tokens.length > 1) {
+      into.emptyInGroup.push(...tokens.filter((appToken) => !withRows.has(appToken)));
+    }
     return;
   } catch (error) {
     if (!isRejection(error)) {
@@ -199,12 +214,35 @@ async function fetchGroup(
   deps: AdjustPullHandlerDeps,
   context: PullContext,
 ): Promise<GroupFetch> {
-  const fetched: GroupFetch = { slices: [], rejected: [], calls: 0, lastRejection: null };
+  const fetched: GroupFetch = { slices: [], rejected: [], calls: 0, emptyInGroup: [], lastRejection: null };
   await fetchSplitting(job, tokens, token, deps, context, fetched);
   if (fetched.rejected.length === tokens.length && fetched.lastRejection !== null) {
     throw fetched.lastRejection;
   }
   return fetched;
+}
+
+// The list a group was checked against may be up to VISIBLE_APPS_TTL_SECONDS old, so an app revoked since then is
+// still asked for and comes back with no rows, like an app without data. Before their empty days are published, the
+// apps a group call returned nothing for are checked against a list at most VISIBLE_APPS_MIN_AGE_SECONDS old; the
+// ones it no longer holds are dropped. A failed listing throws, as before the call: zeros that may be wrong are worse
+// than a retry.
+async function droppedSinceListed(
+  fetched: GroupFetch,
+  credentialKey: string,
+  token: string,
+  deps: AdjustPullHandlerDeps,
+): Promise<string[]> {
+  if (deps.visibleApps === undefined || fetched.emptyInGroup.length === 0) {
+    return [];
+  }
+  let recent: Set<string>;
+  try {
+    recent = await deps.visibleApps.fresh(credentialKey, token);
+  } catch (error) {
+    throw await translate(error, deps);
+  }
+  return fetched.emptyInGroup.filter((appToken) => !recent.has(appToken));
 }
 
 async function ingestSlices(job: AdjustPullJob, slices: readonly DaySlice[], context: PullContext) {
@@ -293,12 +331,17 @@ export function createAdjustPullHandler(deps: AdjustPullHandlerDeps): PullHandle
     // When every app is refused for a reason that may be the credential's, fetchGroup has thrown and nothing is
     // remembered: that would keep the apps out after the credential is replaced. What is left names the apps.
     await deps.refusedApps?.remember(credentialKey, rejected);
-    const counts = await ingestSlices(job, slices, context);
+    const dropped = await droppedSinceListed(fetched, credentialKey, token, deps);
+    const counts = await ingestSlices(
+      job,
+      slices.filter((slice) => !dropped.includes(slice.appToken)),
+      context,
+    );
     return {
-      appTokens: live.filter((appToken) => !rejected.includes(appToken)),
+      appTokens: live.filter((appToken) => !rejected.includes(appToken) && !dropped.includes(appToken)),
       rejected,
       skippedRefused,
-      notVisible,
+      notVisible: [...notVisible, ...dropped],
       calls,
       ...summary,
       ...counts,

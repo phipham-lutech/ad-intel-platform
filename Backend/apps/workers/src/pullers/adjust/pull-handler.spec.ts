@@ -9,6 +9,7 @@ import {
   MemoryRefusedApps,
   MemoryVisibleApps,
   appsListing,
+  appsListings,
   jsonFetch,
   memoryIngest,
   queryOf,
@@ -728,6 +729,152 @@ describe("createAdjustPullHandler leaves out apps the API token cannot see", () 
       skippedRefused: ["app-token-c"],
       notVisible: ["app-token-d"],
     });
+  });
+});
+
+describe("createAdjustPullHandler confirms an app a group call returned no rows for", () => {
+  const GROUP_ID = "apps-99aabbccddeeff00";
+  const APPS = ["app-token-a", "app-token-b", "app-token-c", "app-token-d"];
+  const API_TOKEN = "fixture-adjust-api-token";
+  const MINUTE_MS = 60 * 1000;
+
+  function groupJob(accountIds: string[] = APPS): PullJobData {
+    return job({ accountId: GROUP_ID, accountIds });
+  }
+
+  // A list cached `ageMs` before the pull runs, as an earlier pull of the tick would have left it.
+  async function cachedList(listing: FetchMock, ageMs: number): Promise<MemoryVisibleApps> {
+    let at = Date.parse("2026-12-23T03:00:00Z");
+    const visibleApps = new MemoryVisibleApps(listing, 15 * MINUTE_MS, () => at);
+    await visibleApps.visible(credentialKeyOf(API_TOKEN), API_TOKEN);
+    at += ageMs;
+    return visibleApps;
+  }
+
+  function accountsIngested(ingest: ReturnType<typeof memoryIngest>): string[] {
+    return [...new Set(ingest.messages.map((message) => message.account_id))].sort();
+  }
+
+  it("publishes nothing for an app revoked since the list was cached, once a fresh list drops it", async () => {
+    const listing = appsListings(APPS, ["app-token-a", "app-token-b", "app-token-d"]);
+    const visibleApps = await cachedList(listing, 5 * MINUTE_MS);
+    const credentials = new MemoryCredentials();
+    const refusedApps = new MemoryRefusedApps();
+    const ingest = memoryIngest();
+    const fetchMock = reportingFetch({}, {}, ["app-token-c"]);
+    const result = await createAdjustPullHandler({ credentials, refusedApps, visibleApps, fetch: fetchMock })(
+      groupJob(),
+      ingest.context(),
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(listing).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({
+      appTokens: ["app-token-a", "app-token-b", "app-token-d"],
+      rejected: [],
+      notVisible: ["app-token-c"],
+      calls: 1,
+      published: 3 * 3 * 2,
+    });
+    expect(accountsIngested(ingest)).toEqual(["app-token-a", "app-token-b", "app-token-d"]);
+    expect(credentials.rejected).toEqual([]);
+    expect(refusedApps.expiresAt.size).toBe(0);
+  });
+
+  it("publishes the empty days of an app the fresh list still shows: a day without rows is valid", async () => {
+    const listing = appsListings(APPS, APPS);
+    const visibleApps = await cachedList(listing, 5 * MINUTE_MS);
+    const ingest = memoryIngest();
+    const result = await createAdjustPullHandler({
+      credentials: new MemoryCredentials(),
+      visibleApps,
+      fetch: reportingFetch({}, {}, ["app-token-c"]),
+    })(groupJob(), ingest.context());
+
+    expect(listing).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({ appTokens: APPS, notVisible: [], published: 4 * 3 * 2 });
+    const empty = ingest.messages.find((message) => message.account_id === "app-token-c");
+    expect(empty ? JSON.parse(ingest.payloadOf(empty)) : null).toEqual({ rows: [] });
+  });
+
+  it("trusts a cached list younger than the minimum age instead of listing again", async () => {
+    const listing = appsListings(APPS, ["app-token-a"]);
+    const visibleApps = await cachedList(listing, 30 * 1000);
+    const result = await createAdjustPullHandler({
+      credentials: new MemoryCredentials(),
+      visibleApps,
+      fetch: reportingFetch({}, {}, ["app-token-c"]),
+    })(groupJob(), memoryIngest().context());
+
+    expect(listing).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ appTokens: APPS, notVisible: [] });
+  });
+
+  it("lists no more when every app of the group came back with rows", async () => {
+    const listing = appsListings(APPS, []);
+    const visibleApps = await cachedList(listing, 5 * MINUTE_MS);
+    const result = await createAdjustPullHandler({
+      credentials: new MemoryCredentials(),
+      visibleApps,
+      fetch: reportingFetch(),
+    })(groupJob(), memoryIngest().context());
+
+    expect(listing).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ appTokens: APPS, notVisible: [] });
+  });
+
+  it("lists no more for a call that asked for a single app, which Adjust cannot drop silently", async () => {
+    const listing = appsListings([ANDROID_TOKEN], []);
+    const visibleApps = await cachedList(listing, 5 * MINUTE_MS);
+    const ingest = memoryIngest();
+    const result = await createAdjustPullHandler({
+      credentials: new MemoryCredentials(),
+      visibleApps,
+      fetch: jsonFetch({ rows: [] }),
+    })(job(), ingest.context());
+
+    expect(listing).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ appTokens: [ANDROID_TOKEN], notVisible: [], published: 6 });
+  });
+
+  it("lists no more for an app read alone after its group was split", async () => {
+    const listing = appsListings(APPS, []);
+    const visibleApps = await cachedList(listing, 5 * MINUTE_MS);
+    const pair = ["app-token-a", "app-token-b"];
+    // The pair is refused as a whole; asked alone, app-token-a answers with no rows and app-token-b is refused.
+    const fetchMock = jest.fn((url: string) => {
+      const asked = new URL(url).searchParams.get("app_token__in");
+      const status = asked === "app-token-a" ? 200 : 403;
+      return Promise.resolve(new Response(status === 200 ? '{"rows":[]}' : "{}", { status }));
+    });
+    const result = await createAdjustPullHandler({
+      credentials: new MemoryCredentials(),
+      visibleApps,
+      fetch: fetchMock,
+    })(groupJob(pair), memoryIngest().context());
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(listing).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ appTokens: ["app-token-a"], rejected: ["app-token-b"], notVisible: [] });
+  });
+
+  it("throws so the job retries, publishing nothing, when the fresh list cannot be read", async () => {
+    const listing = appsListings(APPS, 503);
+    const visibleApps = await cachedList(listing, 5 * MINUTE_MS);
+    const credentials = new MemoryCredentials();
+    const ingest = memoryIngest();
+    const error = await rejection(
+      createAdjustPullHandler({ credentials, visibleApps, fetch: reportingFetch({}, {}, ["app-token-c"]) })(
+        groupJob(),
+        ingest.context(),
+      ),
+    );
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(UnrecoverableError);
+    expect(error).not.toBeInstanceOf(RateLimitedError);
+    expect(ingest.messages).toEqual([]);
+    expect(credentials.rejected).toEqual([]);
   });
 });
 
