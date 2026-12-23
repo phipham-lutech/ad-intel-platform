@@ -147,7 +147,9 @@ T-0 (`8d4e282`), delivery là 23,520 và tổng 60,297. Lượng dữ liệu Adj
 - T-1…T-7 của Adjust và T-2…T-7 của delivery chậm hơn tối đa 1 giờ / 4 giờ so với trước. Mất tick đầu giờ (worker
   restart đúng :00) thì T-1…T-7 trễ thêm 1 giờ; `gap-recovery` (delivery) và `cohort-maturity` (Adjust) vẫn bù.
 - Freshness của Data Trust không đổi: Evaluation chạy với `eval_date` là hôm nay và `as_of` là lúc batch Cohort
-  Maturity xong, nên lần sync mới nhất trong cửa sổ T-7…T-0 vẫn đến từ T-0, kéo mỗi 15 phút như trước.
+  Maturity xong, nên lần sync mới nhất trong cửa sổ T-7…T-0 vẫn đến từ T-0, kéo mỗi 15 phút như trước. Lần kéo lấy
+  về payload không đổi chỉ cập nhật `checked_at`, và Freshness (Data Trust lẫn freshness của báo cáo analytics) đọc
+  `greatest(last_synced_at, checked_at)`, nên tài khoản không có số mới vẫn tươi.
 - Job Adjust xếp hàng trước khi deploy không có `accountIds`: handler mặc định `[accountId]`. Repeat 15 phút cũ của
   `mmp-hot` bị `upsertJobScheduler` cùng id ghi đè thành 1 giờ khi worker khởi động.
 - Lượt reconcile đầu tiên có thể đẩy nhiều job, nhưng bị giới hạn bởi cửa sổ T-0…T-30 và dedupe id.
