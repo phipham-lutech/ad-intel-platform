@@ -280,4 +280,19 @@ describe("createScheduler reconciliation runs", () => {
     expect(store.reconciliations).toEqual([]);
     expect(store.reconcileRequests[0]).toMatchObject({ status: "failed", error: "db down" });
   });
+
+  it("reconciles only the Ad Account a queued request names", async () => {
+    const { store, sink, scheduler } = setup();
+    store.addAccount({
+      id: "5b2f8f4e-0f3c-4c1e-9d3f-222222222222",
+      platform: "meta",
+      externalId: "act_202",
+      isTracked: true,
+      credentialId: "cred-1",
+    });
+    store.reconcileRequests.push({ id: "req-1", adAccountId: ACCOUNT_ID, status: "queued", error: null });
+    await scheduler.tick("reconcile-requests")(tickJob("reconcile-requests"));
+    expect([...new Set(sink.jobs.map((job) => job.data.accountId))]).toEqual(["act_101"]);
+    expect(store.reconcileRequests[0]).toMatchObject({ status: "done" });
+  });
 });

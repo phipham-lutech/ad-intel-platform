@@ -3,7 +3,7 @@ import { daysBetween, reportingDateOf, shiftDate } from "./reporting-time";
 import { lookbackTierOfAge } from "../runtime/lookback";
 
 import type { SchedulerConfig } from "./config";
-import type { SchedulerStore, SuspectHour } from "./types";
+import type { SchedulerStore, SuspectHour, TrackedAccount } from "./types";
 
 export interface ReconcileDeps {
   store: SchedulerStore;
@@ -27,17 +27,23 @@ export const RECONCILE_WINDOW_DAYS = 7;
 // Ad Account. Nothing here writes data itself: it only pushes pull jobs that the existing pull handlers process. Those
 // handlers already refuse to overwrite a stored value with an empty or failed response, so a failing source leaves the
 // stored hours alone. A suspect hour is cleared by the writer only when the later pull looks normal.
-export async function runReconciliation(deps: ReconcileDeps): Promise<ReconcileReport> {
+// With an Ad Account id (a Data Health request for one account) only that account is re-pulled, and nothing at all when
+// it is no longer pulled, exactly as the nightly pass would leave it out.
+export async function runReconciliation(deps: ReconcileDeps, adAccountId?: string): Promise<ReconcileReport> {
   const today = reportingDateOf(deps.now());
   const windowFrom = shiftDate(today, -RECONCILE_WINDOW_DAYS);
   const windowTo = shiftDate(today, -1);
 
-  const suspects = await deps.store.suspectHours(windowFrom, windowTo);
+  const accounts = await accountsToReconcile(deps.store, adAccountId);
+  const allSuspects = await deps.store.suspectHours(windowFrom, windowTo);
+  const suspects =
+    adAccountId === undefined
+      ? allSuspects
+      : allSuspects.filter((hour) => accounts.some((a) => a.id === hour.account.id));
   const suspectJobs = groupSuspects(suspects).map((day) =>
     jobFor(day.account, day.reportingDate, day.hours, "suspect", today),
   );
 
-  const accounts = await deps.store.trackedAccounts();
   const windowJobs: PullJobSpec[] = [];
   for (const account of accounts) {
     for (let age = 1; age <= RECONCILE_WINDOW_DAYS; age += 1) {
@@ -50,6 +56,14 @@ export async function runReconciliation(deps: ReconcileDeps): Promise<ReconcileR
     await deps.sink.enqueue(jobs);
   }
   return { reenqueued: suspects.length, windowFrom, windowTo, jobs: jobs.length };
+}
+
+async function accountsToReconcile(store: SchedulerStore, adAccountId: string | undefined): Promise<TrackedAccount[]> {
+  if (adAccountId === undefined) {
+    return store.trackedAccounts();
+  }
+  const account = await store.trackedAccount(adAccountId);
+  return account === null ? [] : [account];
 }
 
 // Writes one finished reconciliation pass, which is what Data Health reads as the last run. The pass only enqueues

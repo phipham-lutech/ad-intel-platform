@@ -62,7 +62,7 @@ export interface Scheduler {
   runGapRecovery(): Promise<GapTickReport>;
   runBackfill(adAccountId?: string): Promise<BackfillReport>;
   runDiscovery(): Promise<DiscoveryReport>;
-  runReconcile(): Promise<ReconcileReport>;
+  runReconcile(adAccountId?: string): Promise<ReconcileReport>;
 }
 
 function isTickQueue(queue: QueueName): queue is SchedulerTickQueue {
@@ -113,8 +113,9 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     backfill: await runBackfill(),
   });
 
-  const runReconcile = async (): Promise<ReconcileReport> => {
-    const report = await runReconciliation({ store: deps.store, sink: deps.sink, config: deps.config, now });
+  const runReconcile = async (adAccountId?: string): Promise<ReconcileReport> => {
+    const reconcileDeps = { store: deps.store, sink: deps.sink, config: deps.config, now };
+    const report = await runReconciliation(reconcileDeps, adAccountId);
     await recordReconcileRun(deps.store, report);
     return report;
   };
@@ -125,7 +126,8 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     const request = await deps.store.claimReconcileRequest();
     if (request === null) return { status: "idle" };
     try {
-      const report = await runReconcile();
+      // A request without an Ad Account reconciles every tracked one.
+      const report = await runReconcile(request.adAccountId ?? undefined);
       await deps.store.finishReconcileRequest(request.id, "done", null);
       return report;
     } catch (error) {
@@ -145,7 +147,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       case "account-discovery":
         return runDiscovery;
       case "reconciliation":
-        return runReconcile;
+        return () => runReconcile();
       case "reconcile-requests":
         return runQueuedReconcile;
       default:
