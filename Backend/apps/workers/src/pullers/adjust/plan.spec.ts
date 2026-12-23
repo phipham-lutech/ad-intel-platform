@@ -83,7 +83,7 @@ describe("planMmpToday", () => {
       ...ANDROID,
       appToken: `tok${String(index).padStart(2, "0")}`,
     }));
-    expect(planMmpToday(apps, onHour).map((pull) => pull.data.accountIds.length)).toEqual([20, 10]);
+    expect(planMmpToday(apps, onHour).map((pull) => pull.data.accountIds.length)).toEqual([10, 10, 10]);
     expect(planMmpToday(apps, quarterPast).map((pull) => pull.data.accountIds.length)).toEqual([30]);
   });
 
@@ -134,24 +134,31 @@ describe("planMmpHot", () => {
 });
 
 describe("planCohortMaturity", () => {
-  it("covers install days T-8..D_max with one cohort pull per app group", () => {
+  it("covers install days T-8..D_max with one cohort pull per app: 53 days fill the app-day budget of one call", () => {
     const plan = required(planCohortMaturity([ANDROID, IOS], NOW, 60));
     expect(plan.installDates).toEqual({ from: "2026-10-14", to: "2026-12-05" });
     expect(plan.batchDate).toBe("2026-12-13");
-    const groupId = groupAccountId(["tokandroid", "tokios"]);
-    expect(plan.pulls).toEqual([
-      {
-        jobId: `adjust-cohort-maturity-${groupId}-2026-12-13`,
+    expect(plan.pulls).toEqual(
+      ["tokandroid", "tokios"].map((token) => ({
+        jobId: `adjust-cohort-maturity-${token}-2026-12-13`,
         data: {
           platform: "adjust",
-          accountId: groupId,
-          accountIds: ["tokandroid", "tokios"],
+          accountId: token,
+          accountIds: [token],
           date: "2026-12-05",
           fromDate: "2026-10-14",
           kind: "cohort",
           profile: "cohort_maturity",
         },
-      },
+      })),
+    );
+  });
+
+  it("reads several apps in one call when a shorter D_max leaves room in the budget", () => {
+    const plan = required(planCohortMaturity([ANDROID, IOS], NOW, 30));
+    const groupId = groupAccountId(["tokandroid", "tokios"]);
+    expect(plan.pulls.map((pull) => [pull.jobId, pull.data.accountIds])).toEqual([
+      [`adjust-cohort-maturity-${groupId}-2026-12-13`, ["tokandroid", "tokios"]],
     ]);
   });
 
@@ -238,14 +245,19 @@ describe("by-country pulls", () => {
     expect(planMmpToday([ANDROID], NOW).some((pull) => ids("2026-12-13T05:20:00Z").includes(pull.jobId))).toBe(false);
   });
 
-  it("reads T-8..D_max by country once per UTC+7 day in slices of 14 days, apart from the batch", () => {
+  it("reads T-8..D_max by country once per UTC+7 day in slices of 7 days, apart from the batch", () => {
     const pulls = planCohortMaturityCountry([ANDROID], NOW, 60);
-    expect(pulls.map((pull) => [pull.data.fromDate, pull.data.date])).toEqual([
-      ["2026-11-22", "2026-12-05"],
-      ["2026-11-08", "2026-11-21"],
-      ["2026-10-25", "2026-11-07"],
-      ["2026-10-14", "2026-10-24"],
-    ]);
+    const slices = [
+      ["2026-11-29", "2026-12-05"],
+      ["2026-11-22", "2026-11-28"],
+      ["2026-11-15", "2026-11-21"],
+      ["2026-11-08", "2026-11-14"],
+      ["2026-11-01", "2026-11-07"],
+      ["2026-10-25", "2026-10-31"],
+      ["2026-10-18", "2026-10-24"],
+      ["2026-10-14", "2026-10-17"],
+    ];
+    expect(pulls.map((pull) => [pull.data.fromDate, pull.data.date])).toEqual(slices);
     expect(
       pulls.every(
         (pull) =>
@@ -255,12 +267,9 @@ describe("by-country pulls", () => {
           pull.data.profile === "cohort_maturity",
       ),
     ).toBe(true);
-    expect(pulls.map((pull) => pull.jobId)).toEqual([
-      "adjust-cohort-maturity-tokandroid-cohort_country-2026-12-13-2026-11-22",
-      "adjust-cohort-maturity-tokandroid-cohort_country-2026-12-13-2026-11-08",
-      "adjust-cohort-maturity-tokandroid-cohort_country-2026-12-13-2026-10-25",
-      "adjust-cohort-maturity-tokandroid-cohort_country-2026-12-13-2026-10-14",
-    ]);
+    expect(pulls.map((pull) => pull.jobId)).toEqual(
+      slices.map(([from]) => `adjust-cohort-maturity-tokandroid-cohort_country-2026-12-13-${String(from)}`),
+    );
     const batch = required(planCohortMaturity([ANDROID], NOW, 60));
     expect(batch.pulls.some((pull) => pulls.some((country) => country.jobId === pull.jobId))).toBe(false);
     expect(planCohortMaturityCountry([ANDROID], NOW, 7)).toEqual([]);
@@ -273,8 +282,10 @@ describe("by-country pulls", () => {
     const pulls = planCountryBackfill([IOS], { from: "2026-10-14", to: "2026-11-12" }, NOW);
     expect(pulls.map((pull) => pull.data)).toEqual(
       [
-        ["2026-10-30", "2026-11-12"],
-        ["2026-10-16", "2026-10-29"],
+        ["2026-11-06", "2026-11-12"],
+        ["2026-10-30", "2026-11-05"],
+        ["2026-10-23", "2026-10-29"],
+        ["2026-10-16", "2026-10-22"],
         ["2026-10-14", "2026-10-15"],
       ].map(([fromDate, date]) => ({
         platform: "adjust",
@@ -286,11 +297,11 @@ describe("by-country pulls", () => {
         profile: "backfill",
       })),
     );
-    expect(pulls.map((pull) => pull.jobId)).toEqual([
-      "adjust-country-backfill-tokios-2026-12-13-2026-10-30",
-      "adjust-country-backfill-tokios-2026-12-13-2026-10-16",
-      "adjust-country-backfill-tokios-2026-12-13-2026-10-14",
-    ]);
+    expect(pulls.map((pull) => pull.jobId)).toEqual(
+      ["2026-11-06", "2026-10-30", "2026-10-23", "2026-10-16", "2026-10-14"].map(
+        (from) => `adjust-country-backfill-tokios-2026-12-13-${from}`,
+      ),
+    );
   });
 
   it("reads every Cohort Age for a backfill", () => {
@@ -300,9 +311,11 @@ describe("by-country pulls", () => {
 
 describe("sliceRange", () => {
   it("keeps a short range whole and cuts a long one into slices of at most the size, newest first", () => {
-    expect(sliceRange({ from: "2026-12-01", to: "2026-12-14" })).toEqual([{ from: "2026-12-01", to: "2026-12-14" }]);
+    expect(sliceRange({ from: "2026-12-01", to: "2026-12-07" })).toEqual([{ from: "2026-12-01", to: "2026-12-07" }]);
     expect(sliceRange({ from: "2026-12-01", to: "2026-12-01" })).toEqual([{ from: "2026-12-01", to: "2026-12-01" }]);
-    expect(sliceRange({ from: "2026-12-01", to: "2026-12-15" }, 7)).toEqual([
+    const fortnight = { from: "2026-12-01", to: "2026-12-14" };
+    expect(sliceRange(fortnight, 14)).toEqual([fortnight]);
+    expect(sliceRange({ from: "2026-12-01", to: "2026-12-15" })).toEqual([
       { from: "2026-12-09", to: "2026-12-15" },
       { from: "2026-12-02", to: "2026-12-08" },
       { from: "2026-12-01", to: "2026-12-01" },
@@ -320,9 +333,12 @@ describe("groupApps", () => {
 
   it("fits as many apps as the app-day budget of the kind allows, capped per call", () => {
     expect(groupApps(apps(285), "cohort", 1).map((group) => group.length)).toEqual([50, 50, 50, 50, 50, 35]);
-    expect(groupApps(apps(285), "cohort", 8)).toHaveLength(15);
-    expect(groupApps(apps(285), "cohort", 53)[0]).toHaveLength(3);
+    expect(groupApps(apps(285), "cohort", 8)).toHaveLength(29);
+    expect(groupApps(apps(285), "cohort", 8)[0]).toHaveLength(10);
+    expect(groupApps(apps(285), "cohort", 53)[0]).toHaveLength(1);
+    expect(groupApps(apps(12), "skan", 8).map((group) => group.length)).toEqual([12]);
     expect(groupApps(apps(3), "cohort_country", 8).map((group) => group.length)).toEqual([1, 1, 1]);
+    expect(groupApps(apps(3), "cohort_country", 7).map((group) => group.length)).toEqual([1, 1, 1]);
   });
 
   it("sorts by token so the same apps always form the same groups", () => {

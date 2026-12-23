@@ -1,5 +1,6 @@
 import { type AdjustAppListing, parseAdjustApps } from "./apps";
 import {
+  ADJUST_CURRENCY,
   ADJUST_DEFAULT_COHORT_DAYS,
   ADJUST_DIMENSIONS,
   ADJUST_FILTERS_URL,
@@ -52,6 +53,15 @@ function networkFailure(error: unknown): AdjustPlatformError {
   return new AdjustPlatformError("ADJUST_UNAVAILABLE", { note: `lỗi mạng: ${name}` });
 }
 
+// Only read to classify the failure: the text never goes into the error, which may end up in logs or the UI.
+async function errorBodyOf(response: Response): Promise<string> {
+  try {
+    return await response.text();
+  } catch {
+    return "";
+  }
+}
+
 export function reportParams(query: AdjustReportQuery): Record<string, string> {
   assertQueryInputs(query.appTokens, query.fromDay, query.toDay);
   const cohortDays = query.cohortDays ?? ADJUST_DEFAULT_COHORT_DAYS;
@@ -80,6 +90,7 @@ export function reportParams(query: AdjustReportQuery): Record<string, string> {
     metrics: metrics.join(","),
     utc_offset: ADJUST_UTC_OFFSET,
     iap_revenue_mode: ADJUST_IAP_REVENUE_MODE,
+    currency: ADJUST_CURRENCY,
   };
 }
 
@@ -154,7 +165,8 @@ export class AdjustClient {
       throw networkFailure(error);
     }
     if (!response.ok) {
-      throw new AdjustPlatformError(adjustFailureOfStatus(response.status), { httpStatus: response.status });
+      const body = response.status === 400 ? await errorBodyOf(response) : "";
+      throw new AdjustPlatformError(adjustFailureOfStatus(response.status, body), { httpStatus: response.status });
     }
     return response;
   }

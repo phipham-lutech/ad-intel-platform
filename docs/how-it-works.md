@@ -237,10 +237,15 @@ vài phút để không cùng bắt đầu một lúc; `syncSchedulers` dời sc
 vừa được bật theo dõi được kéo ngay cấu trúc và số hôm nay, không chờ tick kế tiếp.
 
 **Adjust kéo theo nhóm app.** Một job Adjust đọc cả một nhóm app trong một call Report Service (`app_token__in`). Cỡ
-nhóm theo ngân sách app-ngày của từng loại: Cohort và SKAN 160 app-ngày, tối đa 50 app mỗi call; theo quốc gia 14
-app-ngày, tức vẫn một app mỗi call. Các con số này còn tạm, chờ đo thực tế với Adjust. Response được cắt lại thành một
-Raw Payload cho mỗi app và mỗi ngày, nên data-core nhận đúng như trước. Adjust từ chối cả nhóm thì từng app được gọi lại
-riêng và chỉ app bị từ chối bị bỏ qua; credential chỉ bị đánh dấu lỗi khi mọi app đều bị từ chối.
+nhóm theo ngân sách app-ngày của từng loại, đo thực tế với Adjust: Cohort 80 app-ngày (50 app cho hôm nay, 10 app cho
+T-7 tới T-0, 1 app cho 53 ngày của Cohort Maturity), SKAN 96 app-ngày, tối đa 50 app mỗi call; theo quốc gia 8
+app-ngày, tức vẫn một app mỗi call, và khoảng ngày theo quốc gia được chia lát 7 ngày
+([research](research/2026-12-23-adjust-multi-app-report.md)). Response được cắt lại thành một Raw Payload cho mỗi
+app và mỗi ngày, nên data-core nhận đúng như trước. Adjust từ chối cả nhóm thì nhóm được chia đôi cho tới khi tìm ra app
+bị từ chối, và chỉ app đó bị bỏ qua; credential chỉ bị đánh dấu lỗi khi mọi app đều bị từ chối. Vì Adjust lặng lẽ bỏ
+khỏi call nhóm app mà API token không đọc được (vẫn trả 200, chỉ thiếu row), trước mỗi call handler bỏ ra khỏi nhóm các
+app không có trong danh sách `filters_data` của API token (cache Redis 15 phút) và trả chúng về trong `notVisible`, không
+publish payload rỗng cho chúng.
 
 **Ad Account nào được xếp lịch?** Chỉ account thoả cả ba điều kiện: admin đã bật theo dõi (`is_tracked`), credential còn
 `active`, và nền tảng không báo account đã ngừng hoạt động (`platform_status <> 'inactive'`).

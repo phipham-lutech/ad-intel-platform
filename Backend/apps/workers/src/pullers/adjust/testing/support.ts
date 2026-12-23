@@ -1,5 +1,7 @@
 import { zstdDecompressSync } from "node:zlib";
 
+import { AdjustClient, type FetchLike } from "@adintel/platform-clients";
+
 import { IngestPipeline, RawStore, type PullContext } from "../../../runtime";
 import { IngestRaw } from "../../../runtime/contract";
 import { MemoryDigestIndex, MemoryObjectStore } from "../../../runtime/testing/memory-stores";
@@ -11,13 +13,13 @@ import type {
   AdjustCredentialStore,
   AdjustRefusedApps,
   AdjustTokenSignal,
+  AdjustVisibleApps,
   BatchEnqueuer,
   CohortBatchEvents,
   CohortBatchNotice,
   CohortBatchPublishStatus,
   PullEnqueuer,
 } from "../ports";
-import type { FetchLike } from "@adintel/platform-clients";
 import type { Job } from "bullmq";
 
 export interface MemoryIngest {
@@ -121,6 +123,34 @@ export class MemoryRefusedApps implements AdjustRefusedApps {
   }
 }
 
+// A filters_data answer listing `appTokens`, or `status` with no apps.
+export function appsListing(appTokens: readonly string[], status = 200): FetchMock {
+  return jsonFetch(status === 200 ? { apps: appTokens.map((id) => ({ id, name: id, stores: {} })) } : {}, status);
+}
+
+// Lists the apps through the real AdjustClient over `fetch`, so a failed listing fails the way it does in production,
+// and keeps each credential's list for `ttlMs`, read against the clock `now`.
+export class MemoryVisibleApps implements AdjustVisibleApps {
+  private readonly lists = new Map<string, { apps: Set<string>; expiresAt: number }>();
+
+  constructor(
+    public fetch: FetchLike,
+    public ttlMs = 15 * 60 * 1000,
+    public now: () => number = () => Date.now(),
+  ) {}
+
+  async visible(credentialKey: string, apiToken: string): Promise<Set<string>> {
+    const cached = this.lists.get(credentialKey);
+    if (cached !== undefined && cached.expiresAt > this.now()) {
+      return cached.apps;
+    }
+    const listings = await new AdjustClient({ fetch: this.fetch }).listApps(apiToken);
+    const apps = new Set(listings.map((listing) => listing.appToken));
+    this.lists.set(credentialKey, { apps, expiresAt: this.now() + this.ttlMs });
+    return apps;
+  }
+}
+
 export class MemoryApps implements AdjustAppDirectory {
   constructor(public apps: AdjustTrackedApp[] = []) {}
 
@@ -184,6 +214,12 @@ export class RecordingBatchEnqueuer implements BatchEnqueuer {
   }
 }
 
+// What Adjust answered in the spike for an app token the API token cannot read, asked alone.
+export const INVALID_APP_TOKENS_BODY = {
+  error_code: "request_error",
+  error_desc: "Invalid app tokens. No apps matching the given app filters combination loc=app_tokens",
+};
+
 export const unusedFetch: FetchLike = () => Promise.reject(new Error("fetch must not be called"));
 
 function daysBetween(period: string): string[] {
@@ -198,10 +234,13 @@ function daysBetween(period: string): string[] {
 // An Adjust that answers the query it gets: one row per requested day for each app token of `app_token__in`, so a pull
 // of any range and any app group sees rows inside it. `statusByToken` is looked up by the whole `app_token__in` value
 // (one token, or a group joined by ","): a match gets that HTTP status and no body instead. `statusByApp` refuses every
-// call whose group holds one of its apps, the way Adjust refuses a whole group for one app it cannot read.
+// call whose group holds one of its apps. `unreadable` behaves as the spike measured an app token the API token cannot
+// read: asked alone, or in a group of only such apps, it gets 400 "Invalid app tokens"; in a group with readable apps
+// the call succeeds and its rows are simply missing.
 export function reportingFetch(
   statusByToken: Record<string, number> = {},
   statusByApp: Record<string, number> = {},
+  unreadable: readonly string[] = [],
 ): FetchMock {
   return jest.fn<Promise<Response>, [string, (RequestInit | undefined)?]>((url) => {
     const query = new URL(url).searchParams;
@@ -211,8 +250,12 @@ export function reportingFetch(
     if (status !== undefined) {
       return Promise.resolve(new Response("{}", { status }));
     }
+    const readable = tokens.filter((appToken) => !unreadable.includes(appToken));
+    if (readable.length === 0) {
+      return Promise.resolve(new Response(JSON.stringify(INVALID_APP_TOKENS_BODY), { status: 400 }));
+    }
     const skan = (query.get("metrics") ?? "").includes("skad_installs");
-    const rows = tokens.flatMap((appToken) =>
+    const rows = readable.flatMap((appToken) =>
       daysBetween(query.get("date_period") ?? "").map((day) =>
         skan
           ? { day, app_token: appToken, campaign_id_network: "c1", skad_installs: "2", skad_total_installs: "3" }

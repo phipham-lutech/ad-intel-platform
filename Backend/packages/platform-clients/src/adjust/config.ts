@@ -34,6 +34,10 @@ export const ADJUST_METRICS = {
 // See docs/research/2026-12-15-net-revenue-by-monetization.md.
 export const ADJUST_IAP_REVENUE_MODE = "GROSS_100";
 
+// Without it a call over apps set up in different currencies answers a `multiple_currencies` warning (the spike saw USD
+// and VND), and the money of each app would follow how that app is set up in Adjust instead of one fixed currency.
+export const ADJUST_CURRENCY = "USD";
+
 export const ADJUST_DEFAULT_COHORT_DAYS: readonly number[] = [0, 1, 3, 7];
 
 export interface CohortMetricNames {

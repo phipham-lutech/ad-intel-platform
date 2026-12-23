@@ -5,6 +5,7 @@ import { BullBatchEnqueuer, BullPullEnqueuer } from "./bull-enqueuers";
 import { COHORT_BATCH_JOB_NAME } from "./plan";
 import { createAdjustPullHandler } from "./pull-handler";
 import { RedisAdjustRefusedApps } from "./redis-refused-apps";
+import { RedisAdjustVisibleApps } from "./redis-visible-apps";
 import { createCohortMaturityTick, createMmpHotTick, createMmpTodayTick } from "./tick";
 import { TICK_JOB_NAME } from "../../runtime/queue-registry";
 
@@ -54,6 +55,10 @@ export function startAdjustPullers(deps: AdjustPullerDeps): AdjustPullers {
     adjust: createAdjustPullHandler({
       credentials: deps.credentials,
       refusedApps: new RedisAdjustRefusedApps(deps.runtime.redis),
+      visibleApps: new RedisAdjustVisibleApps(
+        deps.runtime.redis,
+        deps.fetch === undefined ? {} : { fetch: deps.fetch },
+      ),
       ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),
       ...(deps.includeCreative === undefined ? {} : { includeCreative: deps.includeCreative }),
       ...(deps.rateLimitRetryMs === undefined ? {} : { rateLimitRetryMs: deps.rateLimitRetryMs }),

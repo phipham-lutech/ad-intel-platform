@@ -10,7 +10,7 @@ import { cohortDaysOf, daysIn, type AdjustProfile, type AdjustPullKind } from ".
 import { sliceReport, type DaySlice, type SliceRowKey } from "./slice";
 import { RateLimitedError, type PullContext, type PullHandler, type PullJobData } from "../../runtime";
 
-import type { AdjustCredentialStore, AdjustRefusedApps } from "./ports";
+import type { AdjustCredentialStore, AdjustRefusedApps, AdjustVisibleApps } from "./ports";
 import type { IngestRawKind } from "../../runtime/contract";
 
 const DEFAULT_RATE_LIMIT_RETRY_MS = 60_000;
@@ -39,6 +39,9 @@ export interface AdjustPullResult {
   rejected: string[];
   // The apps left out without a call because Adjust refused them within the memory window (REFUSED_APP_TTL_SECONDS).
   skippedRefused: string[];
+  // The apps left out without a call because the API token cannot see them (filters_data does not list them). In a
+  // group call Adjust would drop them silently, and their empty days would read as days without installs.
+  notVisible: string[];
   // The Adjust calls this run made: 1 for a group read whole, more when a refused group was split.
   calls: number;
   kind: AdjustPullKind;
@@ -52,6 +55,8 @@ export interface AdjustPullHandlerDeps {
   credentials: AdjustCredentialStore;
   // Without it every app of the job is asked for on every run, even one Adjust refused minutes ago.
   refusedApps?: AdjustRefusedApps;
+  // Without it every app of the job is called, and an app the API token cannot see gets empty payloads from a group.
+  visibleApps?: AdjustVisibleApps;
   fetch?: FetchLike;
   // Adjust does not say how long to wait on a 429, so the delay is ours.
   rateLimitRetryMs?: number;
@@ -128,7 +133,7 @@ async function fetchSlices(
   return sliceReport(capture.body, keys, { appTokens: tokens, from: job.fromDate, to: job.date });
 }
 
-const REJECTIONS = new Set(["ADJUST_REQUEST_REJECTED", "ADJUST_TOKEN_REJECTED"]);
+const REJECTIONS = new Set(["ADJUST_REQUEST_REJECTED", "ADJUST_TOKEN_REJECTED", "ADJUST_APP_REFUSED"]);
 
 function isRejection(error: unknown): error is AdjustPlatformError {
   return error instanceof AdjustPlatformError && REJECTIONS.has(error.reason);
@@ -142,6 +147,7 @@ interface GroupFetch {
   slices: DaySlice[];
   rejected: string[];
   calls: number;
+  // The last refusal that could be the credential's fault. An app refusal names the app, so it never lands here.
   lastRejection: AdjustPlatformError | null;
 }
 
@@ -166,7 +172,9 @@ async function fetchSplitting(
     }
     if (tokens.length === 1) {
       into.rejected.push(...tokens);
-      into.lastRejection = error;
+      if (error.reason !== "ADJUST_APP_REFUSED") {
+        into.lastRejection = error;
+      }
       return;
     }
   }
@@ -182,8 +190,8 @@ async function fetchSplitting(
 
 // A group call fails as a whole when Adjust refuses one of its apps. The group is then halved, and every half that is
 // refused again is halved in turn, so one app the API token cannot read costs about 2·log2(N) more calls instead of N,
-// and never holds back the rest. The credential is marked rejected only if Adjust refuses every app. Every call takes
-// its own rate limit token.
+// and never holds back the rest. The credential is marked rejected only if Adjust refuses every app, and at least one
+// of them without saying the app is unreadable. Every call takes its own rate limit token.
 async function fetchGroup(
   job: AdjustPullJob,
   tokens: readonly string[],
@@ -249,12 +257,31 @@ export function createAdjustPullHandler(deps: AdjustPullHandlerDeps): PullHandle
     const credentialKey = credentialKeyOf(token);
     const remembered = (await deps.refusedApps?.refused(credentialKey, tokens)) ?? new Set<string>();
     const skippedRefused = tokens.filter((appToken) => remembered.has(appToken));
-    const live = tokens.filter((appToken) => !remembered.has(appToken));
+    const unremembered = tokens.filter((appToken) => !remembered.has(appToken));
+    // A failed listing throws rather than calling the group as it is: data whose visibility is unknown could again hold
+    // the silent empty days of an unreadable app.
+    let visible: Set<string> | null = null;
+    try {
+      visible = (await deps.visibleApps?.visible(credentialKey, token)) ?? null;
+    } catch (error) {
+      throw await translate(error, deps);
+    }
+    const notVisible = visible === null ? [] : unremembered.filter((appToken) => !visible.has(appToken));
+    const live = visible === null ? unremembered : unremembered.filter((appToken) => visible.has(appToken));
     // The days of the range: the slices are one per app and day.
     const summary = { kind: job.kind, profile: job.profile, days: daysIn({ from: job.fromDate, to: job.date }) };
     if (live.length === 0) {
       // Nothing was asked, so nothing says the credential is at fault: it is left as it is.
-      return { appTokens: [], rejected: [], skippedRefused, calls: 0, ...summary, published: 0, unchanged: 0 };
+      return {
+        appTokens: [],
+        rejected: [],
+        skippedRefused,
+        notVisible,
+        calls: 0,
+        ...summary,
+        published: 0,
+        unchanged: 0,
+      };
     }
     let fetched: GroupFetch;
     try {
@@ -263,14 +290,15 @@ export function createAdjustPullHandler(deps: AdjustPullHandlerDeps): PullHandle
       throw await translate(error, deps);
     }
     const { slices, rejected, calls } = fetched;
-    // Only refusals of some apps while others were read are remembered: when every app is refused the fault may be the
-    // credential, and remembering them would keep the apps out after the credential is replaced.
+    // When every app is refused for a reason that may be the credential's, fetchGroup has thrown and nothing is
+    // remembered: that would keep the apps out after the credential is replaced. What is left names the apps.
     await deps.refusedApps?.remember(credentialKey, rejected);
     const counts = await ingestSlices(job, slices, context);
     return {
       appTokens: live.filter((appToken) => !rejected.includes(appToken)),
       rejected,
       skippedRefused,
+      notVisible,
       calls,
       ...summary,
       ...counts,

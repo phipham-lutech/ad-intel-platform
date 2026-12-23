@@ -1,3 +1,4 @@
+import { groupAccountId, type AdjustTrackedApp } from "./plan";
 import { ANDROID_APP_ID, ANDROID_TOKEN, IOS_APP_ID, IOS_TOKEN } from "./testing/fixtures";
 import {
   MemoryApps,
@@ -8,8 +9,6 @@ import {
   RecordingPullEnqueuer,
 } from "./testing/support";
 import { createCohortMaturityTick, createMmpHotTick, createMmpTodayTick } from "./tick";
-
-import type { AdjustTrackedApp } from "./plan";
 
 const APPS: AdjustTrackedApp[] = [
   { appId: ANDROID_APP_ID, appToken: ANDROID_TOKEN, os: "android" },
@@ -195,7 +194,7 @@ describe("createMmpHotTick", () => {
 });
 
 describe("createCohortMaturityTick", () => {
-  it("enqueues one batch with a cohort pull per app group for T-8..D_max, listing every app", async () => {
+  it("enqueues one batch with a cohort pull per app for the 53 days of T-8..D_max, listing every app", async () => {
     const batches = new RecordingBatchEnqueuer();
     const tick = createCohortMaturityTick({
       apps: new MemoryApps(APPS),
@@ -204,10 +203,10 @@ describe("createCohortMaturityTick", () => {
       maxWindowDays: 60,
       clock: () => NOW,
     });
-    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 1, batchDate: "2026-12-13" });
+    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 2, batchDate: "2026-12-13" });
     const plan = batches.plans[0];
     expect(plan?.installDates).toEqual({ from: "2026-10-14", to: "2026-12-05" });
-    expect(plan?.pulls.map((pull) => pull.data.accountIds)).toEqual([[ANDROID_TOKEN, IOS_TOKEN]]);
+    expect(plan?.pulls.map((pull) => pull.data.accountIds)).toEqual([[ANDROID_TOKEN], [IOS_TOKEN]]);
     expect(plan?.apps.map((app) => app.appToken)).toEqual([ANDROID_TOKEN, IOS_TOKEN]);
   });
 
@@ -307,15 +306,19 @@ describe("createCohortMaturityTick by country", () => {
 
     expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 1, batchDate: "2026-12-13" });
     expect(batches.plans[0]?.pulls.every((pull) => pull.data.kind === "cohort")).toBe(true);
-    // Newest slice first for every app group, then the older slice: the recent install days land first.
+    // Newest slice first for every app group, then the older slices: the recent install days land first. The 2 day
+    // tail slice leaves room in the app-day budget for both apps in one call.
     expect(pulls.enqueued.flat().map((pull) => [pull.data.accountId, pull.data.profile, pull.data.fromDate])).toEqual([
-      [ANDROID_TOKEN, "cohort_maturity", "2026-11-22"],
-      [IOS_TOKEN, "cohort_maturity", "2026-11-22"],
-      [ANDROID_TOKEN, "cohort_maturity", "2026-11-13"],
-      [IOS_TOKEN, "cohort_maturity", "2026-11-13"],
-      [IOS_TOKEN, "backfill", "2026-10-30"],
-      [IOS_TOKEN, "backfill", "2026-10-16"],
-      [IOS_TOKEN, "backfill", "2026-10-14"],
+      ...["2026-11-29", "2026-11-22", "2026-11-15"].flatMap((from) => [
+        [ANDROID_TOKEN, "cohort_maturity", from],
+        [IOS_TOKEN, "cohort_maturity", from],
+      ]),
+      [groupAccountId([ANDROID_TOKEN, IOS_TOKEN]), "cohort_maturity", "2026-11-13"],
+      ...["2026-11-06", "2026-10-30", "2026-10-23", "2026-10-16", "2026-10-14"].map((from) => [
+        IOS_TOKEN,
+        "backfill",
+        from,
+      ]),
     ]);
     expect(coverage.asked).toEqual([{ tokens: [ANDROID_TOKEN, IOS_TOKEN], from: "2026-10-14", to: "2026-11-12" }]);
   });
@@ -332,6 +335,7 @@ describe("createCohortMaturityTick by country", () => {
     });
     await tick();
     expect(await tick()).toEqual({ status: "skipped", reason: "already-planned" });
-    expect(pulls.enqueued.map((list) => list.length)).toEqual([8, 8]);
+    // 7 slices of 7 days with one app each, and the 4 day tail slice with both apps in one call.
+    expect(pulls.enqueued.map((list) => list.length)).toEqual([15, 15]);
   });
 });

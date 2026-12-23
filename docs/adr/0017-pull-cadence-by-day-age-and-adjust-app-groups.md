@@ -18,8 +18,8 @@ Trước quyết định này, nhịp kéo gắn với queue chứ không gắn 
   Data Health chỉ ghi yêu cầu vào DB, lượt đối soát 03:00 chưa bao giờ chạy.
 
 Adjust Report Service nhận filter `app_token__in` với nhiều token, và khi có dimension `app_token` thì mỗi row cho
-biết nó thuộc app nào, nên có thể đọc một nhóm app trong một call thay vì mỗi app một call. Điều này còn phải được xác
-nhận bằng spike (xem Hệ quả).
+biết nó thuộc app nào, nên có thể đọc một nhóm app trong một call thay vì mỗi app một call. Spike đã xác nhận điều này
+([docs/research/2026-12-23-adjust-multi-app-report.md](../research/2026-12-23-adjust-multi-app-report.md)).
 
 ## Quyết định
 
@@ -42,9 +42,11 @@ nhận bằng spike (xem Hệ quả).
    - `cohort-maturity` giữ 02:00 với T-8…D_max.
 
 4. **Adjust kéo theo nhóm app.** Một Adjust pull job mang một nhóm app (`accountIds`) và gọi Report Service một lần với
-   `app_token__in`. Cỡ nhóm theo ngân sách app-ngày của từng kind: cohort và SKAN 160 app-ngày, tối đa 50 app mỗi call;
-   by-country 14 app-ngày, tức một app mỗi call như hiện nay. App được sort theo token để cùng một tập app luôn ra cùng
-   nhóm. Nhóm một app giữ token làm `accountId`; nhóm nhiều app dùng `apps-<16 hex sha256 của các token>`.
+   `app_token__in`. Cỡ nhóm theo ngân sách app-ngày của từng kind, đo ở spike: cohort 80 app-ngày (50 app cho T-0, 10
+   app cho T-7…T-0, 1 app cho 53 ngày của Cohort Maturity), SKAN 96 app-ngày (12 app iOS × 8 ngày), by-country 8
+   app-ngày, tức một app mỗi call như trước, với lát by-country 7 ngày thay vì 14. Tối đa 50 app mỗi call. App được
+   sort theo token để cùng một tập app luôn ra cùng nhóm. Nhóm một app giữ token làm `accountId`; nhóm nhiều app dùng
+   `apps-<16 hex sha256 của các token>`.
 
 5. **Contract `ingest.raw` không đổi.** Response của call gộp được cắt lại thành một Raw Payload cho mỗi app và mỗi
    Reporting Date, ingest với `account_id` là token của app đó. Pull processor chỉ cho job ingest cho các account nó đã
@@ -71,6 +73,20 @@ nhận bằng spike (xem Hệ quả).
    không đánh dấu credential. Khi mọi app bị từ chối trong call thật thì không ghi nhớ gì, vì lỗi có thể nằm ở
    credential và app không nên bị giữ ngoài nhóm sau khi credential được thay.
 
+   **Lọc app mà API token không thấy.** Spike đo được rằng Adjust không từ chối call nhóm chứa một app token mà API token
+   không đọc được: call vẫn trả 200, row của app đó chỉ đơn giản là không có, không có cảnh báo nào. Đường chia đôi ở
+   trên không bao giờ chạy, và handler publish payload rỗng cho app đó ở mọi ngày, trông như app không có install. Vì
+   vậy, sau bước lọc bằng bộ nhớ app bị từ chối và trước call nhóm, handler bỏ ra khỏi nhóm mọi app không có trong danh
+   sách app của API token (`listApps`, tức `filters_data`), và trả chúng về trong `notVisible`: không gọi, không
+   ingest, không publish payload rỗng, không đánh dấu credential. Danh sách được cache trong Redis
+   (`adjust:visible-apps:<credentialKey>`) với TTL 15 phút (`VISIBLE_APPS_TTL_SECONDS`), đúng một chu kỳ `mmp-today`,
+   nên app bị thu quyền đọc được phát hiện trong vòng một chu kỳ. Job mà không app nào còn thấy được kết thúc với
+   `calls: 0`. Đọc danh sách bị 401/403 thì credential bị đánh dấu như một call báo cáo; lỗi khác (mạng, 5xx) thì job
+   throw để BullMQ retry, không publish dữ liệu chưa rõ app có đọc được hay không. `batch-complete` chỉ đếm `appTokens`,
+   nên app trong `notVisible` tính là thiếu. Gọi riêng một app như vậy thì Adjust trả 400 `Invalid app tokens`; client
+   đổi lỗi này thành `ADJUST_APP_REFUSED` (không phải `ADJUST_REQUEST_REJECTED`), handler đưa app vào `rejected` và bộ
+   nhớ app bị từ chối, kể cả khi đó là app duy nhất của job, và không coi đó là request sai hay lỗi của credential.
+
 7. **`reconciliation` và `reconcile-requests` có worker** trong scheduler host, cùng `gap-recovery` và
    `account-discovery`.
 
@@ -81,17 +97,21 @@ Số pull mỗi ngày, ước lượng trên DB local (60 Ad Account, 285 Adjust
 | Nhóm | Pull/ngày trước | Pull/ngày sau | Ghi chú |
 |---|---|---|---|
 | Delivery (today + hot + stabilize + structure) | 23,040 | 23,520 | +480 là by-country T-0 được trả lại |
-| Adjust `mmp-today` cohort | — | 792 | 72 tick × 6 nhóm (T-0) + 24 tick × 15 nhóm (T-7..T-0) |
-| Adjust `mmp-hot` (cohort + SKAN + country) | 35,352 | 6,864 | SKAN 24, country 6,840 (country chưa gộp) |
-| Adjust `cohort-maturity` | 1,425 | 1,235 | cohort 95 nhóm + country 1,140 |
-| **Tổng** | **~59,800** | **~32,400 (−46%)** | Lượng dữ liệu Adjust kéo về −53% |
+| Adjust `mmp-today` cohort | — | 1,128 | 72 tick × 6 nhóm (T-0) + 24 tick × 29 nhóm (T-7..T-0) |
+| Adjust `mmp-hot` (cohort + SKAN + country) | 35,352 | 6,864 | SKAN 24, country 6,840 (country một app mỗi call) |
+| Adjust `cohort-maturity` | 1,425 | 2,423 | cohort 285 + country 2,138 (lát 7 ngày) |
+| **Tổng** | **~59,800** | **~33,900 (−43%)** | Lượng dữ liệu Adjust kéo về −53% |
 
-- Nếu đo được by-country chịu nhiều app mỗi call, chỉ cần nâng `MAX_APP_DAYS.cohort_country`. Ví dụ 56 app-ngày
-  (7 app × 8 ngày) đưa 6,840 xuống khoảng 984.
-- **Ngân sách app-ngày còn tạm.** Spike Adjust nhiều app token (Task 0 của plan,
-  `docs/research/2026-12-23-adjust-multi-app-report.md`) chưa chạy. Các giá trị 160 / 50 / 14 là mặc định an toàn cho
-  tới khi đo được thời gian phản hồi và cách Adjust xử lý một token không có quyền; call chậm nhất phải dưới 20 giây
-  (timeout client 60 giây).
+- **Ngân sách app-ngày đã đo** (Task 0 của plan,
+  [docs/research/2026-12-23-adjust-multi-app-report.md](../research/2026-12-23-adjust-multi-app-report.md)). Thời
+  gian phản hồi đi theo số row: trên các app nặng nhất, 20 app × 8 ngày mất 25 giây và 3 app × 53 ngày mất 28 giây, nên
+  ngân sách tạm 160 được hạ xuống 80 (10 app × 8 ngày 16.6 giây, 1 app × 53 ngày 6.8 giây). By-country không gộp được:
+  3 app × 14 ngày mất 64 giây, 7 app × 8 ngày quá 90 giây, và 1 app × 14 ngày đã mất 28 giây, nên lát hạ xuống 7 ngày
+  (7.7 giây). Adjust vẫn có lúc chậm bất thường (cùng một call 62 giây rồi 10 giây), retry lo phần đó.
+- **Adjust lặng lẽ bỏ token không đọc được trong nhóm.** Một token không hợp lệ gọi riêng thì bị 400, nằm trong nhóm
+  thì Adjust trả 200 với số của các app còn lại và không cảnh báo. Nhóm được lọc theo danh sách app mà API token thấy
+  (`filters_data`) trước khi gọi (mục 6). Danh sách cache 15 phút, nên app vừa bị thu quyền vẫn có thể nhận payload rỗng
+  trong tối đa một chu kỳ `mmp-today`.
 - T-1…T-7 của Adjust và T-2…T-7 của delivery chậm hơn tối đa 1 giờ / 4 giờ so với trước. Mất tick đầu giờ (worker
   restart đúng :00) thì T-1…T-7 trễ thêm 1 giờ; `gap-recovery` (delivery) và `cohort-maturity` (Adjust) vẫn bù.
 - Job Adjust xếp hàng trước khi deploy không có `accountIds`: handler mặc định `[accountId]`. Repeat 15 phút cũ của
@@ -107,8 +127,8 @@ Số pull mỗi ngày, ước lượng trên DB local (60 Ad Account, 285 Adjust
   tải data-core gần như không đổi.
 - **`mmp-today` chỉ T-0, `mmp-hot` mỗi giờ đọc thêm cohort T-1…T-7 trong call riêng.** Giống cách tách delivery, nhưng
   thêm một call cohort mỗi giờ cho mỗi nhóm, trong khi phương án B đọc T-1…T-7 trong cùng call T-0 của tick đầu giờ.
-- **Gộp by-country ngay.** Chưa đo được độ chậm của by-country nhiều app; một app 14 ngày đã gần timeout 60 giây, nên
-  chờ spike rồi mới nâng ngân sách.
+- **Gộp by-country.** Spike đo 3 app × 14 ngày mất 64 giây và 7 app × 8 ngày quá 90 giây, nên by-country giữ một app
+  mỗi call.
 
 ## Liên quan
 
