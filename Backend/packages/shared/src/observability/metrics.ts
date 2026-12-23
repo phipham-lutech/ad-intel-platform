@@ -20,9 +20,11 @@ export const METRIC_NAMES = {
 
 const LATENCY_BUCKETS_SECONDS = [1, 5, 15, 30, 60, 120, 300, 600, 1800, 3600, 7200, 14400];
 const TIER_BY_QUEUE: Readonly<Record<string, IngestionTier>> = {
+  "delivery-today": "hot",
   "delivery-hot": "hot",
   "delivery-stabilize": "stabilization",
   "cohort-maturity": "cohort_maturity",
+  "mmp-today": "mmp_hot",
   "mmp-hot": "mmp_hot",
 };
 
