@@ -71,6 +71,30 @@ describe("status strip", () => {
     expect(within(screen.getByTestId("health-reconcile")).queryByText("Chưa chạy")).not.toBeInTheDocument();
   });
 
+  it("warns when the newest reconciliation run failed after the last clean one", async () => {
+    server.use(
+      http.get(`${API}/data-health/reconciliation`, () =>
+        HttpResponse.json({
+          last_run_at: "2026-12-19T20:00:00Z",
+          last_failed_at: "2026-12-20T20:05:00Z",
+          last_error: "db down",
+          suspect_hours: 3,
+        }),
+      ),
+    );
+    await mount();
+    const cell = await screen.findByTestId("health-reconcile");
+    expect(await within(cell).findByText("Lần chạy gần nhất lỗi lúc 03:05")).toBeInTheDocument();
+    expect(within(cell).getByText("03:00")).toBeInTheDocument();
+  });
+
+  it("shows no failure warning when a clean run came after the last failed one", async () => {
+    await mount();
+    const cell = await screen.findByTestId("health-reconcile");
+    expect(await within(cell).findByText("03:00")).toBeInTheDocument();
+    expect(within(cell).queryByText(/Lần chạy gần nhất lỗi/)).not.toBeInTheDocument();
+  });
+
   it("shows the open count of every health signal from the API", async () => {
     await mount();
     await waitFor(() => {

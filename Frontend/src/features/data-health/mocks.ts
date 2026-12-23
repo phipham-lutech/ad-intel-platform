@@ -206,7 +206,12 @@ export const createDataHealthHandlers = (root: string): HttpHandler[] => [
     return HttpResponse.json({ ...hold, status: "released", resolved_by: OPERATOR_ID });
   }),
   http.get(`${root}/data-health/reconciliation`, () =>
-    HttpResponse.json({ last_run_at: "2026-12-19T20:00:00Z", suspect_hours: 3 }),
+    HttpResponse.json({
+      last_run_at: "2026-12-19T20:00:00Z",
+      last_failed_at: "2026-12-18T20:00:00Z",
+      last_error: null,
+      suspect_hours: 3,
+    }),
   ),
   http.get(`${root}/data-health/alerts`, () => HttpResponse.json(page(alertsAt(Date.now())))),
 ];

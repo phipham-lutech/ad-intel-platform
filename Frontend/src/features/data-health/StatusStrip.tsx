@@ -19,7 +19,23 @@ interface StatusStripProps {
   onRetry: () => void;
   activeKind: AlertKind | null;
   onSelectKind: (kind: AlertKind | null) => void;
-  reconciliation?: { lastRunAt: string | null; suspectHours: number } | undefined;
+  reconciliation?: ReconciliationStatus | undefined;
+}
+
+export interface ReconciliationStatus {
+  lastRunAt: string | null;
+  lastFailedAt: string | null;
+  lastError: string | null;
+  suspectHours: number;
+}
+
+// The time of the newest failed run when no clean run came after it, else null.
+function failedSinceLastRun(reconciliation: ReconciliationStatus | undefined): string | null {
+  const failedAt = reconciliation?.lastFailedAt;
+  if (failedAt == null) return null;
+  const lastRunAt = reconciliation?.lastRunAt;
+  if (lastRunAt != null && Date.parse(failedAt) <= Date.parse(lastRunAt)) return null;
+  return formatClock(failedAt);
 }
 
 export function StatusStrip({
@@ -33,6 +49,7 @@ export function StatusStrip({
   reconciliation,
 }: StatusStripProps) {
   const { t } = useTranslation("data-health");
+  const failedAt = failedSinceLastRun(reconciliation);
   if (failed) {
     return (
       <div className="rounded-panel border border-border bg-surface">
@@ -124,8 +141,21 @@ export function StatusStrip({
           <span className="mt-0.5 block text-caption font-normal text-foreground-muted">
             {t("strip.lastReconcile")}
           </span>
+          {failedAt === null ? null : (
+            <FailedRunLine label={t("strip.reconcileFailed", { time: failedAt })} error={reconciliation?.lastError} />
+          )}
         </li>
       </ul>
     </div>
   );
+}
+
+function FailedRunLine({ label, error }: { label: string; error: string | null | undefined }) {
+  const line = (
+    <span {...(error ? { tabIndex: 0 } : {})} className="mt-0.5 block text-caption font-normal text-warning">
+      <span aria-hidden="true" className="mr-1.5 inline-block size-1.5 rounded-full bg-warning align-middle" />
+      {label}
+    </span>
+  );
+  return error ? <Tooltip content={error}>{line}</Tooltip> : line;
 }

@@ -18,7 +18,8 @@
     },
     "suspectHours": "Giờ đang suspect",
     "lastReconcile": "Đối soát lần cuối",
-    "neverRun": "Chưa chạy"
+    "neverRun": "Chưa chạy",
+    "reconcileFailed": "Lần chạy gần nhất lỗi lúc {{time}}"
   },
   "kind": {
     "gap": "Gap",
