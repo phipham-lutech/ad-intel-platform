@@ -9,8 +9,8 @@ export type TierQueue = "delivery-today" | "delivery-hot" | "delivery-stabilize"
 
 const HOUR_MS = 3_600_000;
 const FOUR_HOURS_MS = 4 * HOUR_MS;
-// delivery-hot ticks once an hour. BullMQ keeps an `every` repeat on the offset of its first tick, not on the hour, so
-// exactly one tick of any 4 hours falls in the first hour of them.
+// delivery-hot ticks once an hour, on a fixed minute (its offset in QUEUE_DEFINITIONS), so exactly one tick of any 4
+// hours falls in the first hour of them.
 export const HOT_TICK_MS = HOUR_MS;
 
 // By-country is an aggregate that moves slower than the hourly rows, so it is pulled once an hour: on the first

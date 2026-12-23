@@ -213,18 +213,18 @@ sequenceDiagram
 | Queue                | Nhịp                       | Việc                                                                 |
 | -------------------- | -------------------------- | -------------------------------------------------------------------- |
 | `fx-daily`           | 00:05 hằng ngày            | Lấy tỷ giá, quy ra USD                                               |
-| `delivery-today`     | 15 phút                    | Hôm nay (T-0); tick đầu giờ kèm Meta theo quốc gia                   |
-| `delivery-hot`       | 1 giờ                      | Hôm qua mỗi tick; T-2 tới T-7 mỗi 4 giờ; theo quốc gia mỗi tick      |
-| `mmp-today`          | 15 phút                    | Cohort Adjust hôm nay; tick đầu giờ đọc T-7 tới T-0 trong cùng call  |
-| `mmp-hot`            | 1 giờ                      | SKAN (iOS) và Cohort Adjust theo quốc gia, T-7 tới T-0               |
-| `delivery-stabilize` | 4 giờ                      | Kéo lại T-8 tới T-30 để bắt các điều chỉnh muộn của Ad Platform      |
-| `structure-sync`     | 1 giờ                      | Cấu trúc Campaign, Ad, Platform Media, thumbnail                     |
+| `delivery-today`     | 15 phút (:01 :16 :31 :46)  | Hôm nay (T-0); tick đầu giờ kèm Meta theo quốc gia                   |
+| `delivery-hot`       | 1 giờ, phút :05            | Hôm qua mỗi tick; T-2 tới T-7 mỗi 4 giờ; theo quốc gia mỗi tick      |
+| `mmp-today`          | 15 phút (:03 :18 :33 :48)  | Cohort Adjust hôm nay; tick đầu giờ đọc T-7 tới T-0 trong cùng call  |
+| `mmp-hot`            | 1 giờ, phút :08            | SKAN (iOS) và Cohort Adjust theo quốc gia, T-7 tới T-0               |
+| `delivery-stabilize` | 4 giờ (03:35, 07:35, …)    | Kéo lại T-8 tới T-30 để bắt các điều chỉnh muộn của Ad Platform      |
+| `structure-sync`     | 1 giờ, phút :20            | Cấu trúc Campaign, Ad, Platform Media, thumbnail                     |
 | `cohort-maturity`    | 02:00 hằng ngày            | Adjust cho các Cohort chưa Finalized (T-8 tới D_max)                 |
-| `gap-recovery`       | 30 phút                    | Tìm giờ thiếu dữ liệu, đẩy job chạy bù                               |
+| `gap-recovery`       | 30 phút (:10 :40)          | Tìm giờ thiếu dữ liệu, đẩy job chạy bù                               |
 | `account-discovery`  | 1 ngày                     | Tìm Ad Account đang có Spend mà chưa được theo dõi                   |
 | `reconciliation`     | 03:00 hằng ngày            | Đối soát số liệu với nguồn                                           |
 | `reconcile-requests` | 1 phút                     | Xử lý yêu cầu đối soát gửi từ Data Health                            |
-| `enrichment-sync`    | 15 phút                    | Kéo Creative Attribute và video facts từ Ads Management (ưu tiên)    |
+| `enrichment-sync`    | 15 phút (:07 :22 :37 :52)  | Kéo Creative Attribute và video facts từ Ads Management (ưu tiên)    |
 | `ai-attributes`      | 5 phút một nhịp            | AI gắn Attribute cho Creative thiếu, dừng khi hết ngân sách ngày     |
 | `video-facts`        | 5 phút                     | Video Meta chưa có facts từ Ads Management: AI tự trích (proxy 480p) |
 | `ai-insights`        | Sau Evaluation hằng ngày   | AI diễn giải Lift thành Insight                                      |
@@ -232,8 +232,9 @@ sequenceDiagram
 
 Nhịp đi theo **tuổi của ngày**, không theo queue: T-0 mỗi 15 phút, T-1 mỗi giờ, T-2 tới T-7 mỗi 4 giờ (Cohort Adjust
 T-1 tới T-7 mỗi giờ), T-8 tới T-30 mỗi 4 giờ ([ADR 0017](adr/0017-pull-cadence-by-day-age-and-adjust-app-groups.md)).
-Nhịp của `delivery-today` đặt bằng `DELIVERY_TODAY_EVERY_MS`. Ad Account vừa được bật theo dõi được kéo ngay cấu trúc và
-số hôm nay, không chờ tick kế tiếp.
+Nhịp của `delivery-today` đặt bằng `DELIVERY_TODAY_EVERY_MS`. Các queue chạy vào phút cố định (giờ UTC+7), lệch nhau
+vài phút để không cùng bắt đầu một lúc; `syncSchedulers` dời scheduler cũ về đúng mốc khi worker khởi động. Ad Account
+vừa được bật theo dõi được kéo ngay cấu trúc và số hôm nay, không chờ tick kế tiếp.
 
 **Adjust kéo theo nhóm app.** Một job Adjust đọc cả một nhóm app trong một call Report Service (`app_token__in`). Cỡ
 nhóm theo ngân sách app-ngày của từng loại: Cohort và SKAN 160 app-ngày, tối đa 50 app mỗi call; theo quốc gia 14

@@ -9,6 +9,7 @@ import {
 } from "./queue-registry";
 import { connectTestRedis, describeRedis, uniqueName } from "./testing/redis-test-kit";
 
+import type { QueueSchedule } from "./queue-registry";
 import type { Redis } from "ioredis";
 
 const MINUTE = 60_000;
@@ -47,15 +48,15 @@ describe("queue definitions (spec 8.2)", () => {
 
   it.each([
     ["fx-daily", { type: "cron", pattern: "5 0 * * *", tz: "Asia/Ho_Chi_Minh" }],
-    ["delivery-hot", { type: "every", everyMs: HOUR }],
-    ["delivery-stabilize", { type: "every", everyMs: 4 * HOUR }],
-    ["structure-sync", { type: "every", everyMs: HOUR }],
+    ["delivery-hot", { type: "every", everyMs: HOUR, offsetMs: 5 * MINUTE }],
+    ["delivery-stabilize", { type: "every", everyMs: 4 * HOUR, offsetMs: 35 * MINUTE }],
+    ["structure-sync", { type: "every", everyMs: HOUR, offsetMs: 20 * MINUTE }],
     ["cohort-maturity", { type: "cron", pattern: "0 2 * * *", tz: "Asia/Ho_Chi_Minh" }],
     ["account-discovery", { type: "every", everyMs: 24 * HOUR }],
-    ["mmp-today", { type: "every", everyMs: 15 * MINUTE }],
-    ["mmp-hot", { type: "every", everyMs: HOUR }],
-    ["enrichment-sync", { type: "every", everyMs: 15 * MINUTE }],
-    ["gap-recovery", { type: "every", everyMs: 30 * MINUTE }],
+    ["mmp-today", { type: "every", everyMs: 15 * MINUTE, offsetMs: 3 * MINUTE }],
+    ["mmp-hot", { type: "every", everyMs: HOUR, offsetMs: 8 * MINUTE }],
+    ["enrichment-sync", { type: "every", everyMs: 15 * MINUTE, offsetMs: 7 * MINUTE }],
+    ["gap-recovery", { type: "every", everyMs: 30 * MINUTE, offsetMs: 10 * MINUTE }],
     ["backfill", { type: "on-demand" }],
     ["ai-attributes", { type: "every", everyMs: 5 * MINUTE }],
     ["video-facts", { type: "every", everyMs: 5 * MINUTE }],
@@ -160,13 +161,55 @@ describeRedis("QueueRegistry", () => {
     expect(await registry.queue("delivery-hot").getJobSchedulers()).toHaveLength(1);
   });
 
+  it("puts the clocked ticks on fixed, staggered slots instead of the moment the scheduler was made", async () => {
+    await registry.syncSchedulers();
+    for (const definition of QUEUE_DEFINITIONS) {
+      const schedule: QueueSchedule = definition.schedule;
+      if (schedule.type !== "every" || schedule.offsetMs === undefined) {
+        continue;
+      }
+      const [scheduler] = await registry.queue(definition.name).getJobSchedulers();
+      expect({ queue: definition.name, slot: (scheduler?.next ?? -1) % schedule.everyMs }).toEqual({
+        queue: definition.name,
+        slot: schedule.offsetMs,
+      });
+    }
+  });
+
+  it("moves a tick made before the slots were fixed onto its slot", async () => {
+    const moved = new QueueRegistry(redis, { prefix: uniqueName("bull-registry") });
+    const queue = moved.queue("delivery-today");
+    await queue.upsertJobScheduler("delivery-today-schedule", {
+      every: 15 * MINUTE,
+      startDate: Date.now() + 7 * MINUTE + 1,
+    });
+    await moved.syncSchedulers(["delivery-today"]);
+    const schedulers = await queue.getJobSchedulers();
+    expect(schedulers).toHaveLength(1);
+    expect((schedulers[0]?.next ?? -1) % (15 * MINUTE)).toBe(MINUTE);
+    expect(await queue.getDelayedCount()).toBe(1);
+    await moved.close();
+  });
+
+  it("keeps a tick that already sits on its slot", async () => {
+    const kept = new QueueRegistry(redis, { prefix: uniqueName("bull-registry") });
+    await kept.syncSchedulers(["delivery-hot"]);
+    const [before] = await kept.queue("delivery-hot").getJobSchedulers();
+    await kept.syncSchedulers(["delivery-hot"]);
+    const [after] = await kept.queue("delivery-hot").getJobSchedulers();
+    expect(after?.next).toBe(before?.next);
+    await kept.close();
+  });
+
   it("ticks a queue at the interval set from the environment in place of its default", async () => {
     const custom = new QueueRegistry(redis, {
       prefix: uniqueName("bull-registry"),
       everyMs: { "delivery-today": 5 * MINUTE },
     });
     await custom.syncSchedulers(["delivery-today", "delivery-hot"]);
-    expect((await custom.queue("delivery-today").getJobSchedulers())[0]).toMatchObject({ every: 5 * MINUTE });
+    const [today] = await custom.queue("delivery-today").getJobSchedulers();
+    expect(today).toMatchObject({ every: 5 * MINUTE });
+    expect((today?.next ?? -1) % (5 * MINUTE)).toBe(MINUTE);
     expect((await custom.queue("delivery-hot").getJobSchedulers())[0]).toMatchObject({ every: HOUR });
     await custom.close();
   });

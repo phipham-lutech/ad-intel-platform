@@ -44,7 +44,7 @@ function run(store: MemorySchedulerStore, sink: MemoryJobSink): ReturnType<typeo
 
 describe("runGapRecovery", () => {
   it("runs every 30 minutes", () => {
-    expect(queueDefinition("gap-recovery").schedule).toEqual({ type: "every", everyMs: 30 * 60_000 });
+    expect(queueDefinition("gap-recovery").schedule).toMatchObject({ type: "every", everyMs: 30 * 60_000 });
   });
 
   it("pushes a job for exactly the missing hour 03:00 of the day, within one scan", async () => {

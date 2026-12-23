@@ -4,7 +4,7 @@ import type { Redis } from "ioredis";
 
 export type QueueSchedule =
   | { type: "cron"; pattern: string; tz: string }
-  | { type: "every"; everyMs: number }
+  | { type: "every"; everyMs: number; offsetMs?: number }
   | { type: "after"; event: string }
   | { type: "on-demand" };
 
@@ -23,6 +23,12 @@ export const DAILY_EVALUATION_EVENT = "evaluation.daily-completed";
 
 export const DEFAULT_DELIVERY_TODAY_EVERY_MS = 15 * MINUTE_MS;
 
+// Without an offset BullMQ starts an `every` repeat the moment its scheduler is made and keeps that phase, so a
+// 15-minute queue could tick at :07, :22, ... and two deployments would tick at different minutes. An offset puts the
+// ticks on multiples of the interval plus the offset (UTC; Asia/Ho_Chi_Minh is a whole hour ahead, so an hour slot is
+// the same minute in both). The offsets differ per queue so the queues that share an hour do not all start in the same
+// minute. Short background loops (1 and 5 minutes) and the daily discovery keep no offset: their phase does not matter.
+
 const PRIORITY_CRITICAL = 1;
 const PRIORITY_HOT = 2;
 const PRIORITY_REGULAR = 3;
@@ -40,12 +46,24 @@ export const QUEUE_DEFINITIONS = [
   // is set by DELIVERY_TODAY_EVERY_MS (default 15 minutes).
   {
     name: "delivery-today",
-    schedule: { type: "every", everyMs: DEFAULT_DELIVERY_TODAY_EVERY_MS },
+    schedule: { type: "every", everyMs: DEFAULT_DELIVERY_TODAY_EVERY_MS, offsetMs: MINUTE_MS },
     priority: PRIORITY_CRITICAL,
   },
-  { name: "delivery-hot", schedule: { type: "every", everyMs: HOUR_MS }, priority: PRIORITY_HOT },
-  { name: "delivery-stabilize", schedule: { type: "every", everyMs: 4 * HOUR_MS }, priority: PRIORITY_REGULAR },
-  { name: "structure-sync", schedule: { type: "every", everyMs: HOUR_MS }, priority: PRIORITY_REGULAR },
+  {
+    name: "delivery-hot",
+    schedule: { type: "every", everyMs: HOUR_MS, offsetMs: 5 * MINUTE_MS },
+    priority: PRIORITY_HOT,
+  },
+  {
+    name: "delivery-stabilize",
+    schedule: { type: "every", everyMs: 4 * HOUR_MS, offsetMs: 35 * MINUTE_MS },
+    priority: PRIORITY_REGULAR,
+  },
+  {
+    name: "structure-sync",
+    schedule: { type: "every", everyMs: HOUR_MS, offsetMs: 20 * MINUTE_MS },
+    priority: PRIORITY_REGULAR,
+  },
   {
     name: "cohort-maturity",
     schedule: { type: "cron", pattern: "0 2 * * *", tz: REPORTING_TZ },
@@ -54,10 +72,14 @@ export const QUEUE_DEFINITIONS = [
   { name: "account-discovery", schedule: { type: "every", everyMs: 24 * HOUR_MS }, priority: PRIORITY_BACKGROUND },
   // Adjust today, on its own queue so a slow by-country pull on mmp-hot never holds it back. Its first tick of an hour
   // also reads T-1..T-7 (see planMmpToday).
-  { name: "mmp-today", schedule: { type: "every", everyMs: 15 * MINUTE_MS }, priority: PRIORITY_CRITICAL },
+  {
+    name: "mmp-today",
+    schedule: { type: "every", everyMs: 15 * MINUTE_MS, offsetMs: 3 * MINUTE_MS },
+    priority: PRIORITY_CRITICAL,
+  },
   // SKAN and the cohort by country of T-7..T-0: SKAN postbacks land a day or more late and by country is heavy, so an
   // hourly read is enough.
-  { name: "mmp-hot", schedule: { type: "every", everyMs: HOUR_MS }, priority: PRIORITY_HOT },
+  { name: "mmp-hot", schedule: { type: "every", everyMs: HOUR_MS, offsetMs: 8 * MINUTE_MS }, priority: PRIORITY_HOT },
   { name: "reconcile-requests", schedule: { type: "every", everyMs: MINUTE_MS }, priority: PRIORITY_BACKGROUND },
   {
     name: "reconciliation",
@@ -65,8 +87,16 @@ export const QUEUE_DEFINITIONS = [
     priority: PRIORITY_BACKGROUND,
   },
   { name: "backfill", schedule: { type: "on-demand" }, priority: PRIORITY_BACKFILL },
-  { name: "enrichment-sync", schedule: { type: "every", everyMs: 15 * MINUTE_MS }, priority: PRIORITY_BACKGROUND },
-  { name: "gap-recovery", schedule: { type: "every", everyMs: 30 * MINUTE_MS }, priority: PRIORITY_REGULAR },
+  {
+    name: "enrichment-sync",
+    schedule: { type: "every", everyMs: 15 * MINUTE_MS, offsetMs: 7 * MINUTE_MS },
+    priority: PRIORITY_BACKGROUND,
+  },
+  {
+    name: "gap-recovery",
+    schedule: { type: "every", everyMs: 30 * MINUTE_MS, offsetMs: 10 * MINUTE_MS },
+    priority: PRIORITY_REGULAR,
+  },
   // Spec 8.2 runs ai-attributes continuously under a budget: a short tick lets AI-005 pick the next creatives and stop
   // for the day once the budget is spent.
   { name: "ai-attributes", schedule: { type: "every", everyMs: 5 * MINUTE_MS }, priority: PRIORITY_AI },
@@ -187,15 +217,33 @@ export class QueueRegistry {
         await this.queue(definition.name).removeJobScheduler(`${definition.name}-schedule`);
         continue;
       }
-      const every = this.options.everyMs?.[definition.name];
-      const repeat =
-        schedule.type === "cron"
-          ? { pattern: schedule.pattern, tz: schedule.tz }
-          : { every: every ?? schedule.everyMs };
-      await this.queue(definition.name).upsertJobScheduler(`${definition.name}-schedule`, repeat, {
+      const id = `${definition.name}-schedule`;
+      const queue = this.queue(definition.name);
+      let repeat: { pattern: string; tz: string } | { every: number; offset?: number };
+      if (schedule.type === "cron") {
+        repeat = { pattern: schedule.pattern, tz: schedule.tz };
+      } else {
+        const every = this.options.everyMs?.[definition.name] ?? schedule.everyMs;
+        // An interval set from the environment may be shorter than the default offset.
+        const offset = schedule.offsetMs === undefined ? 0 : schedule.offsetMs % every;
+        repeat = offset > 0 ? { every, offset } : { every };
+        if (offset > 0) {
+          await this.moveOntoSlot(queue, id, every, offset);
+        }
+      }
+      await queue.upsertJobScheduler(id, repeat, {
         name: TICK_JOB_NAME,
         data: { queue: definition.name },
       });
+    }
+  }
+
+  // BullMQ keeps the phase of a scheduler whose interval did not change, so a tick made before its slot was fixed would
+  // stay off it. Removing it lets the upsert that follows start it on the slot; the cycle in between is skipped.
+  private async moveOntoSlot(queue: Queue, id: string, every: number, offset: number): Promise<void> {
+    const existing = await queue.getJobScheduler(id);
+    if (existing?.every === every && typeof existing.next === "number" && existing.next % every !== offset) {
+      await queue.removeJobScheduler(id);
     }
   }
 
