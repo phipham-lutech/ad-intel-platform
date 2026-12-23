@@ -1,5 +1,5 @@
 // Generated from Backend/contracts/openapi.yaml by `pnpm api:gen`. Do not edit by hand.
-/* eslint-disable max-lines -- generated contract types mirror the whole API in one module */
+/* eslint-disable max-lines, max-len -- generated contract types mirror the whole API and its descriptions */
 export interface paths {
   "/ad-accounts": {
     parameters: {
