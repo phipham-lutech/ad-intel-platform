@@ -89,6 +89,14 @@ describe("fetchDeliveryPayload", () => {
     expect(result.payload.data).toEqual([first, second, third, fourth]);
   });
 
+  it("keeps the last copy of a row Meta listed on two pages, so the payload has one row per ad and hour", async () => {
+    const [first, second, third] = goldenInsights().data as Record<string, unknown>[];
+    const later = { ...second, spend: "99.00" };
+    const { result } = await pull(chunk([first, second, later, third] as Record<string, unknown>[], 2));
+    expect(result.rowCount).toBe(3);
+    expect(result.payload.data).toEqual([first, later, third]);
+  });
+
   it("fails instead of cutting the data when Meta still has pages after the cap", async () => {
     await expect(pull(chunk(goldenInsights().data, 1), hourlyPlan, 2)).rejects.toBeInstanceOf(UpstreamError);
   });
@@ -136,5 +144,16 @@ describe("fetchDeliveryCountryPayload", () => {
     const row = (ad: string, country: string) => ({ date_start: "2026-12-12", ad_id: ad, country });
     const { result } = await pullCountry([row("2", "US"), row("1", "VN"), row("1", "US")]);
     expect(result.payload.data).toEqual([row("1", "US"), row("2", "US"), row("1", "VN")]);
+  });
+
+  it("keeps one row per ad, country and day when Meta lists one twice", async () => {
+    const row = (ad: string, country: string, spend: string) => ({
+      date_start: "2026-12-12",
+      ad_id: ad,
+      country,
+      spend,
+    });
+    const { result } = await pullCountry([row("1", "CG", "1.00"), row("2", "US", "2.00"), row("1", "CG", "1.50")]);
+    expect(result.payload.data).toEqual([row("1", "CG", "1.50"), row("2", "US", "2.00")]);
   });
 });
