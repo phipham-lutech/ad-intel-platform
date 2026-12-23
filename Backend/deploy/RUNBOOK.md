@@ -111,14 +111,14 @@ cd .. && DATABASE_URL=postgresql://adintel:adintel_local@127.0.0.1:55432/adintel
 
 ### Lệnh và cấu hình
 
-| Lệnh               | Việc                                                                         |
-| ------------------ | ---------------------------------------------------------------------------- |
+| Lệnh               | Việc                                                                  |
+| ------------------ | --------------------------------------------------------------------- |
 | `dev.sh infra`     | Dựng Postgres, Redis, `migrate`, `data-core`; dừng container ứng dụng |
-| `dev.sh backend`   | Build rồi chạy `api` (:3102) và `workers` (:3001)                            |
-| `dev.sh web`       | Vite (:5173) gọi API thật                                                    |
-| `dev.sh data-core` | Chạy `data-core` bằng cargo thay cho container                               |
-| `dev.sh migrate`   | Build lại image `migrate` với migration mới rồi áp                           |
-| `dev.sh status`    | Trạng thái các container                                                     |
+| `dev.sh backend`   | Build rồi chạy `api` (:3102) và `workers` (:3001)                     |
+| `dev.sh web`       | Vite (:5173) gọi API thật                                             |
+| `dev.sh data-core` | Chạy `data-core` bằng cargo thay cho container                        |
+| `dev.sh migrate`   | Build lại image `migrate` với migration mới rồi áp                    |
+| `dev.sh status`    | Trạng thái các container                                              |
 
 Biến môi trường của mọi process (api, workers, data-core, compose) đều nằm ở một file duy nhất:
 `Backend/.env`. Không còn `host-dev.env` hay `host-dev.env.local`. R2 là bucket thật trên Cloudflare, lấy từ
@@ -332,14 +332,14 @@ chạy `deploy.sh restore --key <khóa> --production` và khôi phục `Backend/
 
 ## Production — Vận hành thường ngày
 
-| Việc               | Lệnh                                                                                   |
-| ------------------ | -------------------------------------------------------------------------------------- |
-| Trạng thái         | `bash scripts/deploy.sh ps`                                                            |
-| Log một service    | `bash scripts/deploy.sh logs -f --tail 200 api`                                        |
-| Dừng toàn bộ       | `bash scripts/deploy.sh down` (giữ volume; không thêm `-v`)                            |
+| Việc               | Lệnh                                                                                      |
+| ------------------ | ----------------------------------------------------------------------------------------- |
+| Trạng thái         | `bash scripts/deploy.sh ps`                                                               |
+| Log một service    | `bash scripts/deploy.sh logs -f --tail 200 api`                                           |
+| Dừng toàn bộ       | `bash scripts/deploy.sh down` (giữ volume; không thêm `-v`)                               |
 | Xoay mật khẩu/khóa | Sửa `Backend/.env` rồi `deploy.sh up`. Đổi `POSTGRES_PASSWORD` cần `ALTER USER` trong DB. |
-| Đổi tên miền       | Sửa `SITE_ADDRESS`, trỏ DNS, `deploy.sh up`                                            |
-| Thêm admin         | `bash scripts/deploy.sh create-admin EMAIL "Tên hiển thị"`                             |
+| Đổi tên miền       | Sửa `SITE_ADDRESS`, trỏ DNS, `deploy.sh up`                                               |
+| Thêm admin         | `bash scripts/deploy.sh create-admin EMAIL "Tên hiển thị"`                                |
 
 Log container xoay vòng 5 file x 10 MB. Không log secret: Caddy xóa `X-Api-Key`, `Authorization`, `Cookie` khỏi access
 log.

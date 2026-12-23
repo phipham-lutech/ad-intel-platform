@@ -170,8 +170,6 @@ services:
       retries: 20
     logging: *logging
 
-
-
 volumes:
   postgres-data:
   redis-data:

@@ -59,10 +59,7 @@ describe("pickPoolKey", () => {
   });
 
   it("hoà thì chọn khoá dùng gần đây ít hơn", () => {
-    const keys = [
-      key({ id: "recent", lastUsedAtMs: 500 }),
-      key({ id: "older", lastUsedAtMs: 100 }),
-    ];
+    const keys = [key({ id: "recent", lastUsedAtMs: 500 }), key({ id: "older", lastUsedAtMs: 100 })];
     expect(pickPoolKey(keys, "gemini", NOW, new Set(), 1)?.id).toBe("older");
   });
 

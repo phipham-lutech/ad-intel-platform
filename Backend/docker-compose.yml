@@ -30,8 +30,6 @@ services:
       timeout: 3s
       retries: 10
 
-
-
   dbmate:
     image: amacneil/dbmate:2.39.0
     profiles: ["migrate"]

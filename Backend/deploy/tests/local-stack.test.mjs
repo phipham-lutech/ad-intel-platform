@@ -65,7 +65,10 @@ describe("compose.local.yml", () => {
   it("requires Backend/.env for the R2 settings and keeps local defaults for everything else", () => {
     const text = read(join(deployDir, "compose.local.yml"));
     const required = [...text.matchAll(/\$\{([A-Z][A-Z0-9_]*)(:\?)[^}]*\}/g)].map((match) => match[1]);
-    assert.ok(required.every((name) => name.startsWith("R2_")), `unexpected required: ${required.join(",")}`);
+    assert.ok(
+      required.every((name) => name.startsWith("R2_")),
+      `unexpected required: ${required.join(",")}`,
+    );
   });
 
   it("uses plain http cookies, which only a local stack may do", () => {

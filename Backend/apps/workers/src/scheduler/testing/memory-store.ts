@@ -132,7 +132,8 @@ export class MemorySchedulerStore implements SchedulerStore {
         const credential = account.credentialId === null ? undefined : this.credentials.get(account.credentialId);
         return Promise.resolve({
           tracked: account.isTracked && account.inactive !== true,
-          credentialStatus: credential?.status ?? null });
+          credentialStatus: credential?.status ?? null,
+        });
       }
     }
     return Promise.resolve(null);
