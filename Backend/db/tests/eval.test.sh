@@ -2,14 +2,14 @@
 # Applies every migration on a throwaway Postgres 17, runs eval.test.sql, rolls every migration back,
 # checks the schema is empty, then applies and tests again. Uses its own compose project and volume.
 #   COMPOSE_PROJECT_NAME   compose project (default adintel-eval-test)
-#   POSTGRES_HOST_PORT     host port for postgres (default 55433)
+#   POSTGRES_HOST_PORT     host port for postgres (default 55434)
 #   KEEP_STACK=1           leave the stack running afterwards
 set -euo pipefail
 
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="$(cd "$TESTS_DIR/../.." && pwd)"
 TEST_PROJECT="${COMPOSE_PROJECT_NAME:-adintel-eval-test}"
-TEST_PORT="${POSTGRES_HOST_PORT:-55433}"
+TEST_PORT="${POSTGRES_HOST_PORT:-55434}"
 export ENV_FILE="${ENV_FILE:-$BACKEND_DIR/.env.example}"
 
 set -a
