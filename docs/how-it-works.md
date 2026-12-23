@@ -247,6 +247,11 @@ khỏi call nhóm app mà API token không đọc được (vẫn trả 200, ch�
 app không có trong danh sách `filters_data` của API token (cache Redis 15 phút) và trả chúng về trong `notVisible`, không
 publish payload rỗng cho chúng.
 
+**Bao nhiêu pull mỗi ngày?** Với DB local (60 Ad Account, 285 Adjust app), chạy planner thật qua 24 giờ mô phỏng ra
+33,935 pull mỗi ngày: delivery 23,520 (`delivery-today` 6,240, `delivery-hot` 4,800, `delivery-stabilize` 11,040,
+`structure-sync` 1,440) và Adjust 10,415 (`mmp-today` 1,128, `mmp-hot` 6,864, `cohort-maturity` 2,423). Trước ADR 0017
+là 59,817, trong đó Adjust 36,777 ([research](research/2026-12-23-measured-daily-pull-counts.md)).
+
 **Ad Account nào được xếp lịch?** Chỉ account thoả cả ba điều kiện: admin đã bật theo dõi (`is_tracked`), credential còn
 `active`, và nền tảng không báo account đã ngừng hoạt động (`platform_status <> 'inactive'`).
 

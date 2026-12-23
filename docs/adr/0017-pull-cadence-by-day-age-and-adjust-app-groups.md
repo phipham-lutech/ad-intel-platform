@@ -11,7 +11,7 @@ Trước quyết định này, nhịp kéo gắn với queue chứ không gắn 
   `delivery-hot` không có việc gì (T-1 chỉ kéo mỗi giờ, T-2…T-7 mỗi 4 giờ). Khi tách T-0, không tick nào còn kèm
   `delivery_country` cho hôm nay: số theo quốc gia của T-0 bị mất (regression từ `5cbe27d`).
 - `mmp-hot` tick mỗi 15 phút và đọc lại cả T-7…T-0 cho **từng** Adjust app, một app mỗi call: cohort 285 × 96, SKAN
-  12 × 96, by-country 285 × 24, khoảng 35,000 call mỗi ngày với DB local (285 app). D1/D3/D7 của tuần trước chỉ lớn
+  12 × 96, by-country 285 × 24, tức 35,352 call mỗi ngày với DB local (285 app). D1/D3/D7 của tuần trước chỉ lớn
   dần theo ngày, đọc lại mỗi 15 phút chỉ làm đầy hàng đợi `ingest.raw` của data-core và tốn quota Adjust.
 - Ad Account vừa được theo dõi chỉ được kéo structure ngay, số delivery phải chờ tick kế tiếp (tối đa 15 phút).
 - Queue `reconciliation` (03:00) và `reconcile-requests` (mỗi phút) có handler nhưng không có worker: nút đối soát ở
@@ -92,7 +92,9 @@ biết nó thuộc app nào, nên có thể đọc một nhóm app trong một c
 
 ## Hệ quả
 
-Số pull mỗi ngày, ước lượng trên DB local (60 Ad Account, 285 Adjust app gồm 273 Android và 12 iOS):
+Số pull mỗi ngày, đo bằng cách chạy planner thật qua 24 giờ mô phỏng trên DB local (60 Ad Account, 285 Adjust app gồm
+273 Android và 12 iOS), không call nền tảng nào
+([docs/research/2026-12-23-measured-daily-pull-counts.md](../research/2026-12-23-measured-daily-pull-counts.md)):
 
 | Nhóm | Pull/ngày trước | Pull/ngày sau | Ghi chú |
 |---|---|---|---|
@@ -100,7 +102,11 @@ Số pull mỗi ngày, ước lượng trên DB local (60 Ad Account, 285 Adjust
 | Adjust `mmp-today` cohort | — | 1,128 | 72 tick × 6 nhóm (T-0) + 24 tick × 29 nhóm (T-7..T-0) |
 | Adjust `mmp-hot` (cohort + SKAN + country) | 35,352 | 6,864 | SKAN 24, country 6,840 (country một app mỗi call) |
 | Adjust `cohort-maturity` | 1,425 | 2,423 | cohort 285 + country 2,138 (lát 7 ngày) |
-| **Tổng** | **~59,800** | **~33,900 (−43%)** | Lượng dữ liệu Adjust kéo về −53% |
+| **Tổng** | **59,817** | **33,935 (−43.3%)** | Adjust 36,777 → 10,415 call (−71.7%) |
+
+Cột "trước" là development lúc viết plan (`e2df1de`), khi T-0 đã có queue riêng nhưng mất by-country. Trước khi tách
+T-0 (`8d4e282`), delivery là 23,520 và tổng 60,297. Lượng dữ liệu Adjust tính bằng app-ngày giảm 53.2% ở T-0..T-7 và
+48.1% khi tính cả Cohort Maturity.
 
 - **Ngân sách app-ngày đã đo** (Task 0 của plan,
   [docs/research/2026-12-23-adjust-multi-app-report.md](../research/2026-12-23-adjust-multi-app-report.md)). Thời

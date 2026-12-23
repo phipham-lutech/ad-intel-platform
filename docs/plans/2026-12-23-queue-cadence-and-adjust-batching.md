@@ -37,11 +37,16 @@ Plan này thay đổi nhịp của spec 7.6/8.2, quyết định được ghi l�
 | Adjust `mmp-today` cohort | — | 1,128 | 72 tick × 6 nhóm (T-0, 50 app) + 24 tick × 29 nhóm (T-7..T-0, 10 app) |
 | Adjust `mmp-hot` (cohort + SKAN + country) | 35,352 | 6,864 | SKAN 24 (12 app iOS một nhóm), country 6,840 (một app mỗi call) |
 | Adjust `cohort-maturity` | 1,425 | 2,423 | cohort 285 (1 app × 53 ngày) + country 2,138 (7 lát × 285 + lát 4 ngày 143 nhóm) |
-| **Tổng** | **~59,800** | **~33,900 (−43%)** | Lượng dữ liệu Adjust kéo về −53% |
+| **Tổng** | **59,817** | **33,935 (−43.3%)** | App-ngày Adjust T-0..T-7 −53.2%, cả Cohort Maturity −48.1% |
+
+Mọi dòng là số **đo** bằng cách chạy planner thật qua 24 giờ mô phỏng trên DB local, khớp từng job với số tính tay
+trước đó ([research](../research/2026-12-23-measured-daily-pull-counts.md)). Cột "trước" là development lúc viết plan
+(`e2df1de`). So với `8d4e282`, khi T-0 còn nằm trong `delivery-hot` 15 phút và chưa mất by-country, delivery trước là
+23,520 và tổng trước là 60,297 (−43.7%).
 
 Các dòng Adjust tính từ ngân sách đã đo ở Task 0: `MAX_APP_DAYS = { cohort: 80, skan: 96, cohort_country: 8 }`,
-`COUNTRY_SLICE_DAYS = 7`, tối đa 50 app mỗi call, D_max 60. Adjust tổng 10,415 pull mỗi ngày. By-country không gộp
-được: 3 app × 14 ngày mất 64 giây, 7 app × 8 ngày quá 90 giây
+`COUNTRY_SLICE_DAYS = 7`, tối đa 50 app mỗi call, D_max 60. Adjust tổng 10,415 pull mỗi ngày (trước 36,777).
+By-country không gộp được: 3 app × 14 ngày mất 64 giây, 7 app × 8 ngày quá 90 giây
 ([research](../research/2026-12-23-adjust-multi-app-report.md)).
 
 ## File Structure
