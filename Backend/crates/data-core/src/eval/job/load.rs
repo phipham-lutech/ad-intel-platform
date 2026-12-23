@@ -533,10 +533,12 @@ pub async fn load_account_trust(
     let ids = uuids(&account_ids)?;
     let from = window.window_start().min(window.eval_date - Duration::days(7));
     let to = window.window_end().max(window.eval_date);
+    // A pull that fetched the same payload publishes nothing and only moves checked_at, so the last sync is the later of
+    // the two: an account that spends nothing new is checked, not stale.
     let watermarks: Vec<WatermarkRow> = sqlx::query_as(
         "SELECT ad_account_id::text, reporting_date, \
                 (count(*) FILTER (WHERE status = 'ok'))::bigint, bool_or(hourly_unavailable), \
-                max(last_synced_at) FILTER (WHERE status = 'ok') \
+                max(greatest(last_synced_at, checked_at)) FILTER (WHERE status = 'ok') \
          FROM ingestion_watermarks \
          WHERE kind = 'delivery' AND ad_account_id = ANY($1) AND reporting_date BETWEEN $2 AND $3 \
          GROUP BY ad_account_id, reporting_date",

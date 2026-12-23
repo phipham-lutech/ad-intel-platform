@@ -320,6 +320,31 @@ async fn freshness_is_the_latest_successful_pull_of_the_ad_account_and_the_app()
 }
 
 #[tokio::test]
+async fn freshness_counts_a_pull_that_found_the_payload_unchanged() {
+    let Some((db, router)) = scenario().await else { return };
+    run(
+        &db.pool,
+        &format!(
+            "INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind, status, \
+               last_synced_at, checked_at) VALUES \
+               ('meta', '00000000-0000-4000-8000-000000000a01', '2026-12-07', 3, 'delivery', 'ok', \
+                 '2026-12-14T02:15:00Z', '2026-12-14T06:15:00Z'); \
+             INSERT INTO adjust_app_map (app_id, adjust_app_token) VALUES ('{APP_A}', 'tok_a'); \
+             INSERT INTO ingestion_watermarks (source, adjust_app_token, reporting_date, reporting_hour, kind, status, \
+               last_synced_at, checked_at) \
+             VALUES ('adjust', 'tok_a', '2026-12-13', 0, 'cohort', 'ok', '2026-12-14T01:00:00Z', '2026-12-14T07:00:00Z')"
+        ),
+    )
+    .await;
+    let reply = call(&router, "daily-report", daily("campaign", C1)).await;
+    assert_eq!(
+        at(&reply.body, "/freshness"),
+        &json!({"delivery_synced_at": "2026-12-14T06:15:00.000Z", "cohort_synced_at": "2026-12-14T07:00:00.000Z"})
+    );
+    db.drop_database().await;
+}
+
+#[tokio::test]
 async fn the_creative_detail_lists_its_campaigns_and_ads_and_when_it_ran() {
     let Some((db, router)) = scenario().await else { return };
     let reply = call(

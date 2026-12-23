@@ -47,7 +47,7 @@ pub async fn freshness(
     .fetch_one(pool)
     .await?;
     let cohort: Option<DateTime<Utc>> = sqlx::query_scalar(
-        "SELECT max(w.last_synced_at) FROM ingestion_watermarks w \
+        "SELECT max(greatest(w.last_synced_at, w.checked_at)) FROM ingestion_watermarks w \
          JOIN adjust_app_map m ON m.adjust_app_token = w.adjust_app_token \
          WHERE m.app_id = ANY($1) AND w.source = 'adjust' AND w.kind = $2 AND w.status = 'ok'",
     )

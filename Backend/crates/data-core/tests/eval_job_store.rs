@@ -17,7 +17,7 @@ const APP_ID: &str = "00000000-0000-0000-0000-0000000000a1";
 const ACCOUNT_ID: &str = "00000000-0000-0000-0000-0000000000b1";
 const FORMULA_A: &str = "00000000-0000-0000-0000-0000000000f1";
 const FORMULA_B: &str = "00000000-0000-0000-0000-0000000000f2";
-const MIGRATIONS: [&str; 16] = [
+const MIGRATIONS: [&str; 17] = [
     "20261213000100_create_apps_and_ad_platforms.sql",
     "20261213000110_create_credentials_and_ad_accounts.sql",
     "20261213000120_create_creatives_and_platform_media.sql",
@@ -34,6 +34,7 @@ const MIGRATIONS: [&str; 16] = [
     "20261215090001_rev_001_add_counted_revenue.sql",
     "20261217100001_eva_001_add_evaluation_opportunity.sql",
     "20261221100003_formula_default_per_os.sql",
+    "20261223100001_ing_010_watermark_checked_at.sql",
 ];
 const WEIGHTS: &str = r#"{"rev": 0.35, "acq": 0.20, "conv": 0.15, "ret": 0.10, "stab": 0.10, "trust": 0.10}"#;
 
@@ -353,6 +354,47 @@ async fn running_a_day_again_does_not_add_records() {
         .await
         .unwrap();
     assert_eq!(best, campaign_id(5));
+    db.close().await;
+}
+
+#[tokio::test]
+async fn a_pull_that_found_the_payload_unchanged_keeps_the_data_fresh() {
+    let Some(url) = database_url("daily evaluation") else {
+        return;
+    };
+    let db = Isolated::open(&url, "checked").await;
+    seed_base(&db.pool, "iaa").await;
+    seed_formula(&db.pool, FORMULA_A, r#"{"winner_min_days": 7}"#).await;
+    seed_campaigns(&db.pool).await;
+    let trust = |pool: PgPool| async move {
+        sqlx::query_scalar::<_, String>("SELECT data_trust::text FROM evaluations ORDER BY subject_id")
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+    };
+    run(&db.pool, "2026-12-14").await;
+    let fresh = trust(db.pool.clone()).await;
+
+    // The same account, last changed ten hours ago: an account that spent nothing new publishes nothing.
+    sqlx::query("UPDATE ingestion_watermarks SET last_synced_at = $1")
+        .bind(as_of() - chrono::Duration::hours(10))
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    run(&db.pool, "2026-12-14").await;
+    let stale = trust(db.pool.clone()).await;
+
+    // Every pull since fetched the same payload, which only moves checked_at.
+    sqlx::query("UPDATE ingestion_watermarks SET checked_at = $1")
+        .bind(as_of() - chrono::Duration::minutes(10))
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    run(&db.pool, "2026-12-14").await;
+    let checked = trust(db.pool.clone()).await;
+
+    assert_ne!(stale, fresh, "a ten hour old sync should lower Data Trust");
+    assert_eq!(checked, fresh);
     db.close().await;
 }
 
