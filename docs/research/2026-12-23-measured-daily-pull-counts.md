@@ -185,6 +185,43 @@ Khoảng trễ gây mở hai lần là [every − offset, every): `delivery-toda
 `mmp-today` 12–15 phút (được job id theo quý giờ chặn). Job thừa của delivery có thể bị `deduplication.id` chặn nếu job
 của tick trễ còn chờ trong queue, nên +20 và +480 là mức tối đa. Hậu quả chỉ là kéo thừa một lần, không thiếu dữ liệu.
 
+## Đo thật trên workers local
+
+Workers, api và data-core local chạy với credential thật, kéo dữ liệu thật. Số dưới đây đọc từ Redis (BullMQ giữ tối đa
+1,000 job đã xong mỗi queue, nên đếm theo từng giờ hoặc theo bộ đếm id của queue) chứ không gọi thêm API.
+
+- 11:36 tới 15:23: bản `d0fa681` (nhóm Adjust 160 app-ngày, lát by-country 14 ngày).
+- Từ 15:23: development `1b2bd25` (nhóm 80 app-ngày, lát 7 ngày).
+
+| Queue | Đo được | Quy ra ngày | Mô phỏng |
+|---|---|---|---|
+| `delivery-today` | 260 job mỗi giờ (Google 80, Meta 80, Meta by-country 20, TikTok 80) | 6,240 | 6,240 |
+| `delivery-hot` | 80 job mỗi giờ (chỉ T-1); tick 15:05 có 560 job (T-1..T-7) | 18 × 80 + 6 × 560 = 4,800 | 4,800 |
+| `delivery-stabilize` | Tick 15:3x: 1,840 job | 6 × 1,840 = 11,040 | 11,040 |
+| `structure-sync` | 60 job mỗi giờ | 1,440 | 1,440 |
+| `mmp-hot` | 285 by-country và 1 SKAN mỗi giờ | 6,864 | 6,864 |
+| `mmp-today` (`1b2bd25`) | Tick 16:00: 29 call (28 nhóm 10 app + 1 nhóm 5 app); tick 16:15: 6 call | 24 × 29 + 72 × 6 = 1,128 | 1,128 |
+
+Mỗi lần restart api và workers, mỗi queue chỉ thêm một job tick, không kéo thêm pull nào.
+
+Thời gian một job (từ lúc worker nhận tới lúc xong, gồm cả ghi Raw Payload và gửi sang data-core; HTTP timeout của
+Adjust là 60 giây):
+
+| Call | p50 | p90 | Max | Retry |
+|---|---|---|---|---|
+| Nhóm cohort 20 app × 8 ngày (`d0fa681`, 70 call) | 44 s | 64 s | 97 s | 0 |
+| Nhóm cohort 10 app × 8 ngày (`1b2bd25`, tick 16:00, 28 call) | 20 s | 36 s | 43 s | 0 |
+| Nhóm cohort 50 app × 1 ngày | 20–21 s | 22–36 s | 50 s | 1 / 70 |
+| By-country 1 app × 8 ngày (`mmp-hot`, 994 call) | 4 s | 15 s | 63 s | 12 timeout, retry đều qua |
+| Cohort Maturity 1 app × 53 ngày (233 call) | 5 s | 22 s | 44 s | 1 |
+| Cohort Maturity by-country 1 app × 14 ngày (576 call) | 3 s | 17 s | 58 s | 4 |
+
+- App nặng nhất theo installs (A035, A109, A074, A121, A117, A201 của báo cáo spike) mất 8–25 s cho by-country 1 app ×
+  8 ngày và 17–33 s cho cohort 1 app × 53 ngày. Chậm nhất là A074 by-country 14 ngày: 25–47 s, sát timeout; lát 7 ngày
+  của `1b2bd25` chia đôi call này.
+- Các lần timeout rơi vào cả app không thuộc nhóm nặng và không lặp lại trên cùng app: đó là độ trễ đột biến phía
+  Adjust, retry của BullMQ xử lý được.
+
 ## Tái lập
 
 Script gồm `register.cjs` (nạp `.ts`), `fetch-inputs.cjs` (đọc DB, read-only) và `simulate.cjs` (chạy planner, đếm),
