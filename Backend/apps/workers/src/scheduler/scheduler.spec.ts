@@ -240,3 +240,44 @@ describe("createScheduler runAccountTracked", () => {
     expect(sink.jobs).toEqual([]);
   });
 });
+
+describe("createScheduler reconciliation runs", () => {
+  it("records the nightly run with the window it re-pulled", async () => {
+    const { store, sink, scheduler } = setup();
+    await scheduler.tick("reconciliation")(tickJob("reconciliation"));
+    expect(store.reconciliations).toEqual([
+      {
+        windowFrom: "2026-12-06",
+        windowTo: "2026-12-12",
+        compared: sink.jobs.length,
+        changed: 0,
+        skipped: 0,
+        maxDelta: "0",
+      },
+    ]);
+  });
+
+  it("records a run for a request queued from Data Health and marks the request done", async () => {
+    const { store, scheduler } = setup();
+    store.reconcileRequests.push({ id: "req-1", adAccountId: null, status: "queued", error: null });
+    await scheduler.tick("reconcile-requests")(tickJob("reconcile-requests"));
+    expect(store.reconciliations).toHaveLength(1);
+    expect(store.reconcileRequests[0]).toMatchObject({ status: "done", error: null });
+  });
+
+  it("records no run when nothing is queued", async () => {
+    const { store, scheduler } = setup();
+    await scheduler.tick("reconcile-requests")(tickJob("reconcile-requests"));
+    expect(store.reconciliations).toEqual([]);
+  });
+
+  it("records no run for a pass that failed, and keeps the error on the request", async () => {
+    const { store, scheduler } = setup();
+    store.suspectHours = () => Promise.reject(new Error("db down"));
+    store.reconcileRequests.push({ id: "req-1", adAccountId: null, status: "queued", error: null });
+    await expect(scheduler.tick("reconcile-requests")(tickJob("reconcile-requests"))).rejects.toThrow("db down");
+    await expect(scheduler.tick("reconciliation")(tickJob("reconciliation"))).rejects.toThrow("db down");
+    expect(store.reconciliations).toEqual([]);
+    expect(store.reconcileRequests[0]).toMatchObject({ status: "failed", error: "db down" });
+  });
+});

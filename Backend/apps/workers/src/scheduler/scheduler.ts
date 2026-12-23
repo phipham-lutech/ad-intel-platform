@@ -6,7 +6,7 @@ import { guardPullHandlers } from "./credential-guard";
 import { runAccountDiscovery, type AccountDiscoverySources, type DiscoveryReport } from "./discovery";
 import { runGapRecovery, type GapRecoveryReport } from "./gap-recovery";
 import { structureJob } from "./pull-jobs";
-import { runReconciliation, type ReconcileReport } from "./reconcile";
+import { recordReconcileRun, runReconciliation, type ReconcileReport } from "./reconcile";
 import { reportingDateOf } from "./reporting-time";
 import { hotAgesAt, planTierJobs, tierCarriesCountry, type TierQueue } from "./tiers";
 
@@ -113,8 +113,11 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     backfill: await runBackfill(),
   });
 
-  const runReconcile = (): Promise<ReconcileReport> =>
-    runReconciliation({ store: deps.store, sink: deps.sink, config: deps.config, now: now });
+  const runReconcile = async (): Promise<ReconcileReport> => {
+    const report = await runReconciliation({ store: deps.store, sink: deps.sink, config: deps.config, now });
+    await recordReconcileRun(deps.store, report);
+    return report;
+  };
 
   // Takes one request the API queued from Data Health and runs it. The row is marked done or failed either way, so a
   // failing run never stays queued and blocks the next click.
@@ -122,7 +125,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     const request = await deps.store.claimReconcileRequest();
     if (request === null) return { status: "idle" };
     try {
-      const report = await runReconciliation({ store: deps.store, sink: deps.sink, config: deps.config, now });
+      const report = await runReconcile();
       await deps.store.finishReconcileRequest(request.id, "done", null);
       return report;
     } catch (error) {

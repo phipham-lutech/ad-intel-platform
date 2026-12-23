@@ -3,7 +3,7 @@ import { daysBetween, reportingDateOf, shiftDate } from "./reporting-time";
 import { lookbackTierOfAge } from "../runtime/lookback";
 
 import type { SchedulerConfig } from "./config";
-import type { ReconciliationRun, SchedulerStore, SuspectHour } from "./types";
+import type { SchedulerStore, SuspectHour } from "./types";
 
 export interface ReconcileDeps {
   store: SchedulerStore;
@@ -52,14 +52,20 @@ export async function runReconciliation(deps: ReconcileDeps): Promise<ReconcileR
   return { reenqueued: suspects.length, windowFrom, windowTo, jobs: jobs.length };
 }
 
-// Writes the outcome of one reconciliation pass. Changed and skipped counts come from the pull results later; this
-// records what the pass asked for, so a run that enqueued nothing is still visible.
-export async function recordReconcileRun(
-  store: SchedulerStore,
-  report: ReconcileReport,
-  outcome: Pick<ReconciliationRun, "compared" | "changed" | "skipped" | "maxDelta">,
-): Promise<void> {
-  await store.recordReconciliation({ windowFrom: report.windowFrom, windowTo: report.windowTo, ...outcome });
+// Writes one finished reconciliation pass, which is what Data Health reads as the last run. The pass only enqueues
+// pulls and the pull handlers do not report back to it, so `compared` holds the day pulls it asked for and the changed
+// and skipped counts stay 0 until the pull results are fed back. A run that enqueued nothing is still recorded, so a
+// pass with nothing to do is told apart from one that never ran. reconciliation_runs has no status column, so a pass
+// that failed is not written at all: a row would read as a clean run.
+export async function recordReconcileRun(store: SchedulerStore, report: ReconcileReport): Promise<void> {
+  await store.recordReconciliation({
+    windowFrom: report.windowFrom,
+    windowTo: report.windowTo,
+    compared: report.jobs,
+    changed: 0,
+    skipped: 0,
+    maxDelta: "0",
+  });
 }
 
 interface SuspectDay {
