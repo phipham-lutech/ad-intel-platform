@@ -68,11 +68,12 @@ export class SqlUnlistedCampaigns implements UnlistedCampaignSource {
 
 const CREDENTIAL_SQL = "SELECT status, secret_enc, meta FROM credentials WHERE id = $1 AND platform_code = 'meta'";
 
-// A failed credential keeps its row; the connections screen shows status error and the last Meta error reference. The
-// status guard makes the update safe to repeat and keeps an admin's disabled credential disabled.
+// A failed credential keeps its row; the connections screen shows status error and last_error_code, and last_error
+// keeps the whole Meta error reference. The status guard makes the update safe to repeat and keeps an admin's disabled
+// credential disabled.
 const CREDENTIAL_FAILED_SQL = `
 UPDATE credentials
-SET status = 'error', meta = jsonb_set(meta, '{last_error}', $2::jsonb)
+SET status = 'error', meta = meta || jsonb_build_object('last_error', $2::jsonb, 'last_error_code', $3::text)
 WHERE id = $1 AND platform_code = 'meta' AND status = 'active'`;
 
 const credentialRowSchema = z.object({
@@ -116,7 +117,9 @@ export class SqlCredentialSource implements MetaCredentialSource {
       http_status: failure.ref.httpStatus,
       kind: failure.ref.kind,
     };
-    await this.executor.query(CREDENTIAL_FAILED_SQL, [credentialId, JSON.stringify(lastError)]);
+    // An error without a Meta code (one the client built itself) is named by its kind.
+    const errorCode = `META_${String(failure.ref.code ?? failure.ref.kind)}`;
+    await this.executor.query(CREDENTIAL_FAILED_SQL, [credentialId, JSON.stringify(lastError), errorCode]);
   }
 
   // Whatever is wrong with the stored value, the error says only that it cannot be read: neither the decrypted text nor

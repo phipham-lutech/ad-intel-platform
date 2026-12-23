@@ -158,6 +158,7 @@ suite("meta puller SQL adapters on a real Postgres (needs META_PULL_TEST_DATABAS
     expect(stored.status).toBe("error");
     expect(stored.meta).toMatchObject({
       app_id: "9900000099",
+      last_error_code: "META_190",
       last_error: { message: "Error validating access token", code: 190, subcode: 463, kind: "AUTH", http_status: 400 },
     });
     expect(await credentials.load(credentialId)).toEqual({ status: "unusable", reason: "error" });
