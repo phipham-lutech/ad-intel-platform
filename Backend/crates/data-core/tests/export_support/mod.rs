@@ -102,17 +102,28 @@ pub async fn insert_consumer(
     .unwrap();
 }
 
-// One ad per fact keeps (reporting_date, reporting_hour, ad_id) unique. `app` is None for an unmapped campaign.
-pub async fn insert_fact(
-    db: &TestDb,
-    campaign: Uuid,
-    app: Option<Uuid>,
-    platform: &str,
-    day: &str,
-    hour: i16,
-    spend: &str,
-    currency: &str,
-) {
+// One hourly delivery row. `app` is None for an unmapped campaign.
+pub struct Fact<'a> {
+    pub campaign: Uuid,
+    pub app: Option<Uuid>,
+    pub platform: &'a str,
+    pub day: &'a str,
+    pub hour: i16,
+    pub spend: &'a str,
+    pub currency: &'a str,
+}
+
+// One ad per fact keeps (reporting_date, reporting_hour, ad_id) unique.
+pub async fn insert_fact(db: &TestDb, fact: Fact<'_>) {
+    let Fact {
+        campaign,
+        app,
+        platform,
+        day,
+        hour,
+        spend,
+        currency,
+    } = fact;
     let ad: Uuid = sqlx::query_scalar(
         "INSERT INTO ads (campaign_id, external_id, name, status) VALUES ($1, $2, 'ad', 'active') RETURNING id",
     )
@@ -169,7 +180,12 @@ pub fn get_with(
     let canonical = format!("GET\n{PATH}\n{}\n{timestamp}", sorted(sign_query));
     let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(secret).unwrap();
     mac.update(canonical.as_bytes());
-    let signature: String = mac.finalize().into_bytes().iter().map(|byte| format!("{byte:02x}")).collect();
+    let signature: String = mac
+        .finalize()
+        .into_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
     Request::builder()
         .method("GET")
         .uri(format!("{PATH}?{sent_query}"))

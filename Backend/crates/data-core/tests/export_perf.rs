@@ -27,7 +27,19 @@ async fn p95_of_the_cost_export_is_reported_and_budgeted_in_release() {
             (seed.meta_b, "meta", "USD"),
             (seed.tiktok_a, "tiktok", "VND"),
         ] {
-            insert_fact(&seed.db, campaign, Some(seed.app), platform, &day, 9, "12.5", currency).await;
+            insert_fact(
+                &seed.db,
+                Fact {
+                    campaign,
+                    app: Some(seed.app),
+                    platform,
+                    day: &day,
+                    hour: 9,
+                    spend: "12.5",
+                    currency,
+                },
+            )
+            .await;
         }
     }
 

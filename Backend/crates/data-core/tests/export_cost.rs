@@ -36,15 +36,29 @@ async fn missing_store_id_and_platform_are_reported() {
     let app = router(&seed.db);
     let no_store = send(&app, get("platform=meta", API_KEY, SECRET, now(), ALLOWED_IP)).await;
     assert_eq!((no_store.status, code(&no_store)), (400, "STORE_ID_REQUIRED"));
-    let no_platform = send(&app, get("store_id=com.lutech.export", API_KEY, SECRET, now(), ALLOWED_IP)).await;
+    let no_platform = send(
+        &app,
+        get("store_id=com.lutech.export", API_KEY, SECRET, now(), ALLOWED_IP),
+    )
+    .await;
     assert_eq!((no_platform.status, code(&no_platform)), (400, "PLATFORM_REQUIRED"));
     let bad_platform = send(
         &app,
-        get("store_id=com.lutech.export&platform=meta,foo", API_KEY, SECRET, now(), ALLOWED_IP),
+        get(
+            "store_id=com.lutech.export&platform=meta,foo",
+            API_KEY,
+            SECRET,
+            now(),
+            ALLOWED_IP,
+        ),
     )
     .await;
     assert_eq!(
-        (bad_platform.status, code(&bad_platform), &bad_platform.body["params"]["value"]),
+        (
+            bad_platform.status,
+            code(&bad_platform),
+            &bad_platform.body["params"]["value"]
+        ),
         (400, "PLATFORM_INVALID", &json!("meta,foo"))
     );
     seed.db.drop_database().await;
@@ -54,15 +68,40 @@ async fn missing_store_id_and_platform_are_reported() {
 async fn refuses_unknown_wrong_signature_stale_timestamp_and_other_ip() {
     let Some(url) = database_url() else { return };
     let seed = seed(&url).await;
-    insert_consumer(&seed.db, "old", "revoked-key", SECRET, &["203.0.113.0/24"], &[STORE], "revoked").await;
+    insert_consumer(
+        &seed.db,
+        "old",
+        "revoked-key",
+        SECRET,
+        &["203.0.113.0/24"],
+        &[STORE],
+        "revoked",
+    )
+    .await;
     let app = router(&seed.db);
     let query = format!("store_id={STORE}&platform=meta&{WINDOW}");
     let now = now();
     let cases = [
-        (get(&query, "unknown-key", SECRET, now, ALLOWED_IP), 401, "UNAUTHENTICATED"),
-        (get(&query, "revoked-key", SECRET, now, ALLOWED_IP), 401, "UNAUTHENTICATED"),
-        (get(&query, API_KEY, b"wrong-secret", now, ALLOWED_IP), 401, "SIGNATURE_INVALID"),
-        (get(&query, API_KEY, SECRET, now - 600, ALLOWED_IP), 401, "TIMESTAMP_INVALID"),
+        (
+            get(&query, "unknown-key", SECRET, now, ALLOWED_IP),
+            401,
+            "UNAUTHENTICATED",
+        ),
+        (
+            get(&query, "revoked-key", SECRET, now, ALLOWED_IP),
+            401,
+            "UNAUTHENTICATED",
+        ),
+        (
+            get(&query, API_KEY, b"wrong-secret", now, ALLOWED_IP),
+            401,
+            "SIGNATURE_INVALID",
+        ),
+        (
+            get(&query, API_KEY, SECRET, now - 600, ALLOWED_IP),
+            401,
+            "TIMESTAMP_INVALID",
+        ),
         (get(&query, API_KEY, SECRET, now, "198.51.100.7"), 403, "IP_NOT_ALLOWED"),
     ];
     for (request, status, error) in cases {
@@ -99,12 +138,84 @@ async fn a_store_outside_the_consumer_scope_is_forbidden() {
 async fn returns_cost_per_campaign_in_its_original_currency() {
     let Some(url) = database_url() else { return };
     let seed = seed(&url).await;
-    insert_fact(&seed.db, seed.meta_a, Some(seed.app), "meta", "2026-12-10", 9, "10.5", "USD").await;
-    insert_fact(&seed.db, seed.meta_a, Some(seed.app), "meta", "2026-12-10", 10, "2.25", "USD").await;
-    insert_fact(&seed.db, seed.meta_b, Some(seed.app), "meta", "2026-12-11", 3, "1", "USD").await;
-    insert_fact(&seed.db, seed.tiktok_a, Some(seed.app), "tiktok", "2026-12-10", 8, "250000", "VND").await;
-    insert_fact(&seed.db, seed.unmapped, None, "meta", "2026-12-10", 1, "1000", "USD").await;
-    insert_fact(&seed.db, seed.other, Some(seed.other_app), "meta", "2026-12-10", 1, "999", "USD").await;
+    insert_fact(
+        &seed.db,
+        Fact {
+            campaign: seed.meta_a,
+            app: Some(seed.app),
+            platform: "meta",
+            day: "2026-12-10",
+            hour: 9,
+            spend: "10.5",
+            currency: "USD",
+        },
+    )
+    .await;
+    insert_fact(
+        &seed.db,
+        Fact {
+            campaign: seed.meta_a,
+            app: Some(seed.app),
+            platform: "meta",
+            day: "2026-12-10",
+            hour: 10,
+            spend: "2.25",
+            currency: "USD",
+        },
+    )
+    .await;
+    insert_fact(
+        &seed.db,
+        Fact {
+            campaign: seed.meta_b,
+            app: Some(seed.app),
+            platform: "meta",
+            day: "2026-12-11",
+            hour: 3,
+            spend: "1",
+            currency: "USD",
+        },
+    )
+    .await;
+    insert_fact(
+        &seed.db,
+        Fact {
+            campaign: seed.tiktok_a,
+            app: Some(seed.app),
+            platform: "tiktok",
+            day: "2026-12-10",
+            hour: 8,
+            spend: "250000",
+            currency: "VND",
+        },
+    )
+    .await;
+    insert_fact(
+        &seed.db,
+        Fact {
+            campaign: seed.unmapped,
+            app: None,
+            platform: "meta",
+            day: "2026-12-10",
+            hour: 1,
+            spend: "1000",
+            currency: "USD",
+        },
+    )
+    .await;
+    insert_fact(
+        &seed.db,
+        Fact {
+            campaign: seed.other,
+            app: Some(seed.other_app),
+            platform: "meta",
+            day: "2026-12-10",
+            hour: 1,
+            spend: "999",
+            currency: "USD",
+        },
+    )
+    .await;
 
     let app = router(&seed.db);
     let query = format!("store_id={STORE}&platform=meta,tiktok&{WINDOW}");
@@ -128,8 +239,14 @@ async fn returns_cost_per_campaign_in_its_original_currency() {
     assert!(reply.body.get("total").is_none());
     assert!(reply.body.get("pending_hours").is_none());
     let text = reply.body.to_string();
-    assert!(!text.contains(&seed.unmapped.to_string()), "unmapped campaigns are not exported");
-    assert!(!text.contains(&seed.other.to_string()), "campaigns of another store are not exported");
+    assert!(
+        !text.contains(&seed.unmapped.to_string()),
+        "unmapped campaigns are not exported"
+    );
+    assert!(
+        !text.contains(&seed.other.to_string()),
+        "campaigns of another store are not exported"
+    );
     seed.db.drop_database().await;
 }
 
@@ -154,7 +271,19 @@ async fn without_from_and_to_the_range_is_three_months_back_from_today() {
         .execute(&seed.db.pool)
         .await
         .unwrap();
-    insert_fact(&seed.db, seed.meta_a, Some(seed.app), "meta", "2020-01-05", 9, "5", "USD").await;
+    insert_fact(
+        &seed.db,
+        Fact {
+            campaign: seed.meta_a,
+            app: Some(seed.app),
+            platform: "meta",
+            day: "2020-01-05",
+            hour: 9,
+            spend: "5",
+            currency: "USD",
+        },
+    )
+    .await;
     let app = router(&seed.db);
 
     let default = format!("store_id={STORE}&platform=meta");
@@ -164,7 +293,10 @@ async fn without_from_and_to_the_range_is_three_months_back_from_today() {
 
     let explicit = format!("store_id={STORE}&platform=meta&from=2020-01-01&to=2020-01-31");
     let reply = send(&app, get(&explicit, API_KEY, SECRET, now(), ALLOWED_IP)).await;
-    assert_eq!(campaign(platform_entry(&reply.body, "meta"), seed.meta_a)["cost"], "5.0000");
+    assert_eq!(
+        campaign(platform_entry(&reply.body, "meta"), seed.meta_a)["cost"],
+        "5.0000"
+    );
     seed.db.drop_database().await;
 }
 
@@ -176,7 +308,11 @@ async fn reversed_or_over_92_day_ranges_are_refused() {
     for range in ["from=2026-12-20&to=2026-12-01", "from=2026-01-01&to=2026-12-20"] {
         let query = format!("store_id={STORE}&platform=meta&{range}");
         let reply = send(&app, get(&query, API_KEY, SECRET, now(), ALLOWED_IP)).await;
-        assert_eq!((reply.status, code(&reply)), (400, "EXPORT_RANGE_INVALID"), "range {range}");
+        assert_eq!(
+            (reply.status, code(&reply)),
+            (400, "EXPORT_RANGE_INVALID"),
+            "range {range}"
+        );
     }
     seed.db.drop_database().await;
 }
