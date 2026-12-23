@@ -61,14 +61,17 @@ export const COUNTRY_BACKFILL_DAYS = 60;
 
 // Adjust answers a by-country report slowly: one call over the whole window outruns the 60 second request timeout. The
 // install days are split into slices of at most this many days, one job each, so a slow slice is retried on its own.
-export const COUNTRY_SLICE_DAYS = 14;
+// Measured on the busiest app: 7 days take about 8 seconds, 14 days about 28, see
+// docs/research/2026-12-23-adjust-multi-app-report.md.
+export const COUNTRY_SLICE_DAYS = 7;
 
 // Apps one Report Service call may name, and the app-days it may read by kind: the response grows with apps times
-// days, and a by-country report is slow enough that one app over 14 days is already near the 60 second timeout. These
-// values are provisional until the multi-app spike (docs/research/2026-12-23-adjust-multi-app-report.md, Task 0 of the
-// cadence plan) has measured them; by country stays at one app per call until then, as before.
+// days. Sized from the calls measured in docs/research/2026-12-23-adjust-multi-app-report.md so the slowest call on the
+// busiest apps stays near 20 seconds, a third of the timeout: cohort reads 50 apps for today, 10 apps for T-7..T-0 and
+// one app for the 53 days of Cohort Maturity; SKAN reads the 12 iOS apps over 8 days in one call; by country stays at
+// one app per call, because 3 busy apps over 14 days took 64 seconds and 7 apps over 8 days ran past 90.
 export const MAX_APPS_PER_CALL = 50;
-export const MAX_APP_DAYS: Readonly<Record<AdjustPullKind, number>> = { cohort: 160, skan: 160, cohort_country: 14 };
+export const MAX_APP_DAYS: Readonly<Record<AdjustPullKind, number>> = { cohort: 80, skan: 96, cohort_country: 8 };
 
 export function cohortDaysOf(profile: AdjustProfile): readonly number[] {
   return profile === "mmp_hot" ? MMP_HOT_COHORT_DAYS : MATURITY_COHORT_DAYS;

@@ -37,7 +37,7 @@ interface Harness {
 
 // The digest index of the runtime is not scoped by queue prefix, so each harness gets its own app tokens: a run never
 // sees the digests another run left in Redis, and the sha dedupe cannot hide a message the test waits for.
-function harness(refuseIos = false): Harness {
+function harness(refuseIos = false, cohortMaxWindowDays?: number): Harness {
   const androidToken = uniqueName(ANDROID_TOKEN);
   const iosToken = uniqueName(IOS_TOKEN);
   const apps: AdjustTrackedApp[] = [
@@ -56,7 +56,8 @@ function harness(refuseIos = false): Harness {
     backoffBaseMs: 5,
   });
   const credentials = new MemoryCredentials();
-  // The batch reads both apps in one call: refusing iOS fails that call too, then the app is asked for alone.
+  // With a short D_max the batch reads both apps in one call: refusing iOS fails that call too, then each app is asked
+  // for alone.
   const fetchMock = reportingFetch(refuseIos ? { [`${androidToken},${iosToken}`]: 400, [iosToken]: 400 } : {});
   const pullers = startAdjustPullers({
     runtime,
@@ -66,6 +67,7 @@ function harness(refuseIos = false): Harness {
     events: new RedisCohortBatchEvents(runtime.redis, eventsStream, () => AT_TWO, { guardPrefix: `${prefix}:emitted` }),
     fetch: fetchMock,
     clock: () => AT_TWO,
+    ...(cohortMaxWindowDays === undefined ? {} : { cohortMaxWindowDays }),
   });
   return { androidToken, iosToken, runtime, pullers, objects, ingestStream, eventsStream, credentials, fetchMock };
 }
@@ -122,7 +124,8 @@ describeRedis("adjust pullers on Redis", () => {
     expect(ingested).toHaveLength(2 * 53);
     expect(new Set(ingested.map((message) => message.kind))).toEqual(new Set(["cohort"]));
     expect(new Set(ingested.map((message) => message.account_id))).toEqual(new Set([h.androidToken, h.iosToken]));
-    expect(h.fetchMock).toHaveBeenCalledTimes(1);
+    // 53 install days fill the app-day budget of one call, so each app is read on its own.
+    expect(h.fetchMock).toHaveBeenCalledTimes(2);
     await cleanup(h);
   }, 40_000);
 
@@ -139,12 +142,12 @@ describeRedis("adjust pullers on Redis", () => {
       reason: "already-planned",
     });
     expect(await h.runtime.redis.xlen(h.eventsStream)).toBe(1);
-    expect(h.fetchMock).toHaveBeenCalledTimes(1);
+    expect(h.fetchMock).toHaveBeenCalledTimes(2);
     await cleanup(h);
   }, 40_000);
 
   it("an app Adjust refuses does not hold the batch back: the event lists the apps that were refreshed", async () => {
-    const h = harness(true);
+    const h = harness(true, 30);
     const queue = h.runtime.queue("cohort-maturity");
     const tick = await queue.add("tick", { queue: "cohort-maturity" });
     await finished(queue, tick.id ?? "");
