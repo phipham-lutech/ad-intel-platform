@@ -28,6 +28,12 @@ describe("loadSchedulerConfig", () => {
     expect(hourlyRetentionDays(config, "tiktok")).toBe(14);
   });
 
+  it("reads the delivery-today interval so the scheduler knows its first tick of an hour", () => {
+    expect(loadSchedulerConfig({}).deliveryTodayEveryMs).toBe(15 * 60_000);
+    expect(loadSchedulerConfig({ DELIVERY_TODAY_EVERY_MS: "300000" }).deliveryTodayEveryMs).toBe(300_000);
+    expect(loadSchedulerConfig({ DELIVERY_TODAY_EVERY_MS: "" }).deliveryTodayEveryMs).toBe(15 * 60_000);
+  });
+
   it("treats blank values as not set", () => {
     expect(loadSchedulerConfig({ SCHEDULER_BACKFILL_DAYS: "" }).backfillDays).toBe(60);
   });

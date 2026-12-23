@@ -11,12 +11,12 @@ const FOUR_HOURS_MS = 4 * HOUR_MS;
 // delivery-hot ticks once an hour; BullMQ starts an `every` repeat on a multiple of its interval, so on the hour.
 export const HOT_TICK_MS = HOUR_MS;
 
-// The by-country pull of T-1..T-7 runs hourly: delivery-hot ticks once an hour, so every hot tick carries it.
-export function tierCarriesCountry(queue: TierQueue, nowMs: number): boolean {
-  if (queue === "delivery-hot") {
-    return nowMs % HOUR_MS < HOT_TICK_MS;
-  }
-  return queue === "delivery-stabilize";
+// By-country is an aggregate that moves slower than the hourly rows, so it is pulled once an hour: on the first
+// delivery-today tick of each hour (its interval is configurable, hence `todayTickMs`), on every hourly hot tick,
+// and on every stabilization tick.
+export function tierCarriesCountry(queue: TierQueue, nowMs: number, todayTickMs: number): boolean {
+  if (queue === "delivery-today") return nowMs % HOUR_MS < todayTickMs;
+  return queue === "delivery-hot" || queue === "delivery-stabilize";
 }
 
 // Today comes first. A tier pulls the freshest day for every account before it pulls the older ones, and the by-country

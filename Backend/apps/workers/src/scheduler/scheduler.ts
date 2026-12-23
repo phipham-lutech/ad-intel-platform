@@ -20,11 +20,7 @@ import type { QueueWorkerHandlers } from "../runtime/worker-runtime";
 export const PLAN_JOB_NAME = "plan";
 
 export type SchedulerTickQueue =
-  | TierQueue
-  | "gap-recovery"
-  | "account-discovery"
-  | "reconciliation"
-  | "reconcile-requests";
+  TierQueue | "gap-recovery" | "account-discovery" | "reconciliation" | "reconcile-requests";
 
 const TICK_QUEUES: readonly QueueName[] = [
   "delivery-today",
@@ -80,7 +76,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     const accounts = await deps.store.trackedAccounts();
     const nowMs = now();
     const jobs = planTierJobs(queue, accounts, reportingDateOf(nowMs), {
-      country: tierCarriesCountry(queue, nowMs),
+      country: tierCarriesCountry(queue, nowMs, deps.config.deliveryTodayEveryMs),
       ...(queue === "delivery-hot" ? { ages: hotAgesAt(nowMs) } : {}),
       ...(queue === "delivery-today" ? { ages: [0] } : {}),
     });

@@ -10,7 +10,11 @@ import type { Job } from "bullmq";
 const NOW = Date.parse("2026-12-13T10:20:00+07:00");
 const ACCOUNT_ID = "5b2f8f4e-0f3c-4c1e-9d3f-111111111111";
 
-function setup(): { store: MemorySchedulerStore; sink: MemoryJobSink; scheduler: ReturnType<typeof createScheduler> } {
+function setup(now: number = NOW): {
+  store: MemorySchedulerStore;
+  sink: MemoryJobSink;
+  scheduler: ReturnType<typeof createScheduler>;
+} {
   const store = new MemorySchedulerStore();
   store.addCredential("cred-1", "meta");
   store.addAccount({
@@ -26,7 +30,7 @@ function setup(): { store: MemorySchedulerStore; sink: MemoryJobSink; scheduler:
     sink,
     config: loadSchedulerConfig({ SCHEDULER_BACKFILL_DAYS: "35" }),
     sources: {},
-    now: () => NOW,
+    now: () => now,
   });
   return { store, sink, scheduler };
 }
@@ -192,6 +196,18 @@ describe("createScheduler queue handlers", () => {
     for (const name of names) {
       expect(scheduler.queueHandlers(name)).toEqual({});
     }
+  });
+});
+
+describe("createScheduler delivery-today by country", () => {
+  it("pulls today's by-country breakdown on the first tick of an hour only", async () => {
+    const onHour = setup(Date.parse("2026-12-13T10:00:00+07:00"));
+    await onHour.scheduler.runTier("delivery-today");
+    expect(onHour.sink.jobs.map((job) => job.data.kind)).toEqual(["delivery", "delivery_country"]);
+
+    const later = setup(Date.parse("2026-12-13T10:20:00+07:00"));
+    await later.scheduler.runTier("delivery-today");
+    expect(later.sink.jobs.map((job) => job.data.kind)).toEqual(["delivery"]);
   });
 });
 
