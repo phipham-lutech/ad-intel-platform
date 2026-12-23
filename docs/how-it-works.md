@@ -333,6 +333,12 @@ flowchart TD
 
 Backfill được "kẹp" để không tranh quota với Hot: chỉ được dùng 20% token bucket và chạy một job một lúc.
 
+**TikTok đọc hai báo cáo.** Với một số Campaign Smart+, báo cáo cấp Ad của TikTok thiếu một phần hoặc toàn bộ delivery
+mà báo cáo cấp Campaign có. Vì vậy puller đọc cả hai và đặt phần chênh lệch (**Unallocated Spend**, kèm impression,
+click, lượt xem video) lên một Ad giả `unallocated:<campaign id>` cho từng giờ có lệch. Tổng của Campaign và App nhờ đó
+khớp với TikTok mà không phải đoán Ad nào đã chi; Ad giả không có video nên không rơi vào Creative nào. Khi TikTok gắn lại
+phần đó cho Ad thật, lần kéo sau không còn dòng này và data-core đưa dòng đã lưu về 0 để không cộng hai lần.
+
 ### 5.3 Gap: phát hiện và tự chữa
 
 Mỗi giờ lẽ ra phải có dữ liệu thì phải có một **Watermark** `ok`. Giờ nào thiếu là **Gap**.
