@@ -8,14 +8,18 @@ set -euo pipefail
 
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="$(cd "$TESTS_DIR/../.." && pwd)"
-export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-adintel-eval-test}"
-export POSTGRES_HOST_PORT="${POSTGRES_HOST_PORT:-55433}"
+TEST_PROJECT="${COMPOSE_PROJECT_NAME:-adintel-eval-test}"
+TEST_PORT="${POSTGRES_HOST_PORT:-55433}"
 export ENV_FILE="${ENV_FILE:-$BACKEND_DIR/.env.example}"
 
 set -a
 # shellcheck disable=SC1090
 . "$ENV_FILE"
 set +a
+# The env file names the dev stack's project and port. The test's own must win, or the cleanup's `down -v` would
+# remove the dev database volume.
+export COMPOSE_PROJECT_NAME="$TEST_PROJECT"
+export POSTGRES_HOST_PORT="$TEST_PORT"
 
 COMPOSE=(docker compose --env-file "$ENV_FILE" -f "$BACKEND_DIR/docker-compose.yml")
 MIGRATE=(bash "$BACKEND_DIR/scripts/dev-migrate.sh")
