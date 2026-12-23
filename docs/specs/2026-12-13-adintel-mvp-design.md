@@ -312,13 +312,17 @@ Creative level **[Đã chốt]**: Attributed Install và doanh thu Cohort cấp 
 
 | Tier | Khoảng | Tần suất | Nguồn |
 |---|---|---|---|
-| Hot | T-0…T-7 | 15–30 phút | Delivery Ad Platform |
+| Today | T-0 | 15 phút | Delivery Ad Platform |
+| Hot | T-1…T-7 | T-1 mỗi giờ, T-2…T-7 mỗi 4 giờ | Delivery Ad Platform |
 | Stabilization | T-8…T-30 | 4–6 giờ | Delivery Ad Platform |
 | Cohort Maturity | T-8…D_max | 1 lần/ngày, 02:00 | Adjust |
-| MMP Hot | T-0…T-7 | 15 phút | Adjust (Attributed Install, doanh thu D0/D1/D3/D7) **[Builder call]** |
+| MMP Today | T-0 (tick đầu giờ T-0…T-7) | 15 phút | Adjust Cohort (Attributed Install, doanh thu D0/D1/D3/D7) |
+| MMP Hot | T-0…T-7 | 1 giờ | Adjust SKAN (iOS) và Cohort theo quốc gia |
 
-Hot và MMP Hot cùng phủ 7 ngày đầu với nhịp 15 phút để số của tuần gần nhất luôn tươi nhất; Stabilization kéo lại
-T-8…T-30 để bắt điều chỉnh muộn của Ad Platform. Data Trust dùng cùng các khoảng này để chọn SLA (mục 7.4).
+Nhịp đi theo tuổi của ngày ([ADR 0017](../adr/0017-pull-cadence-by-day-age-and-adjust-app-groups.md)): T-0 mỗi
+15 phút, T-1 mỗi giờ, T-2…T-7 mỗi 4 giờ; Cohort Adjust T-1…T-7 đọc mỗi giờ trong cùng call T-0 của tick đầu giờ.
+Stabilization kéo lại T-8…T-30 để bắt điều chỉnh muộn của Ad Platform. Data Trust dùng cùng các khoảng này để chọn
+SLA (mục 7.4).
 
 Quá `cohort_max_window_days` (mặc định 60) → Finalized, không kéo nữa.
 
@@ -367,12 +371,16 @@ Cost Consumer ──HTTP (API key)──> data-core /api/export/cost
 | Queue | Lịch | Việc |
 |---|---|---|
 | `fx-daily` | 00:05 | Lấy FX Rate, ghi DB, đánh dấu Provisional nếu lỗi |
-| `delivery-hot` | 15 phút | Delivery T-0…T-7 theo Ad Account |
+| `delivery-today` | 15 phút (`DELIVERY_TODAY_EVERY_MS`) | Delivery T-0 theo Ad Account; tick đầu giờ kèm by-country |
+| `delivery-hot` | 1 giờ | Delivery T-1 mỗi giờ, T-2…T-7 mỗi 4 giờ (ADR 0017) |
 | `delivery-stabilize` | 4 giờ | Delivery T-8…T-30 |
 | `structure-sync` | 1 giờ | Campaign/Ad/Platform Media + thumbnail |
 | `cohort-maturity` | 02:00 | Adjust cho Cohort chưa Finalized |
 | `account-discovery` | 1 ngày | Tìm Untracked Ad Account |
-| `mmp-hot` | 15 phút | Adjust T-0…T-7 |
+| `mmp-today` | 15 phút | Adjust Cohort T-0; tick đầu giờ T-0…T-7 (ADR 0017) |
+| `mmp-hot` | 1 giờ | Adjust SKAN + Cohort by-country T-0…T-7 |
+| `reconciliation` | 03:00 | Đối soát số liệu với nguồn |
+| `reconcile-requests` | 1 phút | Yêu cầu đối soát từ Data Health |
 | `backfill` | khi kết nối Ad Account, ưu tiên thấp | 60 ngày delivery (từ T-31) + Adjust |
 | `enrichment-sync` | 15 phút | Ads Management |
 | `gap-recovery` | 30 phút | Quét Watermark, đẩy job bù |
@@ -380,7 +388,8 @@ Cost Consumer ──HTTP (API key)──> data-core /api/export/cost
 | `ai-insights` | sau Evaluation hằng ngày | Diễn giải Lift → Insight proposed |
 
 Mỗi job khóa idempotent `lock:pull:{platform}:{account}:{date}` (Redis SET NX + TTL); token bucket theo Ad Account;
-429/quota → delay job, không retry dồn. Tối đa 5 lần thử, backoff mũ có jitter, sau đó vào DLQ.
+429/quota → delay job, không retry dồn. Tối đa 5 lần thử, backoff mũ có jitter, sau đó vào DLQ. Job Adjust đọc một
+nhóm app mỗi call (`app_token__in`) rồi cắt lại một Raw Payload cho mỗi app và ngày (ADR 0017).
 
 Evaluation, rollup và Lift chạy trong `data-core` theo lịch riêng (tokio cron), kích hoạt sau khi `cohort-maturity`
 xong (TS phát sự kiện `cohort.batch.completed` qua Redis Stream).
@@ -603,7 +612,7 @@ Mỗi consumer một cấu hình. Không dùng chung key giữa các consumer, �
 - Campaign chưa gán App (`app_id = NULL`) không xuất hiện trong response (mục 7.5b).
 - Số tiền là chuỗi decimal.
 - Nguồn dữ liệu: `fact_delivery_hourly`, đã có `campaign_id`, `spend_original`, `original_currency`. Cách tổng hợp theo campaign và ngày cần kiểm chứng bằng `EXPLAIN` (xem `Backend/db/README.md`) để giữ p95 trong mục G4.
-- Không cache. Lý do: ingestion Hot tier chạy 15–30 phút, cache làm dữ liệu cũ hơn nhịp gọi.
+- Không cache. Lý do: số T-0 được kéo mỗi 15 phút, cache làm dữ liệu cũ hơn nhịp gọi.
 
 **Bảo mật** (chi tiết ở mục 11). Thiết kế đơn giản, không dùng mTLS:
 - IP allowlist theo consumer, kiểm tra ở ingress và trong app. Sai IP → 403 `IP_NOT_ALLOWED`.

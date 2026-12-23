@@ -1,0 +1,101 @@
+# Nhịp kéo theo tuổi của ngày, và Adjust kéo theo nhóm app
+
+Trạng thái: Accepted (chủ dự án chọn phương án B và gộp app, 2026-12-23). Thay đổi nhịp ở spec §7.6 và §8.2; không
+đổi khoảng ngày của các tier (T-0…T-7, T-8…T-30, T-8…D_max) và không đổi contract `ingest.raw`.
+
+## Bối cảnh
+
+Trước quyết định này, nhịp kéo gắn với queue chứ không gắn với độ tươi của ngày:
+
+- `delivery-hot` tick mỗi 15 phút cho T-1…T-7. T-0 đã tách sang `delivery-today`, nên 3 trong 4 tick mỗi giờ của
+  `delivery-hot` không có việc gì (T-1 chỉ kéo mỗi giờ, T-2…T-7 mỗi 4 giờ). Khi tách T-0, không tick nào còn kèm
+  `delivery_country` cho hôm nay: số theo quốc gia của T-0 bị mất (regression từ `5cbe27d`).
+- `mmp-hot` tick mỗi 15 phút và đọc lại cả T-7…T-0 cho **từng** Adjust app, một app mỗi call: cohort 285 × 96, SKAN
+  12 × 96, by-country 285 × 24, khoảng 35,000 call mỗi ngày với DB local (285 app). D1/D3/D7 của tuần trước chỉ lớn
+  dần theo ngày, đọc lại mỗi 15 phút chỉ làm đầy hàng đợi `ingest.raw` của data-core và tốn quota Adjust.
+- Ad Account vừa được theo dõi chỉ được kéo structure ngay, số delivery phải chờ tick kế tiếp (tối đa 15 phút).
+- Queue `reconciliation` (03:00) và `reconcile-requests` (mỗi phút) có handler nhưng không có worker: nút đối soát ở
+  Data Health chỉ ghi yêu cầu vào DB, lượt đối soát 03:00 chưa bao giờ chạy.
+
+Adjust Report Service nhận filter `app_token__in` với nhiều token, và khi có dimension `app_token` thì mỗi row cho
+biết nó thuộc app nào, nên có thể đọc một nhóm app trong một call thay vì mỗi app một call. Điều này còn phải được xác
+nhận bằng spike (xem Hệ quả).
+
+## Quyết định
+
+1. **Nhịp theo tuổi của ngày**, chung cho delivery và Adjust: T-0 mỗi 15 phút, T-1 mỗi giờ, T-2…T-7 mỗi 4 giờ (Adjust
+   T-1…T-7 mỗi giờ, xem mục 3), T-8…T-30 mỗi 4 giờ, Cohort T-8…D_max lúc 02:00.
+
+2. **Delivery.**
+   - `delivery-today`: mỗi 15 phút (`DELIVERY_TODAY_EVERY_MS`), chỉ T-0. Tick đầu tiên của mỗi giờ kèm Meta by-country
+     của T-0. Scheduler đọc cùng biến `DELIVERY_TODAY_EVERY_MS` để biết tick nào là tick đầu giờ.
+   - `delivery-hot`: tick mỗi giờ. T-1 mỗi tick, T-2…T-7 ở một tick trong mỗi 4 giờ, by-country mỗi tick.
+   - `delivery-stabilize` giữ 4 giờ cho T-8…T-30, `structure-sync` giữ mỗi giờ.
+   - Ad Account vừa được theo dõi được đẩy ngay structure và delivery T-0 (kèm by-country nếu là Meta), dùng đúng
+     `dedupeId` của tick `delivery-today` nên tick chạy trùng lúc không sinh pull thứ hai.
+
+3. **Adjust, phương án B.**
+   - Queue mới `mmp-today`, mỗi 15 phút, cohort: tick đầu tiên của mỗi giờ đọc T-7…T-0 trong **cùng một call**, các
+     tick còn lại chỉ T-0. Việc khớp Adjust token (`syncApps`, token chờ khớp) chuyển từ `mmp-hot` sang `mmp-today`, nên
+     token mới vẫn được phát hiện trong vòng 15 phút. Job của `mmp-today` đi lane `fresh` của backlog gate.
+   - `mmp-hot`: mỗi giờ, chỉ còn SKAN (app iOS) và cohort by-country, cùng khoảng T-7…T-0.
+   - `cohort-maturity` giữ 02:00 với T-8…D_max.
+
+4. **Adjust kéo theo nhóm app.** Một Adjust pull job mang một nhóm app (`accountIds`) và gọi Report Service một lần với
+   `app_token__in`. Cỡ nhóm theo ngân sách app-ngày của từng kind: cohort và SKAN 160 app-ngày, tối đa 50 app mỗi call;
+   by-country 14 app-ngày, tức một app mỗi call như hiện nay. App được sort theo token để cùng một tập app luôn ra cùng
+   nhóm. Nhóm một app giữ token làm `accountId`; nhóm nhiều app dùng `apps-<16 hex sha256 của các token>`.
+
+5. **Contract `ingest.raw` không đổi.** Response của call gộp được cắt lại thành một Raw Payload cho mỗi app và mỗi
+   Reporting Date, ingest với `account_id` là token của app đó. Pull processor chỉ cho job ingest cho các account nó đã
+   khai báo trong `accountIds`. Row của app không nằm trong nhóm làm job thất bại.
+
+6. **Nhóm bị từ chối thì gọi lại từng app.** Nếu Adjust từ chối cả call vì không đọc được một app trong nhóm, mỗi
+   app được gọi lại riêng, app bị từ chối (401/403) bị bỏ qua và trả về trong `rejected`, các app còn lại vẫn được
+   ingest. Credential Adjust chỉ bị đánh dấu `ADJUST_TOKEN_REJECTED` khi **mọi** app của nhóm đều bị từ chối.
+
+7. **`reconciliation` và `reconcile-requests` có worker** trong scheduler host, cùng `gap-recovery` và
+   `account-discovery`.
+
+## Hệ quả
+
+Số pull mỗi ngày, ước lượng trên DB local (60 Ad Account, 285 Adjust app gồm 273 Android và 12 iOS):
+
+| Nhóm | Pull/ngày trước | Pull/ngày sau | Ghi chú |
+|---|---|---|---|
+| Delivery (today + hot + stabilize + structure) | 23,040 | 23,520 | +480 là by-country T-0 được trả lại |
+| Adjust `mmp-today` cohort | — | 792 | 72 tick × 6 nhóm (T-0) + 24 tick × 15 nhóm (T-7..T-0) |
+| Adjust `mmp-hot` (cohort + SKAN + country) | 35,352 | 6,864 | SKAN 24, country 6,840 (country chưa gộp) |
+| Adjust `cohort-maturity` | 1,425 | 1,235 | cohort 95 nhóm + country 1,140 |
+| **Tổng** | **~59,800** | **~32,400 (−46%)** | Lượng dữ liệu Adjust kéo về −53% |
+
+- Nếu đo được by-country chịu nhiều app mỗi call, chỉ cần nâng `MAX_APP_DAYS.cohort_country`. Ví dụ 56 app-ngày
+  (7 app × 8 ngày) đưa 6,840 xuống khoảng 984.
+- **Ngân sách app-ngày còn tạm.** Spike Adjust nhiều app token (Task 0 của plan,
+  `docs/research/2026-12-23-adjust-multi-app-report.md`) chưa chạy. Các giá trị 160 / 50 / 14 là mặc định an toàn cho
+  tới khi đo được thời gian phản hồi và cách Adjust xử lý một token không có quyền; call chậm nhất phải dưới 20 giây
+  (timeout client 60 giây).
+- T-1…T-7 của Adjust và T-2…T-7 của delivery chậm hơn tối đa 1 giờ / 4 giờ so với trước. Mất tick đầu giờ (worker
+  restart đúng :00) thì T-1…T-7 trễ thêm 1 giờ; `gap-recovery` (delivery) và `cohort-maturity` (Adjust) vẫn bù.
+- Job Adjust xếp hàng trước khi deploy không có `accountIds`: handler mặc định `[accountId]`. Repeat 15 phút cũ của
+  `mmp-hot` bị `upsertJobScheduler` cùng id ghi đè thành 1 giờ khi worker khởi động.
+- Lượt reconcile đầu tiên có thể đẩy nhiều job, nhưng bị giới hạn bởi cửa sổ T-0…T-30 và dedupe id.
+- **Để xử lý sau:** job Adjust **một app** bị 401/403 vẫn đánh dấu cả credential Adjust bị từ chối, như trước quyết định
+  này. Một app mà API token không đọc được vẫn có thể làm dừng mọi app khác của credential đó. Hành vi này có từ trước
+  và nằm ngoài phạm vi thay đổi.
+
+## Phương án đã cân nhắc
+
+- **Giữ `mmp-hot` 15 phút, chỉ gộp app.** Giảm số call nhưng vẫn đọc lại T-1…T-7 mỗi 15 phút, lượng dữ liệu Adjust và
+  tải data-core gần như không đổi.
+- **`mmp-today` chỉ T-0, `mmp-hot` mỗi giờ đọc thêm cohort T-1…T-7 trong call riêng.** Giống cách tách delivery, nhưng
+  thêm một call cohort mỗi giờ cho mỗi nhóm, trong khi phương án B đọc T-1…T-7 trong cùng call T-0 của tick đầu giờ.
+- **Gộp by-country ngay.** Chưa đo được độ chậm của by-country nhiều app; một app 14 ngày đã gần timeout 60 giây, nên
+  chờ spike rồi mới nâng ngân sách.
+
+## Liên quan
+
+- Plan:
+  [docs/plans/2026-12-23-queue-cadence-and-adjust-batching.md](../plans/2026-12-23-queue-cadence-and-adjust-batching.md).
+- Spec: [docs/specs/2026-12-13-adintel-mvp-design.md](../specs/2026-12-13-adintel-mvp-design.md), mục 7.5b, 7.6, 8.2.
+- Luồng tổng quan: [docs/how-it-works.md](../how-it-works.md), mục 5.1 và 14.

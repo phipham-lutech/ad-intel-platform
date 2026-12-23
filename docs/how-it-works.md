@@ -175,7 +175,7 @@ sequenceDiagram
     participant FE as Frontend
     participant API as api
 
-    S->>P: Job delivery-hot cho Ad Account A, T-0 đến T-7
+    S->>P: Job delivery-today cho Ad Account A, T-0
     P->>M: Lấy insights theo giờ, cấp ad
     M-->>P: Phản hồi gốc, 250,000 VND
     P->>R2: Lưu bản gốc, nén zstd, kèm SHA-256
@@ -213,18 +213,32 @@ sequenceDiagram
 | Queue                | Nhịp                       | Việc                                                                 |
 | -------------------- | -------------------------- | -------------------------------------------------------------------- |
 | `fx-daily`           | 00:05 hằng ngày            | Lấy tỷ giá, quy ra USD                                               |
-| `delivery-hot`       | 15 phút                    | Hôm nay (T-0) mỗi tick; hôm qua mỗi giờ; T-2 tới T-7 mỗi 4 giờ, theo giờ |
-| `mmp-hot`            | 15 phút                    | Install và doanh thu Adjust của 8 ngày gần nhất                      |
+| `delivery-today`     | 15 phút                    | Hôm nay (T-0); tick đầu giờ kèm Meta theo quốc gia                   |
+| `delivery-hot`       | 1 giờ                      | Hôm qua mỗi tick; T-2 tới T-7 mỗi 4 giờ; theo quốc gia mỗi tick      |
+| `mmp-today`          | 15 phút                    | Cohort Adjust hôm nay; tick đầu giờ đọc T-7 tới T-0 trong cùng call  |
+| `mmp-hot`            | 1 giờ                      | SKAN (iOS) và Cohort Adjust theo quốc gia, T-7 tới T-0               |
 | `delivery-stabilize` | 4 giờ                      | Kéo lại T-8 tới T-30 để bắt các điều chỉnh muộn của Ad Platform      |
 | `structure-sync`     | 1 giờ                      | Cấu trúc Campaign, Ad, Platform Media, thumbnail                     |
 | `cohort-maturity`    | 02:00 hằng ngày            | Adjust cho các Cohort chưa Finalized (T-8 tới D_max)                 |
 | `gap-recovery`       | 30 phút                    | Tìm giờ thiếu dữ liệu, đẩy job chạy bù                               |
 | `account-discovery`  | 1 ngày                     | Tìm Ad Account đang có Spend mà chưa được theo dõi                   |
 | `reconciliation`     | 03:00 hằng ngày            | Đối soát số liệu với nguồn                                           |
+| `reconcile-requests` | 1 phút                     | Xử lý yêu cầu đối soát gửi từ Data Health                            |
 | `enrichment-sync`    | 15 phút                    | Kéo Creative Attribute và video facts từ Ads Management              |
 | `ai-attributes`      | 5 phút một nhịp            | AI gắn Attribute cho Creative thiếu, dừng khi hết ngân sách ngày     |
 | `ai-insights`        | Sau Evaluation hằng ngày   | AI diễn giải Lift thành Insight                                      |
 | `backfill`           | Khi kết nối Ad Account mới | 60 ngày lịch sử, ưu tiên thấp nhất                                   |
+
+Nhịp đi theo **tuổi của ngày**, không theo queue: T-0 mỗi 15 phút, T-1 mỗi giờ, T-2 tới T-7 mỗi 4 giờ (Cohort Adjust
+T-1 tới T-7 mỗi giờ), T-8 tới T-30 mỗi 4 giờ ([ADR 0017](adr/0017-pull-cadence-by-day-age-and-adjust-app-groups.md)).
+Nhịp của `delivery-today` đặt bằng `DELIVERY_TODAY_EVERY_MS`. Ad Account vừa được bật theo dõi được kéo ngay cấu trúc và
+số hôm nay, không chờ tick kế tiếp.
+
+**Adjust kéo theo nhóm app.** Một job Adjust đọc cả một nhóm app trong một call Report Service (`app_token__in`). Cỡ
+nhóm theo ngân sách app-ngày của từng loại: Cohort và SKAN 160 app-ngày, tối đa 50 app mỗi call; theo quốc gia 14
+app-ngày, tức vẫn một app mỗi call. Các con số này còn tạm, chờ đo thực tế với Adjust. Response được cắt lại thành một
+Raw Payload cho mỗi app và mỗi ngày, nên data-core nhận đúng như trước. Adjust từ chối cả nhóm thì từng app được gọi lại
+riêng và chỉ app bị từ chối bị bỏ qua; credential chỉ bị đánh dấu lỗi khi mọi app đều bị từ chối.
 
 **Ad Account nào được xếp lịch?** Chỉ account thoả cả ba điều kiện: admin đã bật theo dõi (`is_tracked`), credential còn
 `active`, và nền tảng không báo account đã ngừng hoạt động (`platform_status <> 'inactive'`).
@@ -239,13 +253,14 @@ sequenceDiagram
 theo quốc gia (tổng hợp) kéo sau cùng. Mỗi job mang priority BullMQ (ngày càng mới, số càng nhỏ) nên T-0 vẫn đi trước dù
 hàng đợi còn tồn từ tick trước. Số job chạy song song mỗi queue là `WORKER_CONCURRENCY` (mặc định 16, tối đa 256).
 
-**Số tươi đi trước, có phanh khi data-core chậm.** Số của ngày hôm nay (T-0) được kéo mỗi 15 phút cho mọi account; số cũ
-hơn thưa dần (hôm qua mỗi giờ, T-2 tới T-7 mỗi 4 giờ) vì chúng ít đổi. Trước khi gọi Ad Platform, mỗi job hỏi độ dài hàng
-đợi `ingest.raw` của data-core. Hàng đợi càng dài thì càng nhiều loại job bị hoãn, từ cũ đến mới:
+**Số tươi đi trước, có phanh khi data-core chậm.** Số của ngày hôm nay (T-0) được kéo mỗi 15 phút cho mọi account và
+mọi Adjust app; số cũ hơn thưa dần (hôm qua mỗi giờ, T-2 tới T-7 mỗi 4 giờ) vì chúng ít đổi. Trước khi gọi Ad
+Platform, mỗi job hỏi độ dài hàng đợi `ingest.raw` của data-core. Hàng đợi càng dài thì càng nhiều loại job bị hoãn,
+từ cũ đến mới:
 
 | Loại job                                              | Hoãn khi hàng đợi dài hơn (biến môi trường)    |
 | ----------------------------------------------------- | ---------------------------------------------- |
-| Hôm nay                                               | 1500 (`INGEST_BACKLOG_FRESH`)                  |
+| Hôm nay, kể cả `mmp-today`                            | 1500 (`INGEST_BACKLOG_FRESH`)                  |
 | Hôm qua                                               | 600 (`INGEST_BACKLOG_YESTERDAY`)               |
 | T-2 tới T-7, cấu trúc, số liệu theo quốc gia gần đây  | 250 (`INGEST_BACKLOG_RECENT`)                  |
 | Backfill, stabilize, cohort Adjust                    | 100 (`INGEST_BACKLOG_BULK`)                    |
@@ -261,7 +276,7 @@ Mọi account đang hoạt động đều được kéo đủ nhịp, kể cả 
 ```mermaid
 flowchart LR
     subgraph T0["Số liệu mới, đổi nhiều"]
-        HOT["Hot<br/>T-0 đến T-7<br/>mỗi 15 phút"]
+        HOT["Hot<br/>T-0 mỗi 15 phút<br/>T-1 mỗi giờ<br/>T-2 đến T-7 mỗi 4 giờ"]
     end
     subgraph T1["Số liệu đang ổn định"]
         STAB["Stabilization<br/>T-8 đến T-30<br/>mỗi 4 giờ"]
@@ -703,7 +718,7 @@ flowchart TD
 - Trả **tiền gốc của từng Campaign**, không quy đổi, không cộng tổng. Consumer tự quy đổi và cộng.
 - Mỗi consumer có key, signing secret, IP allowlist và danh sách `store_id` riêng, để thu hồi từng service độc lập.
 - Campaign chưa gán App (Unmapped Campaign) **không** xuất hiện trong kết quả.
-- Không cache, vì dữ liệu Hot cập nhật mỗi 15 phút. Số liệu phản ánh ngay điều chỉnh Spend, tỷ giá chính thức và các
+- Không cache, vì số hôm nay cập nhật mỗi 15 phút. Số liệu phản ánh ngay điều chỉnh Spend, tỷ giá chính thức và các
   Anomaly Hold đã nhả.
 
 ---
@@ -747,7 +762,7 @@ flowchart LR
     T0200 --> EV["Sau khi xong<br/>event cohort.batch.completed<br/>data-core chạy Evaluation"]
     EV --> INS["Sau Evaluation<br/>ai-insights<br/>tạo Insight proposed"]
     T0200 --> T0300["03:00<br/>reconciliation<br/>đối soát"]
-    SUB["Liên tục<br/>delivery-hot, mmp-hot mỗi 15 phút<br/>gap-recovery mỗi 30 phút<br/>ai-attributes mỗi 5 phút<br/>structure-sync mỗi giờ<br/>delivery-stabilize mỗi 4 giờ"]
+    SUB["Liên tục<br/>delivery-today, mmp-today mỗi 15 phút<br/>delivery-hot, mmp-hot mỗi giờ<br/>gap-recovery mỗi 30 phút<br/>ai-attributes mỗi 5 phút<br/>reconcile-requests mỗi phút<br/>structure-sync mỗi giờ<br/>delivery-stabilize mỗi 4 giờ"]
 ```
 
 Vì thế nếu bạn mở danh sách Campaign lúc sáng sớm, **Label của hôm nay chưa có ngay**: danh sách chỉ đọc Evaluation có
