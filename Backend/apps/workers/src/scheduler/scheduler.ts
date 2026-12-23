@@ -6,7 +6,13 @@ import { guardPullHandlers } from "./credential-guard";
 import { runAccountDiscovery, type AccountDiscoverySources, type DiscoveryReport } from "./discovery";
 import { runGapRecovery, type GapRecoveryReport } from "./gap-recovery";
 import { structureJob } from "./pull-jobs";
-import { recordReconcileRun, runReconciliation, type ReconcileReport } from "./reconcile";
+import {
+  recordFailedReconcileRun,
+  recordReconcileRun,
+  reconcileWindow,
+  runReconciliation,
+  type ReconcileReport,
+} from "./reconcile";
 import { reportingDateOf } from "./reporting-time";
 import { hotAgesAt, planTierJobs, tierCarriesCountry, type TierQueue } from "./tiers";
 import { scheduledAtOf } from "../runtime/scheduled-at";
@@ -120,7 +126,15 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
 
   const runReconcile = async (adAccountId?: string): Promise<ReconcileReport> => {
     const reconcileDeps = { store: deps.store, sink: deps.sink, config: deps.config, now };
-    const report = await runReconciliation(reconcileDeps, adAccountId);
+    const window = reconcileWindow(now());
+    let report: ReconcileReport;
+    try {
+      report = await runReconciliation(reconcileDeps, adAccountId);
+    } catch (error) {
+      // The failed row is best effort: the store may be what failed, and BullMQ must still see the pass error.
+      await recordFailedReconcileRun(deps.store, window, error).catch(() => undefined);
+      throw error;
+    }
     await recordReconcileRun(deps.store, report);
     return report;
   };

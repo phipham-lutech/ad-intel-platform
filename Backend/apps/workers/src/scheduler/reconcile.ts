@@ -1,3 +1,5 @@
+import { scrubString } from "@adintel/shared";
+
 import { deliveryJob, type JobSink, type PullJobSpec } from "./pull-jobs";
 import { daysBetween, reportingDateOf, shiftDate } from "./reporting-time";
 import { lookbackTierOfAge } from "../runtime/lookback";
@@ -30,9 +32,9 @@ export const RECONCILE_WINDOW_DAYS = 7;
 // With an Ad Account id (a Data Health request for one account) only that account is re-pulled, and nothing at all when
 // it is no longer pulled, exactly as the nightly pass would leave it out.
 export async function runReconciliation(deps: ReconcileDeps, adAccountId?: string): Promise<ReconcileReport> {
-  const today = reportingDateOf(deps.now());
-  const windowFrom = shiftDate(today, -RECONCILE_WINDOW_DAYS);
-  const windowTo = shiftDate(today, -1);
+  const nowMs = deps.now();
+  const today = reportingDateOf(nowMs);
+  const { windowFrom, windowTo } = reconcileWindow(nowMs);
 
   const accounts = await accountsToReconcile(deps.store, adAccountId);
   const allSuspects = await deps.store.suspectHours(windowFrom, windowTo);
@@ -58,6 +60,11 @@ export async function runReconciliation(deps: ReconcileDeps, adAccountId?: strin
   return { reenqueued: suspects.length, windowFrom, windowTo, jobs: jobs.length };
 }
 
+export function reconcileWindow(nowMs: number): { windowFrom: string; windowTo: string } {
+  const today = reportingDateOf(nowMs);
+  return { windowFrom: shiftDate(today, -RECONCILE_WINDOW_DAYS), windowTo: shiftDate(today, -1) };
+}
+
 async function accountsToReconcile(store: SchedulerStore, adAccountId: string | undefined): Promise<TrackedAccount[]> {
   if (adAccountId === undefined) {
     return store.trackedAccounts();
@@ -69,8 +76,7 @@ async function accountsToReconcile(store: SchedulerStore, adAccountId: string | 
 // Writes one finished reconciliation pass, which is what Data Health reads as the last run. The pass only enqueues
 // pulls and the pull handlers do not report back to it, so `compared` holds the day pulls it asked for and the changed
 // and skipped counts stay 0 until the pull results are fed back. A run that enqueued nothing is still recorded, so a
-// pass with nothing to do is told apart from one that never ran. reconciliation_runs has no status column, so a pass
-// that failed is not written at all: a row would read as a clean run.
+// pass with nothing to do is told apart from one that never ran.
 export async function recordReconcileRun(store: SchedulerStore, report: ReconcileReport): Promise<void> {
   await store.recordReconciliation({
     windowFrom: report.windowFrom,
@@ -79,7 +85,34 @@ export async function recordReconcileRun(store: SchedulerStore, report: Reconcil
     changed: 0,
     skipped: 0,
     maxDelta: "0",
+    status: "ok",
+    error: null,
   });
+}
+
+// Writes a pass that threw as a 'failed' row with a short error, so Data Health shows the failure instead of the last
+// clean run. Data Health shows the error to users, so tokens and secrets are scrubbed before it is stored.
+export async function recordFailedReconcileRun(
+  store: SchedulerStore,
+  window: { windowFrom: string; windowTo: string },
+  error: unknown,
+): Promise<void> {
+  await store.recordReconciliation({
+    ...window,
+    compared: 0,
+    changed: 0,
+    skipped: 0,
+    maxDelta: "0",
+    status: "failed",
+    error: failedRunError(error),
+  });
+}
+
+const MAX_ERROR_LENGTH = 500;
+
+export function failedRunError(error: unknown): string {
+  const message = error instanceof Error ? error.message : "unknown error";
+  return scrubString(message).slice(0, MAX_ERROR_LENGTH);
 }
 
 interface SuspectDay {

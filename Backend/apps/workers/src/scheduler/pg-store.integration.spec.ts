@@ -100,6 +100,22 @@ describePostgres("PgSchedulerStore on Postgres (needs TEST_DATABASE_URL with eve
     ]);
   });
 
+  it("writes a clean and a failed reconciliation run with their status and error", async () => {
+    const window = { windowFrom: "2026-11-01", windowTo: "2026-11-07", changed: 0, skipped: 0, maxDelta: "0" };
+    await store.recordReconciliation({ ...window, compared: 14, status: "ok", error: null });
+    await store.recordReconciliation({ ...window, compared: 0, status: "failed", error: "db down" });
+
+    const rows = await pool.query<{ compared: number; status: string; error: string | null }>(
+      `SELECT compared, status, error FROM reconciliation_runs
+       WHERE window_from = '2026-11-01' AND window_to = '2026-11-07' ORDER BY compared DESC`,
+    );
+    await pool.query("DELETE FROM reconciliation_runs WHERE window_from = '2026-11-01' AND window_to = '2026-11-07'");
+    expect(rows.rows).toEqual([
+      { compared: 14, status: "ok", error: null },
+      { compared: 0, status: "failed", error: "db down" },
+    ]);
+  });
+
   describe("backfill plan", () => {
     const seeds = [
       { reportingDate: "2026-12-04", reportingHour: 0, hourlyUnavailable: false },

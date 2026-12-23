@@ -144,9 +144,9 @@ export class PgSchedulerStore implements SchedulerStore {
 
   async recordReconciliation(run: ReconciliationRun): Promise<void> {
     await this.pool.query(
-      `INSERT INTO reconciliation_runs (window_from, window_to, compared, changed, skipped, max_delta)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [run.windowFrom, run.windowTo, run.compared, run.changed, run.skipped, run.maxDelta],
+      `INSERT INTO reconciliation_runs (window_from, window_to, compared, changed, skipped, max_delta, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [run.windowFrom, run.windowTo, run.compared, run.changed, run.skipped, run.maxDelta, run.status, run.error],
     );
   }
 

@@ -29,7 +29,8 @@ export interface SuspectHour {
 }
 
 // One reconciliation run, written once it ends. `compared` counts the hours re-pulled, `changed` the hours whose stored
-// value moved, `skipped` the accounts left alone because their source failed or returned nothing.
+// value moved, `skipped` the accounts left alone because their source failed or returned nothing. A pass that threw is
+// written with status 'failed' and a short error.
 export interface ReconciliationRun {
   windowFrom: string;
   windowTo: string;
@@ -37,6 +38,8 @@ export interface ReconciliationRun {
   changed: number;
   skipped: number;
   maxDelta: string;
+  status: "ok" | "failed";
+  error: string | null;
 }
 
 export interface GapHour {

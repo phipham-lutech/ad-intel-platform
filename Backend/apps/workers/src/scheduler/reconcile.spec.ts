@@ -1,5 +1,5 @@
 import { loadSchedulerConfig } from "./config";
-import { runReconciliation } from "./reconcile";
+import { failedRunError, runReconciliation } from "./reconcile";
 import { MemoryJobSink } from "./testing/memory-sink";
 import { MemorySchedulerStore } from "./testing/memory-store";
 
@@ -59,5 +59,28 @@ describe("runReconciliation", () => {
     const report = await run(store, sink, FIRST);
     expect(sink.jobs).toEqual([]);
     expect(report.jobs).toBe(0);
+  });
+});
+
+describe("failedRunError", () => {
+  it("keeps the message of an Error", () => {
+    expect(failedRunError(new Error("db down"))).toBe("db down");
+  });
+
+  it("names an unknown failure when the thrown value is not an Error", () => {
+    expect(failedRunError("boom")).toBe("unknown error");
+  });
+
+  it("cuts a long message to 500 characters", () => {
+    expect(failedRunError(new Error("x".repeat(900)))).toHaveLength(500);
+  });
+
+  it("never keeps a token or a secret", () => {
+    const message = failedRunError(
+      new Error("GET /insights?access_token=EAAB1234567890abcdefXYZ failed: Authorization: Bearer abcdefghijklmnop"),
+    );
+    expect(message).not.toContain("EAAB1234567890abcdefXYZ");
+    expect(message).not.toContain("abcdefghijklmnop");
+    expect(message).toContain("[redacted]");
   });
 });
