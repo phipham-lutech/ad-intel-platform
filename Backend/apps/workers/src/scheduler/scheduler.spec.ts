@@ -187,6 +187,7 @@ describe("createScheduler queue handlers", () => {
     const names: QueueName[] = [
       "fx-daily",
       "cohort-maturity",
+      "mmp-today",
       "mmp-hot",
       "enrichment-sync",
       "ai-attributes",
