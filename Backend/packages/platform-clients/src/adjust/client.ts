@@ -1,5 +1,6 @@
 import { type AdjustAppListing, parseAdjustApps } from "./apps";
 import {
+  ADJUST_CURRENCY,
   ADJUST_DEFAULT_COHORT_DAYS,
   ADJUST_DIMENSIONS,
   ADJUST_FILTERS_URL,
@@ -89,6 +90,7 @@ export function reportParams(query: AdjustReportQuery): Record<string, string> {
     metrics: metrics.join(","),
     utc_offset: ADJUST_UTC_OFFSET,
     iap_revenue_mode: ADJUST_IAP_REVENUE_MODE,
+    currency: ADJUST_CURRENCY,
   };
 }
 

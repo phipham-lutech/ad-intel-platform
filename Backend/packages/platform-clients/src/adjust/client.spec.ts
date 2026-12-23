@@ -38,6 +38,13 @@ describe("AdjustClient.fetchReport", () => {
     expect(firstCall(fetchMock).url.searchParams.get("iap_revenue_mode")).toBe("GROSS_100");
   });
 
+  it("asks for USD so a group of apps set up in different currencies comes back in one", async () => {
+    const fetchMock = respond(() => json({ rows: [] }));
+    await new AdjustClient({ fetch: fetchMock }).fetchReport(TOKEN, { ...QUERY, includeCountry: true });
+
+    expect(firstCall(fetchMock).url.searchParams.get("currency")).toBe("USD");
+  });
+
   it("gọi Report Service với utc_offset=+07:00, token ở header, parse hàng", async () => {
     const fetchMock = respond(() =>
       json({
