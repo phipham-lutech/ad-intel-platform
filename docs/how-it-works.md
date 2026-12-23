@@ -221,9 +221,10 @@ sequenceDiagram
 | `structure-sync`     | 1 giờ, phút :20            | Cấu trúc Campaign, Ad, Platform Media, thumbnail                     |
 | `cohort-maturity`    | 02:00 hằng ngày            | Adjust cho các Cohort chưa Finalized (T-8 tới D_max)                 |
 | `gap-recovery`       | 30 phút (:10 :40)          | Tìm giờ thiếu dữ liệu, đẩy job chạy bù                               |
+| `gap-today`          | 5 phút (:04 :09 :14 …)     | Soát riêng hôm nay và hôm qua, kéo lại ngay giờ thiếu hoặc dở dang   |
 | `account-discovery`  | 1 ngày                     | Tìm Ad Account đang có Spend mà chưa được theo dõi                   |
 | `reconciliation`     | 03:00 hằng ngày            | Đối soát số liệu với nguồn                                           |
-| `reconcile-requests` | 1 phút                     | Xử lý yêu cầu đối soát gửi từ Data Health                            |
+| `reconcile-requests` | 1 phút                     | Nút "Đồng bộ ngay" ở Data Health: kéo hôm nay trước, rồi T-1 tới T-7 |
 | `enrichment-sync`    | 15 phút (:07 :22 :37 :52)  | Kéo Creative Attribute và video facts từ Ads Management (ưu tiên)    |
 | `ai-attributes`      | 5 phút một nhịp            | AI gắn Attribute cho Creative thiếu, dừng khi hết ngân sách ngày     |
 | `video-facts`        | 5 phút                     | Video Meta chưa có facts từ Ads Management: AI tự trích (proxy 480p) |
@@ -352,6 +353,14 @@ flowchart LR
     PULL --> WM["Ghi Watermark ok"]
     ENQ -.->|"vẫn không được"| ALERT["Hiện ở Data Health<br/>để người vận hành xem"]
 ```
+
+Hôm nay không được phép thiếu nên có thêm `gap-today`, 5 phút một lần, chỉ soát T-1 và T-0. Ngoài Gap, nó còn bắt giờ
+**dở dang**: giờ được kéo lúc chưa hết nên Watermark đã `ok`, nhưng các lần kéo sau đều lỗi nên số liệu dừng giữa
+chừng. Giờ đã hết quá 20 phút (hoặc nhịp `delivery-today` cộng 5 phút, lấy số lớn hơn) mà lần đọc cuối nằm trước lúc hết
+giờ thì cả ngày đó được kéo lại. Job dùng chung dedupe id với `gap-recovery` nên hai bên không đẩy trùng.
+
+Trên heatmap, giờ đã hết mà Ad Account chưa sync lại hiện là "chờ đồng bộ". Ô đỏ là **số liệu bất thường** (Anomaly
+Hold), không phải giờ thiếu dữ liệu.
 
 ---
 
@@ -793,7 +802,7 @@ flowchart LR
     T0200 --> EV["Sau khi xong<br/>event cohort.batch.completed<br/>data-core chạy Evaluation và Lift"]
     EV --> INS["event evaluation.daily-completed<br/>ai-insights<br/>tạo Insight proposed"]
     T0200 --> T0300["03:00<br/>reconciliation<br/>đối soát"]
-    SUB["Liên tục<br/>delivery-today, mmp-today mỗi 15 phút<br/>delivery-hot, mmp-hot mỗi giờ<br/>gap-recovery mỗi 30 phút<br/>ai-attributes mỗi 5 phút<br/>reconcile-requests mỗi phút<br/>structure-sync mỗi giờ<br/>delivery-stabilize mỗi 4 giờ"]
+    SUB["Liên tục<br/>delivery-today, mmp-today mỗi 15 phút<br/>delivery-hot, mmp-hot mỗi giờ<br/>gap-recovery mỗi 30 phút<br/>gap-today mỗi 5 phút<br/>ai-attributes mỗi 5 phút<br/>reconcile-requests mỗi phút<br/>structure-sync mỗi giờ<br/>delivery-stabilize mỗi 4 giờ"]
 ```
 
 Vì thế nếu bạn mở danh sách Campaign lúc sáng sớm, **Label của hôm nay chưa có ngay**: danh sách chỉ đọc Evaluation có

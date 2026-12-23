@@ -114,6 +114,10 @@ biết nó thuộc app nào, nên có thể đọc một nhóm app trong một c
 7. **`reconciliation` và `reconcile-requests` có worker** trong scheduler host, cùng `gap-recovery` và
    `account-discovery`.
 
+8. **Hôm nay có lượt soát riêng (bổ sung 2026-12-23).** Queue `gap-today` chạy mỗi 5 phút trên T-1 và T-0: đẩy job cho
+   giờ thiếu, và kéo lại cả ngày khi một giờ `ok` được đọc lần cuối trước lúc nó hết. Khi mọi thứ đủ thì nó chỉ tốn một
+   lượt đọc Watermark, không thêm pull. Yêu cầu từ Data Health kéo T-0 trước rồi tới T-1…T-7; lượt đêm vẫn chỉ T-1…T-7.
+
 ## Hệ quả
 
 Số pull mỗi ngày, đo bằng cách chạy planner thật qua 24 giờ mô phỏng trên DB local (60 Ad Account, 285 Adjust app gồm
