@@ -182,7 +182,8 @@ suite("PgCreativeIdentityRepository against Postgres", () => {
       await media(source, "r2");
       // fact_cohort_daily has no ON DELETE action for creative_id, so a Creative with installs cannot be deleted.
       await pool.query(
-        `INSERT INTO fact_cohort_daily (install_date, campaign_id, creative_id, app_id, os, is_skan, attributed_installs)
+        `INSERT INTO fact_cohort_daily
+           (install_date, campaign_id, creative_id, app_id, os, is_skan, attributed_installs)
          VALUES ('2026-12-01', $1, $2, $3, 'android', false, 5)`,
         [campaignA, source, appA],
       );

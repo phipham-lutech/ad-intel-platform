@@ -29,12 +29,20 @@ const endOffset = Number(opt("end-offset", "0"));
 
 const req = createRequire(join(backend, "apps/workers/package.json"));
 const { Client } = req("pg");
-const { SecretCipher, GraphApiClient, TiktokClient, GoogleAdsClient, GoogleTokenProvider } = req("@adintel/platform-clients");
+const { SecretCipher, GraphApiClient, TiktokClient, GoogleAdsClient, GoogleTokenProvider } =
+  req("@adintel/platform-clients");
 
 const vnDay = (offset) => new Date(Date.now() + 7 * 3600000 - offset * 86400000).toISOString().slice(0, 10);
 const until = vnDay(endOffset);
 const since = vnDay(endOffset + days - 1);
-const UTC7 = new Set(["Asia/Ho_Chi_Minh", "Asia/Saigon", "Asia/Phnom_Penh", "Asia/Bangkok", "Asia/Jakarta", "Asia/Vientiane"]);
+const UTC7 = new Set([
+  "Asia/Ho_Chi_Minh",
+  "Asia/Saigon",
+  "Asia/Phnom_Penh",
+  "Asia/Bangkok",
+  "Asia/Jakarta",
+  "Asia/Vientiane",
+]);
 
 const db = new Client({ connectionString: env.DATABASE_URL });
 await db.connect();
@@ -50,10 +58,16 @@ const allAccounts = (
   )
 ).rows;
 
-const shuffled = (list) => list.map((item) => [Math.random(), item]).sort((a, b) => a[0] - b[0]).map(([, item]) => item);
+const shuffled = (list) =>
+  list
+    .map((item) => [Math.random(), item])
+    .sort((a, b) => a[0] - b[0])
+    .map(([, item]) => item);
 const accounts =
   sample > 0
-    ? platforms.flatMap((platform) => shuffled(allAccounts.filter((a) => a.platform_code === platform)).slice(0, sample))
+    ? platforms.flatMap((platform) =>
+        shuffled(allAccounts.filter((a) => a.platform_code === platform)).slice(0, sample),
+      )
     : allAccounts;
 
 const mine = new Map();
@@ -122,7 +136,9 @@ async function tiktokSpend(account) {
   let token = plain;
   try {
     token = JSON.parse(plain).access_token ?? plain;
-  } catch {}
+  } catch {
+    // An older credential stores the bare access token, not JSON: keep the plain value.
+  }
   const data = await tiktok.read(
     "report/integrated/get/",
     {
@@ -138,7 +154,10 @@ async function tiktokSpend(account) {
     },
     token.trim(),
   );
-  return (data.list ?? []).map((row) => ({ day: String(row.dimensions.stat_time_day).slice(0, 10), spend: Number(row.metrics.spend) }));
+  return (data.list ?? []).map((row) => ({
+    day: String(row.dimensions.stat_time_day).slice(0, 10),
+    spend: Number(row.metrics.spend),
+  }));
 }
 
 async function googleSpend(account) {
@@ -148,11 +167,21 @@ async function googleSpend(account) {
   const login = String(parsed.login_customer_id ?? account.meta?.login_customer_id ?? "").replace(/\D/g, "");
   const developerToken = parsed.developer_token ?? account.meta?.developer_token;
   const client = new GoogleAdsClient({ tokens: googleTokens, ...(developerToken ? { developerToken } : {}) });
-  const rows = await client.search("reconcile", { clientEmail: key.client_email, privateKey: key.private_key, tokenUri: key.token_uri ?? "https://oauth2.googleapis.com/token" }, {
-    customerId: account.external_id.replace(/\D/g, ""),
-    loginCustomerId: login,
-    query: `SELECT segments.date, metrics.cost_micros FROM customer WHERE segments.date BETWEEN '${since}' AND '${until}'`,
-  });
+  const rows = await client.search(
+    "reconcile",
+    {
+      clientEmail: key.client_email,
+      privateKey: key.private_key,
+      tokenUri: key.token_uri ?? "https://oauth2.googleapis.com/token",
+    },
+    {
+      customerId: account.external_id.replace(/\D/g, ""),
+      loginCustomerId: login,
+      query:
+        "SELECT segments.date, metrics.cost_micros FROM customer " +
+        `WHERE segments.date BETWEEN '${since}' AND '${until}'`,
+    },
+  );
   return rows.map((row) => ({ day: row.segments.date, spend: Number(row.metrics.costMicros) / 1e6 }));
 }
 
@@ -162,7 +191,9 @@ const outcomes = await pool(accounts, async (account) => ({
   rows: await readers[account.platform_code](account),
 }));
 
-const lines = [["platform", "account", "timezone", "currency", "day", "platform_spend", "project_spend", "diff", "tz_comparable"]];
+const lines = [
+  ["platform", "account", "timezone", "currency", "day", "platform_spend", "project_spend", "diff", "tz_comparable"],
+];
 const failures = [];
 let notLanded = 0;
 const summary = new Map();
@@ -173,7 +204,12 @@ for (const outcome of outcomes) {
     continue;
   }
   const byDay = new Map(outcome.rows.map((row) => [row.day, row.spend]));
-  for (const day of new Set([...byDay.keys(), ...[...mine.keys()].filter((k) => k.startsWith(`${account.platform_code}|${account.external_id}|`)).map((k) => k.split("|")[2])])) {
+  for (const day of new Set([
+    ...byDay.keys(),
+    ...[...mine.keys()]
+      .filter((k) => k.startsWith(`${account.platform_code}|${account.external_id}|`))
+      .map((k) => k.split("|")[2]),
+  ])) {
     const theirs = byDay.get(day) ?? 0;
     const ours = mine.get(`${account.platform_code}|${account.external_id}|${day}`) ?? 0;
     if (!landed.has(`${account.platform_code}|${account.external_id}|${day}`)) {
@@ -181,7 +217,17 @@ for (const outcome of outcomes) {
       continue;
     }
     const comparable = UTC7.has(account.timezone);
-    lines.push([account.platform_code, account.external_id, account.timezone, account.currency, day, theirs, ours, ours - theirs, comparable]);
+    lines.push([
+      account.platform_code,
+      account.external_id,
+      account.timezone,
+      account.currency,
+      day,
+      theirs,
+      ours,
+      ours - theirs,
+      comparable,
+    ]);
     const key = `${account.platform_code}|${day}|${account.currency}`;
     const entry = summary.get(key) ?? { theirs: 0, ours: 0, n: 0, ok: 0, other: 0 };
     if (!comparable) {
@@ -200,18 +246,30 @@ console.log(`Window ${since}..${until} (Asia/Ho_Chi_Minh). Comparable = Ad Accou
 for (const [key, e] of [...summary].sort()) {
   const [platform, day, currency] = key.split("|");
   const pct = e.theirs === 0 ? "n/a" : (((e.ours - e.theirs) / e.theirs) * 100).toFixed(2) + "%";
-  console.log(`${platform} ${day} ${currency}: platform ${e.theirs.toFixed(2)} | project ${e.ours.toFixed(2)} | diff ${pct} | ${e.ok}/${e.n} accounts within 0.5% (${e.other} other-tz skipped)`);
+  console.log(
+    `${platform} ${day} ${currency}: platform ${e.theirs.toFixed(2)} | project ${e.ours.toFixed(2)} | diff ${pct}`,
+    `| ${e.ok}/${e.n} accounts within 0.5% (${e.other} other-tz skipped)`,
+  );
 }
 if (sample > 0) {
   console.log(`\nRandom sample (${sample} per platform), project - platform:`);
   for (const l of lines.slice(1).sort()) {
     const diff = Number(l[7]);
-    console.log(`${l[0]} ...${String(l[1]).slice(-6)} ${l[4]} ${l[3]} platform ${Number(l[5]).toFixed(2)} project ${Number(l[6]).toFixed(2)} diff ${diff.toFixed(2)}${l[8] ? "" : " (other tz)"}`);
+    console.log(
+      `${l[0]} ...${String(l[1]).slice(-6)} ${l[4]} ${l[3]}`,
+      `platform ${Number(l[5]).toFixed(2)} project ${Number(l[6]).toFixed(2)}`,
+      `diff ${diff.toFixed(2)}${l[8] ? "" : " (other tz)"}`,
+    );
   }
 }
-const worst = lines.slice(1).filter((l) => l[8]).sort((a, b) => Math.abs(b[7]) - Math.abs(a[7])).slice(0, 10);
+const worst = lines
+  .slice(1)
+  .filter((l) => l[8])
+  .sort((a, b) => Math.abs(b[7]) - Math.abs(a[7]))
+  .slice(0, 10);
 console.log("\nLargest account/day gaps (project - platform):");
-for (const l of worst) console.log(`${l[0]} ${l[1]} ${l[4]} ${l[3]} platform ${Number(l[5]).toFixed(2)} project ${Number(l[6]).toFixed(2)}`);
+for (const l of worst)
+  console.log(`${l[0]} ${l[1]} ${l[4]} ${l[3]} platform ${Number(l[5]).toFixed(2)} project ${Number(l[6]).toFixed(2)}`);
 console.log(`\nAccount-days skipped because data-core has not written them yet: ${notLanded}`);
 console.log(`Accounts queried: ${accounts.length}, failed calls: ${failures.length}`);
 for (const f of failures.slice(0, 8)) console.log("  " + f);

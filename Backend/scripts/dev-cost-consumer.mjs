@@ -44,9 +44,9 @@ await client.connect();
 try {
   const exists = await client.query("SELECT 1 FROM cost_consumers WHERE name = $1", [NAME]);
   if (exists.rowCount) throw new Error(`a Cost Consumer named ${NAME} already exists; pass another name`);
-  const stores = (await client.query("SELECT DISTINCT store_id FROM apps WHERE store_id IS NOT NULL ORDER BY 1")).rows.map(
-    (row) => row.store_id,
-  );
+  const stores = (
+    await client.query("SELECT DISTINCT store_id FROM apps WHERE store_id IS NOT NULL ORDER BY 1")
+  ).rows.map((row) => row.store_id);
   await client.query(
     `INSERT INTO cost_consumers (name, key_prefix, key_hash, signing_secret_ciphertext, ip_allowlist, store_ids)
      VALUES ($1, $2, $3, $4, ARRAY['127.0.0.1/32']::cidr[], $5)`,
