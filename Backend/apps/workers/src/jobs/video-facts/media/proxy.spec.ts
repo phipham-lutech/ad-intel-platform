@@ -7,6 +7,8 @@ import { failureOfStderr, makeProxy, MAX_ANALYZED_SECONDS, proxyArgs } from "./p
 import { TEMP_FILE_PREFIX } from "./temp";
 import { ENOENT, ffmpegSync, fakeSpawn, HAS_FFMPEG } from "./test-support";
 
+import type { SpawnFn } from "./ffmpeg-run";
+
 const URL_SOURCE = "https://scontent.example.fbcdn.net/v/secret-video.mp4?oe=1&sig=SECRETSIG";
 
 describe("proxyArgs", () => {
@@ -71,10 +73,21 @@ describe("makeProxy with a fake ffmpeg", () => {
   it("kills ffmpeg when the signal aborts", async () => {
     const { spawn, killed } = fakeSpawn({ hang: true });
     const controller = new AbortController();
-    const pending = makeProxy(URL_SOURCE, { dir, timeoutMs: 10_000, spawn, signal: controller.signal });
-    setTimeout(() => {
-      controller.abort();
-    }, 10);
+    // Abort once ffmpeg runs, not after a fixed delay: on a busy machine the delay can end before makeProxy has made
+    // its directory and spawned, and then there is nothing to kill.
+    const spawnThenAbort: SpawnFn = (command, args) => {
+      const child = spawn(command, args);
+      setImmediate(() => {
+        controller.abort();
+      });
+      return child;
+    };
+    const pending = makeProxy(URL_SOURCE, {
+      dir,
+      timeoutMs: 10_000,
+      spawn: spawnThenAbort,
+      signal: controller.signal,
+    });
     await expect(pending).resolves.toEqual({ kind: "failed", error: "timeout" });
     expect(killed()).toBe(true);
   });
