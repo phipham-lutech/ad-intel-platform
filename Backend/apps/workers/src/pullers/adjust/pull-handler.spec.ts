@@ -373,7 +373,7 @@ describe("createAdjustPullHandler app groups", () => {
     );
     expect(error).toBeInstanceOf(UnrecoverableError);
     expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(credentials.rejected).toEqual(["ADJUST_TOKEN_REJECTED"]);
+    expect(credentials.rejected).toEqual(["ADJUST_FORBIDDEN"]);
   });
 
   it("does not split the group for a failure that is not a rejection", async () => {
@@ -476,7 +476,7 @@ describe("createAdjustPullHandler splits a refused group in half", () => {
 
     expect(error).toBeInstanceOf(UnrecoverableError);
     expect(fetchMock).toHaveBeenCalledTimes(15);
-    expect(credentials.rejected).toEqual(["ADJUST_TOKEN_REJECTED"]);
+    expect(credentials.rejected).toEqual(["ADJUST_FORBIDDEN"]);
     expect(ingest.messages).toEqual([]);
   });
 
@@ -699,6 +699,20 @@ describe("createAdjustPullHandler leaves out apps the API token cannot see", () 
     expect(credentials.rejected).toEqual(["ADJUST_TOKEN_REJECTED"]);
   });
 
+  it("marks the credential as forbidden when Adjust answers the app list with 403", async () => {
+    const credentials = new MemoryCredentials();
+    const error = await rejection(
+      createAdjustPullHandler({
+        credentials,
+        visibleApps: new MemoryVisibleApps(appsListing([], 403)),
+        fetch: unusedFetch,
+      })(groupJob(), memoryIngest().context()),
+    );
+
+    expect(error).toBeInstanceOf(UnrecoverableError);
+    expect(credentials.rejected).toEqual(["ADJUST_FORBIDDEN"]);
+  });
+
   it("lists the apps once for two jobs within the list's lifetime", async () => {
     const listing = appsListing(APPS);
     const visibleApps = new MemoryVisibleApps(listing);
@@ -911,5 +925,94 @@ describe("createAdjustPullHandler an app Adjust says it cannot read", () => {
     expect(result).toMatchObject({ appTokens: [], rejected: apps, calls: 3 });
     expect(await refusedApps.refused(credentialKeyOf("fixture-adjust-api-token"), apps)).toEqual(new Set(apps));
     expect(credentials.rejected).toEqual([]);
+  });
+});
+
+describe("createAdjustPullHandler tells an app Adjust forbids from a token it rejects", () => {
+  const API_TOKEN_KEY = credentialKeyOf("fixture-adjust-api-token");
+  const PAIR = [ANDROID_TOKEN, IOS_TOKEN];
+
+  function pairJob(): PullJobData {
+    return job({ accountId: "apps-0000000000000002", accountIds: PAIR });
+  }
+
+  it("takes a 403 on a single app as a refusal of that app once the same token listed the apps", async () => {
+    const credentials = new MemoryCredentials();
+    const refusedApps = new MemoryRefusedApps();
+    const ingest = memoryIngest();
+    const result = await createAdjustPullHandler({
+      credentials,
+      refusedApps,
+      visibleApps: new MemoryVisibleApps(appsListing([ANDROID_TOKEN])),
+      fetch: jsonFetch({}, 403),
+    })(job(), ingest.context());
+
+    expect(result).toMatchObject({ appTokens: [], rejected: [ANDROID_TOKEN], calls: 1, published: 0 });
+    expect(await refusedApps.refused(API_TOKEN_KEY, [ANDROID_TOKEN])).toEqual(new Set([ANDROID_TOKEN]));
+    expect(ingest.messages).toEqual([]);
+    expect(credentials.rejected).toEqual([]);
+  });
+
+  it("still marks the credential for a 403 on a single app when no app list was read", async () => {
+    const credentials = new MemoryCredentials();
+    const refusedApps = new MemoryRefusedApps();
+    const error = await rejection(
+      createAdjustPullHandler({ credentials, refusedApps, fetch: jsonFetch({}, 403) })(job(), memoryIngest().context()),
+    );
+
+    expect(error).toBeInstanceOf(UnrecoverableError);
+    expect(credentials.rejected).toEqual(["ADJUST_FORBIDDEN"]);
+    expect(refusedApps.expiresAt.size).toBe(0);
+  });
+
+  it("marks the credential for a 401 on a single app even after the apps were listed", async () => {
+    const credentials = new MemoryCredentials();
+    const refusedApps = new MemoryRefusedApps();
+    const error = await rejection(
+      createAdjustPullHandler({
+        credentials,
+        refusedApps,
+        visibleApps: new MemoryVisibleApps(appsListing([ANDROID_TOKEN])),
+        fetch: jsonFetch({}, 401),
+      })(job(), memoryIngest().context()),
+    );
+
+    expect(error).toBeInstanceOf(UnrecoverableError);
+    expect(credentials.rejected).toEqual(["ADJUST_TOKEN_REJECTED"]);
+    expect(refusedApps.expiresAt.size).toBe(0);
+  });
+
+  it("splits a group whose every app gets 403 down to each app and refuses each, keeping the credential", async () => {
+    const credentials = new MemoryCredentials();
+    const refusedApps = new MemoryRefusedApps();
+    const fetchMock = reportingFetch({}, { [ANDROID_TOKEN]: 403, [IOS_TOKEN]: 403 });
+    const result = await createAdjustPullHandler({
+      credentials,
+      refusedApps,
+      visibleApps: new MemoryVisibleApps(appsListing(PAIR)),
+      fetch: fetchMock,
+    })(pairJob(), memoryIngest().context());
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(result).toMatchObject({ appTokens: [], rejected: PAIR, calls: 3 });
+    expect(await refusedApps.refused(API_TOKEN_KEY, PAIR)).toEqual(new Set(PAIR));
+    expect(credentials.rejected).toEqual([]);
+  });
+
+  it("throws and marks the credential when the last app of a refused group gets 401", async () => {
+    const credentials = new MemoryCredentials();
+    const refusedApps = new MemoryRefusedApps();
+    const error = await rejection(
+      createAdjustPullHandler({
+        credentials,
+        refusedApps,
+        visibleApps: new MemoryVisibleApps(appsListing(PAIR)),
+        fetch: reportingFetch({ [PAIR.join(",")]: 403, [ANDROID_TOKEN]: 403, [IOS_TOKEN]: 401 }),
+      })(pairJob(), memoryIngest().context()),
+    );
+
+    expect(error).toBeInstanceOf(UnrecoverableError);
+    expect(credentials.rejected).toEqual(["ADJUST_TOKEN_REJECTED"]);
+    expect(refusedApps.expiresAt.size).toBe(0);
   });
 });

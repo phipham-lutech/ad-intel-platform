@@ -122,7 +122,7 @@ describe("AdjustClient.fetchReport", () => {
 
   it.each([
     [401, "ADJUST_TOKEN_REJECTED", "UNPROCESSABLE"],
-    [403, "ADJUST_TOKEN_REJECTED", "UNPROCESSABLE"],
+    [403, "ADJUST_FORBIDDEN", "UNPROCESSABLE"],
     [400, "ADJUST_REQUEST_REJECTED", "UNPROCESSABLE"],
     [429, "ADJUST_RATE_LIMITED", "UPSTREAM"],
     [500, "ADJUST_UNAVAILABLE", "UPSTREAM"],
@@ -192,7 +192,7 @@ describe("AdjustClient.verifyToken", () => {
 
   it.each([
     [401, "ADJUST_TOKEN_REJECTED"],
-    [403, "ADJUST_TOKEN_REJECTED"],
+    [403, "ADJUST_FORBIDDEN"],
     [429, "ADJUST_RATE_LIMITED"],
     [503, "ADJUST_UNAVAILABLE"],
   ])("HTTP %i ⇒ %s", async (status, reason) => {

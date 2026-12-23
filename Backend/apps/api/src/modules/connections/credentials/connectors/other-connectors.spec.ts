@@ -189,14 +189,16 @@ describe("AdjustConnector", () => {
     expect(result).toEqual({ storedSecret: { api_token: "tok" }, meta: {}, accounts: [] });
   });
 
-  it("maps a rejected token to a rejection and an outage to unavailable", async () => {
+  it("maps a rejected or forbidden token to a rejection and an outage to unavailable", async () => {
     const rejected = adjust(jest.fn().mockRejectedValue(new AdjustPlatformError("ADJUST_TOKEN_REJECTED")));
+    const forbidden = adjust(jest.fn().mockRejectedValue(new AdjustPlatformError("ADJUST_FORBIDDEN")));
     const down = adjust(jest.fn().mockRejectedValue(new AdjustPlatformError("ADJUST_UNAVAILABLE")));
     const draft = adjustDraft({ api_token: "tok" });
 
     await expect(rejected.validate(draft)).rejects.toEqual(
       new CredentialRejectedError("adjust", "ADJUST_TOKEN_REJECTED"),
     );
+    await expect(forbidden.validate(draft)).rejects.toEqual(new CredentialRejectedError("adjust", "ADJUST_FORBIDDEN"));
     await expect(down.validate(draft)).rejects.toBeInstanceOf(PlatformUnavailableError);
   });
 });

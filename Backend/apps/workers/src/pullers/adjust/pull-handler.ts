@@ -81,6 +81,7 @@ async function translate(error: unknown, deps: AdjustPullHandlerDeps): Promise<E
     case "ADJUST_RATE_LIMITED":
       return new RateLimitedError(deps.rateLimitRetryMs ?? DEFAULT_RATE_LIMIT_RETRY_MS);
     case "ADJUST_TOKEN_REJECTED":
+    case "ADJUST_FORBIDDEN":
       await deps.credentials.markRejected(error.reason);
       return new UnrecoverableError(error.message);
     case "ADJUST_REQUEST_REJECTED":
@@ -141,7 +142,18 @@ async function fetchSlices(
   return { slices, withRows: new Set(keys.map((key) => key.appToken)) };
 }
 
-const REJECTIONS = new Set(["ADJUST_REQUEST_REJECTED", "ADJUST_TOKEN_REJECTED", "ADJUST_APP_REFUSED"]);
+const REJECTIONS = new Set([
+  "ADJUST_REQUEST_REJECTED",
+  "ADJUST_TOKEN_REJECTED",
+  "ADJUST_FORBIDDEN",
+  "ADJUST_APP_REFUSED",
+]);
+
+// The refusals of a single-app call that are about the app, not the credential. A 403 is one only once the same API
+// token has listed its apps in this run: the token is accepted and can read, so what it is forbidden is that app.
+function appRefusalsOf(listed: boolean): ReadonlySet<string> {
+  return new Set(listed ? ["ADJUST_APP_REFUSED", "ADJUST_FORBIDDEN"] : ["ADJUST_APP_REFUSED"]);
+}
 
 function isRejection(error: unknown): error is AdjustPlatformError {
   return error instanceof AdjustPlatformError && REJECTIONS.has(error.reason);
@@ -162,20 +174,21 @@ interface GroupFetch {
   lastRejection: AdjustPlatformError | null;
 }
 
+interface GroupCall {
+  job: AdjustPullJob;
+  token: string;
+  deps: AdjustPullHandlerDeps;
+  context: PullContext;
+  appRefusals: ReadonlySet<string>;
+}
+
 // Halves run one after the other, never side by side, so a split group never asks faster than the rate limit allows.
 // Only a refusal splits: a 429, a 5xx or a network failure would only be repeated by more calls, so it is thrown.
-async function fetchSplitting(
-  job: AdjustPullJob,
-  tokens: readonly string[],
-  token: string,
-  deps: AdjustPullHandlerDeps,
-  context: PullContext,
-  into: GroupFetch,
-): Promise<void> {
-  await context.takeToken();
+async function fetchSplitting(call: GroupCall, tokens: readonly string[], into: GroupFetch): Promise<void> {
+  await call.context.takeToken();
   into.calls += 1;
   try {
-    const { slices, withRows } = await fetchSlices(job, tokens, token, deps);
+    const { slices, withRows } = await fetchSlices(call.job, tokens, call.token, call.deps);
     into.slices.push(...slices);
     if (tokens.length > 1) {
       into.emptyInGroup.push(...tokens.filter((appToken) => !withRows.has(appToken)));
@@ -187,7 +200,7 @@ async function fetchSplitting(
     }
     if (tokens.length === 1) {
       into.rejected.push(...tokens);
-      if (error.reason !== "ADJUST_APP_REFUSED") {
+      if (!call.appRefusals.has(error.reason)) {
         into.lastRejection = error;
       }
       return;
@@ -199,23 +212,17 @@ async function fetchSplitting(
       ? tokens.map((appToken) => [appToken])
       : [tokens.slice(0, middle), tokens.slice(middle)];
   for (const part of parts) {
-    await fetchSplitting(job, part, token, deps, context, into);
+    await fetchSplitting(call, part, into);
   }
 }
 
 // A group call fails as a whole when Adjust refuses one of its apps. The group is then halved, and every half that is
 // refused again is halved in turn, so one app the API token cannot read costs about 2·log2(N) more calls instead of N,
 // and never holds back the rest. The credential is marked rejected only if Adjust refuses every app, and at least one
-// of them without saying the app is unreadable. Every call takes its own rate limit token.
-async function fetchGroup(
-  job: AdjustPullJob,
-  tokens: readonly string[],
-  token: string,
-  deps: AdjustPullHandlerDeps,
-  context: PullContext,
-): Promise<GroupFetch> {
+// of them for a reason that may be the credential's. Every call takes its own rate limit token.
+async function fetchGroup(call: GroupCall, tokens: readonly string[]): Promise<GroupFetch> {
   const fetched: GroupFetch = { slices: [], rejected: [], calls: 0, emptyInGroup: [], lastRejection: null };
-  await fetchSplitting(job, tokens, token, deps, context, fetched);
+  await fetchSplitting(call, tokens, fetched);
   if (fetched.rejected.length === tokens.length && fetched.lastRejection !== null) {
     throw fetched.lastRejection;
   }
@@ -323,7 +330,7 @@ export function createAdjustPullHandler(deps: AdjustPullHandlerDeps): PullHandle
     }
     let fetched: GroupFetch;
     try {
-      fetched = await fetchGroup(job, live, token, deps, context);
+      fetched = await fetchGroup({ job, token, deps, context, appRefusals: appRefusalsOf(visible !== null) }, live);
     } catch (error) {
       throw await translate(error, deps);
     }

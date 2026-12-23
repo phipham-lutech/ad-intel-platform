@@ -48,6 +48,7 @@
       "TIKTOK_AUTH_CODE_REJECTED": "TikTok từ chối auth_code. Mã chỉ dùng được một lần và hết hạn nhanh; lấy mã mới rồi thử lại.",
       "TIKTOK_TOKEN_REJECTED": "TikTok từ chối access token này. Cấp lại token rồi thử lại.",
       "ADJUST_TOKEN_REJECTED": "Adjust từ chối API token này. Kiểm tra token còn hiệu lực và đúng tài khoản.",
+      "ADJUST_FORBIDDEN": "Adjust nhận API token này nhưng không cho đọc báo cáo. Kiểm tra quyền của token trên Adjust.",
       "ADJUST_REQUEST_REJECTED": "Adjust từ chối yêu cầu kiểm tra. Kiểm tra API token và quyền của token.",
       "HTTP_401": "Nhà cung cấp trả 401: key sai hoặc đã bị thu hồi.",
       "HTTP_403": "Nhà cung cấp trả 403: key không có quyền thực hiện thao tác này."

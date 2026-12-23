@@ -52,14 +52,24 @@ biết nó thuộc app nào, nên có thể đọc một nhóm app trong một c
    Reporting Date, ingest với `account_id` là token của app đó. Pull processor chỉ cho job ingest cho các account nó đã
    khai báo trong `accountIds`. Row của app không nằm trong nhóm làm job thất bại.
 
-6. **Nhóm bị từ chối thì chia đôi.** Nếu Adjust từ chối cả call (`ADJUST_REQUEST_REJECTED` hoặc
-   `ADJUST_TOKEN_REJECTED`) vì không đọc được một app trong nhóm, nhóm được chia đôi (nửa đầu lớn hơn khi số app lẻ)
+6. **Nhóm bị từ chối thì chia đôi.** Nếu Adjust từ chối cả call (`ADJUST_REQUEST_REJECTED`, `ADJUST_TOKEN_REJECTED`
+   hoặc `ADJUST_FORBIDDEN`) vì không đọc được một app trong nhóm, nhóm được chia đôi (nửa đầu lớn hơn khi số app lẻ)
    và gọi lại từng nửa. Nửa nào thành công thì xong, nửa nào vẫn bị từ chối thì chia đôi tiếp. Nhóm còn từ 2 app trở
    xuống (`MIN_SPLIT_APPS = 2`) thì gọi riêng từng app. Các nửa chạy lần lượt, không song song, mỗi call lấy một token
    rate limit. Chỉ lỗi từ chối mới làm chia nhóm: 429, 5xx, timeout và lỗi mạng vẫn throw như cũ, vì chia nhóm chỉ
    nhân số call lên khi Adjust đang giới hạn hoặc gặp sự cố. App bị từ chối khi gọi riêng bị bỏ qua và trả về trong
    `rejected`, các app còn lại vẫn được ingest. Số call của job nằm trong `calls`. Credential Adjust chỉ bị đánh dấu
-   `ADJUST_TOKEN_REJECTED` khi **mọi** app được gọi đều bị từ chối.
+   từ chối khi **mọi** app được gọi đều bị từ chối, và ít nhất một app vì lý do có thể là của credential.
+
+   **401 khác 403.** Client đổi 401 thành `ADJUST_TOKEN_REJECTED` (Adjust không nhận API token) và 403 thành
+   `ADJUST_FORBIDDEN` (token được nhận nhưng không được phép làm yêu cầu này). 401 luôn là lỗi của credential. Một call
+   **một app** bị 403 sau khi chính API token đó vừa đọc được danh sách `filters_data` trong cùng job thì là app bị từ
+   chối, như `ADJUST_APP_REFUSED`: app vào `rejected` và bộ nhớ app bị từ chối, credential không bị đánh dấu, kể cả khi
+   đó là app duy nhất của job. Không có danh sách (handler không có `visibleApps`) thì 403 vẫn có thể là của credential,
+   như 401. Trong nhóm, cách chia đôi không đổi: nhóm toàn app bị 403 được chia tới từng app rồi bỏ từng app, còn nếu
+   app cuối cùng bị 401 thì mọi app đều bị từ chối và có một lỗi của credential, handler throw và đánh dấu credential
+   với đúng mã của lỗi đó. Đọc danh sách bị 401 hay 403 thì credential bị đánh dấu với mã tương ứng, vì `filters_data`
+   không gắn với app nào. Không tốn call nào thêm: danh sách là cái handler đã đọc trước call.
 
    Số call của nhóm 8 app: 1 app lỗi tốn 1 + 2 + 2 + 2 = 7 call (gọi từng app như trước tốn 1 + 8 = 9), 2 app lỗi ở
    hai nửa tốn 1 + 2 + 4 + 4 = 11, cả 8 app lỗi tốn 1 + 2 + 4 + 8 = 15. Với nhóm 50 app, 1 app lỗi tốn khoảng 13 call
@@ -139,9 +149,10 @@ T-0 (`8d4e282`), delivery là 23,520 và tổng 60,297. Lượng dữ liệu Adj
 - Job Adjust xếp hàng trước khi deploy không có `accountIds`: handler mặc định `[accountId]`. Repeat 15 phút cũ của
   `mmp-hot` bị `upsertJobScheduler` cùng id ghi đè thành 1 giờ khi worker khởi động.
 - Lượt reconcile đầu tiên có thể đẩy nhiều job, nhưng bị giới hạn bởi cửa sổ T-0…T-30 và dedupe id.
-- **Để xử lý sau:** job Adjust **một app** bị 401/403 vẫn đánh dấu cả credential Adjust bị từ chối, như trước quyết định
-  này. Một app mà API token không đọc được vẫn có thể làm dừng mọi app khác của credential đó. Hành vi này có từ trước
-  và nằm ngoài phạm vi thay đổi.
+- Job Adjust **một app** bị 403 không còn dừng mọi app khác của credential: khi API token vừa đọc được `filters_data`,
+  403 là app bị từ chối và app được nhớ 6 giờ (mục 6). Chỉ 401, hoặc 403 khi không đọc được danh sách, mới đánh dấu
+  credential. Một token mất quyền đọc báo cáo nhưng vẫn đọc được `filters_data` vì thế không bị đánh dấu: từng app bị
+  bỏ và nhớ, `batch-complete` thấy thiếu app, và không có job nào ingest dữ liệu sai.
 
 ## Phương án đã cân nhắc
 
