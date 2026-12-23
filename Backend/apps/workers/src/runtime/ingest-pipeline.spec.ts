@@ -1,5 +1,5 @@
 import { IngestRaw } from "./contract";
-import { IngestPipeline, type IngestInput } from "./ingest-pipeline";
+import { IngestPipeline, type IngestInput, type UnchangedPull } from "./ingest-pipeline";
 import { IngestPublisher } from "./ingest-publisher";
 import { RawStore, rawObjectKey } from "./raw-store";
 import { MemoryDigestIndex, MemoryObjectStore } from "./testing/memory-stores";
@@ -36,12 +36,19 @@ describeRedis("IngestPipeline", () => {
     const stream = uniqueName("ingest.raw.test");
     const objects = new MemoryObjectStore();
     const publisher = options.publisher ?? new IngestPublisher(redis, stream);
+    const checked: UnchangedPull[] = [];
     const pipeline = new IngestPipeline(
       new RawStore(objects, new MemoryDigestIndex()),
       publisher,
       () => new Date("2026-12-12T17:10:00.000Z"),
+      {
+        unchanged: (pull) => {
+          checked.push(pull);
+          return Promise.resolve();
+        },
+      },
     );
-    return { stream, objects, pipeline };
+    return { stream, objects, pipeline, checked };
   }
 
   it("stores the payload on R2 and publishes a contract-valid ingest.raw message", async () => {
@@ -81,6 +88,24 @@ describeRedis("IngestPipeline", () => {
     expect(second.status).toBe("unchanged");
     expect(await redis.xlen(stream)).toBe(1);
     expect(objects.puts).toBe(1);
+    await redis.del(stream);
+  });
+
+  it("tells the listener when a pull fetched the payload already written, and only then", async () => {
+    const { stream, pipeline, checked } = build();
+    const first = await pipeline.ingest(input('{"rows":[1]}'));
+    expect(checked).toHaveLength(0);
+    await pipeline.ingest(input('{"rows":[1]}', { fetchedAt: new Date("2026-12-12T17:25:00.000Z") }));
+    expect(checked).toEqual([
+      {
+        source: "meta",
+        accountId: "act_1234567890",
+        kind: "delivery",
+        reportingDate: "2026-12-12",
+        sha256: first.sha256,
+        checkedAt: new Date("2026-12-12T17:25:00.000Z"),
+      },
+    ]);
     await redis.del(stream);
   });
 

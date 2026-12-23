@@ -36,7 +36,7 @@ pub async fn freshness(
     window: Window,
 ) -> Result<Freshness, ApiError> {
     let delivery: Option<DateTime<Utc>> = sqlx::query_scalar(
-        "SELECT max(w.last_synced_at) FROM ingestion_watermarks w \
+        "SELECT max(greatest(w.last_synced_at, w.checked_at)) FROM ingestion_watermarks w \
          WHERE w.ad_account_id = ANY($1) AND w.kind = $4 AND w.status = 'ok' \
            AND w.reporting_date BETWEEN $2 AND $3",
     )

@@ -19,11 +19,27 @@ export interface IngestInput {
 export type IngestResult =
   { status: "published"; sha256: string; r2Key: string; streamId: string } | { status: "unchanged"; sha256: string };
 
+export interface UnchangedPull {
+  source: IngestRawSource;
+  accountId: string;
+  kind: IngestRawKind;
+  reportingDate: string;
+  sha256: string;
+  checkedAt: Date;
+}
+
+// Told when a pull fetched exactly the payload already written, so the store can record that the data was checked
+// against the platform just now even though nothing was published.
+export interface UnchangedListener {
+  unchanged(pull: UnchangedPull): Promise<void>;
+}
+
 export class IngestPipeline {
   constructor(
     private readonly rawStore: RawStore,
     private readonly publisher: Pick<IngestPublisher, "publish">,
     private readonly clock: () => Date = () => new Date(),
+    private readonly listener?: UnchangedListener,
   ) {}
 
   async ingest(input: IngestInput, signal?: AbortSignal): Promise<IngestResult> {
@@ -37,6 +53,14 @@ export class IngestPipeline {
     };
     const saved = await this.rawStore.save(ref, input.payload);
     if (!saved.changed) {
+      await this.listener?.unchanged({
+        source: input.source,
+        accountId: input.accountId,
+        kind: input.kind,
+        reportingDate: input.reportingDate,
+        sha256: saved.sha256,
+        checkedAt: input.fetchedAt ?? this.clock(),
+      });
       return { status: "unchanged", sha256: saved.sha256 };
     }
     signal?.throwIfAborted();

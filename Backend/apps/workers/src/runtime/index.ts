@@ -11,3 +11,4 @@ export * from "./raw-store";
 export * from "./token-bucket";
 export * from "./worker-runtime";
 export * from "./lookback";
+export * from "./pg-checked-marker";
