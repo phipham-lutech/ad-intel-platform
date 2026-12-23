@@ -225,7 +225,10 @@ BEGIN
   JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
   WHERE c.contype IN ('p', 'u', 'f')
     AND c.connamespace = 'public'::regnamespace
-    AND a.attname IN ('name', 'campaign_name', 'display_name');
+    AND a.attname IN ('name', 'campaign_name', 'display_name')
+    -- A Cost Consumer's name is a label the operator picks for one internal service, not a name an ad platform can
+    -- rename, so it may stay unique.
+    AND c.conrelid <> 'cost_consumers'::regclass;
   IF offenders IS NOT NULL THEN
     RAISE EXCEPTION 'FAIL name used as key: %', offenders;
   END IF;
