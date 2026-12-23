@@ -224,9 +224,9 @@ sequenceDiagram
 | `account-discovery`  | 1 ngày                     | Tìm Ad Account đang có Spend mà chưa được theo dõi                   |
 | `reconciliation`     | 03:00 hằng ngày            | Đối soát số liệu với nguồn                                           |
 | `reconcile-requests` | 1 phút                     | Xử lý yêu cầu đối soát gửi từ Data Health                            |
-| `enrichment-sync`    | 15 phút                    | Kéo Creative Attribute và video facts từ Ads Management              |
+| `enrichment-sync`    | 15 phút                    | Kéo Creative Attribute và video facts từ Ads Management (ưu tiên)    |
 | `ai-attributes`      | 5 phút một nhịp            | AI gắn Attribute cho Creative thiếu, dừng khi hết ngân sách ngày     |
-| `video-facts`        | 5 phút                     | AI trích video facts từ proxy 480p, vài video Meta mỗi tick          |
+| `video-facts`        | 5 phút                     | Video Meta chưa có facts từ Ads Management: AI tự trích (proxy 480p) |
 | `ai-insights`        | Sau Evaluation hằng ngày   | AI diễn giải Lift thành Insight                                      |
 | `backfill`           | Khi kết nối Ad Account mới | 60 ngày lịch sử, ưu tiên thấp nhất                                   |
 
