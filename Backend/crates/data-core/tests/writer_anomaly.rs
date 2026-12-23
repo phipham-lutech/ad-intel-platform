@@ -6,11 +6,12 @@ mod writer_support;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
+use data_core::anomaly::AnomalyConfig;
 use data_core::ingest::account::AccountContext;
 use data_core::ingest::error::ProcessError;
 use data_core::ingest::rows::NormalizedBatch;
-use data_core::writer::PgWriter;
 use data_core::writer::release::HeldBatchLoader;
+use data_core::writer::{PgWriter, WriterConfig};
 use sqlx::types::Uuid;
 use writer_support::*;
 
@@ -30,12 +31,17 @@ impl World {
     }
 }
 
-// Four earlier days of hour 10 at 100 USD (a baseline of 100) and a normal first reading of today at 100.
+// Four earlier days of hour 10 at 100 USD (a baseline of 100) and a normal first reading of today at 100. The Anomaly
+// Hold path runs only with ANOMALY_BLOCKING on, so these tests turn it on.
 async fn world() -> Option<World> {
+    world_with(true).await
+}
+
+async fn world_with(blocking: bool) -> Option<World> {
     let url = database_url()?;
     let db = TestDb::create(&url, 2).await;
     let account = db.seed_account("meta", "act_1", "USD", "Asia/Ho_Chi_Minh").await;
-    let writer = writer_at(&db, NOW);
+    let writer = configured_writer_at(&db, NOW, blocking);
     seed_history(&writer, &account, "2026-12-08", 4, 10, "100").await;
     let today = batch(
         &account,
@@ -45,6 +51,17 @@ async fn world() -> Option<World> {
     );
     writer.write_batch(&today, None).await.unwrap();
     Some(World { db, account, writer })
+}
+
+fn configured_writer_at(db: &TestDb, now: &str, blocking: bool) -> PgWriter {
+    let config = WriterConfig {
+        anomaly: AnomalyConfig {
+            blocking,
+            ..AnomalyConfig::default()
+        },
+        ..WriterConfig::default()
+    };
+    writer_at(db, now).with_config(config)
 }
 
 async fn pull(
@@ -308,7 +325,7 @@ async fn suspect_of(db: &TestDb, day: &str, hour: i16) -> Option<(bool, bool)> {
 // where a date[] was cast and every write failed with "cannot cast type smallint[] to date[]".
 #[tokio::test]
 async fn an_hour_a_rule_fired_on_is_marked_suspect_and_a_later_clean_pull_clears_the_mark() {
-    let Some(world) = world().await else { return };
+    let Some(world) = world_with(false).await else { return };
     assert_eq!(
         suspect_of(&world.db, "2026-12-12", 10).await,
         Some((false, true)),
@@ -327,6 +344,12 @@ async fn an_hour_a_rule_fired_on_is_marked_suspect_and_a_later_clean_pull_clears
         Some((true, true)),
         "a rule fired on the hour"
     );
+    assert_eq!(
+        world.db.spend_of("2026-12-12", 10, "ad-1").await,
+        Some(dec("400")),
+        "written, not held"
+    );
+    assert_eq!(open_alerts(&world.db).await, 1, "the finding still opens an alert");
 
     pull(
         &world,
@@ -411,7 +434,7 @@ async fn the_spend_of_a_held_hour_stays_out_of_the_average_of_later_days() {
         vec![fact("ad-1", "2026-12-12", 10, "400")],
     )
     .await;
-    let later = writer_at(&world.db, "2026-12-13T12:00:00+07:00");
+    let later = configured_writer_at(&world.db, "2026-12-13T12:00:00+07:00", true);
 
     // 2026-12-13: the average over the synced days 12-08..12-11 stays 100 because 12-12 is held, so 350 is a spike.
     let next_day = batch(

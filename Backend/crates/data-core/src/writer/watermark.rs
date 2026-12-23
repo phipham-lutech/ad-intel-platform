@@ -92,7 +92,8 @@ pub(super) async fn upsert(
 }
 
 // Marks the slots the anomaly rules fired on (suspect) and clears the mark on the slots this batch wrote without a
-// finding. The hour itself was written already: the mark only asks for a later re-pull and a reconciliation.
+// finding. The hour itself was written already: the mark only asks for a later re-pull and a reconciliation. Every
+// assessed slot gets suspect_checked_at, a clean one too: the time says when the rules last looked at the hour.
 pub(super) async fn mark_suspect(
     conn: &mut PgConnection,
     stamp: &Stamp<'_>,
@@ -108,7 +109,7 @@ pub(super) async fn mark_suspect(
             "UPDATE ingestion_watermarks m SET suspect = $6, suspect_checked_at = $7 \
              FROM unnest($3::date[], $4::smallint[]) AS s(d, h) \
              WHERE m.source = $1 AND m.account_ref = $2 AND m.kind = $5 \
-               AND m.reporting_date = s.d AND m.reporting_hour = s.h AND m.suspect IS DISTINCT FROM $6",
+               AND m.reporting_date = s.d AND m.reporting_hour = s.h",
         )
         .bind(stamp.source)
         .bind(stamp.ad_account_id.to_string())

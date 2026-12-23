@@ -73,7 +73,10 @@ pub async fn assess(
         };
         let earlier = prior.get(slot).map(Vec::as_slice).unwrap_or_default();
         let decision = decide(config, &findings, earlier);
-        if decision.hold || !decision.release.is_empty() {
+        // A finding counts even when it does not hold the hour (ANOMALY_BLOCKING off): it still opens an alert and
+        // marks the hour suspect.
+        if decision.hold || !decision.create.is_empty() || !decision.refresh.is_empty() || !decision.release.is_empty()
+        {
             decisions.insert(*slot, decision);
         }
     }
