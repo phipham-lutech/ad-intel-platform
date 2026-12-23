@@ -37,13 +37,13 @@ export const QUEUE_DEFINITIONS = [
     priority: PRIORITY_CRITICAL,
   },
   // Today (age 0) of every platform, on its own queue, so no older day or backfill can hold it back. Its interval
-  // is set by DELIVERY_TODAY_EVERY_MS (default 15 minutes, the same as delivery-hot).
+  // is set by DELIVERY_TODAY_EVERY_MS (default 15 minutes).
   {
     name: "delivery-today",
     schedule: { type: "every", everyMs: DEFAULT_DELIVERY_TODAY_EVERY_MS },
     priority: PRIORITY_CRITICAL,
   },
-  { name: "delivery-hot", schedule: { type: "every", everyMs: 15 * MINUTE_MS }, priority: PRIORITY_HOT },
+  { name: "delivery-hot", schedule: { type: "every", everyMs: HOUR_MS }, priority: PRIORITY_HOT },
   { name: "delivery-stabilize", schedule: { type: "every", everyMs: 4 * HOUR_MS }, priority: PRIORITY_REGULAR },
   { name: "structure-sync", schedule: { type: "every", everyMs: HOUR_MS }, priority: PRIORITY_REGULAR },
   {

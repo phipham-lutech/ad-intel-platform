@@ -85,15 +85,16 @@ describe("createScheduler ticks", () => {
     expect(country).toEqual(dates);
   });
 
-  it("delivery-hot tick adds the by-country pull for the same days on the first tick of an hour only", async () => {
+  it("delivery-hot tick adds the by-country pull for the same days on every hourly tick", async () => {
     const first = hotAt("2026-12-13T10:00:04+07:00");
     await first.tick();
     const country = first.sink.jobs.filter((job) => job.data.kind === "delivery_country");
     expect(country.map((job) => job.data.date)).toEqual(["2026-12-12"]);
     expect(country.every((job) => job.data.tier === "hot" && job.queue === "delivery-hot")).toBe(true);
-    const later = hotAt("2026-12-13T10:15:02+07:00");
+    const later = hotAt("2026-12-13T12:00:02+07:00");
     await later.tick();
-    expect(later.sink.jobs.some((job) => job.data.kind === "delivery_country")).toBe(false);
+    const laterCountry = later.sink.jobs.filter((job) => job.data.kind === "delivery_country");
+    expect(laterCountry.map((job) => job.data.date)).toEqual(["2026-12-12"]);
   });
 
   it("structure-sync tick pushes one structure job", async () => {

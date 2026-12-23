@@ -7,7 +7,7 @@ const google = account("google", "202");
 const today = "2026-12-13";
 
 describe("planTierJobs", () => {
-  it("pushes the delivery of T-1 to T-7 for every tracked account on the hot tier (15 minutes)", () => {
+  it("pushes the delivery of T-1 to T-7 for every tracked account on the hot tier (hourly)", () => {
     const jobs = planTierJobs("delivery-hot", [meta, google], today);
     expect(jobs).toHaveLength(14);
     expect(jobs.every((job) => job.queue === "delivery-hot")).toBe(true);
@@ -106,12 +106,12 @@ describe("planTierJobs", () => {
     expect(planTierJobs("structure-sync", [meta], today, { country: true })).toHaveLength(1);
   });
 
-  it("carries country on every stabilization tick and on the hot tick of the first quarter of an hour", () => {
+  it("carries country on every stabilization tick and on every hourly hot tick", () => {
     const hour = Date.parse("2026-12-13T03:00:00Z");
     expect(tierCarriesCountry("delivery-hot", hour)).toBe(true);
     expect(tierCarriesCountry("delivery-hot", hour + 14 * 60_000)).toBe(true);
-    expect(tierCarriesCountry("delivery-hot", hour + 15 * 60_000)).toBe(false);
-    expect(tierCarriesCountry("delivery-hot", hour + 45 * 60_000)).toBe(false);
+    expect(tierCarriesCountry("delivery-hot", hour + 15 * 60_000)).toBe(true);
+    expect(tierCarriesCountry("delivery-hot", hour + 45 * 60_000)).toBe(true);
     expect(tierCarriesCountry("delivery-stabilize", hour + 45 * 60_000)).toBe(true);
     expect(tierCarriesCountry("structure-sync", hour)).toBe(false);
   });
@@ -130,29 +130,26 @@ describe("delivery-today", () => {
 });
 
 describe("hotAgesAt", () => {
-  const HOUR = 3_600_000;
-  const at = (hour: number, minute: number) => Date.UTC(2026, 11, 22, hour, minute, 0);
+  const at = (hour: number, minute = 0) => Date.UTC(2026, 11, 22, hour, minute, 0);
 
-  it("never pulls today: that is delivery-today's job, on every tick", () => {
-    for (const minute of [0, 15, 30, 45, 7, 22]) {
-      expect(hotAgesAt(at(10, minute))).not.toContain(0);
-    }
+  it("never pulls today: that is delivery-today's job", () => {
+    for (let hour = 0; hour < 24; hour += 1) expect(hotAgesAt(at(hour))).not.toContain(0);
   });
 
-  it("pulls yesterday once an hour, on the first tick of it, whatever the phase of the repeat", () => {
-    for (const phase of [0, 4, 7, 11, 14]) {
-      const ticks = [0, 15, 30, 45].map((step) => at(10, phase + step - (phase + step >= 60 ? 60 : 0)));
-      const withYesterday = ticks.filter((tick) => hotAgesAt(tick).includes(1));
-      expect(withYesterday).toHaveLength(1);
-    }
+  it("pulls yesterday on every hourly tick", () => {
+    for (let hour = 0; hour < 24; hour += 1) expect(hotAgesAt(at(hour))).toContain(1);
   });
 
-  it("pulls T-2 to T-7 once every 4 hours", () => {
-    const ticks = Array.from({ length: 16 }, (_, index) => at(8, 0) + index * 15 * 60_000 + 3 * 60_000);
+  it("pulls T-2 to T-7 on one hourly tick in every 4, also when the tick runs a few seconds late", () => {
+    const ticks = Array.from({ length: 4 }, (_, index) => at(8 + index) + 3_000);
     const withOlder = ticks.filter((tick) => hotAgesAt(tick).includes(2));
     expect(withOlder).toHaveLength(1);
     expect(hotAgesAt(withOlder[0] ?? 0)).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    expect(HOUR).toBe(3_600_000);
+  });
+
+  it("asks for 60 delivery days per account over a day of hourly ticks", () => {
+    const total = Array.from({ length: 24 }, (_, hour) => hotAgesAt(at(hour)).length).reduce((a, b) => a + b, 0);
+    expect(total).toBe(60);
   });
 });
 

@@ -6,11 +6,12 @@ import type { TrackedAccount } from "./types";
 
 export type TierQueue = "delivery-today" | "delivery-hot" | "delivery-stabilize" | "structure-sync";
 
-const HOT_TICK_MS = 15 * 60_000;
 const HOUR_MS = 3_600_000;
+const FOUR_HOURS_MS = 4 * HOUR_MS;
+// delivery-hot ticks once an hour; BullMQ starts an `every` repeat on a multiple of its interval, so on the hour.
+export const HOT_TICK_MS = HOUR_MS;
 
-// The by-country pull of T-0..T-7 runs hourly, not every 15 minutes: only the first hot tick of an hour carries it.
-// BullMQ starts an `every` repeat on a multiple of its interval, so that tick lands in the first quarter of the hour.
+// The by-country pull of T-1..T-7 runs hourly: delivery-hot ticks once an hour, so every hot tick carries it.
 export function tierCarriesCountry(queue: TierQueue, nowMs: number): boolean {
   if (queue === "delivery-hot") {
     return nowMs % HOUR_MS < HOT_TICK_MS;
@@ -21,15 +22,10 @@ export function tierCarriesCountry(queue: TierQueue, nowMs: number): boolean {
 // Today comes first. A tier pulls the freshest day for every account before it pulls the older ones, and the by-country
 // breakdown (an aggregate) after every delivery day. Each job also carries a priority (the younger the day, the lower
 // the number) so that today still goes first when the queue holds a backlog from an earlier tick.
-const FOUR_HOURS_MS = 4 * HOUR_MS;
-
-// What a hot tick pulls. Today every tick (15 minutes); yesterday once an hour; T-2 to T-7 once every 4 hours. Old
-// days barely move, so repeating them every tick only fills data-core's queue and spends platform quota. Each window is
-// the first tick of its period, which exists for any phase of a 15 minute repeat.
+// What an hourly hot tick pulls: yesterday every tick, T-2 to T-7 on the first tick of every 4 hours. Old days barely
+// move, so pulling them every hour only fills data-core's queue and spends platform quota. Today has its own queue.
 export function hotAgesAt(nowMs: number): number[] {
-  // Age 0 has its own queue (delivery-today), so the hot queue starts at yesterday.
-  const ages: number[] = [];
-  if (nowMs % HOUR_MS < HOT_TICK_MS) ages.push(1);
+  const ages = [1];
   if (nowMs % FOUR_HOURS_MS < HOT_TICK_MS) {
     for (let age = 2; age <= HOT_MAX_AGE_DAYS; age += 1) ages.push(age);
   }

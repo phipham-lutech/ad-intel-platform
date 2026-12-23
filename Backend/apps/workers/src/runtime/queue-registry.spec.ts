@@ -46,7 +46,7 @@ describe("queue definitions (spec 8.2)", () => {
 
   it.each([
     ["fx-daily", { type: "cron", pattern: "5 0 * * *", tz: "Asia/Ho_Chi_Minh" }],
-    ["delivery-hot", { type: "every", everyMs: 15 * MINUTE }],
+    ["delivery-hot", { type: "every", everyMs: HOUR }],
     ["delivery-stabilize", { type: "every", everyMs: 4 * HOUR }],
     ["structure-sync", { type: "every", everyMs: HOUR }],
     ["cohort-maturity", { type: "cron", pattern: "0 2 * * *", tz: "Asia/Ho_Chi_Minh" }],
@@ -135,7 +135,7 @@ describeRedis("QueueRegistry", () => {
     expect(fx).toHaveLength(1);
     expect(fx[0]).toMatchObject({ pattern: "5 0 * * *", tz: "Asia/Ho_Chi_Minh" });
     const hot = await registry.queue("delivery-hot").getJobSchedulers();
-    expect(hot[0]).toMatchObject({ every: 15 * MINUTE });
+    expect(hot[0]).toMatchObject({ every: HOUR });
     expect(await registry.queue("backfill").getJobSchedulers()).toHaveLength(0);
     expect(await registry.queue("ai-insights").getJobSchedulers()).toHaveLength(0);
     expect((await registry.queue("ai-attributes").getJobSchedulers())[0]).toMatchObject({ every: 5 * MINUTE });
@@ -165,7 +165,7 @@ describeRedis("QueueRegistry", () => {
     });
     await custom.syncSchedulers(["delivery-today", "delivery-hot"]);
     expect((await custom.queue("delivery-today").getJobSchedulers())[0]).toMatchObject({ every: 5 * MINUTE });
-    expect((await custom.queue("delivery-hot").getJobSchedulers())[0]).toMatchObject({ every: 15 * MINUTE });
+    expect((await custom.queue("delivery-hot").getJobSchedulers())[0]).toMatchObject({ every: HOUR });
     await custom.close();
   });
 });
