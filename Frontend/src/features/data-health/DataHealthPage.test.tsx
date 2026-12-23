@@ -335,6 +335,18 @@ describe("watermark heatmap", () => {
     expect(requests).toBe(2);
   });
 
+  it("says the account lacks the permission when a sync is refused", async () => {
+    server.use(
+      http.post(`${API}/data-health/reconcile`, () =>
+        HttpResponse.json({ code: "PERMISSION_DENIED", params: {} }, { status: 403 }),
+      ),
+    );
+    const user = userEvent.setup();
+    await mount();
+    await user.click(await screen.findByRole("button", { name: "Đồng bộ ngay" }));
+    expect(await screen.findByText(/Không đồng bộ được: tài khoản chưa có quyền chạy bù/)).toBeInTheDocument();
+  });
+
   it("explains the colours in a legend", async () => {
     await mount();
     const legend = await screen.findByRole("list", { name: "Chú giải trạng thái Watermark" });

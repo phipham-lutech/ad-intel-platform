@@ -25,7 +25,8 @@ export function RunReconcileButton() {
               toast({ kind: "success", message: t("reconcile.alreadyQueued") });
               return;
             }
-            toast({ kind: "error", message: t("reconcile.failed", { reason: error.message }) });
+            const reason = t(`reconcile.errors.${error.code}`, { defaultValue: t("errors.UNKNOWN_ERROR") });
+            toast({ kind: "error", message: t("reconcile.failed", { reason }) });
           },
         });
       }}

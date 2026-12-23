@@ -137,6 +137,9 @@
     "run": "Đồng bộ ngay",
     "queued": "Đã nhận lệnh đồng bộ: kéo hôm nay trước, sau đó 7 ngày gần nhất. Bắt đầu trong khoảng 1 phút",
     "alreadyQueued": "Đã có lệnh đồng bộ đang chờ chạy, không cần bấm lại",
-    "failed": "Không đồng bộ được: {{reason}}"
+    "failed": "Không đồng bộ được: {{reason}}",
+    "errors": {
+      "PERMISSION_DENIED": "tài khoản chưa có quyền chạy bù, nhờ admin cấp trong Cài đặt"
+    }
   }
 }
