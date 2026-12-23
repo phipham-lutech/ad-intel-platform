@@ -16,9 +16,14 @@ const DEFAULT_MAX_RATE_LIMIT_DELAYS = 50;
 const DEFAULT_MAX_BUCKET_WAIT_MS = 30_000;
 const DELAY_JITTER_RATIO = 0.2;
 
+const ACCOUNT_ID = /^[A-Za-z0-9_.:-]+$/;
+
 export const pullJobDataSchema = z.looseObject({
   platform: z.string().regex(/^[a-z][a-z0-9_]*$/),
-  accountId: z.string().regex(/^[A-Za-z0-9_.:-]+$/),
+  accountId: z.string().regex(ACCOUNT_ID),
+  // A job that reads several accounts in one platform call (Adjust app groups) names them here; it may ingest for
+  // these and only these. Without it the job ingests for `accountId` alone.
+  accountIds: z.array(z.string().regex(ACCOUNT_ID)).min(1).max(200).optional(),
   date: z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/),
   kind: z.string().regex(/^[a-z][a-z0-9_]*$/),
   rateLimitDelays: z.number().int().min(0).optional(),
@@ -116,6 +121,7 @@ export function createPullProcessor<R>(
       throw new UnrecoverableError(`invalid pull job data: ${parsed.error.message}`);
     }
     const data = parsed.data;
+    const scope = new Set(data.accountIds ?? [data.accountId]);
     const handler = resolveHandler(handlers, data.platform);
     const key = pullLockKey({ platform: data.platform, accountId: data.accountId, date: data.date, kind: data.kind });
     const jobId = job.id ?? randomUUID();
@@ -152,7 +158,7 @@ export function createPullProcessor<R>(
         signal,
         takeToken: (cost = 1) => takeToken(signal, cost),
         ingest: (input) => {
-          if (input.source !== data.platform || input.accountId !== data.accountId) {
+          if (input.source !== data.platform || !scope.has(input.accountId)) {
             return Promise.reject(
               new IngestScopeError(
                 `job for ${data.platform}/${data.accountId} cannot ingest ${input.source}/${input.accountId}`,
