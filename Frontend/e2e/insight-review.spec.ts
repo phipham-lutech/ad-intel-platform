@@ -9,6 +9,8 @@ test("an operator reviews proposed Insights: confirm one and dismiss another", a
   await page.getByRole("link", { name: "Insight" }).click();
   await expect(page).toHaveURL(/\/insights/);
   await expect(page.getByRole("heading", { name: "Insight", exact: true })).toBeVisible();
+  // The page opens on Attribute Performance; the review queue lives under Insight & Lift.
+  await page.getByRole("tab", { name: "Insight & Lift" }).click();
 
   const queue = (status: string) =>
     page.getByRole("list", { name: `Danh sách Insight ${status}` }).getByRole("listitem");
