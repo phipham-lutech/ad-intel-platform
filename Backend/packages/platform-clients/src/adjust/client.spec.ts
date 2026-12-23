@@ -128,6 +128,24 @@ describe("AdjustClient.fetchReport", () => {
     expect(String(error) + JSON.stringify(error)).not.toContain(TOKEN);
   });
 
+  it("400 'Invalid app tokens' ⇒ ADJUST_APP_REFUSED: app không đọc được, không phải request sai tham số", async () => {
+    const body = {
+      error_code: "request_error",
+      error_desc: "Invalid app tokens. No apps matching the given app filters combination loc=app_tokens",
+    };
+    const fetchMock = respond(() => json(body, 400));
+    const error = await rejection(new AdjustClient({ fetch: fetchMock }).fetchReport(TOKEN, QUERY));
+    expect(error).toBeInstanceOf(AdjustPlatformError);
+    expect(error).toMatchObject({ reason: "ADJUST_APP_REFUSED", code: "UNPROCESSABLE", httpStatus: 400 });
+    expect(String(error)).not.toContain("Invalid app tokens");
+  });
+
+  it("400 với lỗi khác vẫn là ADJUST_REQUEST_REJECTED", async () => {
+    const fetchMock = respond(() => json({ error_code: "request_error", error_desc: "Invalid metric" }, 400));
+    const error = await rejection(new AdjustClient({ fetch: fetchMock }).fetchReport(TOKEN, QUERY));
+    expect(error).toMatchObject({ reason: "ADJUST_REQUEST_REJECTED" });
+  });
+
   it("lỗi mạng ⇒ ADJUST_UNAVAILABLE, chỉ giữ tên lỗi", async () => {
     const fetchMock = jest.fn(() => Promise.reject(new TypeError(`fetch failed https://x?token=${TOKEN}`)));
     const error = await rejection(new AdjustClient({ fetch: fetchMock }).fetchReport(TOKEN, QUERY));

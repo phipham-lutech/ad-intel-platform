@@ -73,6 +73,20 @@ biết nó thuộc app nào, nên có thể đọc một nhóm app trong một c
    không đánh dấu credential. Khi mọi app bị từ chối trong call thật thì không ghi nhớ gì, vì lỗi có thể nằm ở
    credential và app không nên bị giữ ngoài nhóm sau khi credential được thay.
 
+   **Lọc app mà API token không thấy.** Spike đo được rằng Adjust không từ chối call nhóm chứa một app token mà API token
+   không đọc được: call vẫn trả 200, row của app đó chỉ đơn giản là không có, không có cảnh báo nào. Đường chia đôi ở
+   trên không bao giờ chạy, và handler publish payload rỗng cho app đó ở mọi ngày, trông như app không có install. Vì
+   vậy, sau bước lọc bằng bộ nhớ app bị từ chối và trước call nhóm, handler bỏ ra khỏi nhóm mọi app không có trong danh
+   sách app của API token (`listApps`, tức `filters_data`), và trả chúng về trong `notVisible`: không gọi, không
+   ingest, không publish payload rỗng, không đánh dấu credential. Danh sách được cache trong Redis
+   (`adjust:visible-apps:<credentialKey>`) với TTL 15 phút (`VISIBLE_APPS_TTL_SECONDS`), đúng một chu kỳ `mmp-today`,
+   nên app bị thu quyền đọc được phát hiện trong vòng một chu kỳ. Job mà không app nào còn thấy được kết thúc với
+   `calls: 0`. Đọc danh sách bị 401/403 thì credential bị đánh dấu như một call báo cáo; lỗi khác (mạng, 5xx) thì job
+   throw để BullMQ retry, không publish dữ liệu chưa rõ app có đọc được hay không. `batch-complete` chỉ đếm `appTokens`,
+   nên app trong `notVisible` tính là thiếu. Gọi riêng một app như vậy thì Adjust trả 400 `Invalid app tokens`; client
+   đổi lỗi này thành `ADJUST_APP_REFUSED` (không phải `ADJUST_REQUEST_REJECTED`), handler đưa app vào `rejected` và bộ
+   nhớ app bị từ chối, kể cả khi đó là app duy nhất của job, và không coi đó là request sai hay lỗi của credential.
+
 7. **`reconciliation` và `reconcile-requests` có worker** trong scheduler host, cùng `gap-recovery` và
    `account-discovery`.
 
@@ -95,9 +109,9 @@ Số pull mỗi ngày, ước lượng trên DB local (60 Ad Account, 285 Adjust
   3 app × 14 ngày mất 64 giây, 7 app × 8 ngày quá 90 giây, và 1 app × 14 ngày đã mất 28 giây, nên lát hạ xuống 7 ngày
   (7.7 giây). Adjust vẫn có lúc chậm bất thường (cùng một call 62 giây rồi 10 giây), retry lo phần đó.
 - **Adjust lặng lẽ bỏ token không đọc được trong nhóm.** Một token không hợp lệ gọi riêng thì bị 400, nằm trong nhóm
-  thì Adjust trả 200 với số của các app còn lại và không cảnh báo. Đường lui ở mục 6 không chạy trong trường hợp đó, và
-  app bị bỏ nhận payload rỗng. Cần lọc nhóm theo danh sách app mà API token thấy (`filters_data`) trước khi gọi; việc
-  này chưa làm (xem file research).
+  thì Adjust trả 200 với số của các app còn lại và không cảnh báo. Nhóm được lọc theo danh sách app mà API token thấy
+  (`filters_data`) trước khi gọi (mục 6). Danh sách cache 15 phút, nên app vừa bị thu quyền vẫn có thể nhận payload rỗng
+  trong tối đa một chu kỳ `mmp-today`.
 - T-1…T-7 của Adjust và T-2…T-7 của delivery chậm hơn tối đa 1 giờ / 4 giờ so với trước. Mất tick đầu giờ (worker
   restart đúng :00) thì T-1…T-7 trễ thêm 1 giờ; `gap-recovery` (delivery) và `cohort-maturity` (Adjust) vẫn bù.
 - Job Adjust xếp hàng trước khi deploy không có `accountIds`: handler mặc định `[accountId]`. Repeat 15 phút cũ của

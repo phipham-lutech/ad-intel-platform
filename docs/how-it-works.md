@@ -241,10 +241,11 @@ nhóm theo ngân sách app-ngày của từng loại, đo thực tế với Adju
 T-7 tới T-0, 1 app cho 53 ngày của Cohort Maturity), SKAN 96 app-ngày, tối đa 50 app mỗi call; theo quốc gia 8
 app-ngày, tức vẫn một app mỗi call, và khoảng ngày theo quốc gia được chia lát 7 ngày
 ([research](research/2026-12-23-adjust-multi-app-report.md)). Response được cắt lại thành một Raw Payload cho mỗi
-app và mỗi ngày, nên data-core nhận đúng như trước. Adjust từ chối cả nhóm thì từng app được gọi lại riêng và chỉ app bị
-từ chối bị bỏ qua; credential chỉ bị đánh dấu lỗi khi mọi app đều bị từ chối. Lưu ý: một token mà API token không đọc
-được nằm trong nhóm thì Adjust không từ chối mà lặng lẽ bỏ nó đi, nên app đó nhận payload rỗng; việc lọc nhóm theo danh
-sách app của API token chưa làm.
+app và mỗi ngày, nên data-core nhận đúng như trước. Adjust từ chối cả nhóm thì nhóm được chia đôi cho tới khi tìm ra app
+bị từ chối, và chỉ app đó bị bỏ qua; credential chỉ bị đánh dấu lỗi khi mọi app đều bị từ chối. Vì Adjust lặng lẽ bỏ
+khỏi call nhóm app mà API token không đọc được (vẫn trả 200, chỉ thiếu row), trước mỗi call handler bỏ ra khỏi nhóm các
+app không có trong danh sách `filters_data` của API token (cache Redis 15 phút) và trả chúng về trong `notVisible`, không
+publish payload rỗng cho chúng.
 
 **Ad Account nào được xếp lịch?** Chỉ account thoả cả ba điều kiện: admin đã bật theo dõi (`is_tracked`), credential còn
 `active`, và nền tảng không báo account đã ngừng hoạt động (`platform_status <> 'inactive'`).

@@ -1,10 +1,11 @@
 import { eventsV1 } from "@adintel/contracts";
 
+import { credentialKeyOf } from "./pull-handler";
 import { RedisCohortBatchEvents } from "./redis-events";
 import { startAdjustPullers, type AdjustPullers } from "./start";
 import { createWorkerRuntime, type WorkerRuntime } from "../../runtime";
 import { ANDROID_APP_ID, ANDROID_TOKEN, IOS_APP_ID, IOS_TOKEN } from "./testing/fixtures";
-import { MemoryApps, MemoryCredentials, reportingFetch, type FetchMock } from "./testing/support";
+import { MemoryApps, MemoryCredentials, appsListing, reportingFetch, type FetchMock } from "./testing/support";
 import { IngestRaw } from "../../runtime/contract";
 import { MemoryObjectStore } from "../../runtime/testing/memory-stores";
 import { describeRedis, redisUrl, uniqueName, waitFor } from "../../runtime/testing/redis-test-kit";
@@ -55,17 +56,20 @@ function harness(refuseIos = false, cohortMaxWindowDays?: number): Harness {
     streamName: ingestStream,
     backoffBaseMs: 5,
   });
-  const credentials = new MemoryCredentials();
+  // Its own API token per harness, so the cached app list of one run never hides the app tokens of the next.
+  const credentials = new MemoryCredentials(uniqueName("fixture-adjust-api-token"));
   // With a short D_max the batch reads both apps in one call: refusing iOS fails that call too, then each app is asked
   // for alone.
   const fetchMock = reportingFetch(refuseIos ? { [`${androidToken},${iosToken}`]: 400, [iosToken]: 400 } : {});
+  // The pull handler lists the apps the API token can see before it calls a group; both apps are visible.
+  const listing = appsListing([androidToken, iosToken]);
   const pullers = startAdjustPullers({
     runtime,
     queuePrefix: prefix,
     apps: new MemoryApps(apps),
     credentials,
     events: new RedisCohortBatchEvents(runtime.redis, eventsStream, () => AT_TWO, { guardPrefix: `${prefix}:emitted` }),
-    fetch: fetchMock,
+    fetch: (url, init) => (url.includes("/filters_data") ? listing(url, init) : fetchMock(url, init)),
     clock: () => AT_TWO,
     ...(cohortMaxWindowDays === undefined ? {} : { cohortMaxWindowDays }),
   });
@@ -98,6 +102,7 @@ async function cleanup(h: Harness): Promise<void> {
   const digests = await h.runtime.redis.keys(`ingest:sha:adjust:${h.androidToken}:*`);
   digests.push(...(await h.runtime.redis.keys(`ingest:sha:adjust:${h.iosToken}:*`)));
   digests.push(...(await h.runtime.redis.keys(`adjust:refused-app:*:${h.iosToken}`)));
+  digests.push(`adjust:visible-apps:${credentialKeyOf(h.credentials.token ?? "")}`);
   await h.runtime.redis.del(h.ingestStream, h.eventsStream, ...digests);
   await h.pullers.close();
   await h.runtime.close();

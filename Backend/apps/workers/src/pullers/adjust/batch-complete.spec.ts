@@ -61,6 +61,17 @@ describe("createBatchCompleteHandler", () => {
     expect(await partial(parentJob({ "bull:q:1": group }))).toEqual({ status: "published", apps: 1, missing: 1 });
   });
 
+  it("counts an app the API token cannot see as missing", async () => {
+    const group = {
+      status: "done",
+      value: { appTokens: [ANDROID_TOKEN], rejected: [], skippedRefused: [], notVisible: [IOS_TOKEN], days: 53 },
+    };
+    const result = await createBatchCompleteHandler({ events: new RecordingEvents() })(
+      parentJob({ "bull:q:1": group }),
+    );
+    expect(result).toEqual({ status: "published", apps: 1, missing: 1 });
+  });
+
   it("still reads the result of a pull that ran before app groups, which names one appToken", async () => {
     const events = new RecordingEvents();
     const legacy = { status: "done", value: { appToken: IOS_TOKEN, kind: "cohort", days: 53 } };

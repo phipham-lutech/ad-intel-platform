@@ -25,6 +25,13 @@ export interface AdjustRefusedApps {
   remember(credentialKey: string, appTokens: readonly string[]): Promise<void>;
 }
 
+// The app tokens the Adjust API token can read, as filters_data lists them. A group call does not say when it holds an
+// app the token cannot read: Adjust answers 200 and the app's rows are simply missing. So the group is checked against
+// this list before the call. The list belongs to the credential (`credentialKey`): a new API token may see other apps.
+export interface AdjustVisibleApps {
+  visible(credentialKey: string, apiToken: string): Promise<Set<string>>;
+}
+
 export interface CohortBatchNotice {
   batch: "cohort_maturity";
   batchDate: string;
