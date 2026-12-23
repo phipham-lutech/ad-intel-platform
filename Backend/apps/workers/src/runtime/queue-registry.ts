@@ -97,6 +97,13 @@ export const QUEUE_DEFINITIONS = [
     schedule: { type: "every", everyMs: 30 * MINUTE_MS, offsetMs: 10 * MINUTE_MS },
     priority: PRIORITY_REGULAR,
   },
+  // Today must never be missing, so it has a check of its own, more often than the T-0..T-30 scan (see runGapToday).
+  // It only enqueues, so it costs one query when nothing is missing.
+  {
+    name: "gap-today",
+    schedule: { type: "every", everyMs: 5 * MINUTE_MS, offsetMs: 4 * MINUTE_MS },
+    priority: PRIORITY_CRITICAL,
+  },
   // Spec 8.2 runs ai-attributes continuously under a budget: a short tick lets AI-005 pick the next creatives and stop
   // for the day once the budget is spent.
   { name: "ai-attributes", schedule: { type: "every", everyMs: 5 * MINUTE_MS }, priority: PRIORITY_AI },

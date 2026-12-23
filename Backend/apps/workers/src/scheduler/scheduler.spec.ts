@@ -143,7 +143,13 @@ describe("createScheduler ticks", () => {
   it("pushes nothing for an Ad Account whose credential is revoked", async () => {
     const { store, sink, scheduler } = setup();
     store.setCredentialStatus("cred-1", "error");
-    for (const queue of ["delivery-hot", "delivery-stabilize", "structure-sync", "gap-recovery"] as const) {
+    for (const queue of [
+      "delivery-hot",
+      "delivery-stabilize",
+      "structure-sync",
+      "gap-recovery",
+      "gap-today",
+    ] as const) {
       await scheduler.tick(queue)(tickJob(queue));
     }
     expect(sink.jobs).toEqual([]);
@@ -161,6 +167,7 @@ describe("createScheduler queue handlers", () => {
         "delivery-stabilize",
         "delivery-today",
         "gap-recovery",
+        "gap-today",
         "reconcile-requests",
         "reconciliation",
         "structure-sync",
@@ -306,6 +313,27 @@ describe("createScheduler reconciliation runs", () => {
     expect(store.reconcileRequests[0]).toMatchObject({ status: "done", error: null });
   });
 
+  it("pulls today first for a request from Data Health, and leaves today out of the nightly pass", async () => {
+    const { store, sink, scheduler } = setup();
+    store.reconcileRequests.push({ id: "req-1", adAccountId: null, status: "queued", error: null });
+    await scheduler.tick("reconcile-requests")(tickJob("reconcile-requests"));
+    const todayJobs = sink.jobs.filter((job) => job.data.date === "2026-12-13");
+    expect(todayJobs.map((job) => [job.queue, job.data.kind])).toEqual([
+      ["delivery-today", "delivery"],
+      ["delivery-today", "delivery_country"],
+    ]);
+    expect(sink.jobs.slice(0, 2)).toEqual(todayJobs);
+    expect(store.reconciliations[0]).toMatchObject({ windowFrom: "2026-12-06", windowTo: "2026-12-13" });
+
+    sink.clear();
+    await scheduler.tick("delivery-today")(tickJob("delivery-today"));
+    expect(todayJobs.map((job) => job.dedupeId)).toEqual(expect.arrayContaining(sink.jobs.map((job) => job.dedupeId)));
+
+    sink.clear();
+    await scheduler.tick("reconciliation")(tickJob("reconciliation"));
+    expect(sink.jobs.some((job) => job.data.date === "2026-12-13")).toBe(false);
+  });
+
   it("records no run when nothing is queued", async () => {
     const { store, scheduler } = setup();
     await scheduler.tick("reconcile-requests")(tickJob("reconcile-requests"));
@@ -328,7 +356,8 @@ describe("createScheduler reconciliation runs", () => {
       status: "failed",
       error: "db down",
     };
-    expect(store.reconciliations).toEqual([failed, failed]);
+    // The request also covers today, the nightly pass stops at yesterday.
+    expect(store.reconciliations).toEqual([{ ...failed, windowTo: "2026-12-13" }, failed]);
     expect(store.reconcileRequests[0]).toMatchObject({ status: "failed", error: "db down" });
   });
 

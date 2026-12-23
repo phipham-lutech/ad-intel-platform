@@ -47,12 +47,13 @@ describe("startPullQueues", () => {
         "delivery-stabilize",
         "delivery-today",
         "gap-recovery",
+        "gap-today",
         "reconcile-requests",
         "reconciliation",
         "structure-sync",
       ].sort(),
     );
-    expect(workers).toHaveLength(9);
+    expect(workers).toHaveLength(10);
   });
 
   it("gives every pull queue the meta handler next to the scheduler tick or plan job", async () => {

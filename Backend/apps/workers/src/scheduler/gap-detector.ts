@@ -1,5 +1,5 @@
 import { GAP_WINDOW_DAYS } from "./config";
-import { dateRange, elapsedHours, shiftDate } from "./reporting-time";
+import { dateRange, elapsedHours, hourStartMs, shiftDate } from "./reporting-time";
 
 import type { DeliveryWatermark, GapHour, TrackedAccount } from "./types";
 
@@ -7,6 +7,8 @@ export interface GapScan {
   accounts: readonly TrackedAccount[];
   watermarks: readonly DeliveryWatermark[];
   today: string;
+  // First day scanned; absent means the whole T-0..T-30 window.
+  from?: string;
   nowMs: number;
   graceMs: number;
 }
@@ -36,10 +38,9 @@ export function detectGaps(scan: GapScan): GapHour[] {
       dayLevel.add(`${row.adAccountId}|${row.reportingDate}`);
     }
   }
-  const { from, to } = gapWindow(scan.today);
   const gaps: GapHour[] = [];
   for (const account of scan.accounts) {
-    for (const date of dateRange(from, to)) {
+    for (const date of dateRange(scan.from ?? gapWindow(scan.today).from, scan.today)) {
       const expected = dayLevel.has(`${account.id}|${date}`) ? [0] : elapsedHours(date, scan.nowMs, scan.graceMs);
       for (const hour of expected) {
         const status = rows.get(keyOf(account.id, date, hour))?.status;
@@ -50,6 +51,29 @@ export function detectGaps(scan: GapScan): GapHour[] {
     }
   }
   return gaps;
+}
+
+// Days that look complete but are not: an hour is written ok while it is still running, so when every later pull fails
+// it stays ok with only part of its data, and detectGaps never sees it. Such a day has an ok hour that ended before
+// now minus the grace and was last read before it ended. The one row of a day-level day must have been read after the
+// newest ended hour.
+export function detectStaleDays(
+  scan: GapScan & { from: string },
+): { account: TrackedAccount; reportingDate: string }[] {
+  const accounts = new Map(scan.accounts.map((account) => [account.id, account]));
+  const stale = new Map<string, { account: TrackedAccount; reportingDate: string }>();
+  for (const row of scan.watermarks) {
+    const account = accounts.get(row.adAccountId);
+    const syncedAtMs = row.syncedAtMs ?? null;
+    if (account === undefined || row.status !== "ok" || syncedAtMs === null) continue;
+    if (row.reportingDate < scan.from || row.reportingDate > scan.today) continue;
+    const ended = elapsedHours(row.reportingDate, scan.nowMs, scan.graceMs);
+    const hour = row.hourlyUnavailable ? ended.at(-1) : ended.find((candidate) => candidate === row.reportingHour);
+    if (hour !== undefined && syncedAtMs < hourStartMs(row.reportingDate, hour + 1)) {
+      stale.set(`${account.id}|${row.reportingDate}`, { account, reportingDate: row.reportingDate });
+    }
+  }
+  return [...stale.values()];
 }
 
 export function groupGapsByDate(gaps: readonly GapHour[]): GapDay[] {

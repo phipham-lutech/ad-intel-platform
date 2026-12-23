@@ -34,7 +34,7 @@ function setup(): { store: MemorySchedulerStore; sink: MemoryJobSink; first: Tra
 }
 
 const run = (store: MemorySchedulerStore, sink: MemoryJobSink, adAccountId?: string) =>
-  runReconciliation({ store, sink, config: loadSchedulerConfig({}), now: () => NOW }, adAccountId);
+  runReconciliation({ store, sink, config: loadSchedulerConfig({}), now: () => NOW }, { adAccountId });
 
 const accountsOf = (sink: MemoryJobSink) => [...new Set(sink.jobs.map((job) => job.data.accountId))].sort();
 

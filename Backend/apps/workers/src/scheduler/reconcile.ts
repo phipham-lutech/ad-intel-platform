@@ -2,6 +2,7 @@ import { scrubString } from "@adintel/shared";
 
 import { deliveryJob, type JobSink, type PullJobSpec } from "./pull-jobs";
 import { daysBetween, reportingDateOf, shiftDate } from "./reporting-time";
+import { planTierJobs } from "./tiers";
 import { lookbackTierOfAge } from "../runtime/lookback";
 
 import type { SchedulerConfig } from "./config";
@@ -12,6 +13,12 @@ export interface ReconcileDeps {
   sink: JobSink;
   config: SchedulerConfig;
   now: () => number;
+}
+
+export interface ReconcileScope {
+  adAccountId?: string | undefined;
+  // Also pulls today, ahead of the window (a Data Health request).
+  includeToday?: boolean;
 }
 
 export interface ReconcileReport {
@@ -31,13 +38,16 @@ export const RECONCILE_WINDOW_DAYS = 7;
 // stored hours alone. A suspect hour is cleared by the writer only when the later pull looks normal.
 // With an Ad Account id (a Data Health request for one account) only that account is re-pulled, and nothing at all when
 // it is no longer pulled, exactly as the nightly pass would leave it out.
-export async function runReconciliation(deps: ReconcileDeps, adAccountId?: string): Promise<ReconcileReport> {
+// Today is pulled with the jobs and dedupe ids of the delivery-today tick, so one that is already waiting is not
+// stacked.
+export async function runReconciliation(deps: ReconcileDeps, scope: ReconcileScope = {}): Promise<ReconcileReport> {
+  const { adAccountId, includeToday = false } = scope;
   const nowMs = deps.now();
   const today = reportingDateOf(nowMs);
-  const { windowFrom, windowTo } = reconcileWindow(nowMs);
+  const { windowFrom, windowTo } = reconcileWindow(nowMs, includeToday);
 
   const accounts = await accountsToReconcile(deps.store, adAccountId);
-  const allSuspects = await deps.store.suspectHours(windowFrom, windowTo);
+  const allSuspects = await deps.store.suspectHours(windowFrom, shiftDate(today, -1));
   const suspects =
     adAccountId === undefined
       ? allSuspects
@@ -53,16 +63,20 @@ export async function runReconciliation(deps: ReconcileDeps, adAccountId?: strin
     }
   }
 
-  const jobs = [...suspectJobs, ...windowJobs];
+  const todayJobs = includeToday ? planTierJobs("delivery-today", accounts, today, { country: true, ages: [0] }) : [];
+  const jobs = [...todayJobs, ...suspectJobs, ...windowJobs];
   if (jobs.length > 0) {
     await deps.sink.enqueue(jobs);
   }
   return { reenqueued: suspects.length, windowFrom, windowTo, jobs: jobs.length };
 }
 
-export function reconcileWindow(nowMs: number): { windowFrom: string; windowTo: string } {
+export function reconcileWindow(nowMs: number, includeToday = false): { windowFrom: string; windowTo: string } {
   const today = reportingDateOf(nowMs);
-  return { windowFrom: shiftDate(today, -RECONCILE_WINDOW_DAYS), windowTo: shiftDate(today, -1) };
+  return {
+    windowFrom: shiftDate(today, -RECONCILE_WINDOW_DAYS),
+    windowTo: includeToday ? today : shiftDate(today, -1),
+  };
 }
 
 async function accountsToReconcile(store: SchedulerStore, adAccountId: string | undefined): Promise<TrackedAccount[]> {

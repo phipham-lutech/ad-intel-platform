@@ -4,7 +4,7 @@ import { z } from "zod";
 import { reconcileBackfill, type BackfillReport } from "./backfill";
 import { guardPullHandlers } from "./credential-guard";
 import { runAccountDiscovery, type AccountDiscoverySources, type DiscoveryReport } from "./discovery";
-import { runGapRecovery, type GapRecoveryReport } from "./gap-recovery";
+import { runGapRecovery, runGapToday, type GapRecoveryReport } from "./gap-recovery";
 import { structureJob } from "./pull-jobs";
 import {
   recordFailedReconcileRun,
@@ -27,7 +27,7 @@ import type { QueueWorkerHandlers } from "../runtime/worker-runtime";
 export const PLAN_JOB_NAME = "plan";
 
 export type SchedulerTickQueue =
-  TierQueue | "gap-recovery" | "account-discovery" | "reconciliation" | "reconcile-requests";
+  TierQueue | "gap-recovery" | "gap-today" | "account-discovery" | "reconciliation" | "reconcile-requests";
 
 const TICK_QUEUES: readonly QueueName[] = [
   "delivery-today",
@@ -35,6 +35,7 @@ const TICK_QUEUES: readonly QueueName[] = [
   "delivery-stabilize",
   "structure-sync",
   "gap-recovery",
+  "gap-today",
   "account-discovery",
   "reconciliation",
   "reconcile-requests",
@@ -124,12 +125,12 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     backfill: await runBackfill(),
   });
 
-  const runReconcile = async (adAccountId?: string): Promise<ReconcileReport> => {
+  const runReconcile = async (adAccountId?: string, includeToday = false): Promise<ReconcileReport> => {
     const reconcileDeps = { store: deps.store, sink: deps.sink, config: deps.config, now };
-    const window = reconcileWindow(now());
+    const window = reconcileWindow(now(), includeToday);
     let report: ReconcileReport;
     try {
-      report = await runReconciliation(reconcileDeps, adAccountId);
+      report = await runReconciliation(reconcileDeps, { adAccountId, includeToday });
     } catch (error) {
       // The failed row is best effort: the store may be what failed, and BullMQ must still see the pass error.
       await recordFailedReconcileRun(deps.store, window, error).catch(() => undefined);
@@ -145,8 +146,9 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     const request = await deps.store.claimReconcileRequest();
     if (request === null) return { status: "idle" };
     try {
-      // A request without an Ad Account reconciles every tracked one.
-      const report = await runReconcile(request.adAccountId ?? undefined);
+      // A request without an Ad Account reconciles every tracked one. Someone who presses the button wants the newest
+      // data, so today is pulled first; the nightly pass leaves today to its own ticks.
+      const report = await runReconcile(request.adAccountId ?? undefined, true);
       await deps.store.finishReconcileRequest(request.id, "done", null);
       return report;
     } catch (error) {
@@ -163,6 +165,8 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     switch (queue) {
       case "gap-recovery":
         return runGap;
+      case "gap-today":
+        return () => runGapToday(gapDeps);
       case "account-discovery":
         return runDiscovery;
       case "reconciliation":
@@ -204,6 +208,6 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     runGapRecovery: runGap,
     runBackfill,
     runDiscovery,
-    runReconcile,
+    runReconcile: (adAccountId) => runReconcile(adAccountId),
   };
 }

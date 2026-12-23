@@ -20,6 +20,8 @@ export interface DeliveryWatermark {
   reportingHour: number;
   status: WatermarkStatus;
   hourlyUnavailable: boolean;
+  // When the platform was last read for this hour, whether or not the payload had changed; null when never.
+  syncedAtMs?: number | null;
 }
 
 export interface SuspectHour {

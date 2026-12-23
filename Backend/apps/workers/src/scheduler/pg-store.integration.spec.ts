@@ -82,6 +82,27 @@ describePostgres("PgSchedulerStore on Postgres (needs TEST_DATABASE_URL with eve
     );
   });
 
+  it("reads the sync time as the later of the last write and the last unchanged check", async () => {
+    const account = await fixtures.account("google");
+    await fixtures.fillWatermarks(account, "2026-12-12", "2026-12-12", [0, 1], "ok");
+    await fixtures.pool.query(
+      `UPDATE ingestion_watermarks SET last_synced_at = '2026-12-12T03:00:00Z', checked_at = '2026-12-12T04:00:00Z'
+       WHERE ad_account_id = $1 AND reporting_hour = 0`,
+      [account.id],
+    );
+
+    const rows = (await store.deliveryWatermarks("2026-12-12", "2026-12-12")).filter(
+      (row) => row.adAccountId === account.id,
+    );
+
+    expect(new Map(rows.map((row) => [row.reportingHour, row.syncedAtMs]))).toEqual(
+      new Map([
+        [0, Date.parse("2026-12-12T04:00:00Z")],
+        [1, null],
+      ]),
+    );
+  });
+
   it("reads the delivery Watermarks of tracked Ad Accounts in a date range", async () => {
     const account = await fixtures.account("google");
     await fixtures.fillWatermarks(account, "2026-12-10", "2026-12-12", [0, 1], "ok");

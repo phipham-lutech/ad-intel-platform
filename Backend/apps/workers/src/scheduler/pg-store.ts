@@ -76,9 +76,10 @@ export class PgSchedulerStore implements SchedulerStore {
       reporting_hour: number;
       status: WatermarkStatus;
       hourly_unavailable: boolean;
+      synced_at: Date | null;
     }>(
       `SELECT w.ad_account_id, w.reporting_date::text AS reporting_date, w.reporting_hour::int AS reporting_hour,
-              w.status, w.hourly_unavailable
+              w.status, w.hourly_unavailable, greatest(w.last_synced_at, w.checked_at) AS synced_at
        FROM ingestion_watermarks w
        JOIN ad_accounts a ON a.id = w.ad_account_id AND a.is_tracked AND a.platform_status <> 'inactive'
        WHERE w.kind = 'delivery' AND w.source = a.platform_code AND w.reporting_date BETWEEN $1::date AND $2::date`,
@@ -90,6 +91,7 @@ export class PgSchedulerStore implements SchedulerStore {
       reportingHour: row.reporting_hour,
       status: row.status,
       hourlyUnavailable: row.hourly_unavailable,
+      syncedAtMs: row.synced_at?.getTime() ?? null,
     }));
   }
 
