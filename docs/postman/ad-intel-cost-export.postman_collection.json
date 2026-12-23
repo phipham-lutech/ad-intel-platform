@@ -1,0 +1,897 @@
+{
+  "info": {
+    "_postman_id": "2562ce5a-2f2d-5893-880d-67f71bf2bade",
+    "name": "Ad Intel - Cost Export",
+    "description": "GET /api/export/cost của data-core. Mỗi request tự ký HMAC-SHA256 (x-api-key, x-timestamp, x-signature) bằng pre-request script. Điền api_key và signing_secret của Cost Consumer trong Environment.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Ký request Cost Export: HMAC-SHA256 của \"GET\\n<path>\\n<query đã sắp xếp>\\n<timestamp>\", gửi dạng hex.",
+          "const secret = pm.variables.get(\"signing_secret\");",
+          "const apiKey = pm.variables.get(\"api_key\");",
+          "if (!secret || !apiKey) {",
+          "  throw new Error(\"Điền api_key và signing_secret trong Environment trước khi gọi.\");",
+          "}",
+          "",
+          "// Ngày theo Asia/Ho_Chi_Minh (UTC+7), cùng múi giờ mà API dùng cho mặc định.",
+          "const DAY = 86400000;",
+          "const vn = (offsetDays) => new Date(Date.now() + 7 * 3600000 - offsetDays * DAY).toISOString().slice(0, 10);",
+          "pm.variables.set(\"today\", vn(0));",
+          "pm.variables.set(\"yesterday\", vn(1));",
+          "pm.variables.set(\"d2_ago\", vn(2));",
+          "pm.variables.set(\"d7_ago\", vn(7));",
+          "pm.variables.set(\"d30_ago\", vn(30));",
+          "",
+          "const timestamp = String(Math.floor(Date.now() / 1000));",
+          "const path = \"/\" + pm.request.url.path.filter(Boolean).join(\"/\");",
+          "const segments = pm.request.url.query",
+          "  .all()",
+          "  .filter((q) => !q.disabled)",
+          "  .map((q) => `${q.key}=${pm.variables.replaceIn(q.value || \"\")}`)",
+          "  .sort();",
+          "const canonical = [\"GET\", path, segments.join(\"&\"), timestamp].join(\"\\n\");",
+          "const signature = CryptoJS.HmacSHA256(canonical, secret).toString(CryptoJS.enc.Hex);",
+          "",
+          "pm.request.headers.upsert({ key: \"x-api-key\", value: apiKey });",
+          "pm.request.headers.upsert({ key: \"x-timestamp\", value: timestamp });",
+          "pm.request.headers.upsert({ key: \"x-signature\", value: signature });",
+          ""
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Hôm nay (realtime)",
+      "item": [
+        {
+          "name": "Hôm nay - Meta + Google + TikTok",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
+                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
+                  "});",
+                  "",
+                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
+                  "const rows = [];",
+                  "for (const p of body.by_platform) {",
+                  "  const totals = {};",
+                  "  for (const c of p.campaigns) {",
+                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
+                  "  }",
+                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
+                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
+                  "}",
+                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Cost của ngày hôm nay (giờ Việt Nam), dữ liệu delivery-hot.",
+            "url": {
+              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=meta&platform=google&platform=tiktok&from={{today}}&to={{today}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost"
+              ],
+              "query": [
+                {
+                  "key": "store_id",
+                  "value": "{{store_id}}"
+                },
+                {
+                  "key": "platform",
+                  "value": "meta"
+                },
+                {
+                  "key": "platform",
+                  "value": "google"
+                },
+                {
+                  "key": "platform",
+                  "value": "tiktok"
+                },
+                {
+                  "key": "from",
+                  "value": "{{today}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{today}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Hôm nay - Meta",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
+                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
+                  "});",
+                  "",
+                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
+                  "const rows = [];",
+                  "for (const p of body.by_platform) {",
+                  "  const totals = {};",
+                  "  for (const c of p.campaigns) {",
+                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
+                  "  }",
+                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
+                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
+                  "}",
+                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=meta&from={{today}}&to={{today}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost"
+              ],
+              "query": [
+                {
+                  "key": "store_id",
+                  "value": "{{store_id}}"
+                },
+                {
+                  "key": "platform",
+                  "value": "meta"
+                },
+                {
+                  "key": "from",
+                  "value": "{{today}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{today}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Hôm nay - Google",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
+                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
+                  "});",
+                  "",
+                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
+                  "const rows = [];",
+                  "for (const p of body.by_platform) {",
+                  "  const totals = {};",
+                  "  for (const c of p.campaigns) {",
+                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
+                  "  }",
+                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
+                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
+                  "}",
+                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=google&from={{today}}&to={{today}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost"
+              ],
+              "query": [
+                {
+                  "key": "store_id",
+                  "value": "{{store_id}}"
+                },
+                {
+                  "key": "platform",
+                  "value": "google"
+                },
+                {
+                  "key": "from",
+                  "value": "{{today}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{today}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Hôm nay - TikTok",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
+                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
+                  "});",
+                  "",
+                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
+                  "const rows = [];",
+                  "for (const p of body.by_platform) {",
+                  "  const totals = {};",
+                  "  for (const c of p.campaigns) {",
+                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
+                  "  }",
+                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
+                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
+                  "}",
+                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=tiktok&from={{today}}&to={{today}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost"
+              ],
+              "query": [
+                {
+                  "key": "store_id",
+                  "value": "{{store_id}}"
+                },
+                {
+                  "key": "platform",
+                  "value": "tiktok"
+                },
+                {
+                  "key": "from",
+                  "value": "{{today}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{today}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Hôm qua",
+      "item": [
+        {
+          "name": "Hôm qua - Meta + Google + TikTok",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
+                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
+                  "});",
+                  "",
+                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
+                  "const rows = [];",
+                  "for (const p of body.by_platform) {",
+                  "  const totals = {};",
+                  "  for (const c of p.campaigns) {",
+                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
+                  "  }",
+                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
+                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
+                  "}",
+                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Cost của ngày hôm qua.",
+            "url": {
+              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=meta&platform=google&platform=tiktok&from={{yesterday}}&to={{yesterday}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost"
+              ],
+              "query": [
+                {
+                  "key": "store_id",
+                  "value": "{{store_id}}"
+                },
+                {
+                  "key": "platform",
+                  "value": "meta"
+                },
+                {
+                  "key": "platform",
+                  "value": "google"
+                },
+                {
+                  "key": "platform",
+                  "value": "tiktok"
+                },
+                {
+                  "key": "from",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{yesterday}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Hôm qua - Meta",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
+                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
+                  "});",
+                  "",
+                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
+                  "const rows = [];",
+                  "for (const p of body.by_platform) {",
+                  "  const totals = {};",
+                  "  for (const c of p.campaigns) {",
+                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
+                  "  }",
+                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
+                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
+                  "}",
+                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=meta&from={{yesterday}}&to={{yesterday}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost"
+              ],
+              "query": [
+                {
+                  "key": "store_id",
+                  "value": "{{store_id}}"
+                },
+                {
+                  "key": "platform",
+                  "value": "meta"
+                },
+                {
+                  "key": "from",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{yesterday}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Hôm qua - Google",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
+                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
+                  "});",
+                  "",
+                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
+                  "const rows = [];",
+                  "for (const p of body.by_platform) {",
+                  "  const totals = {};",
+                  "  for (const c of p.campaigns) {",
+                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
+                  "  }",
+                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
+                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
+                  "}",
+                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=google&from={{yesterday}}&to={{yesterday}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost"
+              ],
+              "query": [
+                {
+                  "key": "store_id",
+                  "value": "{{store_id}}"
+                },
+                {
+                  "key": "platform",
+                  "value": "google"
+                },
+                {
+                  "key": "from",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{yesterday}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Hôm qua - TikTok",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
+                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
+                  "});",
+                  "",
+                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
+                  "const rows = [];",
+                  "for (const p of body.by_platform) {",
+                  "  const totals = {};",
+                  "  for (const c of p.campaigns) {",
+                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
+                  "  }",
+                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
+                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
+                  "}",
+                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=tiktok&from={{yesterday}}&to={{yesterday}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost"
+              ],
+              "query": [
+                {
+                  "key": "store_id",
+                  "value": "{{store_id}}"
+                },
+                {
+                  "key": "platform",
+                  "value": "tiktok"
+                },
+                {
+                  "key": "from",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{yesterday}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Khoảng ngày (tổng hợp)",
+      "item": [
+        {
+          "name": "7 ngày gần nhất (T-7 đến hôm nay)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
+                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
+                  "});",
+                  "",
+                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
+                  "const rows = [];",
+                  "for (const p of body.by_platform) {",
+                  "  const totals = {};",
+                  "  for (const c of p.campaigns) {",
+                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
+                  "  }",
+                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
+                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
+                  "}",
+                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Khoảng T-7..T-0, đúng cửa sổ delivery-hot.",
+            "url": {
+              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=meta&platform=google&platform=tiktok&from={{d7_ago}}&to={{today}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost"
+              ],
+              "query": [
+                {
+                  "key": "store_id",
+                  "value": "{{store_id}}"
+                },
+                {
+                  "key": "platform",
+                  "value": "meta"
+                },
+                {
+                  "key": "platform",
+                  "value": "google"
+                },
+                {
+                  "key": "platform",
+                  "value": "tiktok"
+                },
+                {
+                  "key": "from",
+                  "value": "{{d7_ago}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{today}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "30 ngày gần nhất",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
+                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
+                  "});",
+                  "",
+                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
+                  "const rows = [];",
+                  "for (const p of body.by_platform) {",
+                  "  const totals = {};",
+                  "  for (const c of p.campaigns) {",
+                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
+                  "  }",
+                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
+                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
+                  "}",
+                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Tối đa 92 ngày một lần gọi.",
+            "url": {
+              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=meta&platform=google&platform=tiktok&from={{d30_ago}}&to={{today}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost"
+              ],
+              "query": [
+                {
+                  "key": "store_id",
+                  "value": "{{store_id}}"
+                },
+                {
+                  "key": "platform",
+                  "value": "meta"
+                },
+                {
+                  "key": "platform",
+                  "value": "google"
+                },
+                {
+                  "key": "platform",
+                  "value": "tiktok"
+                },
+                {
+                  "key": "from",
+                  "value": "{{d30_ago}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{today}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Khoảng tuỳ chọn (sửa from / to)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
+                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
+                  "});",
+                  "",
+                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
+                  "const rows = [];",
+                  "for (const p of body.by_platform) {",
+                  "  const totals = {};",
+                  "  for (const c of p.campaigns) {",
+                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
+                  "  }",
+                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
+                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
+                  "}",
+                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Điền from_date và to_date (YYYY-MM-DD) trong Environment.",
+            "url": {
+              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=meta&platform=google&platform=tiktok&from={{from_date}}&to={{to_date}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost"
+              ],
+              "query": [
+                {
+                  "key": "store_id",
+                  "value": "{{store_id}}"
+                },
+                {
+                  "key": "platform",
+                  "value": "meta"
+                },
+                {
+                  "key": "platform",
+                  "value": "google"
+                },
+                {
+                  "key": "platform",
+                  "value": "tiktok"
+                },
+                {
+                  "key": "from",
+                  "value": "{{from_date}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{to_date}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Mặc định không from/to (3 tháng đến hôm nay)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
+                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
+                  "});",
+                  "",
+                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
+                  "const rows = [];",
+                  "for (const p of body.by_platform) {",
+                  "  const totals = {};",
+                  "  for (const c of p.campaigns) {",
+                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
+                  "  }",
+                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
+                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
+                  "}",
+                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Không truyền from/to: API tự lấy 3 tháng tính đến hôm nay.",
+            "url": {
+              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=meta&platform=google&platform=tiktok",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost"
+              ],
+              "query": [
+                {
+                  "key": "store_id",
+                  "value": "{{store_id}}"
+                },
+                {
+                  "key": "platform",
+                  "value": "meta"
+                },
+                {
+                  "key": "platform",
+                  "value": "google"
+                },
+                {
+                  "key": "platform",
+                  "value": "tiktok"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
