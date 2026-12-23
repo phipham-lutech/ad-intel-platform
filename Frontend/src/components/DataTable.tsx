@@ -167,7 +167,7 @@ export function DataTable<T extends RowData>({
 
   const tableColumns = useMemo(() => {
     const helper = createColumnHelper<typeof features, T>();
-    return columns.map((column) => helper.display({ id: column.id, cell: ({ row }) => column.cell(row.original) }));
+    return columns.map((column) => helper.display({ id: column.id }));
   }, [columns]);
 
   const table = useTable({ features, columns: tableColumns, data: rows, getRowId });
@@ -296,7 +296,7 @@ export function DataTable<T extends RowData>({
                   column?.className,
                 )}
               >
-                <table.FlexRender cell={cell} />
+                {column?.cell(row.original)}
               </td>
             );
           })}
