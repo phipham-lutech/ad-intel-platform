@@ -676,6 +676,10 @@ Sáu mục trên thanh điều hướng:
 | **Data Health** | Gap, Anomaly Hold, Orphan Campaign, Untracked Ad Account, FX provisional, trạng thái Enrichment                       | watermark, alerts       |
 | **Settings**    | Kết nối, App và mapping, Naming Convention, Formula Version, FX, Users, Roles, Security, Audit, API keys, mô hình AI  | api                     |
 
+Ô "Đối soát lần cuối" trên Data Health chỉ tính các lần đối soát thành công (`reconciliation_runs.status = 'ok'`). Lần
+đối soát bị lỗi cũng được ghi, với `status = 'failed'` và lỗi rút gọn (tối đa 500 ký tự, đã xoá token); khi lần lỗi mới
+hơn lần thành công cuối, ô này hiện thêm dòng cảnh báo giờ lỗi, rê chuột vào để xem lỗi.
+
 Mọi màn hình có đủ trạng thái loading, empty, error. Ngôn ngữ giao diện là tiếng Việt qua i18n, thuật ngữ và tên chỉ số
 giữ tiếng Anh.
 
