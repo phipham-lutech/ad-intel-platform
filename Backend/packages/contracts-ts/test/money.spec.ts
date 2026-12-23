@@ -57,8 +57,10 @@ function collectNumberNodes(location: string, node: unknown, out: string[]): voi
 
 const hits: PropertyHit[] = [];
 const numberNodes: string[] = [];
+const schemas = new Map<string, unknown>();
 for (const file of readdirSync(schemasDir).filter((f) => f.endsWith(".schema.json"))) {
   const schema: unknown = JSON.parse(readFileSync(path.join(schemasDir, file), "utf8"));
+  schemas.set(file, schema);
   collectProperties(file, schema, hits);
   collectNumberNodes(`${file}#`, schema, numberNodes);
 }
@@ -68,6 +70,22 @@ const moneyName = /(^|_)(usd|spend|rev|revenue|cost|amount)(_|$)/;
 const notMoney = /^(s|g[0-9])_/;
 const decimalRef = /#\/\$defs\/(Money|Decimal)$/;
 
+function resolveRef(fromFile: string, ref: string): unknown {
+  const [file = "", pointer = ""] = ref.split("#");
+  let node: unknown = schemas.get(file === "" ? fromFile : file);
+  for (const segment of pointer.split("/").filter(Boolean)) {
+    node = isNode(node) ? node[segment] : undefined;
+  }
+  return node;
+}
+
+// A money figure that can still be Pending is a Measure: an object whose `value` is the decimal string (or null).
+function wrapsDecimal(fromFile: string, ref: string): boolean {
+  const target = resolveRef(fromFile, ref);
+  const value = isNode(target) && isNode(target.properties) ? target.properties.value : undefined;
+  return isNode(value) && refsOf(value).some((inner) => decimalRef.test(inner));
+}
+
 describe("money in contracts", () => {
   it("finds money properties to check", () => {
     expect(hits.filter((h) => moneyName.test(h.name)).length).toBeGreaterThan(10);
@@ -76,7 +94,7 @@ describe("money in contracts", () => {
   it("types every money property as a decimal string reference", () => {
     const offenders = hits
       .filter((h) => moneyName.test(h.name) && !notMoney.test(h.name))
-      .filter((h) => !refsOf(h.schema).some((ref) => decimalRef.test(ref)))
+      .filter((h) => !refsOf(h.schema).some((ref) => decimalRef.test(ref) || wrapsDecimal(h.file, ref)))
       .map((h) => `${h.file}:${h.name}`);
     expect(offenders).toEqual([]);
   });
