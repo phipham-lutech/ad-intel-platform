@@ -26,6 +26,7 @@ pub mod outbox;
 pub mod release;
 mod structure;
 mod structure_watermark;
+mod unallocated;
 mod watermark;
 
 pub use config::{Clock, WriterConfig, system_clock};
@@ -135,6 +136,8 @@ impl PgWriter {
             .filter(|slot| !skipped.contains(slot))
             .collect();
         report.skipped_slots = skipped.len();
+        // Before the anomaly rules: they add the stored rows a batch does not carry to the total of its hour.
+        let settled = unallocated::stage_settled(&mut tx, batch_id, plan.source, plan.ad_account_id, &live).await?;
 
         let assessment = Assessment {
             config: &self.config.anomaly,
@@ -186,12 +189,12 @@ impl PgWriter {
         let kept = plan
             .rows
             .iter()
-            .filter(|fact| {
-                written_set.contains(&ReportingSlot {
-                    date: fact.reporting_date,
-                    hour: fact.reporting_hour,
-                })
+            .map(|fact| ReportingSlot {
+                date: fact.reporting_date,
+                hour: fact.reporting_hour,
             })
+            .chain(settled)
+            .filter(|slot| written_set.contains(slot))
             .count() as u64;
         report.inserted = inserted;
         report.updated = written_rows.saturating_sub(inserted);
