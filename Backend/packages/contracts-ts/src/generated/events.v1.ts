@@ -11,7 +11,8 @@ export type CohortBatchCompletedType = z.infer<typeof CohortBatchCompletedType>;
 export const CohortBatchCompletedBatch = z.enum(["cohort_maturity", "mmp_hot", "backfill"]);
 export type CohortBatchCompletedBatch = z.infer<typeof CohortBatchCompletedBatch>;
 
-// Workers finished a cohort-maturity or mmp-hot batch; data-core runs rollup, Evaluation and Lift for these apps.
+// Workers finished a batch on the cohort-maturity queue (the 02:00 run, or one started for newly matched Adjust
+// tokens); data-core runs rollup, Evaluation and Lift for these apps.
 export const CohortBatchCompleted = z.strictObject({
   schema_version: z.literal(1),
   type: CohortBatchCompletedType,
