@@ -338,7 +338,9 @@ Backfill được "kẹp" để không tranh quota với Hot: chỉ được dù
 mà báo cáo cấp Campaign có. Vì vậy puller đọc cả hai và đặt phần chênh lệch (**Unallocated Spend**, kèm impression,
 click, lượt xem video) lên một Ad giả `unallocated:<campaign id>` cho từng giờ có lệch. Tổng của Campaign và App nhờ đó
 khớp với TikTok mà không phải đoán Ad nào đã chi; Ad giả không có video nên không rơi vào Creative nào. Khi TikTok gắn lại
-phần đó cho Ad thật, lần kéo sau không còn dòng này và data-core đưa dòng đã lưu về 0 để không cộng hai lần.
+phần đó cho Ad thật, lần kéo sau không còn dòng này và data-core đưa dòng đã lưu về 0 để không cộng hai lần. Ngược lại,
+có Ad đã lưu mà TikTok thôi liệt kê ở cấp Ad, trong khi tổng Campaign vẫn gồm phần của Ad đó. data-core giữ dòng của Ad
+này và trừ nó khỏi Unallocated Spend của cùng Campaign, cùng giờ (không xuống dưới 0).
 
 ### 5.3 Gap: phát hiện và tự chữa
 

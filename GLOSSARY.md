@@ -88,8 +88,8 @@ Chi phí quảng cáo do Ad Platform báo cáo, quy về USD; là chi phí duy n
 _Avoid_: Cost, network cost (của MMP), chi tiêu Adjust
 
 **Unallocated Spend**:
-Phần Spend TikTok báo ở cấp Campaign nhưng không gắn cho Ad nào; tính vào tổng của Campaign và App, không tính cho
-Creative nào.
+Phần Spend TikTok báo ở cấp Campaign nhưng không gắn cho Ad nào, kể cả Ad đã lưu mà TikTok thôi liệt kê; tính vào tổng
+của Campaign và App, không tính cho Creative nào.
 _Avoid_: Spend thiếu, missing spend
 
 **Original Currency**:

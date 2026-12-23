@@ -10,6 +10,9 @@ const TIKTOK: &str = "tiktok";
 // row while there is a difference (apps/workers/src/pullers/tiktok/unallocated.ts).
 const UNALLOCATED_AD_PREFIX: &str = "unallocated:";
 
+// Spend in USD is the Spend divided by the FX Rate, at this scale, as the normalizer does it (ingest/finalize.rs).
+const SPEND_USD_SCALE: i32 = 4;
+
 // Stages a zero for every stored unallocated row of `slots` that the batch no longer carries, and returns the Reporting
 // Hour of each. TikTok gave that delivery to the ads meanwhile, so keeping the stored row would count it twice.
 pub(super) async fn stage_settled(
@@ -54,4 +57,53 @@ pub(super) async fn stage_settled(
         .into_iter()
         .filter_map(|(date, hour)| u8::try_from(hour).ok().map(|hour| ReportingSlot { date, hour }))
         .collect())
+}
+
+// Takes the stored delivery of the ads the batch no longer carries off the staged unallocated row of their Campaign and
+// Reporting Hour. TikTok stops listing some ads while the Campaign keeps their Spend, so the puller counts it as
+// unallocated although the rows of those ads are still stored: without this it would be counted twice.
+pub(super) async fn subtract_unlisted_ads(
+    conn: &mut PgConnection,
+    batch_id: Uuid,
+    platform: &str,
+) -> Result<(), sqlx::Error> {
+    if platform != TIKTOK {
+        return Ok(());
+    }
+    sqlx::query(
+        "WITH unlisted AS ( \
+           SELECT s.reporting_date, s.reporting_hour, s.ad_id, sum(f.spend_original) AS spend_original, \
+                  sum(f.impressions) AS impressions, sum(f.link_clicks) AS link_clicks, \
+                  sum(f.all_clicks) AS all_clicks, coalesce(sum(f.hook_views), 0) AS hook_views, \
+                  coalesce(sum(f.video_plays), 0) AS video_plays \
+           FROM stg_fact_delivery_hourly s \
+           JOIN ads rest ON rest.id = s.ad_id AND starts_with(rest.external_id, $2) \
+           JOIN ads a ON a.campaign_id = s.campaign_id AND a.id <> s.ad_id \
+           JOIN fact_delivery_hourly f ON f.reporting_date = s.reporting_date \
+            AND f.reporting_hour = s.reporting_hour AND f.ad_id = a.id AND f.original_currency = s.original_currency \
+           WHERE s.batch_id = $1 \
+             AND NOT EXISTS (SELECT 1 FROM stg_fact_delivery_hourly o WHERE o.batch_id = $1 \
+                  AND o.reporting_date = f.reporting_date AND o.reporting_hour = f.reporting_hour \
+                  AND o.ad_id = f.ad_id) \
+           GROUP BY s.reporting_date, s.reporting_hour, s.ad_id \
+         ) \
+         UPDATE stg_fact_delivery_hourly s SET \
+           spend_original = greatest(s.spend_original - u.spend_original, 0), \
+           spend_usd = CASE WHEN u.spend_original = 0 THEN s.spend_usd \
+             ELSE round(greatest(s.spend_original - u.spend_original, 0) / s.fx_rate_applied, $3) END, \
+           impressions = greatest(s.impressions - u.impressions, 0), \
+           link_clicks = greatest(s.link_clicks - u.link_clicks, 0), \
+           all_clicks = greatest(s.all_clicks - u.all_clicks, 0), \
+           hook_views = greatest(s.hook_views - u.hook_views, s.hook_views * 0), \
+           video_plays = greatest(s.video_plays - u.video_plays, s.video_plays * 0) \
+         FROM unlisted u \
+         WHERE s.batch_id = $1 AND s.reporting_date = u.reporting_date AND s.reporting_hour = u.reporting_hour \
+           AND s.ad_id = u.ad_id",
+    )
+    .bind(batch_id)
+    .bind(UNALLOCATED_AD_PREFIX)
+    .bind(SPEND_USD_SCALE)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
 }

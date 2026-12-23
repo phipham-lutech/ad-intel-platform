@@ -138,6 +138,7 @@ impl PgWriter {
         report.skipped_slots = skipped.len();
         // Before the anomaly rules: they add the stored rows a batch does not carry to the total of its hour.
         let settled = unallocated::stage_settled(&mut tx, batch_id, plan.source, plan.ad_account_id, &live).await?;
+        unallocated::subtract_unlisted_ads(&mut tx, batch_id, plan.source).await?;
 
         let assessment = Assessment {
             config: &self.config.anomaly,
