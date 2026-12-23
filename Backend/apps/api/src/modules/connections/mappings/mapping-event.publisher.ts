@@ -7,7 +7,7 @@ import type { Redis } from "ioredis";
 
 export const MAPPING_EVENT_PUBLISHER = Symbol("MAPPING_EVENT_PUBLISHER");
 export const EVENTS_STREAM = "events";
-// The workers read and clear this set on every mmp-hot tick (workers/src/pullers/adjust/redis-token-signal.ts).
+// The workers read and clear this set on every mmp-today tick (workers/src/pullers/adjust/redis-token-signal.ts).
 export const ADJUST_TOKENS_PENDING_KEY = "adjust:tokens-pending";
 
 export interface MappingChangeNotice {

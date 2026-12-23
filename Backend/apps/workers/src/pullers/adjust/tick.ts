@@ -4,9 +4,10 @@ import {
   planCohortMaturityCountry,
   planCountryBackfill,
   planMmpHot,
-  planMmpHotCountry,
+  planMmpToday,
   DEFAULT_COHORT_MAX_WINDOW_DAYS,
 } from "./plan";
+import { scheduledAtOf, type ScheduledTickJob } from "../../runtime/scheduled-at";
 
 import type { AppSyncOutcome } from "./app-sync";
 import type { AdjustTrackedApp, CohortBatchPlan, PlannedPull } from "./plan";
@@ -44,7 +45,7 @@ async function trackedAppsOf(deps: TickDeps): Promise<TrackedOrSkipped> {
   return apps.length === 0 ? { skipped: { status: "skipped", reason: "no-apps" } } : { apps, matched };
 }
 
-export interface MmpHotTickDeps extends TickDeps {
+export interface MmpTodayTickDeps extends TickDeps {
   pulls: PullEnqueuer;
   // Apps whose token an admin typed since the last tick; they get their older cohorts like a matched token does.
   pendingTokens?: AdjustTokenSignal;
@@ -62,18 +63,27 @@ export interface CohortMaturityTickDeps extends TickDeps {
   maxWindowDays?: number;
 }
 
-// Every 15 minutes: enqueue the T-7..T-0 pulls of every app with an Adjust token, and once an hour the same window by
-// country. No event: Evaluation follows the Cohort Maturity batch, which a newly matched token also starts.
-export function createMmpHotTick(deps: MmpHotTickDeps): () => Promise<TickOutcome> {
+export interface MmpHotTickDeps {
+  apps: AdjustAppDirectory;
+  credentials: AdjustCredentialStore;
+  pulls: PullEnqueuer;
+  clock?: () => Date;
+}
+
+// Every 15 minutes: enqueue today's cohort of every app with an Adjust token, and T-7..T-0 on the first tick of an
+// hour (of the slot the tick was scheduled for, see scheduledAtOf). Token matching lives here, on the 15 minute queue,
+// so a new token starts Cohort Maturity within a quarter of an hour. No event: Evaluation follows the Cohort Maturity
+// batch, which a newly matched token also starts.
+export function createMmpTodayTick(deps: MmpTodayTickDeps): (job?: ScheduledTickJob) => Promise<TickOutcome> {
   const clock = deps.clock ?? (() => new Date());
-  return async () => {
+  return async (job) => {
     const tracked = await trackedAppsOf(deps);
     if ("skipped" in tracked) {
       return tracked.skipped;
     }
     const { apps } = tracked;
     const now = clock();
-    const pulls = [...planMmpHot(apps, now), ...planMmpHotCountry(apps, now)];
+    const pulls = planMmpToday(apps, now, new Date(scheduledAtOf(job, now.getTime())));
     await deps.pulls.enqueue(pulls);
     const typed = [...new Set((await deps.pendingTokens?.take()) ?? [])];
     if (tracked.matched > 0 || typed.length > 0) {
@@ -83,7 +93,22 @@ export function createMmpHotTick(deps: MmpHotTickDeps): () => Promise<TickOutcom
   };
 }
 
-// A tick the api or mmp-hot queued for some Apps only (their token was just typed or matched): the job names them.
+// Once an hour: SKAN and the cohort by country of T-7..T-0. It does not match tokens: mmp-today already does, every 15
+// minutes, and two ticks matching at once would only race on the same Apps.
+export function createMmpHotTick(deps: MmpHotTickDeps): () => Promise<TickOutcome> {
+  const clock = deps.clock ?? (() => new Date());
+  return async () => {
+    const tracked = await trackedAppsOf({ apps: deps.apps, credentials: deps.credentials });
+    if ("skipped" in tracked) {
+      return tracked.skipped;
+    }
+    const pulls = planMmpHot(tracked.apps, clock());
+    await deps.pulls.enqueue(pulls);
+    return { status: "planned", apps: tracked.apps.length, jobs: pulls.length };
+  };
+}
+
+// A tick the api or mmp-today queued for some Apps only (their token was just typed or matched): the job names them.
 function focusOf(data: unknown): Set<string> | null {
   const appIds = (data as { appIds?: unknown } | null | undefined)?.appIds;
   if (!Array.isArray(appIds)) {

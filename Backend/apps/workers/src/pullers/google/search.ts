@@ -73,7 +73,8 @@ export function quotaDelayMs(body: unknown): number {
   return Math.min(MAX_QUOTA_DELAY_MS, Math.max(MS_PER_SECOND, found ?? DEFAULT_QUOTA_DELAY_MS));
 }
 
-// Google's own words for a refusal (error.message), kept on the dead letter so the cause is not hidden behind the reason.
+// Google's own words for a refusal (error.message), kept on the dead letter so the cause is not
+// hidden behind the reason.
 function googleMessageOf(body: unknown): string | undefined {
   const message = (body as { error?: { message?: unknown } } | null)?.error?.message;
   return typeof message === "string" ? message.slice(0, 300) : undefined;

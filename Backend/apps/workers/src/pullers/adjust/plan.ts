@@ -1,4 +1,7 @@
-import { addDays, reportingDay, reportingHourBucket, reportingQuarterBucket } from "./dates";
+import { createHash } from "node:crypto";
+
+import { addDays, dateRange, reportingDay, reportingHourBucket, reportingQuarterBucket } from "./dates";
+import { opensWindow } from "../../runtime/scheduled-at";
 
 export type AdjustProfile = "mmp_hot" | "cohort_maturity" | "backfill";
 export type AdjustPullKind = "cohort" | "skan" | "cohort_country";
@@ -12,7 +15,10 @@ export interface AdjustTrackedApp {
 
 export interface AdjustPullData {
   platform: "adjust";
+  // The group id (groupAccountId): what the pull lock and the rate limit bucket key on.
   accountId: string;
+  // The app tokens the one Report Service call reads; the job ingests for these and only these.
+  accountIds: string[];
   date: string;
   fromDate: string;
   kind: AdjustPullKind;
@@ -57,6 +63,13 @@ export const COUNTRY_BACKFILL_DAYS = 60;
 // install days are split into slices of at most this many days, one job each, so a slow slice is retried on its own.
 export const COUNTRY_SLICE_DAYS = 14;
 
+// Apps one Report Service call may name, and the app-days it may read by kind: the response grows with apps times
+// days, and a by-country report is slow enough that one app over 14 days is already near the 60 second timeout. These
+// values are provisional until the multi-app spike (docs/research/2026-12-23-adjust-multi-app-report.md, Task 0 of the
+// cadence plan) has measured them; by country stays at one app per call until then, as before.
+export const MAX_APPS_PER_CALL = 50;
+export const MAX_APP_DAYS: Readonly<Record<AdjustPullKind, number>> = { cohort: 160, skan: 160, cohort_country: 14 };
+
 export function cohortDaysOf(profile: AdjustProfile): readonly number[] {
   return profile === "mmp_hot" ? MMP_HOT_COHORT_DAYS : MATURITY_COHORT_DAYS;
 }
@@ -66,26 +79,103 @@ function idPart(value: string): string {
   return value.replaceAll(/[^A-Za-z0-9_.-]/g, "_");
 }
 
-function kindsOf(app: AdjustTrackedApp): AdjustPullKind[] {
-  return app.os === "ios" ? ["cohort", "skan"] : ["cohort"];
+function byToken(a: { appToken: string }, b: { appToken: string }): number {
+  return a.appToken < b.appToken ? -1 : a.appToken > b.appToken ? 1 : 0;
 }
 
-// One pull per app and kind over the whole T-7..T-0 window. The job id carries the UTC+7 quarter hour, so a tick that
-// runs twice in one 15 minute slot enqueues nothing new and the next slot always enqueues fresh jobs.
+// The apps cut into groups that one call can read over `days` days. Sorted by token first, so the same apps always form
+// the same groups and a repeated tick gives the same job ids.
+export function groupApps<T extends { appToken: string }>(
+  apps: readonly T[],
+  kind: AdjustPullKind,
+  days: number,
+): T[][] {
+  const size = Math.max(1, Math.min(MAX_APPS_PER_CALL, Math.floor(MAX_APP_DAYS[kind] / Math.max(1, days))));
+  const sorted = [...apps].sort(byToken);
+  const groups: T[][] = [];
+  for (let start = 0; start < sorted.length; start += size) {
+    groups.push(sorted.slice(start, start + size));
+  }
+  return groups;
+}
+
+// One app keeps its token as the account, so locks, buckets and job ids of a single app look as they did before. A
+// group gets an id from its sorted tokens: stable across ticks and free of the ":" BullMQ rejects in job ids.
+export function groupAccountId(tokens: readonly string[]): string {
+  const [only] = tokens;
+  if (tokens.length === 1 && only !== undefined) {
+    return only;
+  }
+  const digest = createHash("sha256")
+    .update([...tokens].sort().join(","))
+    .digest("hex");
+  return `apps-${digest.slice(0, 16)}`;
+}
+
+export function daysIn(range: { from: string; to: string }): number {
+  return dateRange(range.from, range.to).length;
+}
+
+export function groupPull(
+  group: readonly { appToken: string }[],
+  kind: AdjustPullKind,
+  range: { from: string; to: string },
+  profile: AdjustProfile,
+  jobIdOf: (groupId: string) => string,
+): PlannedPull {
+  const accountIds = group.map((app) => app.appToken);
+  const accountId = groupAccountId(accountIds);
+  return {
+    jobId: jobIdOf(idPart(accountId)),
+    data: { platform: "adjust", accountId, accountIds, date: range.to, fromDate: range.from, kind, profile },
+  };
+}
+
+function groupPulls(
+  apps: readonly AdjustTrackedApp[],
+  kind: AdjustPullKind,
+  range: { from: string; to: string },
+  profile: AdjustProfile,
+  jobIdOf: (groupId: string) => string,
+): PlannedPull[] {
+  return groupApps(apps, kind, daysIn(range)).map((group) => groupPull(group, kind, range, profile, jobIdOf));
+}
+
+const QUARTER_MS = 15 * 60_000;
+const HOUR_MS = 60 * 60_000;
+
+// mmp-today: the D0 of today's installs moves all day, so today is read every 15 minutes. D1/D3/D7 of the last week
+// grow by the day, so T-1..T-7 ride along on the first tick of each hour in the same call instead of a call of their
+// own. The first tick is judged by `scheduledAt`, the slot the tick was due for, so one that starts late keeps it
+// (UTC+7 is a whole number of hours from UTC, so a UTC hour is a local one). The day and the job id follow `now`; the
+// id carries the UTC+7 quarter hour, so a tick that runs twice in one slot enqueues nothing new.
+export function planMmpToday(apps: readonly AdjustTrackedApp[], now: Date, scheduledAt: Date = now): PlannedPull[] {
+  const date = reportingDay(now);
+  const firstOfHour = opensWindow(scheduledAt.getTime(), now.getTime(), HOUR_MS, QUARTER_MS);
+  const range = { from: firstOfHour ? addDays(date, -MMP_HOT_DEPTH_DAYS) : date, to: date };
+  const slot = reportingQuarterBucket(now);
+  return groupPulls(apps, "cohort", range, "mmp_hot", (groupId) => `adjust-mmp-today-${groupId}-cohort-${slot}`);
+}
+
+// mmp-hot, once an hour: SKAN postbacks land 24 to 72 hours late, so an hourly read loses nothing, and the cohort by
+// country multiplies the rows Adjust returns. Both cover T-7..T-0 and carry the UTC+7 hour in their job id.
 export function planMmpHot(apps: readonly AdjustTrackedApp[], now: Date): PlannedPull[] {
   const date = reportingDay(now);
-  const fromDate = addDays(date, -MMP_HOT_DEPTH_DAYS);
-  const slot = reportingQuarterBucket(now);
-  return apps.flatMap((app) =>
-    kindsOf(app).map((kind) => ({
-      jobId: `adjust-mmp-hot-${idPart(app.appToken)}-${kind}-${slot}`,
-      data: { platform: "adjust", accountId: app.appToken, date, fromDate, kind, profile: "mmp_hot" } as const,
-    })),
+  const range = { from: addDays(date, -MMP_HOT_DEPTH_DAYS), to: date };
+  const hour = reportingHourBucket(now);
+  const skan = groupPulls(
+    apps.filter((app) => app.os === "ios"),
+    "skan",
+    range,
+    "mmp_hot",
+    (groupId) => `adjust-mmp-hot-${groupId}-skan-${hour}`,
   );
+  return [...skan, ...planMmpHotCountry(apps, now)];
 }
 
-// The 02:00 batch: install days T-8..D_max for every app, one cohort pull per app, one batch per UTC+7 day. SKAN is not
-// part of it: postbacks are keyed by postback day and mmp-hot already re-reads the last 8 days (spec 7.5b).
+// The 02:00 batch: install days T-8..D_max for every app, one cohort pull per app group, one batch per UTC+7 day. The
+// batch still lists every app: the completion job reports the apps whose group pull read them. SKAN is not part of it:
+// postbacks are keyed by postback day and mmp-hot already re-reads the last 8 days every hour (spec 7.5b).
 export function planCohortMaturity(
   apps: readonly AdjustTrackedApp[],
   now: Date,
@@ -102,36 +192,13 @@ export function planCohortMaturity(
     installDates,
     apps: apps.map((app) => ({ appId: app.appId, appToken: app.appToken })),
     parentJobId: `adjust-cohort-batch-${batchDate}`,
-    pulls: apps.map((app) => ({
-      jobId: `adjust-cohort-maturity-${idPart(app.appToken)}-${batchDate}`,
-      data: {
-        platform: "adjust",
-        accountId: app.appToken,
-        date: installDates.to,
-        fromDate: installDates.from,
-        kind: "cohort",
-        profile: "cohort_maturity",
-      } as const,
-    })),
-  };
-}
-
-function countryPull(
-  app: AdjustTrackedApp,
-  jobId: string,
-  range: { from: string; to: string },
-  profile: AdjustProfile,
-): PlannedPull {
-  return {
-    jobId,
-    data: {
-      platform: "adjust",
-      accountId: app.appToken,
-      date: range.to,
-      fromDate: range.from,
-      kind: "cohort_country",
-      profile,
-    },
+    pulls: groupPulls(
+      apps,
+      "cohort",
+      installDates,
+      "cohort_maturity",
+      (groupId) => `adjust-cohort-maturity-${groupId}-${batchDate}`,
+    ),
   };
 }
 
@@ -148,24 +215,31 @@ export function sliceRange(range: { from: string; to: string }, sliceDays: numbe
   return slices;
 }
 
+// Each slice of the range read for every app group; `jobIdOf` gets the group id and the first day of the slice.
 function countryPulls(
-  app: AdjustTrackedApp,
-  jobIdPrefix: string,
+  apps: readonly AdjustTrackedApp[],
   range: { from: string; to: string },
   profile: AdjustProfile,
+  jobIdOf: (groupId: string, sliceFrom: string) => string,
 ): PlannedPull[] {
-  return sliceRange(range).map((slice) => countryPull(app, `${jobIdPrefix}-${slice.from}`, slice, profile));
+  return sliceRange(range).flatMap((slice) =>
+    groupPulls(apps, "cohort_country", slice, profile, (groupId) => jobIdOf(groupId, slice.from)),
+  );
 }
 
-// The Cohort by country over T-7..T-0, once per UTC+7 hour: a lighter cadence than the 15 minute pulls, because the
-// country breakdown multiplies the rows Adjust returns. The hour in the job id keeps the quarter hour ticks from
-// enqueueing it more than once.
+// The Cohort by country over T-7..T-0, once per UTC+7 hour: a lighter cadence than the 15 minute cohort of mmp-today,
+// because the country breakdown multiplies the rows Adjust returns. The hour in the job id keeps a tick that runs twice
+// in one hour from enqueueing it more than once.
 export function planMmpHotCountry(apps: readonly AdjustTrackedApp[], now: Date): PlannedPull[] {
   const date = reportingDay(now);
   const range = { from: addDays(date, -MMP_HOT_DEPTH_DAYS), to: date };
   const hour = reportingHourBucket(now);
-  return apps.map((app) =>
-    countryPull(app, `adjust-mmp-hot-${idPart(app.appToken)}-cohort_country-${hour}`, range, "mmp_hot"),
+  return groupPulls(
+    apps,
+    "cohort_country",
+    range,
+    "mmp_hot",
+    (groupId) => `adjust-mmp-hot-${groupId}-cohort_country-${hour}`,
   );
 }
 
@@ -181,13 +255,11 @@ export function planCohortMaturityCountry(
   }
   const batchDate = reportingDay(now);
   const range = { from: addDays(batchDate, -maxWindowDays), to: addDays(batchDate, -MATURITY_START_DAYS) };
-  return apps.flatMap((app) =>
-    countryPulls(
-      app,
-      `adjust-cohort-maturity-${idPart(app.appToken)}-cohort_country-${batchDate}`,
-      range,
-      "cohort_maturity",
-    ),
+  return countryPulls(
+    apps,
+    range,
+    "cohort_maturity",
+    (groupId, sliceFrom) => `adjust-cohort-maturity-${groupId}-cohort_country-${batchDate}-${sliceFrom}`,
   );
 }
 
@@ -211,7 +283,10 @@ export function planCountryBackfill(
   now: Date,
 ): PlannedPull[] {
   const day = reportingDay(now);
-  return apps.flatMap((app) =>
-    countryPulls(app, `adjust-country-backfill-${idPart(app.appToken)}-${day}`, range, "backfill"),
+  return countryPulls(
+    apps,
+    range,
+    "backfill",
+    (groupId, sliceFrom) => `adjust-country-backfill-${groupId}-${day}-${sliceFrom}`,
   );
 }

@@ -2,6 +2,7 @@ import { loadEnv } from "@adintel/shared";
 import { z } from "zod";
 
 import { STABILIZATION_MAX_AGE_DAYS } from "../runtime/lookback";
+import { DEFAULT_DELIVERY_TODAY_EVERY_MS } from "../runtime/queue-registry";
 
 // The Gap detector watches every day the Hot and Stabilization tiers own, T-0..T-30 (FR-ING-07), so backfill starts on
 // the day before that window and never pulls a day a tier already pulls.
@@ -33,6 +34,12 @@ const schedulerEnvSchema = z.object({
   SCHEDULER_HOURLY_RETENTION_DAYS_GOOGLE: days(90, 365),
   // UNVERIFIED(SPK-003): TikTok stat_time_hour retention is unknown, 30 days is a conservative placeholder
   SCHEDULER_HOURLY_RETENTION_DAYS_TIKTOK: days(30, 365),
+  // The same setting the queue registry ticks delivery-today with; the scheduler reads it to find the first tick of
+  // an hour, which carries today's by-country pull.
+  DELIVERY_TODAY_EVERY_MS: z.preprocess(
+    blankAsUnset,
+    z.coerce.number().int().min(60_000).default(DEFAULT_DELIVERY_TODAY_EVERY_MS),
+  ),
 });
 
 export interface SchedulerConfig {
@@ -42,6 +49,7 @@ export interface SchedulerConfig {
   discoveryLookbackDays: number;
   defaultHourlyRetentionDays: number;
   hourlyRetentionByPlatform: Readonly<Record<string, number>>;
+  deliveryTodayEveryMs: number;
 }
 
 export function loadSchedulerConfig(source: Record<string, string | undefined> = process.env): SchedulerConfig {
@@ -57,6 +65,7 @@ export function loadSchedulerConfig(source: Record<string, string | undefined> =
       google: env.SCHEDULER_HOURLY_RETENTION_DAYS_GOOGLE,
       tiktok: env.SCHEDULER_HOURLY_RETENTION_DAYS_TIKTOK,
     },
+    deliveryTodayEveryMs: env.DELIVERY_TODAY_EVERY_MS,
   };
 }
 

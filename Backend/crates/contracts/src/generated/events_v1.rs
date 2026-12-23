@@ -20,7 +20,8 @@ crate::runtime::string_enum! {
     }
 }
 
-/// Workers finished a cohort-maturity or mmp-hot batch; data-core runs rollup, Evaluation and Lift for these apps.
+/// Workers finished a batch on the cohort-maturity queue (the 02:00 run, or one started for newly matched Adjust
+/// tokens); data-core runs rollup, Evaluation and Lift for these apps.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self", deny_unknown_fields)]
 pub struct CohortBatchCompleted {

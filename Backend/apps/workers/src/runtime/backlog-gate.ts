@@ -26,6 +26,8 @@ export interface LaneInput {
 
 export function laneOf(input: LaneInput, nowMs: number): PullLane {
   if (BULK_QUEUES.has(input.queue)) return "bulk";
+  // mmp-today reads T-7..T-0 once an hour in the same call as today: holding that call back would hold today too.
+  if (input.queue === "mmp-today") return "fresh";
   const age = daysBetween(input.date, reportingDateOf(nowMs));
   if (input.queue === "delivery-today" && input.kind === "delivery") return "fresh";
   if (input.queue === "delivery-hot" && input.kind === "delivery") {

@@ -28,10 +28,11 @@ export interface SchedulerHost {
   close(): Promise<void>;
 }
 
-// Queues that only the scheduler serves: nothing else listens on them, so the host starts their worker. The tier queues
+// Queues that only the scheduler serves (gap recovery, account discovery, the nightly reconciliation and the reconcile
+// requests from Data Health): nothing else listens on them, so the host starts their worker. The tier queues
 // (delivery-hot, delivery-stabilize, structure-sync) and backfill also carry the pull jobs of the pullers, and a queue
 // has one worker, so the pullers start those with `scheduler.queueHandlers(queue, pullHandlers)` (ING-003..005).
-const SCHEDULER_ONLY_QUEUES = ["gap-recovery", "account-discovery"] as const;
+const SCHEDULER_ONLY_QUEUES = ["gap-recovery", "account-discovery", "reconciliation", "reconcile-requests"] as const;
 
 // The scheduler on top of the worker runtime: its Postgres store, the BullMQ job sink and the config. start() starts
 // the workers of the scheduler-only queues and, with DATABASE_URL, listens for Ad Accounts that start being tracked so

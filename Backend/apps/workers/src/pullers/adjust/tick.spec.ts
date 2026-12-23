@@ -7,7 +7,7 @@ import {
   RecordingBatchEnqueuer,
   RecordingPullEnqueuer,
 } from "./testing/support";
-import { createCohortMaturityTick, createMmpHotTick } from "./tick";
+import { createCohortMaturityTick, createMmpHotTick, createMmpTodayTick } from "./tick";
 
 import type { AdjustTrackedApp } from "./plan";
 
@@ -17,30 +17,51 @@ const APPS: AdjustTrackedApp[] = [
 ];
 const NOW = new Date("2026-12-12T19:00:00Z");
 
-describe("createMmpHotTick", () => {
-  it("enqueues the T-7..T-0 pulls of every mapped app", async () => {
+describe("createMmpTodayTick", () => {
+  it("enqueues the T-7..T-0 cohort of every mapped app on the first tick of an hour", async () => {
     const pulls = new RecordingPullEnqueuer();
-    const tick = createMmpHotTick({
+    const tick = createMmpTodayTick({
       apps: new MemoryApps(APPS),
       credentials: new MemoryCredentials(),
       pulls,
       clock: () => NOW,
     });
-    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 5 });
+    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 1 });
     expect(pulls.enqueued).toHaveLength(1);
-    expect(pulls.enqueued[0]?.map((pull) => [pull.data.accountId, pull.data.kind])).toEqual([
-      [ANDROID_TOKEN, "cohort"],
-      [IOS_TOKEN, "cohort"],
-      [IOS_TOKEN, "skan"],
-      [ANDROID_TOKEN, "cohort_country"],
-      [IOS_TOKEN, "cohort_country"],
+    expect(pulls.enqueued[0]?.map((pull) => [pull.data.kind, pull.data.accountIds])).toEqual([
+      ["cohort", [ANDROID_TOKEN, IOS_TOKEN].sort()],
     ]);
     expect(pulls.enqueued[0]?.[0]?.data).toMatchObject({ fromDate: "2026-12-06", date: "2026-12-13" });
   });
 
+  it("enqueues today's cohort only on the other ticks of the hour", async () => {
+    const pulls = new RecordingPullEnqueuer();
+    const tick = createMmpTodayTick({
+      apps: new MemoryApps(APPS),
+      credentials: new MemoryCredentials(),
+      pulls,
+      clock: () => new Date(NOW.getTime() + 15 * 60_000),
+    });
+    await tick();
+    expect(pulls.enqueued[0]?.[0]?.data).toMatchObject({ kind: "cohort", fromDate: "2026-12-13", date: "2026-12-13" });
+  });
+
+  it("reads T-7..T-0 when the tick scheduled on the hour runs late, today only for a tick added by hand", async () => {
+    const pulls = new RecordingPullEnqueuer();
+    const tick = createMmpTodayTick({
+      apps: new MemoryApps(APPS),
+      credentials: new MemoryCredentials(),
+      pulls,
+      clock: () => new Date(NOW.getTime() + 17 * 60_000),
+    });
+    await tick({ id: `repeat:mmp-today-schedule:${String(NOW.getTime())}`, repeatJobKey: "mmp-today-schedule" });
+    await tick({ id: "by-hand" });
+    expect(pulls.enqueued.map((batch) => batch[0]?.data.fromDate)).toEqual(["2026-12-06", "2026-12-13"]);
+  });
+
   it("does nothing when no app has an Adjust token", async () => {
     const pulls = new RecordingPullEnqueuer();
-    const tick = createMmpHotTick({ apps: new MemoryApps([]), credentials: new MemoryCredentials(), pulls });
+    const tick = createMmpTodayTick({ apps: new MemoryApps([]), credentials: new MemoryCredentials(), pulls });
     expect(await tick()).toEqual({ status: "skipped", reason: "no-apps" });
     expect(pulls.enqueued).toEqual([]);
   });
@@ -49,7 +70,7 @@ describe("createMmpHotTick", () => {
     const pulls = new RecordingPullEnqueuer();
     const apps = new MemoryApps([]);
     const synced: string[] = [];
-    const tick = createMmpHotTick({
+    const tick = createMmpTodayTick({
       apps,
       credentials: new MemoryCredentials("api-token"),
       pulls,
@@ -60,14 +81,14 @@ describe("createMmpHotTick", () => {
       },
       clock: () => NOW,
     });
-    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 5 });
+    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 1 });
     expect(synced).toEqual(["api-token"]);
   });
 
   it("starts Cohort Maturity once its pulls are queued when the token matching found a new token", async () => {
     const order: string[] = [];
     const pulls = { enqueue: () => Promise.resolve(void order.push("pulls")) };
-    const tick = createMmpHotTick({
+    const tick = createMmpTodayTick({
       apps: new MemoryApps(APPS),
       credentials: new MemoryCredentials("api-token"),
       pulls,
@@ -75,14 +96,14 @@ describe("createMmpHotTick", () => {
       onTokensMatched: () => Promise.resolve(void order.push("cohort-maturity")),
       clock: () => NOW,
     });
-    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 5 });
+    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 1 });
     expect(order).toEqual(["pulls", "cohort-maturity"]);
   });
 
   it("starts Cohort Maturity for the Apps an admin typed a token for, and serves each signal once", async () => {
     const onTokensMatched = jest.fn<Promise<void>, [readonly string[]]>(() => Promise.resolve());
     const signal = new MemoryTokenSignal([IOS_APP_ID, IOS_APP_ID]);
-    const tick = createMmpHotTick({
+    const tick = createMmpTodayTick({
       apps: new MemoryApps(APPS),
       credentials: new MemoryCredentials("api-token"),
       pulls: new RecordingPullEnqueuer(),
@@ -98,7 +119,7 @@ describe("createMmpHotTick", () => {
 
   it("keeps the signal while there is no Adjust credential", async () => {
     const signal = new MemoryTokenSignal([IOS_APP_ID]);
-    const tick = createMmpHotTick({
+    const tick = createMmpTodayTick({
       apps: new MemoryApps(APPS),
       credentials: new MemoryCredentials(null),
       pulls: new RecordingPullEnqueuer(),
@@ -117,7 +138,7 @@ describe("createMmpHotTick", () => {
     ] as const;
     for (const outcome of outcomes) {
       const onTokensMatched = jest.fn(() => Promise.resolve());
-      const tick = createMmpHotTick({
+      const tick = createMmpTodayTick({
         apps: new MemoryApps(APPS),
         credentials: new MemoryCredentials("api-token"),
         pulls: new RecordingPullEnqueuer(),
@@ -132,7 +153,7 @@ describe("createMmpHotTick", () => {
 
   it("does not match tokens without an Adjust credential", async () => {
     const syncApps = jest.fn(() => Promise.resolve(undefined));
-    const tick = createMmpHotTick({
+    const tick = createMmpTodayTick({
       apps: new MemoryApps(APPS),
       credentials: new MemoryCredentials(null),
       pulls: new RecordingPullEnqueuer(),
@@ -144,14 +165,37 @@ describe("createMmpHotTick", () => {
 
   it("does nothing while the Adjust credential is missing or marked as failed", async () => {
     const pulls = new RecordingPullEnqueuer();
-    const tick = createMmpHotTick({ apps: new MemoryApps(APPS), credentials: new MemoryCredentials(null), pulls });
+    const tick = createMmpTodayTick({ apps: new MemoryApps(APPS), credentials: new MemoryCredentials(null), pulls });
     expect(await tick()).toEqual({ status: "skipped", reason: "no-credential" });
     expect(pulls.enqueued).toEqual([]);
   });
 });
 
+describe("createMmpHotTick", () => {
+  it("enqueues SKAN and the by-country pulls, and never matches tokens", async () => {
+    const pulls = new RecordingPullEnqueuer();
+    const tick = createMmpHotTick({
+      apps: new MemoryApps(APPS),
+      credentials: new MemoryCredentials("api-token"),
+      pulls,
+      clock: () => NOW,
+    });
+    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 3 });
+    expect(pulls.enqueued[0]?.map((pull) => pull.data.kind)).toEqual(["skan", "cohort_country", "cohort_country"]);
+  });
+
+  it("does nothing without apps or without an Adjust credential", async () => {
+    const pulls = new RecordingPullEnqueuer();
+    const make = (apps: AdjustTrackedApp[], token: string | null) =>
+      createMmpHotTick({ apps: new MemoryApps(apps), credentials: new MemoryCredentials(token), pulls });
+    expect(await make([], "t")()).toEqual({ status: "skipped", reason: "no-apps" });
+    expect(await make(APPS, null)()).toEqual({ status: "skipped", reason: "no-credential" });
+    expect(pulls.enqueued).toEqual([]);
+  });
+});
+
 describe("createCohortMaturityTick", () => {
-  it("enqueues one batch with a cohort pull per app for T-8..D_max", async () => {
+  it("enqueues one batch with a cohort pull per app group for T-8..D_max, listing every app", async () => {
     const batches = new RecordingBatchEnqueuer();
     const tick = createCohortMaturityTick({
       apps: new MemoryApps(APPS),
@@ -160,10 +204,11 @@ describe("createCohortMaturityTick", () => {
       maxWindowDays: 60,
       clock: () => NOW,
     });
-    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 2, batchDate: "2026-12-13" });
+    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 1, batchDate: "2026-12-13" });
     const plan = batches.plans[0];
     expect(plan?.installDates).toEqual({ from: "2026-10-14", to: "2026-12-05" });
-    expect(plan?.pulls.map((pull) => pull.data.accountId)).toEqual([ANDROID_TOKEN, IOS_TOKEN]);
+    expect(plan?.pulls.map((pull) => pull.data.accountIds)).toEqual([[ANDROID_TOKEN, IOS_TOKEN]]);
+    expect(plan?.apps.map((app) => app.appToken)).toEqual([ANDROID_TOKEN, IOS_TOKEN]);
   });
 
   it("uses 60 days as D_max when none is configured", async () => {
@@ -227,7 +272,8 @@ describe("createCohortMaturityTick for Apps with a new token", () => {
     const own = batches.plans[1];
     expect(own?.apps).toEqual([{ appId: IOS_APP_ID, appToken: IOS_TOKEN }]);
     expect(own?.parentJobId).not.toBe(batches.plans[0]?.parentJobId);
-    expect(own?.pulls[0]?.jobId).not.toBe(batches.plans[0]?.pulls[1]?.jobId);
+    expect(own?.pulls.map((pull) => pull.data.accountIds)).toEqual([[IOS_TOKEN]]);
+    expect(batches.plans[0]?.pulls.some((pull) => pull.jobId === own?.pulls[0]?.jobId)).toBe(false);
   });
 
   it("skips when none of the named Apps has a token", async () => {
@@ -259,12 +305,13 @@ describe("createCohortMaturityTick by country", () => {
       clock: () => NOW,
     });
 
-    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 2, batchDate: "2026-12-13" });
+    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 1, batchDate: "2026-12-13" });
     expect(batches.plans[0]?.pulls.every((pull) => pull.data.kind === "cohort")).toBe(true);
+    // Newest slice first for every app group, then the older slice: the recent install days land first.
     expect(pulls.enqueued.flat().map((pull) => [pull.data.accountId, pull.data.profile, pull.data.fromDate])).toEqual([
       [ANDROID_TOKEN, "cohort_maturity", "2026-11-22"],
-      [ANDROID_TOKEN, "cohort_maturity", "2026-11-13"],
       [IOS_TOKEN, "cohort_maturity", "2026-11-22"],
+      [ANDROID_TOKEN, "cohort_maturity", "2026-11-13"],
       [IOS_TOKEN, "cohort_maturity", "2026-11-13"],
       [IOS_TOKEN, "backfill", "2026-10-30"],
       [IOS_TOKEN, "backfill", "2026-10-16"],

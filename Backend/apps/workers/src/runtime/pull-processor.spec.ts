@@ -409,6 +409,40 @@ describeRedis("pull processor on BullMQ", () => {
     expect(await redis.xlen(stream)).toBe(0);
   });
 
+  it("lets a job that names its accounts ingest for each of them and for nothing else", async () => {
+    const group = uniqueName("apps");
+    const members = [uniqueName("tok"), uniqueName("tok")];
+    start(async (job, ctx) => {
+      for (const accountId of String(job.target).split(",")) {
+        await ctx.ingest({
+          source: "adjust",
+          accountId,
+          kind: "cohort",
+          reportingDate: job.date,
+          hours: [],
+          hourlyUnavailable: false,
+          fxProvisional: false,
+          payload: `{"rows":["${accountId}"]}`,
+        });
+      }
+    });
+    const queue = registry.queue(QUEUE);
+    const jobData = (target: string) => ({
+      ...data(group, { platform: "adjust", kind: "cohort", target }),
+      accountIds: members,
+    });
+    const allowed = await queue.add("pull", jobData(members.join(",")));
+    const asGroup = await queue.add("pull", jobData(group));
+    const outsider = await queue.add("pull", jobData(uniqueName("tok")));
+    await settle(3);
+
+    expect((await queue.getJob(allowed.id ?? ""))?.finishedOn).toBeDefined();
+    expect((await queue.getJob(allowed.id ?? ""))?.failedReason).toBeUndefined();
+    expect((await queue.getJob(asGroup.id ?? ""))?.failedReason).toMatch(/cannot ingest adjust\//);
+    expect((await queue.getJob(outsider.id ?? ""))?.failedReason).toMatch(/cannot ingest adjust\//);
+    expect(await redis.xlen(stream)).toBe(2);
+  });
+
   it("does not write or publish once the pull lock was lost to another owner", async () => {
     const account = uniqueName("act");
     const key = pullLockKey({ platform: "meta", accountId: account, date: "2026-12-12", kind: "delivery" });

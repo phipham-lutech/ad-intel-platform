@@ -6,9 +6,10 @@ import { guardPullHandlers } from "./credential-guard";
 import { runAccountDiscovery, type AccountDiscoverySources, type DiscoveryReport } from "./discovery";
 import { runGapRecovery, type GapRecoveryReport } from "./gap-recovery";
 import { structureJob } from "./pull-jobs";
-import { runReconciliation, type ReconcileReport } from "./reconcile";
+import { recordReconcileRun, runReconciliation, type ReconcileReport } from "./reconcile";
 import { reportingDateOf } from "./reporting-time";
 import { hotAgesAt, planTierJobs, tierCarriesCountry, type TierQueue } from "./tiers";
+import { scheduledAtOf } from "../runtime/scheduled-at";
 
 import type { SchedulerConfig } from "./config";
 import type { JobSink } from "./pull-jobs";
@@ -20,11 +21,7 @@ import type { QueueWorkerHandlers } from "../runtime/worker-runtime";
 export const PLAN_JOB_NAME = "plan";
 
 export type SchedulerTickQueue =
-  | TierQueue
-  | "gap-recovery"
-  | "account-discovery"
-  | "reconciliation"
-  | "reconcile-requests";
+  TierQueue | "gap-recovery" | "account-discovery" | "reconciliation" | "reconcile-requests";
 
 const TICK_QUEUES: readonly QueueName[] = [
   "delivery-today",
@@ -59,13 +56,15 @@ export interface GapTickReport {
 export interface Scheduler {
   tick(queue: SchedulerTickQueue): Processor;
   queueHandlers(queue: QueueName, pull?: PullHandler<unknown> | PlatformPullHandlers<unknown>): QueueWorkerHandlers;
-  runTier(queue: TierQueue): Promise<TierReport>;
-  // Pulls the structure of one Ad Account that has just started being tracked, ahead of the hourly tick.
+  // `scheduledAtMs` is the slot the tick was due for (see scheduledAtOf); without it the tick counts as due now.
+  runTier(queue: TierQueue, scheduledAtMs?: number): Promise<TierReport>;
+  // Pulls the structure and today's delivery (and by-country where the platform has it) of one Ad Account that has
+  // just started being tracked, ahead of the ticks.
   runAccountTracked(adAccountId: string): Promise<TierReport>;
   runGapRecovery(): Promise<GapTickReport>;
   runBackfill(adAccountId?: string): Promise<BackfillReport>;
   runDiscovery(): Promise<DiscoveryReport>;
-  runReconcile(): Promise<ReconcileReport>;
+  runReconcile(adAccountId?: string): Promise<ReconcileReport>;
 }
 
 function isTickQueue(queue: QueueName): queue is SchedulerTickQueue {
@@ -76,12 +75,15 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
   const now = deps.now ?? Date.now;
   const gapDeps = { store: deps.store, sink: deps.sink, config: deps.config, now };
 
-  const runTier = async (queue: TierQueue): Promise<TierReport> => {
+  // The windows (first tick of the hour, of 4 hours) follow the slot the tick was scheduled for, so a tick that starts
+  // late does not lose them; the reporting day follows the clock, so a tick late past midnight pulls the new today.
+  const runTier = async (queue: TierQueue, scheduledAtMs?: number): Promise<TierReport> => {
     const accounts = await deps.store.trackedAccounts();
     const nowMs = now();
+    const slotMs = scheduledAtMs ?? nowMs;
     const jobs = planTierJobs(queue, accounts, reportingDateOf(nowMs), {
-      country: tierCarriesCountry(queue, nowMs),
-      ...(queue === "delivery-hot" ? { ages: hotAgesAt(nowMs) } : {}),
+      country: tierCarriesCountry(queue, slotMs, deps.config.deliveryTodayEveryMs, nowMs),
+      ...(queue === "delivery-hot" ? { ages: hotAgesAt(slotMs, nowMs) } : {}),
       ...(queue === "delivery-today" ? { ages: [0] } : {}),
     });
     if (jobs.length > 0) {
@@ -97,8 +99,15 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     if (account === null) {
       return { jobs: 0 };
     }
-    await deps.sink.enqueue([structureJob(account, reportingDateOf(now()))]);
-    return { jobs: 1 };
+    const today = reportingDateOf(now());
+    // Structure first, then today's delivery with the same dedupe ids as the delivery-today tick, so a tick that runs
+    // at the same moment adds nothing.
+    const jobs = [
+      structureJob(account, today),
+      ...planTierJobs("delivery-today", [account], today, { country: true, ages: [0] }),
+    ];
+    await deps.sink.enqueue(jobs);
+    return { jobs: jobs.length };
   };
 
   const runBackfill = (adAccountId?: string): Promise<BackfillReport> =>
@@ -109,8 +118,12 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     backfill: await runBackfill(),
   });
 
-  const runReconcile = (): Promise<ReconcileReport> =>
-    runReconciliation({ store: deps.store, sink: deps.sink, config: deps.config, now: now });
+  const runReconcile = async (adAccountId?: string): Promise<ReconcileReport> => {
+    const reconcileDeps = { store: deps.store, sink: deps.sink, config: deps.config, now };
+    const report = await runReconciliation(reconcileDeps, adAccountId);
+    await recordReconcileRun(deps.store, report);
+    return report;
+  };
 
   // Takes one request the API queued from Data Health and runs it. The row is marked done or failed either way, so a
   // failing run never stays queued and blocks the next click.
@@ -118,7 +131,8 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     const request = await deps.store.claimReconcileRequest();
     if (request === null) return { status: "idle" };
     try {
-      const report = await runReconciliation({ store: deps.store, sink: deps.sink, config: deps.config, now });
+      // A request without an Ad Account reconciles every tracked one.
+      const report = await runReconcile(request.adAccountId ?? undefined);
       await deps.store.finishReconcileRequest(request.id, "done", null);
       return report;
     } catch (error) {
@@ -138,11 +152,11 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       case "account-discovery":
         return runDiscovery;
       case "reconciliation":
-        return runReconcile;
+        return () => runReconcile();
       case "reconcile-requests":
         return runQueuedReconcile;
       default:
-        return () => runTier(queue);
+        return (job) => runTier(queue, scheduledAtOf(job, now()));
     }
   };
 

@@ -10,7 +10,11 @@ import type { Job } from "bullmq";
 const NOW = Date.parse("2026-12-13T10:20:00+07:00");
 const ACCOUNT_ID = "5b2f8f4e-0f3c-4c1e-9d3f-111111111111";
 
-function setup(): { store: MemorySchedulerStore; sink: MemoryJobSink; scheduler: ReturnType<typeof createScheduler> } {
+function setup(now: number = NOW): {
+  store: MemorySchedulerStore;
+  sink: MemoryJobSink;
+  scheduler: ReturnType<typeof createScheduler>;
+} {
   const store = new MemorySchedulerStore();
   store.addCredential("cred-1", "meta");
   store.addAccount({
@@ -26,13 +30,20 @@ function setup(): { store: MemorySchedulerStore; sink: MemoryJobSink; scheduler:
     sink,
     config: loadSchedulerConfig({ SCHEDULER_BACKFILL_DAYS: "35" }),
     sources: {},
-    now: () => NOW,
+    now: () => now,
   });
   return { store, sink, scheduler };
 }
 
 function tickJob(queue: string): Job {
   return { name: TICK_JOB_NAME, data: { queue }, id: "1", queueName: queue } as unknown as Job;
+}
+
+// A tick BullMQ's job scheduler created for the slot `scheduledIso`.
+function scheduledTickJob(queue: string, scheduledIso: string): Job {
+  const repeatJobKey = `${queue}-schedule`;
+  const id = `repeat:${repeatJobKey}:${String(Date.parse(scheduledIso))}`;
+  return { name: TICK_JOB_NAME, data: { queue }, id, repeatJobKey, queueName: queue } as unknown as Job;
 }
 
 const context = {} as PullContext;
@@ -42,8 +53,11 @@ describe("createScheduler ticks", () => {
     const sink = new MemoryJobSink();
     const { store } = setup();
     const scheduler = createScheduler({ store, sink, config: loadSchedulerConfig({}), now: () => Date.parse(iso) });
-    return { sink, tick: () => scheduler.tick(queue)(tickJob(queue)) };
+    return { sink, scheduler, queue, tick: () => scheduler.tick(queue)(tickJob(queue)) };
   }
+
+  const scheduledRun = (run: ReturnType<typeof hotAt>, scheduledIso: string) =>
+    run.scheduler.tick(run.queue)(scheduledTickJob(run.queue, scheduledIso));
 
   const delivery = (jobs: readonly { data: { kind: string; date: string } }[]) =>
     jobs.filter((job) => job.data.kind === "delivery").map((job) => job.data.date);
@@ -75,6 +89,15 @@ describe("createScheduler ticks", () => {
     ]);
   });
 
+  it("delivery-hot tick scheduled at the start of the 4 hours still adds T-2..T-7 when it runs late", async () => {
+    const run = hotAt("2026-12-13T19:25:00+07:00");
+    await scheduledRun(run, "2026-12-13T19:00:00+07:00");
+    expect(delivery(run.sink.jobs)).toHaveLength(7);
+    const next = hotAt("2026-12-13T20:25:00+07:00");
+    await scheduledRun(next, "2026-12-13T20:00:00+07:00");
+    expect(delivery(next.sink.jobs)).toEqual(["2026-12-12"]);
+  });
+
   it("delivery-stabilize tick pushes T-8..T-30", async () => {
     const { sink, scheduler } = setup();
     await scheduler.tick("delivery-stabilize")(tickJob("delivery-stabilize"));
@@ -85,15 +108,16 @@ describe("createScheduler ticks", () => {
     expect(country).toEqual(dates);
   });
 
-  it("delivery-hot tick adds the by-country pull for the same days on the first tick of an hour only", async () => {
+  it("delivery-hot tick adds the by-country pull for the same days on every hourly tick", async () => {
     const first = hotAt("2026-12-13T10:00:04+07:00");
     await first.tick();
     const country = first.sink.jobs.filter((job) => job.data.kind === "delivery_country");
     expect(country.map((job) => job.data.date)).toEqual(["2026-12-12"]);
     expect(country.every((job) => job.data.tier === "hot" && job.queue === "delivery-hot")).toBe(true);
-    const later = hotAt("2026-12-13T10:15:02+07:00");
+    const later = hotAt("2026-12-13T12:00:02+07:00");
     await later.tick();
-    expect(later.sink.jobs.some((job) => job.data.kind === "delivery_country")).toBe(false);
+    const laterCountry = later.sink.jobs.filter((job) => job.data.kind === "delivery_country");
+    expect(laterCountry.map((job) => job.data.date)).toEqual(["2026-12-12"]);
   });
 
   it("structure-sync tick pushes one structure job", async () => {
@@ -182,6 +206,7 @@ describe("createScheduler queue handlers", () => {
     const names: QueueName[] = [
       "fx-daily",
       "cohort-maturity",
+      "mmp-today",
       "mmp-hot",
       "enrichment-sync",
       "ai-attributes",
@@ -194,18 +219,48 @@ describe("createScheduler queue handlers", () => {
   });
 });
 
+describe("createScheduler delivery-today by country", () => {
+  it("pulls today's by-country breakdown on the first tick of an hour only", async () => {
+    const onHour = setup(Date.parse("2026-12-13T10:00:00+07:00"));
+    await onHour.scheduler.runTier("delivery-today");
+    expect(onHour.sink.jobs.map((job) => job.data.kind)).toEqual(["delivery", "delivery_country"]);
+
+    const later = setup(Date.parse("2026-12-13T10:20:00+07:00"));
+    await later.scheduler.runTier("delivery-today");
+    expect(later.sink.jobs.map((job) => job.data.kind)).toEqual(["delivery"]);
+  });
+
+  it("still pulls by-country when the tick scheduled on the hour runs late", async () => {
+    const late = setup(Date.parse("2026-12-13T10:20:00+07:00"));
+    await late.scheduler.tick("delivery-today")(scheduledTickJob("delivery-today", "2026-12-13T10:00:00+07:00"));
+    expect(late.sink.jobs.map((job) => job.data.kind)).toEqual(["delivery", "delivery_country"]);
+
+    const quarterPast = setup(Date.parse("2026-12-13T10:20:00+07:00"));
+    await quarterPast.scheduler.tick("delivery-today")(scheduledTickJob("delivery-today", "2026-12-13T10:15:00+07:00"));
+    expect(quarterPast.sink.jobs.map((job) => job.data.kind)).toEqual(["delivery"]);
+  });
+
+  it("dates the pull by the time the tick ran, so a tick late past midnight pulls the new today", async () => {
+    const late = setup(Date.parse("2026-12-14T00:05:00+07:00"));
+    await late.scheduler.tick("delivery-today")(scheduledTickJob("delivery-today", "2026-12-13T23:45:00+07:00"));
+    expect(late.sink.jobs.map((job) => [job.data.kind, job.data.date])).toEqual([
+      ["delivery", "2026-12-14"],
+      ["delivery_country", "2026-12-14"],
+    ]);
+  });
+});
+
 describe("createScheduler runAccountTracked", () => {
-  it("pulls the structure of a newly tracked Ad Account for today, ahead of the hourly tick", async () => {
+  it("pulls the structure and today's delivery of a newly tracked Ad Account, ahead of the ticks", async () => {
     const { sink, scheduler } = setup();
 
-    expect(await scheduler.runAccountTracked(ACCOUNT_ID)).toEqual({ jobs: 1 });
-    expect(sink.jobs).toEqual([
-      {
-        queue: "structure-sync",
-        data: { platform: "meta", accountId: "act_101", date: "2026-12-13", kind: "structure" },
-        dedupeId: "structure|meta|act_101|structure|2026-12-13",
-      },
+    expect(await scheduler.runAccountTracked(ACCOUNT_ID)).toEqual({ jobs: 3 });
+    expect(sink.jobs.map((job) => [job.queue, job.data.kind, job.data.date])).toEqual([
+      ["structure-sync", "structure", "2026-12-13"],
+      ["delivery-today", "delivery", "2026-12-13"],
+      ["delivery-today", "delivery_country", "2026-12-13"],
     ]);
+    expect(sink.jobs[1]?.dedupeId).toBe("hot|meta|act_101|delivery|2026-12-13");
   });
 
   it("pulls nothing for an account that is not tracked, has no active credential or does not exist", async () => {
@@ -222,5 +277,61 @@ describe("createScheduler runAccountTracked", () => {
     expect(await scheduler.runAccountTracked(untracked)).toEqual({ jobs: 0 });
     expect(await scheduler.runAccountTracked("5b2f8f4e-0f3c-4c1e-9d3f-333333333333")).toEqual({ jobs: 0 });
     expect(sink.jobs).toEqual([]);
+  });
+});
+
+describe("createScheduler reconciliation runs", () => {
+  it("records the nightly run with the window it re-pulled", async () => {
+    const { store, sink, scheduler } = setup();
+    await scheduler.tick("reconciliation")(tickJob("reconciliation"));
+    expect(store.reconciliations).toEqual([
+      {
+        windowFrom: "2026-12-06",
+        windowTo: "2026-12-12",
+        compared: sink.jobs.length,
+        changed: 0,
+        skipped: 0,
+        maxDelta: "0",
+      },
+    ]);
+  });
+
+  it("records a run for a request queued from Data Health and marks the request done", async () => {
+    const { store, scheduler } = setup();
+    store.reconcileRequests.push({ id: "req-1", adAccountId: null, status: "queued", error: null });
+    await scheduler.tick("reconcile-requests")(tickJob("reconcile-requests"));
+    expect(store.reconciliations).toHaveLength(1);
+    expect(store.reconcileRequests[0]).toMatchObject({ status: "done", error: null });
+  });
+
+  it("records no run when nothing is queued", async () => {
+    const { store, scheduler } = setup();
+    await scheduler.tick("reconcile-requests")(tickJob("reconcile-requests"));
+    expect(store.reconciliations).toEqual([]);
+  });
+
+  it("records no run for a pass that failed, and keeps the error on the request", async () => {
+    const { store, scheduler } = setup();
+    store.suspectHours = () => Promise.reject(new Error("db down"));
+    store.reconcileRequests.push({ id: "req-1", adAccountId: null, status: "queued", error: null });
+    await expect(scheduler.tick("reconcile-requests")(tickJob("reconcile-requests"))).rejects.toThrow("db down");
+    await expect(scheduler.tick("reconciliation")(tickJob("reconciliation"))).rejects.toThrow("db down");
+    expect(store.reconciliations).toEqual([]);
+    expect(store.reconcileRequests[0]).toMatchObject({ status: "failed", error: "db down" });
+  });
+
+  it("reconciles only the Ad Account a queued request names", async () => {
+    const { store, sink, scheduler } = setup();
+    store.addAccount({
+      id: "5b2f8f4e-0f3c-4c1e-9d3f-222222222222",
+      platform: "meta",
+      externalId: "act_202",
+      isTracked: true,
+      credentialId: "cred-1",
+    });
+    store.reconcileRequests.push({ id: "req-1", adAccountId: ACCOUNT_ID, status: "queued", error: null });
+    await scheduler.tick("reconcile-requests")(tickJob("reconcile-requests"));
+    expect([...new Set(sink.jobs.map((job) => job.data.accountId))]).toEqual(["act_101"]);
+    expect(store.reconcileRequests[0]).toMatchObject({ status: "done" });
   });
 });

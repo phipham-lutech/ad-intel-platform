@@ -32,8 +32,8 @@ describe("createSchedulerHost", () => {
     const workers = await host.start();
 
     expect(synced).toEqual([]);
-    expect(started.sort()).toEqual(["account-discovery", "gap-recovery"]);
-    expect(workers).toHaveLength(2);
+    expect(started.sort()).toEqual(["account-discovery", "gap-recovery", "reconcile-requests", "reconciliation"]);
+    expect(workers).toHaveLength(4);
     await host.close();
   });
 

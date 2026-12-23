@@ -40,9 +40,11 @@ describe("IngestionMetrics", () => {
   });
 
   it("maps queue names to tiers", () => {
+    expect(IngestionMetrics.tierOfQueue("delivery-today")).toBe("hot");
     expect(IngestionMetrics.tierOfQueue("delivery-hot")).toBe("hot");
     expect(IngestionMetrics.tierOfQueue("delivery-stabilize")).toBe("stabilization");
     expect(IngestionMetrics.tierOfQueue("cohort-maturity")).toBe("cohort_maturity");
+    expect(IngestionMetrics.tierOfQueue("mmp-today")).toBe("mmp_hot");
     expect(IngestionMetrics.tierOfQueue("mmp-hot")).toBe("mmp_hot");
     expect(IngestionMetrics.tierOfQueue("fx-daily")).toBeNull();
   });

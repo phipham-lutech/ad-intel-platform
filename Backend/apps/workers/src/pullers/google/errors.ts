@@ -27,9 +27,8 @@ export class GoogleRequestError extends GoogleStopError {
     readonly httpStatus: number | null,
     detail?: string,
   ) {
-    super(
-      `google ads request failed: ${reason}${httpStatus === null ? "" : ` (HTTP ${String(httpStatus)})`}${detail ? ` — ${detail}` : ""}`,
-    );
+    const status = httpStatus === null ? "" : ` (HTTP ${String(httpStatus)})`;
+    super(`google ads request failed: ${reason}${status}${detail ? ` — ${detail}` : ""}`);
   }
 }
 

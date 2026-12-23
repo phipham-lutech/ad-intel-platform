@@ -56,7 +56,8 @@ function harness(refuseIos = false): Harness {
     backoffBaseMs: 5,
   });
   const credentials = new MemoryCredentials();
-  const fetchMock = reportingFetch(refuseIos ? { [iosToken]: 400 } : {});
+  // The batch reads both apps in one call: refusing iOS fails that call too, then the app is asked for alone.
+  const fetchMock = reportingFetch(refuseIos ? { [`${androidToken},${iosToken}`]: 400, [iosToken]: 400 } : {});
   const pullers = startAdjustPullers({
     runtime,
     queuePrefix: prefix,
@@ -79,6 +80,13 @@ async function finished(queue: Queue, jobId: string): Promise<void> {
   );
 }
 
+async function drained(queue: Queue): Promise<void> {
+  await waitFor(async () => {
+    const counts = await queue.getJobCounts("active", "waiting", "delayed");
+    return counts.active === 0 && counts.waiting === 0 && counts.delayed === 0 ? true : undefined;
+  });
+}
+
 async function messages(runtime: WorkerRuntime, stream: string): Promise<IngestRaw[]> {
   const entries = await runtime.redis.xrange(stream, "-", "+");
   return entries.map(([, fields]) => IngestRaw.parse(JSON.parse(fields[1] ?? "null")));
@@ -87,6 +95,7 @@ async function messages(runtime: WorkerRuntime, stream: string): Promise<IngestR
 async function cleanup(h: Harness): Promise<void> {
   const digests = await h.runtime.redis.keys(`ingest:sha:adjust:${h.androidToken}:*`);
   digests.push(...(await h.runtime.redis.keys(`ingest:sha:adjust:${h.iosToken}:*`)));
+  digests.push(...(await h.runtime.redis.keys(`adjust:refused-app:*:${h.iosToken}`)));
   await h.runtime.redis.del(h.ingestStream, h.eventsStream, ...digests);
   await h.pullers.close();
   await h.runtime.close();
@@ -113,7 +122,7 @@ describeRedis("adjust pullers on Redis", () => {
     expect(ingested).toHaveLength(2 * 53);
     expect(new Set(ingested.map((message) => message.kind))).toEqual(new Set(["cohort"]));
     expect(new Set(ingested.map((message) => message.account_id))).toEqual(new Set([h.androidToken, h.iosToken]));
-    expect(h.fetchMock).toHaveBeenCalledTimes(2);
+    expect(h.fetchMock).toHaveBeenCalledTimes(1);
     await cleanup(h);
   }, 40_000);
 
@@ -130,7 +139,7 @@ describeRedis("adjust pullers on Redis", () => {
       reason: "already-planned",
     });
     expect(await h.runtime.redis.xlen(h.eventsStream)).toBe(1);
-    expect(h.fetchMock).toHaveBeenCalledTimes(2);
+    expect(h.fetchMock).toHaveBeenCalledTimes(1);
     await cleanup(h);
   }, 40_000);
 
@@ -145,21 +154,16 @@ describeRedis("adjust pullers on Redis", () => {
     expect(events).toHaveLength(1);
     const event = eventsV1.CohortBatchCompleted.parse(JSON.parse(events[0]?.[1][1] ?? "null"));
     expect(event.app_ids).toEqual([ANDROID_APP_ID]);
+    expect(h.fetchMock).toHaveBeenCalledTimes(3);
     await cleanup(h);
   }, 40_000);
 
-  it("the 15 minute mmp-hot run pulls T-7..T-0 including SKAN for iOS and emits no event", async () => {
+  it("the first mmp-today run of an hour reads the T-7..T-0 cohort of every app in one call, no event", async () => {
     const h = harness();
-    const queue = h.runtime.queue("mmp-hot");
-    const tick = await queue.add("tick", { queue: "mmp-hot" });
+    const queue = h.runtime.queue("mmp-today");
+    const tick = await queue.add("tick", { queue: "mmp-today" });
     await finished(queue, tick.id ?? "");
-    await waitFor(async () =>
-      (await queue.getJobCounts("active", "waiting", "delayed")).waiting === 0 ? true : undefined,
-    );
-    await waitFor(async () => {
-      const counts = await queue.getJobCounts("active", "waiting", "delayed");
-      return counts.active === 0 && counts.waiting === 0 && counts.delayed === 0 ? true : undefined;
-    });
+    await drained(queue);
 
     const ingested = await messages(h.runtime, h.ingestStream);
     const count = (account: string, kind: string): number =>
@@ -167,10 +171,27 @@ describeRedis("adjust pullers on Redis", () => {
     expect(count(h.androidToken, "cohort")).toBe(8);
     expect(count(h.androidToken, "active_ad_revenue")).toBe(8);
     expect(count(h.iosToken, "cohort")).toBe(8);
+    expect(ingested).toHaveLength(8 * 4);
+    expect(ingested.some((message) => message.kind === "skan" || message.kind === "cohort_country")).toBe(false);
+    expect(h.fetchMock).toHaveBeenCalledTimes(1);
+    expect(await h.runtime.redis.xlen(h.eventsStream)).toBe(0);
+    await cleanup(h);
+  }, 40_000);
+
+  it("the hourly mmp-hot run pulls SKAN for iOS and the cohort by country of every app over T-7..T-0", async () => {
+    const h = harness();
+    const queue = h.runtime.queue("mmp-hot");
+    const tick = await queue.add("tick", { queue: "mmp-hot" });
+    await finished(queue, tick.id ?? "");
+    await drained(queue);
+
+    const ingested = await messages(h.runtime, h.ingestStream);
+    const count = (account: string, kind: string): number =>
+      ingested.filter((message) => message.account_id === account && message.kind === kind).length;
     expect(count(h.iosToken, "skan")).toBe(8);
     expect(count(h.androidToken, "cohort_country")).toBe(8);
     expect(count(h.iosToken, "cohort_country")).toBe(8);
-    expect(ingested).toHaveLength(8 * 7);
+    expect(ingested).toHaveLength(8 * 3);
     expect(await h.runtime.redis.xlen(h.eventsStream)).toBe(0);
     await cleanup(h);
   }, 40_000);

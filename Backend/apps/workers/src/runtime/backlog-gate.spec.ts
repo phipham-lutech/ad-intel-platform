@@ -25,6 +25,13 @@ describe("laneOf", () => {
     expect(laneOf({ queue: "structure-sync", kind: "structure", date: "2026-12-22" }, NOW)).toBe("recent");
   });
 
+  it("puts every Adjust pull of mmp-today on the fresh lane, older days included", () => {
+    for (const date of ["2026-12-22", "2026-12-15"]) {
+      expect(laneOf({ queue: "mmp-today", kind: "cohort", date }, NOW)).toBe("fresh");
+    }
+    expect(laneOf({ queue: "mmp-hot", kind: "skan", date: "2026-12-22" }, NOW)).toBe("recent");
+  });
+
   it("reads the date in Asia/Ho_Chi_Minh, not in UTC", () => {
     const lateUtc = Date.UTC(2026, 11, 22, 20, 0, 0);
     expect(laneOf({ queue: "delivery-hot", kind: "delivery", date: "2026-12-22" }, lateUtc)).toBe("yesterday");
@@ -107,8 +114,7 @@ describeRedis("RedisGroupBacklog", () => {
     expect(await reader.backlog(stream, "data-core")).toBe(5);
 
     const read = (await redis.xreadgroup("GROUP", "data-core", "c1", "COUNT", 3, "STREAMS", stream, ">")) as
-      | [string, [string, string[]][]][]
-      | null;
+      [string, [string, string[]][]][] | null;
     const ids = (read?.[0]?.[1] ?? []).map(([id]) => id);
     expect(await reader.backlog(stream, "data-core")).toBe(5);
     await redis.xack(stream, "data-core", ...ids);

@@ -4,7 +4,8 @@ import { createBatchCompleteHandler } from "./batch-complete";
 import { BullBatchEnqueuer, BullPullEnqueuer } from "./bull-enqueuers";
 import { COHORT_BATCH_JOB_NAME } from "./plan";
 import { createAdjustPullHandler } from "./pull-handler";
-import { createCohortMaturityTick, createMmpHotTick } from "./tick";
+import { RedisAdjustRefusedApps } from "./redis-refused-apps";
+import { createCohortMaturityTick, createMmpHotTick, createMmpTodayTick } from "./tick";
 import { TICK_JOB_NAME } from "../../runtime/queue-registry";
 
 import type { AppSyncOutcome } from "./app-sync";
@@ -26,7 +27,7 @@ export interface AdjustPullerDeps {
   // Without it the cohort-maturity tick queues no by-country pull (T-8..D_max nor backfill).
   countryCoverage?: AdjustCountryCoverage;
   syncApps?: (apiToken: string) => Promise<AppSyncOutcome | undefined>;
-  // Apps whose token an admin typed: read on every mmp-hot tick, which then starts Cohort Maturity for them.
+  // Apps whose token an admin typed: read on every mmp-today tick, which then starts Cohort Maturity for them.
   pendingTokens?: AdjustTokenSignal;
   // Must match the prefix the runtime was created with, so the batch flow lands in the same queue keys.
   queuePrefix?: string;
@@ -38,18 +39,21 @@ export interface AdjustPullerDeps {
 }
 
 export interface AdjustPullers {
+  mmpToday: Worker;
   mmpHot: Worker;
   cohortMaturity: Worker;
   close(): Promise<void>;
 }
 
-// Starts the two Adjust queues of spec 8.2: `mmp-hot` (every 15 minutes, T-0..T-7) and `cohort-maturity` (02:00,
-// T-8..D_max, and once more as soon as mmp-hot matches a new Adjust app token). Each queue gets one worker that routes
-// the cron tick, the pulls and, on cohort-maturity, the batch completion.
+// Starts the three Adjust queues: `mmp-today` (every 15 minutes, the cohort of T-0, and of T-7..T-0 on the first tick
+// of an hour), `mmp-hot` (hourly, SKAN and the cohort by country of T-7..T-0) and `cohort-maturity` (02:00,
+// T-8..D_max, and once more as soon as mmp-today matches a new Adjust app token). Each queue gets one worker that
+// routes the tick, the pulls and, on cohort-maturity, the batch completion.
 export function startAdjustPullers(deps: AdjustPullerDeps): AdjustPullers {
   const pull = {
     adjust: createAdjustPullHandler({
       credentials: deps.credentials,
+      refusedApps: new RedisAdjustRefusedApps(deps.runtime.redis),
       ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),
       ...(deps.includeCreative === undefined ? {} : { includeCreative: deps.includeCreative }),
       ...(deps.rateLimitRetryMs === undefined ? {} : { rateLimitRetryMs: deps.rateLimitRetryMs }),
@@ -63,12 +67,12 @@ export function startAdjustPullers(deps: AdjustPullerDeps): AdjustPullers {
   });
   const cohortQueue = deps.runtime.queue("cohort-maturity");
 
-  const mmpHot = deps.runtime.startQueueWorker("mmp-hot", {
+  const mmpToday = deps.runtime.startQueueWorker("mmp-today", {
     pull,
-    tick: createMmpHotTick({
+    tick: createMmpTodayTick({
       apps: deps.apps,
       credentials: deps.credentials,
-      pulls: new BullPullEnqueuer(deps.runtime.queue("mmp-hot")),
+      pulls: new BullPullEnqueuer(deps.runtime.queue("mmp-today")),
       ...syncApps,
       ...clock,
       ...(deps.pendingTokens === undefined ? {} : { pendingTokens: deps.pendingTokens }),
@@ -79,6 +83,15 @@ export function startAdjustPullers(deps: AdjustPullerDeps): AdjustPullers {
           { jobId: `tokens-matched-${String(Date.now())}` },
         );
       },
+    }),
+  });
+  const mmpHot = deps.runtime.startQueueWorker("mmp-hot", {
+    pull,
+    tick: createMmpHotTick({
+      apps: deps.apps,
+      credentials: deps.credentials,
+      pulls: new BullPullEnqueuer(deps.runtime.queue("mmp-hot")),
+      ...clock,
     }),
   });
   const cohortMaturity = deps.runtime.startQueueWorker("cohort-maturity", {
@@ -96,5 +109,5 @@ export function startAdjustPullers(deps: AdjustPullerDeps): AdjustPullers {
     }),
     jobs: { [COHORT_BATCH_JOB_NAME]: createBatchCompleteHandler({ events: deps.events }) },
   });
-  return { mmpHot, cohortMaturity, close: () => flow.close() };
+  return { mmpToday, mmpHot, cohortMaturity, close: () => flow.close() };
 }
