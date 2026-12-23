@@ -61,11 +61,18 @@ mỗi job có `timeout-minutes` tối đa 15.
 | ----------------- | ------------------------------------------------------------------------------------ |
 | `commits`         | `scripts/ci-check-commits.sh`: commitlint và chặn dấu vết AI cho từng commit của PR  |
 | `repo-tooling`    | Prettier file gốc, `pnpm test:hooks`, `pnpm test:ci`                                 |
-| `backend`         | Lint, typecheck, format check, test TS (Postgres 17, Redis 7)                        |
+| `backend`         | Lint, typecheck, format check, test TS kèm integration spec trên `adintel_test`      |
 | `rust`            | `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test` (Postgres 17, Redis 7) |
 | `frontend`        | Lint, typecheck, format check, Vitest, build                                         |
 | `generated-files` | `scripts/check-generated-drift.sh`: chạy generator rồi fail nếu cây làm việc bị lệch |
 | `db-migrations`   | `Backend/db/tests/catalog.test.sh`: up, test, down, up trên Postgres 17              |
+| `db-fact`         | `Backend/db/tests/fact.test.sh`: bảng fact, partition và plan của Cost Export        |
+| `frontend-e2e`    | Playwright trên Vite với mock data                                                   |
+
+Integration spec TS chỉ chạy khi có `TEST_DATABASE_URL` (và `ATTRIBUTES_`, `ENRICHMENT_`, `LLM_GATEWAY_`,
+`META_PULL_TEST_DATABASE_URL`) trỏ tới một database đã migrate, không bao giờ là `adintel` của dev stack
+(`Backend/jest.refuse-dev-database.cjs` chặn). CI tạo `adintel_test` bằng dbmate rồi chạy `pnpm test`; các package chạy
+lần lượt vì api và workers dùng chung database đó.
 
 `scripts/check-generated-drift.sh` chạy các script `contracts:gen` (Backend), `openapi:gen` (Backend) và `api:gen`
 (Frontend) nếu `package.json` tương ứng đã có; script nào chưa có thì bỏ qua. Task thêm generator phải dùng đúng các tên
