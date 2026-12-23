@@ -163,7 +163,7 @@ export class PgDataHealthRepository implements DataHealthRepository {
          LIMIT 1
        ) latest ON true
        LEFT JOIN LATERAL (
-         SELECT max(w.last_synced_at) AS last_synced_at
+         SELECT max(greatest(w.last_synced_at, w.checked_at)) AS last_synced_at
          FROM ingestion_watermarks w
          WHERE w.ad_account_id = a.id AND w.kind = 'delivery' AND w.status = 'ok'
        ) synced ON true

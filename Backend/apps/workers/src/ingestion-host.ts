@@ -26,6 +26,7 @@ import {
 import { createGooglePuller, sqlClientOf } from "./pullers/google";
 import { buildMetaPullHandler } from "./pullers/meta/wiring";
 import { createTiktokPuller, sqlClientOf as tiktokSqlClientOf } from "./pullers/tiktok";
+import { PgCheckedMarker } from "./runtime/pg-checked-marker";
 import { QUEUE_NAMES } from "./runtime/queue-registry";
 import { createWorkerRuntime, type WorkerRuntime } from "./runtime/worker-runtime";
 import { createSchedulerHost, type SchedulerHost, type SchedulerRuntime } from "./scheduler/host";
@@ -164,8 +165,13 @@ export function createIngestionHost(observability: WorkersObservability, source:
     throw new Error("CREDENTIAL_ENCRYPTION_KEY is required to run the pullers");
   }
   const cipher = new SecretCipher(key);
-  const runtime = createWorkerRuntime({ source, observability, closeGraceMs: shutdownGraceMs(source) });
   const pool = new Pool({ connectionString: source.DATABASE_URL, max: 8 });
+  const runtime = createWorkerRuntime({
+    source,
+    observability,
+    closeGraceMs: shutdownGraceMs(source),
+    unchanged: new PgCheckedMarker(pool),
+  });
   pool.on("error", (error) => {
     observability.logger.error({ err: error }, "postgres pool error");
   });

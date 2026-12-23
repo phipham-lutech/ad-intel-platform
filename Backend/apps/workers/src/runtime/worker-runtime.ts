@@ -3,7 +3,7 @@ import { Redis } from "ioredis";
 import { BacklogGate, DEFAULT_BACKLOG_LIMITS, RedisGroupBacklog } from "./backlog-gate";
 import { DeadLetterQueue } from "./dead-letter";
 import { loadRuntimeEnv, type RuntimeEnv } from "./env";
-import { IngestPipeline } from "./ingest-pipeline";
+import { IngestPipeline, type UnchangedListener } from "./ingest-pipeline";
 import { IngestPublisher, INGEST_RAW_STREAM } from "./ingest-publisher";
 import { createJobRouter, type JobHandlers } from "./job-router";
 import { R2ObjectStore, type ObjectStore } from "./object-store";
@@ -28,6 +28,7 @@ export interface WorkerRuntimeOptions {
   closeGraceMs?: number;
   concurrency?: number;
   observability?: WorkersObservability;
+  unchanged?: UnchangedListener;
 }
 
 export interface QueueWorkerHandlers {
@@ -80,6 +81,8 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions = {}): WorkerR
   const ingest = new IngestPipeline(
     new RawStore(objects, new RedisDigestIndex(redis)),
     new IngestPublisher(redis, options.streamName ?? INGEST_RAW_STREAM),
+    undefined,
+    options.unchanged,
   );
   const lock = new PullLock(redis, options.lock);
   const limiter = new TokenBucketLimiter(redis, options.rateLimits ?? DEFAULT_RATE_LIMITS);
