@@ -115,6 +115,22 @@ export const AnomalyReleased = z.strictObject({
 });
 export type AnomalyReleased = z.infer<typeof AnomalyReleased>;
 
+export const EvaluationDailyCompletedType = z.literal("evaluation.daily-completed");
+export type EvaluationDailyCompletedType = z.infer<typeof EvaluationDailyCompletedType>;
+
+// data-core stored the daily Evaluation of these apps and the Lift of that day; workers run ai-insights on it.
+export const EvaluationDailyCompleted = z.strictObject({
+  schema_version: z.literal(1),
+  type: EvaluationDailyCompletedType,
+  event_id: commonV1.Uuid,
+  occurred_at: commonV1.Timestamp,
+  // Reporting Date that was evaluated, equal to lift_results.computed_on.
+  eval_date: commonV1.CalendarDate,
+  // Apps the triggering cohort batch named. The Lift of the day covers every app.
+  app_ids: z.array(commonV1.Uuid).min(1).max(500),
+});
+export type EvaluationDailyCompleted = z.infer<typeof EvaluationDailyCompleted>;
+
 // Message on Redis Stream events, stored as JSON in the entry field payload. Discriminated by type.
 export const Event = z.discriminatedUnion("type", [
   CohortBatchCompleted,
@@ -122,5 +138,6 @@ export const Event = z.discriminatedUnion("type", [
   SpendRevised,
   MappingChanged,
   AnomalyReleased,
+  EvaluationDailyCompleted,
 ]);
 export type Event = z.infer<typeof Event>;

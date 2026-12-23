@@ -69,7 +69,7 @@ crate::runtime::registry! {
         CohortBatchCompletedType, CohortBatchCompletedBatch, CohortBatchCompleted, FxUpdatedType,
         FxUpdatedTargetCurrency, FxUpdatedProvider, FxUpdated, SpendRevisedType, SpendRevised, MappingChangedType,
         MappingChangedAppMappingSource, MappingChanged, AnomalyReleasedType, AnomalyReleasedKind, AnomalyReleased,
-        Event,
+        EvaluationDailyCompletedType, EvaluationDailyCompleted, Event,
     },
     "evidence-pack.v1" => evidence_pack_v1 {
         Subject, FactMetric, FactStat, FactUnit, Fact, GateResult, InsightBasis, Insight, EvidencePack,

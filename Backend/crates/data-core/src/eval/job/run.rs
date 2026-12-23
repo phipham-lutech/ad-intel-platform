@@ -18,6 +18,7 @@ use super::preset::{MIN_CALIBRATION_SAMPLE, calibrated_thresholds, default_weigh
 use super::store::{StoreError, remove_unwritten, store_evaluation};
 use super::window::EvalWindow;
 use crate::eval::label::GateThresholds;
+use crate::eval::lift::LiftStoreError;
 use crate::eval::score::Level;
 use crate::eval::trust::SlaConfig;
 use crate::metrics::Reading;
@@ -59,6 +60,8 @@ pub struct RunSummary {
     pub skipped: Vec<SkippedScope>,
     pub evaluations: usize,
     pub label_changes: usize,
+    // Rows of lift_results stored for the day; only the event-driven run computes the Lift.
+    pub lift_rows: usize,
 }
 
 #[derive(Debug)]
@@ -66,6 +69,7 @@ pub enum RunError {
     Database(sqlx::Error),
     Load(LoadError),
     Store(StoreError),
+    Lift(LiftStoreError),
 }
 
 impl fmt::Display for RunError {
@@ -74,6 +78,7 @@ impl fmt::Display for RunError {
             Self::Database(error) => write!(f, "evaluation run failed: {error}"),
             Self::Load(error) => write!(f, "{error}"),
             Self::Store(error) => write!(f, "{error}"),
+            Self::Lift(error) => write!(f, "{error}"),
         }
     }
 }
@@ -95,6 +100,12 @@ impl From<LoadError> for RunError {
 impl From<StoreError> for RunError {
     fn from(error: StoreError) -> Self {
         Self::Store(error)
+    }
+}
+
+impl From<LiftStoreError> for RunError {
+    fn from(error: LiftStoreError) -> Self {
+        Self::Lift(error)
     }
 }
 

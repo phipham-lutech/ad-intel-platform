@@ -60,6 +60,14 @@
       "kind": "delivery",
       "rule": "SPEND_SPIKE",
       "released_by": "6be4c27e-9d80-4fbb-9cdd-7e8f90a1b2c3"
+    },
+    "evaluation_daily_completed": {
+      "schema_version": 1,
+      "type": "evaluation.daily-completed",
+      "event_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c6d",
+      "occurred_at": "2026-12-13T03:15:00+07:00",
+      "eval_date": "2026-12-13",
+      "app_ids": ["1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e"]
     }
   },
   "invalid": {
@@ -217,6 +225,16 @@
         {
           "op": "remove",
           "path": "/released_by"
+        }
+      ]
+    },
+    "evaluation_without_apps": {
+      "base": "evaluation_daily_completed",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/app_ids",
+          "value": []
         }
       ]
     }

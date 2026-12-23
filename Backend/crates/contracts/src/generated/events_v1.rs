@@ -170,6 +170,28 @@ pub struct AnomalyReleased {
 
 crate::runtime::object_only!(AnomalyReleased);
 
+crate::runtime::string_enum! {
+    EvaluationDailyCompletedType {
+        "evaluation.daily-completed" => EvaluationDailyCompleted,
+    }
+}
+
+/// data-core stored the daily Evaluation of these apps and the Lift of that day; workers run ai-insights on it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self", deny_unknown_fields)]
+pub struct EvaluationDailyCompleted {
+    pub schema_version: Int<1, 1>,
+    pub r#type: EvaluationDailyCompletedType,
+    pub event_id: common_v1::Uuid,
+    pub occurred_at: common_v1::Timestamp,
+    /// Reporting Date that was evaluated, equal to lift_results.computed_on.
+    pub eval_date: common_v1::CalendarDate,
+    /// Apps the triggering cohort batch named. The Lift of the day covers every app.
+    pub app_ids: List<common_v1::Uuid, 1, 500>,
+}
+
+crate::runtime::object_only!(EvaluationDailyCompleted);
+
 crate::runtime::tagged_union! {
     /// Message on Redis Stream events, stored as JSON in the entry field payload. Discriminated by type.
     Event, "type", {
@@ -178,5 +200,6 @@ crate::runtime::tagged_union! {
         "spend.revised" => SpendRevised,
         "mapping.changed" => MappingChanged,
         "anomaly.released" => AnomalyReleased,
+        "evaluation.daily-completed" => EvaluationDailyCompleted,
     }
 }

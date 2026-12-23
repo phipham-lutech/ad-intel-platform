@@ -18,6 +18,9 @@
     },
     {
       "$ref": "#/$defs/AnomalyReleased"
+    },
+    {
+      "$ref": "#/$defs/EvaluationDailyCompleted"
     }
   ],
   "$defs": {
@@ -282,6 +285,39 @@
         },
         "released_by": {
           "$ref": "common.v1.schema.json#/$defs/Uuid"
+        }
+      }
+    },
+    "EvaluationDailyCompleted": {
+      "type": "object",
+      "description": "data-core stored the daily Evaluation of these apps and the Lift of that day; workers run ai-insights on it.",
+      "additionalProperties": false,
+      "required": ["schema_version", "type", "event_id", "occurred_at", "eval_date", "app_ids"],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "evaluation.daily-completed"
+        },
+        "event_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "occurred_at": {
+          "$ref": "common.v1.schema.json#/$defs/Timestamp"
+        },
+        "eval_date": {
+          "$ref": "common.v1.schema.json#/$defs/CalendarDate",
+          "description": "Reporting Date that was evaluated, equal to lift_results.computed_on."
+        },
+        "app_ids": {
+          "type": "array",
+          "description": "Apps the triggering cohort batch named. The Lift of the day covers every app.",
+          "minItems": 1,
+          "maxItems": 500,
+          "items": {
+            "$ref": "common.v1.schema.json#/$defs/Uuid"
+          }
         }
       }
     }

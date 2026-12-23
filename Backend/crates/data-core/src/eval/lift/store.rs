@@ -194,8 +194,13 @@ pub async fn replace_lift_results(
 }
 
 // The daily Lift job for one date: reads the Evaluations, computes and replaces the day's rows in one transaction.
+// Two runs of the same day take turns on an advisory lock, so the second one replaces the rows instead of colliding.
 pub async fn compute_and_store_lift(pool: &PgPool, computed_on: NaiveDate) -> Result<usize, LiftStoreError> {
     let mut transaction = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("lift:{computed_on}"))
+        .execute(&mut *transaction)
+        .await?;
     let samples = load_lift_samples(&mut transaction, computed_on).await?;
     let rows = compute_lift(&samples);
     let written = replace_lift_results(&mut transaction, computed_on, &rows).await?;

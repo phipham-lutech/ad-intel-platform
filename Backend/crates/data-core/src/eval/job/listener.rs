@@ -2,15 +2,19 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use chrono::Utc;
 use contracts::events_v1::Event;
 use sqlx::PgPool;
 use tokio::sync::watch;
 
+use super::announce::daily_completed;
 use super::run::{RunError, RunSettings, RunSummary, run_evaluation};
 use super::trigger::{EvalTrigger, trigger_of};
+use crate::eval::lift::compute_and_store_lift;
 use crate::ingest::bus::{BusError, DeadLetter, StreamBus, StreamEntry};
 use crate::ingest::consumer::{ConsumerSettings, TickStats};
 use crate::ingest::error::reason;
+use crate::ingest::events::EventPublisher;
 
 pub const INVALID_EVENT: &str = "invalid_event";
 
@@ -22,7 +26,8 @@ pub trait EvaluationRunner: Send + Sync {
     async fn run(&self, trigger: &EvalTrigger) -> Result<RunSummary, RunError>;
 }
 
-// Runs the daily Evaluation on Postgres for the Apps and the Reporting Date of the event.
+// Runs the daily Evaluation on Postgres for the Apps and the Reporting Date of the event, then replaces the Lift of that
+// date, which reads the Evaluations of every App.
 pub struct PgEvaluationRunner {
     pool: PgPool,
     settings: RunSettings,
@@ -37,30 +42,44 @@ impl PgEvaluationRunner {
 #[async_trait]
 impl EvaluationRunner for PgEvaluationRunner {
     async fn run(&self, trigger: &EvalTrigger) -> Result<RunSummary, RunError> {
-        run_evaluation(
+        let mut summary = run_evaluation(
             &self.pool,
             trigger.eval_date,
             trigger.as_of,
             Some(&trigger.app_ids),
             &self.settings,
         )
-        .await
+        .await?;
+        summary.lift_rows = compute_and_store_lift(&self.pool, trigger.eval_date).await?;
+        Ok(summary)
     }
 }
 
 // Reads the `events` stream with its own consumer group, so it sees every event whichever other service reads it too,
-// and runs the daily Evaluation for each `cohort.batch.completed`. Every other event is acknowledged and ignored. An
-// event that cannot be read goes to the dead-letter stream; one whose run failed stays pending and is delivered again
-// (the run is idempotent per eval date, so a second delivery is safe) until the delivery limit.
+// runs the daily Evaluation for each `cohort.batch.completed` and announces `evaluation.daily-completed` once it is
+// stored. Every other event is acknowledged and ignored. An event that cannot be read goes to the dead-letter stream; one
+// whose run or announcement failed stays pending and is delivered again (the run is idempotent per eval date and the
+// announcement keeps its event id, so a second delivery is safe) until the delivery limit.
 pub struct EvaluationListener {
     bus: Arc<dyn StreamBus>,
     runner: Arc<dyn EvaluationRunner>,
+    events: Arc<dyn EventPublisher>,
     settings: ConsumerSettings,
 }
 
 impl EvaluationListener {
-    pub fn new(bus: Arc<dyn StreamBus>, runner: Arc<dyn EvaluationRunner>, settings: ConsumerSettings) -> Self {
-        Self { bus, runner, settings }
+    pub fn new(
+        bus: Arc<dyn StreamBus>,
+        runner: Arc<dyn EvaluationRunner>,
+        events: Arc<dyn EventPublisher>,
+        settings: ConsumerSettings,
+    ) -> Self {
+        Self {
+            bus,
+            runner,
+            events,
+            settings,
+        }
     }
 
     pub async fn ensure_group(&self) -> Result<(), BusError> {
@@ -162,8 +181,19 @@ impl EvaluationListener {
                     skipped = summary.skipped.len(),
                     evaluations = summary.evaluations,
                     label_changes = summary.label_changes,
+                    lift_rows = summary.lift_rows,
                     "daily evaluation finished"
                 );
+                if let Err(error) = self.announce(&trigger).await {
+                    tracing::warn!(
+                        id = %entry.id,
+                        delivery = entry.delivery_count,
+                        %error,
+                        "could not announce the daily evaluation, the event stays pending for a retry"
+                    );
+                    stats.left_pending += 1;
+                    return;
+                }
                 self.ack(&entry, stats).await;
             }
             Err(error) => {
@@ -176,6 +206,10 @@ impl EvaluationListener {
                 stats.left_pending += 1;
             }
         }
+    }
+
+    async fn announce(&self, trigger: &EvalTrigger) -> Result<(), BusError> {
+        self.events.publish(&daily_completed(trigger, Utc::now())?).await
     }
 
     async fn ack(&self, entry: &StreamEntry, stats: &mut TickStats) {
@@ -221,6 +255,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::ingest::events::RecordingEvents;
     use crate::ingest::memory_bus::MemoryBus;
 
     #[derive(Default)]
@@ -268,11 +303,21 @@ mod tests {
     }
 
     fn listener(bus: &Arc<MemoryBus>, runner: &Arc<FakeRunner>) -> EvaluationListener {
+        announcing_listener(bus, runner, &Arc::new(RecordingEvents::default()))
+    }
+
+    fn announcing_listener(
+        bus: &Arc<MemoryBus>,
+        runner: &Arc<FakeRunner>,
+        events: &Arc<RecordingEvents>,
+    ) -> EvaluationListener {
+        let events: Arc<dyn EventPublisher> = Arc::clone(events) as Arc<dyn EventPublisher>;
         let bus: Arc<dyn StreamBus> = Arc::clone(bus) as Arc<dyn StreamBus>;
         let runner: Arc<dyn EvaluationRunner> = Arc::clone(runner) as Arc<dyn EvaluationRunner>;
         EvaluationListener::new(
             bus,
             runner,
+            events,
             ConsumerSettings {
                 batch_size: 10,
                 block: Duration::from_millis(1),
@@ -297,6 +342,51 @@ mod tests {
         assert_eq!(runs[0].app_ids.len(), 1);
         assert_eq!(bus.acked(), vec![id]);
         assert_eq!(stats.acked, 1);
+    }
+
+    #[tokio::test]
+    async fn a_finished_evaluation_is_announced_for_the_jobs_that_follow_it() {
+        let bus = Arc::new(MemoryBus::new());
+        let events = Arc::new(RecordingEvents::default());
+        bus.push(&cohort_event());
+        bus.push(&other_event());
+
+        announcing_listener(&bus, &Arc::new(FakeRunner::default()), &events)
+            .tick()
+            .await
+            .unwrap();
+
+        let published = events.published.lock().unwrap();
+        assert_eq!(published.len(), 1);
+        let Event::EvaluationDailyCompleted(event) = &published[0] else {
+            panic!("unexpected event {:?}", published[0]);
+        };
+        assert_eq!(event.eval_date.as_str(), "2026-12-15");
+    }
+
+    #[tokio::test]
+    async fn a_failed_run_announces_nothing_and_a_failed_announcement_is_retried() {
+        let bus = Arc::new(MemoryBus::new());
+        let runner = Arc::new(FakeRunner::default());
+        let events = Arc::new(RecordingEvents::default());
+        let id = bus.push(&cohort_event());
+        let listener = announcing_listener(&bus, &runner, &events);
+
+        *runner.fail.lock().unwrap() = true;
+        assert_eq!(listener.tick().await.unwrap().left_pending, 1);
+        assert!(events.published.lock().unwrap().is_empty());
+
+        *runner.fail.lock().unwrap() = false;
+        *events.fail.lock().unwrap() = true;
+        bus.make_pending_idle();
+        assert_eq!(listener.tick().await.unwrap().left_pending, 1);
+        assert!(bus.acked().is_empty());
+
+        *events.fail.lock().unwrap() = false;
+        bus.make_pending_idle();
+        listener.tick().await.unwrap();
+        assert_eq!(events.published.lock().unwrap().len(), 1);
+        assert_eq!(bus.acked(), vec![id]);
     }
 
     #[tokio::test]

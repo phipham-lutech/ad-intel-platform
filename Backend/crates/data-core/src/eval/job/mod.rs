@@ -1,3 +1,4 @@
+mod announce;
 mod command;
 mod evaluate;
 mod explain;
@@ -14,6 +15,7 @@ mod trigger;
 mod trust;
 mod window;
 
+pub use announce::daily_completed;
 pub use command::{EVALUATE_COMMAND, EvaluateArgs, parse_args as parse_evaluate_args, run_evaluate};
 pub use evaluate::{
     EvaluateError, EvaluatedSubject, EvaluationRecord, ScopeInput, SubjectKey, evaluate_scope, evaluate_scope_measured,

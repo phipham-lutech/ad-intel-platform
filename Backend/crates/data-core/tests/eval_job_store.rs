@@ -8,6 +8,7 @@ use data_core::eval::job::{
 };
 use data_core::ingest::bus::StreamBus;
 use data_core::ingest::consumer::ConsumerSettings;
+use data_core::ingest::events::{EventPublisher, RecordingEvents};
 use data_core::ingest::memory_bus::MemoryBus;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::types::chrono::NaiveDate;
@@ -17,7 +18,7 @@ const APP_ID: &str = "00000000-0000-0000-0000-0000000000a1";
 const ACCOUNT_ID: &str = "00000000-0000-0000-0000-0000000000b1";
 const FORMULA_A: &str = "00000000-0000-0000-0000-0000000000f1";
 const FORMULA_B: &str = "00000000-0000-0000-0000-0000000000f2";
-const MIGRATIONS: [&str; 17] = [
+const MIGRATIONS: [&str; 20] = [
     "20261213000100_create_apps_and_ad_platforms.sql",
     "20261213000110_create_credentials_and_ad_accounts.sql",
     "20261213000120_create_creatives_and_platform_media.sql",
@@ -28,6 +29,9 @@ const MIGRATIONS: [&str; 17] = [
     "20261213000300_create_iam_core.sql",
     "20261213000320_create_formula_versions.sql",
     "20261213000330_create_evaluations_and_label_history.sql",
+    "20261213000340_create_naming_conventions.sql",
+    "20261213000350_create_creative_attributes.sql",
+    "20261213000360_create_lift_results.sql",
     "20261213000370_create_ai_and_insights.sql",
     "20261214170001_cat_004_allow_apps_without_monetization.sql",
     "20261214170002_cat_005_rename_apps_bundle_id_to_store_id.sql",
@@ -870,10 +874,12 @@ async fn a_cohort_batch_event_writes_the_evaluations_once_even_when_it_arrives_t
     seed_formula(&db.pool, FORMULA_A, r#"{"winner_min_days": 7}"#).await;
     seed_campaigns(&db.pool).await;
     let bus = Arc::new(MemoryBus::new());
+    let events = Arc::new(RecordingEvents::default());
     let runner: Arc<dyn EvaluationRunner> = Arc::new(PgEvaluationRunner::new(db.pool.clone(), RunSettings::default()));
     let listener = EvaluationListener::new(
         Arc::clone(&bus) as Arc<dyn StreamBus>,
         runner,
+        Arc::clone(&events) as Arc<dyn EventPublisher>,
         ConsumerSettings {
             batch_size: 10,
             block: std::time::Duration::from_millis(1),
@@ -908,5 +914,20 @@ async fn a_cohort_batch_event_writes_the_evaluations_once_even_when_it_arrives_t
         .await,
         5
     );
+    // Both deliveries announce the same event, so its reader queues one ai-insights job.
+    {
+        let announced = events.published.lock().unwrap();
+        let ids: Vec<_> = announced
+            .iter()
+            .map(|event| {
+                let event = serde_json::to_value(event).unwrap();
+                assert_eq!(event["type"], "evaluation.daily-completed");
+                assert_eq!(event["eval_date"], "2026-12-15");
+                event["event_id"].clone()
+            })
+            .collect();
+        assert_eq!(ids.len(), 2);
+        assert_eq!(ids[0], ids[1]);
+    }
     db.close().await;
 }

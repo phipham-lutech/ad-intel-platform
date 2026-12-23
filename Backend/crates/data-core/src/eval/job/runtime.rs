@@ -10,7 +10,7 @@ use super::run::RunSettings;
 use super::window::{DEFAULT_LOOKBACK_DAYS, DEFAULT_WINDOW_DAYS};
 use crate::ingest::bus::{BusError, StreamBus};
 use crate::ingest::consumer::ConsumerSettings;
-use crate::ingest::events::EVENTS_STREAM;
+use crate::ingest::events::{EVENTS_STREAM, EventPublisher, RedisEventPublisher};
 use crate::ingest::redis_bus::RedisStreamBus;
 use crate::writer::config::revision_window_days_from;
 
@@ -166,7 +166,12 @@ impl EvaluationRuntime {
             ..RunSettings::default()
         };
         let runner: Arc<dyn EvaluationRunner> = Arc::new(PgEvaluationRunner::new(pool, settings));
-        let listener = EvaluationListener::new(bus, runner, config.consumer);
+        let events: Arc<dyn EventPublisher> = Arc::new(
+            RedisEventPublisher::connect(&config.redis_url, &config.stream)
+                .await
+                .map_err(EvalRuntimeError::Stream)?,
+        );
+        let listener = EvaluationListener::new(bus, runner, events, config.consumer);
         listener.ensure_group().await.map_err(EvalRuntimeError::Stream)?;
         Ok(Self { listener })
     }
