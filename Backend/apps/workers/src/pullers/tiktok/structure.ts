@@ -159,6 +159,13 @@ async function collectMedia(
 // the ads use (FR-ING-02). Ad Group rows are there because an Android campaign carries its app on the ad group. Rows
 // are sorted by id so an unchanged account hashes to the same SHA-256.
 export async function collectStructure(read: TiktokRead, advertiserId: string): Promise<string> {
+  return JSON.stringify(await collectStructureSnapshot(read, advertiserId));
+}
+
+export async function collectStructureSnapshot(
+  read: TiktokRead,
+  advertiserId: string,
+): Promise<Record<string, unknown>> {
   const sections: Record<string, Row[]> = {};
   for (const source of LIST_SOURCES) {
     sections[source.section] = await collectList(read, advertiserId, source);
@@ -169,5 +176,5 @@ export async function collectStructure(read: TiktokRead, advertiserId: string): 
   }
   const videos = await collectMedia(read, advertiserId, "file/video/ad/info/", "video_ids", "video_id", refs.videos);
   const images = await collectMedia(read, advertiserId, "file/image/ad/info/", "image_ids", "image_id", refs.images);
-  return JSON.stringify({ advertiser_id: advertiserId, ...sections, videos, images });
+  return { advertiser_id: advertiserId, ...sections, videos, images };
 }

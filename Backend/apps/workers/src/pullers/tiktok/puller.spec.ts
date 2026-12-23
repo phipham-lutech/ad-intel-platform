@@ -35,6 +35,7 @@ function harness(
     status?: CredentialStatus | null;
     timezone?: string;
     maxRowsPerPayload?: number;
+    maxStructureBytes?: number;
     tracked?: boolean;
   } = {},
 ): Harness {
@@ -79,6 +80,7 @@ function harness(
     watermarks,
     clock: () => NOW,
     ...(options.maxRowsPerPayload === undefined ? {} : { maxRowsPerPayload: options.maxRowsPerPayload }),
+    ...(options.maxStructureBytes === undefined ? {} : { maxStructureBytes: options.maxStructureBytes }),
   });
   return {
     log,
@@ -264,6 +266,19 @@ describe("TikTok structure pull", () => {
     await h.run("structure-sync", { kind: "structure" });
     expect(h.log[0]).toBe("pending:structure:2026-12-12");
     expect(h.watermarks.pending[0]).toMatchObject({ kind: "structure", hours: [0], hourlyUnavailable: false });
+  });
+
+  it("splits a structure larger than the payload cap into parts by section", async () => {
+    const h = harness(structureRoutes, { maxStructureBytes: 600 });
+    const result = await h.run("structure-sync", { kind: "structure" });
+    const parts = h.ingested.map((input) => input.part);
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts).toEqual(expect.arrayContaining(["campaigns-1", "ads-1", "videos-1"]));
+    expect(result).toMatchObject({ status: "ingested", published: parts.length, unchanged: 0 });
+    const ads = h.ingested
+      .filter((input) => input.part?.startsWith("ads-") === true)
+      .flatMap((input) => (JSON.parse(String(input.payload)) as { ads: unknown[] }).ads);
+    expect(ads).toHaveLength(3);
   });
 
   it("does not publish an unchanged structure twice", async () => {
