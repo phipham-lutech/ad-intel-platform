@@ -1,12 +1,12 @@
 import { collectDelivery, type DeliveryBatch } from "./delivery";
 import { createReader } from "./reader";
-import { fakeTiktok, fixture, paged, success, type FakeRoute } from "./testing/fake-tiktok";
+import { CAMPAIGN_REPORT, fakeTiktok, fixture, paged, success, type FakeRoute } from "./testing/fake-tiktok";
 
 const ADVERTISER = "9900000111001";
 const ALL_HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 
-function reader(route: FakeRoute) {
-  const { fetch, calls } = fakeTiktok({ "report/integrated/get/": route });
+function reader(route: FakeRoute, campaigns: FakeRoute = () => success({ list: [] })) {
+  const { fetch, calls } = fakeTiktok({ "report/integrated/get/": route, [CAMPAIGN_REPORT]: campaigns });
   return { read: createReader({ fetch }, "demo_token", () => Promise.resolve()), calls };
 }
 
@@ -75,7 +75,7 @@ describe("collectDelivery", () => {
       paged([fixture("report-page-1.json"), fixture("report-page-2.json"), fixture("report-page-3.json")]),
     );
     const batches = await collectDelivery(read, hourly);
-    expect(calls.map((call) => call.query.get("page"))).toEqual(["1", "2", "3"]);
+    expect(calls.map((call) => call.query.get("page"))).toEqual(["1", "2", "3", "1"]);
     expect(batches).toHaveLength(1);
     expect(batches[0]?.rowCount).toBe(5);
     const rows = listOf(batchAt(batches, 0));
@@ -240,7 +240,12 @@ describe("collectDelivery", () => {
     };
     const { read, calls } = reader(route);
     const batches = await collectDelivery(read, { ...hourly, timezone: "America/Phoenix" });
-    expect(calls.map((call) => call.query.get("start_date"))).toEqual(["2026-12-11", "2026-12-12"]);
+    expect(calls.map((call) => call.query.get("start_date"))).toEqual([
+      "2026-12-11",
+      "2026-12-11",
+      "2026-12-12",
+      "2026-12-12",
+    ]);
     const stamps = listOf(batchAt(batches, 0)).map((item) => item.dimensions.stat_time_hour);
     expect(stamps).toEqual(["2026-12-11 10:00:00", "2026-12-12 09:00:00"].sort());
   });
@@ -266,5 +271,93 @@ describe("collectDelivery", () => {
     const { read, calls } = reader(singlePage([]));
     expect(await collectDelivery(read, { ...hourly, hours: [] })).toEqual([]);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("collectDelivery with a campaign level report that holds more", () => {
+  const CAMPAIGN = "9900000112001";
+
+  function campaignRow(stamp: string, metrics: Record<string, string>, id = CAMPAIGN): Record<string, unknown> {
+    return {
+      dimensions: { campaign_id: id, stat_time_hour: stamp },
+      metrics: { spend: "0.00", impressions: "0", clicks: "0", currency: "VND", ...metrics },
+    };
+  }
+
+  async function collect(
+    ads: Record<string, unknown>[],
+    campaigns: Record<string, unknown>[],
+    request: Partial<Parameters<typeof collectDelivery>[1]> = {},
+  ): Promise<ReportItem[]> {
+    const { read } = reader(singlePage(ads), singlePage(campaigns));
+    return listOf(batchAt(await collectDelivery(read, { ...hourly, ...request }), 0));
+  }
+
+  it("puts what the ads lack on the unallocated ad of the campaign", async () => {
+    const at = "2026-12-12 09:00:00";
+    const rows = await collect(
+      [row("1", at, "0.10"), row("2", at, "0.20")],
+      [campaignRow(at, { spend: "6.41", impressions: "50", clicks: "2", video_watched_2s: "7" })],
+    );
+    expect(rows).toHaveLength(3);
+    expect(rows.find((item) => item.dimensions.ad_id === `unallocated:${CAMPAIGN}`)).toEqual({
+      dimensions: { ad_id: `unallocated:${CAMPAIGN}`, stat_time_hour: at },
+      metrics: {
+        campaign_id: CAMPAIGN,
+        spend: "6.11",
+        impressions: "30",
+        clicks: "0",
+        video_watched_2s: "7",
+        currency: "VND",
+      },
+    });
+  });
+
+  it("keeps the whole delivery of a campaign that has no ad row at all", async () => {
+    const rows = await collect([], [campaignRow("2026-12-12 09:00:00", { spend: "74.52", impressions: "9" })]);
+    expect(rows.map((item) => [item.dimensions.ad_id, item.metrics.spend])).toEqual([
+      [`unallocated:${CAMPAIGN}`, "74.52"],
+    ]);
+  });
+
+  it("adds no row when the ads hold everything or more", async () => {
+    const [nine, ten] = ["2026-12-12 09:00:00", "2026-12-12 10:00:00"];
+    const rows = await collect(
+      [row("1", nine, "0.1"), row("2", nine, "0.2"), row("1", ten, "5")],
+      [
+        campaignRow(nine, { spend: "0.30", impressions: "20", clicks: "2" }),
+        campaignRow(ten, { spend: "4.00", impressions: "9", clicks: "1" }),
+      ],
+    );
+    expect(rows.map((item) => item.dimensions.ad_id)).toEqual(["1", "2", "1"]);
+  });
+
+  it("compares the hours of a repeated DST hour one by one and sends both rows", async () => {
+    const at = "2026-11-01 01:00:00";
+    const rows = await collect(
+      [row("1", at, "5"), row("1", at, "9")],
+      [
+        campaignRow(at, { spend: "5", impressions: "10", clicks: "1" }),
+        campaignRow(at, { spend: "12", impressions: "10", clicks: "1" }),
+      ],
+      { timezone: "America/Los_Angeles", reportingDate: "2026-11-01", hours: [14, 15, 16, 17] },
+    );
+    const rest = rows.filter((item) => item.dimensions.ad_id.startsWith("unallocated:"));
+    expect(rest.map((item) => item.metrics.spend)).toEqual(["0", "3"]);
+  });
+
+  it("produces the same payload when the campaigns come in another order", async () => {
+    const at = "2026-12-12 09:00:00";
+    const campaigns = [campaignRow(at, { spend: "1" }, "11"), campaignRow(at, { spend: "2" }, "22")];
+    const forward = await collectDelivery(reader(singlePage([]), singlePage(campaigns)).read, hourly);
+    const backward = await collectDelivery(reader(singlePage([]), singlePage([...campaigns].reverse())).read, hourly);
+    expect(forward[0]?.rowCount).toBe(2);
+    expect(forward[0]?.payload).toBe(backward[0]?.payload);
+  });
+
+  it("fails the pull when a metric of the report is not a number", async () => {
+    await expect(collect([], [campaignRow("2026-12-12 09:00:00", { spend: "n/a" })])).rejects.toMatchObject({
+      reason: "TIKTOK_UNAVAILABLE",
+    });
   });
 });

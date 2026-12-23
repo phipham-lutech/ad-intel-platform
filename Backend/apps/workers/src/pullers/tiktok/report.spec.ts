@@ -9,7 +9,7 @@ function hourlyRow(label: string): Record<string, unknown> {
 }
 
 describe("deliveryQuery", () => {
-  const base = { advertiserId: "9900000111001", localDate: "2026-12-12" } as const;
+  const base = { level: "ad", advertiserId: "9900000111001", localDate: "2026-12-12" } as const;
 
   it("reads ad level hourly rows for one local date", () => {
     const query = deliveryQuery({ ...base, granularity: "hourly" });
@@ -26,6 +26,13 @@ describe("deliveryQuery", () => {
   it("reads one row per day for the daily fallback", () => {
     const query = deliveryQuery({ ...base, granularity: "daily" });
     expect(JSON.parse(query.dimensions ?? "null")).toEqual(["ad_id", "stat_time_day"]);
+  });
+
+  it("reads campaign level rows without the campaign id as a metric", () => {
+    const query = deliveryQuery({ ...base, level: "campaign", granularity: "hourly" });
+    expect(query.data_level).toBe("AUCTION_CAMPAIGN");
+    expect(JSON.parse(query.dimensions ?? "null")).toEqual(["campaign_id", "stat_time_hour"]);
+    expect(JSON.parse(query.metrics ?? "null")).toEqual(DELIVERY_METRICS.filter((metric) => metric !== "campaign_id"));
   });
 
   it("asks for atomic counts and Spend only, never a ratio TikTok computes", () => {

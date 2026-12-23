@@ -3,7 +3,16 @@ import { zstdDecompressSync } from "node:zlib";
 import { UnrecoverableError, type Job } from "bullmq";
 
 import { createTiktokPullHandler, type TiktokPullResult } from "./puller";
-import { fakeTiktok, fixture, httpStatus, paged, success, tiktokError, type FakeRoute } from "./testing/fake-tiktok";
+import {
+  CAMPAIGN_REPORT,
+  fakeTiktok,
+  fixture,
+  httpStatus,
+  paged,
+  success,
+  tiktokError,
+  type FakeRoute,
+} from "./testing/fake-tiktok";
 import { MemoryAccounts, MemoryCredentials, MemoryWatermarks } from "./testing/memory-ports";
 import { IngestRaw } from "../../runtime/contract";
 import { IngestPipeline, type IngestInput } from "../../runtime/ingest-pipeline";
@@ -165,8 +174,14 @@ describe("TikTok delivery pull", () => {
   it("walks every page of a multi page report", async () => {
     const h = harness({ "report/integrated/get/": reportPages });
     await h.run("delivery-stabilize", {});
-    expect(h.calls.map((call) => call.query.get("page"))).toEqual(["1", "2", "3"]);
-    expect(h.tokens()).toBe(3);
+    expect(h.calls.map((call) => call.query.get("page"))).toEqual(["1", "2", "3", "1"]);
+    expect(h.tokens()).toBe(4);
+  });
+
+  it("ingests nothing when the campaign level report cannot be read", async () => {
+    const h = harness({ "report/integrated/get/": reportPages, [CAMPAIGN_REPORT]: () => httpStatus(503) });
+    await expect(h.run("delivery-stabilize", {})).rejects.toMatchObject({ reason: "TIKTOK_UNAVAILABLE" });
+    expect(h.messages).toHaveLength(0);
   });
 
   it("records pending watermarks for the covered hours before it reads anything", async () => {

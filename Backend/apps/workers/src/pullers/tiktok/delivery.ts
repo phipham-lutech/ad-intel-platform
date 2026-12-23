@@ -1,6 +1,16 @@
 import { listPages } from "./paging";
-import { DELIVERY_REPORT_PATH, deliveryQuery, reportRowSlots } from "./report";
+import {
+  DELIVERY_REPORT_PATH,
+  deliveryQuery,
+  dimensionOf,
+  idOf,
+  reportRowSlots,
+  statLabelOf,
+  type ReportLevel,
+  type ReportRow,
+} from "./report";
 import { localDatesCovering } from "./time";
+import { unallocatedRows } from "./unallocated";
 
 import type { TiktokRead } from "./ports";
 import type { Granularity } from "./tiers";
@@ -25,21 +35,9 @@ export interface DeliveryBatch {
   rowCount: number;
 }
 
-type ReportRow = Record<string, unknown>;
-
-function dimensionOf(row: ReportRow, name: string): string {
-  const { dimensions } = row;
-  const value = typeof dimensions === "object" && dimensions !== null ? (dimensions as ReportRow)[name] : undefined;
-  return typeof value === "string" || typeof value === "number" ? String(value) : "";
-}
-
-// Ids are numeric strings that can exceed 2^53, so order by length and then by digits instead of by number.
+// Ad ids are numeric strings that can exceed 2^53, so order by length and then by digits instead of by number.
 function compareIds(left: string, right: string): number {
   return left.length - right.length || (left < right ? -1 : left > right ? 1 : 0);
-}
-
-function labelOf(row: ReportRow): string {
-  return dimensionOf(row, "stat_time_hour") || dimensionOf(row, "stat_time_day");
 }
 
 // Ad first, then time (the label sorts as time). Rows that tie keep the order the platform returned them: data-core
@@ -49,8 +47,8 @@ function compareRows(left: ReportRow, right: ReportRow): number {
   if (byAd !== 0) {
     return byAd;
   }
-  const leftLabel = labelOf(left);
-  const rightLabel = labelOf(right);
+  const leftLabel = statLabelOf(left);
+  const rightLabel = statLabelOf(right);
   return leftLabel < rightLabel ? -1 : leftLabel > rightLabel ? 1 : 0;
 }
 
@@ -70,6 +68,28 @@ function envelope(rows: ReportRow[], reportingDate: string, hours: readonly numb
   });
 }
 
+// Rows move between pages while the platform updates the day, and data-core refuses a batch that holds an ad and hour
+// twice. An id and label keeps as many rows as Reporting Hours its local hour stands for (two for the hour repeated
+// when the clocks go back, wherever the pages split them, else one), and the latest rows win.
+async function readReport(
+  read: TiktokRead,
+  request: DeliveryRequest,
+  localDate: string,
+  level: ReportLevel,
+): Promise<ReportRow[]> {
+  const { advertiserId, granularity, timezone } = request;
+  const query = deliveryQuery({ level, advertiserId, localDate, granularity });
+  const seen = new Map<string, ReportRow[]>();
+  for await (const rows of listPages(read, DELIVERY_REPORT_PATH, query, REPORT_PAGE_SIZE)) {
+    for (const row of rows) {
+      const key = `${idOf(row, level)}|${statLabelOf(row)}`;
+      const capacity = Math.max(1, reportRowSlots(row, timezone, granularity).length);
+      seen.set(key, [...(seen.get(key) ?? []), row].slice(-capacity));
+    }
+  }
+  return [...seen.values()].flat();
+}
+
 export async function collectDelivery(read: TiktokRead, request: DeliveryRequest): Promise<DeliveryBatch[]> {
   const settled = new Set(request.hours);
   if (settled.size === 0) {
@@ -84,23 +104,10 @@ export async function collectDelivery(read: TiktokRead, request: DeliveryRequest
   const partners = new Set<number>();
 
   for (const localDate of localDates) {
-    const query = deliveryQuery({
-      advertiserId: request.advertiserId,
-      localDate,
-      granularity: request.granularity,
-    });
-    // Rows move between pages while the platform updates the day, and data-core refuses a batch that holds an ad and
-    // hour twice. An ad and label keeps as many rows as Reporting Hours its local hour stands for (two for the hour
-    // repeated when the clocks go back, wherever the pages split them, else one), and the latest rows win.
-    const seen = new Map<string, ReportRow[]>();
-    for await (const rows of listPages(read, DELIVERY_REPORT_PATH, query, REPORT_PAGE_SIZE)) {
-      for (const row of rows) {
-        const key = `${dimensionOf(row, "ad_id")}|${labelOf(row)}`;
-        const capacity = Math.max(1, reportRowSlots(row, request.timezone, request.granularity).length);
-        seen.set(key, [...(seen.get(key) ?? []), row].slice(-capacity));
-      }
-    }
-    for (const row of [...seen.values()].flat()) {
+    // The campaigns last, so the total the ads are held against is the newer of the two reads.
+    const ads = await readReport(read, request, localDate, "ad");
+    const campaigns = await readReport(read, request, localDate, "campaign");
+    for (const row of [...ads, ...unallocatedRows(ads, campaigns)]) {
       const [slot, ...others] = reportRowSlots(row, request.timezone, request.granularity).filter(
         (candidate) => candidate.date === request.reportingDate && settled.has(candidate.hour),
       );

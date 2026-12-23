@@ -43,6 +43,9 @@ export function paged(bodies: readonly unknown[]): FakeRoute {
   };
 }
 
+// The route of the campaign level delivery report. A test that does not give it gets an empty report.
+export const CAMPAIGN_REPORT = "report/integrated/get/#campaign";
+
 export function fakeTiktok(routes: Readonly<Record<string, FakeRoute>>): { fetch: FetchLike; calls: FakeCall[] } {
   const calls: FakeCall[] = [];
   const fetchImpl: FetchLike = (url, init) => {
@@ -51,7 +54,10 @@ export function fakeTiktok(routes: Readonly<Record<string, FakeRoute>>): { fetch
     const headers = new Headers(init?.headers);
     const call: FakeCall = { path, query: parsed.searchParams, token: headers.get("Access-Token") };
     calls.push(call);
-    const route = Object.hasOwn(routes, path) ? routes[path] : undefined;
+    const campaignLevel = parsed.searchParams.get("data_level") === "AUCTION_CAMPAIGN";
+    const known: Readonly<Record<string, FakeRoute>> = { [CAMPAIGN_REPORT]: () => success({ list: [] }), ...routes };
+    const key = campaignLevel ? CAMPAIGN_REPORT : path;
+    const route = Object.hasOwn(known, key) ? known[key] : undefined;
     if (!route) {
       return Promise.resolve(new Response(JSON.stringify({ message: `no fake route for ${path}` }), { status: 500 }));
     }
