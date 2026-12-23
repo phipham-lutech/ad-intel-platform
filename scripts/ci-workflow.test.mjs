@@ -154,3 +154,29 @@ test("workflow has no deploy step and no secrets", () => {
   assert.doesNotMatch(text, /secrets\./);
   assert.doesNotMatch(text, /deploy/i);
 });
+
+test("ci-local.sh runs every command of every job", () => {
+  const script = readFileSync(join(root, "scripts", "ci-local.sh"), "utf8").replaceAll("\\\n", " ");
+  const listed = /^JOBS="(.*)"$/m.exec(script)?.[1].split(" ") ?? [];
+  assert.deepEqual([...listed].sort(), Object.keys(jobs).sort());
+
+  // Setup the local script does its own way: dependencies, Chromium without system packages, dbmate in its container.
+  const setup = /^(pnpm install |pnpm exec playwright install |docker run .*dbmate)/;
+  const stepLines = script.split("\n").filter((line) => line.startsWith("step "));
+  for (const name of Object.keys(jobs)) {
+    const own = stepLines.filter((line) => line.startsWith(`step ${name} `));
+    for (const { run } of stepsOf(name)) {
+      if (typeof run !== "string" || setup.test(run)) {
+        continue;
+      }
+      const command = name === "commits" ? "scripts/ci-check-commits.sh" : run.trim();
+      assert.ok(
+        own.some((line) => line.includes(command)),
+        `${name}: ${command}`,
+      );
+    }
+    for (const variable of Object.keys(jobs[name].env ?? {})) {
+      assert.ok(script.includes(variable), `${name}: ${variable}`);
+    }
+  }
+});

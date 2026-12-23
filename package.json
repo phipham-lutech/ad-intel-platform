@@ -10,6 +10,7 @@
   "scripts": {
     "prepare": "husky",
     "commitlint": "commitlint",
+    "ci:local": "bash scripts/ci-local.sh",
     "test:hooks": "bash scripts/check-no-ai-trace.test.sh",
     "test:ci": "pnpm test:ci:workflow && pnpm test:ci:scripts",
     "test:ci:workflow": "node --test scripts/ci-workflow.test.mjs",

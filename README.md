@@ -54,8 +54,19 @@ Khi dev bằng `dev.sh`, chỉ web tự nạp lại khi lưu file; sửa backend
 
 ## CI
 
-Workflow `.github/workflows/ci.yml` chạy trên mỗi pull request và mỗi push vào `development`. Các job chạy song song,
-mỗi job có `timeout-minutes` tối đa 15.
+CI chỉ chạy ở local; workflow trên GitHub đang tắt có chủ đích. Chạy trước khi push:
+
+```bash
+pnpm ci:local                 # mọi job
+pnpm ci:local backend rust    # chỉ các job nêu tên
+```
+
+`scripts/ci-local.sh` cần Docker đang chạy. Script kiểm tra commit ở `HEAD` trong một checkout riêng
+(`~/.cache/adintel-ci-local`, đổi bằng `CI_LOCAL_DIR`), nên thay đổi chưa commit không được kiểm tra. Postgres và Redis là
+container tạm trên cổng trống, không đụng dev stack. Lần đầu chậm hơn vì phải build Rust từ đầu.
+
+Danh sách job nằm ở `.github/workflows/ci.yml`. Thêm lệnh vào file đó thì phải thêm vào `scripts/ci-local.sh`;
+`scripts/ci-workflow.test.mjs` fail nếu hai file lệch nhau.
 
 | Job               | Nội dung                                                                             |
 | ----------------- | ------------------------------------------------------------------------------------ |
