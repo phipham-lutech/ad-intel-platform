@@ -68,15 +68,13 @@ function TrackSwitch({ row, canManage }: { row: Schemas["AdAccount"]; canManage:
       disabled={!canManage || track.isPending}
       onChange={(event) => {
         const isTracked = event.target.checked;
-        track.mutate(
-          { id: row.id, isTracked },
-          {
-            onSuccess: () => {
-              toast({ message: isTracked ? t("adAccounts.trackedOn") : t("adAccounts.trackedOff"), kind: "success" });
-            },
-            onError: () => {
-              toast({ message: t("adAccounts.failed"), kind: "error" });
-            },
+        // Not mutate's callbacks: under a tracked filter the refetch drops this row, and they die with it.
+        void track.mutateAsync({ id: row.id, isTracked }).then(
+          () => {
+            toast({ message: isTracked ? t("adAccounts.trackedOn") : t("adAccounts.trackedOff"), kind: "success" });
+          },
+          () => {
+            toast({ message: t("adAccounts.failed"), kind: "error" });
           },
         );
       }}

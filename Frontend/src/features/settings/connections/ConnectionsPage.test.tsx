@@ -250,6 +250,21 @@ describe("settings connections", () => {
     });
   });
 
+  it("confirms tracking even when the account leaves the filtered list", async () => {
+    const user = userEvent.setup();
+    await mountSettings("/settings/connections");
+    const tableName = { name: "Danh sách Ad Account" };
+    await within(await screen.findByRole("table", tableName)).findByText("LT Games SEA 02");
+
+    await user.selectOptions(screen.getByLabelText("Lọc theo trạng thái theo dõi"), "untracked");
+    await user.click(await screen.findByRole("switch", { name: "Theo dõi LT Games SEA 02" }));
+
+    await waitFor(() => {
+      expect(within(screen.getByRole("table", tableName)).queryByText("LT Games SEA 02")).toBeNull();
+    });
+    expect(await screen.findByText("Đã bật theo dõi")).toBeInTheDocument();
+  });
+
   it("searches Ad Accounts by name or platform id and tracks everything that matches the filter", async () => {
     const user = userEvent.setup();
     await mountSettings("/settings/connections");
