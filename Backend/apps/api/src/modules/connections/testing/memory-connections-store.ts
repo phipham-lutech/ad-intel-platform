@@ -68,6 +68,19 @@ export class MemoryConnectionsStore {
     find: (id) => Promise.resolve(this.credentials.get(id) ?? null),
     create: (write) => this.createCredential(write),
     replace: (id, write) => this.replaceCredential(id, write),
+    setStatus: (id, status) => {
+      const current = this.credentials.get(id);
+      if (current === undefined) return Promise.resolve(null);
+      const next = { ...current, status, lastErrorCode: status === "active" ? null : current.lastErrorCode };
+      this.credentials.set(id, next);
+      return Promise.resolve(this.publicRecord(next));
+    },
+    remove: (id) => {
+      for (const row of this.accounts.values()) {
+        if (row.credentialId === id) this.accounts.set(row.id, { ...row, credentialId: null });
+      }
+      return Promise.resolve(this.credentials.delete(id));
+    },
   };
 
   readonly adAccountRepository: AdAccountRepository = {

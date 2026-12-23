@@ -206,7 +206,12 @@ export class DataHealthService {
     const adAccountId = body.adAccountId ?? null;
     const queued = await this.repository.queueReconcile(userId, adAccountId);
     if (!queued) throw dataHealthErrors.reconcileAlreadyQueued();
-    audit({ permission: RUN_BACKFILL_PERMISSION, entityId: adAccountId ?? "all", before: null, after: { status: "queued" } });
+    audit({
+      permission: RUN_BACKFILL_PERMISSION,
+      entityId: adAccountId ?? "all",
+      before: null,
+      after: { status: "queued" },
+    });
     return { status: "queued" };
   }
 

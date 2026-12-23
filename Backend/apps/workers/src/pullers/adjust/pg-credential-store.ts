@@ -15,10 +15,12 @@ SELECT id, secret_enc
  ORDER BY COALESCE(rotated_at, created_at) DESC
  LIMIT 1`;
 
-// The status guard keeps an admin's disabled credential disabled and makes the update safe to repeat.
+// The status guard keeps an admin's disabled credential disabled and makes the update safe to repeat. The connections
+// screen reads last_error_code.
 const REJECTED_SQL = `
 UPDATE credentials
-   SET status = 'error', meta = jsonb_set(meta, '{last_error}', $2::jsonb)
+   SET status = 'error',
+       meta = meta || jsonb_build_object('last_error', $2::jsonb, 'last_error_code', $3::text)
  WHERE id = $1 AND platform_code = 'adjust' AND status = 'active'`;
 
 const secretSchema = z.object({ api_token: z.string().min(1) });
@@ -53,7 +55,7 @@ export class PgAdjustCredentialStore implements AdjustCredentialStore {
       return;
     }
     const lastError = { at: this.now().toISOString(), code: reason };
-    await this.pool.query(REJECTED_SQL, [this.servedId, JSON.stringify(lastError)]);
+    await this.pool.query(REJECTED_SQL, [this.servedId, JSON.stringify(lastError), reason]);
   }
 
   private open(secretEnc: string): string | null {

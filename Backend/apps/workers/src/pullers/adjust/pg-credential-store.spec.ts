@@ -46,9 +46,11 @@ describe("PgAdjustCredentialStore", () => {
 
     const [sql, params] = calls()[1] ?? [];
     expect(String(sql)).toMatch(/SET status = 'error'/);
+    expect(String(sql)).toMatch(/'last_error_code', \$3::text/);
     expect(params).toEqual([
       CREDENTIAL_ID,
       JSON.stringify({ at: "2026-12-14T10:00:00.000Z", code: "ADJUST_TOKEN_REJECTED" }),
+      "ADJUST_TOKEN_REJECTED",
     ]);
   });
 

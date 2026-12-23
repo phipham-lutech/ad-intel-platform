@@ -30,6 +30,8 @@ const IMPLEMENTED = new Set([
   "PUT /llm-keys/{id}/secret",
   "POST /llm-keys/{id}/test",
   "PUT /credentials/{id}",
+  "PATCH /credentials/{id}",
+  "DELETE /credentials/{id}",
   "GET /ai-purpose-settings",
   "PUT /ai-purpose-settings",
   "GET /apps",

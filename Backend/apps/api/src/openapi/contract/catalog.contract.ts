@@ -21,6 +21,7 @@ export type Monetization = (typeof MONETIZATION_VALUES)[number];
 export const ADJUST_TOKEN_SOURCE_VALUES = ["auto", "manual"] as const;
 export type AdjustTokenSource = (typeof ADJUST_TOKEN_SOURCE_VALUES)[number];
 const CREDENTIAL_STATUS_VALUES = ["active", "error", "disabled"] as const;
+const CREDENTIAL_SETTABLE_STATUS_VALUES = ["active", "disabled"] as const;
 const CREDENTIAL_PROVIDER_VALUES = [
   "meta",
   "google",
@@ -307,6 +308,16 @@ export class CredentialInput {
     writeOnly: true,
   })
   secret!: Record<string, string>;
+}
+
+export class CredentialUpdate {
+  @ApiProperty({
+    enum: CREDENTIAL_SETTABLE_STATUS_VALUES,
+    enumName: "CredentialSettableStatus",
+    example: "disabled",
+    description: "Only an admin can turn a credential off or on; error is set by the system",
+  })
+  status!: (typeof CREDENTIAL_SETTABLE_STATUS_VALUES)[number];
 }
 
 export class AdjustMapping {

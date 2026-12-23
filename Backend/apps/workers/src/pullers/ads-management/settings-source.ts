@@ -10,11 +10,11 @@ export interface AdsManagementSettingsSource {
   current(): Promise<AdsManagementSettings | null>;
 }
 
-export const ACTIVE_ADS_MANAGEMENT_CREDENTIAL_SQL = `
-SELECT secret_enc
+export const ADS_MANAGEMENT_CREDENTIAL_SQL = `
+SELECT secret_enc, status
   FROM credentials
- WHERE platform_code = 'ads_management' AND status = 'active'
- ORDER BY COALESCE(rotated_at, created_at) DESC
+ WHERE platform_code = 'ads_management'
+ ORDER BY (status = 'active') DESC, COALESCE(rotated_at, created_at) DESC
  LIMIT 1`;
 
 // The secret the api stores for provider ads_management, kind api_key (connections.schemas.ts).
@@ -44,9 +44,9 @@ export function envAdsManagementSettings(
   }
 }
 
-// The active ads_management credential from the encrypted credentials table, newest first, falling back to the env
-// connection. A secret that cannot be decrypted or read counts as no credential; neither its text nor a parse issue is
-// logged.
+// The active ads_management credential from the encrypted credentials table, newest first. The env connection is used
+// only while Settings holds none: one that is there but turned off means off, not "use the env". A secret that cannot
+// be decrypted or read counts as no credential; neither its text nor a parse issue is logged.
 export class PgAdsManagementSettingsSource implements AdsManagementSettingsSource {
   private readonly tuning;
   private readonly fallback;
@@ -63,8 +63,10 @@ export class PgAdsManagementSettingsSource implements AdsManagementSettingsSourc
   }
 
   async current(): Promise<AdsManagementSettings | null> {
-    const result = await this.sql.query(ACTIVE_ADS_MANAGEMENT_CREDENTIAL_SQL, []);
-    const stored = result.rows[0]?.secret_enc;
+    const result = await this.sql.query(ADS_MANAGEMENT_CREDENTIAL_SQL, []);
+    const row = result.rows[0];
+    if (row !== undefined && row.status !== "active") return null;
+    const stored = row?.secret_enc;
     if (typeof stored === "string") {
       const secret = this.open(stored);
       if (secret !== null) {

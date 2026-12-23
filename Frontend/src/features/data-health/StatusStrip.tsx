@@ -117,9 +117,13 @@ export function StatusStrip({
         </li>
         <li data-testid="health-reconcile" className="block px-4 pt-1 pb-3.5">
           <span className="num block text-left text-kpi">
-            {reconciliation?.lastRunAt == null ? t("strip.neverRun") : (formatClock(reconciliation.lastRunAt) ?? t("strip.neverRun"))}
+            {reconciliation?.lastRunAt == null
+              ? t("strip.neverRun")
+              : (formatClock(reconciliation.lastRunAt) ?? t("strip.neverRun"))}
           </span>
-          <span className="mt-0.5 block text-caption font-normal text-foreground-muted">{t("strip.lastReconcile")}</span>
+          <span className="mt-0.5 block text-caption font-normal text-foreground-muted">
+            {t("strip.lastReconcile")}
+          </span>
         </li>
       </ul>
     </div>

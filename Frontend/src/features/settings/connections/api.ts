@@ -25,10 +25,18 @@ export interface CredentialSubmit {
   body: Schemas["CredentialInput"];
 }
 
+const useRefreshCredentials = (): (() => Promise<void>) => {
+  const queryClient = useQueryClient();
+  return async () => {
+    await queryClient.invalidateQueries({ queryKey: CREDENTIALS_KEY });
+    await queryClient.invalidateQueries({ queryKey: AD_ACCOUNTS_KEY });
+  };
+};
+
 export const useSaveCredential = (
   stepUp: StepUpApi,
 ): UseMutationResult<Schemas["Credential"], ApiError, CredentialSubmit> => {
-  const queryClient = useQueryClient();
+  const refresh = useRefreshCredentials();
   return useMutation<Schemas["Credential"], ApiError, CredentialSubmit>({
     mutationFn: ({ id, body }) =>
       stepUp.run(async () =>
@@ -38,10 +46,34 @@ export const useSaveCredential = (
             : await getApi().PUT("/credentials/{id}", { params: { path: { id } }, body }),
         ),
       ),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: CREDENTIALS_KEY });
-      await queryClient.invalidateQueries({ queryKey: AD_ACCOUNTS_KEY });
-    },
+    onSuccess: refresh,
+  });
+};
+
+export interface CredentialPatch {
+  id: string;
+  body: Schemas["CredentialUpdate"];
+}
+
+export const useUpdateCredential = (): UseMutationResult<Schemas["Credential"], ApiError, CredentialPatch> => {
+  const refresh = useRefreshCredentials();
+  return useMutation<Schemas["Credential"], ApiError, CredentialPatch>({
+    mutationFn: async ({ id, body }) =>
+      unwrap(await getApi().PATCH("/credentials/{id}", { params: { path: { id } }, body })),
+    onSuccess: refresh,
+  });
+};
+
+export const useDeleteCredential = (stepUp: StepUpApi): UseMutationResult<undefined, ApiError, string> => {
+  const refresh = useRefreshCredentials();
+  return useMutation<undefined, ApiError, string>({
+    mutationFn: async (id) =>
+      stepUp.run(async () => {
+        const result = await getApi().DELETE("/credentials/{id}", { params: { path: { id } } });
+        if (result.error !== undefined) throw toApiError(result.error, result.response.status);
+        return undefined;
+      }),
+    onSuccess: refresh,
   });
 };
 

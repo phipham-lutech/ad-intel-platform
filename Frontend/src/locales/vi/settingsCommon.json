@@ -33,6 +33,7 @@
     "STEP_UP_REQUIRED": "Cần xác thực lại trước khi lưu.",
     "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này.",
     "CREDENTIAL_INVALID": "Nền tảng từ chối credential này. Kiểm tra lại secret rồi thử lại; chưa có gì được lưu.",
+    "CREDENTIAL_NOT_FOUND": "Credential này không còn nữa. Tải lại danh sách.",
     "PLATFORM_UNAVAILABLE": "Nền tảng chưa trả lời được hoặc trả về kết quả không dùng được; chưa có gì được lưu. Thử lại sau ít phút. Nếu đang đấu nối bằng mã uỷ quyền (auth_code), hãy lấy mã mới vì mỗi mã chỉ dùng được một lần.",
     "CREDENTIAL_STORE_UNAVAILABLE": "Máy chủ chưa có khoá mã hoá để lưu credential. Liên hệ quản trị hệ thống.",
     "VALIDATION_FAILED": "Dữ liệu chưa hợp lệ. Kiểm tra các trường được đánh dấu.",

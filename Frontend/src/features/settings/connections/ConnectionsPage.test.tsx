@@ -183,6 +183,35 @@ describe("settings connections", () => {
     expect(within(drawer).getByLabelText("App ID")).toHaveAccessibleDescription(/Hệ thống không chấp nhận giá trị này/);
   });
 
+  it("turns a connection off and connects it again with the same button", async () => {
+    const user = userEvent.setup();
+    await mountSettings("/settings/connections");
+    await user.click(await screen.findByRole("button", { name: "Tắt kết nối Meta system user VN" }));
+
+    expect(await screen.findByText("Đã tắt kết nối")).toBeInTheDocument();
+    const row = screen.getByRole("row", { name: /Meta system user VN/ });
+    expect(within(row).getByText("Đã tắt")).toBeInTheDocument();
+
+    expect(within(row).getByRole("button", { name: "Kết nối lại Meta system user VN" })).toHaveFocus();
+    await user.click(within(row).getByRole("button", { name: "Kết nối lại Meta system user VN" }));
+    expect(await screen.findByText("Đã kết nối lại")).toBeInTheDocument();
+    expect(await within(row).findByText("Đang hoạt động")).toBeInTheDocument();
+  });
+
+  it("deletes a connection only after a confirmation and a step-up", async () => {
+    const user = userEvent.setup();
+    await mountSettings("/settings/connections");
+    await user.click(await screen.findByRole("button", { name: "Xoá kết nối Meta system user VN" }));
+    const dialog = await screen.findByRole("dialog", { name: "Xoá kết nối Meta system user VN?" });
+    expect(dialog).toHaveTextContent("Dữ liệu đã có, các Ad Account và lựa chọn theo dõi vẫn được giữ");
+    await user.click(within(dialog).getByRole("button", { name: "Xoá kết nối" }));
+    await confirmStepUp(user);
+
+    expect(await screen.findByText("Đã xoá kết nối")).toBeInTheDocument();
+    const table = screen.getByRole("table", { name: "Danh sách credential" });
+    expect(within(table).queryByText("Meta system user VN")).not.toBeInTheDocument();
+  });
+
   it("replaces the secret of an existing credential", async () => {
     const user = userEvent.setup();
     await mountSettings("/settings/connections");

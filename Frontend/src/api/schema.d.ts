@@ -595,10 +595,12 @@ export interface paths {
     // Replace a credential secret (step-up)
     put: operations["replaceCredential"];
     post?: never;
-    delete?: never;
+    // Delete a credential; its Ad Accounts and their history stay (step-up)
+    delete: operations["deleteCredential"];
     options?: never;
     head?: never;
-    patch?: never;
+    // Turn a credential off or on again; its secret and Ad Accounts stay
+    patch: operations["updateCredential"];
     trace?: never;
   };
   "/data-health/alerts": {
@@ -2059,8 +2061,16 @@ export interface components {
     // @enum {string}
     CredentialProvider:
       "meta" | "google" | "tiktok" | "adjust" | "ads_management" | "anthropic" | "gemini" | "gemini_gateway" | "openai";
+    // @description Only an admin can turn a credential off or on; error is set by the system
+    // @enum {string}
+    CredentialSettableStatus: "active" | "disabled";
     // @enum {string}
     CredentialStatus: "active" | "error" | "disabled";
+    CredentialUpdate: {
+      // @description Only an admin can turn a credential off or on; error is set by the system
+      // @example disabled
+      status: components["schemas"]["CredentialSettableStatus"];
+    };
     CurrentUser: {
       app_scope: components["schemas"]["AppScope"];
       // @example Minh Anh
@@ -7486,6 +7496,92 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["CredentialInput"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "provider": "meta",
+          //       "kind": "system_user_token",
+          //       "label": "Meta system user",
+          //       "status": "active",
+          //       "last_error_code": null,
+          //       "rotated_at": null,
+          //       "created_at": "2026-12-13T09:15:00+07:00"
+          //     }
+          "application/json": components["schemas"]["Credential"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  deleteCredential: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description No content
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  updateCredential: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CredentialUpdate"];
       };
     };
     responses: {

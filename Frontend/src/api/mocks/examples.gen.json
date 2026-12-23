@@ -1506,6 +1506,22 @@
     }
   },
   {
+    "method": "patch",
+    "path": "/credentials/{id}",
+    "status": 200,
+    "body": {
+      "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "provider": "meta",
+      "kind": "system_user_token",
+      "label": "Meta system user",
+      "status": "active",
+      "last_error_code": null,
+      "rotated_at": null,
+      "created_at": "2026-12-13T09:15:00+07:00"
+    }
+  },
+  { "method": "delete", "path": "/credentials/{id}", "status": 204, "body": null },
+  {
     "method": "get",
     "path": "/data-health/alerts",
     "status": 200,

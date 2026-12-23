@@ -4,8 +4,22 @@
     "title": "Credential",
     "caption": "Danh sách credential",
     "add": "Thêm credential",
-    "replace": "Thay secret",
-    "replaceFor": "Thay secret của {{label}}",
+    "actions": {
+      "enable": "Kết nối lại {{label}}",
+      "disable": "Tắt kết nối {{label}}",
+      "replace": "Thay secret của {{label}}",
+      "delete": "Xoá kết nối {{label}}"
+    },
+    "toast": {
+      "enabled": "Đã kết nối lại",
+      "disabled": "Đã tắt kết nối",
+      "deleted": "Đã xoá kết nối"
+    },
+    "delete": {
+      "title": "Xoá kết nối {{label}}?",
+      "description": "Secret bị xoá và không khôi phục được; dữ liệu mới ngừng về qua kết nối này. Dữ liệu đã có, các Ad Account và lựa chọn theo dõi vẫn được giữ. Nếu chỉ muốn tạm dừng, hãy tắt kết nối.",
+      "confirm": "Xoá kết nối"
+    },
     "empty": "Chưa có credential nào",
     "emptyHint": "Thêm credential Meta, Google Ads, TikTok, Adjust hoặc Ads Management để bắt đầu. Key AI được quản lý ở mục Kho key AI.",
     "columns": {

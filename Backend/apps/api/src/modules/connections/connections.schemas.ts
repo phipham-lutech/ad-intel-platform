@@ -54,6 +54,8 @@ const credentialBodySchema = z.object({
   secret: z.record(z.string().min(1).max(64), z.string().max(MAX_SECRET_LENGTH)),
 });
 
+export const credentialUpdateSchema = z.object({ status: z.enum(["active", "disabled"]) });
+
 export interface CredentialDraft {
   readonly provider: Provider;
   readonly kind: string;

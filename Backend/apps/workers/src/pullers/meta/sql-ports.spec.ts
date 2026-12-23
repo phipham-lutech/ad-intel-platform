@@ -135,6 +135,18 @@ describe("SqlCredentialSource", () => {
       http_status: 400,
       kind: "AUTH",
     });
+    expect(calls[0]?.text).toMatch(/'last_error_code', \$3::text/);
+    expect(calls[0]?.params[2]).toBe("META_190");
+  });
+
+  it("names a failure without a Meta code by its kind", async () => {
+    const { source: credentials, calls } = source([]);
+    await credentials.markFailed("cred-1", {
+      at: new Date("2026-12-13T05:00:00.000Z"),
+      message: "refused",
+      ref: { code: null, subcode: null, fbtraceId: null, httpStatus: 401, kind: "AUTH" },
+    });
+    expect(calls[0]?.params[2]).toBe("META_AUTH");
   });
 });
 

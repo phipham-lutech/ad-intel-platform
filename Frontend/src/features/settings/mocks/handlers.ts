@@ -230,6 +230,28 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
       return HttpResponse.json(next);
     }),
 
+    http.patch(`${ROOT}/credentials/:id`, async ({ request, params }) => {
+      const body = (await request.json()) as Schemas["CredentialUpdate"];
+      const index = credentials.findIndex((row) => row.id === params["id"]);
+      const current = credentials[index];
+      if (current === undefined) return fail(404, "CREDENTIAL_NOT_FOUND");
+      const next: Schemas["Credential"] = {
+        ...current,
+        status: body.status,
+        last_error_code: body.status === "active" ? null : current.last_error_code,
+      };
+      credentials[index] = next;
+      return HttpResponse.json(next);
+    }),
+    http.delete(`${ROOT}/credentials/:id`, ({ params }) => {
+      const denied = needsStepUp();
+      if (denied) return denied;
+      const index = credentials.findIndex((row) => row.id === params["id"]);
+      if (index < 0) return fail(404, "CREDENTIAL_NOT_FOUND");
+      credentials.splice(index, 1);
+      return new HttpResponse(null, { status: 204 });
+    }),
+
     http.get(`${ROOT}/llm-keys`, async ({ request }) => {
       const forced = await controls(request);
       return forced ?? HttpResponse.json({ items: llmKeys });

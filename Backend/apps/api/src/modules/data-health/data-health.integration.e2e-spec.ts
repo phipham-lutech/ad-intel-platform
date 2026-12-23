@@ -109,7 +109,8 @@ suite("data health against real Postgres and Redis", () => {
     expect(before.suspectHours).toBeGreaterThanOrEqual(1);
 
     await pool.query(
-      "INSERT INTO reconciliation_runs (window_from, window_to, compared, changed, skipped) VALUES ('2026-12-05', '2026-12-11', 7, 0, 0)",
+      `INSERT INTO reconciliation_runs (window_from, window_to, compared, changed, skipped)
+       VALUES ('2026-12-05', '2026-12-11', 7, 0, 0)`,
     );
     const after = await new PgDataHealthRepository(pool).reconciliationSummary();
     expect(after.lastRunAt).not.toBeNull();
@@ -184,11 +185,7 @@ suite("data health against real Postgres and Redis", () => {
       `INSERT INTO data_health_alerts (kind, ref, status, resolved_at)
        VALUES ('orphan_campaign', $1::jsonb, 'open', NULL), ('orphan_campaign', $2::jsonb, 'open', NULL),
               ('orphan_campaign', $3::jsonb, 'resolved', now()), ('gap', $1::jsonb, 'open', NULL)`,
-      [
-        JSON.stringify({ note: TAG }),
-        JSON.stringify({ note: TAG, platform: "tiktok" }),
-        JSON.stringify({ note: TAG }),
-      ],
+      [JSON.stringify({ note: TAG }), JSON.stringify({ note: TAG, platform: "tiktok" }), JSON.stringify({ note: TAG })],
     );
 
     const after = await repository.countOpen(undefined);

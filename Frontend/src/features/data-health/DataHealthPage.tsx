@@ -122,9 +122,11 @@ export function DataHealthPage() {
         onRetry={refetchLists}
         activeKind={activeKind}
         onSelectKind={setActiveKind}
-        reconciliation={reconciliation.data === undefined
-          ? undefined
-          : { lastRunAt: reconciliation.data.last_run_at, suspectHours: reconciliation.data.suspect_hours }}
+        reconciliation={
+          reconciliation.data === undefined
+            ? undefined
+            : { lastRunAt: reconciliation.data.last_run_at, suspectHours: reconciliation.data.suspect_hours }
+        }
       />
       {platform === "all" ? null : <p className="-mt-2 text-caption text-foreground-muted">{t("globalNote")}</p>}
       <FreshnessPanel rows={freshnessRows} status={freshnessStatus} onRetry={refetchFreshness} />

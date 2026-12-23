@@ -12,6 +12,8 @@ const META_BODY = {
 };
 const VIEW_KEYS = ["created_at", "id", "kind", "label", "last_error_code", "provider", "rotated_at", "status"];
 
+const UNKNOWN_ID = "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21";
+
 describe("credentials", () => {
   let t: ConnectionsTestApp;
   let admin: Record<string, string>;
@@ -163,6 +165,76 @@ describe("credentials", () => {
     const entry = t.audit.entries.find((candidate) => candidate.action === "POST /api/v1/credentials");
     expect(entry).toBeDefined();
     expect(JSON.stringify(entry)).not.toMatch(/EAAB|app-secret-value/);
+  });
+
+  async function connect(): Promise<string> {
+    t.connectors.meta.script = { accounts: [account("act_1")] };
+    const created = await t.request("POST", "/credentials", { headers: admin, payload: META_BODY });
+    return (created.body as { id: string }).id;
+  }
+
+  describe("turn off and on", () => {
+    it("keeps the secret while off and forgets the last error once on again", async () => {
+      const id = await connect();
+      const secretEnc = t.store.credentials.get(id)?.secretEnc;
+
+      const off = await t.request("PATCH", `/credentials/${id}`, { headers: admin, payload: { status: "disabled" } });
+      expect(off).toMatchObject({ status: 200, body: { id, status: "disabled" } });
+      expect(Object.keys(off.body as object).sort()).toEqual(VIEW_KEYS);
+      expect(t.store.credentials.get(id)?.secretEnc).toBe(secretEnc);
+
+      const stored = t.store.credentials.get(id);
+      if (stored) t.store.credentials.set(id, { ...stored, status: "error", lastErrorCode: "META_190" });
+      const on = await t.request("PATCH", `/credentials/${id}`, { headers: admin, payload: { status: "active" } });
+      expect(on.body).toMatchObject({ status: "active", last_error_code: null });
+    });
+
+    it("needs no step-up, but needs connections.manage and a settable status", async () => {
+      const id = await connect();
+      const fresh = await t.addUser("fresh", { roleCode: "admin" });
+      const viewer = await t.addUser("viewer", { roleCode: "viewer" });
+      const patch = (headers: Record<string, string>, status: string, target = id) =>
+        t.request("PATCH", `/credentials/${target}`, { headers, payload: { status } });
+
+      expect((await patch(viewer, "disabled")).status).toBe(403);
+      expect((await patch(admin, "error")).body).toEqual({ code: "VALIDATION_FAILED", params: { field: "status" } });
+      expect((await patch(admin, "disabled", UNKNOWN_ID)).body).toEqual({ code: "CREDENTIAL_NOT_FOUND" });
+      expect((await patch(fresh, "disabled")).status).toBe(200);
+    });
+  });
+
+  describe("delete", () => {
+    it("detaches the Ad Accounts, keeps their tracking and hands them to the next credential", async () => {
+      const id = await connect();
+      const [owned] = [...t.store.accounts.values()];
+      if (owned) t.store.accounts.set(owned.id, { ...owned, isTracked: true });
+
+      const removed = await t.request("DELETE", `/credentials/${id}`, { headers: admin });
+
+      expect(removed.status).toBe(204);
+      expect(t.store.credentials.size).toBe(0);
+      expect([...t.store.accounts.values()]).toEqual([{ ...owned, isTracked: true, credentialId: null }]);
+      expect(t.audit.entries.find((entry) => entry.action.startsWith("DELETE "))).toMatchObject({
+        entityId: id,
+        before: { label: "Meta system user" },
+        after: null,
+      });
+
+      const next = await connect();
+      expect(t.store.accounts.get(owned?.id ?? "")).toMatchObject({ isTracked: true, credentialId: next });
+    });
+
+    it("needs step-up and answers 404 for an unknown credential", async () => {
+      const id = await connect();
+      const fresh = await t.addUser("fresh", { roleCode: "admin" });
+
+      const noStepUp = await t.request("DELETE", `/credentials/${id}`, { headers: fresh });
+      const unknown = await t.request("DELETE", `/credentials/${UNKNOWN_ID}`, { headers: admin });
+
+      expect(noStepUp).toEqual({ status: 401, body: { code: "STEP_UP_REQUIRED" } });
+      expect(unknown).toEqual({ status: 404, body: { code: "CREDENTIAL_NOT_FOUND" } });
+      expect(t.store.credentials.has(id)).toBe(true);
+    });
   });
 
   describe("replace", () => {

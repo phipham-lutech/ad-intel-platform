@@ -10,7 +10,7 @@ const decrypt = (stored: string): string => {
   return stored.slice(4);
 };
 
-function credentials(rows: { secret_enc: string }[][]): SqlExecutor & { calls: number } {
+function credentials(rows: { secret_enc: string; status: string }[][]): SqlExecutor & { calls: number } {
   const executor = {
     calls: 0,
     query: () => {
@@ -22,7 +22,7 @@ function credentials(rows: { secret_enc: string }[][]): SqlExecutor & { calls: n
   return executor;
 }
 
-const secret = (value: unknown) => ({ secret_enc: `enc:${JSON.stringify(value)}` });
+const secret = (value: unknown) => ({ secret_enc: `enc:${JSON.stringify(value)}`, status: "active" });
 const ENV = {
   ADS_MANAGEMENT_ENABLED: "true",
   ADS_MANAGEMENT_URL: "https://env.example.test",
@@ -56,9 +56,18 @@ describe("PgAdsManagementSettingsSource", () => {
     expect(await without.current()).toBeNull();
   });
 
+  it("is off, env connection included, while the Settings credential is turned off", async () => {
+    const off = { ...secret({ base_url: "https://am.example.test", api_key: "ui-key" }), status: "disabled" };
+    const source = new PgAdsManagementSettingsSource(credentials([[off]]), decrypt, ENV, { warn: () => undefined });
+    expect(await source.current()).toBeNull();
+  });
+
   it("ignores a credential it cannot read, warns once and never logs the secret", async () => {
     const warnings: string[] = [];
-    const sql = credentials([[{ secret_enc: "garbage-secret" }], [secret({ base_url: "ftp://x", api_key: "k" })]]);
+    const sql = credentials([
+      [{ secret_enc: "garbage-secret", status: "active" }],
+      [secret({ base_url: "ftp://x", api_key: "k" })],
+    ]);
     const source = new PgAdsManagementSettingsSource(sql, decrypt, {}, { warn: (m) => warnings.push(m) });
     expect(await source.current()).toBeNull();
     expect(await source.current()).toBeNull();

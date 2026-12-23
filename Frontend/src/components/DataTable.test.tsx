@@ -1,6 +1,9 @@
-import { screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { I18nextProvider } from "react-i18next";
 import { describe, expect, it, vi } from "vitest";
+
+import { i18n } from "../i18n";
 
 import { DataTable } from "./DataTable";
 import { PendingValue } from "./PendingValue";
@@ -63,6 +66,23 @@ describe("DataTable structure", () => {
     expect(screen.getByRole("columnheader", { name: "Campaign" })).toHaveClass("sticky", "left-0");
     expect(screen.getByText("Alpha campaign").closest("td")).toHaveClass("sticky", "left-0");
     expect(screen.getByRole("columnheader", { name: "Spend" })).toHaveClass("sticky", "top-0");
+  });
+
+  it("keeps a focused control in its cell when the columns are rebuilt", () => {
+    const withAction = (label: string): DataTableColumn<Row>[] => [
+      { id: "action", header: "Action", cell: (r) => <button type="button">{`${label} ${r.name}`}</button> },
+    ];
+    const table = (label: string) => (
+      <I18nextProvider i18n={i18n}>
+        <DataTable {...baseProps} columns={withAction(label)} />
+      </I18nextProvider>
+    );
+    const { rerender } = render(table("Stop"));
+    const button = screen.getByRole("button", { name: "Stop Alpha campaign" });
+    button.focus();
+    rerender(table("Start"));
+    expect(screen.getByRole("button", { name: "Start Alpha campaign" })).toBe(button);
+    expect(button).toHaveFocus();
   });
 
   it("contains screen-reader-only content inside its own scroll container", () => {
