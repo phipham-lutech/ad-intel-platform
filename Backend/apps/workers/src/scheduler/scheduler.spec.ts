@@ -212,17 +212,16 @@ describe("createScheduler delivery-today by country", () => {
 });
 
 describe("createScheduler runAccountTracked", () => {
-  it("pulls the structure of a newly tracked Ad Account for today, ahead of the hourly tick", async () => {
+  it("pulls the structure and today's delivery of a newly tracked Ad Account, ahead of the ticks", async () => {
     const { sink, scheduler } = setup();
 
-    expect(await scheduler.runAccountTracked(ACCOUNT_ID)).toEqual({ jobs: 1 });
-    expect(sink.jobs).toEqual([
-      {
-        queue: "structure-sync",
-        data: { platform: "meta", accountId: "act_101", date: "2026-12-13", kind: "structure" },
-        dedupeId: "structure|meta|act_101|structure|2026-12-13",
-      },
+    expect(await scheduler.runAccountTracked(ACCOUNT_ID)).toEqual({ jobs: 3 });
+    expect(sink.jobs.map((job) => [job.queue, job.data.kind, job.data.date])).toEqual([
+      ["structure-sync", "structure", "2026-12-13"],
+      ["delivery-today", "delivery", "2026-12-13"],
+      ["delivery-today", "delivery_country", "2026-12-13"],
     ]);
+    expect(sink.jobs[1]?.dedupeId).toBe("hot|meta|act_101|delivery|2026-12-13");
   });
 
   it("pulls nothing for an account that is not tracked, has no active credential or does not exist", async () => {

@@ -56,7 +56,8 @@ export interface Scheduler {
   tick(queue: SchedulerTickQueue): Processor;
   queueHandlers(queue: QueueName, pull?: PullHandler<unknown> | PlatformPullHandlers<unknown>): QueueWorkerHandlers;
   runTier(queue: TierQueue): Promise<TierReport>;
-  // Pulls the structure of one Ad Account that has just started being tracked, ahead of the hourly tick.
+  // Pulls the structure and today's delivery (and by-country where the platform has it) of one Ad Account that has
+  // just started being tracked, ahead of the ticks.
   runAccountTracked(adAccountId: string): Promise<TierReport>;
   runGapRecovery(): Promise<GapTickReport>;
   runBackfill(adAccountId?: string): Promise<BackfillReport>;
@@ -93,8 +94,15 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     if (account === null) {
       return { jobs: 0 };
     }
-    await deps.sink.enqueue([structureJob(account, reportingDateOf(now()))]);
-    return { jobs: 1 };
+    const today = reportingDateOf(now());
+    // Structure first, then today's delivery with the same dedupe ids as the delivery-today tick, so a tick that runs
+    // at the same moment adds nothing.
+    const jobs = [
+      structureJob(account, today),
+      ...planTierJobs("delivery-today", [account], today, { country: true, ages: [0] }),
+    ];
+    await deps.sink.enqueue(jobs);
+    return { jobs: jobs.length };
   };
 
   const runBackfill = (adAccountId?: string): Promise<BackfillReport> =>
