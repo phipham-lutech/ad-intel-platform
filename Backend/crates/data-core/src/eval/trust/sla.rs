@@ -23,7 +23,7 @@ impl Tier {
 }
 
 // How old the last successful sync of a tier may be before Freshness starts to fall. The defaults are the values
-// of the spec; deployments override them from configuration.
+// of the spec and every caller uses them: no configuration is read for these SLAs yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SlaConfig {
     pub hot: Duration,
