@@ -106,14 +106,16 @@ export class MemoryRefusedApps implements AdjustRefusedApps {
     public now: () => number = () => Date.now(),
   ) {}
 
-  refused(appTokens: readonly string[]): Promise<Set<string>> {
+  refused(credentialKey: string, appTokens: readonly string[]): Promise<Set<string>> {
     const at = this.now();
-    return Promise.resolve(new Set(appTokens.filter((token) => (this.expiresAt.get(token) ?? 0) > at)));
+    return Promise.resolve(
+      new Set(appTokens.filter((token) => (this.expiresAt.get(`${credentialKey}:${token}`) ?? 0) > at)),
+    );
   }
 
-  remember(appTokens: readonly string[]): Promise<void> {
+  remember(credentialKey: string, appTokens: readonly string[]): Promise<void> {
     for (const token of appTokens) {
-      this.expiresAt.set(token, this.now() + this.ttlMs);
+      this.expiresAt.set(`${credentialKey}:${token}`, this.now() + this.ttlMs);
     }
     return Promise.resolve();
   }

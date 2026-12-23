@@ -64,7 +64,8 @@ nhận bằng spike (xem Hệ quả).
    thay vì 51.
 
    **Nhớ app bị từ chối.** App bị từ chối riêng trong khi app khác của nhóm vẫn đọc được được ghi vào Redis
-   (`adjust:refused-app:<appToken>`, không phụ thuộc profile) với TTL 6 giờ (`REFUSED_APP_TTL_SECONDS`). Trước mỗi
+   (`adjust:refused-app:<credentialKey>:<appToken>`, không phụ thuộc profile) với TTL 6 giờ (`REFUSED_APP_TTL_SECONDS`).
+   `credentialKey` là 16 ký tự hex đầu của sha256 API token, nên thay credential thì bộ nhớ cũ không còn áp dụng. Trước mỗi
    call nhóm, app còn trong bộ nhớ bị bỏ ra khỏi nhóm, không gọi, không ingest, và trả về trong `skippedRefused`. Hết
    TTL thì app quay lại nhóm và được thử lại. Job mà mọi app đều đang bị nhớ là từ chối kết thúc không gọi Adjust và
    không đánh dấu credential. Khi mọi app bị từ chối trong call thật thì không ghi nhớ gì, vì lỗi có thể nằm ở

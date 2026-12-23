@@ -95,7 +95,8 @@ async function messages(runtime: WorkerRuntime, stream: string): Promise<IngestR
 async function cleanup(h: Harness): Promise<void> {
   const digests = await h.runtime.redis.keys(`ingest:sha:adjust:${h.androidToken}:*`);
   digests.push(...(await h.runtime.redis.keys(`ingest:sha:adjust:${h.iosToken}:*`)));
-  await h.runtime.redis.del(h.ingestStream, h.eventsStream, `adjust:refused-app:${h.iosToken}`, ...digests);
+  digests.push(...(await h.runtime.redis.keys(`adjust:refused-app:*:${h.iosToken}`)));
+  await h.runtime.redis.del(h.ingestStream, h.eventsStream, ...digests);
   await h.pullers.close();
   await h.runtime.close();
 }

@@ -14,8 +14,9 @@ export interface RedisAdjustRefusedAppsOptions {
   ttlSeconds?: number;
 }
 
-// One key per app token, whatever the profile or kind of the pull that saw the refusal: Adjust refuses an app it cannot
-// read for every report. The key's expiry is the memory, so nothing has to sweep old entries.
+// One key per credential and app token, whatever the profile or kind of the pull that saw the refusal: Adjust refuses
+// an app it cannot read for every report. Replacing the credential changes the key, so the new API token tries every
+// app at once. The key's expiry is the memory, so nothing has to sweep old entries.
 export class RedisAdjustRefusedApps implements AdjustRefusedApps {
   private readonly prefix: string;
   private readonly ttlSeconds: number;
@@ -28,15 +29,15 @@ export class RedisAdjustRefusedApps implements AdjustRefusedApps {
     this.ttlSeconds = options.ttlSeconds ?? REFUSED_APP_TTL_SECONDS;
   }
 
-  async refused(appTokens: readonly string[]): Promise<Set<string>> {
+  async refused(credentialKey: string, appTokens: readonly string[]): Promise<Set<string>> {
     if (appTokens.length === 0) {
       return new Set();
     }
-    const values = await this.redis.mget(appTokens.map((appToken) => this.keyOf(appToken)));
+    const values = await this.redis.mget(appTokens.map((appToken) => this.keyOf(credentialKey, appToken)));
     return new Set(appTokens.filter((_, index) => values[index] !== null));
   }
 
-  async remember(appTokens: readonly string[]): Promise<void> {
+  async remember(credentialKey: string, appTokens: readonly string[]): Promise<void> {
     if (appTokens.length === 0) {
       return;
     }
@@ -44,7 +45,7 @@ export class RedisAdjustRefusedApps implements AdjustRefusedApps {
     const seenAt = new Date().toISOString();
     const pipeline = this.redis.pipeline();
     for (const appToken of appTokens) {
-      pipeline.set(this.keyOf(appToken), seenAt, "EX", this.ttlSeconds);
+      pipeline.set(this.keyOf(credentialKey, appToken), seenAt, "EX", this.ttlSeconds);
     }
     // A pipeline reports a failed command in its results instead of rejecting.
     const failed = (await pipeline.exec())?.find(([error]) => error !== null)?.[0];
@@ -53,7 +54,7 @@ export class RedisAdjustRefusedApps implements AdjustRefusedApps {
     }
   }
 
-  private keyOf(appToken: string): string {
-    return `${this.prefix}:${appToken}`;
+  private keyOf(credentialKey: string, appToken: string): string {
+    return `${this.prefix}:${credentialKey}:${appToken}`;
   }
 }

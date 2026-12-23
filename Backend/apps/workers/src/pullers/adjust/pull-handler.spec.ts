@@ -1,6 +1,6 @@
 import { UnrecoverableError } from "bullmq";
 
-import { createAdjustPullHandler } from "./pull-handler";
+import { createAdjustPullHandler, credentialKeyOf } from "./pull-handler";
 import { RateLimitedError, type PullJobData } from "../../runtime";
 import { ANDROID_TOKEN, COHORT_REPORT, IOS_TOKEN, SKAN_REPORT } from "./testing/fixtures";
 import {
@@ -524,7 +524,9 @@ describe("createAdjustPullHandler remembers refused apps", () => {
       fetch: reportingFetch({}, { "app-token-c": 403 }),
     })(groupJob(), memoryIngest().context());
     expect(first).toMatchObject({ rejected: ["app-token-c"], skippedRefused: [] });
-    expect(await refusedApps.refused(APPS)).toEqual(new Set(["app-token-c"]));
+    expect(await refusedApps.refused(credentialKeyOf("fixture-adjust-api-token"), APPS)).toEqual(
+      new Set(["app-token-c"]),
+    );
 
     time.advance(HOUR_MS);
     const fetchMock = reportingFetch({}, { "app-token-c": 403 });
@@ -547,7 +549,7 @@ describe("createAdjustPullHandler remembers refused apps", () => {
 
   it("returns without calling Adjust when every app is remembered as refused, and keeps the credential", async () => {
     const refusedApps = new MemoryRefusedApps();
-    await refusedApps.remember(APPS);
+    await refusedApps.remember(credentialKeyOf("fixture-adjust-api-token"), APPS);
     const credentials = new MemoryCredentials();
     const ingest = memoryIngest();
     const result = await createAdjustPullHandler({ credentials, refusedApps, fetch: unusedFetch })(
@@ -570,11 +572,24 @@ describe("createAdjustPullHandler remembers refused apps", () => {
   it("tries a remembered app again in its group once the memory expires", async () => {
     const time = clock();
     const refusedApps = new MemoryRefusedApps(6 * HOUR_MS, time.now);
-    await refusedApps.remember(["app-token-c"]);
+    await refusedApps.remember(credentialKeyOf("fixture-adjust-api-token"), ["app-token-c"]);
     time.advance(6 * HOUR_MS + 1);
     const fetchMock = reportingFetch();
     const result = await createAdjustPullHandler({
       credentials: new MemoryCredentials(),
+      refusedApps,
+      fetch: fetchMock,
+    })(groupJob(), memoryIngest().context());
+    expect(queryOf(fetchMock).get("app_token__in")).toBe(APPS.join(","));
+    expect(result).toMatchObject({ appTokens: APPS, skippedRefused: [], calls: 1 });
+  });
+
+  it("forgets the refused apps once the Adjust credential is replaced", async () => {
+    const refusedApps = new MemoryRefusedApps();
+    await refusedApps.remember(credentialKeyOf("fixture-adjust-api-token"), ["app-token-c"]);
+    const fetchMock = reportingFetch();
+    const result = await createAdjustPullHandler({
+      credentials: new MemoryCredentials("replacement-adjust-api-token"),
       refusedApps,
       fetch: fetchMock,
     })(groupJob(), memoryIngest().context());

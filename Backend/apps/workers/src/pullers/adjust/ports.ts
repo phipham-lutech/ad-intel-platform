@@ -18,10 +18,11 @@ export interface AdjustCredentialStore {
 }
 
 // App tokens Adjust refused on their own while the rest of their group was read. A remembered app is left out of its
-// group until the memory expires, so an app that stays refused does not cost a split of its group on every run.
+// group until the memory expires, so an app that stays refused does not cost a split of its group on every run. The
+// memory belongs to the credential that saw the refusal (`credentialKey`): a new API token may read the app again.
 export interface AdjustRefusedApps {
-  refused(appTokens: readonly string[]): Promise<Set<string>>;
-  remember(appTokens: readonly string[]): Promise<void>;
+  refused(credentialKey: string, appTokens: readonly string[]): Promise<Set<string>>;
+  remember(credentialKey: string, appTokens: readonly string[]): Promise<void>;
 }
 
 export interface CohortBatchNotice {

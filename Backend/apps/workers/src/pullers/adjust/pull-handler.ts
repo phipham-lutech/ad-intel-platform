@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { AdjustClient, AdjustPlatformError, type FetchLike } from "@adintel/platform-clients";
 import { UnrecoverableError } from "bullmq";
 import { z } from "zod";
@@ -225,6 +227,12 @@ async function ingestSlices(job: AdjustPullJob, slices: readonly DaySlice[], con
 // One pull is one group of apps over one date range. The Adjust app token is the account of every Raw Payload; the
 // job's `accountId` is only the group id the lock and the rate limit bucket key on. The group and range are read with a
 // single Report Service call and stored as one Raw Payload per app and day; the data-core consumer writes the facts.
+// Names the Adjust API token in the refused-app memory without storing the token itself. A replaced credential gets a
+// new key, so the apps the old token could not read are tried again at once.
+export function credentialKeyOf(apiToken: string): string {
+  return createHash("sha256").update(apiToken).digest("hex").slice(0, 16);
+}
+
 // Writing the watermarks is the consumer's job after it stored the rows.
 export function createAdjustPullHandler(deps: AdjustPullHandlerDeps): PullHandler<AdjustPullResult> {
   return async (data: PullJobData, context: PullContext): Promise<AdjustPullResult> => {
@@ -238,7 +246,8 @@ export function createAdjustPullHandler(deps: AdjustPullHandlerDeps): PullHandle
       throw new UnrecoverableError("no active Adjust credential");
     }
     const tokens = job.accountIds ?? [job.accountId];
-    const remembered = (await deps.refusedApps?.refused(tokens)) ?? new Set<string>();
+    const credentialKey = credentialKeyOf(token);
+    const remembered = (await deps.refusedApps?.refused(credentialKey, tokens)) ?? new Set<string>();
     const skippedRefused = tokens.filter((appToken) => remembered.has(appToken));
     const live = tokens.filter((appToken) => !remembered.has(appToken));
     // The days of the range: the slices are one per app and day.
@@ -256,7 +265,7 @@ export function createAdjustPullHandler(deps: AdjustPullHandlerDeps): PullHandle
     const { slices, rejected, calls } = fetched;
     // Only refusals of some apps while others were read are remembered: when every app is refused the fault may be the
     // credential, and remembering them would keep the apps out after the credential is replaced.
-    await deps.refusedApps?.remember(rejected);
+    await deps.refusedApps?.remember(credentialKey, rejected);
     const counts = await ingestSlices(job, slices, context);
     return {
       appTokens: live.filter((appToken) => !rejected.includes(appToken)),
