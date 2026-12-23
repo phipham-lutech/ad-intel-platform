@@ -12,14 +12,16 @@ suite("enrichment staging and alerts on a real Postgres (needs ENRICHMENT_TEST_D
   const pool = new Pool({ connectionString: url ?? "" });
   const staging = new SqlEnrichmentStagingStore(pool);
   const alerts = new SqlEnrichmentAlerts(pool);
+  // The fixture's asset ids. Other suites share the table with random ids, so every statement here keeps to these.
+  const OWN = "asset_id::text LIKE '00000000-0000-4000-8000-%'";
 
   beforeEach(async () => {
-    await pool.query("DELETE FROM creative_enrichment_staging");
+    await pool.query(`DELETE FROM creative_enrichment_staging WHERE ${OWN}`);
     await pool.query("DELETE FROM data_health_alerts WHERE kind = 'enrichment_down'");
   });
 
   afterAll(async () => {
-    await pool.query("DELETE FROM creative_enrichment_staging");
+    await pool.query(`DELETE FROM creative_enrichment_staging WHERE ${OWN}`);
     await pool.query("DELETE FROM data_health_alerts WHERE kind = 'enrichment_down'");
     await pool.end();
   });
@@ -36,7 +38,7 @@ suite("enrichment staging and alerts on a real Postgres (needs ENRICHMENT_TEST_D
     const rows = await pool.query(
       `SELECT asset_id::text, sha256, original_name, mime_type, source_updated_at, naming, media, analysis,
               platform_refs, ad_refs, applied_at
-       FROM creative_enrichment_staging ORDER BY asset_id`,
+       FROM creative_enrichment_staging WHERE ${OWN} ORDER BY asset_id`,
     );
     expect(rows.rows).toHaveLength(2);
     const [first, second] = rows.rows as Record<string, unknown>[];
@@ -61,10 +63,10 @@ suite("enrichment staging and alerts on a real Postgres (needs ENRICHMENT_TEST_D
   it("rewrites only newer rows and resets applied_at when a row changes", async () => {
     const original = creative(1, "2026-12-13T01:00:00Z");
     await staging.upsertMany([original]);
-    await pool.query("UPDATE creative_enrichment_staging SET applied_at = now()");
+    await pool.query(`UPDATE creative_enrichment_staging SET applied_at = now() WHERE ${OWN}`);
 
     expect(await staging.upsertMany([original])).toBe(0);
-    const applied = await pool.query("SELECT applied_at FROM creative_enrichment_staging");
+    const applied = await pool.query(`SELECT applied_at FROM creative_enrichment_staging WHERE ${OWN}`);
     expect(applied.rows[0]).not.toEqual({ applied_at: null });
 
     const older = creative(1, "2026-12-13T00:00:00Z", { original_name: "older.mp4" });
@@ -72,7 +74,7 @@ suite("enrichment staging and alerts on a real Postgres (needs ENRICHMENT_TEST_D
 
     const newer = creative(1, "2026-12-13T05:00:00Z", { original_name: "newer.mp4" });
     expect(await staging.upsertMany([newer])).toBe(1);
-    const row = await pool.query("SELECT original_name, applied_at FROM creative_enrichment_staging");
+    const row = await pool.query(`SELECT original_name, applied_at FROM creative_enrichment_staging WHERE ${OWN}`);
     expect(row.rows[0]).toEqual({ original_name: "newer.mp4", applied_at: null });
   });
 
@@ -87,7 +89,8 @@ suite("enrichment staging and alerts on a real Postgres (needs ENRICHMENT_TEST_D
     expect(await staging.upsertMany([ready, failed, v1])).toBe(3);
 
     const rows = await pool.query(
-      `SELECT video_facts_status, video_facts_error, video_facts FROM creative_enrichment_staging ORDER BY asset_id`,
+      `SELECT video_facts_status, video_facts_error, video_facts FROM creative_enrichment_staging
+       WHERE ${OWN} ORDER BY asset_id`,
     );
     expect(rows.rows).toEqual([
       { video_facts_status: "ready", video_facts_error: null, video_facts: facts },
@@ -108,7 +111,7 @@ suite("enrichment staging and alerts on a real Postgres (needs ENRICHMENT_TEST_D
     const a = creative(1, "2026-12-13T05:00:00Z", { original_name: "b.mp4" });
     const b = creative(1, "2026-12-13T01:00:00Z", { original_name: "a.mp4" });
     expect(await staging.upsertMany([a, b])).toBe(1);
-    const row = await pool.query("SELECT original_name FROM creative_enrichment_staging");
+    const row = await pool.query(`SELECT original_name FROM creative_enrichment_staging WHERE ${OWN}`);
     expect(row.rows[0]).toEqual({ original_name: "b.mp4" });
   });
 
