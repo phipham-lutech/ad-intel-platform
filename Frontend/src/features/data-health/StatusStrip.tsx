@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { cn } from "../../components/cn";
 import { ErrorState } from "../../components/ErrorState";
-import { formatClock } from "../../components/format";
+import { formatClock, formatInteger } from "../../components/format";
 import { Skeleton } from "../../components/Skeleton";
 import { Tooltip } from "../../components/Tooltip";
 
@@ -13,8 +13,6 @@ import type { AlertKind } from "./model";
 
 interface StatusStripProps {
   counts: Record<AlertKind, number> | null;
-  partial: ReadonlySet<AlertKind>;
-  partialLimit: number;
   loading: boolean;
   errorCode?: string | undefined;
   failed: boolean;
@@ -26,8 +24,6 @@ interface StatusStripProps {
 
 export function StatusStrip({
   counts,
-  partial,
-  partialLimit,
   loading,
   failed,
   errorCode,
@@ -57,9 +53,9 @@ export function StatusStrip({
           const attention = count > 0;
           const pressed = activeKind === kind;
           const isEnrichment = kind === "enrichment_down";
-          const truncated = !isEnrichment && partial.has(kind);
-          const shownCount = truncated ? t("strip.partial", { count }) : String(count);
-          const value = isEnrichment ? t(attention ? "strip.enrichmentDown" : "strip.enrichmentOk") : shownCount;
+          const value = isEnrichment
+            ? t(attention ? "strip.enrichmentDown" : "strip.enrichmentOk")
+            : formatInteger(count);
           const label = t(`kind.${kind}`);
           return (
             <li
@@ -94,12 +90,7 @@ export function StatusStrip({
                   </>
                 ) : (
                   <>
-                    <span
-                      className="num block text-left text-kpi"
-                      title={truncated ? t("strip.partialNote", { count: partialLimit }) : undefined}
-                    >
-                      {value}
-                    </span>
+                    <span className="num block text-left text-kpi">{value}</span>
                     <span
                       className={cn(
                         "mt-0.5 flex items-center gap-1.5 text-caption font-normal",

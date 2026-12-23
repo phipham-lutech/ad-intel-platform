@@ -12,6 +12,18 @@ export type AlertKind =
   | "fx_provisional"
   | "app_mapping_conflict";
 export type AlertStatus = "open" | "resolved";
+export type AlertCounts = Record<AlertKind, number>;
+
+export const ALERT_KINDS: readonly AlertKind[] = [
+  "gap",
+  "anomaly",
+  "orphan_campaign",
+  "untracked_account",
+  "unmapped_campaign",
+  "enrichment_down",
+  "fx_provisional",
+  "app_mapping_conflict",
+];
 
 export interface GapRecord {
   readonly platform: string;
@@ -95,6 +107,9 @@ export interface DataHealthRepository {
   listFreshness(filter: FreshnessFilter): Promise<FreshnessRecord[]>;
   listHolds(filter: HoldFilter): Promise<HoldRecord[]>;
   listAlerts(filter: AlertFilter): Promise<AlertRecord[]>;
+  // Open counts per kind, from the same sources the lists read: gap = missing hours on tracked Ad Accounts, anomaly =
+  // open holds, every other kind = open alerts. A kind with nothing open may be left out.
+  countOpen(platform: string | undefined): Promise<Partial<AlertCounts>>;
   transaction<T>(work: (tx: HoldTransaction) => Promise<T>): Promise<T>;
   // Queues one reconciliation request for the worker. Returns false when a request is already queued or running.
   queueReconcile(requestedBy: string, adAccountId: string | null): Promise<boolean>;

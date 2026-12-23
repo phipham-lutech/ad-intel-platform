@@ -210,6 +210,56 @@ describe("data health API", () => {
     });
   });
 
+  describe("summary", () => {
+    it("counts every open kind exactly, beyond any list page, and filters by platform", async () => {
+      for (let hour = 0; hour < 3; hour += 1) {
+        t.health.gaps.push({
+          platform: hour === 0 ? "tiktok" : "meta",
+          adAccountId: randomUUID(),
+          adAccountName: "account",
+          reportingDate: "2026-12-12",
+          reportingHour: hour,
+          kind: "delivery",
+          status: "pending",
+          lastSyncedAt: null,
+        });
+      }
+      t.health.addHold();
+      t.health.addHold({ status: "released" });
+      const base = { createdAt: new Date("2026-12-13T01:00:00.000Z") };
+      for (let index = 0; index < 250; index += 1) {
+        t.health.alerts.push({ id: randomUUID(), kind: "orphan_campaign", status: "open", ref: {}, ...base });
+      }
+      t.health.alerts.push(
+        { id: randomUUID(), kind: "untracked_account", status: "open", ref: { platform: "tiktok" }, ...base },
+        { id: randomUUID(), kind: "unmapped_campaign", status: "resolved", ref: {}, ...base },
+        { id: randomUUID(), kind: "anomaly", status: "open", ref: {}, ...base },
+      );
+
+      const all = await t.request("GET", "/data-health/summary", { headers: operator });
+      const meta = await t.request("GET", "/data-health/summary?platform=meta", { headers: operator });
+      const bad = await t.request("GET", "/data-health/summary?platform=Meta!", { headers: operator });
+
+      expect(all).toEqual({
+        status: 200,
+        body: {
+          counts: {
+            gap: 3,
+            anomaly: 1,
+            orphan_campaign: 250,
+            untracked_account: 1,
+            unmapped_campaign: 0,
+            enrichment_down: 0,
+            fx_provisional: 0,
+            app_mapping_conflict: 0,
+          },
+        },
+      });
+      expect(meta.body).toMatchObject({ counts: { gap: 2, anomaly: 1, orphan_campaign: 250, untracked_account: 0 } });
+      expect(bad).toEqual({ status: 400, body: { code: "VALIDATION_FAILED", params: { field: "platform" } } });
+    });
+  });
+
   describe("release", () => {
     it("releases the hold, resolves its alert, publishes anomaly.released and writes an audit record", async () => {
       const hold = t.health.addHold();

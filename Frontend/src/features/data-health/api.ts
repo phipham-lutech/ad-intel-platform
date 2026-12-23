@@ -46,6 +46,14 @@ const platformQuery = (platform: string): { platform?: string } => (platform ===
 
 const REFRESH = { refetchInterval: REFRESH_MS, placeholderData: keepPreviousData } as const;
 
+export const useHealthSummary = (platform: string): UseQueryResult<Schemas["DataHealthSummary"], ApiError> =>
+  useQuery<Schemas["DataHealthSummary"], ApiError>({
+    queryKey: [DATA_HEALTH_KEY, "summary", platform],
+    queryFn: async () =>
+      unwrap(await getClient().GET("/data-health/summary", { params: { query: platformQuery(platform) } })),
+    ...REFRESH,
+  });
+
 export const useGaps = (platform: string): UseQueryResult<ListResult<Schemas["Gap"]>, ApiError> =>
   useQuery<ListResult<Schemas["Gap"]>, ApiError>({
     queryKey: [DATA_HEALTH_KEY, "gaps", platform],

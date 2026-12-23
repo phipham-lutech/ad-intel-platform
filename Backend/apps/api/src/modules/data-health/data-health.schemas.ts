@@ -20,6 +20,10 @@ export const freshnessQuerySchema = z.object({
   platform: z.string().regex(PLATFORM).optional(),
 });
 
+export const summaryQuerySchema = z.object({
+  platform: z.string().regex(PLATFORM).optional(),
+});
+
 export const holdQuerySchema = gapQuerySchema.extend({
   status: z.enum(["open", "released"]).default("open"),
 });

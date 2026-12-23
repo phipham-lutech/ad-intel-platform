@@ -27,6 +27,20 @@ afterAll(() => {
 const API = "*/api/v1";
 const emptyPage = { items: [], next_cursor: null };
 
+const EMPTY_COUNTS = {
+  gap: 0,
+  anomaly: 0,
+  orphan_campaign: 0,
+  untracked_account: 0,
+  unmapped_campaign: 0,
+  enrichment_down: 0,
+  fx_provisional: 0,
+  app_mapping_conflict: 0,
+};
+
+const summaryOf = (counts: Partial<typeof EMPTY_COUNTS>) =>
+  http.get(`${API}/data-health/summary`, () => HttpResponse.json({ counts: { ...EMPTY_COUNTS, ...counts } }));
+
 const mount = async (url = "/health") => {
   const router = createAppRouter({ initialEntries: [url] });
   render(
@@ -94,6 +108,7 @@ describe("status strip", () => {
 
   it("shows enrichment as Down when the API reports it", async () => {
     server.use(
+      summaryOf({ enrichment_down: 1 }),
       http.get(`${API}/data-health/alerts`, () =>
         HttpResponse.json({
           items: [
@@ -205,6 +220,7 @@ describe("alert table", () => {
 
   it("shows the empty state when there is nothing to fix", async () => {
     server.use(
+      summaryOf({}),
       http.get(`${API}/data-health/gaps`, () => HttpResponse.json(emptyPage)),
       http.get(`${API}/data-health/anomaly-holds`, () => HttpResponse.json(emptyPage)),
       http.get(`${API}/data-health/alerts`, () => HttpResponse.json(emptyPage)),
@@ -218,6 +234,11 @@ describe("alert table", () => {
     const user = userEvent.setup();
     let failing = true;
     server.use(
+      http.get(`${API}/data-health/summary`, () =>
+        failing
+          ? HttpResponse.json({ code: "INTERNAL_ERROR", params: {} }, { status: 500 })
+          : HttpResponse.json({ counts: EMPTY_COUNTS }),
+      ),
       http.get(`${API}/data-health/gaps`, () =>
         failing
           ? HttpResponse.json({ code: "INTERNAL_ERROR", params: {} }, { status: 500 })
@@ -320,7 +341,7 @@ const makeHoldItem = (n: number) => ({
 });
 
 describe("paging", () => {
-  it("follows next_cursor so counts and the heatmap cover every page", async () => {
+  it("follows next_cursor so the table and the heatmap cover every page", async () => {
     const cursors: (string | null)[] = [];
     server.use(
       http.get(`${API}/data-health/gaps`, ({ request }) => {
@@ -333,9 +354,8 @@ describe("paging", () => {
     );
     await mount();
     await waitFor(() => {
-      expect(within(stripCell("gap")).getByText("3")).toBeInTheDocument();
+      expect(cursors).toContain("page-2");
     });
-    expect(cursors).toContain("page-2");
     await waitFor(() => {
       expect(
         screen.getByRole("table", { name: /Watermark 48 giờ/ }).querySelectorAll("[data-status='pending']"),
@@ -343,19 +363,29 @@ describe("paging", () => {
     });
   });
 
-  it("marks a count as partial when the page cap is reached", async () => {
+  it("shows the exact totals in the strip and the tabs when the table hits the page cap", async () => {
+    const user = userEvent.setup();
     let calls = 0;
     server.use(
+      summaryOf({ gap: 500, untracked_account: 7 }),
       http.get(`${API}/data-health/gaps`, () => {
         calls += 1;
         return HttpResponse.json({ items: [makeGapItem(calls % 40)], next_cursor: `page-${String(calls + 1)}` });
       }),
+      http.get(`${API}/data-health/anomaly-holds`, () => HttpResponse.json(emptyPage)),
+      http.get(`${API}/data-health/alerts`, () => HttpResponse.json(emptyPage)),
     );
     await mount();
-    await waitFor(() => {
-      expect(within(stripCell("gap")).getByText(`${String(MAX_PAGES)}+`)).toBeInTheDocument();
-    });
+    expect(
+      await screen.findByText(`Bảng chỉ tải ${String(MAX_PAGES)} trên tổng số 507 cảnh báo đang mở`),
+    ).toBeInTheDocument();
     expect(calls).toBe(MAX_PAGES);
+    expect(within(stripCell("gap")).getByText("500")).toBeInTheDocument();
+    expect(within(stripCell("fx_provisional")).getByText("0")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Tất cả/ })).toHaveTextContent("507");
+    expect(screen.getByRole("tab", { name: /Gap/ })).toHaveTextContent("500");
+    await user.click(screen.getByRole("tab", { name: /Untracked/ }));
+    expect(await screen.findByText("Chưa tải được cảnh báo loại này")).toBeInTheDocument();
   });
 });
 

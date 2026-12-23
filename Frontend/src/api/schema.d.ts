@@ -720,6 +720,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/data-health/summary": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Open count of every alert kind
+    get: operations["getDataHealthSummary"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/formula-versions": {
     parameters: {
       query?: never;
@@ -2193,6 +2210,27 @@ export interface components {
     };
     // @enum {string}
     DataHealthAlertStatus: "open" | "resolved";
+    DataHealthSummary: {
+      counts: components["schemas"]["DataHealthSummaryCounts"];
+    };
+    DataHealthSummaryCounts: {
+      // @example 0
+      anomaly: number;
+      // @example 0
+      app_mapping_conflict: number;
+      // @example 0
+      enrichment_down: number;
+      // @example 0
+      fx_provisional: number;
+      // @example 20
+      gap: number;
+      // @example 1419
+      orphan_campaign: number;
+      // @example 581
+      unmapped_campaign: number;
+      // @example 0
+      untracked_account: number;
+    };
     ErrorResponse: {
       // @example VALIDATION_FAILED
       code: string;
@@ -7820,6 +7858,55 @@ export interface operations {
           //       "suspect_hours": 3
           //     }
           "application/json": components["schemas"]["ReconciliationSummary"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getDataHealthSummary: {
+    parameters: {
+      query?: {
+        platform?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "counts": {
+          //         "gap": 20,
+          //         "anomaly": 0,
+          //         "orphan_campaign": 1419,
+          //         "untracked_account": 0,
+          //         "unmapped_campaign": 581,
+          //         "enrichment_down": 0,
+          //         "fx_provisional": 0,
+          //         "app_mapping_conflict": 0
+          //       }
+          //     }
+          "application/json": components["schemas"]["DataHealthSummary"];
         };
       };
       // @description Error: { code, params }

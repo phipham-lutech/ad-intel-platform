@@ -1,13 +1,14 @@
 import { Inject, Injectable } from "@nestjs/common";
 
 import { dataHealthErrors } from "./data-health.errors";
-import { DATA_HEALTH_REPOSITORY } from "./data-health.repository";
+import { ALERT_KINDS, DATA_HEALTH_REPOSITORY } from "./data-health.repository";
 import {
   alertQuerySchema,
   freshnessQuerySchema,
   gapQuerySchema,
   holdQuerySchema,
   reconcileRequestSchema,
+  summaryQuerySchema,
 } from "./data-health.schemas";
 import { HOLD_EVENT_PUBLISHER } from "./hold-event.publisher";
 import { decodeCursor, toPage } from "./offset-cursor";
@@ -15,6 +16,7 @@ import { parseId } from "../connections/connections.schemas";
 import { parseBody } from "../iam/auth/auth.schemas";
 
 import type {
+  AlertCounts,
   AlertRecord,
   DataHealthRepository,
   FreshnessRecord,
@@ -70,6 +72,10 @@ export interface AlertView {
   ref: Record<string, unknown>;
   status: "open" | "resolved";
   created_at: string;
+}
+
+export interface SummaryView {
+  counts: AlertCounts;
 }
 
 const PERMISSION = "data_health.release_hold";
@@ -180,8 +186,14 @@ export class DataHealthService {
     return toPage(rows, offset, query.limit, toAlert);
   }
 
-  // The hold, its anomaly alerts and the anomaly.released event change together: a failed publish rolls the release
-  // back, so a hold never reads as released while data-core was not told.
+  // Exact open counts per kind, so the page never has to count a list it may only have loaded in part.
+  async summary(rawQuery: unknown): Promise<SummaryView> {
+    const query = parseBody(summaryQuerySchema, rawQuery);
+    const found = await this.repository.countOpen(query.platform);
+    const counts = Object.fromEntries(ALERT_KINDS.map((kind) => [kind, found[kind] ?? 0])) as AlertCounts;
+    return { counts };
+  }
+
   async reconciliationSummary(): Promise<ReconciliationSummaryView> {
     const summary = await this.repository.reconciliationSummary();
     return { last_run_at: summary.lastRunAt, suspect_hours: summary.suspectHours };
@@ -198,6 +210,8 @@ export class DataHealthService {
     return { status: "queued" };
   }
 
+  // The hold, its anomaly alerts and the anomaly.released event change together: a failed publish rolls the release
+  // back, so a hold never reads as released while data-core was not told.
   async release(id: string, userId: string, audit: AuditRecorder): Promise<HoldView> {
     const holdId = parseId(id, "id");
     const { before, after } = await this.repository.transaction(async (tx) => {

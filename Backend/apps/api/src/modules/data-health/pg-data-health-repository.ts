@@ -1,4 +1,5 @@
 import type {
+  AlertCounts,
   AlertFilter,
   AlertKind,
   AlertRecord,
@@ -208,6 +209,26 @@ export class PgDataHealthRepository implements DataHealthRepository {
       status: row.status,
       createdAt: row.created_at,
     }));
+  }
+
+  // Alerts carry their Ad Platform in ref.platform, when they have one at all. An alert without it is global and counts
+  // under every platform, the same way the alert list is filtered on the page.
+  async countOpen(platform: string | undefined): Promise<Partial<AlertCounts>> {
+    const result = await this.pool.query<{ kind: AlertKind; total: number }>(
+      `SELECT 'gap' AS kind, count(*)::int AS total
+       FROM ingestion_watermarks w
+       JOIN ad_accounts a ON a.id = w.ad_account_id
+       WHERE w.status IN ('pending', 'gap_retrying') AND a.is_tracked AND ($1::text IS NULL OR w.platform_code = $1)
+       UNION ALL
+       SELECT 'anomaly', count(*)::int FROM anomaly_holds WHERE status = 'open' AND ($1::text IS NULL OR source = $1)
+       UNION ALL
+       SELECT kind, count(*)::int FROM data_health_alerts
+       WHERE status = 'open' AND kind NOT IN ('gap', 'anomaly')
+         AND ($1::text IS NULL OR ref ->> 'platform' IS NULL OR ref ->> 'platform' = $1)
+       GROUP BY kind`,
+      [platform ?? null],
+    );
+    return Object.fromEntries(result.rows.map((row) => [row.kind, row.total]));
   }
 
   async reconciliationSummary(): Promise<ReconciliationSummaryRecord> {

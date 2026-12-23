@@ -7,6 +7,7 @@ import { cn } from "../../components/cn";
 import { DataTable } from "../../components/DataTable";
 import { ConfirmDialog } from "../../components/Dialog";
 import { EmptyState } from "../../components/EmptyState";
+import { formatInteger } from "../../components/format";
 import { Panel } from "../../components/Panel";
 import { TabPanel, Tabs } from "../../components/Tabs";
 import { useToast } from "../../components/Toast";
@@ -26,6 +27,7 @@ const SORT_COLUMNS: readonly AlertSort["columnId"][] = ["kind", "subject", "time
 interface AlertsPanelProps {
   rows: readonly AlertRow[];
   counts: Record<AlertKind, number>;
+  truncated: boolean;
   status: "ready" | "loading" | "error";
   errorCode?: string | undefined;
   onRetry: () => void;
@@ -97,7 +99,16 @@ const LINK_CLASS = cn(
   "whitespace-nowrap text-foreground hover:border-foreground-subtle",
 );
 
-export function AlertsPanel({ rows, counts, status, errorCode, onRetry, activeKind, onSelectKind }: AlertsPanelProps) {
+export function AlertsPanel({
+  rows,
+  counts,
+  truncated,
+  status,
+  errorCode,
+  onRetry,
+  activeKind,
+  onSelectKind,
+}: AlertsPanelProps) {
   const { t } = useTranslation("data-health");
   const { toast } = useToast();
   const release = useReleaseHold();
@@ -122,8 +133,12 @@ export function AlertsPanel({ rows, counts, status, errorCode, onRetry, activeKi
   const page = Math.min(pageIndex, lastPage);
   const shown = visible.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
+  const totalOpen = KIND_ORDER.reduce((sum, kind) => sum + counts[kind], 0);
+  const total = activeKind === null ? totalOpen : counts[activeKind];
+  const partlyLoaded = truncated && status === "ready" && visible.length < total;
+
   const tabs = [
-    { value: ALL, label: t("alerts.all"), count: rows.length },
+    { value: ALL, label: t("alerts.all"), count: totalOpen },
     ...KIND_ORDER.filter((kind) => counts[kind] > 0 || kind === activeKind).map((kind) => ({
       value: kind,
       label: t(`kind.${kind}`),
@@ -208,7 +223,11 @@ export function AlertsPanel({ rows, counts, status, errorCode, onRetry, activeKi
   ];
 
   const tableStatus = status;
-  const emptyTitle = activeKind === null ? t("alerts.emptyTitle") : t("alerts.emptyKind");
+  const emptyTitle = partlyLoaded
+    ? t("alerts.notLoaded")
+    : activeKind === null
+      ? t("alerts.emptyTitle")
+      : t("alerts.emptyKind");
 
   return (
     <Panel title={t("alerts.title")} bodyClassName="p-0">
@@ -238,7 +257,7 @@ export function AlertsPanel({ rows, counts, status, errorCode, onRetry, activeKi
             emptyState={
               <EmptyState
                 title={emptyTitle}
-                description={activeKind === null ? t("alerts.emptyDescription") : undefined}
+                description={activeKind === null && !partlyLoaded ? t("alerts.emptyDescription") : undefined}
               />
             }
             pagination={
@@ -259,6 +278,11 @@ export function AlertsPanel({ rows, counts, status, errorCode, onRetry, activeKi
                 : undefined
             }
           />
+          {partlyLoaded ? (
+            <p className="px-4 py-3 text-caption text-foreground-muted">
+              {t("alerts.partlyLoaded", { loaded: formatInteger(visible.length), total: formatInteger(total) })}
+            </p>
+          ) : null}
           {status === "error" && errorCode ? (
             <p className="px-4 pb-3 text-center">
               <code className="rounded-badge bg-surface-muted px-1.5 py-0.5 font-mono text-caption">{errorCode}</code>

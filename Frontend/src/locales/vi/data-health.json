@@ -16,8 +16,6 @@
       "fx_provisional": "Ngày dùng tỷ giá tạm, sẽ tự tính lại khi có tỷ giá chính thức",
       "enrichment_down": "Nguồn đặc điểm Creative từ Ads Management không phản hồi"
     },
-    "partial": "{{count}}+",
-    "partialNote": "Chỉ tải {{count}} mục đầu tiên, số thực tế có thể lớn hơn",
     "suspectHours": "Giờ đang suspect",
     "lastReconcile": "Đối soát lần cuối",
     "neverRun": "Chưa chạy"
@@ -46,7 +44,9 @@
     },
     "emptyTitle": "Không có cảnh báo",
     "emptyDescription": "Dữ liệu đang đầy đủ và nhất quán",
-    "emptyKind": "Không có cảnh báo loại này"
+    "emptyKind": "Không có cảnh báo loại này",
+    "notLoaded": "Chưa tải được cảnh báo loại này",
+    "partlyLoaded": "Bảng chỉ tải {{loaded}} trên tổng số {{total}} cảnh báo đang mở"
   },
   "detail": {
     "anomaly": "{{rule}} · {{observed}} so với {{baseline}} ({{ratio}}×)",
