@@ -31,6 +31,7 @@ suite("Creative Attributes on real Postgres (needs ATTRIBUTES_TEST_DATABASE_URL 
   let appId = "";
   let otherAppId = "";
   let userId = "";
+  let roleId = "";
   const creativeIds: string[] = [];
   const VIEW = { scope: AppScope.all(), query: {} };
   // data-core is not part of this suite: the figures are a fixed answer with nothing delivered.
@@ -118,11 +119,12 @@ suite("Creative Attributes on real Postgres (needs ATTRIBUTES_TEST_DATABASE_URL 
     const role = await pool.query<{ id: string }>("INSERT INTO roles (code, name) VALUES ($1, 'it') RETURNING id", [
       tag.replace(/-/g, "_").replace(/^it/, "it"),
     ]);
+    roleId = role.rows[0]?.id ?? "";
     userId =
       (
         await pool.query<{ id: string }>(
           "INSERT INTO users (email, display_name, password_hash, role_id) VALUES ($1, 'it', 'x', $2) RETURNING id",
-          [`${tag}@example.test`, role.rows[0]?.id],
+          [`${tag}@example.test`, roleId],
         )
       ).rows[0]?.id ?? "";
     stableAccountId = await newAccount("stable");
@@ -165,7 +167,8 @@ suite("Creative Attributes on real Postgres (needs ATTRIBUTES_TEST_DATABASE_URL 
     await pool.query("DELETE FROM creatives WHERE id = ANY($1::uuid[])", [creativeIds]);
     await pool.query("DELETE FROM ad_accounts WHERE id = ANY($1::uuid[])", [accounts]);
     await pool.query("DELETE FROM users WHERE id = $1", [userId]);
-    await pool.query("DELETE FROM roles WHERE name = 'it' AND code LIKE 'it%'");
+    // Only this suite's role: other suites sharing the database keep users on roles of the same name.
+    await pool.query("DELETE FROM roles WHERE id = $1", [roleId]);
     await pool.query("DELETE FROM apps WHERE id = ANY($1::uuid[])", [[appId, otherAppId]]);
     await pool.end();
   });
@@ -303,7 +306,8 @@ suite("Creative Attributes on real Postgres (needs ATTRIBUTES_TEST_DATABASE_URL 
 
   it("splits an NFD name exactly like the NFC name", async () => {
     await pool.query(
-      "INSERT INTO creative_attribute_values (attribute, value, created_by) VALUES ('hook_type', 'câu hỏi', $1)",
+      "INSERT INTO creative_attribute_values (attribute, value, created_by) VALUES ('hook_type', 'câu hỏi', $1) " +
+        "ON CONFLICT DO NOTHING",
       [userId],
     );
     const nfc = await newCreative("EE_ugc_Câu hỏi".normalize("NFC"), stableAccountId);
