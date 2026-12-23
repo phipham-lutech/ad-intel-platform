@@ -115,10 +115,10 @@ async fn serve(
     if !consumer.store_ids.iter().any(|id| id == &params.store_id) {
         return Err(ExportError::StoreIdForbidden);
     }
-    let rows = store::read_campaign_costs(&state.pool, &params.store_id, &params.platforms, params.from, params.to)
-        .await?;
-    let data_as_of = store::read_data_as_of(&state.pool, &params.store_id, &params.platforms, params.from, params.to)
-        .await?;
+    let rows =
+        store::read_campaign_costs(&state.pool, &params.store_id, &params.platforms, params.from, params.to).await?;
+    let data_as_of =
+        store::read_data_as_of(&state.pool, &params.store_id, &params.platforms, params.from, params.to).await?;
     Ok(build::build(&params, rows, data_as_of))
 }
 

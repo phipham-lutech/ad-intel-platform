@@ -30,7 +30,11 @@ pub fn canonical_string(method: &str, path: &str, raw_query: &str, timestamp: &s
 pub fn sign(secret: &[u8], canonical: &str) -> String {
     let mut mac = Hmac::<Sha256>::new_from_slice(secret).expect("HMAC accepts keys of any length");
     mac.update(canonical.as_bytes());
-    mac.finalize().into_bytes().iter().map(|byte| format!("{byte:02x}")).collect()
+    mac.finalize()
+        .into_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 // Compares the hex digests in constant time, so a wrong signature does not reveal how many leading characters matched.
@@ -74,21 +78,37 @@ mod tests {
     #[test]
     fn query_order_does_not_change_the_signature() {
         let (_, signature) = signed("store_id=com.x&platform=meta,tiktok");
-        let reordered = canonical_string("GET", "/api/export/cost", "platform=meta,tiktok&store_id=com.x", &NOW.to_string());
+        let reordered = canonical_string(
+            "GET",
+            "/api/export/cost",
+            "platform=meta,tiktok&store_id=com.x",
+            &NOW.to_string(),
+        );
         assert_eq!(verify(SECRET, &reordered, &signature), Ok(()));
     }
 
     #[test]
     fn tampered_query_fails() {
         let (_, signature) = signed("store_id=com.x&platform=meta");
-        let tampered = canonical_string("GET", "/api/export/cost", "store_id=com.y&platform=meta", &NOW.to_string());
-        assert_eq!(verify(SECRET, &tampered, &signature), Err(SignatureError::SignatureInvalid));
+        let tampered = canonical_string(
+            "GET",
+            "/api/export/cost",
+            "store_id=com.y&platform=meta",
+            &NOW.to_string(),
+        );
+        assert_eq!(
+            verify(SECRET, &tampered, &signature),
+            Err(SignatureError::SignatureInvalid)
+        );
     }
 
     #[test]
     fn wrong_secret_fails() {
         let (canonical, signature) = signed("store_id=com.x&platform=meta");
-        assert_eq!(verify(b"another-secret", &canonical, &signature), Err(SignatureError::SignatureInvalid));
+        assert_eq!(
+            verify(b"another-secret", &canonical, &signature),
+            Err(SignatureError::SignatureInvalid)
+        );
     }
 
     #[test]
@@ -102,8 +122,14 @@ mod tests {
     fn timestamp_window_is_five_minutes_each_side() {
         assert_eq!(check_timestamp(&(NOW - 300).to_string(), NOW), Ok(()));
         assert_eq!(check_timestamp(&(NOW + 300).to_string(), NOW), Ok(()));
-        assert_eq!(check_timestamp(&(NOW - 301).to_string(), NOW), Err(SignatureError::TimestampInvalid));
-        assert_eq!(check_timestamp(&(NOW + 301).to_string(), NOW), Err(SignatureError::TimestampInvalid));
+        assert_eq!(
+            check_timestamp(&(NOW - 301).to_string(), NOW),
+            Err(SignatureError::TimestampInvalid)
+        );
+        assert_eq!(
+            check_timestamp(&(NOW + 301).to_string(), NOW),
+            Err(SignatureError::TimestampInvalid)
+        );
     }
 
     #[test]

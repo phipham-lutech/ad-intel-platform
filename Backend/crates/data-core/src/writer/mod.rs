@@ -160,7 +160,11 @@ impl PgWriter {
         // reconciliation. An hour the batch wrote with no finding clears a earlier mark.
         let fired = |d: &anomaly::SlotDecision| !d.create.is_empty() || !d.refresh.is_empty();
         let suspicious: Vec<ReportingSlot> = decisions.iter().filter(|(_, d)| fired(d)).map(|(s, _)| *s).collect();
-        let clean: Vec<ReportingSlot> = live.iter().copied().filter(|s| !decisions.get(s).is_some_and(fired)).collect();
+        let clean: Vec<ReportingSlot> = live
+            .iter()
+            .copied()
+            .filter(|s| !decisions.get(s).is_some_and(fired))
+            .collect();
         watermark::mark_suspect(&mut tx, &stamp, &suspicious, &clean).await?;
         anomaly::record(&mut tx, scope, &decisions).await?;
         let written: Vec<ReportingSlot> = live.iter().copied().filter(|slot| !held.contains(slot)).collect();

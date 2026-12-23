@@ -17,7 +17,10 @@ pub struct ExportParams {
 }
 
 fn first<'a>(pairs: &'a [(String, String)], key: &str) -> Option<&'a str> {
-    pairs.iter().find(|(name, _)| name == key).map(|(_, value)| value.as_str())
+    pairs
+        .iter()
+        .find(|(name, _)| name == key)
+        .map(|(_, value)| value.as_str())
 }
 
 // `platform` may repeat and may hold comma-separated values; the result is sorted and without duplicates.
@@ -69,9 +72,7 @@ impl ExportParams {
         let to = date(pairs, "to")?.unwrap_or(today);
         let from = match date(pairs, "from")? {
             Some(from) => from,
-            None => to
-                .checked_sub_months(Months::new(DEFAULT_RANGE_MONTHS))
-                .unwrap_or(to),
+            None => to.checked_sub_months(Months::new(DEFAULT_RANGE_MONTHS)).unwrap_or(to),
         };
         if from > to || (to - from).num_days() + 1 > MAX_RANGE_DAYS {
             return Err(ExportError::RangeInvalid {
@@ -155,7 +156,12 @@ mod tests {
     #[test]
     fn same_day_request_is_valid() {
         let params = ExportParams::parse(
-            &pairs(&[("store_id", "com.x"), ("platform", "meta"), ("from", "2026-12-20"), ("to", "2026-12-20")]),
+            &pairs(&[
+                ("store_id", "com.x"),
+                ("platform", "meta"),
+                ("from", "2026-12-20"),
+                ("to", "2026-12-20"),
+            ]),
             day("2026-12-20"),
         )
         .unwrap();
@@ -167,14 +173,24 @@ mod tests {
         let today = day("2026-12-20");
         assert!(matches!(
             ExportParams::parse(
-                &pairs(&[("store_id", "com.x"), ("platform", "meta"), ("from", "2026-01-01"), ("to", "2026-12-20")]),
+                &pairs(&[
+                    ("store_id", "com.x"),
+                    ("platform", "meta"),
+                    ("from", "2026-01-01"),
+                    ("to", "2026-12-20")
+                ]),
                 today
             ),
             Err(ExportError::RangeInvalid { .. })
         ));
         assert!(matches!(
             ExportParams::parse(
-                &pairs(&[("store_id", "com.x"), ("platform", "meta"), ("from", "2026-12-20"), ("to", "2026-12-01")]),
+                &pairs(&[
+                    ("store_id", "com.x"),
+                    ("platform", "meta"),
+                    ("from", "2026-12-20"),
+                    ("to", "2026-12-01")
+                ]),
                 today
             ),
             Err(ExportError::RangeInvalid { .. })

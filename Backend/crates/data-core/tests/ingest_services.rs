@@ -396,7 +396,12 @@ fn r2_config(vars: &[String], bucket: &str) -> R2Config {
     }
 }
 
-const R2_VARS: [&str; 4] = ["R2_ENDPOINT", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET_RAW"];
+const R2_VARS: [&str; 4] = [
+    "R2_ENDPOINT",
+    "R2_ACCESS_KEY_ID",
+    "R2_SECRET_ACCESS_KEY",
+    "R2_BUCKET_RAW",
+];
 
 #[tokio::test]
 async fn r2_store_reads_objects_by_key_and_enforces_the_size_limit() {

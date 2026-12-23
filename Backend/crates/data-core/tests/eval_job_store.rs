@@ -710,7 +710,10 @@ async fn evidence_pack_reply(pool: &PgPool, apps: &[&str], evaluation_id: &str) 
     let response = router(state, "test-token").oneshot(request).await.unwrap();
     let status = response.status().as_u16();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    (status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null))
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null),
+    )
 }
 
 #[tokio::test]
@@ -751,10 +754,16 @@ async fn the_evidence_pack_of_a_stored_evaluation_is_built_from_a_replay_of_its_
         value_of("score").as_str().map(|text| text.parse::<f64>().unwrap()),
         score.map(|text| text.parse::<f64>().unwrap()),
     );
-    assert!(value_of("spend_usd").is_string(), "the Spend the Gates saw is in the pack");
+    assert!(
+        value_of("spend_usd").is_string(),
+        "the Spend the Gates saw is in the pack"
+    );
     assert!(value_of("active_days").is_string());
     // The pack never carries the Label, the operator's opinion or a person (ADR 0005).
-    assert!(pack.get("label").is_none() && pack["subject"].get("label").is_none(), "no Label in the pack of a {label}");
+    assert!(
+        pack.get("label").is_none() && pack["subject"].get("label").is_none(),
+        "no Label in the pack of a {label}"
+    );
 
     let (outside, _) = evidence_pack_reply(&db.pool, &["00000000-0000-0000-0000-0000000000e1"], &evaluation_id).await;
     assert_eq!(outside, 404, "an Evaluation outside the App Scope is not found");

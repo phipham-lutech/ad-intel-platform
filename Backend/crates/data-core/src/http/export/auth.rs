@@ -165,7 +165,9 @@ mod tests {
         let key = SecretKey([9u8; 32]);
         let nonce = [1u8; NONCE_LEN];
         let cipher = Aes256Gcm::new_from_slice(&key.0).unwrap();
-        let sealed = cipher.encrypt(Nonce::from_slice(&nonce), b"the-secret".as_ref()).unwrap();
+        let sealed = cipher
+            .encrypt(Nonce::from_slice(&nonce), b"the-secret".as_ref())
+            .unwrap();
         let mut stored = nonce.to_vec();
         stored.extend(sealed);
         let encoded = STANDARD.encode(&stored);
@@ -183,6 +185,9 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert("x-forwarded-for", "203.0.113.9, 10.0.0.2".parse().unwrap());
         assert_eq!(client_ip(&headers, None), Some("10.0.0.2".parse().unwrap()));
-        assert_eq!(client_ip(&HeaderMap::new(), Some("192.0.2.1".parse().unwrap())), Some("192.0.2.1".parse().unwrap()));
+        assert_eq!(
+            client_ip(&HeaderMap::new(), Some("192.0.2.1".parse().unwrap())),
+            Some("192.0.2.1".parse().unwrap())
+        );
     }
 }
