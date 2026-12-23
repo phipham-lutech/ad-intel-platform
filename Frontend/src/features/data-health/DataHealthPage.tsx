@@ -82,23 +82,30 @@ export function DataHealthPage() {
     () => (freshness.data ? buildFreshnessRows(freshness.data.items, updatedAt) : null),
     [freshness.data, updatedAt],
   );
+  const freshnessList = freshness.data?.items;
   const heatmap = useMemo(
     () =>
-      gapList && holdList && accountList
-        ? buildHeatmap({ accounts: accountList, gaps: gapList, holds: holdList, now: new Date(updatedAt) })
+      gapList && holdList && accountList && freshnessList
+        ? buildHeatmap({
+            accounts: accountList,
+            gaps: gapList,
+            holds: holdList,
+            freshness: freshnessList,
+            now: new Date(updatedAt),
+          })
         : null,
-    [gapList, holdList, accountList, updatedAt],
+    [gapList, holdList, accountList, freshnessList, updatedAt],
   );
 
   const listsStatus = statusOf(gaps, holds, alerts);
-  const heatmapStatus = statusOf(gaps, holds, accounts);
+  const heatmapStatus = statusOf(gaps, holds, accounts, freshness);
   const clock = updatedAt > 0 ? formatClock(new Date(updatedAt).toISOString()) : null;
   const listsError = errorCodeOf(gaps, holds, alerts);
   const refetchLists = (): void => {
     void Promise.all([summary.refetch(), gaps.refetch(), holds.refetch(), alerts.refetch()]);
   };
   const refetchHeatmap = (): void => {
-    void Promise.all([gaps.refetch(), holds.refetch(), accounts.refetch()]);
+    void Promise.all([gaps.refetch(), holds.refetch(), accounts.refetch(), freshness.refetch()]);
   };
   const freshnessStatus = statusOf(freshness);
   const refetchFreshness = (): void => {

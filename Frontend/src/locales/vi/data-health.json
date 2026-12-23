@@ -10,7 +10,7 @@
     "filter": "Lọc cảnh báo {{kind}}: {{value}}",
     "tip": {
       "gap": "Giờ thiếu dữ liệu, đang chờ hoặc đang chạy bù",
-      "anomaly": "Lô bị giữ vì số liệu bất thường, chưa ghi vào fact",
+      "anomaly": "Số liệu lệch xa mức thường ngày, cần kiểm tra; không phải giờ thiếu dữ liệu",
       "orphan_campaign": "Có Install trên Adjust nhưng không khớp Campaign đang theo dõi",
       "untracked_account": "Ad Account có Spend nhưng chưa được theo dõi",
       "fx_provisional": "Ngày dùng tỷ giá tạm, sẽ tự tính lại khi có tỷ giá chính thức",
@@ -91,9 +91,9 @@
     "emptyDescription": "Kết nối và bật theo dõi Ad Account để xem Watermark",
     "status": {
       "ok": "ok",
-      "pending": "pending",
-      "gap_retrying": "gap",
-      "anomaly_hold": "anomaly hold"
+      "pending": "chờ đồng bộ",
+      "gap_retrying": "gap (thiếu dữ liệu)",
+      "anomaly_hold": "số liệu bất thường"
     },
     "issuesHeader": "Số giờ cần chú ý"
   },
@@ -134,8 +134,9 @@
   "heatmapWindow": "Heatmap 48 giờ · UTC+7",
   "globalNote": "Orphan Campaign, Unmapped Campaign, FX provisional và Enrichment không lọc theo Ad Platform",
   "reconcile": {
-    "run": "Chạy bù ngay",
-    "queued": "Đã đưa lệnh đối soát vào hàng đợi, sẽ chạy trong vài phút",
-    "failed": "Không chạy được đối soát: {{reason}}"
+    "run": "Đồng bộ ngay",
+    "queued": "Đã nhận lệnh đồng bộ: kéo hôm nay trước, sau đó 7 ngày gần nhất. Bắt đầu trong khoảng 1 phút",
+    "alreadyQueued": "Đã có lệnh đồng bộ đang chờ chạy, không cần bấm lại",
+    "failed": "Không đồng bộ được: {{reason}}"
   }
 }

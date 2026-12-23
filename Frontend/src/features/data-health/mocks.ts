@@ -213,5 +213,6 @@ export const createDataHealthHandlers = (root: string): HttpHandler[] => [
       suspect_hours: 3,
     }),
   ),
+  http.post(`${root}/data-health/reconcile`, () => HttpResponse.json({ status: "queued" }, { status: 202 })),
   http.get(`${root}/data-health/alerts`, () => HttpResponse.json(page(alertsAt(Date.now())))),
 ];

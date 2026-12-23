@@ -295,6 +295,8 @@ describe("watermark heatmap", () => {
   });
 
   it("colours holds, gaps and pending hours and keeps a text alternative", async () => {
+    // Without a sync time no hour waits for one, so only the listed Gaps and holds are coloured.
+    server.use(http.get(`${API}/data-health/freshness`, () => HttpResponse.json(emptyPage)));
     await mount();
     await waitFor(() => {
       expect(heatmap().querySelectorAll("[data-status='anomaly_hold']")).toHaveLength(3);
@@ -302,7 +304,35 @@ describe("watermark heatmap", () => {
     expect(heatmap().querySelectorAll("[data-status='gap_retrying']")).toHaveLength(3);
     expect(heatmap().querySelectorAll("[data-status='pending']")).toHaveLength(2);
     const hold = heatmap().querySelector("[data-status='anomaly_hold']");
-    expect(hold?.textContent).toMatch(/\d{2}\/\d{2} \d+:00 · anomaly hold/);
+    expect(hold?.textContent).toMatch(/\d{2}\/\d{2} \d+:00 · số liệu bất thường/);
+  });
+
+  it("shows the hours since the last sync as pending instead of ok", async () => {
+    await mount("/health?platform=tiktok");
+    await waitFor(() => {
+      expect(heatmap().querySelectorAll("[data-status='anomaly_hold']")).toHaveLength(1);
+    });
+    // The Ad Account has never synced: every ended hour waits, apart from the hold and the hours still in grace.
+    expect(heatmap().querySelectorAll("[data-status='pending']").length).toBeGreaterThanOrEqual(45);
+  });
+
+  it("asks for a sync from the header button", async () => {
+    let requests = 0;
+    server.use(
+      http.post(`${API}/data-health/reconcile`, () => {
+        requests += 1;
+        return requests === 1
+          ? HttpResponse.json({ status: "queued" }, { status: 202 })
+          : HttpResponse.json({ code: "RECONCILE_ALREADY_QUEUED", params: {} }, { status: 409 });
+      }),
+    );
+    const user = userEvent.setup();
+    await mount();
+    await user.click(await screen.findByRole("button", { name: "Đồng bộ ngay" }));
+    expect(await screen.findByText(/kéo hôm nay trước/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Đồng bộ ngay" }));
+    expect(await screen.findByText(/Đã có lệnh đồng bộ đang chờ/)).toBeInTheDocument();
+    expect(requests).toBe(2);
   });
 
   it("explains the colours in a legend", async () => {
@@ -368,6 +398,7 @@ describe("paging", () => {
   it("follows next_cursor so the table and the heatmap cover every page", async () => {
     const cursors: (string | null)[] = [];
     server.use(
+      http.get(`${API}/data-health/freshness`, () => HttpResponse.json(emptyPage)),
       http.get(`${API}/data-health/gaps`, ({ request }) => {
         const cursor = new URL(request.url).searchParams.get("cursor");
         cursors.push(cursor);

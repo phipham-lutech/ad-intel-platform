@@ -5,8 +5,8 @@ import { useToast } from "../../components/Toast";
 
 import { useRunReconcile } from "./api";
 
-// Asks the worker for one reconciliation pass now. The pass runs in the background, so the button only confirms
-// the request was queued; the list refreshes on its own schedule.
+// Asks the worker to sync now: today first, then the last 7 days. The pulls run in the background, so the button only
+// confirms the request was queued; the list refreshes on its own schedule.
 export function RunReconcileButton() {
   const { t } = useTranslation("data-health");
   const { toast } = useToast();
@@ -14,13 +14,17 @@ export function RunReconcileButton() {
   return (
     <Button
       variant="secondary"
-      disabled={run.isPending}
+      loading={run.isPending}
       onClick={() => {
         run.mutate(undefined, {
           onSuccess: () => {
             toast({ kind: "success", message: t("reconcile.queued") });
           },
           onError: (error) => {
+            if (error.code === "RECONCILE_ALREADY_QUEUED") {
+              toast({ kind: "success", message: t("reconcile.alreadyQueued") });
+              return;
+            }
             toast({ kind: "error", message: t("reconcile.failed", { reason: error.message }) });
           },
         });

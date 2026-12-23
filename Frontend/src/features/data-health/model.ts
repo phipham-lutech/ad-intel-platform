@@ -107,12 +107,16 @@ export interface HeatmapInput {
   accounts: readonly Schemas["AdAccount"][];
   gaps: readonly Schemas["Gap"][];
   holds: readonly Schemas["AnomalyHold"][];
+  freshness: readonly Schemas["Freshness"][];
   now: Date;
 }
 
+// How long after an hour ends its pull may still be on its way; the backend check of today waits as long.
+const SYNC_GRACE_MS = 20 * 60_000;
+
 const shortId = (id: string): string => id.slice(0, 8);
 
-export const buildHeatmap = ({ accounts, gaps, holds, now }: HeatmapInput): Heatmap => {
+export const buildHeatmap = ({ accounts, gaps, holds, freshness, now }: HeatmapInput): Heatmap => {
   const slots = slotsEndingAt(now);
   const index = new Map(slots.map((slot, position) => [slotKey(slot.date, slot.hour), position]));
   const rows = new Map<string, { account: AccountRef; cells: HeatmapStatus[] }>();
@@ -133,6 +137,19 @@ export const buildHeatmap = ({ accounts, gaps, holds, now }: HeatmapInput): Heat
     const current = position === undefined ? undefined : row.cells[position];
     if (position !== undefined && current !== undefined) row.cells[position] = worse(current, status);
   };
+  // The Gap list only knows what the last scan wrote, so an hour that ended after the last sync would look ok. An Ad
+  // Account the platform reports as inactive is not pulled any more, so nothing is awaited from it.
+  const syncedAt = new Map(
+    freshness.map((item) => [item.ad_account_id, item.last_synced_at === null ? 0 : Date.parse(item.last_synced_at)]),
+  );
+  for (const account of accounts) {
+    const synced = syncedAt.get(account.id);
+    if (!account.is_tracked || account.platform_status === "inactive" || synced === undefined) continue;
+    for (const slot of slots) {
+      const end = slotTime(slot.date, slot.hour) + HOUR_MS;
+      if (end > synced && end + SYNC_GRACE_MS <= now.getTime()) mark(account, slot.date, slot.hour, "pending");
+    }
+  }
   for (const gap of gaps) {
     mark(
       { id: gap.ad_account_id, name: gap.ad_account_name, platform: gap.platform },
