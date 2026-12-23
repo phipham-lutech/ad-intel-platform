@@ -52,6 +52,20 @@ function compareRows(left: InsightRow, right: InsightRow): number {
   return 0;
 }
 
+// Meta pages an insights read by offset, so a report that changes while it is read (today's open hour) can shift a
+// row onto the next page and list it twice. data-core refuses a payload with two rows for one key, which held back a
+// whole day, so only the last copy is kept: it was read later. A row the shift skipped comes back on the next pull,
+// which overwrites the hours it covers.
+function lastCopyOfEachRow(rows: readonly InsightRow[]): InsightRow[] {
+  const byKey = new Map<string, InsightRow>();
+  for (const row of rows) {
+    const key = ["date_start", HOURLY_BREAKDOWN, COUNTRY_BREAKDOWN, "ad_id"].map((field) => text(row, field)).join("|");
+    byKey.delete(key);
+    byKey.set(key, row);
+  }
+  return [...byKey.values()];
+}
+
 // UNVERIFIED(SPK-003): whether level=ad returns spend of ads deleted or archived after they delivered without an
 // ad.effective_status filter; if not, Cost Export undercounts and the filter must list ARCHIVED and DELETED
 function requestParams(plan: DeliveryPlan): Record<string, string> {
@@ -81,7 +95,7 @@ export async function fetchDeliveryPayload(
     params: requestParams(input.plan),
     onTruncate: "throw",
   });
-  const data = rows.toSorted(compareRows);
+  const data = lastCopyOfEachRow(rows).toSorted(compareRows);
   return { rowCount: data.length, payload: { data, paging: {} } };
 }
 
@@ -114,6 +128,6 @@ export async function fetchDeliveryCountryPayload(
     },
     onTruncate: "throw",
   });
-  const data = rows.toSorted(compareRows);
+  const data = lastCopyOfEachRow(rows).toSorted(compareRows);
   return { rowCount: data.length, payload: { data, paging: {} } };
 }
