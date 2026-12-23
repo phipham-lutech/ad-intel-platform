@@ -1,20 +1,24 @@
-import { KeyRound, Plus } from "lucide-react";
+import { KeyRound, Loader2, Plus, Power, RefreshCw, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../../../components/Button";
 import { DataTable } from "../../../components/DataTable";
+import { ConfirmDialog } from "../../../components/Dialog";
 import { EmptyState } from "../../../components/EmptyState";
 import { Panel } from "../../../components/Panel";
+import { useToast } from "../../../components/Toast";
 
-import { useCredentials } from "./api";
+import { useCredentials, useDeleteCredential, useUpdateCredential } from "./api";
 import { CredentialDrawer } from "./CredentialDrawer";
-import { formatDateTime, StatusPill, tableStatus } from "./form-kit";
+import { errorMessage, formatDateTime, isCancelled, StatusPill, tableStatus } from "./form-kit";
 
 import type { Schemas } from "../../../api/client";
 import type { DataTableColumn } from "../../../components/DataTable";
 import type { StatusTone } from "./form-kit";
 import type { StepUpApi } from "./form-kit";
+
+type Credential = Schemas["Credential"];
 
 const STATUS_TONE: Record<Schemas["CredentialStatus"], StatusTone> = {
   active: "success",
@@ -30,12 +34,39 @@ interface CredentialsPanelProps {
 export function CredentialsPanel({ canManage, stepUp }: CredentialsPanelProps) {
   const { t } = useTranslation("settingsConnections");
   const query = useCredentials();
-  const [drawer, setDrawer] = useState<{ existing: Schemas["Credential"] | null } | null>(null);
+  const { toast } = useToast();
+  const update = useUpdateCredential();
+  const remove = useDeleteCredential(stepUp);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<Credential | null>(null);
+  const [drawer, setDrawer] = useState<{ existing: Credential | null } | null>(null);
 
-  const columns = useMemo<DataTableColumn<Schemas["Credential"]>[]>(
+  const fail = (error: unknown): void => {
+    if (!isCancelled(error)) toast({ message: errorMessage(t, error), kind: "error" });
+  };
+
+  const toggle = (row: Credential): void => {
+    if (busyId !== null) return;
+    const turnOn = row.status !== "active";
+    setBusyId(row.id);
+    update.mutate(
+      { id: row.id, body: { status: turnOn ? "active" : "disabled" } },
+      {
+        onSuccess: () => {
+          toast({ message: t(turnOn ? "credentials.toast.enabled" : "credentials.toast.disabled"), kind: "success" });
+        },
+        onError: fail,
+        onSettled: () => {
+          setBusyId(null);
+        },
+      },
+    );
+  };
+
+  const columns = useMemo<DataTableColumn<Credential>[]>(
     () => [
       { id: "provider", header: t("credentials.columns.provider"), cell: (row) => t(`providers.${row.provider}`) },
-      { id: "label", header: t("credentials.columns.label"), cell: (row) => row.label },
+      { id: "label", header: t("credentials.columns.label"), grow: true, cell: (row) => row.label },
       {
         id: "status",
         header: t("credentials.columns.status"),
@@ -59,22 +90,53 @@ export function CredentialsPanel({ canManage, stepUp }: CredentialsPanelProps) {
               id: "actions",
               header: t("credentials.columns.actions"),
               align: "right" as const,
-              cell: (row: Schemas["Credential"]) => (
-                <Button
-                  variant="ghost"
-                  aria-label={t("credentials.replaceFor", { label: row.label })}
-                  onClick={() => {
-                    setDrawer({ existing: row });
-                  }}
-                >
-                  {t("credentials.replace")}
-                </Button>
-              ),
+              cell: (row: Credential) => {
+                const item = (name: string, Icon: typeof Power, onClick: () => void, pending = false) => {
+                  const label = t(name, { label: row.label });
+                  return (
+                    <Button
+                      variant="ghost"
+                      iconOnly
+                      aria-label={label}
+                      title={label}
+                      disabled={busyId !== null && busyId !== row.id}
+                      aria-busy={pending || undefined}
+                      onClick={onClick}
+                    >
+                      {/* Not Button's `loading`: that disables the button, which drops keyboard focus. */}
+                      {pending ? (
+                        <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+                      ) : (
+                        <Icon aria-hidden="true" className="size-4" />
+                      )}
+                    </Button>
+                  );
+                };
+                return (
+                  <span className="inline-flex items-center justify-end gap-0.5">
+                    {item(
+                      row.status === "active" ? "credentials.actions.disable" : "credentials.actions.enable",
+                      Power,
+                      () => {
+                        toggle(row);
+                      },
+                      busyId === row.id,
+                    )}
+                    {item("credentials.actions.replace", RefreshCw, () => {
+                      setDrawer({ existing: row });
+                    })}
+                    {item("credentials.actions.delete", Trash2, () => {
+                      setDeleting(row);
+                    })}
+                  </span>
+                );
+              },
             },
           ]
         : []),
     ],
-    [t, canManage],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- toggle reads busyId and stable mutation handles
+    [t, canManage, busyId],
   );
 
   return (
@@ -130,6 +192,28 @@ export function CredentialsPanel({ canManage, stepUp }: CredentialsPanelProps) {
           stepUp={stepUp}
           onOpenChange={(open) => {
             if (!open) setDrawer(null);
+          }}
+        />
+      ) : null}
+      {deleting ? (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setDeleting(null);
+          }}
+          title={t("credentials.delete.title", { label: deleting.label })}
+          description={t("credentials.delete.description")}
+          confirmLabel={t("credentials.delete.confirm")}
+          destructive
+          loading={remove.isPending}
+          onConfirm={() => {
+            remove.mutate(deleting.id, {
+              onSuccess: () => {
+                toast({ message: t("credentials.toast.deleted"), kind: "success" });
+                setDeleting(null);
+              },
+              onError: fail,
+            });
           }}
         />
       ) : null}

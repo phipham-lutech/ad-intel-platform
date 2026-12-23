@@ -1,4 +1,9 @@
-import type { CredentialRecord, CredentialRepository, CredentialWrite } from "./credential.repository";
+import type {
+  CredentialRecord,
+  CredentialRepository,
+  CredentialSwitch,
+  CredentialWrite,
+} from "./credential.repository";
 import type { Provider } from "../connections.schemas";
 import type { Pool, PoolClient } from "pg";
 
@@ -124,6 +129,28 @@ export class PgCredentialRepository implements CredentialRepository {
       if (row === undefined) return null;
       await upsertAccounts(client, row.id, write);
       return toRecord(row);
+    });
+  }
+
+  async setStatus(id: string, status: CredentialSwitch): Promise<CredentialRecord | null> {
+    const updated = await this.pool.query<CredentialRow>(
+      `UPDATE credentials
+       SET status = $2, meta = CASE WHEN $2 = 'active' THEN meta - 'last_error_code' - 'last_error' ELSE meta END
+       WHERE id = $1
+       RETURNING ${COLUMNS}`,
+      [id, status],
+    );
+    const row = updated.rows[0];
+    return row === undefined ? null : toRecord(row);
+  }
+
+  remove(id: string): Promise<boolean> {
+    return this.inTransaction(async (client) => {
+      const locked = await client.query("SELECT 1 FROM credentials WHERE id = $1 FOR UPDATE", [id]);
+      if (locked.rows.length === 0) return false;
+      await client.query("UPDATE ad_accounts SET credential_id = NULL WHERE credential_id = $1", [id]);
+      await client.query("DELETE FROM credentials WHERE id = $1", [id]);
+      return true;
     });
   }
 

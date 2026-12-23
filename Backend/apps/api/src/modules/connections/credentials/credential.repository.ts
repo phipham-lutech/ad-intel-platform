@@ -24,11 +24,17 @@ export interface CredentialWrite {
   readonly now: Date;
 }
 
+export type CredentialSwitch = "active" | "disabled";
+
 // create and replace store the secret and upsert the discovered Ad Accounts in one transaction. replace keeps the
 // credential id and never deletes an Ad Account, so every fact row keeps its ad_account_id.
+// setStatus to active also forgets the last error. remove detaches the Ad Accounts and keeps them with their history
+// and tracking choice, so a later credential that lists them takes them over.
 export interface CredentialRepository {
   list(): Promise<CredentialRecord[]>;
   find(id: string): Promise<CredentialRecord | null>;
   create(write: CredentialWrite): Promise<CredentialRecord>;
   replace(id: string, write: CredentialWrite): Promise<CredentialRecord | null>;
+  setStatus(id: string, status: CredentialSwitch): Promise<CredentialRecord | null>;
+  remove(id: string): Promise<boolean>;
 }

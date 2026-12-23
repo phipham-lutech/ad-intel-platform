@@ -158,6 +158,32 @@ suite("connections against real Postgres and Redis", () => {
     expect(second.id).not.toBe(first.id);
   });
 
+  it("turns a credential off and on, then deletes it without losing its Ad Accounts", async () => {
+    connectors.meta.script = { accounts: [account(`${TAG}kept`)] };
+    const { id } = await credentials().create(META_BODY);
+    await pool.query("UPDATE ad_accounts SET is_tracked = true WHERE external_id = $1", [`${TAG}kept`]);
+    await pool.query(
+      `UPDATE credentials SET meta = meta || '{"last_error_code": "X", "last_error": {"code": "X"}}' WHERE id = $1`,
+      [id],
+    );
+    const noAudit = (): void => undefined;
+
+    expect(await credentials().update(id, { status: "disabled" }, noAudit)).toMatchObject({ status: "disabled" });
+    const on = await credentials().update(id, { status: "active" }, noAudit);
+    expect(on).toMatchObject({ status: "active", last_error_code: null, label: META_BODY.label });
+    const meta = await pool.query<{ meta: object }>("SELECT meta FROM credentials WHERE id = $1", [id]);
+    expect(meta.rows[0]?.meta).not.toHaveProperty("last_error");
+
+    await credentials().remove(id, noAudit);
+    const kept = await pool.query("SELECT credential_id, is_tracked FROM ad_accounts WHERE external_id = $1", [
+      `${TAG}kept`,
+    ]);
+    expect(kept.rows).toEqual([{ credential_id: null, is_tracked: true }]);
+    await expect(credentials().remove(id, noAudit)).rejects.toMatchObject({
+      response: { code: "CREDENTIAL_NOT_FOUND" },
+    });
+  });
+
   it("accepts adjust and ads_management credentials and rejects unknown platform codes", async () => {
     connectors.adjust.script = { accounts: [] };
 

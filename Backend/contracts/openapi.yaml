@@ -3611,6 +3611,81 @@ paths:
       summary: Replace a credential secret (step-up)
       tags:
         - catalog
+    patch:
+      operationId: updateCredential
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CredentialUpdate"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Credential"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                provider: meta
+                kind: system_user_token
+                label: Meta system user
+                status: active
+                last_error_code: null
+                rotated_at: null
+                created_at: 2026-12-13T09:15:00+07:00
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Turn a credential off or on again; its secret and Ad Accounts stay
+      tags:
+        - catalog
+    delete:
+      operationId: deleteCredential
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: No content
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Delete a credential; its Ad Accounts and their history stay (step-up)
+      tags:
+        - catalog
   /data-health/alerts:
     get:
       operationId: listDataHealthAlerts
@@ -7641,12 +7716,28 @@ components:
         - gemini
         - gemini_gateway
         - openai
+    CredentialSettableStatus:
+      type: string
+      enum:
+        - active
+        - disabled
+      description: Only an admin can turn a credential off or on; error is set by the system
     CredentialStatus:
       type: string
       enum:
         - active
         - error
         - disabled
+    CredentialUpdate:
+      type: object
+      properties:
+        status:
+          example: disabled
+          description: Only an admin can turn a credential off or on; error is set by the system
+          allOf:
+            - $ref: "#/components/schemas/CredentialSettableStatus"
+      required:
+        - status
     CurrentUser:
       type: object
       properties:

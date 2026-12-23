@@ -250,6 +250,10 @@ riêng và chỉ app bị từ chối bị bỏ qua; credential chỉ bị đán
   `CLOSED`). Account mà key mới không còn liệt kê được đánh dấu `NOT_LISTED`. Xoay key lần nữa, account liệt kê lại và
   hoạt động thì tự chạy lại; cờ `is_tracked` của admin không bị đổi.
 - "Theo dõi tất cả" bỏ qua account inactive.
+- **Tắt kết nối** (Cài đặt → Kết nối) chuyển credential sang `disabled`: secret và Ad Account được giữ, lịch dừng cho tới
+  khi bấm kết nối lại. Với Ads Management, credential đang tắt cũng chặn luôn kết nối `ADS_MANAGEMENT_*` trong env.
+- **Xoá kết nối** xoá secret và gỡ credential khỏi các Ad Account; account, dữ liệu và cờ `is_tracked` được giữ, credential
+  sau này liệt kê lại account đó thì account chạy tiếp. Ads Management không còn credential nào thì env được dùng lại.
 
 **Thứ tự trong một tick:** T-0 có queue riêng (`delivery-today`, `mmp-today`), nên không ngày cũ hay backfill nào
 chặn được số hôm nay. Trong một queue, tick vẫn kéo ngày mới nhất của mọi account trước rồi mới tới các ngày cũ hơn,

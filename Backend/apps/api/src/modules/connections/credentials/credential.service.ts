@@ -3,14 +3,18 @@ import { Inject, Injectable } from "@nestjs/common";
 import { CREDENTIAL_REPOSITORY } from "./credential.repository";
 import { PLATFORM_CONNECTORS } from "./platform-connector";
 import { authErrors } from "../../iam/auth/auth.errors";
+import { parseBody } from "../../iam/auth/auth.schemas";
 import { CredentialRejectedError, PlatformUnavailableError, connectionErrors } from "../connections.errors";
-import { parseCredentialDraft, parseId } from "../connections.schemas";
+import { credentialUpdateSchema, parseCredentialDraft, parseId } from "../connections.schemas";
 import { CONNECTIONS_CLOCK, SECRET_CIPHER } from "../connections.tokens";
 
 import type { CredentialRecord, CredentialRepository, CredentialWrite } from "./credential.repository";
 import type { PlatformConnectors } from "./platform-connector";
+import type { AuditRecorder } from "../../iam/audit/audit.context";
 import type { CredentialDraft } from "../connections.schemas";
 import type { Clock, OptionalCipher } from "../connections.tokens";
+
+const PERMISSION = "connections.manage";
 
 export interface CredentialView {
   id: string;
@@ -66,6 +70,26 @@ export class CredentialService {
     const replaced = await this.credentials.replace(credentialId, write);
     if (replaced === null) throw connectionErrors.credentialNotFound();
     return toCredentialView(replaced);
+  }
+
+  // Off keeps the secret and the Ad Accounts; the workers skip both until it is on again. Turning it on does not call
+  // the platform: a secret that stopped working is marked as an error by the next pull.
+  async update(id: string, body: unknown, audit: AuditRecorder): Promise<CredentialView> {
+    const credentialId = parseId(id, "id");
+    const { status } = parseBody(credentialUpdateSchema, body);
+    const before = await this.credentials.find(credentialId);
+    const after = before === null ? null : await this.credentials.setStatus(credentialId, status);
+    if (before === null || after === null) throw connectionErrors.credentialNotFound();
+    const view = toCredentialView(after);
+    audit({ permission: PERMISSION, entityId: credentialId, before: toCredentialView(before), after: view });
+    return view;
+  }
+
+  async remove(id: string, audit: AuditRecorder): Promise<void> {
+    const credentialId = parseId(id, "id");
+    const before = await this.credentials.find(credentialId);
+    if (before === null || !(await this.credentials.remove(credentialId))) throw connectionErrors.credentialNotFound();
+    audit({ permission: PERMISSION, entityId: credentialId, before: toCredentialView(before), after: null });
   }
 
   // Validates against the platform first; nothing is encrypted or stored unless the platform accepted the credential.
