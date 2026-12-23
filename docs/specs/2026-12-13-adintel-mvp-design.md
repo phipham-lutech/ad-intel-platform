@@ -257,7 +257,14 @@ Freshness           = 100 nếu tuổi lần sync cuối ≤ SLA của tier; gi�
 Revision Stability  = 100 × (1 − |tổng điều chỉnh Spend 30 ngày| / Spend 30 ngày), kẹp 0–100
 ```
 
-SLA: Hot 30 phút, Stabilization 6 giờ, Cohort Maturity 26 giờ. Tham số nằm trong cấu hình.
+SLA của Freshness trong Data Trust theo tier của ngày Delivery mới nhất của subject: Hot (T-0…T-7) 30 phút,
+Stabilization (T-8…T-30) 6 giờ, Cohort Maturity 26 giờ, đo trên lần sync thành công mới nhất của các Ad Account của
+subject. Giá trị mặc định ở `SlaConfig::DEFAULT`, hiện chưa đọc từ cấu hình. T-0 kéo mỗi 15 phút (mục 7.6) nên Ad
+Account đang chạy luôn nằm trong SLA Hot.
+
+Data Health tính độ tươi riêng, theo từng Ad Account từ lần sync thành công mới nhất: fresh ≤ 1 giờ, late ≤ 4 giờ,
+stale nếu cũ hơn. Với `delivery-today` mỗi 15 phút, Ad Account đang chạy luôn fresh; late hay stale nghĩa là việc kéo
+của account đó đang lỗi, không phải đang chờ tick.
 
 ### 7.5 Gate & Label
 
@@ -300,9 +307,11 @@ Creative level **[Đã chốt]**: Attributed Install và doanh thu Cohort cấp 
   Google App campaign `app_id`, TikTok `app_id`); không có thì admin gán tay. Chưa gán được → Spend vẫn lưu với
   `app_id = NULL`, alert `unmapped_campaign` ở Data Health, **không** tính vào Cost Export; khi gán xong thì tự tính lại
   rollup.
-- **Backfill khi kết nối Ad Account**: 60 ngày (khớp cửa sổ Cohort và lookback của Gate), queue ưu tiên thấp (`backfill`), không tranh quota với Hot tier. Bắt
-  đầu từ T-31 vì T-0…T-30 đã do Hot và Stabilization kéo ngay khi Ad Account được theo dõi, không ngày nào bị kéo hai
-  lần. Dữ liệu theo giờ lấy trong giới hạn nền tảng còn giữ; cũ hơn lấy theo ngày, ghi `reporting_hour = 0` và cờ
+- **Backfill khi kết nối Ad Account**: 60 ngày (khớp cửa sổ Cohort và lookback của Gate), queue ưu tiên thấp
+  (`backfill`), không tranh quota với Hot tier. Bắt đầu từ T-31 vì T-0…T-30 thuộc Hot và Stabilization, không ngày
+  nào bị kéo hai lần: khi Ad Account được theo dõi, structure và Delivery T-0 (Meta kèm by-country) được đẩy ngay;
+  T-1…T-30 tới từ tick của tier và `gap-recovery` (30 phút một lần, Watermark còn thiếu được tính là Gap). Dữ liệu
+  theo giờ lấy trong giới hạn nền tảng còn giữ; cũ hơn lấy theo ngày, ghi `reporting_hour = 0` và cờ
   `hourly_unavailable`. Adjust backfill 60 ngày tương ứng.
 - **iOS SKAN**: Evaluation iOS dùng số liệu Adjust thông thường (ATT + phần Adjust ước lượng). SKAN lưu bảng riêng
   `fact_skan_daily` (theo ngày nhận postback, cấp Campaign), cờ `estimated`, chỉ để đối soát và hiển thị.
@@ -314,7 +323,7 @@ Creative level **[Đã chốt]**: Attributed Install và doanh thu Cohort cấp 
 |---|---|---|---|
 | Today | T-0 | 15 phút | Delivery Ad Platform |
 | Hot | T-1…T-7 | T-1 mỗi giờ, T-2…T-7 mỗi 4 giờ | Delivery Ad Platform |
-| Stabilization | T-8…T-30 | 4–6 giờ | Delivery Ad Platform |
+| Stabilization | T-8…T-30 | 4 giờ | Delivery Ad Platform |
 | Cohort Maturity | T-8…D_max | 1 lần/ngày, 02:00 | Adjust |
 | MMP Today | T-0 (tick đầu giờ T-0…T-7) | 15 phút | Adjust Cohort (Attributed Install, doanh thu D0/D1/D3/D7) |
 | MMP Hot | T-0…T-7 | 1 giờ | Adjust SKAN (iOS) và Cohort theo quốc gia |
@@ -385,6 +394,7 @@ Cost Consumer ──HTTP (API key)──> data-core /api/export/cost
 | `enrichment-sync` | 15 phút | Ads Management |
 | `gap-recovery` | 30 phút | Quét Watermark, đẩy job bù |
 | `ai-attributes` | liên tục, giới hạn ngân sách | Gắn Creative Attribute bằng AI |
+| `video-facts` | 5 phút | AI trích video facts từ proxy 480p, vài video Meta mỗi tick; queue riêng vì video chạy lâu |
 | `ai-insights` | sau Evaluation hằng ngày | Diễn giải Lift → Insight proposed |
 
 Mỗi job khóa idempotent `lock:pull:{platform}:{account}:{date}` (Redis SET NX + TTL); token bucket theo Ad Account;

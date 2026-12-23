@@ -226,6 +226,7 @@ sequenceDiagram
 | `reconcile-requests` | 1 phút                     | Xử lý yêu cầu đối soát gửi từ Data Health                            |
 | `enrichment-sync`    | 15 phút                    | Kéo Creative Attribute và video facts từ Ads Management              |
 | `ai-attributes`      | 5 phút một nhịp            | AI gắn Attribute cho Creative thiếu, dừng khi hết ngân sách ngày     |
+| `video-facts`        | 5 phút                     | AI trích video facts từ proxy 480p, vài video Meta mỗi tick          |
 | `ai-insights`        | Sau Evaluation hằng ngày   | AI diễn giải Lift thành Insight                                      |
 | `backfill`           | Khi kết nối Ad Account mới | 60 ngày lịch sử, ưu tiên thấp nhất                                   |
 
@@ -249,9 +250,11 @@ riêng và chỉ app bị từ chối bị bỏ qua; credential chỉ bị đán
   hoạt động thì tự chạy lại; cờ `is_tracked` của admin không bị đổi.
 - "Theo dõi tất cả" bỏ qua account inactive.
 
-**Thứ tự trong một tick:** mỗi tier kéo ngày mới nhất của mọi account trước (T-0), rồi mới tới các ngày cũ hơn, và số liệu
-theo quốc gia (tổng hợp) kéo sau cùng. Mỗi job mang priority BullMQ (ngày càng mới, số càng nhỏ) nên T-0 vẫn đi trước dù
-hàng đợi còn tồn từ tick trước. Số job chạy song song mỗi queue là `WORKER_CONCURRENCY` (mặc định 16, tối đa 256).
+**Thứ tự trong một tick:** T-0 có queue riêng (`delivery-today`, `mmp-today`), nên không ngày cũ hay backfill nào
+chặn được số hôm nay. Trong một queue, tick vẫn kéo ngày mới nhất của mọi account trước rồi mới tới các ngày cũ hơn,
+và số liệu theo quốc gia (tổng hợp) kéo sau cùng. Mỗi job mang priority BullMQ (ngày càng mới, số càng nhỏ) nên ngày
+mới nhất vẫn đi trước dù hàng đợi còn tồn từ tick trước. Số job chạy song song mỗi queue là `WORKER_CONCURRENCY` (mặc
+định 16, tối đa 256).
 
 **Số tươi đi trước, có phanh khi data-core chậm.** Số của ngày hôm nay (T-0) được kéo mỗi 15 phút cho mọi account và
 mọi Adjust app; số cũ hơn thưa dần (hôm qua mỗi giờ, T-2 tới T-7 mỗi 4 giờ) vì chúng ít đổi. Trước khi gọi Ad
