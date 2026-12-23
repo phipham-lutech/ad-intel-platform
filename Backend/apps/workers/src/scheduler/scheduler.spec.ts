@@ -39,6 +39,13 @@ function tickJob(queue: string): Job {
   return { name: TICK_JOB_NAME, data: { queue }, id: "1", queueName: queue } as unknown as Job;
 }
 
+// A tick BullMQ's job scheduler created for the slot `scheduledIso`.
+function scheduledTickJob(queue: string, scheduledIso: string): Job {
+  const repeatJobKey = `${queue}-schedule`;
+  const id = `repeat:${repeatJobKey}:${String(Date.parse(scheduledIso))}`;
+  return { name: TICK_JOB_NAME, data: { queue }, id, repeatJobKey, queueName: queue } as unknown as Job;
+}
+
 const context = {} as PullContext;
 
 describe("createScheduler ticks", () => {
@@ -46,8 +53,11 @@ describe("createScheduler ticks", () => {
     const sink = new MemoryJobSink();
     const { store } = setup();
     const scheduler = createScheduler({ store, sink, config: loadSchedulerConfig({}), now: () => Date.parse(iso) });
-    return { sink, tick: () => scheduler.tick(queue)(tickJob(queue)) };
+    return { sink, scheduler, queue, tick: () => scheduler.tick(queue)(tickJob(queue)) };
   }
+
+  const scheduledRun = (run: ReturnType<typeof hotAt>, scheduledIso: string) =>
+    run.scheduler.tick(run.queue)(scheduledTickJob(run.queue, scheduledIso));
 
   const delivery = (jobs: readonly { data: { kind: string; date: string } }[]) =>
     jobs.filter((job) => job.data.kind === "delivery").map((job) => job.data.date);
@@ -77,6 +87,15 @@ describe("createScheduler ticks", () => {
       "2026-12-07",
       "2026-12-06",
     ]);
+  });
+
+  it("delivery-hot tick scheduled at the start of the 4 hours still adds T-2..T-7 when it runs late", async () => {
+    const run = hotAt("2026-12-13T19:25:00+07:00");
+    await scheduledRun(run, "2026-12-13T19:00:00+07:00");
+    expect(delivery(run.sink.jobs)).toHaveLength(7);
+    const next = hotAt("2026-12-13T20:25:00+07:00");
+    await scheduledRun(next, "2026-12-13T20:00:00+07:00");
+    expect(delivery(next.sink.jobs)).toEqual(["2026-12-12"]);
   });
 
   it("delivery-stabilize tick pushes T-8..T-30", async () => {
@@ -209,6 +228,25 @@ describe("createScheduler delivery-today by country", () => {
     const later = setup(Date.parse("2026-12-13T10:20:00+07:00"));
     await later.scheduler.runTier("delivery-today");
     expect(later.sink.jobs.map((job) => job.data.kind)).toEqual(["delivery"]);
+  });
+
+  it("still pulls by-country when the tick scheduled on the hour runs late", async () => {
+    const late = setup(Date.parse("2026-12-13T10:20:00+07:00"));
+    await late.scheduler.tick("delivery-today")(scheduledTickJob("delivery-today", "2026-12-13T10:00:00+07:00"));
+    expect(late.sink.jobs.map((job) => job.data.kind)).toEqual(["delivery", "delivery_country"]);
+
+    const quarterPast = setup(Date.parse("2026-12-13T10:20:00+07:00"));
+    await quarterPast.scheduler.tick("delivery-today")(scheduledTickJob("delivery-today", "2026-12-13T10:15:00+07:00"));
+    expect(quarterPast.sink.jobs.map((job) => job.data.kind)).toEqual(["delivery"]);
+  });
+
+  it("dates the pull by the time the tick ran, so a tick late past midnight pulls the new today", async () => {
+    const late = setup(Date.parse("2026-12-14T00:05:00+07:00"));
+    await late.scheduler.tick("delivery-today")(scheduledTickJob("delivery-today", "2026-12-13T23:45:00+07:00"));
+    expect(late.sink.jobs.map((job) => [job.data.kind, job.data.date])).toEqual([
+      ["delivery", "2026-12-14"],
+      ["delivery_country", "2026-12-14"],
+    ]);
   });
 });
 

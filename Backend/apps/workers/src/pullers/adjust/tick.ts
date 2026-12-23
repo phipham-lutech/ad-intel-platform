@@ -7,6 +7,7 @@ import {
   planMmpToday,
   DEFAULT_COHORT_MAX_WINDOW_DAYS,
 } from "./plan";
+import { scheduledAtOf, type ScheduledTickJob } from "../../runtime/scheduled-at";
 
 import type { AppSyncOutcome } from "./app-sync";
 import type { AdjustTrackedApp, CohortBatchPlan, PlannedPull } from "./plan";
@@ -70,17 +71,19 @@ export interface MmpHotTickDeps {
 }
 
 // Every 15 minutes: enqueue today's cohort of every app with an Adjust token, and T-7..T-0 on the first tick of an
-// hour. Token matching lives here, on the 15 minute queue, so a new token starts Cohort Maturity within a quarter of
-// an hour. No event: Evaluation follows the Cohort Maturity batch, which a newly matched token also starts.
-export function createMmpTodayTick(deps: MmpTodayTickDeps): () => Promise<TickOutcome> {
+// hour (of the slot the tick was scheduled for, see scheduledAtOf). Token matching lives here, on the 15 minute queue,
+// so a new token starts Cohort Maturity within a quarter of an hour. No event: Evaluation follows the Cohort Maturity
+// batch, which a newly matched token also starts.
+export function createMmpTodayTick(deps: MmpTodayTickDeps): (job?: ScheduledTickJob) => Promise<TickOutcome> {
   const clock = deps.clock ?? (() => new Date());
-  return async () => {
+  return async (job) => {
     const tracked = await trackedAppsOf(deps);
     if ("skipped" in tracked) {
       return tracked.skipped;
     }
     const { apps } = tracked;
-    const pulls = planMmpToday(apps, clock());
+    const now = clock();
+    const pulls = planMmpToday(apps, now, new Date(scheduledAtOf(job, now.getTime())));
     await deps.pulls.enqueue(pulls);
     const typed = [...new Set((await deps.pendingTokens?.take()) ?? [])];
     if (tracked.matched > 0 || typed.length > 0) {

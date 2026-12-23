@@ -118,6 +118,15 @@ describe("planTierJobs", () => {
     expect(tierCarriesCountry("structure-sync", hour, quarter)).toBe(false);
   });
 
+  it("judges the delivery-today window by the slot the tick was scheduled for, not when it ran", () => {
+    const hour = Date.parse("2026-12-13T03:00:00Z");
+    const quarter = 15 * 60_000;
+    expect(tierCarriesCountry("delivery-today", hour, quarter, hour + 20 * 60_000)).toBe(true);
+    expect(tierCarriesCountry("delivery-today", hour + quarter, quarter, hour + 50 * 60_000)).toBe(false);
+    // The last tick of the hour ran past the hour: it took the next hour's first slot, so it pulls by-country for it.
+    expect(tierCarriesCountry("delivery-today", hour + 45 * 60_000, quarter, hour + 62 * 60_000)).toBe(true);
+  });
+
   it("plans nothing without tracked accounts", () => {
     expect(planTierJobs("delivery-hot", [], today)).toEqual([]);
   });
@@ -147,6 +156,12 @@ describe("hotAgesAt", () => {
     const withOlder = ticks.filter((tick) => hotAgesAt(tick).includes(2));
     expect(withOlder).toHaveLength(1);
     expect(hotAgesAt(withOlder[0] ?? 0)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it("pulls T-2 to T-7 for a tick scheduled at the start of the 4 hours that ran late", () => {
+    expect(hotAgesAt(at(8), at(8, 40))).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(hotAgesAt(at(9), at(9, 40))).toEqual([1]);
+    expect(hotAgesAt(at(11), at(12, 10))).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
 
   it("asks for 60 delivery days per account over a day of hourly ticks", () => {

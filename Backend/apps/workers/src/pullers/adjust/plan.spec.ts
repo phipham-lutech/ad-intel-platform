@@ -54,6 +54,16 @@ describe("planMmpToday", () => {
     }
   });
 
+  it("judges the first tick of the hour by its scheduled slot, so a tick run late still reads T-7..T-0", () => {
+    const ranLate = new Date("2026-12-13T05:17:00Z");
+    expect(planMmpToday([ANDROID, IOS], ranLate, onHour)[0]?.data).toMatchObject({ fromDate: "2026-12-06" });
+    expect(planMmpToday([ANDROID, IOS], ranLate, quarterPast)[0]?.data).toMatchObject({ fromDate: "2026-12-13" });
+    // The last tick of an hour that ran past it took the next hour's first slot.
+    const pastTheHour = new Date("2026-12-13T06:02:00Z");
+    const lastQuarter = new Date("2026-12-13T05:45:00Z");
+    expect(planMmpToday([ANDROID], pastTheHour, lastQuarter)[0]?.data).toMatchObject({ fromDate: "2026-12-06" });
+  });
+
   it("never reads SKAN or by country: those stay on the hourly mmp-hot", () => {
     for (const now of [onHour, quarterPast]) {
       expect(planMmpToday([ANDROID, IOS], now).map((pull) => pull.data.kind)).toEqual(["cohort"]);

@@ -9,6 +9,7 @@ import { structureJob } from "./pull-jobs";
 import { recordReconcileRun, runReconciliation, type ReconcileReport } from "./reconcile";
 import { reportingDateOf } from "./reporting-time";
 import { hotAgesAt, planTierJobs, tierCarriesCountry, type TierQueue } from "./tiers";
+import { scheduledAtOf } from "../runtime/scheduled-at";
 
 import type { SchedulerConfig } from "./config";
 import type { JobSink } from "./pull-jobs";
@@ -55,7 +56,8 @@ export interface GapTickReport {
 export interface Scheduler {
   tick(queue: SchedulerTickQueue): Processor;
   queueHandlers(queue: QueueName, pull?: PullHandler<unknown> | PlatformPullHandlers<unknown>): QueueWorkerHandlers;
-  runTier(queue: TierQueue): Promise<TierReport>;
+  // `scheduledAtMs` is the slot the tick was due for (see scheduledAtOf); without it the tick counts as due now.
+  runTier(queue: TierQueue, scheduledAtMs?: number): Promise<TierReport>;
   // Pulls the structure and today's delivery (and by-country where the platform has it) of one Ad Account that has
   // just started being tracked, ahead of the ticks.
   runAccountTracked(adAccountId: string): Promise<TierReport>;
@@ -73,12 +75,15 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
   const now = deps.now ?? Date.now;
   const gapDeps = { store: deps.store, sink: deps.sink, config: deps.config, now };
 
-  const runTier = async (queue: TierQueue): Promise<TierReport> => {
+  // The windows (first tick of the hour, of 4 hours) follow the slot the tick was scheduled for, so a tick that starts
+  // late does not lose them; the reporting day follows the clock, so a tick late past midnight pulls the new today.
+  const runTier = async (queue: TierQueue, scheduledAtMs?: number): Promise<TierReport> => {
     const accounts = await deps.store.trackedAccounts();
     const nowMs = now();
+    const slotMs = scheduledAtMs ?? nowMs;
     const jobs = planTierJobs(queue, accounts, reportingDateOf(nowMs), {
-      country: tierCarriesCountry(queue, nowMs, deps.config.deliveryTodayEveryMs),
-      ...(queue === "delivery-hot" ? { ages: hotAgesAt(nowMs) } : {}),
+      country: tierCarriesCountry(queue, slotMs, deps.config.deliveryTodayEveryMs, nowMs),
+      ...(queue === "delivery-hot" ? { ages: hotAgesAt(slotMs, nowMs) } : {}),
       ...(queue === "delivery-today" ? { ages: [0] } : {}),
     });
     if (jobs.length > 0) {
@@ -151,7 +156,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       case "reconcile-requests":
         return runQueuedReconcile;
       default:
-        return () => runTier(queue);
+        return (job) => runTier(queue, scheduledAtOf(job, now()));
     }
   };
 

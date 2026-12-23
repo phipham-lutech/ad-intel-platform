@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { addDays, dateRange, reportingDay, reportingHourBucket, reportingQuarterBucket } from "./dates";
+import { opensWindow } from "../../runtime/scheduled-at";
 
 export type AdjustProfile = "mmp_hot" | "cohort_maturity" | "backfill";
 export type AdjustPullKind = "cohort" | "skan" | "cohort_country";
@@ -143,17 +144,15 @@ function groupPulls(
 const QUARTER_MS = 15 * 60_000;
 const HOUR_MS = 60 * 60_000;
 
-// UTC+7 is a whole number of hours from UTC, so the first quarter of a UTC hour is the first quarter of the local one.
-function isFirstQuarterOfHour(now: Date): boolean {
-  return now.getTime() % HOUR_MS < QUARTER_MS;
-}
-
 // mmp-today: the D0 of today's installs moves all day, so today is read every 15 minutes. D1/D3/D7 of the last week
 // grow by the day, so T-1..T-7 ride along on the first tick of each hour in the same call instead of a call of their
-// own. The job id carries the UTC+7 quarter hour, so a tick that runs twice in one slot enqueues nothing new.
-export function planMmpToday(apps: readonly AdjustTrackedApp[], now: Date): PlannedPull[] {
+// own. The first tick is judged by `scheduledAt`, the slot the tick was due for, so one that starts late keeps it
+// (UTC+7 is a whole number of hours from UTC, so a UTC hour is a local one). The day and the job id follow `now`; the
+// id carries the UTC+7 quarter hour, so a tick that runs twice in one slot enqueues nothing new.
+export function planMmpToday(apps: readonly AdjustTrackedApp[], now: Date, scheduledAt: Date = now): PlannedPull[] {
   const date = reportingDay(now);
-  const range = { from: isFirstQuarterOfHour(now) ? addDays(date, -MMP_HOT_DEPTH_DAYS) : date, to: date };
+  const firstOfHour = opensWindow(scheduledAt.getTime(), now.getTime(), HOUR_MS, QUARTER_MS);
+  const range = { from: firstOfHour ? addDays(date, -MMP_HOT_DEPTH_DAYS) : date, to: date };
   const slot = reportingQuarterBucket(now);
   return groupPulls(apps, "cohort", range, "mmp_hot", (groupId) => `adjust-mmp-today-${groupId}-cohort-${slot}`);
 }

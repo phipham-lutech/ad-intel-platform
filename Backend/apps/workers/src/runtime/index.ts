@@ -8,6 +8,7 @@ export * from "./pull-lock";
 export * from "./pull-processor";
 export * from "./queue-registry";
 export * from "./raw-store";
+export * from "./scheduled-at";
 export * from "./token-bucket";
 export * from "./worker-runtime";
 export * from "./lookback";

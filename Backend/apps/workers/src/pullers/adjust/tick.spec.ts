@@ -46,6 +46,19 @@ describe("createMmpTodayTick", () => {
     expect(pulls.enqueued[0]?.[0]?.data).toMatchObject({ kind: "cohort", fromDate: "2026-12-13", date: "2026-12-13" });
   });
 
+  it("reads T-7..T-0 when the tick scheduled on the hour runs late, today only for a tick added by hand", async () => {
+    const pulls = new RecordingPullEnqueuer();
+    const tick = createMmpTodayTick({
+      apps: new MemoryApps(APPS),
+      credentials: new MemoryCredentials(),
+      pulls,
+      clock: () => new Date(NOW.getTime() + 17 * 60_000),
+    });
+    await tick({ id: `repeat:mmp-today-schedule:${String(NOW.getTime())}`, repeatJobKey: "mmp-today-schedule" });
+    await tick({ id: "by-hand" });
+    expect(pulls.enqueued.map((batch) => batch[0]?.data.fromDate)).toEqual(["2026-12-06", "2026-12-13"]);
+  });
+
   it("does nothing when no app has an Adjust token", async () => {
     const pulls = new RecordingPullEnqueuer();
     const tick = createMmpTodayTick({ apps: new MemoryApps([]), credentials: new MemoryCredentials(), pulls });
