@@ -74,6 +74,10 @@ function ShellLayout() {
 
 export function RootLayout() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  if (pathname === LOGIN_PATH) return <Outlet />;
+  const shown = useRouterState({ select: (state) => state.resolvedLocation?.pathname ?? state.location.pathname });
+  // Until /login has loaded, the outlet still holds the page the visitor was sent away from. Rendering it outside the
+  // AuthGate mounts that page signed out, and its own search update pulls the URL back and wraps the redirect in
+  // itself.
+  if (pathname === LOGIN_PATH) return shown === LOGIN_PATH ? <Outlet /> : null;
   return <AuthGate>{pathname === TWO_FACTOR_PATH ? <Outlet /> : <ShellLayout />}</AuthGate>;
 }
