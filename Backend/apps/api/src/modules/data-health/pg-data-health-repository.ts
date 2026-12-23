@@ -232,15 +232,29 @@ export class PgDataHealthRepository implements DataHealthRepository {
   }
 
   async reconciliationSummary(): Promise<ReconciliationSummaryRecord> {
-    const result = await this.pool.query<{ last_run_at: Date | null; suspect_hours: string }>(
-      `SELECT (SELECT max(finished_at) FROM reconciliation_runs) AS last_run_at,
+    const result = await this.pool.query<{
+      last_run_at: Date | null;
+      last_failed_at: Date | null;
+      last_error: string | null;
+      suspect_hours: string;
+    }>(
+      `WITH last_ok AS (SELECT max(finished_at) AS at FROM reconciliation_runs WHERE status = 'ok'),
+            last_failed AS (
+              SELECT finished_at AS at, error FROM reconciliation_runs WHERE status = 'failed'
+              ORDER BY finished_at DESC LIMIT 1
+            )
+       SELECT (SELECT at FROM last_ok) AS last_run_at,
+              (SELECT at FROM last_failed) AS last_failed_at,
+              (SELECT f.error FROM last_failed f, last_ok o WHERE o.at IS NULL OR f.at > o.at) AS last_error,
               (SELECT count(*) FROM ingestion_watermarks w
                  JOIN ad_accounts a ON a.id = w.ad_account_id AND a.is_tracked
                 WHERE w.kind = 'delivery' AND w.source = a.platform_code AND w.suspect) AS suspect_hours`,
     );
     const row = result.rows[0];
     return {
-      lastRunAt: row?.last_run_at === null || row?.last_run_at === undefined ? null : row.last_run_at.toISOString(),
+      lastRunAt: row?.last_run_at?.toISOString() ?? null,
+      lastFailedAt: row?.last_failed_at?.toISOString() ?? null,
+      lastError: row?.last_error ?? null,
       suspectHours: Number(row?.suspect_hours ?? 0),
     };
   }

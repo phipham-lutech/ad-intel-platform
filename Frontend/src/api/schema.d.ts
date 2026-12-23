@@ -2939,6 +2939,11 @@ export interface components {
       status: "queued";
     };
     ReconciliationSummary: {
+      // @example null
+      last_error: string | null;
+      // Format: date-time
+      // @example null
+      last_failed_at: string | null;
       // Format: date-time
       // @example null
       last_run_at: string | null;
@@ -7951,6 +7956,8 @@ export interface operations {
         content: {
           // @example {
           //       "last_run_at": null,
+          //       "last_failed_at": null,
+          //       "last_error": null,
           //       "suspect_hours": 3
           //     }
           "application/json": components["schemas"]["ReconciliationSummary"];

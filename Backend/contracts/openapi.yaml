@@ -4027,6 +4027,8 @@ paths:
                 $ref: "#/components/schemas/ReconciliationSummary"
               example:
                 last_run_at: null
+                last_failed_at: null
+                last_error: null
                 suspect_hours: 3
         default:
           description: "Error: { code, params }"
@@ -9731,12 +9733,26 @@ components:
             - "null"
           format: date-time
           example: null
+        last_failed_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
+        last_error:
+          type:
+            - string
+            - "null"
+          maxLength: 500
+          example: null
         suspect_hours:
           type: number
           minimum: 0
           example: 3
       required:
         - last_run_at
+        - last_failed_at
+        - last_error
         - suspect_hours
     RecoveryCodes:
       type: object

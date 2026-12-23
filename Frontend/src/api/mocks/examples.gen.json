@@ -1622,7 +1622,7 @@
     "method": "get",
     "path": "/data-health/reconciliation",
     "status": 200,
-    "body": { "last_run_at": null, "suspect_hours": 3 }
+    "body": { "last_run_at": null, "last_failed_at": null, "last_error": null, "suspect_hours": 3 }
   },
   {
     "method": "get",

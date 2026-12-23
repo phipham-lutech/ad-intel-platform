@@ -12,6 +12,7 @@ import type {
   HoldFilter,
   HoldRecord,
   HoldTransaction,
+  ReconciliationSummaryRecord,
 } from "../data-health.repository";
 import type { HoldEventPublisher } from "../hold-event.publisher";
 
@@ -35,6 +36,7 @@ export class MemoryDataHealthStore {
   freshness: FreshnessRecord[] = [];
   holds: HoldRecord[] = [];
   alerts: (AlertRecord & { resolvedAt?: Date })[] = [];
+  reconciliationRuns: { finishedAt: Date; status: "ok" | "failed"; error: string | null }[] = [];
 
   addHold(overrides: Partial<HoldRecord> = {}): HoldRecord {
     const hold: HoldRecord = {
@@ -63,7 +65,7 @@ export class MemoryDataHealthStore {
     listAlerts: (filter) => Promise.resolve(this.pageOf(this.filterAlerts(filter), filter)),
     countOpen: (platform) => Promise.resolve(this.countOpen(platform)),
     transaction: (work) => this.transaction(work),
-    reconciliationSummary: () => Promise.resolve({ lastRunAt: null, suspectHours: 0 }),
+    reconciliationSummary: () => Promise.resolve(this.reconciliationSummary()),
     queueReconcile: (requestedBy, adAccountId) => {
       if (this.reconcileQueued) return Promise.resolve(false);
       this.reconcileQueued = { requestedBy, adAccountId };
@@ -72,6 +74,25 @@ export class MemoryDataHealthStore {
   };
 
   reconcileQueued: { requestedBy: string; adAccountId: string | null } | null = null;
+
+  private reconciliationSummary(): ReconciliationSummaryRecord {
+    const newest = (status: "ok" | "failed") =>
+      this.reconciliationRuns
+        .filter((run) => run.status === status)
+        .reduce<(typeof this.reconciliationRuns)[number] | undefined>(
+          (latest, run) => (latest === undefined || run.finishedAt > latest.finishedAt ? run : latest),
+          undefined,
+        );
+    const ok = newest("ok");
+    const failed = newest("failed");
+    const failedSinceOk = failed !== undefined && (ok === undefined || failed.finishedAt > ok.finishedAt);
+    return {
+      lastRunAt: ok?.finishedAt.toISOString() ?? null,
+      lastFailedAt: failed?.finishedAt.toISOString() ?? null,
+      lastError: failedSinceOk ? failed.error : null,
+      suspectHours: 0,
+    };
+  }
 
   private pageOf<T>(rows: T[], page: { offset: number; limit: number }): T[] {
     return rows.slice(page.offset, page.offset + page.limit);

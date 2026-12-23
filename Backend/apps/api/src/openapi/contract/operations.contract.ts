@@ -58,8 +58,16 @@ export class Gap {
 }
 
 export class ReconciliationSummary {
+  // The newest clean run; a failed run never moves it.
   @dateTimeProperty(undefined, true)
   last_run_at!: string | null;
+
+  @dateTimeProperty(undefined, true)
+  last_failed_at!: string | null;
+
+  // The error of the newest failed run while no clean run came after it, else null.
+  @ApiProperty({ type: String, nullable: true, maxLength: 500, example: null })
+  last_error!: string | null;
 
   @ApiProperty({ type: Number, minimum: 0, example: 3 })
   suspect_hours!: number;

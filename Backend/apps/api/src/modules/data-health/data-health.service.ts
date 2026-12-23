@@ -63,6 +63,8 @@ export interface HoldView {
 
 export interface ReconciliationSummaryView {
   readonly last_run_at: string | null;
+  readonly last_failed_at: string | null;
+  readonly last_error: string | null;
   readonly suspect_hours: number;
 }
 
@@ -196,7 +198,12 @@ export class DataHealthService {
 
   async reconciliationSummary(): Promise<ReconciliationSummaryView> {
     const summary = await this.repository.reconciliationSummary();
-    return { last_run_at: summary.lastRunAt, suspect_hours: summary.suspectHours };
+    return {
+      last_run_at: summary.lastRunAt,
+      last_failed_at: summary.lastFailedAt,
+      last_error: summary.lastError,
+      suspect_hours: summary.suspectHours,
+    };
   }
 
   // Asks the worker to run the reconciliation now. One request at a time: a second click while one is queued or running

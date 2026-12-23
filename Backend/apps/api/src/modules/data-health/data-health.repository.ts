@@ -116,7 +116,10 @@ export interface DataHealthRepository {
   reconciliationSummary(): Promise<ReconciliationSummaryRecord>;
 }
 
+// lastRunAt counts clean runs only. lastError is the error of the newest failed run while no clean run came after it.
 export interface ReconciliationSummaryRecord {
   readonly lastRunAt: string | null;
+  readonly lastFailedAt: string | null;
+  readonly lastError: string | null;
   readonly suspectHours: number;
 }

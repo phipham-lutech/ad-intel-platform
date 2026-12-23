@@ -109,12 +109,34 @@ suite("data health against real Postgres and Redis", () => {
     expect(before.suspectHours).toBeGreaterThanOrEqual(1);
 
     await pool.query(
-      `INSERT INTO reconciliation_runs (window_from, window_to, compared, changed, skipped)
-       VALUES ('2026-12-05', '2026-12-11', 7, 0, 0)`,
+      `INSERT INTO reconciliation_runs (window_from, window_to, compared, changed, skipped, finished_at)
+       VALUES ('2026-12-05', '2026-12-11', 7, 0, 0, '2999-01-01T00:00:00Z')`,
     );
-    const after = await new PgDataHealthRepository(pool).reconciliationSummary();
-    expect(after.lastRunAt).not.toBeNull();
-    expect(Date.parse(after.lastRunAt ?? "")).toBeLessThanOrEqual(Date.now());
+    const clean = await new PgDataHealthRepository(pool).reconciliationSummary();
+    expect(clean.lastRunAt).toBe("2999-01-01T00:00:00.000Z");
+    expect(clean.lastError).toBeNull();
+
+    await pool.query(
+      `INSERT INTO reconciliation_runs (window_from, window_to, compared, changed, skipped, finished_at, status, error)
+       VALUES ('2026-12-05', '2026-12-11', 0, 0, 0, '2999-01-02T00:00:00Z', 'failed', 'db down')`,
+    );
+    const failed = await new PgDataHealthRepository(pool).reconciliationSummary();
+    expect(failed).toMatchObject({
+      lastRunAt: "2999-01-01T00:00:00.000Z",
+      lastFailedAt: "2999-01-02T00:00:00.000Z",
+      lastError: "db down",
+    });
+
+    await pool.query(
+      `INSERT INTO reconciliation_runs (window_from, window_to, compared, changed, skipped, finished_at)
+       VALUES ('2026-12-05', '2026-12-11', 7, 0, 0, '2999-01-03T00:00:00Z')`,
+    );
+    const recovered = await new PgDataHealthRepository(pool).reconciliationSummary();
+    expect(recovered).toMatchObject({
+      lastRunAt: "2999-01-03T00:00:00.000Z",
+      lastFailedAt: "2999-01-02T00:00:00.000Z",
+      lastError: null,
+    });
     await pool.query("DELETE FROM reconciliation_runs WHERE window_from = '2026-12-05' AND window_to = '2026-12-11'");
   });
 

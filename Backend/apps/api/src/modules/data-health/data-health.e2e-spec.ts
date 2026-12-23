@@ -260,6 +260,68 @@ describe("data health API", () => {
     });
   });
 
+  describe("reconciliation", () => {
+    const run = (finishedAt: string, status: "ok" | "failed", error: string | null = null) =>
+      t.health.reconciliationRuns.push({ finishedAt: new Date(finishedAt), status, error });
+
+    it("reports the newest clean run and no failure when every run was clean", async () => {
+      run("2026-12-12T20:00:00.000Z", "ok");
+      run("2026-12-13T20:00:00.000Z", "ok");
+
+      const summary = await t.request("GET", "/data-health/reconciliation", { headers: operator });
+
+      expect(summary).toEqual({
+        status: 200,
+        body: {
+          last_run_at: "2026-12-13T20:00:00.000Z",
+          last_failed_at: null,
+          last_error: null,
+          suspect_hours: 0,
+        },
+      });
+    });
+
+    it("keeps the last clean run time and reports the error of a newer failed run", async () => {
+      run("2026-12-12T20:00:00.000Z", "ok");
+      run("2026-12-13T19:00:00.000Z", "failed", "older failure");
+      run("2026-12-13T20:00:00.000Z", "failed", "db down");
+
+      const summary = await t.request("GET", "/data-health/reconciliation", { headers: operator });
+
+      expect(summary.body).toEqual({
+        last_run_at: "2026-12-12T20:00:00.000Z",
+        last_failed_at: "2026-12-13T20:00:00.000Z",
+        last_error: "db down",
+        suspect_hours: 0,
+      });
+    });
+
+    it("drops the error of a failed run that a later clean run superseded", async () => {
+      run("2026-12-12T20:00:00.000Z", "failed", "db down");
+      run("2026-12-13T20:00:00.000Z", "ok");
+
+      const summary = await t.request("GET", "/data-health/reconciliation", { headers: operator });
+
+      expect(summary.body).toMatchObject({
+        last_run_at: "2026-12-13T20:00:00.000Z",
+        last_failed_at: "2026-12-12T20:00:00.000Z",
+        last_error: null,
+      });
+    });
+
+    it("reports a failed run with no clean run before it", async () => {
+      run("2026-12-13T20:00:00.000Z", "failed", "db down");
+
+      const summary = await t.request("GET", "/data-health/reconciliation", { headers: operator });
+
+      expect(summary.body).toMatchObject({
+        last_run_at: null,
+        last_failed_at: "2026-12-13T20:00:00.000Z",
+        last_error: "db down",
+      });
+    });
+  });
+
   describe("release", () => {
     it("releases the hold, resolves its alert, publishes anomaly.released and writes an audit record", async () => {
       const hold = t.health.addHold();
