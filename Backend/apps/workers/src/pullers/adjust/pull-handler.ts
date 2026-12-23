@@ -8,7 +8,7 @@ import { cohortDaysOf, daysIn, type AdjustProfile, type AdjustPullKind } from ".
 import { sliceReport, type DaySlice, type SliceRowKey } from "./slice";
 import { RateLimitedError, type PullContext, type PullHandler, type PullJobData } from "../../runtime";
 
-import type { AdjustCredentialStore } from "./ports";
+import type { AdjustCredentialStore, AdjustRefusedApps } from "./ports";
 import type { IngestRawKind } from "../../runtime/contract";
 
 const DEFAULT_RATE_LIMIT_RETRY_MS = 60_000;
@@ -33,8 +33,12 @@ type AdjustPullJob = z.output<typeof adjustPullSchema>;
 export interface AdjustPullResult {
   // The apps whose rows were read and ingested; batch-complete.ts reports these as refreshed.
   appTokens: string[];
-  // The apps of the group Adjust refused on their own: skipped, not retried.
+  // The apps of the group Adjust refused on their own in this run: skipped, not retried, and remembered as refused.
   rejected: string[];
+  // The apps left out without a call because Adjust refused them within the memory window (REFUSED_APP_TTL_SECONDS).
+  skippedRefused: string[];
+  // The Adjust calls this run made: 1 for a group read whole, more when a refused group was split.
+  calls: number;
   kind: AdjustPullKind;
   profile: AdjustProfile;
   days: number;
@@ -44,6 +48,8 @@ export interface AdjustPullResult {
 
 export interface AdjustPullHandlerDeps {
   credentials: AdjustCredentialStore;
+  // Without it every app of the job is asked for on every run, even one Adjust refused minutes ago.
+  refusedApps?: AdjustRefusedApps;
   fetch?: FetchLike;
   // Adjust does not say how long to wait on a 429, so the delay is ours.
   rateLimitRetryMs?: number;
@@ -126,43 +132,69 @@ function isRejection(error: unknown): error is AdjustPlatformError {
   return error instanceof AdjustPlatformError && REJECTIONS.has(error.reason);
 }
 
-// A group call fails as a whole when Adjust refuses one of its apps. Each app is then asked alone, so one app the API
-// token cannot read never holds back the rest, and the credential is marked rejected only if Adjust refuses them all.
-// Every call takes its own rate limit token.
+// A group of this size or smaller that Adjust refuses is not halved again: halving 2 apps gives the same calls as
+// asking each alone, so each is asked alone and the recursion ends.
+const MIN_SPLIT_APPS = 2;
+
+interface GroupFetch {
+  slices: DaySlice[];
+  rejected: string[];
+  calls: number;
+  lastRejection: AdjustPlatformError | null;
+}
+
+// Halves run one after the other, never side by side, so a split group never asks faster than the rate limit allows.
+// Only a refusal splits: a 429, a 5xx or a network failure would only be repeated by more calls, so it is thrown.
+async function fetchSplitting(
+  job: AdjustPullJob,
+  tokens: readonly string[],
+  token: string,
+  deps: AdjustPullHandlerDeps,
+  context: PullContext,
+  into: GroupFetch,
+): Promise<void> {
+  await context.takeToken();
+  into.calls += 1;
+  try {
+    into.slices.push(...(await fetchSlices(job, tokens, token, deps)));
+    return;
+  } catch (error) {
+    if (!isRejection(error)) {
+      throw error;
+    }
+    if (tokens.length === 1) {
+      into.rejected.push(...tokens);
+      into.lastRejection = error;
+      return;
+    }
+  }
+  const middle = Math.ceil(tokens.length / 2);
+  const parts =
+    tokens.length <= MIN_SPLIT_APPS
+      ? tokens.map((appToken) => [appToken])
+      : [tokens.slice(0, middle), tokens.slice(middle)];
+  for (const part of parts) {
+    await fetchSplitting(job, part, token, deps, context, into);
+  }
+}
+
+// A group call fails as a whole when Adjust refuses one of its apps. The group is then halved, and every half that is
+// refused again is halved in turn, so one app the API token cannot read costs about 2·log2(N) more calls instead of N,
+// and never holds back the rest. The credential is marked rejected only if Adjust refuses every app. Every call takes
+// its own rate limit token.
 async function fetchGroup(
   job: AdjustPullJob,
   tokens: readonly string[],
   token: string,
   deps: AdjustPullHandlerDeps,
   context: PullContext,
-): Promise<{ slices: DaySlice[]; rejected: string[] }> {
-  await context.takeToken();
-  try {
-    return { slices: await fetchSlices(job, tokens, token, deps), rejected: [] };
-  } catch (error) {
-    if (tokens.length === 1 || !isRejection(error)) {
-      throw error;
-    }
+): Promise<GroupFetch> {
+  const fetched: GroupFetch = { slices: [], rejected: [], calls: 0, lastRejection: null };
+  await fetchSplitting(job, tokens, token, deps, context, fetched);
+  if (fetched.rejected.length === tokens.length && fetched.lastRejection !== null) {
+    throw fetched.lastRejection;
   }
-  const slices: DaySlice[] = [];
-  const rejected: string[] = [];
-  let lastRejection: AdjustPlatformError | null = null;
-  for (const appToken of tokens) {
-    await context.takeToken();
-    try {
-      slices.push(...(await fetchSlices(job, [appToken], token, deps)));
-    } catch (error) {
-      if (!isRejection(error)) {
-        throw error;
-      }
-      rejected.push(appToken);
-      lastRejection = error;
-    }
-  }
-  if (rejected.length === tokens.length && lastRejection !== null) {
-    throw lastRejection;
-  }
-  return { slices, rejected };
+  return fetched;
 }
 
 async function ingestSlices(job: AdjustPullJob, slices: readonly DaySlice[], context: PullContext) {
@@ -206,21 +238,32 @@ export function createAdjustPullHandler(deps: AdjustPullHandlerDeps): PullHandle
       throw new UnrecoverableError("no active Adjust credential");
     }
     const tokens = job.accountIds ?? [job.accountId];
-    let fetched: { slices: DaySlice[]; rejected: string[] };
+    const remembered = (await deps.refusedApps?.refused(tokens)) ?? new Set<string>();
+    const skippedRefused = tokens.filter((appToken) => remembered.has(appToken));
+    const live = tokens.filter((appToken) => !remembered.has(appToken));
+    // The days of the range: the slices are one per app and day.
+    const summary = { kind: job.kind, profile: job.profile, days: daysIn({ from: job.fromDate, to: job.date }) };
+    if (live.length === 0) {
+      // Nothing was asked, so nothing says the credential is at fault: it is left as it is.
+      return { appTokens: [], rejected: [], skippedRefused, calls: 0, ...summary, published: 0, unchanged: 0 };
+    }
+    let fetched: GroupFetch;
     try {
-      fetched = await fetchGroup(job, tokens, token, deps, context);
+      fetched = await fetchGroup(job, live, token, deps, context);
     } catch (error) {
       throw await translate(error, deps);
     }
-    const { slices, rejected } = fetched;
+    const { slices, rejected, calls } = fetched;
+    // Only refusals of some apps while others were read are remembered: when every app is refused the fault may be the
+    // credential, and remembering them would keep the apps out after the credential is replaced.
+    await deps.refusedApps?.remember(rejected);
     const counts = await ingestSlices(job, slices, context);
     return {
-      appTokens: tokens.filter((appToken) => !rejected.includes(appToken)),
+      appTokens: live.filter((appToken) => !rejected.includes(appToken)),
       rejected,
-      kind: job.kind,
-      profile: job.profile,
-      // The days of the range: the slices are one per app and day now.
-      days: daysIn({ from: job.fromDate, to: job.date }),
+      skippedRefused,
+      calls,
+      ...summary,
       ...counts,
     };
   };

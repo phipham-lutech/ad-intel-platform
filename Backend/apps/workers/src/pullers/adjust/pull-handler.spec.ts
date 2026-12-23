@@ -3,7 +3,16 @@ import { UnrecoverableError } from "bullmq";
 import { createAdjustPullHandler } from "./pull-handler";
 import { RateLimitedError, type PullJobData } from "../../runtime";
 import { ANDROID_TOKEN, COHORT_REPORT, IOS_TOKEN, SKAN_REPORT } from "./testing/fixtures";
-import { MemoryCredentials, jsonFetch, memoryIngest, queryOf, reportingFetch, unusedFetch } from "./testing/support";
+import {
+  MemoryCredentials,
+  MemoryRefusedApps,
+  jsonFetch,
+  memoryIngest,
+  queryOf,
+  reportingFetch,
+  unusedFetch,
+  type FetchMock,
+} from "./testing/support";
 
 import type { AdjustPullData } from "./plan";
 
@@ -40,6 +49,8 @@ describe("createAdjustPullHandler cohort mmp_hot", () => {
     expect(result).toEqual({
       appTokens: [ANDROID_TOKEN],
       rejected: [],
+      skippedRefused: [],
+      calls: 1,
       kind: "cohort",
       profile: "mmp_hot",
       days: 3,
@@ -330,7 +341,7 @@ describe("createAdjustPullHandler app groups", () => {
     );
   });
 
-  it("falls back to one call per app when Adjust rejects the group, and skips only the app it rejects", async () => {
+  it("asks each app of a refused 2-app group alone and skips only the app Adjust rejects", async () => {
     const group = `${ANDROID_TOKEN},${IOS_TOKEN}`;
     const fetchMock = reportingFetch({ [group]: 403, [IOS_TOKEN]: 403 });
     const credentials = new MemoryCredentials();
@@ -342,7 +353,7 @@ describe("createAdjustPullHandler app groups", () => {
     );
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(ingest.takeToken).toHaveBeenCalledTimes(3);
-    expect(result).toMatchObject({ appTokens: [ANDROID_TOKEN], rejected: [IOS_TOKEN] });
+    expect(result).toMatchObject({ appTokens: [ANDROID_TOKEN], rejected: [IOS_TOKEN], calls: 3 });
     expect(new Set(ingest.messages.map((message) => message.account_id))).toEqual(new Set([ANDROID_TOKEN]));
     expect(credentials.rejected).toEqual([]);
   });
@@ -378,5 +389,208 @@ describe("createAdjustPullHandler app groups", () => {
       memoryIngest().context(),
     );
     expect(result).toMatchObject({ appTokens: [ANDROID_TOKEN] });
+  });
+});
+
+describe("createAdjustPullHandler splits a refused group in half", () => {
+  const GROUP_ID = "apps-fedcba9876543210";
+  const APPS = Array.from({ length: 8 }, (_, index) => `app-token-${String(index + 1)}`);
+
+  function groupJob(accountIds: string[] = APPS): PullJobData {
+    return job({ accountId: GROUP_ID, accountIds });
+  }
+
+  function groupsAsked(fetchMock: FetchMock): string[] {
+    return fetchMock.mock.calls.map(([url]) => new URL(url).searchParams.get("app_token__in") ?? "");
+  }
+
+  function accountsIngested(ingest: ReturnType<typeof memoryIngest>): string[] {
+    return [...new Set(ingest.messages.map((message) => message.account_id))].sort();
+  }
+
+  it("reads 8 apps with 1 refused app in 1 + 2 + 2 + 2 = 7 calls and ingests the other 7", async () => {
+    const fetchMock = reportingFetch({}, { "app-token-6": 403 });
+    const credentials = new MemoryCredentials();
+    const ingest = memoryIngest();
+    const result = await createAdjustPullHandler({ credentials, fetch: fetchMock })(groupJob(), ingest.context());
+
+    expect(groupsAsked(fetchMock)).toEqual([
+      APPS.join(","),
+      APPS.slice(0, 4).join(","),
+      APPS.slice(4).join(","),
+      "app-token-5,app-token-6",
+      "app-token-5",
+      "app-token-6",
+      "app-token-7,app-token-8",
+    ]);
+    expect(ingest.takeToken).toHaveBeenCalledTimes(7);
+    const others = APPS.filter((appToken) => appToken !== "app-token-6");
+    expect(result).toMatchObject({ appTokens: others, rejected: ["app-token-6"], calls: 7 });
+    expect(accountsIngested(ingest)).toEqual([...others].sort());
+    expect(credentials.rejected).toEqual([]);
+  });
+
+  it("reads 8 apps with a refused app in each half in 1 + 2 + 4 + 4 = 11 calls", async () => {
+    const fetchMock = reportingFetch({}, { "app-token-2": 400, "app-token-7": 403 });
+    const ingest = memoryIngest();
+    const result = await createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: fetchMock })(
+      groupJob(),
+      ingest.context(),
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(11);
+    const others = APPS.filter((appToken) => appToken !== "app-token-2" && appToken !== "app-token-7");
+    expect(result).toMatchObject({ appTokens: others, rejected: ["app-token-2", "app-token-7"], calls: 11 });
+    expect(accountsIngested(ingest)).toEqual([...others].sort());
+  });
+
+  it("splits an odd group with the larger half first", async () => {
+    const apps = APPS.slice(0, 5);
+    const fetchMock = reportingFetch({}, { "app-token-5": 403 });
+    const result = await createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: fetchMock })(
+      groupJob(apps),
+      memoryIngest().context(),
+    );
+    expect(groupsAsked(fetchMock)).toEqual([
+      apps.join(","),
+      apps.slice(0, 3).join(","),
+      "app-token-4,app-token-5",
+      "app-token-4",
+      "app-token-5",
+    ]);
+    expect(result).toMatchObject({ rejected: ["app-token-5"], calls: 5 });
+  });
+
+  it("throws and marks the credential rejected when every app is refused, after 1 + 2 + 4 + 8 = 15 calls", async () => {
+    const fetchMock = reportingFetch({}, Object.fromEntries(APPS.map((appToken) => [appToken, 403])));
+    const credentials = new MemoryCredentials();
+    const ingest = memoryIngest();
+    const error = await rejection(
+      createAdjustPullHandler({ credentials, fetch: fetchMock })(groupJob(), ingest.context()),
+    );
+
+    expect(error).toBeInstanceOf(UnrecoverableError);
+    expect(fetchMock).toHaveBeenCalledTimes(15);
+    expect(credentials.rejected).toEqual(["ADJUST_TOKEN_REJECTED"]);
+    expect(ingest.messages).toEqual([]);
+  });
+
+  it("does not split a group Adjust rate limits", async () => {
+    const fetchMock = reportingFetch({ [APPS.join(",")]: 429 });
+    const error = await rejection(
+      createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: fetchMock })(
+        groupJob(),
+        memoryIngest().context(),
+      ),
+    );
+    expect(error).toBeInstanceOf(RateLimitedError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops splitting when a half fails with something other than a refusal", async () => {
+    const fetchMock = reportingFetch({ [APPS.join(",")]: 403, [APPS.slice(0, 4).join(",")]: 503 });
+    const error = await rejection(
+      createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: fetchMock })(
+        groupJob(),
+        memoryIngest().context(),
+      ),
+    );
+    expect(error).not.toBeInstanceOf(UnrecoverableError);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("createAdjustPullHandler remembers refused apps", () => {
+  const GROUP_ID = "apps-00112233445566ff";
+  const APPS = ["app-token-a", "app-token-b", "app-token-c", "app-token-d"];
+  const HOUR_MS = 60 * 60 * 1000;
+
+  function groupJob(): PullJobData {
+    return job({ accountId: GROUP_ID, accountIds: APPS });
+  }
+
+  function clock(): { now: () => number; advance: (ms: number) => void } {
+    let at = Date.parse("2026-12-23T03:00:00Z");
+    return { now: () => at, advance: (ms) => (at += ms) };
+  }
+
+  it("remembers an app refused alone and leaves it out of the next call of its group", async () => {
+    const time = clock();
+    const refusedApps = new MemoryRefusedApps(6 * HOUR_MS, time.now);
+    const credentials = new MemoryCredentials();
+    const first = await createAdjustPullHandler({
+      credentials,
+      refusedApps,
+      fetch: reportingFetch({}, { "app-token-c": 403 }),
+    })(groupJob(), memoryIngest().context());
+    expect(first).toMatchObject({ rejected: ["app-token-c"], skippedRefused: [] });
+    expect(await refusedApps.refused(APPS)).toEqual(new Set(["app-token-c"]));
+
+    time.advance(HOUR_MS);
+    const fetchMock = reportingFetch({}, { "app-token-c": 403 });
+    const ingest = memoryIngest();
+    const second = await createAdjustPullHandler({ credentials, refusedApps, fetch: fetchMock })(
+      groupJob(),
+      ingest.context(),
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(queryOf(fetchMock).get("app_token__in")).toBe("app-token-a,app-token-b,app-token-d");
+    expect(second).toMatchObject({
+      appTokens: ["app-token-a", "app-token-b", "app-token-d"],
+      rejected: [],
+      skippedRefused: ["app-token-c"],
+      calls: 1,
+    });
+    expect(ingest.messages.map((message) => message.account_id)).not.toContain("app-token-c");
+    expect(credentials.rejected).toEqual([]);
+  });
+
+  it("returns without calling Adjust when every app is remembered as refused, and keeps the credential", async () => {
+    const refusedApps = new MemoryRefusedApps();
+    await refusedApps.remember(APPS);
+    const credentials = new MemoryCredentials();
+    const ingest = memoryIngest();
+    const result = await createAdjustPullHandler({ credentials, refusedApps, fetch: unusedFetch })(
+      groupJob(),
+      ingest.context(),
+    );
+    expect(result).toMatchObject({
+      appTokens: [],
+      rejected: [],
+      skippedRefused: APPS,
+      calls: 0,
+      published: 0,
+      unchanged: 0,
+    });
+    expect(ingest.takeToken).not.toHaveBeenCalled();
+    expect(ingest.messages).toEqual([]);
+    expect(credentials.rejected).toEqual([]);
+  });
+
+  it("tries a remembered app again in its group once the memory expires", async () => {
+    const time = clock();
+    const refusedApps = new MemoryRefusedApps(6 * HOUR_MS, time.now);
+    await refusedApps.remember(["app-token-c"]);
+    time.advance(6 * HOUR_MS + 1);
+    const fetchMock = reportingFetch();
+    const result = await createAdjustPullHandler({
+      credentials: new MemoryCredentials(),
+      refusedApps,
+      fetch: fetchMock,
+    })(groupJob(), memoryIngest().context());
+    expect(queryOf(fetchMock).get("app_token__in")).toBe(APPS.join(","));
+    expect(result).toMatchObject({ appTokens: APPS, skippedRefused: [], calls: 1 });
+  });
+
+  it("remembers nothing when every app is refused, so a new credential gets a clean try", async () => {
+    const refusedApps = new MemoryRefusedApps();
+    const fetchMock = reportingFetch({}, Object.fromEntries(APPS.map((appToken) => [appToken, 400])));
+    await rejection(
+      createAdjustPullHandler({ credentials: new MemoryCredentials(), refusedApps, fetch: fetchMock })(
+        groupJob(),
+        memoryIngest().context(),
+      ),
+    );
+    expect(refusedApps.expiresAt.size).toBe(0);
   });
 });

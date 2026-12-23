@@ -9,6 +9,7 @@ import type {
   AdjustAppDirectory,
   AdjustCountryCoverage,
   AdjustCredentialStore,
+  AdjustRefusedApps,
   AdjustTokenSignal,
   BatchEnqueuer,
   CohortBatchEvents,
@@ -96,6 +97,28 @@ export class MemoryCredentials implements AdjustCredentialStore {
   }
 }
 
+// Each remembered token expires `ttlMs` after it was remembered, read against the clock `now`.
+export class MemoryRefusedApps implements AdjustRefusedApps {
+  expiresAt = new Map<string, number>();
+
+  constructor(
+    public ttlMs = 6 * 60 * 60 * 1000,
+    public now: () => number = () => Date.now(),
+  ) {}
+
+  refused(appTokens: readonly string[]): Promise<Set<string>> {
+    const at = this.now();
+    return Promise.resolve(new Set(appTokens.filter((token) => (this.expiresAt.get(token) ?? 0) > at)));
+  }
+
+  remember(appTokens: readonly string[]): Promise<void> {
+    for (const token of appTokens) {
+      this.expiresAt.set(token, this.now() + this.ttlMs);
+    }
+    return Promise.resolve();
+  }
+}
+
 export class MemoryApps implements AdjustAppDirectory {
   constructor(public apps: AdjustTrackedApp[] = []) {}
 
@@ -172,17 +195,21 @@ function daysBetween(period: string): string[] {
 
 // An Adjust that answers the query it gets: one row per requested day for each app token of `app_token__in`, so a pull
 // of any range and any app group sees rows inside it. `statusByToken` is looked up by the whole `app_token__in` value
-// (one token, or a group joined by ","): a match gets that HTTP status and no body instead.
-export function reportingFetch(statusByToken: Record<string, number> = {}): FetchMock {
+// (one token, or a group joined by ","): a match gets that HTTP status and no body instead. `statusByApp` refuses every
+// call whose group holds one of its apps, the way Adjust refuses a whole group for one app it cannot read.
+export function reportingFetch(
+  statusByToken: Record<string, number> = {},
+  statusByApp: Record<string, number> = {},
+): FetchMock {
   return jest.fn<Promise<Response>, [string, (RequestInit | undefined)?]>((url) => {
     const query = new URL(url).searchParams;
     const token = query.get("app_token__in") ?? "";
-    const status = statusByToken[token];
+    const tokens = token.split(",");
+    const status = statusByToken[token] ?? tokens.map((appToken) => statusByApp[appToken]).find(Boolean);
     if (status !== undefined) {
       return Promise.resolve(new Response("{}", { status }));
     }
     const skan = (query.get("metrics") ?? "").includes("skad_installs");
-    const tokens = token.split(",");
     const rows = tokens.flatMap((appToken) =>
       daysBetween(query.get("date_period") ?? "").map((day) =>
         skan

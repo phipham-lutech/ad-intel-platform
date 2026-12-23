@@ -29,6 +29,7 @@ export type {
   AdjustAppDirectory,
   AdjustCountryCoverage,
   AdjustCredentialStore,
+  AdjustRefusedApps,
   AdjustTokenSignal,
   AdjustTokenStore,
   BatchEnqueuer,
@@ -38,6 +39,7 @@ export type {
 } from "./ports";
 export { createAdjustPullHandler, type AdjustPullHandlerDeps, type AdjustPullResult } from "./pull-handler";
 export { EVENTS_STREAM, RedisCohortBatchEvents } from "./redis-events";
+export { REFUSED_APP_KEY_PREFIX, REFUSED_APP_TTL_SECONDS, RedisAdjustRefusedApps } from "./redis-refused-apps";
 export { ADJUST_TOKENS_PENDING_KEY, RedisAdjustTokenSignal } from "./redis-token-signal";
 export { startAdjustPullers, type AdjustPullerDeps, type AdjustPullers } from "./start";
 export { createCohortMaturityTick, createMmpHotTick, createMmpTodayTick, type TickOutcome } from "./tick";

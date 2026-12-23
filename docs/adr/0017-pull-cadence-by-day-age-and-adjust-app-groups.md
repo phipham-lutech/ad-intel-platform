@@ -50,9 +50,25 @@ nhận bằng spike (xem Hệ quả).
    Reporting Date, ingest với `account_id` là token của app đó. Pull processor chỉ cho job ingest cho các account nó đã
    khai báo trong `accountIds`. Row của app không nằm trong nhóm làm job thất bại.
 
-6. **Nhóm bị từ chối thì gọi lại từng app.** Nếu Adjust từ chối cả call vì không đọc được một app trong nhóm, mỗi
-   app được gọi lại riêng, app bị từ chối (401/403) bị bỏ qua và trả về trong `rejected`, các app còn lại vẫn được
-   ingest. Credential Adjust chỉ bị đánh dấu `ADJUST_TOKEN_REJECTED` khi **mọi** app của nhóm đều bị từ chối.
+6. **Nhóm bị từ chối thì chia đôi.** Nếu Adjust từ chối cả call (`ADJUST_REQUEST_REJECTED` hoặc
+   `ADJUST_TOKEN_REJECTED`) vì không đọc được một app trong nhóm, nhóm được chia đôi (nửa đầu lớn hơn khi số app lẻ)
+   và gọi lại từng nửa. Nửa nào thành công thì xong, nửa nào vẫn bị từ chối thì chia đôi tiếp. Nhóm còn từ 2 app trở
+   xuống (`MIN_SPLIT_APPS = 2`) thì gọi riêng từng app. Các nửa chạy lần lượt, không song song, mỗi call lấy một token
+   rate limit. Chỉ lỗi từ chối mới làm chia nhóm: 429, 5xx, timeout và lỗi mạng vẫn throw như cũ, vì chia nhóm chỉ
+   nhân số call lên khi Adjust đang giới hạn hoặc gặp sự cố. App bị từ chối khi gọi riêng bị bỏ qua và trả về trong
+   `rejected`, các app còn lại vẫn được ingest. Số call của job nằm trong `calls`. Credential Adjust chỉ bị đánh dấu
+   `ADJUST_TOKEN_REJECTED` khi **mọi** app được gọi đều bị từ chối.
+
+   Số call của nhóm 8 app: 1 app lỗi tốn 1 + 2 + 2 + 2 = 7 call (gọi từng app như trước tốn 1 + 8 = 9), 2 app lỗi ở
+   hai nửa tốn 1 + 2 + 4 + 4 = 11, cả 8 app lỗi tốn 1 + 2 + 4 + 8 = 15. Với nhóm 50 app, 1 app lỗi tốn khoảng 13 call
+   thay vì 51.
+
+   **Nhớ app bị từ chối.** App bị từ chối riêng trong khi app khác của nhóm vẫn đọc được được ghi vào Redis
+   (`adjust:refused-app:<appToken>`, không phụ thuộc profile) với TTL 6 giờ (`REFUSED_APP_TTL_SECONDS`). Trước mỗi
+   call nhóm, app còn trong bộ nhớ bị bỏ ra khỏi nhóm, không gọi, không ingest, và trả về trong `skippedRefused`. Hết
+   TTL thì app quay lại nhóm và được thử lại. Job mà mọi app đều đang bị nhớ là từ chối kết thúc không gọi Adjust và
+   không đánh dấu credential. Khi mọi app bị từ chối trong call thật thì không ghi nhớ gì, vì lỗi có thể nằm ở
+   credential và app không nên bị giữ ngoài nhóm sau khi credential được thay.
 
 7. **`reconciliation` và `reconcile-requests` có worker** trong scheduler host, cùng `gap-recovery` và
    `account-discovery`.

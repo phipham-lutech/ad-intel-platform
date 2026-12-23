@@ -17,6 +17,13 @@ export interface AdjustCredentialStore {
   markRejected(reason: string): Promise<void>;
 }
 
+// App tokens Adjust refused on their own while the rest of their group was read. A remembered app is left out of its
+// group until the memory expires, so an app that stays refused does not cost a split of its group on every run.
+export interface AdjustRefusedApps {
+  refused(appTokens: readonly string[]): Promise<Set<string>>;
+  remember(appTokens: readonly string[]): Promise<void>;
+}
+
 export interface CohortBatchNotice {
   batch: "cohort_maturity";
   batchDate: string;
