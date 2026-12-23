@@ -140,29 +140,43 @@ function groupPulls(
   return groupApps(apps, kind, daysIn(range)).map((group) => groupPull(group, kind, range, profile, jobIdOf));
 }
 
-// The cohort of every app and the SKAN of the iOS apps over the whole T-7..T-0 window, one pull per app group. The job
-// id carries the UTC+7 quarter hour, so a tick that runs twice in one 15 minute slot enqueues nothing new and the next
-// slot always enqueues fresh jobs.
+const QUARTER_MS = 15 * 60_000;
+const HOUR_MS = 60 * 60_000;
+
+// UTC+7 is a whole number of hours from UTC, so the first quarter of a UTC hour is the first quarter of the local one.
+function isFirstQuarterOfHour(now: Date): boolean {
+  return now.getTime() % HOUR_MS < QUARTER_MS;
+}
+
+// mmp-today: the D0 of today's installs moves all day, so today is read every 15 minutes. D1/D3/D7 of the last week
+// grow by the day, so T-1..T-7 ride along on the first tick of each hour in the same call instead of a call of their
+// own. The job id carries the UTC+7 quarter hour, so a tick that runs twice in one slot enqueues nothing new.
+export function planMmpToday(apps: readonly AdjustTrackedApp[], now: Date): PlannedPull[] {
+  const date = reportingDay(now);
+  const range = { from: isFirstQuarterOfHour(now) ? addDays(date, -MMP_HOT_DEPTH_DAYS) : date, to: date };
+  const slot = reportingQuarterBucket(now);
+  return groupPulls(apps, "cohort", range, "mmp_hot", (groupId) => `adjust-mmp-today-${groupId}-cohort-${slot}`);
+}
+
+// mmp-hot, once an hour: SKAN postbacks land 24 to 72 hours late, so an hourly read loses nothing, and the cohort by
+// country multiplies the rows Adjust returns. Both cover T-7..T-0 and carry the UTC+7 hour in their job id.
 export function planMmpHot(apps: readonly AdjustTrackedApp[], now: Date): PlannedPull[] {
   const date = reportingDay(now);
   const range = { from: addDays(date, -MMP_HOT_DEPTH_DAYS), to: date };
-  const slot = reportingQuarterBucket(now);
-  const jobIdOf = (kind: AdjustPullKind) => (groupId: string) => `adjust-mmp-hot-${groupId}-${kind}-${slot}`;
-  return [
-    ...groupPulls(apps, "cohort", range, "mmp_hot", jobIdOf("cohort")),
-    ...groupPulls(
-      apps.filter((app) => app.os === "ios"),
-      "skan",
-      range,
-      "mmp_hot",
-      jobIdOf("skan"),
-    ),
-  ];
+  const hour = reportingHourBucket(now);
+  const skan = groupPulls(
+    apps.filter((app) => app.os === "ios"),
+    "skan",
+    range,
+    "mmp_hot",
+    (groupId) => `adjust-mmp-hot-${groupId}-skan-${hour}`,
+  );
+  return [...skan, ...planMmpHotCountry(apps, now)];
 }
 
 // The 02:00 batch: install days T-8..D_max for every app, one cohort pull per app group, one batch per UTC+7 day. The
 // batch still lists every app: the completion job reports the apps whose group pull read them. SKAN is not part of it:
-// postbacks are keyed by postback day and mmp-hot already re-reads the last 8 days (spec 7.5b).
+// postbacks are keyed by postback day and mmp-hot already re-reads the last 8 days every hour (spec 7.5b).
 export function planCohortMaturity(
   apps: readonly AdjustTrackedApp[],
   now: Date,
@@ -214,9 +228,9 @@ function countryPulls(
   );
 }
 
-// The Cohort by country over T-7..T-0, once per UTC+7 hour: a lighter cadence than the 15 minute pulls, because the
-// country breakdown multiplies the rows Adjust returns. The hour in the job id keeps the quarter hour ticks from
-// enqueueing it more than once.
+// The Cohort by country over T-7..T-0, once per UTC+7 hour: a lighter cadence than the 15 minute cohort of mmp-today,
+// because the country breakdown multiplies the rows Adjust returns. The hour in the job id keeps a tick that runs twice
+// in one hour from enqueueing it more than once.
 export function planMmpHotCountry(apps: readonly AdjustTrackedApp[], now: Date): PlannedPull[] {
   const date = reportingDay(now);
   const range = { from: addDays(date, -MMP_HOT_DEPTH_DAYS), to: date };

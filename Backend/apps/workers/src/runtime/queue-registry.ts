@@ -52,7 +52,12 @@ export const QUEUE_DEFINITIONS = [
     priority: PRIORITY_REGULAR,
   },
   { name: "account-discovery", schedule: { type: "every", everyMs: 24 * HOUR_MS }, priority: PRIORITY_BACKGROUND },
-  { name: "mmp-hot", schedule: { type: "every", everyMs: 15 * MINUTE_MS }, priority: PRIORITY_HOT },
+  // Adjust today, on its own queue so a slow by-country pull on mmp-hot never holds it back. Its first tick of an hour
+  // also reads T-1..T-7 (see planMmpToday).
+  { name: "mmp-today", schedule: { type: "every", everyMs: 15 * MINUTE_MS }, priority: PRIORITY_CRITICAL },
+  // SKAN and the cohort by country of T-7..T-0: SKAN postbacks land a day or more late and by country is heavy, so an
+  // hourly read is enough.
+  { name: "mmp-hot", schedule: { type: "every", everyMs: HOUR_MS }, priority: PRIORITY_HOT },
   { name: "reconcile-requests", schedule: { type: "every", everyMs: MINUTE_MS }, priority: PRIORITY_BACKGROUND },
   {
     name: "reconciliation",

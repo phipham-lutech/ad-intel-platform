@@ -8,10 +8,10 @@ import {
   planCountryBackfill,
   planMmpHot,
   planMmpHotCountry,
+  planMmpToday,
   sliceRange,
   type AdjustTrackedApp,
   type CohortBatchPlan,
-  type PlannedPull,
 } from "./plan";
 
 const NOW = new Date("2026-12-13T05:20:00Z");
@@ -30,12 +30,70 @@ function required<T>(value: T | null): T {
   return value;
 }
 
+describe("planMmpToday", () => {
+  const onHour = new Date("2026-12-13T05:00:00Z"); // 12:00 UTC+7
+  const quarterPast = new Date("2026-12-13T05:15:00Z");
+
+  it("reads T-7..T-0 on the first tick of an hour so the older cohorts move once an hour", () => {
+    const pulls = planMmpToday([ANDROID, IOS], onHour);
+    expect(pulls).toHaveLength(1);
+    expect(pulls[0]?.data).toEqual({
+      platform: "adjust",
+      accountId: groupAccountId(["tokandroid", "tokios"]),
+      accountIds: ["tokandroid", "tokios"],
+      kind: "cohort",
+      profile: "mmp_hot",
+      fromDate: "2026-12-06",
+      date: "2026-12-13",
+    });
+  });
+
+  it("reads today only on the other ticks of the hour", () => {
+    for (const now of [quarterPast, NOW, new Date("2026-12-13T05:59:59Z")]) {
+      expect(planMmpToday([ANDROID, IOS], now)[0]?.data).toMatchObject({ fromDate: "2026-12-13", date: "2026-12-13" });
+    }
+  });
+
+  it("never reads SKAN or by country: those stay on the hourly mmp-hot", () => {
+    for (const now of [onHour, quarterPast]) {
+      expect(planMmpToday([ANDROID, IOS], now).map((pull) => pull.data.kind)).toEqual(["cohort"]);
+    }
+  });
+
+  it("gives a new job id in every 15 minute slot and the same id twice in one slot", () => {
+    const id = (now: Date) => planMmpToday([ANDROID], now)[0]?.jobId;
+    expect(id(onHour)).toBe(id(new Date("2026-12-13T05:14:59Z")));
+    expect(id(onHour)).not.toBe(id(quarterPast));
+    expect(id(quarterPast)).toBe(id(new Date("2026-12-13T05:29:59Z")));
+    expect(id(onHour)).not.toContain(":");
+  });
+
+  it("puts more apps in one call when it reads today only", () => {
+    const apps = Array.from({ length: 30 }, (_, index) => ({
+      ...ANDROID,
+      appToken: `tok${String(index).padStart(2, "0")}`,
+    }));
+    expect(planMmpToday(apps, onHour).map((pull) => pull.data.accountIds.length)).toEqual([20, 10]);
+    expect(planMmpToday(apps, quarterPast).map((pull) => pull.data.accountIds.length)).toEqual([30]);
+  });
+
+  it("rewrites characters BullMQ does not accept in a job id", () => {
+    const odd: AdjustTrackedApp = { ...ANDROID, appToken: "tok:with colon" };
+    expect(planMmpToday([odd], NOW)[0]?.jobId).toBe("adjust-mmp-today-tok_with_colon-cohort-2026-12-13T1215");
+  });
+
+  it("plans nothing without tracked apps", () => {
+    expect(planMmpToday([], NOW)).toEqual([]);
+  });
+});
+
 describe("planMmpHot", () => {
-  it("pulls T-7..T-0 with one cohort job for the app group and an extra skan job for the iOS apps only", () => {
+  it("pulls SKAN of the iOS apps and the cohort by country of every app over T-7..T-0, once an hour", () => {
     const pulls = planMmpHot([ANDROID, IOS], NOW);
-    expect(pulls.map((pull) => [pull.data.accountId, pull.data.accountIds, pull.data.kind])).toEqual([
-      [groupAccountId(["tokandroid", "tokios"]), ["tokandroid", "tokios"], "cohort"],
-      ["tokios", ["tokios"], "skan"],
+    expect(pulls.map((pull) => [pull.data.kind, pull.data.accountIds])).toEqual([
+      ["skan", ["tokios"]],
+      ["cohort_country", ["tokandroid"]],
+      ["cohort_country", ["tokios"]],
     ]);
     for (const pull of pulls) {
       expect(pull.data).toMatchObject({
@@ -45,27 +103,22 @@ describe("planMmpHot", () => {
         date: "2026-12-13",
       });
     }
+    expect(pulls[0]?.jobId).toBe("adjust-mmp-hot-tokios-skan-2026-12-13T12");
   });
 
-  it("gives every job an id without a colon, unique inside one 15 minute slot and different in the next", () => {
-    const ids = (pulls: PlannedPull[]): string[] => pulls.map((pull) => pull.jobId);
-    const first = ids(planMmpHot([ANDROID, IOS], NOW));
-    const sameSlot = ids(planMmpHot([ANDROID, IOS], new Date("2026-12-13T05:29:59Z")));
-    const nextSlot = ids(planMmpHot([ANDROID, IOS], new Date("2026-12-13T05:30:00Z")));
+  it("keeps the job ids for the whole UTC+7 hour and changes them in the next", () => {
+    const ids = (at: string): string[] => planMmpHot([ANDROID, IOS], new Date(at)).map((pull) => pull.jobId);
+    const first = ids("2026-12-13T05:00:00Z");
     expect(new Set(first).size).toBe(first.length);
-    expect(sameSlot).toEqual(first);
-    expect(nextSlot.some((id) => first.includes(id))).toBe(false);
+    expect(ids("2026-12-13T05:59:59Z")).toEqual(first);
+    expect(ids("2026-12-13T06:00:00Z").some((id) => first.includes(id))).toBe(false);
     for (const id of first) {
       expect(id).not.toContain(":");
     }
   });
 
-  it("rewrites characters BullMQ does not accept in a job id", () => {
-    const odd: AdjustTrackedApp = { ...ANDROID, appToken: "tok:with colon" };
-    expect(planMmpHot([odd], NOW)[0]?.jobId).toBe("adjust-mmp-hot-tok_with_colon-cohort-2026-12-13T1215");
-  });
-
-  it("plans nothing without tracked apps", () => {
+  it("plans no SKAN without an iOS app and nothing without tracked apps", () => {
+    expect(planMmpHot([ANDROID], NOW).map((pull) => pull.data.kind)).toEqual(["cohort_country"]);
     expect(planMmpHot([], NOW)).toEqual([]);
   });
 });
@@ -172,7 +225,7 @@ describe("by-country pulls", () => {
     const ids = (at: string): string[] => planMmpHotCountry([ANDROID], new Date(at)).map((pull) => pull.jobId);
     expect(ids("2026-12-13T05:59:59Z")).toEqual(ids("2026-12-13T05:00:00Z"));
     expect(ids("2026-12-13T06:00:00Z")).not.toEqual(ids("2026-12-13T05:59:59Z"));
-    expect(planMmpHot([ANDROID], NOW).some((pull) => ids("2026-12-13T05:20:00Z").includes(pull.jobId))).toBe(false);
+    expect(planMmpToday([ANDROID], NOW).some((pull) => ids("2026-12-13T05:20:00Z").includes(pull.jobId))).toBe(false);
   });
 
   it("reads T-8..D_max by country once per UTC+7 day in slices of 14 days, apart from the batch", () => {

@@ -17,6 +17,7 @@ export {
   planCountryBackfill,
   planMmpHot,
   planMmpHotCountry,
+  planMmpToday,
   type AdjustProfile,
   type AdjustPullData,
   type AdjustPullKind,
@@ -39,4 +40,4 @@ export { createAdjustPullHandler, type AdjustPullHandlerDeps, type AdjustPullRes
 export { EVENTS_STREAM, RedisCohortBatchEvents } from "./redis-events";
 export { ADJUST_TOKENS_PENDING_KEY, RedisAdjustTokenSignal } from "./redis-token-signal";
 export { startAdjustPullers, type AdjustPullerDeps, type AdjustPullers } from "./start";
-export { createCohortMaturityTick, createMmpHotTick, type TickOutcome } from "./tick";
+export { createCohortMaturityTick, createMmpHotTick, createMmpTodayTick, type TickOutcome } from "./tick";

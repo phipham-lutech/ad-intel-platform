@@ -154,7 +154,7 @@ function clientLogger(observability: WorkersObservability): ClientLogger {
   };
 }
 
-// The ingestion pipeline of the workers process, wired to Redis, R2 and Postgres: the Meta and Google pulls, the two
+// The ingestion pipeline of the workers process, wired to Redis, R2 and Postgres: the Meta and Google pulls, the three
 // Adjust queues (whose cohort-maturity batch triggers the Evaluation in data-core), the daily FX rates, Creative
 // Identity, the AI Creative Attributes, the video facts of the videos behind them and the Ads Management enrichment
 // (sync, apply).
@@ -242,7 +242,7 @@ export function createIngestionHost(observability: WorkersObservability, source:
         },
       });
       closeAdjust = () => adjust.close();
-      workers.push(adjust.mmpHot, adjust.cohortMaturity);
+      workers.push(adjust.mmpToday, adjust.mmpHot, adjust.cohortMaturity);
       const fx = createFxDailyTick({
         store: new PgFxRateStore(pool),
         ...liveFxFetchers(),

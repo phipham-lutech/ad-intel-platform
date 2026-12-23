@@ -15,7 +15,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 describe("queue definitions (spec 8.2)", () => {
-  it("lists exactly the sixteen queues, including the reconciliation pair", () => {
+  it("lists exactly the seventeen queues, including the reconciliation pair and mmp-today", () => {
     expect([...QUEUE_NAMES].sort()).toEqual(
       [
         "account-discovery",
@@ -32,6 +32,7 @@ describe("queue definitions (spec 8.2)", () => {
         "fx-daily",
         "gap-recovery",
         "mmp-hot",
+        "mmp-today",
         "structure-sync",
         "video-facts",
       ].sort(),
@@ -51,7 +52,8 @@ describe("queue definitions (spec 8.2)", () => {
     ["structure-sync", { type: "every", everyMs: HOUR }],
     ["cohort-maturity", { type: "cron", pattern: "0 2 * * *", tz: "Asia/Ho_Chi_Minh" }],
     ["account-discovery", { type: "every", everyMs: 24 * HOUR }],
-    ["mmp-hot", { type: "every", everyMs: 15 * MINUTE }],
+    ["mmp-today", { type: "every", everyMs: 15 * MINUTE }],
+    ["mmp-hot", { type: "every", everyMs: HOUR }],
     ["enrichment-sync", { type: "every", everyMs: 15 * MINUTE }],
     ["gap-recovery", { type: "every", everyMs: 30 * MINUTE }],
     ["backfill", { type: "on-demand" }],
