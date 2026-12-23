@@ -292,10 +292,10 @@ describe("apply-lifecycle.sh", () => {
     return JSON.parse(result.stdout);
   };
 
-  it("expires Raw Payloads after 180 days by default", () => {
+  it("expires Raw Payloads after 60 days by default", () => {
     const [rule] = print("raw").Rules;
     assert.equal(rule.Status, "Enabled");
-    assert.equal(rule.Expiration.Days, 180);
+    assert.equal(rule.Expiration.Days, 60);
     assert.deepEqual(rule.Filter, { Prefix: "" });
     assert.equal(rule.AbortIncompleteMultipartUpload.DaysAfterInitiation, 7);
   });
