@@ -2,7 +2,7 @@ import { Pool } from "pg";
 
 import { PgTwoFactorRepository } from "./pg-two-factor-repository";
 import { createAdminUser } from "../auth/cli/admin-provisioner";
-import { acquireDatabaseTestLock } from "../auth/testing/database-test-lock";
+import { acquireDatabaseTestLock, DATABASE_HOOK_TIMEOUT_MS } from "../auth/testing/database-test-lock";
 import { FAST_SCRYPT } from "../auth/testing/test-app";
 
 import type { DatabaseTestLock } from "../auth/testing/database-test-lock";
@@ -38,7 +38,7 @@ suite("PgTwoFactorRepository against Postgres", () => {
     );
     if (created.status !== "created") throw new Error("test user already exists, clean the database");
     userId = created.userId;
-  });
+  }, DATABASE_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
     await setRequireAll(false);

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 
 import { PgAppRepository } from "./pg-app-repository";
-import { acquireDatabaseTestLock } from "../../iam/auth/testing/database-test-lock";
+import { acquireDatabaseTestLock, DATABASE_HOOK_TIMEOUT_MS } from "../../iam/auth/testing/database-test-lock";
 import { AppScope } from "../../iam/rbac/app-scope";
 
 import type { AppWrite } from "./app.repository";
@@ -57,7 +57,7 @@ suite("PgAppRepository against real Postgres", () => {
     pool = new Pool({ connectionString: databaseUrl, max: 2 });
     lock = await acquireDatabaseTestLock(databaseUrl ?? "");
     await cleanup();
-  });
+  }, DATABASE_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
     await cleanup();

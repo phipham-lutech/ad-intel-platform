@@ -7,7 +7,7 @@ import { base32Decode, totpCode } from "./totp";
 import { API_PREFIX, configureApiPrefix } from "../../../openapi/api-prefix";
 import { AuthModule } from "../auth/auth.module";
 import { createAdminUser } from "../auth/cli/admin-provisioner";
-import { acquireDatabaseTestLock } from "../auth/testing/database-test-lock";
+import { acquireDatabaseTestLock, DATABASE_HOOK_TIMEOUT_MS } from "../auth/testing/database-test-lock";
 import { FAST_SCRYPT } from "../auth/testing/test-app";
 
 import type { DatabaseTestLock } from "../auth/testing/database-test-lock";
@@ -48,7 +48,7 @@ suite("2FA and step-up against real Postgres and Redis", () => {
     configureApiPrefix(app);
     await app.init();
     await app.getHttpAdapter().getInstance().ready();
-  });
+  }, DATABASE_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
     await app.close();

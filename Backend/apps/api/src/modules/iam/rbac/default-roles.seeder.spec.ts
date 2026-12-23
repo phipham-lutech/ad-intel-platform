@@ -2,7 +2,7 @@ import { DEFAULT_ROLES } from "@adintel/shared";
 import { Pool } from "pg";
 
 import { DEFAULT_ROLES_MARKER, ensureDefaultRoles, seedDefaultRoles } from "./default-roles.seeder";
-import { acquireDatabaseTestLock } from "../auth/testing/database-test-lock";
+import { acquireDatabaseTestLock, DATABASE_HOOK_TIMEOUT_MS } from "../auth/testing/database-test-lock";
 
 import type { DatabaseTestLock } from "../auth/testing/database-test-lock";
 import type { PoolClient } from "pg";
@@ -30,7 +30,7 @@ suite("seedDefaultRoles against Postgres (every test rolls back)", () => {
   beforeAll(async () => {
     dbLock = await acquireDatabaseTestLock(url ?? "");
     pool = new Pool({ connectionString: url });
-  });
+  }, DATABASE_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
     await pool.end();

@@ -13,7 +13,7 @@ import { RedisMappingEventPublisher } from "./mappings/mapping-event.publisher";
 import { PgMappingRepository } from "./mappings/pg-mapping-repository";
 import { CIPHER_KEY } from "./testing/connections-test-app";
 import { scriptedConnectors, account } from "./testing/scripted-connectors";
-import { acquireDatabaseTestLock } from "../iam/auth/testing/database-test-lock";
+import { acquireDatabaseTestLock, DATABASE_HOOK_TIMEOUT_MS } from "../iam/auth/testing/database-test-lock";
 import { AppScope } from "../iam/rbac/app-scope";
 
 import type { MappingEventPublisher } from "./mappings/mapping-event.publisher";
@@ -91,7 +91,7 @@ suite("connections against real Postgres and Redis", () => {
     pool = new Pool({ connectionString: databaseUrl });
     redis = new Redis(redisUrl ?? "");
     await cleanup();
-  });
+  }, DATABASE_HOOK_TIMEOUT_MS);
 
   afterEach(cleanup);
 

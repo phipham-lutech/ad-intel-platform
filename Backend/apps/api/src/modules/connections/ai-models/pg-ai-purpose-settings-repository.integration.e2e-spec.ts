@@ -5,7 +5,7 @@ import { SecretCipher } from "@adintel/platform-clients";
 import { Pool } from "pg";
 
 import { PgAiPurposeSettingsRepository } from "./pg-ai-purpose-settings-repository";
-import { acquireDatabaseTestLock } from "../../iam/auth/testing/database-test-lock";
+import { acquireDatabaseTestLock, DATABASE_HOOK_TIMEOUT_MS } from "../../iam/auth/testing/database-test-lock";
 
 import type { DatabaseTestLock } from "../../iam/auth/testing/database-test-lock";
 
@@ -42,7 +42,7 @@ suite("ai_purpose_settings against real Postgres", () => {
       [`${TAG}${randomUUID()}@lutech.vn`, role.rows[0]?.id],
     );
     userId = user.rows[0]?.id ?? "";
-  });
+  }, DATABASE_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
     await cleanup();

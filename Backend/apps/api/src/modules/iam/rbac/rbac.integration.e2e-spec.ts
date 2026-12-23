@@ -9,7 +9,7 @@ import { DefaultRolesSeeder } from "./default-roles.seeder";
 import { AppModule } from "../../../app.module";
 import { API_PREFIX, configureApiPrefix } from "../../../openapi/api-prefix";
 import { hashPassword } from "../auth/password";
-import { acquireDatabaseTestLock } from "../auth/testing/database-test-lock";
+import { acquireDatabaseTestLock, DATABASE_HOOK_TIMEOUT_MS } from "../auth/testing/database-test-lock";
 import { cookieValue, FAST_SCRYPT } from "../auth/testing/test-app";
 
 import type { DatabaseTestLock } from "../auth/testing/database-test-lock";
@@ -120,7 +120,7 @@ suite("rbac against real Postgres and Redis", () => {
     await app.init();
     await app.getHttpAdapter().getInstance().ready();
     access = app.get(AccessService);
-  });
+  }, DATABASE_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
     await app.close();

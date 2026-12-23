@@ -3,7 +3,7 @@ import { Pool } from "pg";
 import { AppScope } from "./app-scope";
 import { PgAccessRepository } from "./pg-access-repository";
 import { ScopedCampaignRepository } from "./testing/scoped-campaign-repository";
-import { acquireDatabaseTestLock } from "../auth/testing/database-test-lock";
+import { acquireDatabaseTestLock, DATABASE_HOOK_TIMEOUT_MS } from "../auth/testing/database-test-lock";
 
 import type { DatabaseTestLock } from "../auth/testing/database-test-lock";
 
@@ -92,7 +92,7 @@ suite("PgAccessRepository and App Scope against Postgres", () => {
     campaignBj = await insertCampaign("c-bj", "BJ campaign", bj);
     campaignSm = await insertCampaign("c-sm", "SM campaign", sm);
     campaignUnmapped = await insertCampaign("c-none", "Unmapped campaign", null);
-  });
+  }, DATABASE_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
     await cleanup();

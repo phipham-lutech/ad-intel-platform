@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 
 import { PgRevenueSettingsRepository } from "./pg-revenue-settings-repository";
-import { acquireDatabaseTestLock } from "../../iam/auth/testing/database-test-lock";
+import { acquireDatabaseTestLock, DATABASE_HOOK_TIMEOUT_MS } from "../../iam/auth/testing/database-test-lock";
 
 import type { RevenueSettingsRecord } from "./revenue-settings.repository";
 import type { DatabaseTestLock } from "../../iam/auth/testing/database-test-lock";
@@ -48,7 +48,7 @@ suite("PgRevenueSettingsRepository against real Postgres", () => {
     pool = new Pool({ connectionString: databaseUrl, max: 2 });
     lock = await acquireDatabaseTestLock(databaseUrl ?? "");
     await cleanup();
-  });
+  }, DATABASE_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
     await cleanup();
