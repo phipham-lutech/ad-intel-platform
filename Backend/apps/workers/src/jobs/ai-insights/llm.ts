@@ -25,6 +25,8 @@ import type { Pool } from "pg";
 export interface InsightLlm {
   readonly gateway: LlmGateway;
   readonly runLog: VerifierRunLog;
+  // Whether any provider key exists, in Settings, the AI key pool or the env.
+  configured(): Promise<boolean>;
 }
 
 function defaultConfig(providers: readonly [LlmProvider, ...LlmProvider[]]): LlmGatewayConfig {
@@ -106,5 +108,5 @@ export function createInsightLlm(
     ...(logger === undefined ? {} : { logger }),
     ...(keys === undefined ? {} : { keys }),
   });
-  return { gateway, runLog: gateway };
+  return { gateway, runLog: gateway, configured: () => gateway.configured() };
 }

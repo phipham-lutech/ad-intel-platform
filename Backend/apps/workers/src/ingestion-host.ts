@@ -5,6 +5,14 @@ import { Pool } from "pg";
 import { CREATIVE_IDENTITY_JOB, createCreativeIdentityHandler, liveCreativeIdentityDeps } from "./creative-identity";
 import { createEnrichmentApplyHandler, ENRICHMENT_APPLY_JOB, liveEnrichmentApplyDeps } from "./enrichment-apply";
 import { AI_ATTRIBUTES_QUEUE, liveAiAttributesTick } from "./jobs/ai-attributes";
+import {
+  AI_INSIGHTS_JOB,
+  AI_INSIGHTS_QUEUE,
+  createAiInsightsHandler,
+  liveAiInsightsDeps,
+  startEvaluationListener,
+  type EvaluationListener,
+} from "./jobs/ai-insights";
 import { createFxDailyTick, liveFxFetchers, PgFxRateStore, RedisFxEventPublisher } from "./jobs/fx";
 import { liveVideoFactsTick, VIDEO_FACTS_QUEUE } from "./jobs/video-facts";
 import {
@@ -110,6 +118,12 @@ export function startVideoFacts(runtime: Pick<WorkerRuntime, "startQueueWorker">
   return runtime.startQueueWorker(VIDEO_FACTS_QUEUE, { tick });
 }
 
+// Runs the ai-insights jobs. The queue has no clock: the evaluation listener adds a job when the daily Evaluation is
+// stored (spec 8.2, AI-004).
+export function startAiInsights(runtime: Pick<WorkerRuntime, "startQueueWorker">, handler: Processor): Worker {
+  return runtime.startQueueWorker(AI_INSIGHTS_QUEUE, { tick: handler, jobs: { [AI_INSIGHTS_JOB]: handler } });
+}
+
 // The enrichment-sync queue: the Ads Management sync tick, then an enrichment-apply job for what it staged
 // (deduplicated, so a slow apply never stacks up). The worker always runs; without an Ads Management connection the
 // sync reports disabled, while apply still resolves staged rows whose Platform Media arrive later.
@@ -156,8 +170,8 @@ function clientLogger(observability: WorkersObservability): ClientLogger {
 
 // The ingestion pipeline of the workers process, wired to Redis, R2 and Postgres: the Meta and Google pulls, the three
 // Adjust queues (whose cohort-maturity batch triggers the Evaluation in data-core), the daily FX rates, Creative
-// Identity, the AI Creative Attributes, the video facts of the videos behind them and the Ads Management enrichment
-// (sync, apply).
+// Identity, the AI Creative Attributes, the video facts of the videos behind them, the AI Insights that follow each
+// daily Evaluation and the Ads Management enrichment (sync, apply).
 // Credential secrets are decrypted with the CREDENTIAL_ENCRYPTION_KEY the api encrypts them with.
 export function createIngestionHost(observability: WorkersObservability, source: Source = process.env): IngestionHost {
   const key = source.CREDENTIAL_ENCRYPTION_KEY;
@@ -192,6 +206,30 @@ export function createIngestionHost(observability: WorkersObservability, source:
   });
   const tiktok = createTiktokPuller({ sql: tiktokSqlClientOf(pool), encryptionKey: key });
   let closeAdjust: () => Promise<void> = () => Promise.resolve();
+  let evaluations: EvaluationListener | undefined;
+  const startInsights = (): Worker => {
+    const insightsLogger = observability.logger.child({ component: "ai-insights" });
+    const log = {
+      info: (message: string) => {
+        insightsLogger.info(message);
+      },
+      warn: (message: string) => {
+        insightsLogger.warn(message);
+      },
+    };
+    const handler = createAiInsightsHandler(liveAiInsightsDeps(pool, log, source));
+    const worker = startAiInsights(runtime, async (job) => {
+      const result = await handler(job);
+      log.info(`ai-insights ${JSON.stringify(result)}`);
+      return result;
+    });
+    evaluations = startEvaluationListener({
+      redis: runtime.redis,
+      queue: runtime.queue(AI_INSIGHTS_QUEUE),
+      logger: log,
+    });
+    return worker;
+  };
   const startEnrichmentQueue = (sql: PgPool): Worker => {
     const enrichmentLogger = observability.logger.child({ component: "enrichment" });
     const log = {
@@ -276,11 +314,13 @@ export function createIngestionHost(observability: WorkersObservability, source:
           }),
         ),
       );
+      workers.push(startInsights());
       workers.push(startEnrichmentQueue(pool));
       await syncServedSchedulers(runtime, workers);
       observability.logger.info({ queues: workers.map((worker) => worker.name) }, "ingestion pipeline started");
     },
     close: async () => {
+      await evaluations?.close();
       await closeAdjust();
       await runtime.close();
       await scheduler.close();

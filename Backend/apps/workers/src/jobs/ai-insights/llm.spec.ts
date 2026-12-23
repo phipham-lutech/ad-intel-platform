@@ -55,6 +55,7 @@ describe("createInsightLlm", () => {
   it("fails a generate call, not the worker start, when no provider key is configured", async () => {
     const llm = createInsightLlm(store, {});
     await expect(llm.gateway.generate({} as never)).rejects.toThrow(LlmConfigError);
+    await expect(llm.configured()).resolves.toBe(false);
   });
 
   it("takes a key saved in Settings when the env has none", async () => {
@@ -70,9 +71,10 @@ describe("createInsightLlm", () => {
     expect(llm.gateway instanceof RefreshingLlmGateway && (await llm.gateway.configured())).toBe(true);
   });
 
-  it("builds a gateway when a key exists", () => {
+  it("builds a gateway when a key exists", async () => {
     const llm = createInsightLlm(store, { GEMINI_API_KEY: "AIzaSyTEST-key-0123456789" });
     expect(typeof llm.gateway.generate).toBe("function");
+    await expect(llm.configured()).resolves.toBe(true);
     expect(typeof llm.runLog.recordVerifierResult).toBe("function");
   });
 });

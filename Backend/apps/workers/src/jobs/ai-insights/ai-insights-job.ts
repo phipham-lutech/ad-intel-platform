@@ -26,6 +26,8 @@ export interface AiInsightsDeps {
   store: InsightStore;
   gateway: LlmGateway;
   runLog: VerifierRunLog;
+  // Whether any LLM key exists; without this check the model is always called.
+  configured?: () => Promise<boolean>;
   maxCandidatesPerCall?: number;
   maxCallsPerRun?: number;
   logger?: AiInsightsLogger;
@@ -46,6 +48,8 @@ export interface AiInsightsResult {
   // Calls whose answer the verifier refused twice: nothing was stored for them.
   rejected: number;
   budgetExhausted: boolean;
+  // There were candidates but no LLM key to draft them with.
+  unconfigured: boolean;
 }
 
 const silent: AiInsightsLogger = { info: () => undefined, warn: () => undefined };
@@ -196,6 +200,7 @@ export async function runAiInsights(deps: AiInsightsDeps, input: AiInsightsInput
     proposed: 0,
     rejected: 0,
     budgetExhausted: false,
+    unconfigured: false,
   };
   const computedOn = input.computedOn ?? (await deps.store.latestComputedOn());
   if (computedOn === null) return result;
@@ -210,6 +215,13 @@ export async function runAiInsights(deps: AiInsightsDeps, input: AiInsightsInput
     maxGroups: deps.maxCallsPerRun ?? DEFAULT_MAX_CALLS_PER_RUN,
   });
   result.candidates = groups.reduce((sum, group) => sum + group.candidates.length, 0);
+
+  // No key is a setup that is not finished, not a failure: the candidates stay uncovered for the first run with a key.
+  if (groups.length > 0 && deps.configured !== undefined && !(await deps.configured())) {
+    result.unconfigured = true;
+    logger.warn("ai-insights: no LLM key in Settings or the env, no Insight is drafted");
+    return result;
+  }
 
   const seen = new Set<string>();
   for (const group of groups) {

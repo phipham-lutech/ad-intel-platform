@@ -14,6 +14,8 @@ export { AI_INSIGHTS_JOB, runAiInsights } from "./ai-insights-job";
 export type { AiInsightsDeps, AiInsightsInput, AiInsightsLogger, AiInsightsResult } from "./ai-insights-job";
 export { selectCandidateGroups } from "./candidates";
 export type { Candidate, CandidateGroup } from "./candidates";
+export { EVALUATION_LISTENER_GROUP, startEvaluationListener } from "./evaluation-listener";
+export type { EvaluationListener } from "./evaluation-listener";
 export { aiInsightsEnvSchema, loadAiInsightsEnv } from "./config";
 export { createInsightLlm, envLlmCredentials, gatewayConfigFor, llmKeyStore, llmSettingsSource } from "./llm";
 export type { InsightLlm } from "./llm";
@@ -45,15 +47,15 @@ export function liveAiInsightsDeps(
     store: new PgInsightStore(pool),
     gateway: llm.gateway,
     runLog: llm.runLog,
+    configured: () => llm.configured(),
     maxCandidatesPerCall: env.AI_INSIGHTS_MAX_CANDIDATES_PER_CALL,
     maxCallsPerRun: env.AI_INSIGHTS_MAX_CALLS_PER_RUN,
     logger,
   };
 }
 
-// Handler for the jobs of the ai-insights queue. The daily Evaluation enqueues it when it finishes, optionally naming
-// the day of lift_results to read as `computed_on`; without it the latest computed day is used. Pass it as `tick`, and
-// under any job name the daily Evaluation uses, in `jobs` of WorkerRuntime.startQueueWorker.
+// Handler for the jobs of the ai-insights queue. The evaluation listener adds one when the daily Evaluation
+// finishes, naming the day of lift_results to read as `computed_on`; without it the latest computed day is used.
 export function createAiInsightsHandler(deps: AiInsightsDeps): (job: Pick<Job, "data">) => Promise<AiInsightsResult> {
   return async (job) => {
     const data = jobDataSchema.safeParse(job.data ?? {});

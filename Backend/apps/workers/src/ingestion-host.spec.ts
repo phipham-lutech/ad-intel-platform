@@ -4,6 +4,7 @@ import {
   PULL_QUEUES,
   scheduleCreativeIdentity,
   startAiAttributes,
+  startAiInsights,
   startVideoFacts,
   startEnrichment,
   startPullQueues,
@@ -121,6 +122,18 @@ describe("startAiAttributes", () => {
 
     expect([...started.keys()]).toEqual(["ai-attributes"]);
     expect(started.get("ai-attributes")?.tick).toBe(tick);
+  });
+});
+
+describe("startAiInsights", () => {
+  it("runs the jobs the daily Evaluation adds on the ai-insights queue", () => {
+    const { runtime, started } = fakeRuntime();
+    const handler = (): Promise<string> => Promise.resolve("ran");
+
+    startAiInsights(runtime, handler);
+
+    expect([...started.keys()]).toEqual(["ai-insights"]);
+    expect(started.get("ai-insights")?.jobs).toEqual({ "ai-insights": handler });
   });
 });
 

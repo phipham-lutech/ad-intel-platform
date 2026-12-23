@@ -220,6 +220,17 @@ describe("runAiInsights", () => {
     });
   });
 
+  describe("no LLM key", () => {
+    it("still retires what the Lift contradicts, but drafts nothing and does not fail", async () => {
+      const { store, llm } = await proposeOne();
+      store.lift = [noisyLiftRow({ computedOn: LATER }), weakLiftRow({ computedOn: LATER })];
+      const deps = { store, gateway: llm.gateway, runLog: llm.gateway, configured: () => Promise.resolve(false) };
+
+      expect(await runAiInsights(deps)).toMatchObject({ retired: 1, candidates: 1, calls: 0, unconfigured: true });
+      expect(llm.adapter.calls).toHaveLength(1);
+    });
+  });
+
   describe("caps", () => {
     it("asks for at most maxCandidatesPerCall rows and maxCallsPerRun prompts", async () => {
       const rows = ["a", "b", "c"].map((value) => liftRow({ value }));
