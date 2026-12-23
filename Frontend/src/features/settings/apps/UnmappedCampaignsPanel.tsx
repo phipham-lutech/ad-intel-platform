@@ -44,15 +44,14 @@ function AssignCell({ row }: { row: Schemas["CampaignRow"] }) {
         disabled={selected === ""}
         loading={assign.isPending}
         onClick={() => {
-          assign.mutate(
-            { campaignId: row.id, appId: selected },
-            {
-              onSuccess: () => {
-                toast({ message: t("unmapped.assigned", { name: row.name }), kind: "success" });
-              },
-              onError: () => {
-                toast({ message: tc("errors.generic"), kind: "error" });
-              },
+          // The assigned campaign leaves the list once it is refetched, which unmounts this cell before the mutation
+          // settles; mutate's own callbacks would then be dropped, so the toast hangs on the promise instead.
+          void assign.mutateAsync({ campaignId: row.id, appId: selected }).then(
+            () => {
+              toast({ message: t("unmapped.assigned", { name: row.name }), kind: "success" });
+            },
+            () => {
+              toast({ message: tc("errors.generic"), kind: "error" });
             },
           );
         }}
