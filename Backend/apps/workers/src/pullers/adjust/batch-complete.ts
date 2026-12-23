@@ -14,8 +14,12 @@ const batchDataSchema = z.object({
   apps: z.array(z.object({ appId: z.string().min(1), appToken: z.string().min(1) })),
 });
 
-// What the pull processor returns for a pull that ran: `{ status: "done", value }`.
-const pullOutcomeSchema = z.object({ status: z.literal("done"), value: z.object({ appToken: z.string() }) });
+// What the pull processor returns for a pull that ran: `{ status: "done", value }`. A pull reads a group of apps and
+// names the ones it refreshed; one that ran before app groups named its single app as `appToken`.
+const pullOutcomeSchema = z.object({
+  status: z.literal("done"),
+  value: z.union([z.object({ appTokens: z.array(z.string()) }), z.object({ appToken: z.string() })]),
+});
 
 export interface BatchCompleteOutcome {
   status: CohortBatchPublishStatus | "no-apps-refreshed";
@@ -39,7 +43,11 @@ export function createBatchCompleteHandler(deps: {
     const finished = new Set(
       results.flatMap((result) => {
         const outcome = pullOutcomeSchema.safeParse(result);
-        return outcome.success ? [outcome.data.value.appToken] : [];
+        if (!outcome.success) {
+          return [];
+        }
+        const { value } = outcome.data;
+        return "appTokens" in value ? value.appTokens : [value.appToken];
       }),
     );
     const refreshed = batch.apps.filter((app) => finished.has(app.appToken));

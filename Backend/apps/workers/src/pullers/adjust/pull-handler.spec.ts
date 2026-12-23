@@ -3,7 +3,7 @@ import { UnrecoverableError } from "bullmq";
 import { createAdjustPullHandler } from "./pull-handler";
 import { RateLimitedError, type PullJobData } from "../../runtime";
 import { ANDROID_TOKEN, COHORT_REPORT, IOS_TOKEN, SKAN_REPORT } from "./testing/fixtures";
-import { MemoryCredentials, jsonFetch, memoryIngest, queryOf, unusedFetch } from "./testing/support";
+import { MemoryCredentials, jsonFetch, memoryIngest, queryOf, reportingFetch, unusedFetch } from "./testing/support";
 
 import type { AdjustPullData } from "./plan";
 
@@ -11,6 +11,7 @@ function job(overrides: Partial<AdjustPullData> = {}): PullJobData {
   return {
     platform: "adjust",
     accountId: ANDROID_TOKEN,
+    accountIds: [overrides.accountId ?? ANDROID_TOKEN],
     date: "2026-12-12",
     fromDate: "2026-12-10",
     kind: "cohort",
@@ -37,7 +38,8 @@ describe("createAdjustPullHandler cohort mmp_hot", () => {
     const result = await handler(job(), ingest.context());
 
     expect(result).toEqual({
-      appToken: ANDROID_TOKEN,
+      appTokens: [ANDROID_TOKEN],
+      rejected: [],
       kind: "cohort",
       profile: "mmp_hot",
       days: 3,
@@ -179,7 +181,7 @@ describe("createAdjustPullHandler skan", () => {
     const handler = createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: fetchMock });
     const result = await handler(job({ accountId: IOS_TOKEN, kind: "skan" }), ingest.context());
 
-    expect(result).toMatchObject({ appToken: IOS_TOKEN, kind: "skan", days: 3, published: 3 });
+    expect(result).toMatchObject({ appTokens: [IOS_TOKEN], kind: "skan", days: 3, published: 3 });
     expect(new Set(ingest.messages.map((message) => message.kind))).toEqual(new Set(["skan"]));
     expect(ingest.messages.map((message) => message.reporting_date)).toEqual([
       "2026-12-10",
@@ -305,5 +307,76 @@ describe("createAdjustPullHandler cohort_country", () => {
       );
       expect(queryOf(fetchMock).get("metrics")).toContain("_d30");
     }
+  });
+});
+
+describe("createAdjustPullHandler app groups", () => {
+  const GROUP_ID = "apps-0123456789abcdef";
+
+  it("asks Adjust once for the whole group and ingests one message per app, day and kind", async () => {
+    const fetchMock = reportingFetch();
+    const ingest = memoryIngest();
+    const handler = createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: fetchMock });
+    const result = await handler(
+      job({ accountId: GROUP_ID, accountIds: [ANDROID_TOKEN, IOS_TOKEN] }),
+      ingest.context(),
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(queryOf(fetchMock).get("app_token__in")).toBe(`${ANDROID_TOKEN},${IOS_TOKEN}`);
+    expect(result).toMatchObject({ appTokens: [ANDROID_TOKEN, IOS_TOKEN], days: 3, rejected: [] });
+    // 2 apps x 3 days x 2 kinds (cohort + active_ad_revenue)
+    expect(ingest.messages.map((message) => message.account_id).sort()).toEqual(
+      [...Array<string>(6).fill(ANDROID_TOKEN), ...Array<string>(6).fill(IOS_TOKEN)].sort(),
+    );
+  });
+
+  it("falls back to one call per app when Adjust rejects the group, and skips only the app it rejects", async () => {
+    const group = `${ANDROID_TOKEN},${IOS_TOKEN}`;
+    const fetchMock = reportingFetch({ [group]: 403, [IOS_TOKEN]: 403 });
+    const credentials = new MemoryCredentials();
+    const ingest = memoryIngest();
+    const handler = createAdjustPullHandler({ credentials, fetch: fetchMock });
+    const result = await handler(
+      job({ accountId: GROUP_ID, accountIds: [ANDROID_TOKEN, IOS_TOKEN] }),
+      ingest.context(),
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(ingest.takeToken).toHaveBeenCalledTimes(3);
+    expect(result).toMatchObject({ appTokens: [ANDROID_TOKEN], rejected: [IOS_TOKEN] });
+    expect(new Set(ingest.messages.map((message) => message.account_id))).toEqual(new Set([ANDROID_TOKEN]));
+    expect(credentials.rejected).toEqual([]);
+  });
+
+  it("marks the credential rejected only when every app of the group is rejected with 401/403", async () => {
+    const group = `${ANDROID_TOKEN},${IOS_TOKEN}`;
+    const fetchMock = reportingFetch({ [group]: 403, [ANDROID_TOKEN]: 403, [IOS_TOKEN]: 403 });
+    const credentials = new MemoryCredentials();
+    const handler = createAdjustPullHandler({ credentials, fetch: fetchMock });
+    const error = await rejection(
+      handler(job({ accountId: GROUP_ID, accountIds: [ANDROID_TOKEN, IOS_TOKEN] }), memoryIngest().context()),
+    );
+    expect(error).toBeInstanceOf(UnrecoverableError);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(credentials.rejected).toEqual(["ADJUST_TOKEN_REJECTED"]);
+  });
+
+  it("does not split the group for a failure that is not a rejection", async () => {
+    const fetchMock = reportingFetch({ [`${ANDROID_TOKEN},${IOS_TOKEN}`]: 503 });
+    const handler = createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: fetchMock });
+    const error = await rejection(
+      handler(job({ accountId: GROUP_ID, accountIds: [ANDROID_TOKEN, IOS_TOKEN] }), memoryIngest().context()),
+    );
+    expect(error).not.toBeInstanceOf(UnrecoverableError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("still runs a job queued before groups existed, which has no accountIds", async () => {
+    const legacy: Record<string, unknown> = { ...job() };
+    delete legacy.accountIds;
+    const result = await createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: reportingFetch() })(
+      legacy as PullJobData,
+      memoryIngest().context(),
+    );
+    expect(result).toMatchObject({ appTokens: [ANDROID_TOKEN] });
   });
 });

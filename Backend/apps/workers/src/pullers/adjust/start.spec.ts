@@ -56,7 +56,8 @@ function harness(refuseIos = false): Harness {
     backoffBaseMs: 5,
   });
   const credentials = new MemoryCredentials();
-  const fetchMock = reportingFetch(refuseIos ? { [iosToken]: 400 } : {});
+  // The batch reads both apps in one call: refusing iOS fails that call too, then the app is asked for alone.
+  const fetchMock = reportingFetch(refuseIos ? { [`${androidToken},${iosToken}`]: 400, [iosToken]: 400 } : {});
   const pullers = startAdjustPullers({
     runtime,
     queuePrefix: prefix,
@@ -113,7 +114,7 @@ describeRedis("adjust pullers on Redis", () => {
     expect(ingested).toHaveLength(2 * 53);
     expect(new Set(ingested.map((message) => message.kind))).toEqual(new Set(["cohort"]));
     expect(new Set(ingested.map((message) => message.account_id))).toEqual(new Set([h.androidToken, h.iosToken]));
-    expect(h.fetchMock).toHaveBeenCalledTimes(2);
+    expect(h.fetchMock).toHaveBeenCalledTimes(1);
     await cleanup(h);
   }, 40_000);
 
@@ -130,7 +131,7 @@ describeRedis("adjust pullers on Redis", () => {
       reason: "already-planned",
     });
     expect(await h.runtime.redis.xlen(h.eventsStream)).toBe(1);
-    expect(h.fetchMock).toHaveBeenCalledTimes(2);
+    expect(h.fetchMock).toHaveBeenCalledTimes(1);
     await cleanup(h);
   }, 40_000);
 
@@ -145,6 +146,7 @@ describeRedis("adjust pullers on Redis", () => {
     expect(events).toHaveLength(1);
     const event = eventsV1.CohortBatchCompleted.parse(JSON.parse(events[0]?.[1][1] ?? "null"));
     expect(event.app_ids).toEqual([ANDROID_APP_ID]);
+    expect(h.fetchMock).toHaveBeenCalledTimes(3);
     await cleanup(h);
   }, 40_000);
 

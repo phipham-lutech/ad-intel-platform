@@ -14,8 +14,8 @@ const BATCH_DATA = {
   ],
 };
 
-function done(appToken: string): unknown {
-  return { status: "done", value: { appToken, kind: "cohort", profile: "cohort_maturity", days: 53 } };
+function done(...appTokens: string[]): unknown {
+  return { status: "done", value: { appTokens, rejected: [], kind: "cohort", profile: "cohort_maturity", days: 53 } };
 }
 
 function parentJob(children: Record<string, unknown>, data: unknown = BATCH_DATA): Job {
@@ -46,6 +46,27 @@ describe("createBatchCompleteHandler", () => {
     );
     expect(result).toEqual({ status: "published", apps: 1, missing: 1 });
     expect(events.notices[0]?.appIds).toEqual([ANDROID_APP_ID]);
+  });
+
+  it("counts every app a group pull refreshed and none it reports as rejected", async () => {
+    const events = new RecordingEvents();
+    const handler = createBatchCompleteHandler({ events });
+    const group = { status: "done", value: { appTokens: [ANDROID_TOKEN], rejected: [IOS_TOKEN], days: 53 } };
+    expect(await handler(parentJob({ "bull:q:1": done(ANDROID_TOKEN, IOS_TOKEN) }))).toEqual({
+      status: "published",
+      apps: 2,
+      missing: 0,
+    });
+    const partial = createBatchCompleteHandler({ events: new RecordingEvents() });
+    expect(await partial(parentJob({ "bull:q:1": group }))).toEqual({ status: "published", apps: 1, missing: 1 });
+  });
+
+  it("still reads the result of a pull that ran before app groups, which names one appToken", async () => {
+    const events = new RecordingEvents();
+    const legacy = { status: "done", value: { appToken: IOS_TOKEN, kind: "cohort", days: 53 } };
+    const result = await createBatchCompleteHandler({ events })(parentJob({ "bull:q:1": legacy }));
+    expect(result).toEqual({ status: "published", apps: 1, missing: 1 });
+    expect(events.notices[0]?.appIds).toEqual([IOS_APP_ID]);
   });
 
   it("publishes nothing when no app was refreshed", async () => {

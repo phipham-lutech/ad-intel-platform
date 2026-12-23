@@ -170,8 +170,9 @@ function daysBetween(period: string): string[] {
   return days;
 }
 
-// An Adjust that answers the query it gets: one row per requested day for each requested app token, so a pull of any
-// range sees rows inside it. Tokens listed in `statusByToken` get that HTTP status and no body instead.
+// An Adjust that answers the query it gets: one row per requested day for each app token of `app_token__in`, so a pull
+// of any range and any app group sees rows inside it. `statusByToken` is looked up by the whole `app_token__in` value
+// (one token, or a group joined by ","): a match gets that HTTP status and no body instead.
 export function reportingFetch(statusByToken: Record<string, number> = {}): FetchMock {
   return jest.fn<Promise<Response>, [string, (RequestInit | undefined)?]>((url) => {
     const query = new URL(url).searchParams;
@@ -181,20 +182,23 @@ export function reportingFetch(statusByToken: Record<string, number> = {}): Fetc
       return Promise.resolve(new Response("{}", { status }));
     }
     const skan = (query.get("metrics") ?? "").includes("skad_installs");
-    const rows = daysBetween(query.get("date_period") ?? "").map((day) =>
-      skan
-        ? { day, app_token: token, campaign_id_network: "c1", skad_installs: "2", skad_total_installs: "3" }
-        : {
-            day,
-            app_token: token,
-            os_name: "android",
-            campaign_id_network: "c1",
-            installs: "10",
-            clicks: "50",
-            impressions: "900",
-            ad_revenue: "1.5",
-            ad_revenue_total_d0: "2.5",
-          },
+    const tokens = token.split(",");
+    const rows = tokens.flatMap((appToken) =>
+      daysBetween(query.get("date_period") ?? "").map((day) =>
+        skan
+          ? { day, app_token: appToken, campaign_id_network: "c1", skad_installs: "2", skad_total_installs: "3" }
+          : {
+              day,
+              app_token: appToken,
+              os_name: "android",
+              campaign_id_network: "c1",
+              installs: "10",
+              clicks: "50",
+              impressions: "900",
+              ad_revenue: "1.5",
+              ad_revenue_total_d0: "2.5",
+            },
+      ),
     );
     return Promise.resolve(new Response(JSON.stringify({ rows }), { status: 200 }));
   });

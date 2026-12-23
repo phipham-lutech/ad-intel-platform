@@ -4,11 +4,13 @@ import { z } from "zod";
 import { dateRange, isIsoDay } from "./dates";
 
 export interface SliceRowKey {
+  appToken: string;
   day: string;
   sortKey: string;
 }
 
 export interface DaySlice {
+  appToken: string;
   day: string;
   payload: string;
 }
@@ -37,13 +39,14 @@ function parseBody(rawBody: string): z.output<typeof bodySchema> {
   return parsed.data;
 }
 
-// One Raw Payload per Reporting Date: the pull asks Adjust for a whole range in one call, the writer and the sha dedupe
-// work per day. A day Adjust returned nothing for still gets an empty payload, so the day is recorded as pulled. Rows
-// keep their original objects and are ordered by key, so the same data always gives the same bytes and sha.
-export function sliceReportByDay(
+// One Raw Payload per app and Reporting Date: the pull asks Adjust for a group of apps over a whole range in one call,
+// while the writer and the sha dedupe work per app (the account) and per day. An app and day Adjust returned nothing
+// for still gets an empty payload, so the day is recorded as pulled. Rows keep their original objects and are ordered
+// by key, so the same data always gives the same bytes and sha, whichever group the app was read in.
+export function sliceReport(
   rawBody: string,
   keys: readonly SliceRowKey[],
-  range: { from: string; to: string },
+  scope: { appTokens: readonly string[]; from: string; to: string },
 ): DaySlice[] {
   const body = parseBody(rawBody);
   const rows = body.rows;
@@ -56,20 +59,28 @@ export function sliceReportByDay(
   if (rows.length !== keys.length) {
     throw invalid("số dòng không khớp bản đã parse");
   }
-  const byDay = new Map<string, { sortKey: string; row: unknown }[]>();
+  const asked = new Set(scope.appTokens);
+  const byAppDay = new Map<string, { sortKey: string; row: unknown }[]>();
   rows.forEach((row, index) => {
     const key = keys[index];
-    if (key === undefined || !isIsoDay(key.day) || key.day < range.from || key.day > range.to) {
+    if (key === undefined || !isIsoDay(key.day) || key.day < scope.from || key.day > scope.to) {
       throw invalid("ngày của dòng nằm ngoài khoảng đã hỏi");
     }
-    const entries = byDay.get(key.day) ?? [];
+    if (!asked.has(key.appToken)) {
+      throw invalid("app token của dòng không nằm trong nhóm đã hỏi");
+    }
+    const id = `${key.appToken}|${key.day}`;
+    const entries = byAppDay.get(id) ?? [];
     entries.push({ sortKey: key.sortKey, row });
-    byDay.set(key.day, entries);
+    byAppDay.set(id, entries);
   });
-  return dateRange(range.from, range.to).map((day) => {
-    const entries = [...(byDay.get(day) ?? [])].sort((a, b) =>
-      a.sortKey < b.sortKey ? -1 : a.sortKey > b.sortKey ? 1 : 0,
-    );
-    return { day, payload: JSON.stringify({ ...kept, rows: entries.map((entry) => entry.row) }) };
-  });
+  const days = dateRange(scope.from, scope.to);
+  return scope.appTokens.flatMap((appToken) =>
+    days.map((day) => {
+      const entries = [...(byAppDay.get(`${appToken}|${day}`) ?? [])].sort((a, b) =>
+        a.sortKey < b.sortKey ? -1 : a.sortKey > b.sortKey ? 1 : 0,
+      );
+      return { appToken, day, payload: JSON.stringify({ ...kept, rows: entries.map((entry) => entry.row) }) };
+    }),
+  );
 }

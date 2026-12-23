@@ -26,14 +26,13 @@ describe("createMmpHotTick", () => {
       pulls,
       clock: () => NOW,
     });
-    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 5 });
+    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 4 });
     expect(pulls.enqueued).toHaveLength(1);
-    expect(pulls.enqueued[0]?.map((pull) => [pull.data.accountId, pull.data.kind])).toEqual([
-      [ANDROID_TOKEN, "cohort"],
-      [IOS_TOKEN, "cohort"],
-      [IOS_TOKEN, "skan"],
-      [ANDROID_TOKEN, "cohort_country"],
-      [IOS_TOKEN, "cohort_country"],
+    expect(pulls.enqueued[0]?.map((pull) => [pull.data.accountIds, pull.data.kind])).toEqual([
+      [[ANDROID_TOKEN, IOS_TOKEN], "cohort"],
+      [[IOS_TOKEN], "skan"],
+      [[ANDROID_TOKEN], "cohort_country"],
+      [[IOS_TOKEN], "cohort_country"],
     ]);
     expect(pulls.enqueued[0]?.[0]?.data).toMatchObject({ fromDate: "2026-12-06", date: "2026-12-13" });
   });
@@ -60,7 +59,7 @@ describe("createMmpHotTick", () => {
       },
       clock: () => NOW,
     });
-    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 5 });
+    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 4 });
     expect(synced).toEqual(["api-token"]);
   });
 
@@ -75,7 +74,7 @@ describe("createMmpHotTick", () => {
       onTokensMatched: () => Promise.resolve(void order.push("cohort-maturity")),
       clock: () => NOW,
     });
-    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 5 });
+    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 4 });
     expect(order).toEqual(["pulls", "cohort-maturity"]);
   });
 
@@ -151,7 +150,7 @@ describe("createMmpHotTick", () => {
 });
 
 describe("createCohortMaturityTick", () => {
-  it("enqueues one batch with a cohort pull per app for T-8..D_max", async () => {
+  it("enqueues one batch with a cohort pull per app group for T-8..D_max, listing every app", async () => {
     const batches = new RecordingBatchEnqueuer();
     const tick = createCohortMaturityTick({
       apps: new MemoryApps(APPS),
@@ -160,10 +159,11 @@ describe("createCohortMaturityTick", () => {
       maxWindowDays: 60,
       clock: () => NOW,
     });
-    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 2, batchDate: "2026-12-13" });
+    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 1, batchDate: "2026-12-13" });
     const plan = batches.plans[0];
     expect(plan?.installDates).toEqual({ from: "2026-10-14", to: "2026-12-05" });
-    expect(plan?.pulls.map((pull) => pull.data.accountId)).toEqual([ANDROID_TOKEN, IOS_TOKEN]);
+    expect(plan?.pulls.map((pull) => pull.data.accountIds)).toEqual([[ANDROID_TOKEN, IOS_TOKEN]]);
+    expect(plan?.apps.map((app) => app.appToken)).toEqual([ANDROID_TOKEN, IOS_TOKEN]);
   });
 
   it("uses 60 days as D_max when none is configured", async () => {
@@ -227,7 +227,8 @@ describe("createCohortMaturityTick for Apps with a new token", () => {
     const own = batches.plans[1];
     expect(own?.apps).toEqual([{ appId: IOS_APP_ID, appToken: IOS_TOKEN }]);
     expect(own?.parentJobId).not.toBe(batches.plans[0]?.parentJobId);
-    expect(own?.pulls[0]?.jobId).not.toBe(batches.plans[0]?.pulls[1]?.jobId);
+    expect(own?.pulls.map((pull) => pull.data.accountIds)).toEqual([[IOS_TOKEN]]);
+    expect(batches.plans[0]?.pulls.some((pull) => pull.jobId === own?.pulls[0]?.jobId)).toBe(false);
   });
 
   it("skips when none of the named Apps has a token", async () => {
@@ -259,12 +260,13 @@ describe("createCohortMaturityTick by country", () => {
       clock: () => NOW,
     });
 
-    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 2, batchDate: "2026-12-13" });
+    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 1, batchDate: "2026-12-13" });
     expect(batches.plans[0]?.pulls.every((pull) => pull.data.kind === "cohort")).toBe(true);
+    // Newest slice first for every app group, then the older slice: the recent install days land first.
     expect(pulls.enqueued.flat().map((pull) => [pull.data.accountId, pull.data.profile, pull.data.fromDate])).toEqual([
       [ANDROID_TOKEN, "cohort_maturity", "2026-11-22"],
-      [ANDROID_TOKEN, "cohort_maturity", "2026-11-13"],
       [IOS_TOKEN, "cohort_maturity", "2026-11-22"],
+      [ANDROID_TOKEN, "cohort_maturity", "2026-11-13"],
       [IOS_TOKEN, "cohort_maturity", "2026-11-13"],
       [IOS_TOKEN, "backfill", "2026-10-30"],
       [IOS_TOKEN, "backfill", "2026-10-16"],

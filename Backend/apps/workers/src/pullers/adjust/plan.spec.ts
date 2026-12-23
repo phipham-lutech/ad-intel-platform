@@ -1,6 +1,8 @@
 import {
   cohortDaysOf,
   countryBackfillRange,
+  groupAccountId,
+  groupApps,
   planCohortMaturity,
   planCohortMaturityCountry,
   planCountryBackfill,
@@ -29,12 +31,11 @@ function required<T>(value: T | null): T {
 }
 
 describe("planMmpHot", () => {
-  it("pulls T-7..T-0 with one cohort job per app and an extra skan job for iOS only", () => {
+  it("pulls T-7..T-0 with one cohort job for the app group and an extra skan job for the iOS apps only", () => {
     const pulls = planMmpHot([ANDROID, IOS], NOW);
-    expect(pulls.map((pull) => [pull.data.accountId, pull.data.kind])).toEqual([
-      ["tokandroid", "cohort"],
-      ["tokios", "cohort"],
-      ["tokios", "skan"],
+    expect(pulls.map((pull) => [pull.data.accountId, pull.data.accountIds, pull.data.kind])).toEqual([
+      [groupAccountId(["tokandroid", "tokios"]), ["tokandroid", "tokios"], "cohort"],
+      ["tokios", ["tokios"], "skan"],
     ]);
     for (const pull of pulls) {
       expect(pull.data).toMatchObject({
@@ -70,27 +71,31 @@ describe("planMmpHot", () => {
 });
 
 describe("planCohortMaturity", () => {
-  it("covers install days T-8..D_max with one cohort pull per app", () => {
+  it("covers install days T-8..D_max with one cohort pull per app group", () => {
     const plan = required(planCohortMaturity([ANDROID, IOS], NOW, 60));
     expect(plan.installDates).toEqual({ from: "2026-10-14", to: "2026-12-05" });
     expect(plan.batchDate).toBe("2026-12-13");
-    expect(plan.pulls.map((pull) => pull.data)).toEqual([
+    const groupId = groupAccountId(["tokandroid", "tokios"]);
+    expect(plan.pulls).toEqual([
       {
-        platform: "adjust",
-        accountId: "tokandroid",
-        date: "2026-12-05",
-        fromDate: "2026-10-14",
-        kind: "cohort",
-        profile: "cohort_maturity",
+        jobId: `adjust-cohort-maturity-${groupId}-2026-12-13`,
+        data: {
+          platform: "adjust",
+          accountId: groupId,
+          accountIds: ["tokandroid", "tokios"],
+          date: "2026-12-05",
+          fromDate: "2026-10-14",
+          kind: "cohort",
+          profile: "cohort_maturity",
+        },
       },
-      {
-        platform: "adjust",
-        accountId: "tokios",
-        date: "2026-12-05",
-        fromDate: "2026-10-14",
-        kind: "cohort",
-        profile: "cohort_maturity",
-      },
+    ]);
+  });
+
+  it("keeps the token as the account and in the job id of a group of one app", () => {
+    const plan = required(planCohortMaturity([ANDROID], NOW, 60));
+    expect(plan.pulls.map((pull) => [pull.jobId, pull.data.accountId, pull.data.accountIds])).toEqual([
+      ["adjust-cohort-maturity-tokandroid-2026-12-13", "tokandroid", ["tokandroid"]],
     ]);
   });
 
@@ -148,6 +153,7 @@ describe("by-country pulls", () => {
       {
         platform: "adjust",
         accountId: "tokandroid",
+        accountIds: ["tokandroid"],
         date: "2026-12-13",
         fromDate: "2026-12-06",
         kind: "cohort_country",
@@ -156,6 +162,7 @@ describe("by-country pulls", () => {
       {
         platform: "adjust",
         accountId: "tokios",
+        accountIds: ["tokios"],
         date: "2026-12-13",
         fromDate: "2026-12-06",
         kind: "cohort_country",
@@ -180,6 +187,7 @@ describe("by-country pulls", () => {
       pulls.every(
         (pull) =>
           pull.data.accountId === "tokandroid" &&
+          pull.data.accountIds.join() === "tokandroid" &&
           pull.data.kind === "cohort_country" &&
           pull.data.profile === "cohort_maturity",
       ),
@@ -208,6 +216,7 @@ describe("by-country pulls", () => {
       ].map(([fromDate, date]) => ({
         platform: "adjust",
         accountId: "tokios",
+        accountIds: ["tokios"],
         date,
         fromDate,
         kind: "cohort_country",
@@ -239,5 +248,35 @@ describe("sliceRange", () => {
 
   it("gives nothing for a reversed range", () => {
     expect(sliceRange({ from: "2026-12-05", to: "2026-12-01" })).toEqual([]);
+  });
+});
+
+describe("groupApps", () => {
+  const apps = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({ appToken: `tok${String(index).padStart(3, "0")}` }));
+
+  it("fits as many apps as the app-day budget of the kind allows, capped per call", () => {
+    expect(groupApps(apps(285), "cohort", 1).map((group) => group.length)).toEqual([50, 50, 50, 50, 50, 35]);
+    expect(groupApps(apps(285), "cohort", 8)).toHaveLength(15);
+    expect(groupApps(apps(285), "cohort", 53)[0]).toHaveLength(3);
+    expect(groupApps(apps(3), "cohort_country", 8).map((group) => group.length)).toEqual([1, 1, 1]);
+  });
+
+  it("sorts by token so the same apps always form the same groups", () => {
+    const shuffled = [...apps(30)].reverse();
+    expect(groupApps(shuffled, "cohort", 8)).toEqual(groupApps(apps(30), "cohort", 8));
+  });
+
+  it("gives no group for no app", () => {
+    expect(groupApps([], "cohort", 8)).toEqual([]);
+  });
+});
+
+describe("groupAccountId", () => {
+  it("is the token itself for one app and a stable id without a colon for several", () => {
+    expect(groupAccountId(["tok_a"])).toBe("tok_a");
+    const id = groupAccountId(["tok_b", "tok_a"]);
+    expect(id).toBe(groupAccountId(["tok_a", "tok_b"]));
+    expect(id).toMatch(/^apps-[0-9a-f]{16}$/);
   });
 });
