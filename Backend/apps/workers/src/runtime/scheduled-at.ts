@@ -22,8 +22,14 @@ export function scheduledAtOf(job: ScheduledTickJob | undefined, fallbackMs: num
 
 // Whether a tick of a queue that ticks every `everyMs` is the one that opens a window of `windowMs` (the first tick of
 // an hour, of 4 hours). Judged by the slot the tick was scheduled for, so a tick that starts late still opens its
-// window. A tick that runs past the end of its window opens the next one too: BullMQ then skips the queue's next slot,
-// which would have opened it.
+// window. A tick that runs into a later window opens that one only if it started after that window's own first slot:
+// BullMQ then skips the slot (getJobSchedulerEveryNextMillis moves past slots already gone). A tick that started before
+// it leaves it to that slot, which still runs, so the window is not opened twice. `ranMs` is read a little after BullMQ
+// starts the tick, so near the edge this errs towards opening the window twice, never towards not opening it.
 export function opensWindow(scheduledMs: number, ranMs: number, windowMs: number, everyMs: number): boolean {
-  return scheduledMs % windowMs < everyMs || Math.floor(ranMs / windowMs) > Math.floor(scheduledMs / windowMs);
+  if (scheduledMs % windowMs < everyMs) return true;
+  const windowStart = Math.floor(ranMs / windowMs) * windowMs;
+  if (windowStart <= scheduledMs) return false;
+  const windowFirstSlot = scheduledMs + Math.ceil((windowStart - scheduledMs) / everyMs) * everyMs;
+  return ranMs > windowFirstSlot;
 }

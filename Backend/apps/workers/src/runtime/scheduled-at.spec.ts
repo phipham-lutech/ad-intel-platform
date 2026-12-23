@@ -9,6 +9,8 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const FALLBACK = Date.parse("2026-12-13T03:20:00Z");
 const SLOT = Date.parse("2026-12-13T03:00:00Z");
+const FOUR_HOUR_SLOT = Date.parse("2026-12-13T04:00:00Z");
+const SECOND = 1000;
 
 describe("scheduledAtOf", () => {
   it("reads the slot of a scheduler tick from its job id", () => {
@@ -40,8 +42,17 @@ describe("opensWindow", () => {
     expect(opensWindow(SLOT + 45 * MINUTE, SLOT + 59 * MINUTE, HOUR, quarter)).toBe(false);
   });
 
-  it("opens the next window for a tick that ran past its end: the next slot of the queue is then skipped", () => {
+  it("opens the next window for a tick that started after its first slot, which BullMQ then skips", () => {
     expect(opensWindow(SLOT + 45 * MINUTE, SLOT + HOUR + 2 * MINUTE, HOUR, quarter)).toBe(true);
+    expect(opensWindow(SLOT + 46 * MINUTE, SLOT + HOUR + 2 * MINUTE, HOUR, quarter)).toBe(true);
+    expect(opensWindow(FOUR_HOUR_SLOT - HOUR + 5 * MINUTE, FOUR_HOUR_SLOT + 7 * MINUTE, 4 * HOUR, HOUR)).toBe(true);
+  });
+
+  it("leaves the next window to its first slot when the late tick started before that slot, which still runs", () => {
+    expect(opensWindow(SLOT + 46 * MINUTE, SLOT + HOUR + 30 * SECOND, HOUR, quarter)).toBe(false);
+    expect(opensWindow(FOUR_HOUR_SLOT - HOUR + 5 * MINUTE, FOUR_HOUR_SLOT + 2 * MINUTE, 4 * HOUR, HOUR)).toBe(false);
+    expect(opensWindow(SLOT + 31 * MINUTE, SLOT + HOUR + 2 * MINUTE, HOUR, quarter)).toBe(true);
+    expect(opensWindow(SLOT + 31 * MINUTE, SLOT + HOUR, HOUR, quarter)).toBe(false);
   });
 });
 

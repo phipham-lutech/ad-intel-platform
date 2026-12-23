@@ -20,7 +20,7 @@ Không có call nào tới Meta, Google, TikTok hay Adjust.
 4. **Không thấy planner nào sai ở nhịp chuẩn.** Code sau thay đổi: không job trùng (account, ngày, kind) trong một tick,
    không hai queue cùng kéo một (account, ngày, kind), mọi tuổi ngày T-0..T-30 (delivery) và T-0..T-60 (Adjust) đều được
    kéo, by-country T-0 có mặt đủ 24 giờ, không nhóm Adjust nào vượt `MAX_APP_DAYS` hay `MAX_APPS_PER_CALL`.
-5. **Một điểm lệch nhỏ khi tick chạy trễ** (không sửa ở đây, xem [Tick trễ](#tick-trễ-mở-cửa-sổ-hai-lần)): comment của
+5. **Một điểm lệch nhỏ khi tick chạy trễ** (đã sửa sau lần đo, xem [Tick trễ](#tick-trễ-mở-cửa-sổ-hai-lần)): comment của
    `opensWindow` nói BullMQ sẽ bỏ slot kế tiếp khi tick trễ qua hết cửa sổ, nhưng BullMQ chỉ bỏ slot đó khi tick trễ bắt
    đầu **sau** slot đó. Tick trễ rơi vào khoảng giữa thì cửa sổ được mở hai lần: by-country T-0 hai lần trong một giờ
    (`delivery-today` trễ 14–15 phút) hoặc T-2..T-7 hai lần trong 4 giờ (`delivery-hot` trễ 55–60 phút, tối đa +480 job).
@@ -160,7 +160,11 @@ Số đo khớp với plan ở mọi dòng. Hai chỗ cần ghi rõ:
 
 ## Tick trễ mở cửa sổ hai lần
 
-Không phải lỗi ở nhịp chuẩn, và không sửa trong lần đo này. `opensWindow` trong
+**Đã sửa sau lần đo:** `opensWindow` giờ chỉ cho tick trễ mở cửa sổ sau khi nó bắt đầu sau slot đầu của cửa sổ đó (slot
+mà BullMQ bỏ). Bắt đầu trước slot đó thì để slot đó mở, nên các dòng "mở hai lần" trong bảng dưới không còn xảy ra.
+`scheduled-at.spec.ts` có các ca 11:00:30 / 11:02 và 11:02 / 11:07 tương ứng. Phần dưới giữ nguyên để ghi lại điều đã đo.
+
+Không phải lỗi ở nhịp chuẩn. `opensWindow` trong
 [scheduled-at.ts](../../Backend/apps/workers/src/runtime/scheduled-at.ts) coi một tick là tick mở cửa sổ (đầu giờ, đầu
 4 giờ) khi slot của nó nằm đầu cửa sổ, **hoặc** khi nó chạy trễ sang cửa sổ sau. Comment giải thích vế sau: "BullMQ
 then skips the queue's next slot, which would have opened it". BullMQ 6.7 tạo lượt kế tiếp lúc tick bắt đầu chạy, với
