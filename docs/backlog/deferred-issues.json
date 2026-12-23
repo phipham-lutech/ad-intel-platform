@@ -1756,7 +1756,8 @@
       "recommendation": "Khi task Evaluation hằng ngày xong, enqueue queue ai-insights (data tùy chọn computed_on) và đăng ký createAiInsightsHandler(liveAiInsightsDeps(pool, logger)) trong startQueueWorker",
       "linked_task": "AI-004",
       "estimated_effort": 1,
-      "status": "open"
+      "status": "resolved",
+      "resolution": "data-core tính Lift sau Evaluation rồi phát evaluation.daily-completed; workers nghe event này, enqueue ai-insights và chạy worker cho queue (2026-12-23)"
     },
     {
       "id": "DEF-AI004-02",

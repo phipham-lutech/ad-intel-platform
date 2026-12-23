@@ -449,6 +449,8 @@ flowchart TD
 
 Evaluation chạy trong `data-core`, mỗi ngày sau khi batch Cohort Maturity (02:00) xong. Event `cohort.batch.completed`
 loại `cohort_maturity` là cái kích hoạt. Mỗi Campaign và Creative có một Evaluation cho mỗi `(ngày, App, OS, Ad Platform)`.
+Evaluation xong, `data-core` tính luôn Lift của ngày đó rồi phát event `evaluation.daily-completed`; `workers` nghe event
+này để đẩy job `ai-insights`.
 
 ### 8.1 Từ số liệu đến Label
 
@@ -782,8 +784,8 @@ Giờ theo UTC+7. Các job nhịp 15 phút và 30 phút chạy xuyên suốt, n�
 ```mermaid
 flowchart LR
     T0005["00:05<br/>fx-daily<br/>lấy tỷ giá"] --> T0200["02:00<br/>cohort-maturity<br/>Adjust cho Cohort chưa chốt"]
-    T0200 --> EV["Sau khi xong<br/>event cohort.batch.completed<br/>data-core chạy Evaluation"]
-    EV --> INS["Sau Evaluation<br/>ai-insights<br/>tạo Insight proposed"]
+    T0200 --> EV["Sau khi xong<br/>event cohort.batch.completed<br/>data-core chạy Evaluation và Lift"]
+    EV --> INS["event evaluation.daily-completed<br/>ai-insights<br/>tạo Insight proposed"]
     T0200 --> T0300["03:00<br/>reconciliation<br/>đối soát"]
     SUB["Liên tục<br/>delivery-today, mmp-today mỗi 15 phút<br/>delivery-hot, mmp-hot mỗi giờ<br/>gap-recovery mỗi 30 phút<br/>ai-attributes mỗi 5 phút<br/>reconcile-requests mỗi phút<br/>structure-sync mỗi giờ<br/>delivery-stabilize mỗi 4 giờ"]
 ```
