@@ -609,3 +609,108 @@ async fn a_hold_that_is_still_open_is_not_applied() {
     assert_eq!(world.db.spend_of("2026-12-12", 10, "ad-1").await, Some(dec("100")));
     world.done().await;
 }
+
+// (last sync, last check by the rules) of an hour, both as UTC+7 clock times.
+async fn times_of(db: &TestDb, day: &str, hour: i16) -> (String, String) {
+    sqlx::query_as(
+        "SELECT to_char(last_synced_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD HH24:MI'), \
+                to_char(suspect_checked_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD HH24:MI') \
+         FROM ingestion_watermarks WHERE reporting_date = $1::date AND reporting_hour = $2 AND kind = 'delivery'",
+    )
+    .bind(day)
+    .bind(hour)
+    .fetch_one(&db.pool)
+    .await
+    .unwrap()
+}
+
+fn times(synced: &str, checked: &str) -> (String, String) {
+    (synced.to_owned(), checked.to_owned())
+}
+
+#[tokio::test]
+async fn an_hour_that_repeats_what_is_stored_is_stamped_without_being_judged_again_for_a_day() {
+    let Some(world) = world_with(false).await else { return };
+    let same = || vec![fact("ad-1", "2026-12-12", 10, "100")];
+
+    // world() read the hour at 10:20, while it was running, so the first pull after its end judges it.
+    pull(&world, "ended", AFTER_HOUR_10, same()).await;
+    assert_eq!(
+        times_of(&world.db, "2026-12-12", 10).await,
+        times("12 11:30", "12 11:30")
+    );
+
+    let repeated = batch(&world.account, "repeated", "2026-12-12T11:45:00+07:00", same());
+    let report = world.writer.write_batch(&repeated, None).await.unwrap();
+    assert_eq!((report.inserted, report.updated, report.unchanged), (0, 0, 1));
+    assert_eq!(
+        times_of(&world.db, "2026-12-12", 10).await,
+        times("12 11:45", "12 11:30"),
+        "the sync time moves, the rules did not look again"
+    );
+    let r2_key: String = sqlx::query_scalar(
+        "SELECT r2_key FROM ingestion_watermarks WHERE reporting_date = '2026-12-12' AND reporting_hour = 10",
+    )
+    .fetch_one(&world.db.pool)
+    .await
+    .unwrap();
+    assert_eq!(r2_key, repeated.message.r2_key.as_str());
+
+    pull(&world, "next-day", "2026-12-13T11:31:00+07:00", same()).await;
+    assert_eq!(
+        times_of(&world.db, "2026-12-12", 10).await,
+        times("13 11:31", "13 11:31"),
+        "the baseline may have moved in a day"
+    );
+    world.done().await;
+}
+
+#[tokio::test]
+async fn a_changed_hour_is_judged_and_written_next_to_a_repeated_one() {
+    let Some(world) = world_with(false).await else { return };
+    let rows = |spend: &str| {
+        vec![
+            fact("ad-1", "2026-12-12", 9, "50"),
+            fact("ad-1", "2026-12-12", 10, spend),
+        ]
+    };
+    pull(&world, "ended", AFTER_HOUR_10, rows("100")).await;
+
+    pull(&world, "spike", "2026-12-12T11:45:00+07:00", rows("400")).await;
+
+    assert_eq!(
+        times_of(&world.db, "2026-12-12", 9).await,
+        times("12 11:45", "12 11:30")
+    );
+    assert_eq!(
+        times_of(&world.db, "2026-12-12", 10).await,
+        times("12 11:45", "12 11:45")
+    );
+    assert_eq!(world.db.spend_of("2026-12-12", 9, "ad-1").await, Some(dec("50")));
+    assert_eq!(world.db.spend_of("2026-12-12", 10, "ad-1").await, Some(dec("400")));
+    assert_eq!(suspect_of(&world.db, "2026-12-12", 10).await, Some((true, true)));
+
+    // Repeating the suspicious number is still a reading to judge: it is what confirms the number and ends the hold.
+    pull(&world, "spike-again", "2026-12-12T11:55:00+07:00", rows("400")).await;
+    assert_eq!(
+        times_of(&world.db, "2026-12-12", 10).await,
+        times("12 11:55", "12 11:55")
+    );
+    assert_eq!(open_alerts(&world.db).await, 0);
+    world.done().await;
+}
+
+#[tokio::test]
+async fn low_link_clicks_read_during_the_hour_are_judged_once_the_hour_has_ended_with_the_same_numbers() {
+    let Some(world) = world_with(false).await else { return };
+    let mut broken = fact("ad-1", "2026-12-12", 10, "100");
+    broken.link_clicks = 10;
+
+    pull(&world, "running", "2026-12-12T10:40:00+07:00", vec![broken.clone()]).await;
+    assert_eq!(suspect_of(&world.db, "2026-12-12", 10).await, Some((false, true)));
+
+    pull(&world, "ended", AFTER_HOUR_10, vec![broken]).await;
+    assert_eq!(suspect_of(&world.db, "2026-12-12", 10).await, Some((true, true)));
+    assert_eq!(holds(&world.db).await[0].0, "LINK_CLICK_DROP");
+    world.done().await;
+}

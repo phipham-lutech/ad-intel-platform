@@ -27,6 +27,7 @@ pub mod release;
 mod structure;
 mod structure_watermark;
 mod unallocated;
+mod unchanged;
 mod watermark;
 
 pub use config::{Clock, WriterConfig, system_clock};
@@ -140,6 +141,11 @@ impl PgWriter {
         let settled = unallocated::stage_settled(&mut tx, batch_id, plan.source, plan.ad_account_id, &live).await?;
         unallocated::subtract_unlisted_ads(&mut tx, batch_id, plan.source).await?;
 
+        // Hours that repeat what is stored skip the rules and the upsert; only their watermark moves.
+        let repeated = unchanged::unchanged_slots(&mut tx, batch_id, &stamp, &live).await?;
+        facts::unstage_slots(&mut tx, batch_id, &sorted(&repeated)).await?;
+        let fresh: Vec<ReportingSlot> = live.iter().copied().filter(|slot| !repeated.contains(slot)).collect();
+
         let assessment = Assessment {
             config: &self.config.anomaly,
             scope,
@@ -147,10 +153,10 @@ impl PgWriter {
             fetched_at: plan.fetched_at,
         };
         // A day-level backfill puts the whole day on hour 0, which says nothing about how that hour usually looks.
-        let decisions = if plan.message.hourly_unavailable {
+        let decisions = if plan.message.hourly_unavailable || fresh.is_empty() {
             HashMap::new()
         } else {
-            anomaly::assess(&mut tx, &assessment, &live).await?
+            anomaly::assess(&mut tx, &assessment, &fresh).await?
         };
         let held: HashSet<ReportingSlot> = decisions
             .iter()
@@ -161,10 +167,11 @@ impl PgWriter {
         report.held_slots = held.len();
         watermark::upsert(&mut tx, &stamp, &live, &held).await?;
         // Not blocking: a rule that fired still writes the hour, but the hour is marked suspect for a re-pull and a
-        // reconciliation. An hour the batch wrote with no finding clears a earlier mark.
+        // reconciliation. An hour the batch wrote with no finding clears a earlier mark. A repeated hour was not judged,
+        // so the time of its last check stays.
         let fired = |d: &anomaly::SlotDecision| !d.create.is_empty() || !d.refresh.is_empty();
         let suspicious: Vec<ReportingSlot> = decisions.iter().filter(|(_, d)| fired(d)).map(|(s, _)| *s).collect();
-        let clean: Vec<ReportingSlot> = live
+        let clean: Vec<ReportingSlot> = fresh
             .iter()
             .copied()
             .filter(|s| !decisions.get(s).is_some_and(fired))

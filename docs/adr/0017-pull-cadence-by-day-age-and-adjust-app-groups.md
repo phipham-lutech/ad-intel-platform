@@ -179,6 +179,13 @@ biết nó thuộc app nào, nên có thể đọc một nhóm app trong một c
     - Không tự sửa được: row mà Ad Platform đã bỏ (data-core không xóa fact) và Campaign Google Ads không có Ad. Hai
       trường hợp này giữ cảnh báo.
 
+16. **Đọc structure lần đầu trong ngày trước, bỏ qua sớm giờ không đổi (chủ dự án duyệt, 2026-12-24).**
+    - Trong `structure-sync`, Ad Account chưa có Watermark structure `ok` của hôm nay có priority 1, các account chỉ làm
+      mới theo giờ có priority 3. Job đã nằm trong queue giữ priority cũ cho tới khi chạy.
+    - data-core so từng giờ của batch với fact trước khi chạy luật Anomaly Hold. Giờ trùng hoàn toàn, đã được luật xem
+      là sạch sau khi giờ đó kết thúc và trong 24 giờ gần nhất, chỉ được cập nhật Watermark. Giờ đang suspect hoặc còn
+      Anomaly Hold mở vẫn luôn được xét lại. `suspect_checked_at` vì vậy là lần cuối luật thật sự xem giờ đó.
+
 ## Hệ quả
 
 Số pull mỗi ngày, đo bằng cách chạy planner thật qua 24 giờ mô phỏng trên DB local (60 Ad Account, 285 Adjust app gồm

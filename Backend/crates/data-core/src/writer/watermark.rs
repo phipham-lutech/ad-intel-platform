@@ -6,9 +6,9 @@ use sqlx::types::Uuid;
 
 use crate::ingest::time::ReportingSlot;
 
-const KIND: &str = "delivery";
+pub(super) const KIND: &str = "delivery";
 
-fn slot_arrays(slots: &[ReportingSlot]) -> (Vec<NaiveDate>, Vec<i16>) {
+pub(super) fn slot_arrays(slots: &[ReportingSlot]) -> (Vec<NaiveDate>, Vec<i16>) {
     slots.iter().map(|slot| (slot.date, i16::from(slot.hour))).unzip()
 }
 

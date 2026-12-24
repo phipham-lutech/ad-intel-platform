@@ -3,6 +3,7 @@
 
 mod writer_support;
 
+use data_core::ingest::rows::{DeliveryFact, Os};
 use data_core::ingest::sink::{BatchSink, SinkError};
 use writer_support::*;
 
@@ -163,6 +164,28 @@ async fn every_value_column_is_compared_not_only_spend() {
         (Some(901), None),
         "a count that became NULL is written as NULL, not skipped"
     );
+
+    let edits: [fn(&mut DeliveryFact); 9] = [
+        |f| f.impressions += 1,
+        |f| f.link_clicks += 1,
+        |f| f.all_clicks += 1,
+        |f| f.view_through_installs = Some(3),
+        |f| f.hook_views = Some(301),
+        |f| f.os = Some(Os::Ios),
+        |f| f.fx_provisional = true,
+        |f| f.fx_rate_applied = dec("1.1"),
+        |f| f.spend_usd = dec("66"),
+    ];
+    let mut current = fact("ad-1", "2026-12-12", 10, "60");
+    current.video_plays = Some(901);
+    current.click_through_installs = None;
+    for (index, edit) in edits.iter().enumerate() {
+        edit(&mut current);
+        let fetched_at = format!("2026-12-13T09:56:{index:02}+07:00");
+        let next = batch(&account, &format!("edit-{index}"), &fetched_at, vec![current.clone()]);
+        let report = writer.write_batch(&next, None).await.unwrap();
+        assert_eq!(report.updated, 1, "edit {index} was not written");
+    }
     db.drop_database().await;
 }
 
