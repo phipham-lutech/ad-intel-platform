@@ -23,11 +23,28 @@ pub(super) fn delivery_rows(input: &NormalizeInput<'_>) -> Result<Vec<SourceRow>
         .into_iter()
         .enumerate()
         .map(|(index, value)| {
-            Row::new(value, index, WHAT)
-                .and_then(|row| read_row(&row, input.account.currency.as_deref()))
-                .map(SourceRow::Delivery)
+            let row = Row::new(value, index, WHAT)?;
+            if is_unplaced_install(&row)? {
+                return Ok(None);
+            }
+            read_row(&row, input.account.currency.as_deref()).map(|row| Some(SourceRow::Delivery(row)))
         })
+        .filter_map(Result::transpose)
         .collect()
+}
+
+// Meta labels installs it cannot place in an hour "unknown", on a row without delivery (seen on live payloads). Such a
+// row has no hour to be stored under and is left out; one that carries delivery still fails on its hour label.
+fn is_unplaced_install(row: &Row<'_>) -> Result<bool, NormalizeError> {
+    if row.opt_text(&[HOUR_LABEL])?.as_deref() != Some("unknown") || !row.decimal(&["spend"])?.is_zero() {
+        return Ok(false);
+    }
+    for count in ["impressions", "inline_link_clicks", "clicks"] {
+        if row.opt_count(&[count])?.unwrap_or(0) != 0 {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 pub(super) fn read_row(row: &Row<'_>, account_currency: Option<&str>) -> Result<SourceDeliveryRow, NormalizeError> {

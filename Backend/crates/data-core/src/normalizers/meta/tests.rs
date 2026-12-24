@@ -242,6 +242,22 @@ fn an_hour_without_spend_whose_impressions_meta_left_out_has_zero_impressions() 
 }
 
 #[test]
+fn installs_of_an_unknown_hour_are_left_out_and_the_other_rows_are_kept() {
+    let hour = "hourly_stats_aggregated_by_advertiser_time_zone";
+    let unplaced =
+        json!({hour: "unknown", "spend": "0", "impressions": null, "inline_link_clicks": "0", "clicks": "0"});
+    let rows = delivery(vec![insights_row(unplaced), insights_row(json!({}))], false).unwrap();
+    assert_eq!(rows.len(), 1);
+    for delivered in [
+        json!({hour: "unknown"}),
+        json!({hour: "unknown", "spend": "0", "impressions": "7"}),
+    ] {
+        let error = delivery(vec![insights_row(delivered)], false).unwrap_err();
+        assert!(error.detail.contains("has hour label"), "{error}");
+    }
+}
+
+#[test]
 fn required_fields_and_malformed_values_name_the_row_and_the_field() {
     for (overrides, needle) in [
         (json!({"spend": null}), "meta delivery row 0 has no spend"),
