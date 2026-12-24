@@ -3,7 +3,9 @@
 // Read-only on both sides: one insights/report query per Ad Account, and a SELECT on fact_delivery_hourly.
 // Usage: node scripts/dev-reconcile-cost.mjs [--platform meta,tiktok,google] [--days 2] [--concurrency 6] [--sample 8]
 // --end-offset N ends the window N days before today (1 = yesterday, a day that has closed).
-// --sample N draws N random Ad Accounts per platform and prints one line per account and day.
+// --sample N draws random Ad Accounts until N per platform have Spend on either side, then compares Spend, impressions
+// and clicks per account and day. Exits 1 when a number is off, a day was never loaded, a call failed or a platform has
+// no account to compare.
 // Credentials are decrypted in memory only and never printed. Local development only.
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -26,6 +28,10 @@ const days = Number(opt("days", "2"));
 const concurrency = Number(opt("concurrency", "6"));
 const sample = Number(opt("sample", "0"));
 const endOffset = Number(opt("end-offset", "0"));
+
+if (![days, concurrency].every((value) => value >= 1) || !(sample >= 0) || !(endOffset >= 0)) {
+  throw new Error("--days, --concurrency, --sample and --end-offset take a number");
+}
 
 const req = createRequire(join(backend, "apps/workers/package.json"));
 const { Client } = req("pg");
@@ -63,24 +69,23 @@ const shuffled = (list) =>
     .map((item) => [Math.random(), item])
     .sort((a, b) => a[0] - b[0])
     .map(([, item]) => item);
-const accounts =
-  sample > 0
-    ? platforms.flatMap((platform) =>
-        shuffled(allAccounts.filter((a) => a.platform_code === platform)).slice(0, sample),
-      )
-    : allAccounts;
+
+const METRICS = ["spend", "impressions", "clicks"];
+const totals = (row) => Object.fromEntries(METRICS.map((metric) => [metric, Number(row[metric] ?? 0)]));
+const NOTHING = totals({});
 
 const mine = new Map();
 for (const row of (
   await db.query(
-    `SELECT a.platform_code, a.external_id, f.reporting_date::text AS day, sum(f.spend_original) AS spend
+    `SELECT a.platform_code, a.external_id, f.reporting_date::text AS day, sum(f.spend_original) AS spend,
+            sum(f.impressions) AS impressions, sum(f.all_clicks) AS clicks
      FROM fact_delivery_hourly f
      JOIN campaigns c ON c.id = f.campaign_id JOIN ad_accounts a ON a.id = c.ad_account_id
      WHERE f.reporting_date BETWEEN $1 AND $2 GROUP BY 1, 2, 3`,
     [since, until],
   )
 ).rows) {
-  mine.set(`${row.platform_code}|${row.external_id}|${row.day}`, Number(row.spend));
+  mine.set(`${row.platform_code}|${row.external_id}|${row.day}`, totals(row));
 }
 
 // An Ad Account day is comparable once data-core has written it: at least one ok delivery hour and none still pending.
@@ -120,15 +125,56 @@ const graph = new GraphApiClient();
 const tiktok = new TiktokClient();
 const googleTokens = new GoogleTokenProvider();
 
+const HOURLY = "hourly_stats_aggregated_by_advertiser_time_zone";
+
+// The Reporting Date (UTC+7) of an hour given in the time zone of the account.
+function reportingDay(day, hour, timeZone) {
+  const asUtc = Date.parse(`${day}T${hour}:00:00Z`);
+  const offsetAt = (instant) => {
+    const local = new Date(instant).toLocaleString("sv-SE", { timeZone }).replace(" ", "T");
+    return Date.parse(`${local}Z`) - instant;
+  };
+  const instant = asUtc - offsetAt(asUtc - offsetAt(asUtc));
+  return new Date(instant + 7 * 3600000).toISOString().slice(0, 10);
+}
+
+// The day of an account outside UTC+7 is not a Reporting Date, so its hours are read and added up again. One more day
+// on each side covers every time zone.
+function metaHourly(account) {
+  if (UTC7.has(account.timezone)) return null;
+  const time_range = JSON.stringify({ since: vnDay(endOffset + days), until: vnDay(endOffset - 1) });
+  return { time_range, breakdowns: HOURLY, limit: "5000" };
+}
+
+function byReportingDay(rows, timeZone) {
+  const sums = new Map();
+  for (const row of rows) {
+    const day = reportingDay(row.date_start, row[HOURLY].slice(0, 2), timeZone);
+    const sum = sums.get(day) ?? { day, ...NOTHING };
+    for (const [metric, value] of Object.entries(totals(row))) sum[metric] += value;
+    sums.set(day, sum);
+  }
+  return [...sums.values()].filter((row) => row.day >= since && row.day <= until);
+}
+
 async function metaSpend(account) {
   const secret = JSON.parse(secretOf(account));
   const id = account.external_id.replace(/^act_/, "");
+  const hourly = sample > 0 ? metaHourly(account) : null;
   const body = await graph.get(
     `act_${id}/insights`,
-    { fields: "spend", level: "account", time_increment: "1", time_range: JSON.stringify({ since, until }) },
+    {
+      fields: "spend,impressions,clicks",
+      level: "account",
+      time_increment: "1",
+      time_range: JSON.stringify({ since, until }),
+      ...hourly,
+    },
     { token: secret.access_token, appId: account.meta.app_id, appSecret: secret.app_secret },
   );
-  return (body.data ?? []).map((row) => ({ day: row.date_start, spend: Number(row.spend) }));
+  if (body.paging?.next) throw new Error("the report has more than one page");
+  const rows = body.data ?? [];
+  return hourly ? byReportingDay(rows, account.timezone) : rows.map((row) => ({ day: row.date_start, ...totals(row) }));
 }
 
 async function tiktokSpend(account) {
@@ -147,7 +193,7 @@ async function tiktokSpend(account) {
       report_type: "BASIC",
       data_level: "AUCTION_ADVERTISER",
       dimensions: JSON.stringify(["stat_time_day"]),
-      metrics: JSON.stringify(["spend"]),
+      metrics: JSON.stringify(METRICS),
       start_date: since,
       end_date: until,
       page_size: "1000",
@@ -156,7 +202,7 @@ async function tiktokSpend(account) {
   );
   return (data.list ?? []).map((row) => ({
     day: String(row.dimensions.stat_time_day).slice(0, 10),
-    spend: Number(row.metrics.spend),
+    ...totals(row.metrics),
   }));
 }
 
@@ -178,18 +224,90 @@ async function googleSpend(account) {
       customerId: account.external_id.replace(/\D/g, ""),
       loginCustomerId: login,
       query:
-        "SELECT segments.date, metrics.cost_micros FROM customer " +
+        "SELECT segments.date, metrics.cost_micros, metrics.impressions, metrics.clicks FROM customer " +
         `WHERE segments.date BETWEEN '${since}' AND '${until}'`,
     },
   );
-  return rows.map((row) => ({ day: row.segments.date, spend: Number(row.metrics.costMicros) / 1e6 }));
+  return rows.map((row) => ({
+    day: row.segments.date,
+    ...totals({ ...row.metrics, spend: Number(row.metrics.costMicros ?? 0) / 1e6 }),
+  }));
 }
 
 const readers = { meta: metaSpend, tiktok: tiktokSpend, google: googleSpend };
-const outcomes = await pool(accounts, async (account) => ({
-  account,
-  rows: await readers[account.platform_code](account),
-}));
+const readAll = (list) =>
+  pool(list, async (account) => ({ account, rows: await readers[account.platform_code](account) }));
+const keyOf = (account, day) => `${account.platform_code}|${account.external_id}|${day}`;
+const windowDays = Array.from({ length: days }, (_, index) => vnDay(endOffset + days - 1 - index));
+
+// Whether an account ran is asked of both sides: picking by the project's own Spend would never draw an account whose
+// data the project lacks.
+const ran = ({ account, rows }) =>
+  rows.some((row) => row.spend > 0) || windowDays.some((day) => (mine.get(keyOf(account, day))?.spend ?? 0) > 0);
+
+// TikTok and Google are read by day only, so their accounts outside UTC+7 cannot be compared.
+const canCompare = (account) => account.platform_code === "meta" || UTC7.has(account.timezone);
+
+async function drawSample(platform) {
+  const tracked = allAccounts.filter((account) => account.platform_code === platform);
+  const queue = shuffled(tracked.filter(canCompare));
+  const drawn = { platform, picked: [], idle: 0, failed: [], otherZone: tracked.length - queue.length };
+  while (drawn.picked.length < sample && queue.length > 0) {
+    for (const outcome of await readAll(queue.splice(0, sample - drawn.picked.length))) {
+      if (outcome.error) drawn.failed.push(outcome);
+      else if (ran(outcome)) drawn.picked.push(outcome);
+      else drawn.idle += 1;
+    }
+  }
+  return drawn;
+}
+
+// The project adds up ads by hour while the platform rounds once per account, hence the small allowance.
+const isClose = (metric, theirs, ours) =>
+  Math.abs(ours - theirs) <= Math.max(metric === "spend" ? 0.05 : 2, theirs * 0.005);
+
+function printSample({ platform, picked, idle, failed, otherZone }) {
+  let problems = failed.length;
+  console.log(
+    `\n${platform}: ${picked.length} accounts compared, ${idle} drawn without Spend, ${failed.length} failed`,
+  );
+  for (const { account, error } of failed) console.log(`  FAILED ${account.external_id}: ${error}`);
+  if (otherZone > 0) console.log(`  ${otherZone} accounts left out: other time zone`);
+  if (picked.length === 0) {
+    console.log("  NOTHING TO COMPARE");
+    problems += 1;
+  }
+  for (const { account, rows } of picked) {
+    console.log(`  ${account.external_id} (${account.currency}, ${account.timezone})  platform / project`);
+    for (const day of windowDays) {
+      const theirs = rows.find((row) => row.day === day) ?? NOTHING;
+      const ours = mine.get(keyOf(account, day)) ?? NOTHING;
+      const off = METRICS.filter((metric) => !isClose(metric, theirs[metric], ours[metric]));
+      let verdict = "OK";
+      if (!landed.has(keyOf(account, day))) verdict = "NOT LOADED";
+      else if (off.length > 0) verdict = `OFF ${off.join(", ")}`;
+      if (verdict !== "OK") problems += 1;
+      const pairs = METRICS.map((metric) => {
+        const digits = metric === "spend" ? 2 : 0;
+        return `${metric} ${theirs[metric].toFixed(digits)} / ${ours[metric].toFixed(digits)}`;
+      });
+      console.log(`    ${day}  ${pairs.join("  ")}  ${verdict}`);
+    }
+  }
+  return problems;
+}
+
+if (sample > 0) {
+  console.log(`Window ${since}..${until} (Asia/Ho_Chi_Minh), up to ${sample} random accounts per platform.`);
+  if (endOffset === 0) console.log("Today is still open, so its numbers may differ; --end-offset 1 leaves it out.");
+  const drawn = await Promise.all(platforms.map(drawSample));
+  const problems = drawn.map(printSample).reduce((sum, count) => sum + count, 0);
+  console.log(`\n${problems === 0 ? "ALL MATCH" : `${problems} PROBLEM(S)`}`);
+  await db.end();
+  process.exit(problems === 0 ? 0 : 1);
+}
+
+const outcomes = await readAll(allAccounts);
 
 const lines = [
   ["platform", "account", "timezone", "currency", "day", "platform_spend", "project_spend", "diff", "tz_comparable"],
@@ -211,7 +329,7 @@ for (const outcome of outcomes) {
       .map((k) => k.split("|")[2]),
   ])) {
     const theirs = byDay.get(day) ?? 0;
-    const ours = mine.get(`${account.platform_code}|${account.external_id}|${day}`) ?? 0;
+    const ours = mine.get(`${account.platform_code}|${account.external_id}|${day}`)?.spend ?? 0;
     if (!landed.has(`${account.platform_code}|${account.external_id}|${day}`)) {
       notLanded += 1;
       continue;
@@ -251,17 +369,6 @@ for (const [key, e] of [...summary].sort()) {
     `| ${e.ok}/${e.n} accounts within 0.5% (${e.other} other-tz skipped)`,
   );
 }
-if (sample > 0) {
-  console.log(`\nRandom sample (${sample} per platform), project - platform:`);
-  for (const l of lines.slice(1).sort()) {
-    const diff = Number(l[7]);
-    console.log(
-      `${l[0]} ...${String(l[1]).slice(-6)} ${l[4]} ${l[3]}`,
-      `platform ${Number(l[5]).toFixed(2)} project ${Number(l[6]).toFixed(2)}`,
-      `diff ${diff.toFixed(2)}${l[8] ? "" : " (other tz)"}`,
-    );
-  }
-}
 const worst = lines
   .slice(1)
   .filter((l) => l[8])
@@ -271,7 +378,7 @@ console.log("\nLargest account/day gaps (project - platform):");
 for (const l of worst)
   console.log(`${l[0]} ${l[1]} ${l[4]} ${l[3]} platform ${Number(l[5]).toFixed(2)} project ${Number(l[6]).toFixed(2)}`);
 console.log(`\nAccount-days skipped because data-core has not written them yet: ${notLanded}`);
-console.log(`Accounts queried: ${accounts.length}, failed calls: ${failures.length}`);
+console.log(`Accounts queried: ${allAccounts.length}, failed calls: ${failures.length}`);
 for (const f of failures.slice(0, 8)) console.log("  " + f);
 const csv = join(tmpdir(), `cost-reconcile-${Date.now()}.csv`);
 writeFileSync(csv, lines.map((l) => l.join(",")).join("\n"));
