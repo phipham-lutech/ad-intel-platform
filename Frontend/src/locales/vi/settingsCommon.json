@@ -7,7 +7,12 @@
     "naming": "Naming Convention",
     "formula": "Formula Version",
     "fx": "Tỷ giá FX",
-    "aiModels": "Mô hình AI"
+    "aiModels": "Mô hình AI",
+    "users": "Users",
+    "roles": "Roles",
+    "security": "Bảo mật",
+    "audit": "Audit",
+    "apiKeys": "API keys"
   },
   "sectionHints": {
     "connections": "Credential Ad Platform, Adjust, Ads Management, LLM provider và Ad Account được theo dõi",
@@ -15,7 +20,12 @@
     "naming": "Quy ước đặt tên để tách Creative Attribute, theo từng Ad Account",
     "formula": "Trọng số và ngưỡng Gate; mỗi lần đổi tạo một version mới",
     "fx": "Tỷ giá quy đổi theo ngày và ghi đè thủ công",
-    "aiModels": "Provider, model, effort và fallback cho từng việc AI làm"
+    "aiModels": "Provider, model, effort và fallback cho từng việc AI làm",
+    "users": "Tài khoản đăng nhập, role, phạm vi App và quyền riêng của từng người",
+    "roles": "Bộ quyền của từng role",
+    "security": "Bắt buộc 2FA, thời gian session và khóa tài khoản khi đăng nhập sai",
+    "audit": "Lịch sử thay đổi: ai đổi gì, lúc nào",
+    "apiKeys": "Key để hệ thống khác đọc dữ liệu qua API"
   },
   "requiredMark": "bắt buộc",
   "noPermission": "Bạn chỉ có quyền xem mục này.",

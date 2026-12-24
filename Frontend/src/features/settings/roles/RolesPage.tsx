@@ -36,7 +36,7 @@ export function RolesPage() {
 
   return (
     <Panel
-      title={t("roles.title")}
+      title={t("roles.caption")}
       actions={
         <Button
           onClick={() => {

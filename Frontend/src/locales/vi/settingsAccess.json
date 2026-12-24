@@ -1,13 +1,4 @@
 {
-  "shell": {
-    "title": "Cài đặt",
-    "navLabel": "Mục cài đặt",
-    "users": "Users",
-    "roles": "Roles",
-    "security": "Bảo mật",
-    "audit": "Audit",
-    "apiKeys": "API keys"
-  },
   "action": {
     "save": "Lưu",
     "reset": "Hoàn tác",
@@ -52,7 +43,6 @@
     "effective": "{{count}} quyền hiệu lực"
   },
   "users": {
-    "title": "Users",
     "add": "Thêm user",
     "caption": "Danh sách user",
     "created": "Đã tạo user",
@@ -102,7 +92,6 @@
     }
   },
   "roles": {
-    "title": "Roles",
     "add": "Thêm role",
     "caption": "Danh sách role",
     "created": "Đã tạo role",
@@ -124,7 +113,7 @@
     "selectPrompt": "Chọn một role để xem ma trận quyền"
   },
   "security": {
-    "title": "Bảo mật",
+    "title": "Đăng nhập và session",
     "saved": "Đã lưu cài đặt bảo mật",
     "require2faAll": "Bắt buộc 2FA cho mọi user",
     "sessionIdle": "Session idle (phút)",
@@ -135,7 +124,6 @@
     "fieldError": "Nhập số nguyên ≥ 1"
   },
   "audit": {
-    "title": "Audit",
     "caption": "Audit log",
     "feature": "Feature",
     "featureAll": "Mọi feature",
@@ -163,7 +151,6 @@
     "noValue": "∅"
   },
   "apiKeys": {
-    "title": "API keys",
     "add": "Tạo key",
     "caption": "Danh sách API key",
     "col": {

@@ -23,17 +23,17 @@ const mount = async (url: string) => {
 
 describe("settings access routes", () => {
   it.each([
-    ["/settings/users", "Users"],
-    ["/settings/roles", "Roles"],
-    ["/settings/security", "Bảo mật"],
-    ["/settings/audit", "Audit"],
-    ["/settings/api-keys", "API keys"],
-  ])("serves %s inside the settings shell", async (path, name) => {
+    ["/settings/users", "Users", "Danh sách user"],
+    ["/settings/roles", "Roles", "Danh sách role"],
+    ["/settings/security", "Bảo mật", "Đăng nhập và session"],
+    ["/settings/audit", "Audit", "Audit log"],
+    ["/settings/api-keys", "API keys", "Danh sách API key"],
+  ])("serves %s inside the settings shell", async (path, title, panel) => {
     await mount(path);
-    expect(await screen.findByRole("heading", { level: 1, name: "Cài đặt" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: title })).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Mục cài đặt" });
-    expect(within(nav).getAllByRole("link")).toHaveLength(5);
-    expect(await screen.findByRole("heading", { level: 2, name })).toBeInTheDocument();
+    expect(within(nav).getAllByRole("link")).toHaveLength(11);
+    expect(await screen.findByRole("heading", { level: 2, name: panel })).toBeInTheDocument();
   });
 
   it("marks the current section and navigates between sections without a reload", async () => {
@@ -47,6 +47,20 @@ describe("settings access routes", () => {
     });
     expect(within(nav).getByRole("link", { name: "Audit" })).toHaveAttribute("aria-current", "page");
     expect(within(nav).getByRole("link", { name: "Users" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("reaches Roles from the Settings home and from a connections page", async () => {
+    const user = userEvent.setup();
+    const router = await mount("/settings");
+    await user.click(await screen.findByRole("link", { name: /^Roles/ }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Roles" })).toBeInTheDocument();
+    const nav = (): HTMLElement => screen.getByRole("navigation", { name: "Mục cài đặt" });
+    await user.click(within(nav()).getByRole("link", { name: "Kết nối" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Kết nối" })).toBeInTheDocument();
+    await user.click(within(nav()).getByRole("link", { name: "Roles" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/settings/roles");
+    });
   });
 
   it("keeps the Settings item highlighted in the sidebar on a section page", async () => {

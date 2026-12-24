@@ -84,7 +84,7 @@ export function ApiKeysPage() {
 
   return (
     <Panel
-      title={t("apiKeys.title")}
+      title={t("apiKeys.caption")}
       bodyClassName="p-0"
       actions={
         <Button

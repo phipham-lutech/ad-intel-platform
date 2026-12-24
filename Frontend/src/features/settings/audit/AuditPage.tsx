@@ -69,7 +69,7 @@ export function AuditPage() {
 
   return (
     <Panel
-      title={t("audit.title")}
+      title={t("audit.caption")}
       bodyClassName="p-0"
       actions={
         <div className="flex flex-wrap items-end gap-2">

@@ -83,7 +83,7 @@ export function UsersPage() {
 
   return (
     <Panel
-      title={t("users.title")}
+      title={t("users.caption")}
       actions={
         <>
           <label className="relative block">
