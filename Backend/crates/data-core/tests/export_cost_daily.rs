@@ -7,6 +7,8 @@ mod writer_support;
 use export_support::*;
 use serde_json::json;
 use sqlx::types::Uuid;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
 use writer_support::*;
 
 const WINDOW: &str = "from=2026-12-01&to=2026-12-12";
@@ -204,5 +206,47 @@ async fn a_signature_made_for_the_campaign_route_does_not_open_the_daily_one() {
     *request.uri_mut() = format!("{DAILY_PATH}?{query}").parse().unwrap();
     let reply = send(&router(&seed.db), request).await;
     assert_eq!((reply.status, code(&reply)), (401, "SIGNATURE_INVALID"));
+    seed.db.drop_database().await;
+}
+
+// A caller that reaches data-core without a proxy sends no X-Forwarded-For, so its socket address is checked.
+async fn call_directly(address: std::net::SocketAddr, query: &str) -> String {
+    let request = get_daily(query);
+    let mut text = format!(
+        "GET {} HTTP/1.1\r\nhost: {address}\r\nconnection: close\r\n",
+        request.uri()
+    );
+    for (name, value) in request.headers().iter().filter(|(name, _)| *name != "x-forwarded-for") {
+        text.push_str(&format!("{name}: {}\r\n", value.to_str().unwrap()));
+    }
+    text.push_str("\r\n");
+    let mut stream = TcpStream::connect(address).await.unwrap();
+    stream.write_all(text.as_bytes()).await.unwrap();
+    let mut reply = String::new();
+    stream.read_to_string(&mut reply).await.unwrap();
+    reply
+}
+
+#[tokio::test]
+async fn a_direct_call_is_checked_by_its_socket_address() {
+    let Some(url) = database_url() else { return };
+    let seed = seed(&url).await;
+    let db = &seed.db;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(data_core::server::serve(listener, router(db), std::future::pending()));
+    let query = format!("package_id={STORE}&{WINDOW}");
+
+    let refused = call_directly(address, &query).await;
+    assert!(refused.starts_with("HTTP/1.1 403"), "{refused}");
+    assert!(refused.contains("IP_NOT_ALLOWED"), "{refused}");
+
+    sqlx::query("UPDATE cost_consumers SET ip_allowlist = ARRAY['127.0.0.1/32']::cidr[]")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let allowed = call_directly(address, &query).await;
+    assert!(allowed.starts_with("HTTP/1.1 200"), "{allowed}");
+    server.abort();
     seed.db.drop_database().await;
 }

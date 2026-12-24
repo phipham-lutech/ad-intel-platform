@@ -85,7 +85,7 @@ async fn handle(state: ExportState, request: Request, report: Report) -> Respons
     let socket_ip = request
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
-        .map(|info| info.0.ip());
+        .map(|info| info.0.ip().to_canonical());
     let client_ip = auth::client_ip(request.headers(), socket_ip);
     let headers: HeaderMap = request.headers().clone();
     let path = request.uri().path().to_owned();

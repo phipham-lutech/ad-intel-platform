@@ -47,9 +47,7 @@ pub async fn run_with_routes(
                 Some(analytics) => routes.merge(analytics),
                 None => routes,
             };
-            axum::serve(listener, routes)
-                .with_graceful_shutdown(shutdown_signal())
-                .await
+            serve(listener, routes, shutdown_signal()).await
         }
         None => {
             shutdown_signal().await;
@@ -62,6 +60,17 @@ pub async fn run_with_routes(
         let _ = task.await;
     }
     outcome
+}
+
+// Hands every request the address of its socket: the Cost Export checks it when no proxy named the client.
+pub async fn serve(
+    listener: TcpListener,
+    routes: Router,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+) -> io::Result<()> {
+    axum::serve(listener, routes.into_make_service_with_connect_info::<SocketAddr>())
+        .with_graceful_shutdown(shutdown)
+        .await
 }
 
 async fn shutdown_signal() {
