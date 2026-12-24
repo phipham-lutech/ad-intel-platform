@@ -49,9 +49,10 @@ export class RawStore {
     private readonly digests: DigestIndex,
   ) {}
 
-  async save(ref: RawPayloadRef, payload: string | Uint8Array): Promise<SavedPayload> {
+  // `force` stores a payload again although it is the last one ingested.
+  async save(ref: RawPayloadRef, payload: string | Uint8Array, force = false): Promise<SavedPayload> {
     const { body, sha256 } = encodeRawPayload(payload);
-    if ((await this.digests.get(ref)) === sha256) {
+    if (!force && (await this.digests.get(ref)) === sha256) {
       return { changed: false, sha256 };
     }
     const r2Key = rawObjectKey(ref, sha256);

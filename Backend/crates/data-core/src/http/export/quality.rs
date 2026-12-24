@@ -30,6 +30,11 @@ LEFT JOIN ingestion_watermarks w ON w.ad_account_id = a.id AND w.source = a.plat
 WHERE a.platform_code = ANY($2) AND a.is_tracked AND a.platform_status <> 'inactive' \
   AND EXISTS (SELECT 1 FROM campaigns c WHERE c.ad_account_id = a.id AND c.app_id = $1)";
 
+// Days whose stored totals differed from the ones of the Ad Platform when the workers last compared them.
+const MISMATCH_SQL: &str = "\
+SELECT v.ad_account_id, v.reporting_date FROM delivery_value_checks v \
+WHERE v.ad_account_id = ANY($1) AND v.reporting_date BETWEEN $2 AND $3 AND v.mismatched <> '{}'";
+
 type WatermarkRow = (
     Uuid,
     String,
@@ -46,6 +51,7 @@ enum Problem {
     Missing,
     Held,
     Stale,
+    Mismatch,
     Suspect,
 }
 
@@ -55,6 +61,7 @@ impl Problem {
             Self::Missing => "DATA_MISSING",
             Self::Held => "DATA_HELD",
             Self::Stale => "DATA_STALE",
+            Self::Mismatch => "DATA_MISMATCH",
             Self::Suspect => "DATA_SUSPECT",
         }
     }
@@ -64,6 +71,7 @@ impl Problem {
             Self::Missing => "Some hours have no cost data yet, so ad_spend may be too low or have no row.",
             Self::Held => "Some hours are held back for review and are not in ad_spend.",
             Self::Stale => "The latest data has not arrived yet, so ad_spend may be too low.",
+            Self::Mismatch => "The stored numbers differ from what the ad platform reports and are being corrected.",
             Self::Suspect => "ad_spend is unusually high in some hours and has not been confirmed.",
         }
     }
@@ -111,6 +119,7 @@ struct Hour {
 struct Account {
     platform: String,
     days: BTreeMap<NaiveDate, BTreeMap<i64, Hour>>,
+    mismatched: BTreeSet<NaiveDate>,
 }
 
 fn hour_start(date: NaiveDate, hour: i64) -> DateTime<Utc> {
@@ -180,6 +189,9 @@ fn assess<'a>(accounts: impl Iterator<Item = &'a Account>, range: DateRange, now
         for date in range.from.iter_days().take_while(|date| *date <= last) {
             for problem in day_problems(date, account.days.get(&date), now) {
                 found.entry((network, problem)).or_default().insert(date);
+            }
+            if account.mismatched.contains(&date) {
+                found.entry((network, Problem::Mismatch)).or_default().insert(date);
             }
         }
     }
@@ -255,6 +267,16 @@ pub async fn read(
                 },
             );
         }
+    }
+    let ids: Vec<Uuid> = accounts.keys().copied().collect();
+    let mismatched: Vec<(Uuid, NaiveDate)> = sqlx::query_as(MISMATCH_SQL)
+        .bind(ids)
+        .bind(range.from)
+        .bind(range.to)
+        .fetch_all(pool)
+        .await?;
+    for (id, date) in mismatched {
+        accounts.entry(id).or_default().mismatched.insert(date);
     }
     Ok(assess(accounts.values(), range, now))
 }
@@ -373,6 +395,7 @@ mod tests {
         let account = |synced_at, dates: &[&str]| Account {
             platform: "meta".to_owned(),
             days: dates.iter().map(|date| (day(date), hours(0..24, synced_at))).collect(),
+            mismatched: BTreeSet::new(),
         };
         let accounts = [
             account(
@@ -405,8 +428,23 @@ mod tests {
         let account = Account {
             platform: "meta".to_owned(),
             days: BTreeMap::new(),
+            mismatched: BTreeSet::new(),
         };
         let quality = assess([account].iter(), range, at("2026-12-24", 9, 20));
         assert_eq!((quality.status, quality.warnings), (Status::Ok, vec![]));
+    }
+
+    #[test]
+    fn a_day_that_differs_from_the_platform_is_warned_about() {
+        let today = day("2026-12-24");
+        let account = Account {
+            platform: "meta".to_owned(),
+            days: BTreeMap::from([(today, hours(0..10, at("2026-12-24", 9, 16)))]),
+            mismatched: BTreeSet::from([today]),
+        };
+        let range = DateRange { from: today, to: today };
+        let quality = assess([account].iter(), range, at("2026-12-24", 9, 20));
+        let codes: Vec<_> = quality.warnings.iter().map(|warning| warning.code).collect();
+        assert_eq!((quality.status, codes), (Status::Warning, vec!["DATA_MISMATCH"]));
     }
 }

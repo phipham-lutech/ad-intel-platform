@@ -168,19 +168,30 @@ biết nó thuộc app nào, nên có thể đọc một nhóm app trong một c
     - Điều chỉnh của Ad Platform hay Adjust tới sau 14 ngày không được bắt nữa.
     - Số đã lưu không bị xóa. Evaluation, Gate và Data Trust vẫn đọc số đã lưu với các cửa sổ cũ.
 
+15. **Đối soát giá trị hôm nay với Ad Platform (chủ dự án yêu cầu, 2026-12-24).** Mục 8 và 9 chỉ biết dữ liệu đã được
+    đọc hay chưa, không biết số có đúng không. Queue `delivery-value-check` chạy lúc :03 :18 :33 :48, cùng nhịp
+    `DELIVERY_TODAY_EVERY_MS`, so tổng Spend, impressions, clicks của các giờ đã hết với tổng mức account của Ad Platform.
+    - Lệch thì ghi `delivery_value_checks`, đẩy job kéo lại cả ngày với `force` (bỏ qua so sánh digest của payload), và
+      kiểm tra lại sau 75 giây. Quá 3 lần không hết thì mỗi giờ thử một lần.
+    - Cost Export theo ngày trả cảnh báo `DATA_MISMATCH` cho tới khi khớp. Số vẫn được trả, như các cảnh báo khác.
+    - Giá phải trả: mỗi Ad Account thêm một call mỗi 15 phút với Meta và Google Ads, một hoặc hai với TikTok. Call dùng
+      chung token bucket với các lượt kéo và chừa phần để dành ở mục 11.
+    - Không tự sửa được: row mà Ad Platform đã bỏ (data-core không xóa fact) và Campaign Google Ads không có Ad. Hai
+      trường hợp này giữ cảnh báo.
+
 ## Hệ quả
 
 Số pull mỗi ngày, đo bằng cách chạy planner thật qua 24 giờ mô phỏng trên DB local (60 Ad Account, 285 Adjust app gồm
 273 Android và 12 iOS), không call nền tảng nào
 ([docs/research/2026-12-23-measured-daily-pull-counts.md](../research/2026-12-23-measured-daily-pull-counts.md)):
 
-| Nhóm | Pull/ngày trước | Pull/ngày sau | Ghi chú |
-|---|---|---|---|
-| Delivery (today + hot + stabilize + structure) | 23,040 | 23,520 | +480 là by-country T-0 được trả lại |
-| Adjust `mmp-today` cohort | — | 1,128 | 72 tick × 6 nhóm (T-0) + 24 tick × 29 nhóm (T-7..T-0) |
-| Adjust `mmp-hot` (cohort + SKAN + country) | 35,352 | 6,864 | SKAN 24, country 6,840 (country một app mỗi call) |
-| Adjust `cohort-maturity` | 1,425 | 2,423 | cohort 285 + country 2,138 (lát 7 ngày) |
-| **Tổng** | **59,817** | **33,935 (−43.3%)** | Adjust 36,777 → 10,415 call (−71.7%) |
+| Nhóm                                           | Pull/ngày trước | Pull/ngày sau       | Ghi chú                                               |
+| ---------------------------------------------- | --------------- | ------------------- | ----------------------------------------------------- |
+| Delivery (today + hot + stabilize + structure) | 23,040          | 23,520              | +480 là by-country T-0 được trả lại                   |
+| Adjust `mmp-today` cohort                      | —               | 1,128               | 72 tick × 6 nhóm (T-0) + 24 tick × 29 nhóm (T-7..T-0) |
+| Adjust `mmp-hot` (cohort + SKAN + country)     | 35,352          | 6,864               | SKAN 24, country 6,840 (country một app mỗi call)     |
+| Adjust `cohort-maturity`                       | 1,425           | 2,423               | cohort 285 + country 2,138 (lát 7 ngày)               |
+| **Tổng**                                       | **59,817**      | **33,935 (−43.3%)** | Adjust 36,777 → 10,415 call (−71.7%)                  |
 
 Cột "trước" là development lúc viết plan (`e2df1de`), khi T-0 đã có queue riêng nhưng mất by-country. Trước khi tách
 T-0 (`8d4e282`), delivery là 23,520 và tổng 60,297. Lượng dữ liệu Adjust tính bằng app-ngày giảm 53.2% ở T-0..T-7 và

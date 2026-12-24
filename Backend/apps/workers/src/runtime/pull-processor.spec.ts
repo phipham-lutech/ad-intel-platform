@@ -384,7 +384,11 @@ describeRedis("pull processor on BullMQ", () => {
     expect(statuses).toEqual(["done", "done"]);
     expect(await redis.xlen(stream)).toBe(1);
     expect(objects.puts).toBe(1);
+    await queue.add("pull", { ...data(account), force: true });
+    await settle(3);
+    expect(await redis.xlen(stream)).toBe(2);
   });
+
   it("refuses to ingest for another account or source than the job and dead-letters the job", async () => {
     const account = uniqueName("act");
     start((job, ctx) =>

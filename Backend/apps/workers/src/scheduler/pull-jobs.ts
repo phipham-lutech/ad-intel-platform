@@ -25,6 +25,8 @@ export interface ScheduledPullData {
   tier?: SchedulerTier;
   granularity?: PullGranularity;
   hours?: number[];
+  // The payload is ingested even when it equals the last one.
+  force?: boolean;
 }
 
 export interface PullJobSpec {

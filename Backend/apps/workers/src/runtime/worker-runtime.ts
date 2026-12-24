@@ -47,6 +47,7 @@ export interface WorkerRuntime {
   readonly registry: QueueRegistry;
   readonly deadLetters: DeadLetterQueue;
   readonly ingest: IngestPipeline;
+  readonly limiter: TokenBucketLimiter;
   queue(name: QueueName): Queue;
   startQueueWorker(name: QueueName, handlers: QueueWorkerHandlers): Worker;
   startPullWorker<R>(name: QueueName, handlers: PullHandler<R> | PlatformPullHandlers<R>): Worker;
@@ -79,6 +80,7 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions = {}): WorkerR
     everyMs: {
       "delivery-today": env.DELIVERY_TODAY_EVERY_MS,
       "delivery-today-check": env.DELIVERY_TODAY_EVERY_MS,
+      "delivery-value-check": env.DELIVERY_TODAY_EVERY_MS,
     },
   });
   const deadLetters = new DeadLetterQueue(redis, prefix === undefined ? {} : { prefix });
@@ -137,6 +139,7 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions = {}): WorkerR
     registry,
     deadLetters,
     ingest,
+    limiter,
     queue: (name) => registry.queue(name),
     startQueueWorker,
     startPullWorker: (name, handlers) => startQueueWorker(name, { pull: handlers }),

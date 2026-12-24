@@ -14,6 +14,8 @@ export interface IngestInput {
   payload: string | Uint8Array;
   part?: string;
   fetchedAt?: Date;
+  // Publish even when the payload is the one ingested last (a repair of wrong numbers).
+  force?: boolean;
 }
 
 export type IngestResult =
@@ -51,7 +53,7 @@ export class IngestPipeline {
       kind: input.kind,
       ...(input.part === undefined ? {} : { part: input.part }),
     };
-    const saved = await this.rawStore.save(ref, input.payload);
+    const saved = await this.rawStore.save(ref, input.payload, input.force);
     if (!saved.changed) {
       await this.listener?.unchanged({
         source: input.source,

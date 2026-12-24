@@ -27,6 +27,7 @@ describe("queue definitions (spec 8.2)", () => {
         "delivery-hot",
         "delivery-today",
         "delivery-today-check",
+        "delivery-value-check",
         "reconcile-requests",
         "reconciliation",
         "delivery-stabilize",
@@ -51,6 +52,7 @@ describe("queue definitions (spec 8.2)", () => {
   it.each([
     ["fx-daily", { type: "cron", pattern: "5 0 * * *", tz: "Asia/Ho_Chi_Minh" }],
     ["delivery-today-check", { type: "every", everyMs: 15 * MINUTE, offsetMs: 3 * MINUTE }],
+    ["delivery-value-check", { type: "every", everyMs: 15 * MINUTE, offsetMs: 3 * MINUTE }],
     ["delivery-hot", { type: "every", everyMs: HOUR, offsetMs: 5 * MINUTE }],
     ["delivery-stabilize", { type: "every", everyMs: 4 * HOUR, offsetMs: 35 * MINUTE }],
     ["structure-sync", { type: "every", everyMs: HOUR, offsetMs: 20 * MINUTE }],

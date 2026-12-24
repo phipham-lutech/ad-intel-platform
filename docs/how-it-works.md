@@ -210,27 +210,28 @@ sequenceDiagram
 `workers` chạy nhiều **queue** BullMQ, mỗi queue một nhịp. Định nghĩa ở
 [queue-registry.ts](../Backend/apps/workers/src/runtime/queue-registry.ts).
 
-| Queue                  | Nhịp                       | Việc                                                                            |
-| ---------------------- | -------------------------- | ------------------------------------------------------------------------------- |
-| `fx-daily`             | 00:05 hằng ngày            | Lấy tỷ giá, quy ra USD                                                          |
-| `delivery-today`       | 15 phút (:01 :16 :31 :46)  | Hôm nay (T-0), kèm Meta theo quốc gia                                           |
-| `delivery-today-check` | 15 phút (:03 :18 :33 :48)  | Sửa job `delivery-today` bị hỏng, trước khi bên ngoài đọc API lúc :05           |
-| `delivery-hot`         | 1 giờ, phút :05            | Hôm qua mỗi tick; T-2 tới T-7 mỗi 4 giờ; theo quốc gia mỗi tick                 |
-| `mmp-today`            | 15 phút (:03 :18 :33 :48)  | Cohort Adjust hôm nay, tổng rồi theo quốc gia; tick đầu giờ thêm T-7 tới T-1    |
-| `mmp-hot`              | 1 giờ, phút :08            | SKAN (iOS) và Cohort Adjust theo quốc gia, T-7 tới T-0                          |
-| `delivery-stabilize`   | 4 giờ (03:35, 07:35, …)    | Kéo lại T-8 tới T-14 để bắt các điều chỉnh muộn của Ad Platform                 |
-| `structure-sync`       | 1 giờ, phút :20            | Cấu trúc Campaign, Ad, Platform Media, thumbnail                                |
-| `cohort-maturity`      | 02:00 hằng ngày            | Adjust cho các Cohort chưa Finalized (T-8 tới T-14)                             |
-| `gap-recovery`         | 30 phút (:10 :40)          | Tìm giờ thiếu dữ liệu, đẩy job chạy bù                                          |
-| `gap-today`            | 5 phút (:04 :09 :14 …)     | Soát riêng hôm nay và hôm qua, kéo lại ngay giờ thiếu hoặc dở dang              |
-| `account-discovery`    | 1 ngày                     | Tìm Ad Account đang có Spend mà chưa được theo dõi                              |
-| `reconciliation`       | 03:00 hằng ngày            | Đối soát số liệu với nguồn                                                      |
-| `reconcile-requests`   | 1 phút                     | Nút Data Health: "ngay" kéo T-0, T-1 rồi T-2…T-7; "hôm nay" chỉ kéo T-0         |
-| `enrichment-sync`      | 15 phút (:07 :22 :37 :52)  | Kéo Creative Attribute và video facts từ Ads Management (ưu tiên)               |
-| `ai-attributes`        | 5 phút một nhịp            | AI gắn Attribute cho Creative thiếu, dừng khi hết ngân sách ngày                |
-| `video-facts`          | 5 phút                     | Video Meta chưa có facts từ Ads Management: AI tự trích (proxy 480p)            |
-| `ai-insights`          | Sau Evaluation hằng ngày   | AI diễn giải Lift thành Insight                                                 |
-| `backfill`             | Khi kết nối Ad Account mới | Mặc định không kéo gì; chạy khi `SCHEDULER_BACKFILL_DAYS` > 14                  |
+| Queue                  | Nhịp                       | Việc                                                                         |
+| ---------------------- | -------------------------- | ---------------------------------------------------------------------------- |
+| `fx-daily`             | 00:05 hằng ngày            | Lấy tỷ giá, quy ra USD; chạy thêm một lượt nền khi worker khởi động          |
+| `delivery-today`       | 15 phút (:01 :16 :31 :46)  | Hôm nay (T-0), kèm Meta theo quốc gia                                        |
+| `delivery-today-check` | 15 phút (:03 :18 :33 :48)  | Sửa job `delivery-today` bị hỏng, trước khi bên ngoài đọc API lúc :05        |
+| `delivery-value-check` | 15 phút (:03 :18 :33 :48)  | So số hôm nay với tổng Ad Platform báo, lệch thì kéo lại                     |
+| `delivery-hot`         | 1 giờ, phút :05            | Hôm qua mỗi tick; T-2 tới T-7 mỗi 4 giờ; theo quốc gia mỗi tick              |
+| `mmp-today`            | 15 phút (:03 :18 :33 :48)  | Cohort Adjust hôm nay, tổng rồi theo quốc gia; tick đầu giờ thêm T-7 tới T-1 |
+| `mmp-hot`              | 1 giờ, phút :08            | SKAN (iOS) và Cohort Adjust theo quốc gia, T-7 tới T-0                       |
+| `delivery-stabilize`   | 4 giờ (03:35, 07:35, …)    | Kéo lại T-8 tới T-14 để bắt các điều chỉnh muộn của Ad Platform              |
+| `structure-sync`       | 1 giờ, phút :20            | Cấu trúc Campaign, Ad, Platform Media, thumbnail                             |
+| `cohort-maturity`      | 02:00 hằng ngày            | Adjust cho các Cohort chưa Finalized (T-8 tới T-14)                          |
+| `gap-recovery`         | 30 phút (:10 :40)          | Tìm giờ thiếu dữ liệu, đẩy job chạy bù                                       |
+| `gap-today`            | 5 phút (:04 :09 :14 …)     | Soát riêng hôm nay và hôm qua, kéo lại ngay giờ thiếu hoặc dở dang           |
+| `account-discovery`    | 1 ngày                     | Tìm Ad Account đang có Spend mà chưa được theo dõi                           |
+| `reconciliation`       | 03:00 hằng ngày            | Đối soát số liệu với nguồn                                                   |
+| `reconcile-requests`   | 1 phút                     | Nút Data Health: "ngay" kéo T-0, T-1 rồi T-2…T-7; "hôm nay" chỉ kéo T-0      |
+| `enrichment-sync`      | 15 phút (:07 :22 :37 :52)  | Kéo Creative Attribute và video facts từ Ads Management (ưu tiên)            |
+| `ai-attributes`        | 5 phút một nhịp            | AI gắn Attribute cho Creative thiếu, dừng khi hết ngân sách ngày             |
+| `video-facts`          | 5 phút                     | Video Meta chưa có facts từ Ads Management: AI tự trích (proxy 480p)         |
+| `ai-insights`          | Sau Evaluation hằng ngày   | AI diễn giải Lift thành Insight                                              |
+| `backfill`             | Khi kết nối Ad Account mới | Mặc định không kéo gì; chạy khi `SCHEDULER_BACKFILL_DAYS` > 14               |
 
 Nhịp đi theo **tuổi của ngày**, không theo queue: T-0 mỗi 15 phút, T-1 mỗi giờ, T-2 tới T-7 mỗi 4 giờ (Cohort Adjust
 T-1 tới T-7 mỗi giờ), T-8 tới T-14 mỗi 4 giờ ([ADR 0017](adr/0017-pull-cadence-by-day-age-and-adjust-app-groups.md)).
@@ -283,12 +284,12 @@ mọi Adjust app; số cũ hơn thưa dần (hôm qua mỗi giờ, T-2 tới T-7
 Platform, mỗi job hỏi độ dài hàng đợi `ingest.raw` của data-core. Hàng đợi càng dài thì càng nhiều loại job bị hoãn,
 từ cũ đến mới:
 
-| Loại job                                              | Hoãn khi hàng đợi dài hơn (biến môi trường)    |
-| ----------------------------------------------------- | ---------------------------------------------- |
-| Hôm nay, kể cả `mmp-today`                            | 1500 (`INGEST_BACKLOG_FRESH`)                  |
-| Hôm qua                                               | 600 (`INGEST_BACKLOG_YESTERDAY`)               |
-| T-2 tới T-7, cấu trúc, số liệu theo quốc gia gần đây  | 250 (`INGEST_BACKLOG_RECENT`)                  |
-| Backfill, stabilize, cohort Adjust                    | 100 (`INGEST_BACKLOG_BULK`)                    |
+| Loại job                                             | Hoãn khi hàng đợi dài hơn (biến môi trường) |
+| ---------------------------------------------------- | ------------------------------------------- |
+| Hôm nay, kể cả `mmp-today`                           | 1500 (`INGEST_BACKLOG_FRESH`)               |
+| Hôm qua                                              | 600 (`INGEST_BACKLOG_YESTERDAY`)            |
+| T-2 tới T-7, cấu trúc, số liệu theo quốc gia gần đây | 250 (`INGEST_BACKLOG_RECENT`)               |
+| Backfill, stabilize, cohort Adjust                   | 100 (`INGEST_BACKLOG_BULK`)                 |
 
 Job bị hoãn không gọi API và không tốn token của kết nối, cũng không tính vào số lần bị rate limit nên không bao giờ thất
 bại vì chờ lâu. Đọc độ dài hàng đợi lỗi thì job vẫn chạy.
@@ -369,6 +370,17 @@ Hôm nay không được phép thiếu nên có thêm `gap-today`, 5 phút một
 **dở dang**: giờ được kéo lúc chưa hết nên Watermark đã `ok`, nhưng các lần kéo sau đều lỗi nên số liệu dừng giữa
 chừng. Giờ đã hết quá 20 phút (hoặc nhịp `delivery-today` cộng 5 phút, lấy số lớn hơn) mà lần đọc cuối nằm trước lúc hết
 giờ thì cả ngày đó được kéo lại. Job dùng chung dedupe id với `gap-recovery` nên hai bên không đẩy trùng.
+
+**Đối soát giá trị hôm nay.** Watermark chỉ cho biết giờ đó đã được đọc, không cho biết số có đúng không. Queue
+`delivery-value-check` chạy sau mỗi tick `delivery-today`: với từng Ad Account đang theo dõi, nó hỏi Ad Platform tổng
+Spend, impressions và clicks theo giờ ở mức account, rồi so với tổng trong `fact_delivery_hourly`.
+
+- Chỉ so các giờ đã hết và đã đọc xong; giờ đang chạy, giờ thiếu và giờ bị giữ không tính. Google Ads lưu tổng cả
+  ngày nên số phải nằm giữa tổng các giờ đã hết lúc kéo và tổng hiện tại.
+- Lệch quá 0.5% (tối thiểu 0.05 đơn vị tiền tệ hoặc 2 lượt) thì ghi vào `delivery_value_checks`, Cost Export theo ngày trả
+  cảnh báo `DATA_MISMATCH`, và cả ngày được kéo lại với `force` để không bị bỏ qua vì payload trùng.
+- 75 giây sau kiểm tra lại: khớp thì gỡ cảnh báo, chưa khớp thì ghi log. Sau 3 lần kéo lại không hết lệch thì mỗi giờ
+  thử một lần. Ngày cũ còn lệch được kiểm tra lại mỗi giờ, trong 14 ngày.
 
 Trên heatmap, giờ đã hết mà Ad Account chưa sync lại hiện là "chờ đồng bộ". Ô đỏ là **số liệu bất thường** (Anomaly
 Hold), không phải giờ thiếu dữ liệu.
@@ -845,12 +857,13 @@ GET /api/export/cost/daily?package_id=com.x&from=2026-12-01&to=2026-12-20
   Adjust. Đổi Store ID hoặc OS của App thì bundle ID bị xoá để tra lại.
 - Danh sách `store_id` của consumer vẫn chứa số App Store cho App iOS, không chứa bundle ID.
 
-| Cảnh báo       | Nghĩa                                                                                                 |
-| -------------- | ----------------------------------------------------------------------------------------------------- |
-| `DATA_MISSING` | Có giờ đã kết thúc quá 30 phút mà chưa có dữ liệu, kể cả ngày chưa từng tải: Spend có thể thiếu       |
-| `DATA_STALE`   | Có giờ được đọc trước khi giờ đó kết thúc, hoặc hôm nay quá 30 phút chưa đọc lại: Spend có thể thấp   |
-| `DATA_HELD`    | Có giờ bị giữ lại chờ kiểm tra, chưa tính vào Spend                                                   |
-| `DATA_SUSPECT` | Spend tăng bất thường (`SPEND_SPIKE`) và chưa ai xác nhận; số vẫn nằm trong `data`                    |
+| Cảnh báo        | Nghĩa                                                                                               |
+| --------------- | --------------------------------------------------------------------------------------------------- |
+| `DATA_MISSING`  | Có giờ đã kết thúc quá 30 phút mà chưa có dữ liệu, kể cả ngày chưa từng tải: Spend có thể thiếu     |
+| `DATA_STALE`    | Có giờ được đọc trước khi giờ đó kết thúc, hoặc hôm nay quá 30 phút chưa đọc lại: Spend có thể thấp |
+| `DATA_MISMATCH` | Lần đối soát gần nhất thấy số lưu khác số Ad Platform báo; đang được kéo lại                        |
+| `DATA_HELD`     | Có giờ bị giữ lại chờ kiểm tra, chưa tính vào Spend                                                 |
+| `DATA_SUSPECT`  | Spend tăng bất thường (`SPEND_SPIKE`) và chưa ai xác nhận; số vẫn nằm trong `data`                  |
 
 | Lỗi riêng                  | Khi nào                                                                                |
 | -------------------------- | -------------------------------------------------------------------------------------- |

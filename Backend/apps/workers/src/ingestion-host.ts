@@ -47,6 +47,7 @@ import { QUEUE_NAMES } from "./runtime/queue-registry";
 import { createWorkerRuntime, type WorkerRuntime } from "./runtime/worker-runtime";
 import { createSchedulerHost, type SchedulerHost, type SchedulerRuntime } from "./scheduler/host";
 import { PgSchedulerStore } from "./scheduler/pg-store";
+import { liveValueCheck, VALUE_CHECK_QUEUE } from "./value-check";
 
 import type { WorkersObservability } from "./observability/workers-observability";
 import type { JobHandlers } from "./runtime/job-router";
@@ -326,6 +327,20 @@ export function createIngestionHost(observability: WorkersObservability, source:
         () => requestFxRetry(runtime),
       );
       workers.push(runtime.startQueueWorker("fx-daily", { tick: fx }));
+      workers.push(
+        runtime.startQueueWorker(
+          VALUE_CHECK_QUEUE,
+          liveValueCheck({
+            runtime,
+            pool,
+            encryptionKey: key,
+            source,
+            warn: (message) => {
+              jobLogger.warn(message);
+            },
+          }),
+        ),
+      );
       const attributesLogger = observability.logger.child({ component: "ai-attributes" });
       const attributesLog = {
         info: (message: string) => {

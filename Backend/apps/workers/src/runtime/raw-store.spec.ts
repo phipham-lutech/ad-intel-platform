@@ -74,6 +74,15 @@ describe("RawStore", () => {
     expect(objects.puts).toBe(1);
   });
 
+  it("saves the payload ingested last again when forced", async () => {
+    const objects = new MemoryObjectStore();
+    const store = new RawStore(objects, new MemoryDigestIndex());
+    const first = await store.save(ref, payload);
+    await store.remember(ref, first.sha256);
+    expect((await store.save(ref, payload, true)).changed).toBe(true);
+    expect(objects.puts).toBe(2);
+  });
+
   it("uploads again when the payload changed", async () => {
     const objects = new MemoryObjectStore();
     const store = new RawStore(objects, new MemoryDigestIndex());

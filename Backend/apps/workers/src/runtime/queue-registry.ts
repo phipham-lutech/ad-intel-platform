@@ -57,6 +57,13 @@ export const QUEUE_DEFINITIONS = [
     schedule: { type: "every", everyMs: DEFAULT_DELIVERY_TODAY_EVERY_MS, offsetMs: 3 * MINUTE_MS },
     priority: PRIORITY_CRITICAL,
   },
+  // Compares today of every Ad Account with the totals its platform reports, on the interval of delivery-today, and
+  // queues a forced pull where they differ (see checkValues). delivery-today-check only knows whether a pull ran.
+  {
+    name: "delivery-value-check",
+    schedule: { type: "every", everyMs: DEFAULT_DELIVERY_TODAY_EVERY_MS, offsetMs: 3 * MINUTE_MS },
+    priority: PRIORITY_CRITICAL,
+  },
   {
     name: "delivery-hot",
     schedule: { type: "every", everyMs: HOUR_MS, offsetMs: 5 * MINUTE_MS },

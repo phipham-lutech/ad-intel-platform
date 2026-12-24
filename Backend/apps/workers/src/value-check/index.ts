@@ -1,0 +1,34 @@
+import { RECHECK_JOB, VALUE_CHECK_QUEUE, valueCheckHandlers } from "./check";
+import { createPlatformReader } from "./readers";
+import { PgValueCheckStore } from "./store";
+import { BullJobSink } from "../scheduler/bull-job-sink";
+import { loadSchedulerConfig } from "../scheduler/config";
+import { PgSchedulerStore } from "../scheduler/pg-store";
+
+import type { QueueWorkerHandlers, WorkerRuntime } from "../runtime/worker-runtime";
+import type { Pool } from "pg";
+
+export { VALUE_CHECK_QUEUE } from "./check";
+
+export interface ValueCheckWiring {
+  runtime: Pick<WorkerRuntime, "queue" | "limiter">;
+  pool: Pool;
+  encryptionKey: string;
+  source: Record<string, string | undefined>;
+  warn: (message: string) => void;
+}
+
+export function liveValueCheck({ runtime, pool, encryptionKey, source, warn }: ValueCheckWiring): QueueWorkerHandlers {
+  return valueCheckHandlers({
+    accounts: new PgSchedulerStore(pool),
+    store: new PgValueCheckStore(pool),
+    read: createPlatformReader({ pool, encryptionKey, limiter: runtime.limiter }),
+    sink: new BullJobSink((name) => runtime.queue(name)),
+    recheckLater: async (targets, delayMs) => {
+      await runtime.queue(VALUE_CHECK_QUEUE).add(RECHECK_JOB, { targets }, { delay: delayMs });
+    },
+    everyMs: loadSchedulerConfig(source).deliveryTodayEveryMs,
+    now: Date.now,
+    warn,
+  });
+}

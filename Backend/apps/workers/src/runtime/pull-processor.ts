@@ -27,6 +27,7 @@ export const pullJobDataSchema = z.looseObject({
   date: z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/),
   kind: z.string().regex(/^[a-z][a-z0-9_]*$/),
   rateLimitDelays: z.number().int().min(0).optional(),
+  force: z.boolean().optional(),
 });
 
 export type PullJobData = z.output<typeof pullJobDataSchema>;
@@ -165,7 +166,7 @@ export function createPullProcessor<R>(
               ),
             );
           }
-          return deps.ingest.ingest(input, signal);
+          return deps.ingest.ingest(data.force === true ? { ...input, force: true } : input, signal);
         },
       });
 

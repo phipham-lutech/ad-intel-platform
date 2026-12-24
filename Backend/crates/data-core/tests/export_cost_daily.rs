@@ -201,6 +201,24 @@ async fn regions_of_wrong_data_are_warned_about() {
         .unwrap();
     let released = send(&app, get_daily(&query("meta-ads"))).await;
     assert_eq!(released.body["warnings"].as_array().unwrap().len(), 1);
+
+    // The last check found 7 December different from the platform and 8 December equal to it.
+    sqlx::query(
+        "INSERT INTO delivery_value_checks \
+         (ad_account_id, reporting_date, checked_at, mismatched, platform_totals, stored_totals) \
+         SELECT id, d::date, now(), metrics::text[], '{}', '{}' FROM ad_accounts, \
+           (VALUES ('2026-12-07', '{spend}'), ('2026-12-08', '{}')) checks (d, metrics) WHERE platform_code = 'meta'",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    let checked = send(&app, get_daily(&query("meta-ads"))).await;
+    let mismatch = &checked.body["warnings"][1];
+    assert_eq!(
+        ["code", "from", "to"].map(|key| mismatch[key].as_str().unwrap()),
+        ["DATA_MISMATCH", "2026-12-07", "2026-12-07"]
+    );
+    assert_eq!(checked.body["warnings"].as_array().unwrap().len(), 2);
     seed.db.drop_database().await;
 }
 
