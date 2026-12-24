@@ -142,6 +142,15 @@ biết nó thuộc app nào, nên có thể đọc một nhóm app trong một c
     token của TikTok, 4 trong 10 của Meta và Google. `delivery-today` được dùng cả bucket, `backfill` vẫn chừa 80%. Tốc
     độ nạp token không đổi, nên tổng số call không tăng; các ngày cũ chờ lâu hơn khi trùng lúc với hôm nay.
 
+12. **Tick đầu giờ của `mmp-today` kéo riêng hôm nay trước (bổ sung 2026-12-24).** Thay cho "cùng một call" ở mục 3 và
+    cỡ nhóm T-7…T-0 của cohort ở mục 4. Thứ tự mỗi tick: cohort tổng của T-0 (50 app mỗi call), by-country của T-0, rồi
+    ở tick đầu giờ là cohort tổng của T-7…T-1 (11 app mỗi call).
+    - Lý do: call gộp T-7…T-0 chậm hơn call chỉ có T-0. Đo ngày 2026-12-24, tick 10:03 xong cohort lúc 10:04:54 và
+      by-country lúc 10:05:03, trễ hơn lúc bên ngoài đọc API (:05). Tick 09:48, chỉ có T-0, xong cả hai lúc 09:48:52.
+    - Với 285 app, mỗi giờ là 6 + 26 call thay cho 29, tức thêm 3 call mỗi giờ (72 mỗi ngày).
+    - Job của T-7…T-1 có job id riêng, vì cùng một tập app có thể ra cùng nhóm ở cả hai lượt đọc, và đi lane `recent`
+      của backlog gate. Chỉ cohort tổng của T-0 còn đi lane `fresh`.
+
 ## Hệ quả
 
 Số pull mỗi ngày, đo bằng cách chạy planner thật qua 24 giờ mô phỏng trên DB local (60 Ad Account, 285 Adjust app gồm
@@ -191,7 +200,8 @@ T-0 (`8d4e282`), delivery là 23,520 và tổng 60,297. Lượng dữ liệu Adj
 - **Giữ `mmp-hot` 15 phút, chỉ gộp app.** Giảm số call nhưng vẫn đọc lại T-1…T-7 mỗi 15 phút, lượng dữ liệu Adjust và
   tải data-core gần như không đổi.
 - **`mmp-today` chỉ T-0, `mmp-hot` mỗi giờ đọc thêm cohort T-1…T-7 trong call riêng.** Giống cách tách delivery, nhưng
-  thêm một call cohort mỗi giờ cho mỗi nhóm, trong khi phương án B đọc T-1…T-7 trong cùng call T-0 của tick đầu giờ.
+  thêm một call cohort mỗi giờ cho mỗi nhóm, trong khi phương án B đọc T-1…T-7 trong cùng call T-0 của tick đầu giờ
+  (mục 12 về sau tách call này, vẫn trong `mmp-today`).
 - **Gộp by-country.** Spike đo 3 app × 14 ngày mất 64 giây và 7 app × 8 ngày quá 90 giây, nên by-country giữ một app
   mỗi call.
 

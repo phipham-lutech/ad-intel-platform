@@ -46,8 +46,8 @@ export interface AdjustPullers {
   close(): Promise<void>;
 }
 
-// Starts the three Adjust queues: `mmp-today` (every 15 minutes, the cohort of T-0, and of T-7..T-0 on the first tick
-// of an hour), `mmp-hot` (hourly, SKAN and the cohort by country of T-7..T-0) and `cohort-maturity` (02:00,
+// Starts the three Adjust queues: `mmp-today` (every 15 minutes, the cohort of T-0, then of T-7..T-1 on the first
+// tick of an hour), `mmp-hot` (hourly, SKAN and the cohort by country of T-7..T-0) and `cohort-maturity` (02:00,
 // T-8..D_max, and once more as soon as mmp-today matches a new Adjust app token). Each queue gets one worker that
 // routes the tick, the pulls and, on cohort-maturity, the batch completion.
 export function startAdjustPullers(deps: AdjustPullerDeps): AdjustPullers {

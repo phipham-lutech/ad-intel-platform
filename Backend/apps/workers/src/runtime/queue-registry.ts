@@ -79,7 +79,7 @@ export const QUEUE_DEFINITIONS = [
   },
   { name: "account-discovery", schedule: { type: "every", everyMs: 24 * HOUR_MS }, priority: PRIORITY_BACKGROUND },
   // Adjust today, on its own queue so the slow T-7..T-0 by-country pulls on mmp-hot never hold it back. Every tick also
-  // reads today by country, and the first tick of an hour reads the cohort of T-1..T-7 (see planMmpToday).
+  // reads today by country, and the first tick of an hour reads the cohort of T-7..T-1 after it (see planMmpToday).
   {
     name: "mmp-today",
     schedule: { type: "every", everyMs: 15 * MINUTE_MS, offsetMs: 3 * MINUTE_MS },

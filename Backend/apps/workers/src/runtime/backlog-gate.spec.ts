@@ -25,10 +25,9 @@ describe("laneOf", () => {
     expect(laneOf({ queue: "structure-sync", kind: "structure", date: "2026-12-22" }, NOW)).toBe("recent");
   });
 
-  it("puts the Adjust cohort of mmp-today on the fresh lane, older days included, and by country behind it", () => {
-    for (const date of ["2026-12-22", "2026-12-15"]) {
-      expect(laneOf({ queue: "mmp-today", kind: "cohort", date }, NOW)).toBe("fresh");
-    }
+  it("puts today's Adjust cohort on the fresh lane, and its older days and by country behind it", () => {
+    expect(laneOf({ queue: "mmp-today", kind: "cohort", date: "2026-12-22" }, NOW)).toBe("fresh");
+    expect(laneOf({ queue: "mmp-today", kind: "cohort", date: "2026-12-21" }, NOW)).toBe("recent");
     expect(laneOf({ queue: "mmp-today", kind: "cohort_country", date: "2026-12-22" }, NOW)).toBe("recent");
     expect(laneOf({ queue: "mmp-hot", kind: "skan", date: "2026-12-22" }, NOW)).toBe("recent");
   });

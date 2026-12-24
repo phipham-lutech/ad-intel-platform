@@ -34,46 +34,48 @@ describe("planMmpToday", () => {
   const onHour = new Date("2026-12-13T05:00:00Z"); // 12:00 UTC+7
   const quarterPast = new Date("2026-12-13T05:15:00Z");
 
-  it("reads T-7..T-0 on the first tick of an hour so the older cohorts move once an hour", () => {
-    const pulls = planMmpToday([ANDROID, IOS], onHour);
-    expect(pulls[0]?.data).toEqual({
+  const reads = (now: Date, scheduledAt?: Date) =>
+    planMmpToday([ANDROID, IOS], now, scheduledAt).map(({ data }) => [data.kind, data.fromDate, data.date]);
+  const TODAY_READS = [
+    ["cohort", "2026-12-13", "2026-12-13"],
+    ["cohort_country", "2026-12-13", "2026-12-13"],
+  ];
+  const HOURLY_READS = [...TODAY_READS, ["cohort", "2026-12-06", "2026-12-12"]];
+
+  it("reads today in total, then by country, and T-7..T-1 last on the first tick of an hour", () => {
+    expect(reads(onHour)).toEqual(HOURLY_READS);
+    expect(planMmpToday([ANDROID, IOS], onHour)[0]?.data).toEqual({
       platform: "adjust",
       accountId: groupAccountId(["tokandroid", "tokios"]),
       accountIds: ["tokandroid", "tokios"],
       kind: "cohort",
       profile: "mmp_hot",
-      fromDate: "2026-12-06",
+      fromDate: "2026-12-13",
       date: "2026-12-13",
     });
   });
 
   it("reads today only on the other ticks of the hour", () => {
     for (const now of [quarterPast, NOW, new Date("2026-12-13T05:59:59Z")]) {
-      expect(planMmpToday([ANDROID, IOS], now)[0]?.data).toMatchObject({ fromDate: "2026-12-13", date: "2026-12-13" });
+      expect(reads(now)).toEqual(TODAY_READS);
     }
   });
 
-  it("judges the first tick of the hour by its scheduled slot, so a tick run late still reads T-7..T-0", () => {
+  it("judges the first tick of the hour by its scheduled slot, so a tick run late still reads T-7..T-1", () => {
     const ranLate = new Date("2026-12-13T05:17:00Z");
-    expect(planMmpToday([ANDROID, IOS], ranLate, onHour)[0]?.data).toMatchObject({ fromDate: "2026-12-06" });
-    expect(planMmpToday([ANDROID, IOS], ranLate, quarterPast)[0]?.data).toMatchObject({ fromDate: "2026-12-13" });
+    expect(reads(ranLate, onHour)).toEqual(HOURLY_READS);
+    expect(reads(ranLate, quarterPast)).toEqual(TODAY_READS);
     // The last tick of an hour that ran past it took the next hour's first slot.
     const pastTheHour = new Date("2026-12-13T06:02:00Z");
     const lastQuarter = new Date("2026-12-13T05:45:00Z");
-    expect(planMmpToday([ANDROID], pastTheHour, lastQuarter)[0]?.data).toMatchObject({ fromDate: "2026-12-06" });
+    expect(reads(pastTheHour, lastQuarter)).toEqual(HOURLY_READS);
   });
 
-  it("reads today only by country on every tick, after the cohort, and never SKAN", () => {
-    for (const now of [onHour, quarterPast]) {
-      const pulls = planMmpToday([ANDROID, IOS], now);
-      expect(pulls.map((pull) => pull.data.kind)).toEqual(["cohort", "cohort_country"]);
-      expect(pulls[1]?.data).toMatchObject({
-        accountIds: ["tokandroid", "tokios"],
-        profile: "mmp_hot",
-        fromDate: "2026-12-13",
-        date: "2026-12-13",
-      });
-      expect(new Set(pulls.map((pull) => pull.jobId)).size).toBe(2);
+  it("gives every pull of a tick its own job id, also when today and the older days read the same apps", () => {
+    for (const apps of [[ANDROID], [ANDROID, IOS]]) {
+      const pulls = planMmpToday(apps, onHour);
+      expect(new Set(pulls.map((pull) => pull.data.accountId)).size).toBe(1);
+      expect(new Set(pulls.map((pull) => pull.jobId)).size).toBe(3);
     }
   });
 
@@ -91,7 +93,7 @@ describe("planMmpToday", () => {
     expect(id(onHour)).not.toContain(":");
   });
 
-  it("puts more apps in one call when it reads today only", () => {
+  it("puts more apps in a call for today than in one for the older days", () => {
     const apps = Array.from({ length: 30 }, (_, index) => ({
       ...ANDROID,
       appToken: `tok${String(index).padStart(2, "0")}`,
@@ -100,7 +102,7 @@ describe("planMmpToday", () => {
       planMmpToday(apps, now)
         .filter((pull) => pull.data.kind === "cohort")
         .map((pull) => pull.data.accountIds.length);
-    expect(cohortSizes(onHour)).toEqual([10, 10, 10]);
+    expect(cohortSizes(onHour)).toEqual([30, 11, 11, 8]);
     expect(cohortSizes(quarterPast)).toEqual([30]);
   });
 

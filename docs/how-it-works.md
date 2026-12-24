@@ -216,7 +216,7 @@ sequenceDiagram
 | `delivery-today`       | 15 phút (:01 :16 :31 :46)  | Hôm nay (T-0), kèm Meta theo quốc gia                                           |
 | `delivery-today-check` | 15 phút (:03 :18 :33 :48)  | Sửa job `delivery-today` bị hỏng, trước khi bên ngoài đọc API lúc :05           |
 | `delivery-hot`         | 1 giờ, phút :05            | Hôm qua mỗi tick; T-2 tới T-7 mỗi 4 giờ; theo quốc gia mỗi tick                 |
-| `mmp-today`            | 15 phút (:03 :18 :33 :48)  | Cohort Adjust hôm nay, tổng và theo quốc gia; tick đầu giờ đọc tổng T-7 tới T-0 |
+| `mmp-today`            | 15 phút (:03 :18 :33 :48)  | Cohort Adjust hôm nay, tổng rồi theo quốc gia; tick đầu giờ thêm T-7 tới T-1    |
 | `mmp-hot`              | 1 giờ, phút :08            | SKAN (iOS) và Cohort Adjust theo quốc gia, T-7 tới T-0                          |
 | `delivery-stabilize`   | 4 giờ (03:35, 07:35, …)    | Kéo lại T-8 tới T-30 để bắt các điều chỉnh muộn của Ad Platform                 |
 | `structure-sync`       | 1 giờ, phút :20            | Cấu trúc Campaign, Ad, Platform Media, thumbnail                                |
@@ -239,8 +239,8 @@ vài phút để không cùng bắt đầu một lúc; `syncSchedulers` dời sc
 vừa được bật theo dõi được kéo ngay cấu trúc và số hôm nay, không chờ tick kế tiếp.
 
 **Adjust kéo theo nhóm app.** Một job Adjust đọc cả một nhóm app trong một call Report Service (`app_token__in`). Cỡ
-nhóm theo ngân sách app-ngày của từng loại, đo thực tế với Adjust: Cohort 80 app-ngày (50 app cho hôm nay, 10 app cho
-T-7 tới T-0, 1 app cho 53 ngày của Cohort Maturity), SKAN 96 app-ngày, tối đa 50 app mỗi call; theo quốc gia 8
+nhóm theo ngân sách app-ngày của từng loại, đo thực tế với Adjust: Cohort 80 app-ngày (50 app cho hôm nay, 11 app cho
+T-7 tới T-1, 1 app cho 53 ngày của Cohort Maturity), SKAN 96 app-ngày, tối đa 50 app mỗi call; theo quốc gia 8
 app-ngày, tức vẫn một app mỗi call, và khoảng ngày theo quốc gia được chia lát 7 ngày
 ([research](research/2026-12-23-adjust-multi-app-report.md)). Response được cắt lại thành một Raw Payload cho mỗi
 app và mỗi ngày, nên data-core nhận đúng như trước. Adjust từ chối cả nhóm thì nhóm được chia đôi cho tới khi tìm ra app
@@ -255,7 +255,8 @@ publish payload rỗng cho chúng. App quay về không có row nào từ call n
 `structure-sync` 1,440) và Adjust 10,415 (`mmp-today` 1,128, `mmp-hot` 6,864, `cohort-maturity` 2,423). Trước ADR 0017
 là 59,817, trong đó Adjust 36,777 ([research](research/2026-12-23-measured-daily-pull-counts.md)). Số đo này có trước
 khi số theo quốc gia của hôm nay chuyển sang mỗi 15 phút; việc đó thêm khoảng 1,440 call Meta và 3,456 call Adjust mỗi
-ngày. `delivery-today-check` chỉ chạy lại job hỏng nên bình thường không thêm pull.
+ngày. Tick đầu giờ của `mmp-today` kéo hôm nay riêng, trước T-7 tới T-1, thêm 72 call Adjust mỗi ngày.
+`delivery-today-check` chỉ chạy lại job hỏng nên bình thường không thêm pull.
 
 **Ad Account nào được xếp lịch?** Chỉ account thoả cả ba điều kiện: admin đã bật theo dõi (`is_tracked`), credential còn
 `active`, và nền tảng không báo account đã ngừng hoạt động (`platform_status <> 'inactive'`).

@@ -26,10 +26,9 @@ export interface LaneInput {
 
 export function laneOf(input: LaneInput, nowMs: number): PullLane {
   if (BULK_QUEUES.has(input.queue)) return "bulk";
-  // mmp-today reads T-7..T-0 once an hour in the same call as today: holding that call back would hold today too. Its
-  // by-country pulls carry far more rows, so they wait behind the cohort.
-  if (input.queue === "mmp-today") return input.kind === "cohort" ? "fresh" : "recent";
   const age = daysBetween(input.date, reportingDateOf(nowMs));
+  // Only today's total is fresh on mmp-today: by country carries far more rows, and T-7..T-1 are pulls of their own.
+  if (input.queue === "mmp-today") return input.kind === "cohort" && age <= 0 ? "fresh" : "recent";
   if (input.queue === "delivery-today" && input.kind === "delivery") return "fresh";
   if (input.queue === "delivery-hot" && input.kind === "delivery") {
     if (age <= 0) return "fresh";

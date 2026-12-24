@@ -166,7 +166,7 @@ describeRedis("adjust pullers on Redis", () => {
     await cleanup(h);
   }, 40_000);
 
-  it("the first mmp-today run of an hour reads T-7..T-0 in one call and today by country in one", async () => {
+  it("the first mmp-today run of an hour reads today, today by country and T-7..T-1 in a call each", async () => {
     const h = harness();
     const queue = h.runtime.queue("mmp-today");
     const tick = await queue.add("tick", { queue: "mmp-today" });
@@ -184,7 +184,7 @@ describeRedis("adjust pullers on Redis", () => {
     expect(new Set(country.map((message) => message.reporting_date))).toEqual(new Set(["2026-12-13"]));
     expect(ingested).toHaveLength(8 * 4 + 2);
     expect(ingested.some((message) => message.kind === "skan")).toBe(false);
-    expect(h.fetchMock).toHaveBeenCalledTimes(2);
+    expect(h.fetchMock).toHaveBeenCalledTimes(3);
     expect(await h.runtime.redis.xlen(h.eventsStream)).toBe(0);
     await cleanup(h);
   }, 40_000);
