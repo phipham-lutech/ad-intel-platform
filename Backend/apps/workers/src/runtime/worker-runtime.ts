@@ -76,7 +76,10 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions = {}): WorkerR
     ...(prefix === undefined ? {} : { prefix }),
     ...(options.backoffBaseMs === undefined ? {} : { backoffBaseMs: options.backoffBaseMs }),
     ...(options.closeGraceMs === undefined ? {} : { closeGraceMs: options.closeGraceMs }),
-    everyMs: { "delivery-today": env.DELIVERY_TODAY_EVERY_MS },
+    everyMs: {
+      "delivery-today": env.DELIVERY_TODAY_EVERY_MS,
+      "delivery-today-check": env.DELIVERY_TODAY_EVERY_MS,
+    },
   });
   const deadLetters = new DeadLetterQueue(redis, prefix === undefined ? {} : { prefix });
   const ingest = new IngestPipeline(

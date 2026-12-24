@@ -28,7 +28,7 @@ async function spendUntilRefused(takeToken: () => Promise<void>): Promise<number
   }
 }
 
-describeRedis("backfill token bucket share", () => {
+describeRedis("token bucket shares of one Ad Account", () => {
   jest.setTimeout(30_000);
 
   let runtime: WorkerRuntime;
@@ -48,13 +48,18 @@ describeRedis("backfill token bucket share", () => {
     const spend: PullHandler<number> = (_data, context) => spendUntilRefused(() => context.takeToken());
     runtime.startPullWorker("backfill", spend);
     runtime.startPullWorker("delivery-hot", spend);
+    runtime.startPullWorker("delivery-today", spend);
   }
 
   afterEach(async () => {
     await runtime.close();
   });
 
-  async function pull(queue: "backfill" | "delivery-hot", accountId: string, date: string): Promise<number> {
+  async function pull(
+    queue: "backfill" | "delivery-hot" | "delivery-today",
+    accountId: string,
+    date: string,
+  ): Promise<number> {
     const job = await runtime.queue(queue).add("pull", { platform: "meta", accountId, date, kind: "delivery" });
     return waitFor(async () => {
       const state = await job.getState();
@@ -76,12 +81,20 @@ describeRedis("backfill token bucket share", () => {
     expect(await pull("backfill", account, "2026-12-01")).toBe(2);
   });
 
-  it("leaves the other 80% to the hot tier of the same Ad Account", async () => {
+  it("leaves the other 80% to today's pull of the same Ad Account", async () => {
     boot();
     const account = uniqueName("act");
     await pull("backfill", account, "2026-12-01");
 
-    expect(await pull("delivery-hot", account, "2026-12-13")).toBe(8);
+    expect(await pull("delivery-today", account, "2026-12-13")).toBe(8);
+  });
+
+  it("keeps 40% of the bucket for delivery-today when delivery-hot has spent all it may", async () => {
+    boot();
+    const account = uniqueName("act");
+
+    expect(await pull("delivery-hot", account, "2026-12-12")).toBe(6);
+    expect(await pull("delivery-today", account, "2026-12-13")).toBe(4);
   });
 
   it("takes the share from BACKFILL_BUCKET_SHARE", async () => {

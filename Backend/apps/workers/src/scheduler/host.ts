@@ -4,6 +4,8 @@ import { BullJobSink } from "./bull-job-sink";
 import { loadSchedulerConfig, type SchedulerConfig } from "./config";
 import { PgSchedulerStore } from "./pg-store";
 import { createScheduler, type Scheduler } from "./scheduler";
+import { todayCheckHandlers } from "./today-check";
+import { BullTodayJobs, TODAY_CHECK_QUEUE } from "./today-jobs";
 import { startTrackedAccountListener, type TrackedListener } from "./tracked-listener";
 
 import type { AccountDiscoverySources } from "./discovery";
@@ -30,9 +32,9 @@ export interface SchedulerHost {
 
 // Queues that only the scheduler serves (gap recovery, its frequent check of today, account discovery, the nightly
 // reconciliation and the reconcile requests from Data Health): nothing else listens on them, so the host starts their
-// worker. The tier queues (delivery-hot, delivery-stabilize, structure-sync) and backfill also carry the pull jobs of
-// the pullers, and a queue has one worker, so the pullers start those with
-// `scheduler.queueHandlers(queue, pullHandlers)` (ING-003..005).
+// worker, and that of delivery-today-check with them. The tier queues (delivery-hot, delivery-stabilize,
+// structure-sync) and backfill also carry the pull jobs of the pullers, and a queue has one worker, so the pullers
+// start those with `scheduler.queueHandlers(queue, pullHandlers)` (ING-003..005).
 const SCHEDULER_ONLY_QUEUES = [
   "gap-recovery",
   "gap-today",
@@ -58,9 +60,19 @@ export function createSchedulerHost(runtime: SchedulerRuntime, options: Schedule
     pool = new Pool({ connectionString: url });
     store = new PgSchedulerStore(pool);
   }
+  const sink = new BullJobSink((name) => runtime.queue(name));
+  const warn = options.warn ?? (() => undefined);
+  const todayCheck = todayCheckHandlers({
+    store,
+    sink,
+    jobs: new BullTodayJobs((name) => runtime.queue(name)),
+    everyMs: config.deliveryTodayEveryMs,
+    now: options.now ?? Date.now,
+    warn,
+  });
   const scheduler = createScheduler({
     store,
-    sink: new BullJobSink((name) => runtime.queue(name)),
+    sink,
     config,
     ...(options.sources === undefined ? {} : { sources: options.sources }),
     ...(options.now === undefined ? {} : { now: options.now }),
@@ -74,12 +86,13 @@ export function createSchedulerHost(runtime: SchedulerRuntime, options: Schedule
         listener = startTrackedAccountListener({
           newClient: () => new Client({ connectionString: url }),
           onTracked: (adAccountId) => scheduler.runAccountTracked(adAccountId),
-          warn: options.warn ?? (() => undefined),
+          warn,
         });
       }
-      return Promise.resolve(
-        SCHEDULER_ONLY_QUEUES.map((name) => runtime.startQueueWorker(name, scheduler.queueHandlers(name))),
-      );
+      return Promise.resolve([
+        ...SCHEDULER_ONLY_QUEUES.map((name) => runtime.startQueueWorker(name, scheduler.queueHandlers(name))),
+        runtime.startQueueWorker(TODAY_CHECK_QUEUE, todayCheck),
+      ]);
     },
     close: async () => {
       await listener?.close();

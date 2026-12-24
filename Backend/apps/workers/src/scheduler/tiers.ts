@@ -13,18 +13,10 @@ const FOUR_HOURS_MS = 4 * HOUR_MS;
 // hours falls in the first hour of them.
 export const HOT_TICK_MS = HOUR_MS;
 
-// By-country is an aggregate that moves slower than the hourly rows, so it is pulled once an hour: on the first
-// delivery-today tick of each hour (its interval is configurable, hence `todayTickMs`), on every hourly hot tick,
-// and on every stabilization tick. `scheduledMs` is the slot the tick was due for and `ranMs` when it ran (see
-// opensWindow); a tick that started late still counts as the first of its hour.
-export function tierCarriesCountry(
-  queue: TierQueue,
-  scheduledMs: number,
-  todayTickMs: number,
-  ranMs: number = scheduledMs,
-): boolean {
-  if (queue === "delivery-today") return opensWindow(scheduledMs, ranMs, HOUR_MS, todayTickMs);
-  return queue === "delivery-hot" || queue === "delivery-stabilize";
+// Every delivery tick also pulls its days by country, today's included: one short call per Ad Account, queued after all
+// the delivery pulls of the tick.
+export function tierCarriesCountry(queue: TierQueue): boolean {
+  return queue !== "structure-sync";
 }
 
 // Today comes first. A tier pulls the freshest day for every account before it pulls the older ones, and the by-country

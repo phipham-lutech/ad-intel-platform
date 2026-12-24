@@ -210,26 +210,27 @@ sequenceDiagram
 `workers` chạy nhiều **queue** BullMQ, mỗi queue một nhịp. Định nghĩa ở
 [queue-registry.ts](../Backend/apps/workers/src/runtime/queue-registry.ts).
 
-| Queue                | Nhịp                       | Việc                                                                 |
-| -------------------- | -------------------------- | -------------------------------------------------------------------- |
-| `fx-daily`           | 00:05 hằng ngày            | Lấy tỷ giá, quy ra USD                                               |
-| `delivery-today`     | 15 phút (:01 :16 :31 :46)  | Hôm nay (T-0); tick đầu giờ kèm Meta theo quốc gia                   |
-| `delivery-hot`       | 1 giờ, phút :05            | Hôm qua mỗi tick; T-2 tới T-7 mỗi 4 giờ; theo quốc gia mỗi tick      |
-| `mmp-today`          | 15 phút (:03 :18 :33 :48)  | Cohort Adjust hôm nay; tick đầu giờ đọc T-7 tới T-0 trong cùng call  |
-| `mmp-hot`            | 1 giờ, phút :08            | SKAN (iOS) và Cohort Adjust theo quốc gia, T-7 tới T-0               |
-| `delivery-stabilize` | 4 giờ (03:35, 07:35, …)    | Kéo lại T-8 tới T-30 để bắt các điều chỉnh muộn của Ad Platform      |
-| `structure-sync`     | 1 giờ, phút :20            | Cấu trúc Campaign, Ad, Platform Media, thumbnail                     |
-| `cohort-maturity`    | 02:00 hằng ngày            | Adjust cho các Cohort chưa Finalized (T-8 tới D_max)                 |
-| `gap-recovery`       | 30 phút (:10 :40)          | Tìm giờ thiếu dữ liệu, đẩy job chạy bù                               |
-| `gap-today`          | 5 phút (:04 :09 :14 …)     | Soát riêng hôm nay và hôm qua, kéo lại ngay giờ thiếu hoặc dở dang   |
-| `account-discovery`  | 1 ngày                     | Tìm Ad Account đang có Spend mà chưa được theo dõi                   |
-| `reconciliation`     | 03:00 hằng ngày            | Đối soát số liệu với nguồn                                           |
-| `reconcile-requests` | 1 phút                     | Nút "Đồng bộ ngay" ở Data Health: kéo hôm nay trước, rồi T-1 tới T-7 |
-| `enrichment-sync`    | 15 phút (:07 :22 :37 :52)  | Kéo Creative Attribute và video facts từ Ads Management (ưu tiên)    |
-| `ai-attributes`      | 5 phút một nhịp            | AI gắn Attribute cho Creative thiếu, dừng khi hết ngân sách ngày     |
-| `video-facts`        | 5 phút                     | Video Meta chưa có facts từ Ads Management: AI tự trích (proxy 480p) |
-| `ai-insights`        | Sau Evaluation hằng ngày   | AI diễn giải Lift thành Insight                                      |
-| `backfill`           | Khi kết nối Ad Account mới | 60 ngày lịch sử, ưu tiên thấp nhất                                   |
+| Queue                  | Nhịp                       | Việc                                                                            |
+| ---------------------- | -------------------------- | ------------------------------------------------------------------------------- |
+| `fx-daily`             | 00:05 hằng ngày            | Lấy tỷ giá, quy ra USD                                                          |
+| `delivery-today`       | 15 phút (:01 :16 :31 :46)  | Hôm nay (T-0), kèm Meta theo quốc gia                                           |
+| `delivery-today-check` | 15 phút (:03 :18 :33 :48)  | Sửa job `delivery-today` bị hỏng, trước khi bên ngoài đọc API lúc :05           |
+| `delivery-hot`         | 1 giờ, phút :05            | Hôm qua mỗi tick; T-2 tới T-7 mỗi 4 giờ; theo quốc gia mỗi tick                 |
+| `mmp-today`            | 15 phút (:03 :18 :33 :48)  | Cohort Adjust hôm nay, tổng và theo quốc gia; tick đầu giờ đọc tổng T-7 tới T-0 |
+| `mmp-hot`              | 1 giờ, phút :08            | SKAN (iOS) và Cohort Adjust theo quốc gia, T-7 tới T-0                          |
+| `delivery-stabilize`   | 4 giờ (03:35, 07:35, …)    | Kéo lại T-8 tới T-30 để bắt các điều chỉnh muộn của Ad Platform                 |
+| `structure-sync`       | 1 giờ, phút :20            | Cấu trúc Campaign, Ad, Platform Media, thumbnail                                |
+| `cohort-maturity`      | 02:00 hằng ngày            | Adjust cho các Cohort chưa Finalized (T-8 tới D_max)                            |
+| `gap-recovery`         | 30 phút (:10 :40)          | Tìm giờ thiếu dữ liệu, đẩy job chạy bù                                          |
+| `gap-today`            | 5 phút (:04 :09 :14 …)     | Soát riêng hôm nay và hôm qua, kéo lại ngay giờ thiếu hoặc dở dang              |
+| `account-discovery`    | 1 ngày                     | Tìm Ad Account đang có Spend mà chưa được theo dõi                              |
+| `reconciliation`       | 03:00 hằng ngày            | Đối soát số liệu với nguồn                                                      |
+| `reconcile-requests`   | 1 phút                     | Nút "Đồng bộ ngay" ở Data Health: kéo hôm nay trước, rồi T-1 tới T-7            |
+| `enrichment-sync`      | 15 phút (:07 :22 :37 :52)  | Kéo Creative Attribute và video facts từ Ads Management (ưu tiên)               |
+| `ai-attributes`        | 5 phút một nhịp            | AI gắn Attribute cho Creative thiếu, dừng khi hết ngân sách ngày                |
+| `video-facts`          | 5 phút                     | Video Meta chưa có facts từ Ads Management: AI tự trích (proxy 480p)            |
+| `ai-insights`          | Sau Evaluation hằng ngày   | AI diễn giải Lift thành Insight                                                 |
+| `backfill`             | Khi kết nối Ad Account mới | 60 ngày lịch sử, ưu tiên thấp nhất                                              |
 
 Nhịp đi theo **tuổi của ngày**, không theo queue: T-0 mỗi 15 phút, T-1 mỗi giờ, T-2 tới T-7 mỗi 4 giờ (Cohort Adjust
 T-1 tới T-7 mỗi giờ), T-8 tới T-30 mỗi 4 giờ ([ADR 0017](adr/0017-pull-cadence-by-day-age-and-adjust-app-groups.md)).
@@ -252,7 +253,9 @@ publish payload rỗng cho chúng. App quay về không có row nào từ call n
 **Bao nhiêu pull mỗi ngày?** Với DB local (60 Ad Account, 285 Adjust app), chạy planner thật qua 24 giờ mô phỏng ra
 33,935 pull mỗi ngày: delivery 23,520 (`delivery-today` 6,240, `delivery-hot` 4,800, `delivery-stabilize` 11,040,
 `structure-sync` 1,440) và Adjust 10,415 (`mmp-today` 1,128, `mmp-hot` 6,864, `cohort-maturity` 2,423). Trước ADR 0017
-là 59,817, trong đó Adjust 36,777 ([research](research/2026-12-23-measured-daily-pull-counts.md)).
+là 59,817, trong đó Adjust 36,777 ([research](research/2026-12-23-measured-daily-pull-counts.md)). Số đo này có trước
+khi số theo quốc gia của hôm nay chuyển sang mỗi 15 phút; việc đó thêm khoảng 1,440 call Meta và 3,456 call Adjust mỗi
+ngày. `delivery-today-check` chỉ chạy lại job hỏng nên bình thường không thêm pull.
 
 **Ad Account nào được xếp lịch?** Chỉ account thoả cả ba điều kiện: admin đã bật theo dõi (`is_tracked`), credential còn
 `active`, và nền tảng không báo account đã ngừng hoạt động (`platform_status <> 'inactive'`).
@@ -267,11 +270,12 @@ là 59,817, trong đó Adjust 36,777 ([research](research/2026-12-23-measured-da
 - **Xoá kết nối** xoá secret và gỡ credential khỏi các Ad Account; account, dữ liệu và cờ `is_tracked` được giữ, credential
   sau này liệt kê lại account đó thì account chạy tiếp. Ads Management không còn credential nào thì env được dùng lại.
 
-**Thứ tự trong một tick:** T-0 có queue riêng (`delivery-today`, `mmp-today`), nên không ngày cũ hay backfill nào
-chặn được số hôm nay. Trong một queue, tick vẫn kéo ngày mới nhất của mọi account trước rồi mới tới các ngày cũ hơn,
-và số liệu theo quốc gia (tổng hợp) kéo sau cùng. Mỗi job mang priority BullMQ (ngày càng mới, số càng nhỏ) nên ngày
-mới nhất vẫn đi trước dù hàng đợi còn tồn từ tick trước. Số job chạy song song mỗi queue là `WORKER_CONCURRENCY` (mặc
-định 16, tối đa 256).
+**Thứ tự trong một tick:** T-0 có queue riêng (`delivery-today`, `mmp-today`), nên không ngày cũ hay backfill nào chặn
+được số hôm nay. Các queue delivery dùng chung token của mỗi Ad Account, nên `delivery-hot`, `delivery-stabilize` và
+`structure-sync` luôn chừa lại 40% cho `delivery-today`. Trong một queue, tick vẫn kéo ngày mới nhất của mọi account
+trước rồi mới tới các ngày cũ hơn, và số liệu theo quốc gia (tổng hợp) kéo sau cùng. Mỗi job mang priority BullMQ (ngày
+càng mới, số càng nhỏ) nên ngày mới nhất vẫn đi trước dù hàng đợi còn tồn từ tick trước. Số job chạy song song mỗi queue
+là `WORKER_CONCURRENCY` (mặc định 16, tối đa 256).
 
 **Số tươi đi trước, có phanh khi data-core chậm.** Số của ngày hôm nay (T-0) được kéo mỗi 15 phút cho mọi account và
 mọi Adjust app; số cũ hơn thưa dần (hôm qua mỗi giờ, T-2 tới T-7 mỗi 4 giờ) vì chúng ít đổi. Trước khi gọi Ad

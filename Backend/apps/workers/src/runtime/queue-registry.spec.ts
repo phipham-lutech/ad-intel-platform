@@ -16,7 +16,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 describe("queue definitions (spec 8.2)", () => {
-  it("lists exactly the seventeen queues, including the reconciliation pair and mmp-today", () => {
+  it("lists exactly the queues of the workers, including the reconciliation pair and mmp-today", () => {
     expect([...QUEUE_NAMES].sort()).toEqual(
       [
         "account-discovery",
@@ -26,6 +26,7 @@ describe("queue definitions (spec 8.2)", () => {
         "cohort-maturity",
         "delivery-hot",
         "delivery-today",
+        "delivery-today-check",
         "reconcile-requests",
         "reconciliation",
         "delivery-stabilize",
@@ -49,6 +50,7 @@ describe("queue definitions (spec 8.2)", () => {
 
   it.each([
     ["fx-daily", { type: "cron", pattern: "5 0 * * *", tz: "Asia/Ho_Chi_Minh" }],
+    ["delivery-today-check", { type: "every", everyMs: 15 * MINUTE, offsetMs: 3 * MINUTE }],
     ["delivery-hot", { type: "every", everyMs: HOUR, offsetMs: 5 * MINUTE }],
     ["delivery-stabilize", { type: "every", everyMs: 4 * HOUR, offsetMs: 35 * MINUTE }],
     ["structure-sync", { type: "every", everyMs: HOUR, offsetMs: 20 * MINUTE }],
@@ -90,8 +92,18 @@ describe("queue definitions (spec 8.2)", () => {
     expect(() => backfillPullBudget(share)).toThrow(/share/);
   });
 
-  it("lets every other queue use the whole bucket without a concurrency cap", () => {
-    for (const name of QUEUE_NAMES.filter((candidate) => candidate !== "backfill")) {
+  const behindToday: readonly string[] = ["delivery-hot", "delivery-stabilize", "structure-sync"];
+
+  it("makes the older delivery days and the structure leave 40% of the bucket to delivery-today", () => {
+    for (const name of QUEUE_NAMES.filter((candidate) => behindToday.includes(candidate))) {
+      expect(pullBudget(name)).toEqual({ bucketReserveRatio: 0.4, maxConcurrency: null });
+    }
+  });
+
+  it("lets delivery-today and every other queue use the whole bucket without a concurrency cap", () => {
+    expect(pullBudget("delivery-today").bucketReserveRatio).toBe(0);
+    const others = QUEUE_NAMES.filter((candidate) => candidate !== "backfill" && !behindToday.includes(candidate));
+    for (const name of others) {
       expect(pullBudget(name)).toEqual({ bucketReserveRatio: 0, maxConcurrency: null });
     }
   });
