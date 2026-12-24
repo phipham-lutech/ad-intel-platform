@@ -2,7 +2,8 @@
 
 - Ngày: 2026-12-13
 - Trạng thái: draft v2 (đã qua builder check), chờ chủ dự án duyệt
-- Nguồn: `adintel-claude-blueprint.html` (blueprint gốc), các vòng trao đổi 2026-12-12/13
+- Nguồn: blueprint gốc `adintel-claude-blueprint.html` (đã gỡ khỏi repo, xem lại ở commit `33fd25f`), các vòng trao đổi
+  2026-12-12/13
 - Thuật ngữ: dùng đúng [GLOSSARY.md](../../GLOSSARY.md). Quyết định khó đảo ngược: [docs/adr/](../adr/)
 
 Ký hiệu: **[Đã chốt]** = chủ dự án đã quyết. **[Builder call]** = người viết spec tự quyết, có thể sửa. **[Verify]** =
