@@ -12,6 +12,7 @@ export interface TiktokPullerOptions {
   timeoutMs?: number;
   clock?: () => Date;
   maxRowsPerPayload?: number;
+  warn?: (message: string) => void;
 }
 
 // The handler to register under the `tiktok` platform of the delivery, structure and backfill queues. The stored token
@@ -26,5 +27,6 @@ export function createTiktokPuller(options: TiktokPullerOptions): PullHandler<Ti
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
     ...(options.clock === undefined ? {} : { clock: options.clock }),
     ...(options.maxRowsPerPayload === undefined ? {} : { maxRowsPerPayload: options.maxRowsPerPayload }),
+    ...(options.warn === undefined ? {} : { warn: options.warn }),
   });
 }

@@ -226,7 +226,13 @@ export function createIngestionHost(observability: WorkersObservability, source:
     encryptionKey: key,
     logger: clientLogger(observability),
   });
-  const tiktok = createTiktokPuller({ sql: tiktokSqlClientOf(pool), encryptionKey: key });
+  const tiktok = createTiktokPuller({
+    sql: tiktokSqlClientOf(pool),
+    encryptionKey: key,
+    warn: (message) => {
+      jobLogger.warn(message);
+    },
+  });
   let closeAdjust: () => Promise<void> = () => Promise.resolve();
   let evaluations: EvaluationListener | undefined;
   const startInsights = (): Worker => {

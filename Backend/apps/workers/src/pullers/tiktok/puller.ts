@@ -3,6 +3,7 @@ import { UnrecoverableError } from "bullmq";
 
 import { DEFAULT_MAX_ROWS_PER_PAYLOAD, collectDelivery, type DeliveryBatch } from "./delivery";
 import { createReader } from "./reader";
+import { withReadRetry, type RetrySleep } from "./retry";
 import { collectStructureSnapshot } from "./structure";
 import { DEFAULT_MAX_STRUCTURE_BYTES, structurePayloads } from "./structure-payloads";
 import { granularityOf, planOf, type PullPlan } from "./tiers";
@@ -21,6 +22,8 @@ export interface TiktokPullerDeps {
   clock?: () => Date;
   maxRowsPerPayload?: number;
   maxStructureBytes?: number;
+  warn?: (message: string) => void;
+  retrySleep?: RetrySleep;
 }
 
 export type TiktokPullResult =
@@ -117,7 +120,12 @@ async function pullStructure(
     hours: [0],
     hourlyUnavailable: false,
   });
-  const snapshot = await collectStructureSnapshot(read, data.accountId);
+  const retrying = withReadRetry(read, {
+    signal: context.signal,
+    ...(deps.warn === undefined ? {} : { warn: deps.warn }),
+    ...(deps.retrySleep === undefined ? {} : { sleep: deps.retrySleep }),
+  });
+  const snapshot = await collectStructureSnapshot(retrying, data.accountId);
   const results: IngestResult[] = [];
   for (const part of structurePayloads(snapshot, deps.maxStructureBytes ?? DEFAULT_MAX_STRUCTURE_BYTES)) {
     results.push(

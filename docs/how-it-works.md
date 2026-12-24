@@ -357,6 +357,10 @@ vẫn gồm phần đó. Puller bỏ các dòng này, nên Spend của chúng n�
 trả lại đủ thông tin. Nếu báo cáo cấp Campaign không đủ Spend để bù ở một giờ nào đó, lần kéo báo lỗi để chạy lại thay vì
 lưu thiếu. data-core từ chối Campaign `"0"`.
 
+**Cấu trúc TikTok thử lại từng request.** Tài khoản lớn (khoảng 200.000 Ad) cần chừng 30 phút để đọc hết cấu trúc. Khi một
+request gặp lỗi tạm (đứt mạng, quá giờ, TikTok báo lỗi hệ thống), puller thử lại đúng request đó sau 2, 10 rồi 30 giây.
+Hết ba lần mới tính là job lỗi và đọc lại từ đầu. Mỗi lần lỗi ghi một dòng log mức warn kèm mã lỗi của TikTok.
+
 ### 5.3 Gap: phát hiện và tự chữa
 
 Mỗi giờ lẽ ra phải có dữ liệu thì phải có một **Watermark** `ok`. Giờ nào thiếu là **Gap**.

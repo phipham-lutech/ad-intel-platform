@@ -88,6 +88,7 @@ function harness(
     credentials,
     watermarks,
     clock: () => NOW,
+    retrySleep: () => Promise.resolve(),
     ...(options.maxRowsPerPayload === undefined ? {} : { maxRowsPerPayload: options.maxRowsPerPayload }),
     ...(options.maxStructureBytes === undefined ? {} : { maxStructureBytes: options.maxStructureBytes }),
   });
@@ -294,6 +295,24 @@ describe("TikTok structure pull", () => {
       .filter((input) => input.part?.startsWith("ads-") === true)
       .flatMap((input) => (JSON.parse(String(input.payload)) as { ads: unknown[] }).ads);
     expect(ads).toHaveLength(3);
+  });
+
+  it("finishes in one attempt when a single request fails half way", async () => {
+    let failed = false;
+    const h = harness({
+      ...structureRoutes,
+      "file/video/ad/info/": (call) => {
+        if (!failed) {
+          failed = true;
+          return tiktokError(50000, "System error");
+        }
+        return structureRoutes["file/video/ad/info/"]?.(call) ?? success({ list: [] });
+      },
+    });
+    const result = await h.run("structure-sync", { kind: "structure" });
+    expect(result).toMatchObject({ status: "ingested", published: 1 });
+    expect(h.calls.filter((call) => call.path === "file/video/ad/info/")).toHaveLength(2);
+    expect(h.calls.filter((call) => call.path === "ad/get/")).toHaveLength(1);
   });
 
   it("does not publish an unchanged structure twice", async () => {
