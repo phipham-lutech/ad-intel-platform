@@ -64,11 +64,13 @@ export interface HeatmapRow {
 export interface Heatmap {
   slots: HeatmapSlot[];
   rows: HeatmapRow[];
+  // Ad Accounts whose campaign and ad list still waits for a sync. It says nothing about the cost of any hour.
+  structureWaiting: number;
 }
 
 export type AlertDetail =
   | { type: "anomaly"; rule: string; observed: string; baseline: string }
-  | { type: "gap"; status: GapStatus; lastSyncedAt: string | null }
+  | { type: "gap"; status: GapStatus; pull: string; lastSyncedAt: string | null }
   | { type: "ref"; entries: [string, string][] };
 
 export interface AlertRow {
@@ -154,7 +156,10 @@ export const buildHeatmap = ({ accounts, gaps, holds, freshness, now }: HeatmapI
       if (end > synced && end + SYNC_GRACE_MS <= now.getTime()) mark(account, slot.date, slot.hour, "pending");
     }
   }
+  // Only the hourly delivery pull carries the cost of an hour. The campaign and ad list and the by-country totals are
+  // read once per day and filed under hour 0, so they never colour a cell.
   for (const gap of gaps) {
+    if (gap.kind !== "delivery") continue;
     if (!index.has(slotKey(gap.reporting_date, gap.reporting_hour))) {
       olderGaps.set(gap.ad_account_id, (olderGaps.get(gap.ad_account_id) ?? 0) + 1);
     }
@@ -180,6 +185,7 @@ export const buildHeatmap = ({ accounts, gaps, holds, freshness, now }: HeatmapI
   );
   return {
     slots,
+    structureWaiting: new Set(gaps.filter((gap) => gap.kind === "structure").map((gap) => gap.ad_account_id)).size,
     rows: ordered.map((row) => ({
       account: row.account,
       cells: row.cells,
@@ -221,7 +227,7 @@ export const buildAlertRows = ({ accounts, gaps, holds, alerts }: AlertRowsInput
       platform: gap.platform,
       subject: gap.ad_account_name,
       time: slotTime(gap.reporting_date, gap.reporting_hour),
-      detail: { type: "gap", status: gap.status, lastSyncedAt: gap.last_synced_at },
+      detail: { type: "gap", status: gap.status, pull: gap.kind, lastSyncedAt: gap.last_synced_at },
       holdId: null,
     });
   }

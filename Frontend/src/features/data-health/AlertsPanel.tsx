@@ -71,6 +71,8 @@ function DetailCell({ row }: { row: AlertRow }) {
     const synced = detail.lastSyncedAt === null ? null : Date.parse(detail.lastSyncedAt);
     return (
       <span className="inline-flex items-center gap-1.5">
+        <span>{t(`detail.pull.${detail.pull}`, { defaultValue: detail.pull })}</span>
+        <span aria-hidden>·</span>
         <span>{t(detail.status === "gap_retrying" ? "detail.gapRetrying" : "detail.gapPending")}</span>
         <span className="num text-foreground-muted">
           {`· ${synced === null ? t("detail.neverSynced") : t("detail.lastSynced", { time: formatDateTime(synced) })}`}

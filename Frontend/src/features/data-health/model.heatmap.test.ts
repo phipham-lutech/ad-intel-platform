@@ -66,6 +66,28 @@ describe("buildHeatmap sync times", () => {
 });
 
 describe("buildHeatmap gap hours", () => {
+  it("leaves the hours alone when only the campaign list or the by-country totals wait", () => {
+    const daily = (kind: string): Schemas["Gap"] => ({
+      platform: "meta",
+      ad_account_id: ACCOUNT.id,
+      ad_account_name: ACCOUNT.name,
+      reporting_date: "2026-12-19",
+      reporting_hour: 0,
+      kind,
+      status: "pending",
+      last_synced_at: null,
+    });
+    const heatmap = buildHeatmap({
+      accounts: [ACCOUNT],
+      gaps: [daily("structure"), { ...daily("structure"), reporting_date: "2026-12-18" }, daily("delivery_country")],
+      holds: [],
+      freshness: [synced(at("10:20"))],
+      now: new Date(at("10:30")),
+    });
+    expect(heatmap.rows[0]).toMatchObject({ issues: 0, gapHours: 0 });
+    expect(heatmap.structureWaiting).toBe(1);
+  });
+
   it("counts the Gaps older than the heatmap window too", () => {
     const gap = (reportingDate: string): Schemas["Gap"] => ({
       platform: "meta",

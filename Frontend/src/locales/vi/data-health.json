@@ -9,8 +9,8 @@
     "enrichmentDown": "Down",
     "filter": "Lọc cảnh báo {{kind}}: {{value}}",
     "tip": {
-      "gap": "Giờ thiếu dữ liệu, đang chờ hoặc đang chạy bù",
-      "anomaly": "Số liệu lệch xa mức thường ngày, cần kiểm tra; không phải giờ thiếu dữ liệu",
+      "gap": "Giờ thiếu cost, hoặc danh sách Campaign/Ad chưa đồng bộ; đang chờ hoặc đang chạy bù",
+      "anomaly": "Giờ có số nhưng lệch xa mức thường ngày, cần kiểm tra; không phải giờ thiếu dữ liệu",
       "orphan_campaign": "Có Install trên Adjust nhưng không khớp Campaign đang theo dõi",
       "untracked_account": "Ad Account có Spend nhưng chưa được theo dõi",
       "fx_provisional": "Ngày dùng tỷ giá tạm, sẽ tự tính lại khi có tỷ giá chính thức",
@@ -51,6 +51,11 @@
   },
   "detail": {
     "anomaly": "{{rule}} · {{observed}} so với {{baseline}} ({{ratio}}×)",
+    "pull": {
+      "delivery": "Cost theo giờ",
+      "delivery_country": "Cost theo quốc gia",
+      "structure": "Danh sách Campaign/Ad"
+    },
     "gapPending": "Chờ chạy bù",
     "gapRetrying": "Đang chạy bù",
     "lastSynced": "sync cuối {{time}}",
@@ -93,8 +98,10 @@
       "ok": "ok",
       "pending": "chờ đồng bộ",
       "gap_retrying": "gap (thiếu dữ liệu)",
-      "anomaly_hold": "số liệu bất thường"
+      "anomaly_hold": "có số, cần kiểm tra",
+      "anomaly_blocked": "đang giữ, cần kiểm tra"
     },
+    "structureWaiting": "Danh sách Campaign/Ad: {{count}} Ad Account chờ đồng bộ. Cost theo giờ không bị ảnh hưởng.",
     "issuesHeader": "Số giờ cần chú ý",
     "clearTitle": "Không có giờ nào cần chú ý",
     "clearDescription": "Mọi Ad Account đang theo dõi đều đủ dữ liệu 48 giờ gần nhất"

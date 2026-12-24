@@ -311,7 +311,36 @@ describe("watermark heatmap", () => {
     expect(heatmap().querySelectorAll("[data-status='gap_retrying']")).toHaveLength(3);
     expect(heatmap().querySelectorAll("[data-status='pending']")).toHaveLength(2);
     const hold = heatmap().querySelector("[data-status='anomaly_hold']");
-    expect(hold?.textContent).toMatch(/\d{2}\/\d{2} \d+:00 · số liệu bất thường/);
+    expect(hold?.textContent).toMatch(/\d{2}\/\d{2} \d+:00 · có số, cần kiểm tra/);
+  });
+
+  it("says the campaign and ad list waits in a note and a row, and colours no hour for it", async () => {
+    const now = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+    server.use(
+      http.get(`${API}/data-health/freshness`, () => HttpResponse.json(emptyPage)),
+      http.get(`${API}/data-health/anomaly-holds`, () => HttpResponse.json(emptyPage)),
+      http.get(`${API}/data-health/gaps`, () =>
+        HttpResponse.json({
+          items: [
+            {
+              platform: "tiktok",
+              ad_account_id: "a1e70000-0000-4000-8000-0000000000aa",
+              ad_account_name: "LT TikTok 09",
+              reporting_date: now,
+              reporting_hour: 0,
+              kind: "structure",
+              status: "pending",
+              last_synced_at: null,
+            },
+          ],
+          next_cursor: null,
+        }),
+      ),
+    );
+    await mount();
+    expect(await screen.findByText(/Danh sách Campaign\/Ad: 1 Ad Account chờ đồng bộ/)).toBeInTheDocument();
+    expect(screen.getByText("Không có giờ nào cần chú ý")).toBeInTheDocument();
+    expect(await within(alertsTable()).findByText("Danh sách Campaign/Ad")).toBeInTheDocument();
   });
 
   it("shows the hours since the last sync as pending instead of ok", async () => {

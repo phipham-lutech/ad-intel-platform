@@ -6,6 +6,7 @@ import { ErrorState } from "../../components/ErrorState";
 import { Panel } from "../../components/Panel";
 import { Skeleton } from "../../components/Skeleton";
 
+import { anomalyBlockingEnabled } from "./flags";
 import { formatSlotDate } from "./model";
 
 import type { Heatmap, HeatmapStatus } from "./model";
@@ -16,8 +17,15 @@ const CELL_STYLES: Record<HeatmapStatus, string> = {
   ok: "bg-success-soft border-success/25",
   pending: "bg-neutral-badge border-border-strong",
   gap_retrying: "bg-warning border-warning",
-  anomaly_hold: "bg-destructive border-destructive",
+  // The hour has its number, so it keeps the fill of an ok hour; the ring asks for a check.
+  anomaly_hold: "bg-success-soft border-destructive ring-1 ring-inset ring-destructive",
 };
+
+// With blocking on, a flagged hour is not written until someone releases it.
+const statusKey = (status: HeatmapStatus) =>
+  status === "anomaly_hold" && anomalyBlockingEnabled()
+    ? "heatmap.status.anomaly_blocked"
+    : (`heatmap.status.${status}` as const);
 
 const LABEL_WIDTH = "w-[168px]";
 
@@ -34,7 +42,7 @@ function Legend() {
       {LEGEND.map((item) => (
         <li key={item} className="flex items-center gap-1.5 text-label font-normal text-foreground-muted">
           <span aria-hidden="true" className={cn("size-2.5 rounded-badge border", CELL_STYLES[item])} />
-          {t(`heatmap.status.${item}`)}
+          {t(statusKey(item))}
         </li>
       ))}
     </ul>
@@ -106,7 +114,7 @@ function HeatmapBody({ heatmap }: { heatmap: Heatmap }) {
                       ? t("heatmap.cell", {
                           date: formatSlotDate(slot.date),
                           hour: slot.hour,
-                          status: t(`heatmap.status.${cell}`),
+                          status: t(statusKey(cell)),
                         })
                       : "";
                     return (
@@ -161,6 +169,11 @@ export function WatermarkHeatmap({ heatmap, status, onRetry }: WatermarkHeatmapP
   return (
     <Panel title={t("heatmap.title")} actions={<Legend />} bodyClassName="px-4 py-3">
       {body}
+      {status === "ready" && heatmap !== null && heatmap.structureWaiting > 0 ? (
+        <p className="mt-3 text-caption text-foreground-muted">
+          {t("heatmap.structureWaiting", { count: heatmap.structureWaiting })}
+        </p>
+      ) : null}
     </Panel>
   );
 }

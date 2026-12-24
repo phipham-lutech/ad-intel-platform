@@ -387,8 +387,9 @@ Spend, impressions và clicks theo giờ ở mức account, rồi so với tổn
 - 75 giây sau kiểm tra lại: khớp thì gỡ cảnh báo, chưa khớp thì ghi log. Sau 3 lần kéo lại không hết lệch thì mỗi giờ
   thử một lần. Ngày cũ còn lệch được kiểm tra lại mỗi giờ, trong 14 ngày.
 
-Trên heatmap, giờ đã hết mà Ad Account chưa sync lại hiện là "chờ đồng bộ". Ô đỏ là **số liệu bất thường** (Anomaly
-Hold), không phải giờ thiếu dữ liệu.
+Trên heatmap, giờ đã hết mà Ad Account chưa sync lại hiện là "chờ đồng bộ". Ô viền đỏ "có số, cần
+kiểm tra" là Anomaly Hold: giờ đó đã có số, không phải giờ thiếu dữ liệu. Heatmap chỉ xét cost theo giờ; danh sách
+Campaign/Ad chờ đồng bộ được báo ở một dòng riêng bên dưới.
 
 ---
 
