@@ -30,7 +30,7 @@ export interface AppBundleIdsDeps {
 
 export interface AppBundleIdsResult {
   saved: number;
-  // Store IDs neither source could name: the daily Cost Export returns bundle_id null for them until someone enters the bundle ID.
+  // Store IDs neither source could name: the daily Cost Export returns bundle_id null for them until someone enters it.
   unknown: string[];
 }
 
