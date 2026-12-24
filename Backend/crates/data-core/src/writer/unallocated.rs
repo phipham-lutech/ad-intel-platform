@@ -62,6 +62,8 @@ pub(super) async fn stage_settled(
 // Takes the stored delivery of the ads the batch no longer carries off the staged unallocated row of their Campaign and
 // Reporting Hour. TikTok stops listing some ads while the Campaign keeps their Spend, so the puller counts it as
 // unallocated although the rows of those ads are still stored: without this it would be counted twice.
+// The staging table has no usable statistics, so the query fixes the order itself: the few unallocated rows are picked
+// first and updated by their row id. Left to the planner, every staged row was compared with every one of them.
 pub(super) async fn subtract_unlisted_ads(
     conn: &mut PgConnection,
     batch_id: Uuid,
@@ -71,21 +73,25 @@ pub(super) async fn subtract_unlisted_ads(
         return Ok(());
     }
     sqlx::query(
-        "WITH unlisted AS ( \
-           SELECT s.reporting_date, s.reporting_hour, s.ad_id, sum(f.spend_original) AS spend_original, \
-                  sum(f.impressions) AS impressions, sum(f.link_clicks) AS link_clicks, \
-                  sum(f.all_clicks) AS all_clicks, coalesce(sum(f.hook_views), 0) AS hook_views, \
-                  coalesce(sum(f.video_plays), 0) AS video_plays \
+        "WITH unallocated AS MATERIALIZED ( \
+           SELECT s.ctid AS row_id, s.reporting_date, s.reporting_hour, s.ad_id, s.campaign_id, \
+                  s.original_currency \
            FROM stg_fact_delivery_hourly s \
            JOIN ads rest ON rest.id = s.ad_id AND starts_with(rest.external_id, $2) \
+           WHERE s.batch_id = $1 \
+         ), \
+         unlisted AS ( \
+           SELECT s.row_id, sum(f.spend_original) AS spend_original, sum(f.impressions) AS impressions, \
+                  sum(f.link_clicks) AS link_clicks, sum(f.all_clicks) AS all_clicks, coalesce(sum(f.hook_views), 0) AS hook_views, \
+                  coalesce(sum(f.video_plays), 0) AS video_plays \
+           FROM unallocated s \
            JOIN ads a ON a.campaign_id = s.campaign_id AND a.id <> s.ad_id \
            JOIN fact_delivery_hourly f ON f.reporting_date = s.reporting_date \
             AND f.reporting_hour = s.reporting_hour AND f.ad_id = a.id AND f.original_currency = s.original_currency \
-           WHERE s.batch_id = $1 \
-             AND NOT EXISTS (SELECT 1 FROM stg_fact_delivery_hourly o WHERE o.batch_id = $1 \
+           WHERE NOT EXISTS (SELECT 1 FROM stg_fact_delivery_hourly o WHERE o.batch_id = $1 \
                   AND o.reporting_date = f.reporting_date AND o.reporting_hour = f.reporting_hour \
                   AND o.ad_id = f.ad_id) \
-           GROUP BY s.reporting_date, s.reporting_hour, s.ad_id \
+           GROUP BY s.row_id \
          ) \
          UPDATE stg_fact_delivery_hourly s SET \
            spend_original = greatest(s.spend_original - u.spend_original, 0), \
@@ -97,8 +103,7 @@ pub(super) async fn subtract_unlisted_ads(
            hook_views = greatest(s.hook_views - u.hook_views, s.hook_views * 0), \
            video_plays = greatest(s.video_plays - u.video_plays, s.video_plays * 0) \
          FROM unlisted u \
-         WHERE s.batch_id = $1 AND s.reporting_date = u.reporting_date AND s.reporting_hour = u.reporting_hour \
-           AND s.ad_id = u.ad_id",
+         WHERE s.batch_id = $1 AND s.ctid = u.row_id",
     )
     .bind(batch_id)
     .bind(UNALLOCATED_AD_PREFIX)

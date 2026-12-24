@@ -93,6 +93,7 @@ pub async fn load_history(
 // What each Reporting Hour of the batch holds once the staged rows replace the stored ones: the staged rows plus the
 // rows of the same Ad Account and hour that the batch does not carry (an earlier page of the same pull). The check
 // judges this total, so a payload split into pages is never compared page by page.
+// The replaced rows are looked up in the staging table, not in the CTE, because only the table has an index.
 pub async fn load_applied_totals(
     conn: &mut PgConnection,
     batch_id: Uuid,
@@ -113,9 +114,9 @@ pub async fn load_applied_totals(
            JOIN campaigns c ON c.id = f.campaign_id \
            WHERE c.ad_account_id = $2 \
              AND NOT EXISTS ( \
-               SELECT 1 FROM batch b \
-               WHERE b.reporting_date = f.reporting_date AND b.reporting_hour = f.reporting_hour \
-                 AND b.ad_id = f.ad_id) \
+               SELECT 1 FROM stg_fact_delivery_hourly b \
+               WHERE b.batch_id = $1 AND b.ad_id = f.ad_id \
+                 AND b.reporting_date = f.reporting_date AND b.reporting_hour = f.reporting_hour) \
          ), \
          merged AS ( \
            SELECT reporting_date, reporting_hour, spend_usd, link_clicks, ct, vt FROM batch \
