@@ -6,7 +6,14 @@ import { DataTable } from "../../components/DataTable";
 import { EmptyState } from "../../components/EmptyState";
 import { Panel } from "../../components/Panel";
 
-import { formatDateTime, formatLag, formatSlotDate, sortFreshnessRows, summarizeFreshness } from "./model";
+import {
+  formatDateTime,
+  formatLag,
+  formatSlotDate,
+  needsAttention,
+  sortFreshnessRows,
+  summarizeFreshness,
+} from "./model";
 
 import type { DataTableColumn, DataTableSort } from "../../components/DataTable";
 import type { FreshnessRow, FreshnessSort, FreshnessSortColumn, FreshnessState } from "./model";
@@ -18,7 +25,7 @@ const STATE_DOT: Record<FreshnessState, string> = {
   none: "bg-neutral-badge border border-border-strong",
 };
 
-const SORT_COLUMNS: readonly FreshnessSortColumn[] = ["name", "latest", "synced", "lag", "state"];
+const SORT_COLUMNS: readonly FreshnessSortColumn[] = ["name", "latest", "synced", "lag", "gaps", "state"];
 
 const toFreshnessSort = (sort: DataTableSort | null): FreshnessSort | null => {
   const columnId = SORT_COLUMNS.find((candidate) => candidate === sort?.columnId);
@@ -34,19 +41,10 @@ interface FreshnessPanelProps {
 function Summary({ rows }: { rows: readonly FreshnessRow[] }) {
   const { t } = useTranslation("data-health");
   const summary = summarizeFreshness(rows);
-  const worst = summary.worst;
-  const units = { hour: t("freshness.unit.hour"), minute: t("freshness.unit.minute") };
   const items = [
     {
       label: t("freshness.summary.latestSync"),
       value: summary.latestSyncMs === null ? "—" : formatDateTime(summary.latestSyncMs),
-    },
-    {
-      label: t("freshness.summary.worstLag"),
-      value:
-        worst === null || worst.dataLagMs === null
-          ? "—"
-          : t("freshness.summary.worstLagValue", { lag: formatLag(worst.dataLagMs, units), name: worst.name }),
     },
     {
       label: t("freshness.summary.onTime"),
@@ -54,7 +52,7 @@ function Summary({ rows }: { rows: readonly FreshnessRow[] }) {
     },
   ];
   return (
-    <dl className="grid gap-x-6 gap-y-2 text-table sm:grid-cols-3">
+    <dl className="grid gap-x-6 gap-y-2 text-table sm:grid-cols-2">
       {items.map((item) => (
         <div key={item.label} className="min-w-0">
           <dt className="text-label font-normal text-foreground-muted">{item.label}</dt>
@@ -73,9 +71,9 @@ export function FreshnessPanel({ rows, status, onRetry }: FreshnessPanelProps) {
   const units = { hour: t("freshness.unit.hour"), minute: t("freshness.unit.minute") };
 
   const sorted = useMemo(() => {
-    if (rows === null) return [];
+    const listed = (rows ?? []).filter(needsAttention);
     const active = toFreshnessSort(sort);
-    return active ? sortFreshnessRows(rows, active) : rows;
+    return active ? sortFreshnessRows(listed, active) : listed;
   }, [rows, sort]);
 
   const columns: DataTableColumn<FreshnessRow>[] = [
@@ -128,6 +126,17 @@ export function FreshnessPanel({ rows, status, onRetry }: FreshnessPanelProps) {
       ),
     },
     {
+      id: "gaps",
+      header: t("freshness.columns.gaps"),
+      sortable: true,
+      align: "right",
+      cell: (row) => (
+        <span className="num whitespace-nowrap">
+          {row.gapHours === 0 ? "—" : t("freshness.gapHours", { count: row.gapHours })}
+        </span>
+      ),
+    },
+    {
       id: "state",
       header: t("freshness.columns.state"),
       sortable: true,
@@ -174,6 +183,7 @@ export function FreshnessPanel({ rows, status, onRetry }: FreshnessPanelProps) {
         caption={t("freshness.caption")}
         columns={columns}
         rows={sorted}
+        emptyState={<EmptyState title={t("freshness.clearTitle")} description={t("freshness.clearDescription")} />}
         getRowId={(row) => row.id}
         status={status === "loading" || rows === null ? "loading" : "ready"}
         skeletonRows={4}

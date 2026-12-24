@@ -56,6 +56,9 @@ export interface HeatmapRow {
   account: AccountRef;
   cells: HeatmapStatus[];
   issues: number;
+  // Hours without data, including the listed Gaps older than the heatmap window. A held hour has data, so it is only
+  // an issue.
+  gapHours: number;
 }
 
 export interface Heatmap {
@@ -120,6 +123,7 @@ export const buildHeatmap = ({ accounts, gaps, holds, freshness, now }: HeatmapI
   const slots = slotsEndingAt(now);
   const index = new Map(slots.map((slot, position) => [slotKey(slot.date, slot.hour), position]));
   const rows = new Map<string, { account: AccountRef; cells: HeatmapStatus[] }>();
+  const olderGaps = new Map<string, number>();
   const ensure = (account: AccountRef): { account: AccountRef; cells: HeatmapStatus[] } => {
     const existing = rows.get(account.id);
     if (existing) return existing;
@@ -151,6 +155,9 @@ export const buildHeatmap = ({ accounts, gaps, holds, freshness, now }: HeatmapI
     }
   }
   for (const gap of gaps) {
+    if (!index.has(slotKey(gap.reporting_date, gap.reporting_hour))) {
+      olderGaps.set(gap.ad_account_id, (olderGaps.get(gap.ad_account_id) ?? 0) + 1);
+    }
     mark(
       { id: gap.ad_account_id, name: gap.ad_account_name, platform: gap.platform },
       gap.reporting_date,
@@ -177,6 +184,9 @@ export const buildHeatmap = ({ accounts, gaps, holds, freshness, now }: HeatmapI
       account: row.account,
       cells: row.cells,
       issues: row.cells.filter((status) => status !== "ok").length,
+      gapHours:
+        row.cells.filter((status) => status === "pending" || status === "gap_retrying").length +
+        (olderGaps.get(row.account.id) ?? 0),
     })),
   };
 };
@@ -314,9 +324,10 @@ export interface FreshnessRow {
   dataLagMs: number | null;
   syncedAt: number | null;
   state: FreshnessState;
+  gapHours: number;
 }
 
-export type FreshnessSortColumn = "name" | "latest" | "synced" | "lag" | "state";
+export type FreshnessSortColumn = "name" | "latest" | "synced" | "lag" | "gaps" | "state";
 
 export interface FreshnessSort {
   columnId: FreshnessSortColumn;
@@ -331,7 +342,11 @@ export const freshnessStateOf = (syncedAt: number | null, now: number): Freshnes
   return "stale";
 };
 
-export const buildFreshnessRows = (items: readonly Schemas["Freshness"][], now: number): FreshnessRow[] => {
+export const buildFreshnessRows = (
+  items: readonly Schemas["Freshness"][],
+  now: number,
+  gapHours: ReadonlyMap<string, number> = new Map(),
+): FreshnessRow[] => {
   const rows = items.map((item): FreshnessRow => {
     const dataEnd =
       item.latest_ok_date !== null && item.latest_ok_hour !== null
@@ -347,28 +362,36 @@ export const buildFreshnessRows = (items: readonly Schemas["Freshness"][], now: 
       dataLagMs: dataEnd === null ? null : Math.max(0, now - dataEnd),
       syncedAt,
       state: freshnessStateOf(syncedAt, now),
+      gapHours: gapHours.get(item.ad_account_id) ?? 0,
     };
   });
   return rows.sort((a, b) => (b.dataLagMs ?? Number.POSITIVE_INFINITY) - (a.dataLagMs ?? Number.POSITIVE_INFINITY));
 };
 
+// An inactive Ad Account is not pulled any more, so it is never late; it only counts while one of its hours is a Gap.
+export const awaitedFreshness = (
+  items: readonly Schemas["Freshness"][],
+  accounts: readonly Schemas["AdAccount"][],
+  gapHours: ReadonlyMap<string, number>,
+): Schemas["Freshness"][] => {
+  const inactive = new Set(
+    accounts.filter((account) => account.platform_status === "inactive").map((account) => account.id),
+  );
+  return items.filter((item) => !inactive.has(item.ad_account_id) || (gapHours.get(item.ad_account_id) ?? 0) > 0);
+};
+
+export const needsAttention = (row: FreshnessRow): boolean => row.state !== "fresh" || row.gapHours > 0;
+
 export interface FreshnessSummary {
   latestSyncMs: number | null;
-  worst: FreshnessRow | null;
   onTime: number;
   total: number;
 }
 
 export const summarizeFreshness = (rows: readonly FreshnessRow[]): FreshnessSummary => {
   const synced = rows.flatMap((row) => (row.syncedAt === null ? [] : [row.syncedAt]));
-  const lagged = rows.filter((row) => row.dataLagMs !== null);
-  const worst = lagged.reduce<FreshnessRow | null>(
-    (current, row) => (current === null || (row.dataLagMs ?? 0) > (current.dataLagMs ?? 0) ? row : current),
-    null,
-  );
   return {
     latestSyncMs: synced.length === 0 ? null : Math.max(...synced),
-    worst,
     onTime: rows.filter((row) => row.state === "fresh").length,
     total: rows.length,
   };
@@ -395,6 +418,8 @@ export const sortFreshnessRows = (rows: readonly FreshnessRow[], sort: Freshness
         return compareNullable(a.syncedAt, b.syncedAt);
       case "lag":
         return compareNullable(a.dataLagMs, b.dataLagMs);
+      case "gaps":
+        return a.gapHours - b.gapHours;
       case "state":
         return STATE_RANK[a.state] - STATE_RANK[b.state];
     }

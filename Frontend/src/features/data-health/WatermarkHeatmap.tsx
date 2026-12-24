@@ -149,7 +149,15 @@ export function WatermarkHeatmap({ heatmap, status, onRetry }: WatermarkHeatmapP
     );
   } else if (heatmap.rows.length === 0) {
     body = <EmptyState title={t("heatmap.emptyTitle")} description={t("heatmap.emptyDescription")} />;
-  } else body = <HeatmapBody heatmap={heatmap} />;
+  } else {
+    const rows = heatmap.rows.filter((row) => row.issues > 0);
+    body =
+      rows.length === 0 ? (
+        <EmptyState title={t("heatmap.clearTitle")} description={t("heatmap.clearDescription")} />
+      ) : (
+        <HeatmapBody heatmap={{ ...heatmap, rows }} />
+      );
+  }
   return (
     <Panel title={t("heatmap.title")} actions={<Legend />} bodyClassName="px-4 py-3">
       {body}

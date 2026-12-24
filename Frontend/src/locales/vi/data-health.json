@@ -82,7 +82,7 @@
   },
   "heatmap": {
     "title": "Watermark theo giờ",
-    "caption": "Trạng thái Watermark 48 giờ gần nhất theo Ad Account",
+    "caption": "Trạng thái Watermark 48 giờ gần nhất của Ad Account còn giờ cần chú ý",
     "account": "Ad Account",
     "legendLabel": "Chú giải trạng thái Watermark",
     "cell": "{{date}} {{hour}}:00 · {{status}}",
@@ -95,20 +95,20 @@
       "gap_retrying": "gap (thiếu dữ liệu)",
       "anomaly_hold": "số liệu bất thường"
     },
-    "issuesHeader": "Số giờ cần chú ý"
+    "issuesHeader": "Số giờ cần chú ý",
+    "clearTitle": "Không có giờ nào cần chú ý",
+    "clearDescription": "Mọi Ad Account đang theo dõi đều đủ dữ liệu 48 giờ gần nhất"
   },
   "errorTitle": "Không tải được dữ liệu",
   "freshness": {
-    "title": "Tiến độ đồng bộ theo Ad Account",
-    "caption": "Giờ dữ liệu mới nhất và thời điểm đồng bộ gần nhất của từng Ad Account đang theo dõi",
+    "title": "Ad Account đang trễ hoặc còn gap",
+    "caption": "Ad Account đồng bộ trễ hoặc còn giờ chưa có dữ liệu trong 7 ngày gần nhất",
     "loading": "Đang tải tiến độ đồng bộ…",
     "retry": "Thử lại",
     "emptyTitle": "Chưa có Ad Account được theo dõi",
     "emptyDescription": "Kết nối và bật theo dõi Ad Account để xem tiến độ đồng bộ",
     "summary": {
       "latestSync": "Đồng bộ gần nhất",
-      "worstLag": "Trễ nhất",
-      "worstLagValue": "{{lag}} · {{name}}",
       "onTime": "Đúng hạn",
       "onTimeValue": "{{count}} / {{total}} tài khoản"
     },
@@ -117,6 +117,7 @@
       "latest": "Dữ liệu đến",
       "synced": "Đồng bộ gần nhất",
       "lag": "Độ trễ",
+      "gaps": "Còn gap",
       "state": "Trạng thái"
     },
     "state": {
@@ -128,7 +129,10 @@
     "unit": {
       "hour": "giờ",
       "minute": "phút"
-    }
+    },
+    "gapHours": "{{count}} giờ",
+    "clearTitle": "Không có Ad Account nào trễ hay còn gap",
+    "clearDescription": "Mọi Ad Account đang theo dõi đã đồng bộ đúng hạn và đủ dữ liệu 7 ngày gần nhất"
   },
   "updated": "Tải lúc {{time}}",
   "heatmapWindow": "Heatmap 48 giờ · UTC+7",

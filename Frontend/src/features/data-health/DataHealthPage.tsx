@@ -17,7 +17,14 @@ import {
   useTrackedAccounts,
 } from "./api";
 import { FreshnessPanel } from "./FreshnessPanel";
-import { buildAlertRows, buildFreshnessRows, buildHeatmap, countByKind, filterAlertsByPlatform } from "./model";
+import {
+  awaitedFreshness,
+  buildAlertRows,
+  buildFreshnessRows,
+  buildHeatmap,
+  countByKind,
+  filterAlertsByPlatform,
+} from "./model";
 import { StatusStrip } from "./StatusStrip";
 import { SyncButtons } from "./SyncButtons";
 import { WatermarkHeatmap } from "./WatermarkHeatmap";
@@ -78,10 +85,6 @@ export function DataHealthPage() {
   const counts = summary.data?.counts ?? loadedCounts;
   const summaryStatus = statusOf(summary);
   const updatedAt = Math.max(gaps.dataUpdatedAt, holds.dataUpdatedAt, alerts.dataUpdatedAt, freshness.dataUpdatedAt);
-  const freshnessRows = useMemo(
-    () => (freshness.data ? buildFreshnessRows(freshness.data.items, updatedAt) : null),
-    [freshness.data, updatedAt],
-  );
   const freshnessList = freshness.data?.items;
   const heatmap = useMemo(
     () =>
@@ -96,6 +99,11 @@ export function DataHealthPage() {
         : null,
     [gapList, holdList, accountList, freshnessList, updatedAt],
   );
+  const freshnessRows = useMemo(() => {
+    if (!heatmap || !accountList || !freshnessList) return null;
+    const gapHours = new Map(heatmap.rows.map((row) => [row.account.id, row.gapHours]));
+    return buildFreshnessRows(awaitedFreshness(freshnessList, accountList, gapHours), updatedAt, gapHours);
+  }, [heatmap, accountList, freshnessList, updatedAt]);
 
   const listsStatus = statusOf(gaps, holds, alerts);
   const heatmapStatus = statusOf(gaps, holds, accounts, freshness);
@@ -106,10 +114,6 @@ export function DataHealthPage() {
   };
   const refetchHeatmap = (): void => {
     void Promise.all([gaps.refetch(), holds.refetch(), accounts.refetch(), freshness.refetch()]);
-  };
-  const freshnessStatus = statusOf(freshness);
-  const refetchFreshness = (): void => {
-    void freshness.refetch();
   };
 
   return (
@@ -141,7 +145,7 @@ export function DataHealthPage() {
         }
       />
       {platform === "all" ? null : <p className="-mt-2 text-caption text-foreground-muted">{t("globalNote")}</p>}
-      <FreshnessPanel rows={freshnessRows} status={freshnessStatus} onRetry={refetchFreshness} />
+      <FreshnessPanel rows={freshnessRows} status={heatmapStatus} onRetry={refetchHeatmap} />
       <AlertsPanel
         rows={alertRows}
         counts={counts}

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { buildFreshnessRows, formatLag, freshnessStateOf, sortFreshnessRows, summarizeFreshness } from "./model";
+import {
+  awaitedFreshness,
+  buildFreshnessRows,
+  formatLag,
+  freshnessStateOf,
+  needsAttention,
+  sortFreshnessRows,
+  summarizeFreshness,
+} from "./model";
 
 import type { Schemas } from "../../api/client";
 import type { FreshnessRow } from "./model";
@@ -94,7 +102,7 @@ describe("sortFreshnessRows", () => {
 });
 
 describe("summarizeFreshness", () => {
-  it("counts on-time accounts and picks the newest sync and the worst lag", () => {
+  it("counts on-time accounts and picks the newest sync", () => {
     const rows = buildFreshnessRows(
       [
         item({ ad_account_id: "a", latest_ok_hour: 9 }),
@@ -105,8 +113,50 @@ describe("summarizeFreshness", () => {
     const summary = summarizeFreshness(rows);
     expect(summary.total).toBe(2);
     expect(summary.onTime).toBe(1);
-    expect(summary.worst?.id).toBe("b");
     expect(summary.latestSyncMs).toBe(NOW - 30 * 60_000);
+  });
+});
+
+describe("needsAttention", () => {
+  const minutesAgo = (minutes: number): string => new Date(NOW - minutes * 60_000).toISOString();
+
+  it("keeps only Ad Accounts that are late or still have a Gap", () => {
+    const rows = buildFreshnessRows(
+      [
+        item({ ad_account_id: "clean" }),
+        item({ ad_account_id: "gap" }),
+        item({ ad_account_id: "late", last_synced_at: minutesAgo(90) }),
+        item({ ad_account_id: "never", last_synced_at: null }),
+      ],
+      NOW,
+      new Map([["gap", 2]]),
+    );
+    const listed = rows.filter(needsAttention);
+    expect(listed.map((row) => row.id).sort()).toEqual(["gap", "late", "never"]);
+    expect(listed.find((row) => row.id === "gap")?.gapHours).toBe(2);
+  });
+
+  it("does not call an inactive Ad Account late unless one of its hours is a Gap", () => {
+    const account = (id: string, status: "active" | "inactive"): Schemas["AdAccount"] => ({
+      id,
+      platform: "meta",
+      external_id: id,
+      name: id,
+      currency: "USD",
+      timezone: "UTC",
+      is_tracked: true,
+      credential_id: null,
+      last_seen_spend_at: null,
+      platform_status: status,
+      platform_status_reason: null,
+      status_checked_at: null,
+    });
+    const awaited = awaitedFreshness(
+      ["on", "off", "off-gap"].map((id) => item({ ad_account_id: id })),
+      [account("on", "active"), account("off", "inactive"), account("off-gap", "inactive")],
+      new Map([["off-gap", 1]]),
+    );
+    expect(awaited.map((row) => row.ad_account_id)).toEqual(["on", "off-gap"]);
   });
 });
 

@@ -64,3 +64,27 @@ describe("buildHeatmap sync times", () => {
     expect(lastHours([], "10:30")).not.toContain("pending");
   });
 });
+
+describe("buildHeatmap gap hours", () => {
+  it("counts the Gaps older than the heatmap window too", () => {
+    const gap = (reportingDate: string): Schemas["Gap"] => ({
+      platform: "meta",
+      ad_account_id: ACCOUNT.id,
+      ad_account_name: ACCOUNT.name,
+      reporting_date: reportingDate,
+      reporting_hour: 5,
+      kind: "delivery",
+      status: "gap_retrying",
+      last_synced_at: null,
+    });
+    const [row] = buildHeatmap({
+      accounts: [ACCOUNT],
+      gaps: [gap("2026-12-19"), gap("2026-12-14")],
+      holds: [],
+      freshness: [synced(at("10:20"))],
+      now: new Date(at("10:30")),
+    }).rows;
+    expect(row?.issues).toBe(1);
+    expect(row?.gapHours).toBe(2);
+  });
+});

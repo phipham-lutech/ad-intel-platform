@@ -270,8 +270,15 @@ describe("alert table", () => {
       ),
     );
     await mount();
-    const alerts = await screen.findAllByRole("alert", undefined, { timeout: 4000 });
-    expect(alerts.length).toBeGreaterThanOrEqual(2);
+    // Each panel gives up on its own request, so the second alert may come after the first.
+    const alerts = await waitFor(
+      () => {
+        const shown = screen.getAllByRole("alert");
+        expect(shown.length).toBeGreaterThanOrEqual(2);
+        return shown;
+      },
+      { timeout: 4000 },
+    );
     failing = false;
     await user.click(within(alerts[0] as HTMLElement).getByRole("button", { name: "Thử lại" }));
     await waitFor(() => {
@@ -283,7 +290,7 @@ describe("alert table", () => {
 describe("watermark heatmap", () => {
   const heatmap = () => screen.getByRole("table", { name: /Watermark 48 giờ/ });
 
-  it("draws one row per tracked Ad Account with 48 hourly cells", async () => {
+  it("draws 48 hourly cells for every tracked Ad Account with an hour that needs attention", async () => {
     await mount();
     await waitFor(() => {
       expect(within(heatmap()).getAllByRole("row").length).toBeGreaterThan(3);
@@ -390,6 +397,47 @@ describe("watermark heatmap", () => {
     );
     await mount();
     expect(await screen.findByText("Chưa có Ad Account được theo dõi")).toBeInTheDocument();
+  });
+});
+
+const syncedNow = (n: number, name: string, minutesAgo: number) => {
+  const hour = new Date(Date.now() + 6 * 3_600_000);
+  return {
+    platform: "meta",
+    ad_account_id: `5a1f0000-0000-4000-8000-00000000000${String(n)}`,
+    ad_account_name: name,
+    latest_ok_date: hour.toISOString().slice(0, 10),
+    latest_ok_hour: hour.getUTCHours(),
+    last_synced_at: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+  };
+};
+
+const serveFreshness = (items: ReturnType<typeof syncedNow>[]): void => {
+  server.use(
+    http.get(`${API}/data-health/gaps`, () => HttpResponse.json(emptyPage)),
+    http.get(`${API}/data-health/anomaly-holds`, () => HttpResponse.json(emptyPage)),
+    http.get(`${API}/data-health/freshness`, () => HttpResponse.json({ ...emptyPage, items })),
+  );
+};
+
+describe("late Ad Accounts", () => {
+  it("lists only the late ones and still counts all of them in the summary", async () => {
+    serveFreshness([syncedNow(1, "LT Games VN 01", 2), syncedNow(2, "LT Games SEA", 300)]);
+    await mount("/health?platform=meta");
+    const table = await screen.findByRole("table", { name: /đồng bộ trễ hoặc còn giờ/ });
+    await waitFor(() => {
+      expect(within(table).getByText("LT Games SEA")).toBeInTheDocument();
+    });
+    expect(within(table).queryByText("LT Games VN 01")).not.toBeInTheDocument();
+    expect(screen.getByText("1 / 2 tài khoản")).toBeInTheDocument();
+    expect(screen.queryByText("Trễ nhất")).not.toBeInTheDocument();
+  });
+
+  it("says so when nothing is late and no hour is missing", async () => {
+    serveFreshness([syncedNow(1, "LT Games VN 01", 2), syncedNow(2, "LT Games SEA", 2)]);
+    await mount("/health?platform=meta");
+    expect(await screen.findByText("Không có Ad Account nào trễ hay còn gap")).toBeInTheDocument();
+    expect(screen.getByText("Không có giờ nào cần chú ý")).toBeInTheDocument();
   });
 });
 
