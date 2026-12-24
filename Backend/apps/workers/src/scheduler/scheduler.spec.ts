@@ -126,6 +126,15 @@ describe("createScheduler ticks", () => {
     expect(sink.jobs.map((job) => job.data.kind)).toEqual(["structure"]);
   });
 
+  it("structure-sync tick lets an account go first only until its structure was read today", async () => {
+    const { store, sink, scheduler } = setup();
+    store.structureSynced.set("2026-12-12", new Set([ACCOUNT_ID]));
+    await scheduler.tick("structure-sync")(tickJob("structure-sync"));
+    store.structureSynced.set("2026-12-13", new Set([ACCOUNT_ID]));
+    await scheduler.tick("structure-sync")(tickJob("structure-sync"));
+    expect(sink.jobs.map((job) => job.priority)).toEqual([1, 3]);
+  });
+
   it("gap-recovery tick fills Gaps and also drives the backfill of new Ad Accounts", async () => {
     const { store, sink, scheduler } = setup();
     const result: unknown = await scheduler.tick("gap-recovery")(tickJob("gap-recovery"));

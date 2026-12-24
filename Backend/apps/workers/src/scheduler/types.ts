@@ -109,6 +109,8 @@ export interface SchedulerStore {
   // Every Ad Account the scheduler pulls: tracked, on an active credential and not reported inactive by the platform.
   trackedAccounts(): Promise<TrackedAccount[]>;
   trackedAccount(adAccountId: string): Promise<TrackedAccount | null>;
+  // The Ad Accounts whose campaign and ad list was already read on `date`.
+  structureSyncedAccounts(date: string): Promise<ReadonlySet<string>>;
   accountState(platform: string, externalId: string): Promise<AccountState | null>;
   deliveryWatermarks(from: string, to: string): Promise<DeliveryWatermark[]>;
   markGapHours(gaps: readonly GapHour[]): Promise<void>;

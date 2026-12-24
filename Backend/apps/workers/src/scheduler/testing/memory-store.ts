@@ -55,6 +55,8 @@ export class MemorySchedulerStore implements SchedulerStore {
   readonly countryWatermarks = new Map<string, DeliveryWatermark>();
   readonly countryPlans = new Map<string, MemoryPlan>();
   readonly alerts: MemoryAlert[] = [];
+  // Ad Account ids by the day their structure was read.
+  readonly structureSynced = new Map<string, Set<string>>();
 
   addCredential(id: string, platform: string, status: CredentialStatus = "active"): void {
     this.credentials.set(id, { id, platform, kind: "token", secretEnc: `enc:${id}`, meta: {}, status });
@@ -125,6 +127,10 @@ export class MemorySchedulerStore implements SchedulerStore {
 
   async trackedAccount(adAccountId: string): Promise<TrackedAccount | null> {
     return (await this.trackedAccounts()).find((account) => account.id === adAccountId) ?? null;
+  }
+
+  structureSyncedAccounts(date: string): Promise<ReadonlySet<string>> {
+    return Promise.resolve(this.structureSynced.get(date) ?? new Set<string>());
   }
 
   accountState(platform: string, externalId: string): Promise<AccountState | null> {

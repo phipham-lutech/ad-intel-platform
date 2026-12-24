@@ -66,6 +66,13 @@ describe("planTierJobs", () => {
     ]);
   });
 
+  it("puts the accounts whose structure was not read yet today ahead of the hourly refreshes", () => {
+    const jobs = planTierJobs("structure-sync", [meta, google], today, { structureSynced: new Set([meta.id]) });
+    expect(jobs.map((job) => job.data.accountId)).toEqual(["202", "101"]);
+    const [first, refresh] = jobs.map((job) => job.priority ?? Number.NaN);
+    expect(first).toBeLessThan(refresh ?? Number.NaN);
+  });
+
   it("gives each job a dedupe id so a backed-up queue never holds the same pull twice", () => {
     const ids = [
       ...planTierJobs("delivery-hot", [meta], today),

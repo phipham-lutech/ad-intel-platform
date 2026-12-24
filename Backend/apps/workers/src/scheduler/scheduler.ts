@@ -5,7 +5,6 @@ import { reconcileBackfill, type BackfillReport } from "./backfill";
 import { guardPullHandlers } from "./credential-guard";
 import { runAccountDiscovery, type AccountDiscoverySources, type DiscoveryReport } from "./discovery";
 import { runGapRecovery, runGapToday, type GapRecoveryReport } from "./gap-recovery";
-import { structureJob } from "./pull-jobs";
 import {
   recordFailedReconcileRun,
   recordReconcileRun,
@@ -88,10 +87,12 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     const accounts = await deps.store.trackedAccounts();
     const nowMs = now();
     const slotMs = scheduledAtMs ?? nowMs;
-    const jobs = planTierJobs(queue, accounts, reportingDateOf(nowMs), {
+    const today = reportingDateOf(nowMs);
+    const jobs = planTierJobs(queue, accounts, today, {
       country: tierCarriesCountry(queue),
       ...(queue === "delivery-hot" ? { ages: hotAgesAt(slotMs, nowMs) } : {}),
       ...(queue === "delivery-today" ? { ages: [0] } : {}),
+      ...(queue === "structure-sync" ? { structureSynced: await deps.store.structureSyncedAccounts(today) } : {}),
     });
     if (jobs.length > 0) {
       await deps.sink.enqueue(jobs);
@@ -110,7 +111,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     // Structure first, then today's delivery with the same dedupe ids as the delivery-today tick, so a tick that runs
     // at the same moment adds nothing.
     const jobs = [
-      structureJob(account, today),
+      ...planTierJobs("structure-sync", [account], today),
       ...planTierJobs("delivery-today", [account], today, { country: true, ages: [0] }),
     ];
     await deps.sink.enqueue(jobs);

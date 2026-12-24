@@ -60,6 +60,15 @@ export class PgSchedulerStore implements SchedulerStore {
     return row ? trackedOf(row) : null;
   }
 
+  async structureSyncedAccounts(date: string): Promise<ReadonlySet<string>> {
+    const result = await this.pool.query<{ ad_account_id: string }>(
+      `SELECT DISTINCT ad_account_id FROM ingestion_watermarks
+       WHERE kind = 'structure' AND status = 'ok' AND reporting_date = $1::date AND ad_account_id IS NOT NULL`,
+      [date],
+    );
+    return new Set(result.rows.map((row) => row.ad_account_id));
+  }
+
   async accountState(platform: string, externalId: string): Promise<AccountState | null> {
     const result = await this.pool.query<{ is_tracked: boolean; status: CredentialStatus | null }>(
       `SELECT (${PULLABLE}) AS is_tracked, c.status

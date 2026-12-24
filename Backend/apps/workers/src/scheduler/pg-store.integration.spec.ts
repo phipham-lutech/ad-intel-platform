@@ -51,6 +51,26 @@ describePostgres("PgSchedulerStore on Postgres (needs TEST_DATABASE_URL with eve
     expect(await store.trackedAccount(revoked.id)).toBeNull();
   });
 
+  it("lists the Ad Accounts whose structure was read on a day", async () => {
+    const read = await fixtures.account("meta");
+    const waiting = await fixtures.account("meta");
+    const deliveryOnly = await fixtures.account("meta");
+    const insert = (account: { platform: string; id: string }, kind: string, status: string) =>
+      pool.query(
+        `INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind, status)
+         VALUES ($1, $2, '2026-12-12', 0, $3, $4)`,
+        [account.platform, account.id, kind, status],
+      );
+    await insert(read, "structure", "ok");
+    await insert(waiting, "structure", "pending");
+    await insert(deliveryOnly, "delivery", "ok");
+
+    const synced = await store.structureSyncedAccounts("2026-12-12");
+
+    expect([read, waiting, deliveryOnly].map((account) => synced.has(account.id))).toEqual([true, false, false]);
+    expect((await store.structureSyncedAccounts("2026-12-13")).has(read.id)).toBe(false);
+  });
+
   it("reads the tracked and credential state of an Ad Account by platform and external id", async () => {
     const account = await fixtures.account("meta");
     expect(await store.accountState("meta", account.externalId)).toEqual({ tracked: true, credentialStatus: "active" });

@@ -32,14 +32,24 @@ export function hotAgesAt(scheduledMs: number, ranMs: number = scheduledMs): num
   return ages;
 }
 
+// The structure of an account not read yet today goes before one that only gets its hourly refresh.
+const STRUCTURE_FIRST_PRIORITY = 1;
+const STRUCTURE_REFRESH_PRIORITY = 3;
+
 export function planTierJobs(
   queue: TierQueue,
   accounts: readonly TrackedAccount[],
   today: string,
-  options: { country?: boolean; ages?: readonly number[] } = {},
+  options: { country?: boolean; ages?: readonly number[]; structureSynced?: ReadonlySet<string> } = {},
 ): PullJobSpec[] {
   if (queue === "structure-sync") {
-    return accounts.map((account) => structureJob(account, today));
+    const synced = options.structureSynced ?? new Set<string>();
+    const first = accounts.filter((account) => !synced.has(account.id));
+    const refresh = accounts.filter((account) => synced.has(account.id));
+    return [
+      ...first.map((account) => ({ ...structureJob(account, today), priority: STRUCTURE_FIRST_PRIORITY })),
+      ...refresh.map((account) => ({ ...structureJob(account, today), priority: STRUCTURE_REFRESH_PRIORITY })),
+    ];
   }
   const tier = queue === "delivery-today" || queue === "delivery-hot" ? "hot" : "stabilization";
   // delivery-today is only the freshest day: the other hot ages stay on delivery-hot.
