@@ -2,6 +2,9 @@
   "name": "@adintel/contracts",
   "version": "0.0.0",
   "private": true,
+  "files": [
+    "dist"
+  ],
   "main": "./dist/index.js",
   "types": "./src/index.ts",
   "exports": {
