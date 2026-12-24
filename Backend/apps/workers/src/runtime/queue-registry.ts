@@ -49,6 +49,14 @@ export const QUEUE_DEFINITIONS = [
     schedule: { type: "every", everyMs: DEFAULT_DELIVERY_TODAY_EVERY_MS, offsetMs: MINUTE_MS },
     priority: PRIORITY_CRITICAL,
   },
+  // Two minutes after each delivery-today tick, before outside callers read at :05, :20, :35 and :50: finds the pulls
+  // of that tick that failed, wait for a retry or never ran, and mends only those (see repairToday). It keeps the
+  // interval of delivery-today.
+  {
+    name: "delivery-today-check",
+    schedule: { type: "every", everyMs: DEFAULT_DELIVERY_TODAY_EVERY_MS, offsetMs: 3 * MINUTE_MS },
+    priority: PRIORITY_CRITICAL,
+  },
   {
     name: "delivery-hot",
     schedule: { type: "every", everyMs: HOUR_MS, offsetMs: 5 * MINUTE_MS },
@@ -70,8 +78,8 @@ export const QUEUE_DEFINITIONS = [
     priority: PRIORITY_REGULAR,
   },
   { name: "account-discovery", schedule: { type: "every", everyMs: 24 * HOUR_MS }, priority: PRIORITY_BACKGROUND },
-  // Adjust today, on its own queue so a slow by-country pull on mmp-hot never holds it back. Its first tick of an hour
-  // also reads T-1..T-7 (see planMmpToday).
+  // Adjust today, on its own queue so the slow T-7..T-0 by-country pulls on mmp-hot never hold it back. Every tick also
+  // reads today by country, and the first tick of an hour reads the cohort of T-1..T-7 (see planMmpToday).
   {
     name: "mmp-today",
     schedule: { type: "every", everyMs: 15 * MINUTE_MS, offsetMs: 3 * MINUTE_MS },
@@ -140,9 +148,19 @@ export function backfillPullBudget(share: number = DEFAULT_BACKFILL_BUCKET_SHARE
 export const BACKFILL_PULL_BUDGET: PullBudget = backfillPullBudget();
 const DEFAULT_PULL_BUDGET: PullBudget = { bucketReserveRatio: 0, maxConcurrency: null };
 
+// The older delivery days and the structure draw on the same per-account bucket as delivery-today, and their ticks can
+// overlap it. They leave this part of the bucket alone, so today's pull always finds tokens: 2 of TikTok's 5, 4 of the
+// 10 of Meta and Google.
+export const TODAY_BUCKET_RESERVE_RATIO = 0.4;
+const BEHIND_TODAY_PULL_BUDGET: PullBudget = {
+  bucketReserveRatio: TODAY_BUCKET_RESERVE_RATIO,
+  maxConcurrency: null,
+};
+const BEHIND_TODAY_QUEUES: ReadonlySet<QueueName> = new Set(["delivery-hot", "delivery-stabilize", "structure-sync"]);
+
 export function pullBudget(name: QueueName, backfillShare?: number): PullBudget {
   if (name !== "backfill") {
-    return DEFAULT_PULL_BUDGET;
+    return BEHIND_TODAY_QUEUES.has(name) ? BEHIND_TODAY_PULL_BUDGET : DEFAULT_PULL_BUDGET;
   }
   return backfillShare === undefined ? BACKFILL_PULL_BUDGET : backfillPullBudget(backfillShare);
 }
