@@ -1,7 +1,7 @@
 import { FxSourceError, type FxQuote } from "@adintel/platform-clients";
 
 import { reportingDay, runFxDaily, shiftDay, type FxDailyDeps } from "./fx-daily";
-import { createFxDailyTick, FX_DAILY_QUEUE } from "./index";
+import { createFxDailyTick, FX_DAILY_QUEUE, FX_RETRY_DELAY_MS, requestFxAtStart, requestFxRetry } from "./index";
 import { MemoryFxStore, RecordingFxEvents } from "./testing/memory-fx-store";
 
 import type { FxQuoteFetcher } from "./types";
@@ -220,5 +220,46 @@ describe("fx-daily job", () => {
     expect(FX_DAILY_QUEUE).toBe("fx-daily");
     expect(result.stored).toHaveLength(1);
     expect(store.rates.size).toBe(1);
+  });
+});
+
+describe("fx retry and run at start", () => {
+  it("asks for a retry when no source gives today's rate, and not after a run that stored it", async () => {
+    const retryLater = jest.fn(() => Promise.resolve());
+    const warnings: string[] = [];
+    const down = setup({
+      vietcombank: failing,
+      openErApi: failing,
+      warn: (message) => {
+        warnings.push(message);
+      },
+    });
+    const outcome = await createFxDailyTick(down.deps, retryLater)();
+    expect(outcome.failed).toEqual([{ rateDate: TODAY, currency: "VND" }]);
+    expect(retryLater).toHaveBeenCalledTimes(1);
+    expect(warnings.at(-1)).toContain("trying again later");
+
+    await createFxDailyTick(setup().deps, retryLater)();
+    expect(retryLater).toHaveBeenCalledTimes(1);
+  });
+
+  it("queues one run at start and only warns when the queue is down", async () => {
+    const add = jest.fn(() => Promise.resolve());
+    const warn = jest.fn();
+    await requestFxAtStart({ queue: () => ({ add }) } as never, warn);
+    expect(add).toHaveBeenCalledWith("tick", {}, { deduplication: { id: "fx-start" } });
+    expect(warn).not.toHaveBeenCalled();
+
+    const broken = { queue: () => ({ add: () => Promise.reject(new Error("redis is down")) }) };
+    await requestFxAtStart(broken as never, warn);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("redis is down"));
+  });
+
+  it("lets a retry that failed again ask for the next one", async () => {
+    const add = jest.fn<Promise<void>, [string, object, { deduplication: { ttl: number } }]>();
+    await requestFxRetry({ queue: () => ({ add }) } as never);
+    const options = add.mock.calls[0]?.[2];
+    expect(options).toMatchObject({ delay: FX_RETRY_DELAY_MS, deduplication: { id: "fx-retry" } });
+    expect(options?.deduplication.ttl).toBeLessThan(FX_RETRY_DELAY_MS);
   });
 });

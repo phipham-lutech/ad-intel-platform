@@ -43,6 +43,8 @@ export interface FxDailyOutcome {
   stored: FxStoredRate[];
   provisional: FxRateKey[];
   skipped: FxRateKey[];
+  // Rates of the current Reporting Date that no source gave: the run is worth another try later the same day.
+  failed: FxRateKey[];
 }
 
 interface Fetched {
@@ -91,10 +93,11 @@ export async function runFxDaily(deps: FxDailyDeps): Promise<FxDailyOutcome> {
   for (const key of retried) {
     pairs.set(keyOf(key), key);
   }
-  const outcome: FxDailyOutcome = { rateDate: today, stored: [], provisional: [], skipped: [] };
+  const outcome: FxDailyOutcome = { rateDate: today, stored: [], provisional: [], skipped: [], failed: [] };
   for (const key of pairs.values()) {
     const fetched = await fetchOfficial(deps, key, today);
     if (fetched === null) {
+      if (key.rateDate === today) outcome.failed.push(key);
       if (await deps.store.raiseProvisional(key)) outcome.provisional.push(key);
       else outcome.skipped.push(key);
       continue;

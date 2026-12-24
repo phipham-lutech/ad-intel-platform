@@ -14,7 +14,14 @@ import {
   startEvaluationListener,
   type EvaluationListener,
 } from "./jobs/ai-insights";
-import { createFxDailyTick, liveFxFetchers, PgFxRateStore, RedisFxEventPublisher } from "./jobs/fx";
+import {
+  createFxDailyTick,
+  liveFxFetchers,
+  PgFxRateStore,
+  RedisFxEventPublisher,
+  requestFxAtStart,
+  requestFxRetry,
+} from "./jobs/fx";
 import { liveVideoFactsTick, VIDEO_FACTS_QUEUE } from "./jobs/video-facts";
 import {
   createAdjustAppSync,
@@ -306,14 +313,18 @@ export function createIngestionHost(observability: WorkersObservability, source:
       });
       closeAdjust = () => adjust.close();
       workers.push(adjust.mmpToday, adjust.mmpHot, adjust.cohortMaturity);
-      const fx = createFxDailyTick({
-        store: new PgFxRateStore(pool),
-        ...liveFxFetchers(),
-        events: new RedisFxEventPublisher(runtime.redis),
-        warn: (message) => {
-          jobLogger.warn(message);
+      const warnFx = (message: string): void => {
+        jobLogger.warn(message);
+      };
+      const fx = createFxDailyTick(
+        {
+          store: new PgFxRateStore(pool),
+          ...liveFxFetchers(),
+          events: new RedisFxEventPublisher(runtime.redis),
+          warn: warnFx,
         },
-      });
+        () => requestFxRetry(runtime),
+      );
       workers.push(runtime.startQueueWorker("fx-daily", { tick: fx }));
       const attributesLogger = observability.logger.child({ component: "ai-attributes" });
       const attributesLog = {
@@ -342,6 +353,7 @@ export function createIngestionHost(observability: WorkersObservability, source:
       workers.push(startInsights());
       workers.push(startEnrichmentQueue(pool));
       await syncServedSchedulers(runtime, workers);
+      await requestFxAtStart(runtime, warnFx);
       observability.logger.info({ queues: workers.map((worker) => worker.name) }, "ingestion pipeline started");
     },
     close: async () => {

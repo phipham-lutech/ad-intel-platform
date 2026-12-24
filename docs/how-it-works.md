@@ -444,6 +444,7 @@ phần suy ra, dữ liệu gốc không bị động tới.
   ghi đè theo ngày.
 - Chưa có tỷ giá của ngày thì dùng **Provisional FX** (tỷ giá hôm trước), đánh dấu rõ, và tự tính lại khi có tỷ giá chính
   thức. Sự kiện `fx.updated` kích hoạt việc tính lại.
+- Worker khởi động không chờ tỷ giá: một lượt lấy tỷ giá chạy nền. Lấy lỗi thì ghi cảnh báo và tự thử lại sau.
 
 ### Counted Revenue: doanh thu "tiền thật giữ lại"
 
