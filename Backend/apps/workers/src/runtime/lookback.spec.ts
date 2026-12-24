@@ -7,14 +7,14 @@ describe("Lookback Tiers (spec 7.6)", () => {
     expect(HOT_MAX_AGE_DAYS).toBe(7);
   });
 
-  it("keeps T-8..T-30 on Stabilization", () => {
+  it("keeps T-8..T-14 on Stabilization", () => {
     expect(lookbackTierOfAge(8)).toBe("stabilization");
-    expect(lookbackTierOfAge(30)).toBe("stabilization");
-    expect(STABILIZATION_MAX_AGE_DAYS).toBe(30);
+    expect(lookbackTierOfAge(14)).toBe("stabilization");
+    expect(STABILIZATION_MAX_AGE_DAYS).toBe(14);
   });
 
   it("leaves every older day to backfill", () => {
-    expect(lookbackTierOfAge(31)).toBe("backfill");
+    expect(lookbackTierOfAge(15)).toBe("backfill");
     expect(lookbackTierOfAge(90)).toBe("backfill");
   });
 });

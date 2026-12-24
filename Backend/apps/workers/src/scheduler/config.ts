@@ -4,8 +4,9 @@ import { z } from "zod";
 import { STABILIZATION_MAX_AGE_DAYS } from "../runtime/lookback";
 import { DEFAULT_DELIVERY_TODAY_EVERY_MS } from "../runtime/queue-registry";
 
-// The Gap detector watches every day the Hot and Stabilization tiers own, T-0..T-30 (FR-ING-07), so backfill starts on
-// the day before that window and never pulls a day a tier already pulls.
+// The Gap detector watches every day the Hot and Stabilization tiers own, T-0..T-14 (FR-ING-07), so backfill starts on
+// the day before that window and never pulls a day a tier already pulls. SCHEDULER_BACKFILL_DAYS defaults to the window
+// itself, which leaves no day to backfill: a new Ad Account starts with its last 14 days. A higher value turns it on.
 export const GAP_WINDOW_DAYS = STABILIZATION_MAX_AGE_DAYS;
 
 const DEFAULT_HOURLY_RETENTION_DAYS = 30;
@@ -19,12 +20,7 @@ const schedulerEnvSchema = z.object({
   SCHEDULER_GAP_GRACE_MINUTES: z.preprocess(blankAsUnset, z.coerce.number().int().min(0).max(720).default(30)),
   SCHEDULER_BACKFILL_DAYS: z.preprocess(
     blankAsUnset,
-    z.coerce
-      .number()
-      .int()
-      .min(GAP_WINDOW_DAYS + 1)
-      .max(365)
-      .default(60),
+    z.coerce.number().int().min(GAP_WINDOW_DAYS).max(365).default(GAP_WINDOW_DAYS),
   ),
   SCHEDULER_BACKFILL_DAYS_PER_SCAN: days(10, 90),
   SCHEDULER_DISCOVERY_LOOKBACK_DAYS: days(7, 90),

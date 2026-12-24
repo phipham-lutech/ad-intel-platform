@@ -7,9 +7,10 @@ import type { BackfillDay, BackfillKind, BackfillPlan, SeedRow, TrackedAccount }
 const HOURS_PER_DAY = 24;
 
 // Backfill of a newly connected Ad Account (spec 7.5b): `backfillDays` back from today, starting on the day before the
-// Gap window, because Hot and Stabilization already pull T-0..T-30 as soon as the account is tracked. A day the
-// platform still serves by the hour is seeded as 24 pending hours; an older day is seeded as one pending hour 0 row
-// flagged hourly_unavailable, which the day totals will fill. A by-country day is always one hour 0 row.
+// Gap window, because Hot and Stabilization already pull T-0..T-14 as soon as the account is tracked. Null when
+// `backfillDays` ends inside that window, the default. A day the platform still serves by the hour is seeded as 24
+// pending hours; an older day is seeded as one pending hour 0 row flagged hourly_unavailable, which the day totals will
+// fill. A by-country day is always one hour 0 row.
 export function buildBackfillPlan(
   account: TrackedAccount,
   today: string,

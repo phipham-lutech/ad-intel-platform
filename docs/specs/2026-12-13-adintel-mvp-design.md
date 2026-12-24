@@ -123,7 +123,7 @@ ID dùng làm truy vết cho backlog.
   được theo dõi (chủ yếu VND): Vietcombank (tỷ giá bán) là nguồn chính, open.er-api.com dự phòng;
   admin ghi đè theo ngày. Chưa có tỷ giá thì dùng Provisional FX và tự tính lại khi có.
 - **FR-ING-06** Kiểm tra contract payload (spend âm, thiếu currency, OS sai, thiếu field bắt buộc) trước khi chuẩn hóa.
-- **FR-ING-07** Gap detector mỗi 30 phút trong khung 30 ngày (T-0…T-30, đúng các ngày của Hot và Stabilization), tự
+- **FR-ING-07** Gap detector mỗi 30 phút trong khung 14 ngày (T-0…T-14, đúng các ngày của Hot và Stabilization), tự
   đẩy job chạy bù về queue của tier sở hữu ngày đó.
 - **FR-ING-08** Anomaly Hold: Spend > 300% trung bình 7 ngày cùng giờ, hoặc Link Click/Install tụt > 80% bất thường →
   giữ lô, cảnh báo; operator nhả, hoặc lần kéo kế tiếp ra số nhất quán thì tự nhả. Lô đang bị giữ **chưa được ghi**
@@ -307,12 +307,13 @@ Creative level **[Đã chốt]**: Attributed Install và doanh thu Cohort cấp 
   Google App campaign `app_id`, TikTok `app_id`); không có thì admin gán tay. Chưa gán được → Spend vẫn lưu với
   `app_id = NULL`, alert `unmapped_campaign` ở Data Health, **không** tính vào Cost Export; khi gán xong thì tự tính lại
   rollup.
-- **Backfill khi kết nối Ad Account**: 60 ngày (khớp cửa sổ Cohort và lookback của Gate), queue ưu tiên thấp
-  (`backfill`), không tranh quota với Hot tier. Bắt đầu từ T-31 vì T-0…T-30 thuộc Hot và Stabilization, không ngày
-  nào bị kéo hai lần: khi Ad Account được theo dõi, structure và Delivery T-0 (Meta kèm by-country) được đẩy ngay;
-  T-1…T-30 tới từ tick của tier và `gap-recovery` (30 phút một lần, Watermark còn thiếu được tính là Gap). Dữ liệu
+- **Backfill khi kết nối Ad Account**: mặc định không có (ADR 0017 mục 14): dự án chỉ kéo 14 ngày gần nhất và
+  T-0…T-14 đã thuộc Hot và Stabilization. Đặt `SCHEDULER_BACKFILL_DAYS` lớn hơn 14 thì các ngày từ T-15 trở về trước
+  được kéo qua queue ưu tiên thấp (`backfill`), không tranh quota với Hot tier và không ngày nào bị kéo hai lần. Khi
+  Ad Account được theo dõi, structure và Delivery T-0 (Meta kèm by-country) được đẩy ngay;
+  T-1…T-14 tới từ tick của tier và `gap-recovery` (30 phút một lần, Watermark còn thiếu được tính là Gap). Dữ liệu
   theo giờ lấy trong giới hạn nền tảng còn giữ; cũ hơn lấy theo ngày, ghi `reporting_hour = 0` và cờ
-  `hourly_unavailable`. Adjust backfill 60 ngày tương ứng.
+  `hourly_unavailable`. Adjust cũng chỉ đọc T-0…T-14.
 - **iOS SKAN**: Evaluation iOS dùng số liệu Adjust thông thường (ATT + phần Adjust ước lượng). SKAN lưu bảng riêng
   `fact_skan_daily` (theo ngày nhận postback, cấp Campaign), cờ `estimated`, chỉ để đối soát và hiển thị.
 - **FX Vietcombank**: dùng tỷ giá **bán**.
@@ -323,17 +324,18 @@ Creative level **[Đã chốt]**: Attributed Install và doanh thu Cohort cấp 
 |---|---|---|---|
 | Today | T-0 | 15 phút | Delivery Ad Platform |
 | Hot | T-1…T-7 | T-1 mỗi giờ, T-2…T-7 mỗi 4 giờ | Delivery Ad Platform |
-| Stabilization | T-8…T-30 | 4 giờ | Delivery Ad Platform |
-| Cohort Maturity | T-8…D_max | 1 lần/ngày, 02:00 | Adjust |
+| Stabilization | T-8…T-14 | 4 giờ | Delivery Ad Platform |
+| Cohort Maturity | T-8…D_max (T-14) | 1 lần/ngày, 02:00 | Adjust |
 | MMP Today | T-0 (tick đầu giờ T-0…T-7) | 15 phút | Adjust Cohort (Attributed Install, doanh thu D0/D1/D3/D7) |
 | MMP Hot | T-0…T-7 | 1 giờ | Adjust SKAN (iOS) và Cohort theo quốc gia |
 
 Nhịp đi theo tuổi của ngày ([ADR 0017](../adr/0017-pull-cadence-by-day-age-and-adjust-app-groups.md)): T-0 mỗi
 15 phút, T-1 mỗi giờ, T-2…T-7 mỗi 4 giờ; Cohort Adjust T-1…T-7 đọc mỗi giờ trong cùng call T-0 của tick đầu giờ.
-Stabilization kéo lại T-8…T-30 để bắt điều chỉnh muộn của Ad Platform. Data Trust dùng cùng các khoảng này để chọn
-SLA (mục 7.4).
+Stabilization kéo lại T-8…T-14 để bắt điều chỉnh muộn của Ad Platform. Data Trust chọn SLA theo khoảng riêng
+(mục 7.4).
 
-Quá `cohort_max_window_days` (mặc định 60) → Finalized, không kéo nữa.
+Quá D_max (14 ngày) → Finalized, không kéo nữa. D30 không được đọc nên là Pending. Evaluation vẫn đọc số đã lưu trong
+`COHORT_MAX_WINDOW_DAYS` (mặc định 60) cho lookback của Gate.
 
 ### 7.7 Creative Attribute & Lift
 
@@ -382,7 +384,7 @@ Cost Consumer ──HTTP (API key)──> data-core /api/export/cost
 | `fx-daily` | 00:05 | Lấy FX Rate, ghi DB, đánh dấu Provisional nếu lỗi |
 | `delivery-today` | 15 phút (`DELIVERY_TODAY_EVERY_MS`) | Delivery T-0 theo Ad Account; tick đầu giờ kèm by-country |
 | `delivery-hot` | 1 giờ | Delivery T-1 mỗi giờ, T-2…T-7 mỗi 4 giờ (ADR 0017) |
-| `delivery-stabilize` | 4 giờ | Delivery T-8…T-30 |
+| `delivery-stabilize` | 4 giờ | Delivery T-8…T-14 |
 | `structure-sync` | 1 giờ | Campaign/Ad/Platform Media + thumbnail |
 | `cohort-maturity` | 02:00 | Adjust cho Cohort chưa Finalized |
 | `account-discovery` | 1 ngày | Tìm Untracked Ad Account |
@@ -390,7 +392,7 @@ Cost Consumer ──HTTP (API key)──> data-core /api/export/cost
 | `mmp-hot` | 1 giờ | Adjust SKAN + Cohort by-country T-0…T-7 |
 | `reconciliation` | 03:00 | Đối soát số liệu với nguồn |
 | `reconcile-requests` | 1 phút | Yêu cầu đối soát từ Data Health |
-| `backfill` | khi kết nối Ad Account, ưu tiên thấp | 60 ngày delivery (từ T-31) + Adjust |
+| `backfill` | tắt theo mặc định, ưu tiên thấp | Delivery từ T-15 khi `SCHEDULER_BACKFILL_DAYS` > 14 |
 | `enrichment-sync` | 15 phút | Ads Management |
 | `gap-recovery` | 30 phút | Quét Watermark, đẩy job bù |
 | `ai-attributes` | liên tục, giới hạn ngân sách | Gắn Creative Attribute bằng AI |

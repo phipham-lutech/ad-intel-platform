@@ -176,7 +176,7 @@ describe("createAdjustPullHandler cohort mmp_hot", () => {
 });
 
 describe("createAdjustPullHandler cohort_maturity", () => {
-  it("pulls every Cohort Age and ingests the cohort kind only", async () => {
+  it("reads the Cohort Ages up to D14 and ingests the cohort kind only", async () => {
     const fetchMock = jsonFetch({ rows: [] });
     const ingest = memoryIngest();
     const handler = createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: fetchMock });
@@ -184,7 +184,8 @@ describe("createAdjustPullHandler cohort_maturity", () => {
       job({ profile: "cohort_maturity", fromDate: "2026-10-14", date: "2026-10-15" }),
       ingest.context(),
     );
-    expect(queryOf(fetchMock).get("metrics")).toContain("ad_revenue_total_d30");
+    expect(queryOf(fetchMock).get("metrics")).toContain("ad_revenue_total_d14");
+    expect(queryOf(fetchMock).get("metrics")).not.toContain("_d30");
     expect(result).toMatchObject({ days: 2, published: 2 });
     expect(new Set(ingest.messages.map((message) => message.kind))).toEqual(new Set(["cohort"]));
   });
@@ -314,14 +315,15 @@ describe("createAdjustPullHandler cohort_country", () => {
     expect(rows.map((row) => row.country_code)).toEqual(["us", "vn"]);
   });
 
-  it("reads every Cohort Age for the maturity and backfill profiles", async () => {
+  it("reads the Cohort Ages up to D14 for the maturity and backfill profiles", async () => {
     for (const profile of ["cohort_maturity", "backfill"] as const) {
       const fetchMock = jsonFetch({ rows: [] });
       await createAdjustPullHandler({ credentials: new MemoryCredentials(), fetch: fetchMock })(
         job({ kind: "cohort_country", profile }),
         memoryIngest().context(),
       );
-      expect(queryOf(fetchMock).get("metrics")).toContain("_d30");
+      expect(queryOf(fetchMock).get("metrics")).toContain("_d14");
+      expect(queryOf(fetchMock).get("metrics")).not.toContain("_d30");
     }
   });
 });

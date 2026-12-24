@@ -105,7 +105,7 @@ export const QUEUE_DEFINITIONS = [
     schedule: { type: "every", everyMs: 30 * MINUTE_MS, offsetMs: 10 * MINUTE_MS },
     priority: PRIORITY_REGULAR,
   },
-  // Today must never be missing, so it has a check of its own, more often than the T-0..T-30 scan (see runGapToday).
+  // Today must never be missing, so it has a check of its own, more often than the T-0..T-14 scan (see runGapToday).
   // It only enqueues, so it costs one query when nothing is missing.
   {
     name: "gap-today",

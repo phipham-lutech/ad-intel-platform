@@ -98,12 +98,12 @@ describe("createScheduler ticks", () => {
     expect(delivery(next.sink.jobs)).toEqual(["2026-12-12"]);
   });
 
-  it("delivery-stabilize tick pushes T-8..T-30", async () => {
+  it("delivery-stabilize tick pushes T-8..T-14", async () => {
     const { sink, scheduler } = setup();
     await scheduler.tick("delivery-stabilize")(tickJob("delivery-stabilize"));
     const dates = sink.jobs.filter((job) => job.data.kind === "delivery").map((job) => job.data.date);
-    expect(dates).toHaveLength(23);
-    expect([dates[0], dates.at(-1)]).toEqual(["2026-12-05", "2026-11-13"]);
+    expect(dates).toHaveLength(7);
+    expect([dates[0], dates.at(-1)]).toEqual(["2026-12-05", "2026-11-29"]);
     const country = sink.jobs.filter((job) => job.data.kind === "delivery_country").map((job) => job.data.date);
     expect(country).toEqual(dates);
   });

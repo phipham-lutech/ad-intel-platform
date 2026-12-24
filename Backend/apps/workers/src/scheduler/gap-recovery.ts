@@ -32,7 +32,7 @@ interface RecoveryDay {
 const MINUTE_MS = 60_000;
 const MIN_TODAY_GRACE_MINUTES = 20;
 
-// Scans the Watermarks of T-0..T-30, the days the Hot and Stabilization tiers own (FR-ING-07). Every Gap hour is
+// Scans the Watermarks of T-0..T-14, the days the Hot and Stabilization tiers own (FR-ING-07). Every Gap hour is
 // marked gap_retrying, so Data Health lists it, and one job per Ad Account and day goes back to the tier queue that
 // owns that age, carrying the missing hours. The job has a dedupe id per account and day, so a job still waiting from
 // the previous scan is not stacked. The newest day goes first and every job carries the priority of its day on the

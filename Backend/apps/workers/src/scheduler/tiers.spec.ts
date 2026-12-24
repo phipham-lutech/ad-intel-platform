@@ -50,11 +50,11 @@ describe("planTierJobs", () => {
     expect(country).toEqual([8, 9, 10, 11, 12, 13, 14]);
   });
 
-  it("pushes the delivery of T-8 to T-30 on the stabilization tier (4 hours)", () => {
+  it("pushes the delivery of T-8 to T-14 on the stabilization tier (4 hours)", () => {
     const jobs = planTierJobs("delivery-stabilize", [meta], today);
-    expect(jobs).toHaveLength(23);
+    expect(jobs).toHaveLength(7);
     expect(jobs[0]?.data.date).toBe("2026-12-05");
-    expect(jobs.at(-1)?.data.date).toBe("2026-11-13");
+    expect(jobs.at(-1)?.data.date).toBe("2026-11-29");
     expect(jobs.every((job) => job.queue === "delivery-stabilize" && job.data.tier === "stabilization")).toBe(true);
   });
 

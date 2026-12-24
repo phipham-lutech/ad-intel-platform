@@ -9,17 +9,22 @@ const tiktok = account("tiktok", "301");
 const meta = account("meta", "101");
 
 describe("buildBackfillPlan", () => {
-  it("covers the 60 days before today, starting after the 30 day Gap window", () => {
-    const plan = buildBackfillPlan(meta, today, loadSchedulerConfig({}));
+  it("plans nothing by default, because the tiers already pull the 14 days the project keeps", () => {
+    expect(buildBackfillPlan(meta, today, loadSchedulerConfig({}))).toBeNull();
+    expect(buildBackfillPlan(meta, today, loadSchedulerConfig({}), "delivery_country")).toBeNull();
+  });
+
+  it("covers the configured days before today, starting after the 14 day Gap window", () => {
+    const plan = buildBackfillPlan(meta, today, loadSchedulerConfig({ SCHEDULER_BACKFILL_DAYS: "60" }));
     expect(plan?.windowFrom).toBe("2026-10-14");
-    expect(plan?.windowTo).toBe("2026-11-12");
+    expect(plan?.windowTo).toBe("2026-11-28");
   });
 
   it("seeds 24 pending hours for a day inside the platform hourly retention", () => {
     const plan = buildBackfillPlan(
       tiktok,
       today,
-      loadSchedulerConfig({ SCHEDULER_HOURLY_RETENTION_DAYS_TIKTOK: "60" }),
+      loadSchedulerConfig({ SCHEDULER_BACKFILL_DAYS: "60", SCHEDULER_HOURLY_RETENTION_DAYS_TIKTOK: "60" }),
     );
     const hourly = plan?.seeds.filter((seed) => seed.reportingDate === "2026-11-01") ?? [];
     expect(hourly.map((seed) => seed.reportingHour)).toEqual([...Array(24).keys()]);
@@ -30,14 +35,14 @@ describe("buildBackfillPlan", () => {
     const plan = buildBackfillPlan(
       tiktok,
       today,
-      loadSchedulerConfig({ SCHEDULER_HOURLY_RETENTION_DAYS_TIKTOK: "45" }),
+      loadSchedulerConfig({ SCHEDULER_BACKFILL_DAYS: "60", SCHEDULER_HOURLY_RETENTION_DAYS_TIKTOK: "45" }),
     );
     const daily = plan?.seeds.filter((seed) => seed.reportingDate === "2026-10-20") ?? [];
     expect(daily).toEqual([{ reportingDate: "2026-10-20", reportingHour: 0, hourlyUnavailable: true }]);
   });
 
   it("puts the retention boundary on the last hourly day", () => {
-    const config = loadSchedulerConfig({ SCHEDULER_HOURLY_RETENTION_DAYS_TIKTOK: "45" });
+    const config = loadSchedulerConfig({ SCHEDULER_BACKFILL_DAYS: "60", SCHEDULER_HOURLY_RETENTION_DAYS_TIKTOK: "45" });
     const plan = buildBackfillPlan(tiktok, today, config);
     const onBoundary = plan?.seeds.filter((seed) => seed.reportingDate === "2026-10-29") ?? [];
     const pastBoundary = plan?.seeds.filter((seed) => seed.reportingDate === "2026-10-28") ?? [];
@@ -45,19 +50,19 @@ describe("buildBackfillPlan", () => {
     expect(pastBoundary).toHaveLength(1);
   });
 
-  it("counts 15 hourly days and 15 daily days for a 45 day retention", () => {
+  it("counts 31 hourly days and 15 daily days for a 45 day retention", () => {
     const plan = buildBackfillPlan(
       tiktok,
       today,
-      loadSchedulerConfig({ SCHEDULER_HOURLY_RETENTION_DAYS_TIKTOK: "45" }),
+      loadSchedulerConfig({ SCHEDULER_BACKFILL_DAYS: "60", SCHEDULER_HOURLY_RETENTION_DAYS_TIKTOK: "45" }),
     );
-    expect(plan?.seeds).toHaveLength(15 * 24 + 15);
+    expect(plan?.seeds).toHaveLength(31 * 24 + 15);
   });
 
   it("honours a shorter backfill from configuration", () => {
     const plan = buildBackfillPlan(meta, today, loadSchedulerConfig({ SCHEDULER_BACKFILL_DAYS: "35" }));
     expect(plan?.windowFrom).toBe("2026-11-08");
-    expect(plan?.windowTo).toBe("2026-11-12");
+    expect(plan?.windowTo).toBe("2026-11-28");
   });
 });
 

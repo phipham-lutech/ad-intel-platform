@@ -1,7 +1,8 @@
 # Nhịp kéo theo tuổi của ngày, và Adjust kéo theo nhóm app
 
 Trạng thái: Accepted (chủ dự án chọn phương án B và gộp app, 2026-12-23). Thay đổi nhịp ở spec §7.6 và §8.2; không
-đổi khoảng ngày của các tier (T-0…T-7, T-8…T-30, T-8…D_max) và không đổi contract `ingest.raw`.
+đổi khoảng ngày của các tier (T-0…T-7, T-8…T-30, T-8…D_max) và không đổi contract `ingest.raw`. Từ 2026-12-24 mọi tier
+dừng ở T-14 (mục 14); T-30 và D_max 60 ở các mục trước đó là số cũ.
 
 ## Bối cảnh
 
@@ -157,6 +158,15 @@ biết nó thuộc app nào, nên có thể đọc một nhóm app trong một c
     - "Đồng bộ hôm nay" (`scope = today`): chỉ T-0, dùng khi số hôm nay có vấn đề. Nó không ghi `reconciliation_runs`,
       để không che một lượt đối soát đêm bị lỗi; kết quả nằm ở `reconcile_requests`.
     - Cả hai chỉ kéo delivery từ Ad Platform, không kéo Adjust.
+
+14. **Chỉ kéo 14 ngày gần nhất (chủ dự án yêu cầu, 2026-12-24).** Thay cho T-30, D_max 60 và backfill 60 ngày.
+    - Delivery: Stabilization là T-8…T-14, gap detector quét T-0…T-14. Backfill mặc định tắt: Ad Account mới bắt đầu với
+      14 ngày. Đặt `SCHEDULER_BACKFILL_DAYS` trong `Backend/.env` lớn hơn 14 thì bật lại.
+    - Adjust: D_max là 14, cohort và by-country lúc 02:00 đọc T-8…T-14, không còn by-country backfill.
+    - Adjust trả tuổi chưa tới của Cohort bằng doanh thu cộng dồn tới lúc đọc. Lần đọc cuối ở T-14 vì thế không xin D30:
+      D30 là Pending, không phải một số thấp. D14 đọc lúc 02:00 của T-14 nên thiếu phần lớn doanh thu của ngày thứ 14.
+    - Điều chỉnh của Ad Platform hay Adjust tới sau 14 ngày không được bắt nữa.
+    - Số đã lưu không bị xóa. Evaluation, Gate và Data Trust vẫn đọc số đã lưu với các cửa sổ cũ.
 
 ## Hệ quả
 

@@ -38,7 +38,7 @@ interface Harness {
 
 // The digest index of the runtime is not scoped by queue prefix, so each harness gets its own app tokens: a run never
 // sees the digests another run left in Redis, and the sha dedupe cannot hide a message the test waits for.
-function harness(refuseIos = false, cohortMaxWindowDays?: number): Harness {
+function harness(refuseIos = false): Harness {
   const androidToken = uniqueName(ANDROID_TOKEN);
   const iosToken = uniqueName(IOS_TOKEN);
   const apps: AdjustTrackedApp[] = [
@@ -58,7 +58,7 @@ function harness(refuseIos = false, cohortMaxWindowDays?: number): Harness {
   });
   // Its own API token per harness, so the cached app list of one run never hides the app tokens of the next.
   const credentials = new MemoryCredentials(uniqueName("fixture-adjust-api-token"));
-  // With a short D_max the batch reads both apps in one call: refusing iOS fails that call too, then each app is asked
+  // The batch reads both apps in one call: refusing iOS fails that call too, then each app is asked
   // for alone.
   const fetchMock = reportingFetch(refuseIos ? { [`${androidToken},${iosToken}`]: 400, [iosToken]: 400 } : {});
   // The pull handler lists the apps the API token can see before it calls a group; both apps are visible.
@@ -71,7 +71,6 @@ function harness(refuseIos = false, cohortMaxWindowDays?: number): Harness {
     events: new RedisCohortBatchEvents(runtime.redis, eventsStream, () => AT_TWO, { guardPrefix: `${prefix}:emitted` }),
     fetch: (url, init) => (url.includes("/filters_data") ? listing(url, init) : fetchMock(url, init)),
     clock: () => AT_TWO,
-    ...(cohortMaxWindowDays === undefined ? {} : { cohortMaxWindowDays }),
   });
   return { androidToken, iosToken, runtime, pullers, objects, ingestStream, eventsStream, credentials, fetchMock };
 }
@@ -121,16 +120,16 @@ describeRedis("adjust pullers on Redis", () => {
     const event = eventsV1.CohortBatchCompleted.parse(JSON.parse(events[0]?.[1][1] ?? "null"));
     expect(event).toMatchObject({
       batch: "cohort_maturity",
-      install_dates: { from: "2026-10-14", to: "2026-12-05" },
+      install_dates: { from: "2026-11-29", to: "2026-12-05" },
       app_ids: [ANDROID_APP_ID, IOS_APP_ID],
     });
 
     const ingested = await messages(h.runtime, h.ingestStream);
-    expect(ingested).toHaveLength(2 * 53);
+    expect(ingested).toHaveLength(2 * 7);
     expect(new Set(ingested.map((message) => message.kind))).toEqual(new Set(["cohort"]));
     expect(new Set(ingested.map((message) => message.account_id))).toEqual(new Set([h.androidToken, h.iosToken]));
-    // 53 install days fill the app-day budget of one call, so each app is read on its own.
-    expect(h.fetchMock).toHaveBeenCalledTimes(2);
+    // 7 install days leave room in the app-day budget, so one call reads both apps.
+    expect(h.fetchMock).toHaveBeenCalledTimes(1);
     await cleanup(h);
   }, 40_000);
 
@@ -147,12 +146,12 @@ describeRedis("adjust pullers on Redis", () => {
       reason: "already-planned",
     });
     expect(await h.runtime.redis.xlen(h.eventsStream)).toBe(1);
-    expect(h.fetchMock).toHaveBeenCalledTimes(2);
+    expect(h.fetchMock).toHaveBeenCalledTimes(1);
     await cleanup(h);
   }, 40_000);
 
   it("an app Adjust refuses does not hold the batch back: the event lists the apps that were refreshed", async () => {
-    const h = harness(true, 30);
+    const h = harness(true);
     const queue = h.runtime.queue("cohort-maturity");
     const tick = await queue.add("tick", { queue: "cohort-maturity" });
     await finished(queue, tick.id ?? "");

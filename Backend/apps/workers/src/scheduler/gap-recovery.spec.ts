@@ -24,7 +24,7 @@ function trackedStore(): { store: MemorySchedulerStore; sink: MemoryJobSink; acc
 }
 
 function fillOk(store: MemorySchedulerStore, accountId: string): void {
-  for (const date of dateRange("2026-11-13", "2026-12-13")) {
+  for (const date of dateRange("2026-11-29", "2026-12-13")) {
     const hours = date === "2026-12-13" ? 9 : 24;
     for (let hour = 0; hour < hours; hour += 1) {
       store.setWatermark({
@@ -100,14 +100,14 @@ describe("runGapRecovery", () => {
     for (const hour of [5, 6, 20]) {
       store.watermarks.delete(`${accountId}|2026-12-05|${String(hour)}`);
     }
-    store.watermarks.delete(`${accountId}|2026-11-13|0`);
+    store.watermarks.delete(`${accountId}|2026-11-29|0`);
 
     await run(store, sink);
 
     expect(sink.jobs).toHaveLength(2);
     expect(sink.jobs).toMatchObject([
       { queue: "delivery-stabilize", data: { date: "2026-12-05", hours: [5, 6, 20], tier: "stabilization" } },
-      { queue: "delivery-stabilize", data: { date: "2026-11-13", hours: [0], tier: "stabilization" } },
+      { queue: "delivery-stabilize", data: { date: "2026-11-29", hours: [0], tier: "stabilization" } },
     ]);
   });
 
@@ -115,7 +115,7 @@ describe("runGapRecovery", () => {
     const { store, sink, accountId } = trackedStore();
     fillOk(store, accountId);
     for (const [date, hour] of [
-      ["2026-11-20", 2],
+      ["2026-11-29", 2],
       ["2026-12-13", 3],
       ["2026-12-10", 4],
       ["2026-12-05", 5],
@@ -129,7 +129,7 @@ describe("runGapRecovery", () => {
       ["2026-12-13", 1],
       ["2026-12-10", 4],
       ["2026-12-05", 1],
-      ["2026-11-20", 16],
+      ["2026-11-29", 7],
     ]);
   });
 

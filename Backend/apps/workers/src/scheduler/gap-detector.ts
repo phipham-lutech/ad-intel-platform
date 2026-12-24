@@ -7,7 +7,7 @@ export interface GapScan {
   accounts: readonly TrackedAccount[];
   watermarks: readonly DeliveryWatermark[];
   today: string;
-  // First day scanned; absent means the whole T-0..T-30 window.
+  // First day scanned; absent means the whole T-0..T-14 window.
   from?: string;
   nowMs: number;
   graceMs: number;

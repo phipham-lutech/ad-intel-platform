@@ -44,20 +44,25 @@ export interface CohortBatchPlan {
   pulls: PlannedPull[];
 }
 
-export const DEFAULT_COHORT_MAX_WINDOW_DAYS = 60;
+// D_max: the last install day read again, as deep as the delivery tiers go (ADR 0017, item 14).
+export const DEFAULT_COHORT_MAX_WINDOW_DAYS = 14;
 
 // Spec 7.6: MMP Hot covers T-0..T-7, Cohort Maturity covers T-8..D_max.
 const MMP_HOT_DEPTH_DAYS = 7;
 const MATURITY_START_DAYS = 8;
 
 const MMP_HOT_COHORT_DAYS: readonly number[] = [0, 1, 3, 7];
-const MATURITY_COHORT_DAYS: readonly number[] = [0, 1, 3, 7, 14, 30];
+// Only the Cohort Ages the window reaches. Adjust answers an age a Cohort has not reached with the revenue so far, so a
+// D30 last read at T-14 would stay in the reports as a final figure that is too low; not asked for, it stays Pending.
+const MATURITY_COHORT_DAYS: readonly number[] = [0, 1, 3, 7, 14, 30].filter(
+  (age) => age <= DEFAULT_COHORT_MAX_WINDOW_DAYS,
+);
 
 export const COHORT_BATCH_JOB_NAME = "batch-complete";
 
 // Spec 7.5b: Adjust is backfilled as far back as delivery. Cohort Maturity reads up to D_max every day, so the
-// by-country backfill only covers the older install days, once.
-export const COUNTRY_BACKFILL_DAYS = 60;
+// by-country backfill only covers the older install days, once: none while D_max reaches as far.
+export const COUNTRY_BACKFILL_DAYS = 14;
 
 // Adjust answers a by-country report slowly: one call over the whole window outruns the 60 second request timeout. The
 // install days are split into slices of at most this many days, one job each, so a slow slice is retried on its own.
@@ -68,7 +73,7 @@ export const COUNTRY_SLICE_DAYS = 7;
 // Apps one Report Service call may name, and the app-days it may read by kind: the response grows with apps times
 // days. Sized from the calls measured in docs/research/2026-12-23-adjust-multi-app-report.md so the slowest call on the
 // busiest apps stays near 20 seconds, a third of the timeout: cohort reads 50 apps for today, 11 apps for T-7..T-1 and
-// one app for the 53 days of Cohort Maturity; SKAN reads the 12 iOS apps over 8 days in one call; by country stays at
+// 11 apps for the 7 days of Cohort Maturity; SKAN reads the 12 iOS apps over 8 days in one call; by country stays at
 // 8 app-days, one app for T-7..T-0 or 8 apps for today, because 3 busy apps over 14 days took 64 seconds and 7 apps
 // over 8 days ran past 90. Today by country of all 285 apps took 36 calls, median 3 seconds, on 2026-12-24.
 export const MAX_APPS_PER_CALL = 50;

@@ -115,13 +115,13 @@ fn a_cohort_is_finalized_from_the_day_the_window_ends() {
 
 #[test]
 fn finalized_follows_the_reporting_date_of_the_fetch_not_the_utc_date() {
-    let mut row = base_row("2026-10-14");
+    let mut row = base_row("2026-11-29");
     row["installs"] = json!("5");
     let payload = json!({"rows": [row]});
     let normalizer = AdjustCohortNormalizer::new(AdjustSettings::default());
-    // 2026-12-12 20:30 UTC is already 2026-12-13 in UTC+7: 60 days after the install day.
+    // 2026-12-12 20:30 UTC is already 2026-12-13 in UTC+7: 14 days after the install day.
     let late = run(&normalizer, "cohort", "2026-12-12T20:30:00Z", &payload).unwrap();
-    // 2026-12-12 16:30 UTC is 2026-12-12 23:30 in UTC+7: still day 59.
+    // 2026-12-12 16:30 UTC is 2026-12-12 23:30 in UTC+7: still day 13.
     let early = run(&normalizer, "cohort", "2026-12-12T16:30:00Z", &payload).unwrap();
     let flag = |rows: &[SourceRow]| match &rows[0] {
         SourceRow::Cohort(row) => row.finalized,
@@ -133,9 +133,9 @@ fn finalized_follows_the_reporting_date_of_the_fetch_not_the_utc_date() {
 
 #[test]
 fn a_smaller_window_setting_finalizes_younger_cohorts() {
-    let payload = json!({"rows": [base_row("2026-11-12")]});
+    let payload = json!({"rows": [base_row("2026-12-02")]});
     let normalizer = AdjustCohortNormalizer::new(AdjustSettings {
-        cohort_max_window_days: 30,
+        cohort_max_window_days: 10,
     });
     let rows = run(&normalizer, "cohort", "2026-12-13T00:10:00+07:00", &payload).unwrap();
     assert!(matches!(&rows[0], SourceRow::Cohort(row) if row.finalized));

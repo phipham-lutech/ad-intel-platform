@@ -33,7 +33,7 @@ describeStack("scheduler on Redis and Postgres (needs REDIS_URL and TEST_DATABAS
   let scheduler: Scheduler;
   let discoverySource: AccountDiscoverySource;
 
-  const config = loadSchedulerConfig({ SCHEDULER_BACKFILL_DAYS: "35" });
+  const config = loadSchedulerConfig({ SCHEDULER_BACKFILL_DAYS: "19" });
 
   beforeAll(async () => {
     pool = connectTestPool();
@@ -152,8 +152,8 @@ describeStack("scheduler on Redis and Postgres (needs REDIS_URL and TEST_DATABAS
   });
 
   describe("backfill with a credential revoked half way", () => {
-    // today is 2026-12-13, so the 35 day backfill covers 2026-11-08 .. 2026-11-12 (T-35 .. T-31)
-    const days = ["2026-11-12", "2026-11-11", "2026-11-10", "2026-11-09", "2026-11-08"];
+    // today is 2026-12-13, so the 19 day backfill covers 2026-11-24 .. 2026-11-28 (T-19 .. T-15)
+    const days = ["2026-11-28", "2026-11-27", "2026-11-26", "2026-11-25", "2026-11-24"];
 
     function puller(
       account: SeededAccount,
@@ -199,7 +199,7 @@ describeStack("scheduler on Redis and Postgres (needs REDIS_URL and TEST_DATABAS
 
     it("stops, keeps the unfinished days pending and finishes them after a credential swap", async () => {
       const account = await fixtures.account("meta");
-      const behavior = { revokeOn: "2026-11-10" as string | null };
+      const behavior = { revokeOn: "2026-11-26" as string | null };
       const { handler, pulled, writes } = puller(account, behavior);
       runtime.startQueueWorker("backfill", scheduler.queueHandlers("backfill", { meta: handler }));
 
@@ -208,17 +208,17 @@ describeStack("scheduler on Redis and Postgres (needs REDIS_URL and TEST_DATABAS
 
       // delivery and delivery_country; the by-country days queue after the delivery days
       expect(first).toMatchObject({ planned: 2, jobs: 10 });
-      expect(pulled).toEqual(["2026-11-12:24", "2026-11-11:24", "2026-11-10:24"]);
+      expect(pulled).toEqual(["2026-11-28:24", "2026-11-27:24", "2026-11-26:24"]);
       expect((await pool.query("SELECT status FROM credentials WHERE id = $1", [account.credentialId])).rows).toEqual([
         { status: "error" },
       ]);
       const statusOf = async (date: string): Promise<string[]> =>
         [...new Set((await fixtures.statuses(account, date)).values())].sort();
-      expect(await statusOf("2026-11-12")).toEqual(["ok"]);
-      expect(await statusOf("2026-11-11")).toEqual(["ok"]);
-      expect(await statusOf("2026-11-10")).toEqual(["ok", "pending"]);
-      expect(await statusOf("2026-11-09")).toEqual(["pending"]);
-      expect(await statusOf("2026-11-08")).toEqual(["pending"]);
+      expect(await statusOf("2026-11-28")).toEqual(["ok"]);
+      expect(await statusOf("2026-11-27")).toEqual(["ok"]);
+      expect(await statusOf("2026-11-26")).toEqual(["ok", "pending"]);
+      expect(await statusOf("2026-11-25")).toEqual(["pending"]);
+      expect(await statusOf("2026-11-24")).toEqual(["pending"]);
 
       const whileRevoked = await scheduler.runBackfill(account.id);
       expect(whileRevoked.jobs).toBe(0);
@@ -234,9 +234,9 @@ describeStack("scheduler on Redis and Postgres (needs REDIS_URL and TEST_DATABAS
 
       expect(resumed).toMatchObject({ planned: 0, jobs: 8 });
       expect(pulled).toEqual([
-        "2026-11-10:14",
-        "2026-11-09:24",
-        "2026-11-08:24",
+        "2026-11-26:14",
+        "2026-11-25:24",
+        "2026-11-24:24",
         ...days.map((date) => `delivery_country:${date}`),
       ]);
       for (const date of days) {

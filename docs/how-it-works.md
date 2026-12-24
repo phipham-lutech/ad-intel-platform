@@ -218,9 +218,9 @@ sequenceDiagram
 | `delivery-hot`         | 1 giờ, phút :05            | Hôm qua mỗi tick; T-2 tới T-7 mỗi 4 giờ; theo quốc gia mỗi tick                 |
 | `mmp-today`            | 15 phút (:03 :18 :33 :48)  | Cohort Adjust hôm nay, tổng rồi theo quốc gia; tick đầu giờ thêm T-7 tới T-1    |
 | `mmp-hot`              | 1 giờ, phút :08            | SKAN (iOS) và Cohort Adjust theo quốc gia, T-7 tới T-0                          |
-| `delivery-stabilize`   | 4 giờ (03:35, 07:35, …)    | Kéo lại T-8 tới T-30 để bắt các điều chỉnh muộn của Ad Platform                 |
+| `delivery-stabilize`   | 4 giờ (03:35, 07:35, …)    | Kéo lại T-8 tới T-14 để bắt các điều chỉnh muộn của Ad Platform                 |
 | `structure-sync`       | 1 giờ, phút :20            | Cấu trúc Campaign, Ad, Platform Media, thumbnail                                |
-| `cohort-maturity`      | 02:00 hằng ngày            | Adjust cho các Cohort chưa Finalized (T-8 tới D_max)                            |
+| `cohort-maturity`      | 02:00 hằng ngày            | Adjust cho các Cohort chưa Finalized (T-8 tới T-14)                             |
 | `gap-recovery`         | 30 phút (:10 :40)          | Tìm giờ thiếu dữ liệu, đẩy job chạy bù                                          |
 | `gap-today`            | 5 phút (:04 :09 :14 …)     | Soát riêng hôm nay và hôm qua, kéo lại ngay giờ thiếu hoặc dở dang              |
 | `account-discovery`    | 1 ngày                     | Tìm Ad Account đang có Spend mà chưa được theo dõi                              |
@@ -230,10 +230,10 @@ sequenceDiagram
 | `ai-attributes`        | 5 phút một nhịp            | AI gắn Attribute cho Creative thiếu, dừng khi hết ngân sách ngày                |
 | `video-facts`          | 5 phút                     | Video Meta chưa có facts từ Ads Management: AI tự trích (proxy 480p)            |
 | `ai-insights`          | Sau Evaluation hằng ngày   | AI diễn giải Lift thành Insight                                                 |
-| `backfill`             | Khi kết nối Ad Account mới | 60 ngày lịch sử, ưu tiên thấp nhất                                              |
+| `backfill`             | Khi kết nối Ad Account mới | Mặc định không kéo gì; chạy khi `SCHEDULER_BACKFILL_DAYS` > 14                  |
 
 Nhịp đi theo **tuổi của ngày**, không theo queue: T-0 mỗi 15 phút, T-1 mỗi giờ, T-2 tới T-7 mỗi 4 giờ (Cohort Adjust
-T-1 tới T-7 mỗi giờ), T-8 tới T-30 mỗi 4 giờ ([ADR 0017](adr/0017-pull-cadence-by-day-age-and-adjust-app-groups.md)).
+T-1 tới T-7 mỗi giờ), T-8 tới T-14 mỗi 4 giờ ([ADR 0017](adr/0017-pull-cadence-by-day-age-and-adjust-app-groups.md)).
 Nhịp của `delivery-today` đặt bằng `DELIVERY_TODAY_EVERY_MS`. Các queue chạy vào phút cố định (giờ UTC+7), lệch nhau
 vài phút để không cùng bắt đầu một lúc; `syncSchedulers` dời scheduler cũ về đúng mốc khi worker khởi động. Ad Account
 vừa được bật theo dõi được kéo ngay cấu trúc và số hôm nay, không chờ tick kế tiếp.
@@ -296,7 +296,11 @@ bại vì chờ lâu. Đọc độ dài hàng đợi lỗi thì job vẫn chạy
 Mọi account đang hoạt động đều được kéo đủ nhịp, kể cả khi vài ngày chưa có Spend: đội khách hàng cần số liệu tươi nhất.
 
 Ý tưởng "tier": số liệu **càng mới càng hay đổi** nên kéo dày; số liệu cũ ổn định hơn nên kéo thưa. Sau
-`cohort_max_window_days` (mặc định 60) số liệu thành **Finalized** và không kéo nữa.
+14 ngày số liệu thành **Finalized** và không kéo nữa.
+
+**Dự án chỉ kéo 14 ngày gần nhất** (T-0 tới T-14), cho cả Ad Platform và Adjust. Ad Account mới bắt đầu với 14 ngày,
+không kéo lịch sử cũ hơn. Số đã lưu từ trước vẫn còn, nên lịch sử dài dần theo thời gian. Vì Cohort chỉ được đọc tới T-14, D30
+không được đọc và ở trạng thái Pending.
 
 ```mermaid
 flowchart LR
@@ -304,11 +308,11 @@ flowchart LR
         HOT["Hot<br/>T-0 mỗi 15 phút<br/>T-1 mỗi giờ<br/>T-2 đến T-7 mỗi 4 giờ"]
     end
     subgraph T1["Số liệu đang ổn định"]
-        STAB["Stabilization<br/>T-8 đến T-30<br/>mỗi 4 giờ"]
-        COH["Cohort Maturity<br/>T-8 đến D_max<br/>mỗi ngày 02:00"]
+        STAB["Stabilization<br/>T-8 đến T-14<br/>mỗi 4 giờ"]
+        COH["Cohort Maturity<br/>T-8 đến T-14<br/>mỗi ngày 02:00"]
     end
     subgraph T2["Số liệu đã chốt"]
-        FIN["Finalized<br/>quá 60 ngày<br/>không kéo nữa"]
+        FIN["Finalized<br/>quá 14 ngày<br/>không kéo nữa"]
     end
     HOT --> STAB --> FIN
     HOT --> COH --> FIN
@@ -353,7 +357,7 @@ Mỗi giờ lẽ ra phải có dữ liệu thì phải có một **Watermark** `
 
 ```mermaid
 flowchart LR
-    GD["Gap detector<br/>mỗi 30 phút"] -->|"quét Watermark<br/>trong T-0 đến T-30"| Q{"Có giờ nào<br/>thiếu hoặc lỗi?"}
+    GD["Gap detector<br/>mỗi 30 phút"] -->|"quét Watermark<br/>trong T-0 đến T-14"| Q{"Có giờ nào<br/>thiếu hoặc lỗi?"}
     Q -->|"không"| OK(["Yên tâm"])
     Q -->|"có"| ENQ["Đẩy job bù vào đúng queue<br/>của tier sở hữu ngày đó"]
     ENQ --> PULL["Puller kéo lại giờ đó"]

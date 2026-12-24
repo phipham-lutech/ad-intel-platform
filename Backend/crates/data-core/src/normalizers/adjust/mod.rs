@@ -32,8 +32,10 @@ pub use skan::AdjustSkanNormalizer;
 
 pub const SOURCE: &str = "adjust";
 
-// Spec 7.6: a Cohort older than this many days is Finalized and is not pulled again.
-pub const DEFAULT_COHORT_MAX_WINDOW_DAYS: u32 = 60;
+// Spec 7.6: a Cohort older than this many days is Finalized and is not pulled again. The same number as
+// DEFAULT_COHORT_MAX_WINDOW_DAYS of the workers' Adjust puller. How far back the Evaluation reads stored rows is a
+// setting of its own (COHORT_MAX_WINDOW_DAYS).
+pub const DEFAULT_COHORT_MAX_WINDOW_DAYS: u32 = 14;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AdjustSettings {

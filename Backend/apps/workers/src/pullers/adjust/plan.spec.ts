@@ -231,7 +231,7 @@ describe("planCohortMaturity", () => {
 describe("cohortDaysOf", () => {
   it("asks mmp_hot for D0, D1, D3, D7 and cohort_maturity for every Cohort Age", () => {
     expect(cohortDaysOf("mmp_hot")).toEqual([0, 1, 3, 7]);
-    expect(cohortDaysOf("cohort_maturity")).toEqual([0, 1, 3, 7, 14, 30]);
+    expect(cohortDaysOf("cohort_maturity")).toEqual([0, 1, 3, 7, 14]);
   });
 });
 
@@ -294,10 +294,9 @@ describe("by-country pulls", () => {
     expect(planCohortMaturityCountry([ANDROID], NOW, 7)).toEqual([]);
   });
 
-  it("backfills the install days between D_max and 60 days back in slices, once a day at most", () => {
-    const range = countryBackfillRange(NOW, 30);
-    expect(range).toEqual({ from: "2026-10-14", to: "2026-11-12" });
-    expect(countryBackfillRange(NOW, 60)).toBeNull();
+  it("backfills the install days between D_max and 14 days back in slices, once a day at most", () => {
+    expect(countryBackfillRange(NOW, 10)).toEqual({ from: "2026-11-29", to: "2026-12-02" });
+    expect(countryBackfillRange(NOW)).toBeNull();
     const pulls = planCountryBackfill([IOS], { from: "2026-10-14", to: "2026-11-12" }, NOW);
     expect(pulls.map((pull) => pull.data)).toEqual(
       [
@@ -323,8 +322,8 @@ describe("by-country pulls", () => {
     );
   });
 
-  it("reads every Cohort Age for a backfill", () => {
-    expect(cohortDaysOf("backfill")).toEqual([0, 1, 3, 7, 14, 30]);
+  it("reads the Cohort Ages up to D14 for a backfill", () => {
+    expect(cohortDaysOf("backfill")).toEqual([0, 1, 3, 7, 14]);
   });
 });
 

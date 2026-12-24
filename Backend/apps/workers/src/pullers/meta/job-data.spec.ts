@@ -34,8 +34,8 @@ describe("resolveTier", () => {
     expect(resolveTier(undefined, "2026-12-13", NOW)).toBe("hot");
     expect(resolveTier(undefined, "2026-12-06", NOW)).toBe("hot");
     expect(resolveTier(undefined, "2026-12-05", NOW)).toBe("stabilization");
-    expect(resolveTier(undefined, "2026-11-13", NOW)).toBe("stabilization");
-    expect(resolveTier(undefined, "2026-11-12", NOW)).toBe("backfill");
+    expect(resolveTier(undefined, "2026-11-29", NOW)).toBe("stabilization");
+    expect(resolveTier(undefined, "2026-11-28", NOW)).toBe("backfill");
   });
 
   it("prefers the tier the scheduler set", () => {

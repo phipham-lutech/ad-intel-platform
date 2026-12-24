@@ -68,7 +68,7 @@ describe("runGapToday", () => {
     expect(kit.store.statusOf(ACCOUNT, TODAY, 9)).toBe("gap_retrying");
   });
 
-  it("uses the dedupe id of the T-0..T-30 scan, so the two never stack a job", async () => {
+  it("uses the dedupe id of the T-0..T-14 scan, so the two never stack a job", async () => {
     const kit = setup();
     fill(kit.store, NOW - 8 * MINUTE);
     kit.store.watermarks.delete(`${ACCOUNT}|${TODAY}|8`);
