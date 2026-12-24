@@ -352,6 +352,11 @@ phần đó cho Ad thật, lần kéo sau không còn dòng này và data-core �
 có Ad đã lưu mà TikTok thôi liệt kê ở cấp Ad, trong khi tổng Campaign vẫn gồm phần của Ad đó. data-core giữ dòng của Ad
 này và trừ nó khỏi Unallocated Spend của cùng Campaign, cùng giờ (không xuống dưới 0).
 
+Có lúc TikTok trả một số dòng Ad với `campaign_id` và `currency` đều là `"0"`, dù Spend vẫn đúng và báo cáo cấp Campaign
+vẫn gồm phần đó. Puller bỏ các dòng này, nên Spend của chúng nằm ở Unallocated Spend của Campaign thật cho tới khi TikTok
+trả lại đủ thông tin. Nếu báo cáo cấp Campaign không đủ Spend để bù ở một giờ nào đó, lần kéo báo lỗi để chạy lại thay vì
+lưu thiếu. data-core từ chối Campaign `"0"`.
+
 ### 5.3 Gap: phát hiện và tự chữa
 
 Mỗi giờ lẽ ra phải có dữ liệu thì phải có một **Watermark** `ok`. Giờ nào thiếu là **Gap**.

@@ -138,6 +138,14 @@ fn a_row_without_its_currency_takes_the_one_of_the_ad_account() {
 }
 
 #[test]
+fn a_currency_tiktok_could_not_give_is_the_one_of_the_ad_account() {
+    assert_eq!(
+        one(json!({}), json!({"currency": "0"})).currency.as_deref(),
+        Some("USD")
+    );
+}
+
+#[test]
 fn the_currency_of_the_row_wins_over_the_one_of_the_account() {
     assert_eq!(
         one(json!({}), json!({"currency": "VND"})).currency.as_deref(),
@@ -176,6 +184,7 @@ fn required_fields_and_malformed_values_name_the_row_and_the_field() {
         (json!({}), json!({"impressions": null}), "has no metrics.impressions"),
         (json!({}), json!({"clicks": null}), "has no metrics.clicks"),
         (json!({}), json!({"campaign_id": null}), "has no metrics.campaign_id"),
+        (json!({}), json!({"campaign_id": "0"}), "has no Campaign"),
         (json!({"ad_id": null}), json!({}), "has no dimensions.ad_id"),
         (
             json!({"stat_time_hour": null}),

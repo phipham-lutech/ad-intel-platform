@@ -9,8 +9,8 @@ import {
   type ReportLevel,
   type ReportRow,
 } from "./report";
-import { localDatesCovering } from "./time";
-import { unallocatedRows } from "./unallocated";
+import { localDatesCovering, type ReportingSlot } from "./time";
+import { assertSpendKept, namesCampaign, unallocatedRows } from "./unallocated";
 
 import type { TiktokRead } from "./ports";
 import type { Granularity } from "./tiers";
@@ -102,15 +102,23 @@ export async function collectDelivery(read: TiktokRead, request: DeliveryRequest
   const byHour = new Map<number, ReportRow[]>();
   // Reporting Hours that only exist as the second slot of a repeated local hour: they travel with the first one.
   const partners = new Set<number>();
+  const settledSlotsOf = (row: ReportRow): ReportingSlot[] =>
+    reportRowSlots(row, request.timezone, request.granularity).filter(
+      (slot) => slot.date === request.reportingDate && settled.has(slot.hour),
+    );
 
   for (const localDate of localDates) {
     // The campaigns last, so the total the ads are held against is the newer of the two reads.
     const ads = await readReport(read, request, localDate, "ad");
     const campaigns = await readReport(read, request, localDate, "campaign");
-    for (const row of [...ads, ...unallocatedRows(ads, campaigns)]) {
-      const [slot, ...others] = reportRowSlots(row, request.timezone, request.granularity).filter(
-        (candidate) => candidate.date === request.reportingDate && settled.has(candidate.hour),
-      );
+    const named = ads.filter(namesCampaign);
+    const unallocated = unallocatedRows(named, campaigns);
+    assertSpendKept(
+      ads.filter((row) => !namesCampaign(row) && settledSlotsOf(row).length > 0),
+      unallocated,
+    );
+    for (const row of [...named, ...unallocated]) {
+      const [slot, ...others] = settledSlotsOf(row);
       if (slot) {
         byHour.set(slot.hour, [...(byHour.get(slot.hour) ?? []), row]);
         others.forEach((other) => partners.add(other.hour));

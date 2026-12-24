@@ -355,6 +355,34 @@ describe("collectDelivery with a campaign level report that holds more", () => {
     expect(forward[0]?.payload).toBe(backward[0]?.payload);
   });
 
+  // What TikTok answered on 2026-12-24 for 900 of 2431 rows: real ads and metrics, "0" for the campaign and currency.
+  function namelessRow(adId: string, stamp: string, spend: string): Record<string, unknown> {
+    const { dimensions, metrics } = row(adId, stamp, spend) as { dimensions: object; metrics: object };
+    return { dimensions, metrics: { ...metrics, campaign_id: "0", currency: "0" } };
+  }
+
+  it("keeps the Spend of ads without a campaign on the unallocated ad of the real campaign", async () => {
+    const at = "2026-12-12 09:00:00";
+    const rows = await collect(
+      [row("1", at, "0.10"), namelessRow("2", at, "0.20"), namelessRow("3", at, "0.30")],
+      [campaignRow(at, { spend: "0.60", impressions: "30", clicks: "3" })],
+    );
+    expect(rows.map((item) => [item.dimensions.ad_id, item.metrics.campaign_id, item.metrics.spend])).toEqual([
+      ["1", CAMPAIGN, "0.10"],
+      [`unallocated:${CAMPAIGN}`, CAMPAIGN, "0.5"],
+    ]);
+    expect(rows.map((item) => item.metrics.currency)).toEqual(["VND", "VND"]);
+  });
+
+  it("fails the pull when the campaigns do not hold the Spend of the ads without a campaign", async () => {
+    const [nine, ten] = ["2026-12-12 09:00:00", "2026-12-12 10:00:00"];
+    const ads = [namelessRow("2", nine, "0.20"), namelessRow("2", ten, "0.20")];
+    const campaigns = [campaignRow(nine, { spend: "5" }), campaignRow(ten, { spend: "0.19" })];
+    await expect(collect(ads, campaigns)).rejects.toMatchObject({ reason: "TIKTOK_UNAVAILABLE" });
+    // An hour that is held back anyway does not stop the hours that are complete.
+    await expect(collect(ads, campaigns, { hours: [9] })).resolves.toHaveLength(1);
+  });
+
   it("fails the pull when a metric of the report is not a number", async () => {
     await expect(collect([], [campaignRow("2026-12-12 09:00:00", { spend: "n/a" })])).rejects.toMatchObject({
       reason: "TIKTOK_UNAVAILABLE",

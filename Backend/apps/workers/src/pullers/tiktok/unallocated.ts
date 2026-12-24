@@ -98,3 +98,33 @@ export function unallocatedRows(ads: readonly ReportRow[], campaigns: readonly R
     return rests.every((rest) => rest.empty) ? [] : rests.map((rest) => rest.row);
   });
 }
+
+// At times TikTok answers some ad rows with "0" for both the campaign id and the currency, while the campaign level
+// report still holds their delivery. "0" is no Campaign: such a row is left out of the payload, so what it spent stays
+// on the unallocated row of the real Campaign until TikTok names it again.
+export function namesCampaign(ad: ReportRow): boolean {
+  const campaignId = metricOf(ad, "campaign_id");
+  return campaignId !== "" && campaignId !== "0";
+}
+
+function spendByLabel(rows: readonly ReportRow[]): Map<string, bigint> {
+  const totals = new Map<string, bigint>();
+  for (const row of rows) {
+    const label = statLabelOf(row);
+    totals.set(label, (totals.get(label) ?? 0n) + (scaledOf(row, "spend") ?? 0n));
+  }
+  return totals;
+}
+
+// Leaving ad rows out is only safe while the unallocated rows hold their Spend. If they do not, the campaign report is
+// incomplete too, and the pull fails so that it is tried again instead of storing too little.
+export function assertSpendKept(leftOut: readonly ReportRow[], unallocated: readonly ReportRow[]): void {
+  const kept = spendByLabel(unallocated);
+  for (const [label, spend] of spendByLabel(leftOut)) {
+    if (spend > (kept.get(label) ?? 0n)) {
+      throw new TiktokPlatformError("TIKTOK_UNAVAILABLE", {
+        note: `báo cáo cấp Campaign lúc ${label} thiếu Spend của các Ad không có Campaign`,
+      });
+    }
+  }
+}
