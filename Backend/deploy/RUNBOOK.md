@@ -208,8 +208,8 @@ chỉ có quyền trên bucket backup, nên một ứng dụng bị chiếm khô
    chạy nếu file có quyền cho group hoặc người khác đọc.
    **Sao lưu `CREDENTIAL_ENCRYPTION_KEY` và `TWO_FACTOR_ENCRYPTION_KEY` ở nơi an toàn riêng**: mất khóa thứ nhất thì mọi
    credential Ad Platform đã mã hóa không đọc lại được; mất khóa thứ hai thì mọi người dùng đã bật 2FA phải đặt lại 2FA.
-   Bản backup Postgres không chứa hai khóa này. Các biến để trống được (LLM key, `METRICS_TOKEN`, `ADS_MANAGEMENT_*`)
-   nghĩa là tắt tính năng tương ứng; chú thích trong `.env.example` nói rõ từng biến.
+   Bản backup Postgres không chứa hai khóa này. Các biến để trống được (LLM key, `METRICS_TOKEN`, `ADS_MANAGEMENT_*`,
+   `EXPORT_SECRET_KEY`) nghĩa là tắt tính năng tương ứng; chú thích trong `.env.example` nói rõ từng biến.
 6. **Dựng stack.** `bash scripts/deploy.sh up`. Script build image gắn tag là commit hiện tại, bỏ qua backup trước
    deploy (chưa có Postgres), rồi `docker compose up -d --wait`. Thứ tự: Postgres và Redis healthy, `migrate` chạy xong,
    sau đó `api`, `workers`, `data-core`, `web`, `caddy`. Lần đầu build Rust mất vài phút.
