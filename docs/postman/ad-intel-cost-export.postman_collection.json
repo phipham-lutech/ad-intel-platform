@@ -909,7 +909,7 @@
                   "const rows = pm.response.json();",
                   "pm.test(\"Mỗi dòng đủ 7 trường\", () => {",
                   "  for (const row of rows) {",
-                  "    pm.expect(row).to.have.all.keys(\"package_id\", \"package_name\", \"bundle_id\", \"network\", \"date\", \"ad_spend\", \"currency\");",
+                  "    pm.expect(row).to.have.all.keys(\"package_id\", \"os\", \"package_name\", \"bundle_id\", \"network\", \"date\", \"ad_spend\", \"currency\");",
                   "  }",
                   "});",
                   ""
@@ -962,7 +962,7 @@
                   "const rows = pm.response.json();",
                   "pm.test(\"Mỗi dòng đủ 7 trường\", () => {",
                   "  for (const row of rows) {",
-                  "    pm.expect(row).to.have.all.keys(\"package_id\", \"package_name\", \"bundle_id\", \"network\", \"date\", \"ad_spend\", \"currency\");",
+                  "    pm.expect(row).to.have.all.keys(\"package_id\", \"os\", \"package_name\", \"bundle_id\", \"network\", \"date\", \"ad_spend\", \"currency\");",
                   "  }",
                   "});",
                   ""

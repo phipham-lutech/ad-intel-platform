@@ -65,7 +65,7 @@ async fn android_spend_is_summed_per_day_network_and_currency() {
 
     let all = send(&app, get_daily(&format!("package_id={STORE}&{WINDOW}"))).await;
     assert_eq!(all.status, 200);
-    let row = |network: &str, date: &str, ad_spend: &str, currency: &str| json!({ "package_id": STORE, "package_name": STORE, "bundle_id": null, "network": network, "date": date, "ad_spend": ad_spend, "currency": currency });
+    let row = |network: &str, date: &str, ad_spend: &str, currency: &str| json!({ "package_id": STORE, "os": "android", "package_name": STORE, "bundle_id": null, "network": network, "date": date, "ad_spend": ad_spend, "currency": currency });
     assert_eq!(
         all.body,
         json!([
@@ -105,7 +105,7 @@ async fn an_ios_row_has_the_app_store_number_and_the_bundle_id() {
     insert_fact(db, fact(seed.meta_a, ios, "meta", "2026-12-05", "2.5", "USD")).await;
     let app = router(db);
 
-    let row = |bundle_id: Option<&str>| json!([{ "package_id": APP_STORE_ID, "package_name": null, "bundle_id": bundle_id, "network": "meta-ads", "date": "2026-12-05", "ad_spend": "2.5", "currency": "USD" }]);
+    let row = |bundle_id: Option<&str>| json!([{ "package_id": APP_STORE_ID, "os": "ios", "package_name": null, "bundle_id": bundle_id, "network": "meta-ads", "date": "2026-12-05", "ad_spend": "2.5", "currency": "USD" }]);
 
     let unknown = send(&app, get_daily(&format!("package_id={APP_STORE_ID}&{WINDOW}"))).await;
     assert_eq!((unknown.status, unknown.body), (200, row(None)));

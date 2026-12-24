@@ -47,6 +47,7 @@ pub struct DailyParams {
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct DailyCost {
     pub package_id: String,
+    pub os: String,
     pub package_name: Option<String>,
     pub bundle_id: Option<String>,
     pub network: String,
@@ -109,7 +110,7 @@ impl DailyParams {
     }
 }
 
-// One package name can belong to both an Android and an iOS App. The rows carry no OS, so the caller must choose.
+// One package name can belong to both an Android and an iOS App. A call reads one App, so the caller must choose.
 pub async fn find_app(pool: &PgPool, params: &DailyParams, scope: &[String]) -> Result<ExportApp, ExportError> {
     let mut apps: Vec<ExportApp> = sqlx::query_as(APP_SQL)
         .bind(&params.package_id)
@@ -143,6 +144,7 @@ pub async fn read(pool: &PgPool, app: &ExportApp, params: &DailyParams) -> Resul
         .into_iter()
         .map(|(platform, date, currency, spend)| DailyCost {
             package_id: app.store_id.clone(),
+            os: app.os.clone(),
             package_name: package_name.clone(),
             bundle_id: app.bundle_id.clone(),
             network: network_of(&platform).to_owned(),

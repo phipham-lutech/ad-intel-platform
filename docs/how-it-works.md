@@ -776,6 +776,7 @@ GET /api/export/cost/daily?package_id=com.x&from=2026-12-01&to=2026-12-20
 [
   {
     "package_id": "com.x",
+    "os": "android",
     "package_name": "com.x",
     "bundle_id": null,
     "network": "meta-ads",
@@ -785,6 +786,7 @@ GET /api/export/cost/daily?package_id=com.x&from=2026-12-01&to=2026-12-20
   },
   {
     "package_id": "6450000001",
+    "os": "ios",
     "package_name": null,
     "bundle_id": "com.x.y",
     "network": "meta-ads",
@@ -805,8 +807,9 @@ GET /api/export/cost/daily?package_id=com.x&from=2026-12-01&to=2026-12-20
 - Mỗi dòng là một ngày, một network, một loại tiền gốc. Cùng ngày có cả USD và VND thì ra hai dòng. Ngày không có dữ
   liệu thì không có dòng.
 - `tiktok-bussiness` viết đúng như hợp đồng của bên gọi, không phải lỗi gõ.
-- `package_id` luôn là Store ID của App. Android có thêm `package_name` (bằng Store ID), iOS có thêm `bundle_id`; trường
-  của hệ điều hành kia là `null`. Mỗi lần gọi chỉ hỏi một App, ví dụ trên gộp hai lần gọi.
+- `package_id` luôn là Store ID của App, `os` là `android` hoặc `ios`. Android có thêm `package_name`
+  (bằng Store ID), iOS có thêm `bundle_id`; trường của hệ điều hành kia là `null`. Mỗi lần gọi chỉ hỏi một App, ví dụ
+  trên gộp hai lần gọi.
 - `bundle_id` là `null` khi chưa tra được. `workers` tra mỗi giờ cho App iOS còn thiếu: hỏi App Store trước, rồi tới
   Adjust. Đổi Store ID hoặc OS của App thì bundle ID bị xoá để tra lại.
 - Danh sách `store_id` của consumer vẫn chứa số App Store cho App iOS, không chứa bundle ID.
