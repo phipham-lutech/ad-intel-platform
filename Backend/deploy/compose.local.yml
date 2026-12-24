@@ -140,6 +140,23 @@ services:
   postgres:
     image: postgres:17.12
     restart: unless-stopped
+    # The defaults (128 MB of buffers, spinning disk costs) make the fact queries read from disk again and again.
+    # Sized for a Docker VM of about 12 GB that other stacks share.
+    shm_size: 1gb
+    command:
+      - postgres
+      - -c
+      - shared_buffers=2GB
+      - -c
+      - effective_cache_size=6GB
+      - -c
+      - work_mem=16MB
+      - -c
+      - maintenance_work_mem=512MB
+      - -c
+      - max_wal_size=4GB
+      - -c
+      - random_page_cost=1.1
     environment:
       POSTGRES_USER: adintel
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-adintel_local}
