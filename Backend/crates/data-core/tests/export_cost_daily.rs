@@ -1,0 +1,208 @@
+// Cost Export GET /api/export/cost/daily against a real Postgres: one row per day, network and currency for an Android
+// package or an iOS bundle ID, the store scope and the refusals.
+
+mod export_support;
+mod writer_support;
+
+use export_support::*;
+use serde_json::json;
+use sqlx::types::Uuid;
+use writer_support::*;
+
+const WINDOW: &str = "from=2026-12-01&to=2026-12-12";
+const APP_STORE_ID: &str = "6450000001";
+const BUNDLE_ID: &str = "com.lutech.export.ios";
+
+fn fact<'a>(campaign: Uuid, app: Uuid, platform: &'a str, day: &'a str, spend: &'a str, currency: &'a str) -> Fact<'a> {
+    Fact {
+        campaign,
+        app: Some(app),
+        platform,
+        day,
+        hour: 3,
+        spend,
+        currency,
+    }
+}
+
+async fn set_bundle_id(db: &TestDb, app: Uuid, bundle_id: &str) {
+    sqlx::query("UPDATE apps SET bundle_id = $2 WHERE id = $1")
+        .bind(app)
+        .bind(bundle_id)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+}
+
+async fn allow_stores(db: &TestDb, stores: &[&str]) {
+    let stores: Vec<String> = stores.iter().map(|value| (*value).to_owned()).collect();
+    sqlx::query("UPDATE cost_consumers SET store_ids = $1")
+        .bind(stores)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn android_spend_is_summed_per_day_network_and_currency() {
+    let Some(url) = database_url() else { return };
+    let seed = seed(&url).await;
+    let db = &seed.db;
+    for row in [
+        fact(seed.meta_a, seed.app, "meta", "2026-12-05", "1.25", "USD"),
+        fact(seed.meta_b, seed.app, "meta", "2026-12-05", "1.25", "USD"),
+        fact(seed.meta_a, seed.app, "meta", "2026-12-05", "30000", "VND"),
+        fact(seed.meta_a, seed.app, "meta", "2026-12-06", "4", "USD"),
+        fact(seed.tiktok_a, seed.app, "tiktok", "2026-12-05", "150000", "VND"),
+        fact(seed.meta_a, seed.app, "meta", "2026-11-30", "99", "USD"),
+        fact(seed.other, seed.other_app, "meta", "2026-12-05", "77", "USD"),
+    ] {
+        insert_fact(db, row).await;
+    }
+    let app = router(db);
+
+    let all = send(&app, get_daily(&format!("package_id={STORE}&{WINDOW}"))).await;
+    assert_eq!(all.status, 200);
+    let row = |network: &str, date: &str, ad_spend: &str, currency: &str| json!({ "package_id": STORE, "package_name": STORE, "bundle_id": null, "network": network, "date": date, "ad_spend": ad_spend, "currency": currency });
+    assert_eq!(
+        all.body,
+        json!([
+            row("meta-ads", "2026-12-05", "2.5", "USD"),
+            row("meta-ads", "2026-12-05", "30000", "VND"),
+            row("tiktok-bussiness", "2026-12-05", "150000", "VND"),
+            row("meta-ads", "2026-12-06", "4", "USD"),
+        ])
+    );
+
+    let one = send(
+        &app,
+        get_daily(&format!("package_id={STORE}&network=tiktok-bussiness&{WINDOW}")),
+    )
+    .await;
+    assert_eq!(
+        one.body,
+        json!([row("tiktok-bussiness", "2026-12-05", "150000", "VND")])
+    );
+
+    let none = send(
+        &app,
+        get_daily(&format!("package_id={STORE}&network=google-ads&{WINDOW}")),
+    )
+    .await;
+    assert_eq!((none.status, none.body), (200, json!([])));
+    seed.db.drop_database().await;
+}
+
+#[tokio::test]
+async fn an_ios_row_has_the_app_store_number_and_the_bundle_id() {
+    let Some(url) = database_url() else { return };
+    let seed = seed(&url).await;
+    let db = &seed.db;
+    let ios = db.seed_app(APP_STORE_ID, "ios").await;
+    allow_stores(db, &[STORE, APP_STORE_ID]).await;
+    insert_fact(db, fact(seed.meta_a, ios, "meta", "2026-12-05", "2.5", "USD")).await;
+    let app = router(db);
+
+    let row = |bundle_id: Option<&str>| json!([{ "package_id": APP_STORE_ID, "package_name": null, "bundle_id": bundle_id, "network": "meta-ads", "date": "2026-12-05", "ad_spend": "2.5", "currency": "USD" }]);
+
+    let unknown = send(&app, get_daily(&format!("package_id={APP_STORE_ID}&{WINDOW}"))).await;
+    assert_eq!((unknown.status, unknown.body), (200, row(None)));
+
+    set_bundle_id(db, ios, BUNDLE_ID).await;
+    for package_id in [BUNDLE_ID, APP_STORE_ID] {
+        let reply = send(&app, get_daily(&format!("package_id={package_id}&{WINDOW}"))).await;
+        assert_eq!((reply.status, reply.body), (200, row(Some(BUNDLE_ID))));
+    }
+    seed.db.drop_database().await;
+}
+
+#[tokio::test]
+async fn a_package_shared_by_both_systems_needs_the_os() {
+    let Some(url) = database_url() else { return };
+    let seed = seed(&url).await;
+    let db = &seed.db;
+    let ios = db.seed_app(APP_STORE_ID, "ios").await;
+    set_bundle_id(db, ios, STORE).await;
+    insert_fact(db, fact(seed.meta_a, seed.app, "meta", "2026-12-05", "1", "USD")).await;
+    insert_fact(db, fact(seed.meta_b, ios, "meta", "2026-12-05", "2", "USD")).await;
+    let app = router(db);
+    let query = format!("package_id={STORE}&{WINDOW}");
+
+    // The iOS App is outside the scope, so nothing is ambiguous and none of its Spend shows.
+    let scoped = send(&app, get_daily(&query)).await;
+    assert_eq!((scoped.status, &scoped.body[0]["ad_spend"]), (200, &json!("1")));
+
+    allow_stores(db, &[STORE, APP_STORE_ID]).await;
+    let ambiguous = send(&app, get_daily(&query)).await;
+    assert_eq!((ambiguous.status, code(&ambiguous)), (409, "PACKAGE_ID_AMBIGUOUS"));
+    for (os, spend) in [("android", "1"), ("ios", "2")] {
+        let reply = send(&app, get_daily(&format!("{query}&os={os}"))).await;
+        assert_eq!(reply.body.as_array().unwrap().len(), 1);
+        assert_eq!(reply.body[0]["ad_spend"], spend);
+    }
+    seed.db.drop_database().await;
+}
+
+#[tokio::test]
+async fn refusals_are_coded_and_every_call_is_logged_with_the_store_id() {
+    let Some(url) = database_url() else { return };
+    let seed = seed(&url).await;
+    let db = &seed.db;
+    let ios = db.seed_app(APP_STORE_ID, "ios").await;
+    set_bundle_id(db, ios, BUNDLE_ID).await;
+    let app = router(db);
+    let cases = [
+        (WINDOW.to_owned(), 400, "PACKAGE_ID_REQUIRED"),
+        (
+            format!("package_id={OTHER_STORE}&{WINDOW}"),
+            403,
+            "PACKAGE_ID_FORBIDDEN",
+        ),
+        (format!("package_id={BUNDLE_ID}&{WINDOW}"), 403, "PACKAGE_ID_FORBIDDEN"),
+        (format!("package_id=com.unknown&{WINDOW}"), 403, "PACKAGE_ID_FORBIDDEN"),
+        (
+            format!("package_id={STORE}&network=meta&{WINDOW}"),
+            400,
+            "NETWORK_INVALID",
+        ),
+        (format!("package_id={STORE}&os=web&{WINDOW}"), 400, "OS_INVALID"),
+        (
+            format!("package_id={STORE}&from=2026-01-01&to=2026-12-01"),
+            400,
+            "EXPORT_RANGE_INVALID",
+        ),
+    ];
+    let expected = cases.len() as i64;
+    for (query, status, error) in cases {
+        let reply = send(&app, get_daily(&query)).await;
+        assert_eq!((reply.status, code(&reply)), (status, error), "{query}");
+    }
+    wait_for_log(db, expected).await;
+
+    allow_stores(db, &[APP_STORE_ID]).await;
+    assert_eq!(
+        send(&app, get_daily(&format!("package_id={BUNDLE_ID}&{WINDOW}")))
+            .await
+            .status,
+        200
+    );
+    wait_for_log(db, expected + 1).await;
+    let logged: String = sqlx::query_scalar("SELECT store_id FROM export_call_log WHERE status_code = 200")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(logged, APP_STORE_ID);
+    seed.db.drop_database().await;
+}
+
+#[tokio::test]
+async fn a_signature_made_for_the_campaign_route_does_not_open_the_daily_one() {
+    let Some(url) = database_url() else { return };
+    let seed = seed(&url).await;
+    let query = format!("package_id={STORE}&{WINDOW}");
+    let mut request = get(&query, API_KEY, SECRET, now(), ALLOWED_IP);
+    *request.uri_mut() = format!("{DAILY_PATH}?{query}").parse().unwrap();
+    let reply = send(&router(&seed.db), request).await;
+    assert_eq!((reply.status, code(&reply)), (401, "SIGNATURE_INVALID"));
+    seed.db.drop_database().await;
+}

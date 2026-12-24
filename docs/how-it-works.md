@@ -763,6 +763,68 @@ flowchart TD
 - Không cache, vì số hôm nay cập nhật mỗi 15 phút. Số liệu phản ánh ngay điều chỉnh Spend, tỷ giá chính thức và các
   Anomaly Hold đã nhả.
 
+### Cost Export theo ngày
+
+Cho service cần Spend theo ngày thay vì theo Campaign. Dùng chung key, chữ ký, IP allowlist và danh sách `store_id` với
+endpoint trên; chuỗi ký chứa path nên phải ký bằng đúng path này.
+
+```
+GET /api/export/cost/daily?package_id=com.x&from=2026-12-01&to=2026-12-20
+```
+
+```json
+[
+  {
+    "package_id": "com.x",
+    "package_name": "com.x",
+    "bundle_id": null,
+    "network": "meta-ads",
+    "date": "2026-12-05",
+    "ad_spend": "2.5",
+    "currency": "USD"
+  },
+  {
+    "package_id": "6450000001",
+    "package_name": null,
+    "bundle_id": "com.x.y",
+    "network": "meta-ads",
+    "date": "2026-12-05",
+    "ad_spend": "3",
+    "currency": "USD"
+  }
+]
+```
+
+| Tham số      | Bắt buộc | Giá trị                                                                                           |
+| ------------ | -------- | ------------------------------------------------------------------------------------------------- |
+| `package_id` | có       | Package name (Android), bundle ID hoặc số App Store (iOS)                                         |
+| `network`    | không    | `google-ads`, `meta-ads`, `tiktok-bussiness`; lặp lại hoặc ngăn bằng dấu phẩy; bỏ trống là tất cả |
+| `os`         | không    | `android` hoặc `ios`; chỉ cần khi hai App dùng chung một `package_id`                             |
+| `from`, `to` | không    | Reporting Date (UTC+7), tối đa 92 ngày; bỏ trống là 3 tháng đến hôm nay                           |
+
+- Mỗi dòng là một ngày, một network, một loại tiền gốc. Cùng ngày có cả USD và VND thì ra hai dòng. Ngày không có dữ
+  liệu thì không có dòng.
+- `tiktok-bussiness` viết đúng như hợp đồng của bên gọi, không phải lỗi gõ.
+- `package_id` luôn là Store ID của App. Android có thêm `package_name` (bằng Store ID), iOS có thêm `bundle_id`; trường
+  của hệ điều hành kia là `null`. Mỗi lần gọi chỉ hỏi một App, ví dụ trên gộp hai lần gọi.
+- `bundle_id` là `null` khi chưa tra được. `workers` tra mỗi giờ cho App iOS còn thiếu: hỏi App Store trước, rồi tới
+  Adjust. Đổi Store ID hoặc OS của App thì bundle ID bị xoá để tra lại.
+- Danh sách `store_id` của consumer vẫn chứa số App Store cho App iOS, không chứa bundle ID.
+
+| Lỗi riêng                  | Khi nào                                                                                |
+| -------------------------- | -------------------------------------------------------------------------------------- |
+| `400 PACKAGE_ID_REQUIRED`  | Thiếu `package_id`                                                                     |
+| `400 NETWORK_INVALID`      | `network` không nằm trong danh sách                                                    |
+| `400 OS_INVALID`           | `os` không phải `android` hoặc `ios`                                                   |
+| `403 PACKAGE_ID_FORBIDDEN` | Không có App nào như vậy trong phạm vi của consumer, kể cả khi bundle ID chưa tra được |
+| `409 PACKAGE_ID_AMBIGUOUS` | App Android và App iOS cùng `package_id`: gọi lại kèm `os`                             |
+
+App đã gỡ khỏi App Store và không có trên Adjust thì phải nhập tay; job không ghi đè giá trị đã có:
+
+```sql
+UPDATE apps SET bundle_id = 'com.x.y' WHERE os = 'ios' AND store_id = '6450000001';
+```
+
 ---
 
 ## 13. Đăng nhập và phân quyền

@@ -6,7 +6,7 @@ use super::params::ExportParams;
 use super::store::CampaignCostRow;
 
 pub const TIMEZONE: &str = "Asia/Ho_Chi_Minh";
-const MONEY_SCALE: u32 = 4;
+pub(super) const MONEY_SCALE: u32 = 4;
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct CampaignCost {

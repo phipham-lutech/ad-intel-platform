@@ -16,7 +16,7 @@ pub struct ExportParams {
     pub to: NaiveDate,
 }
 
-fn first<'a>(pairs: &'a [(String, String)], key: &str) -> Option<&'a str> {
+pub(super) fn first<'a>(pairs: &'a [(String, String)], key: &str) -> Option<&'a str> {
     pairs
         .iter()
         .find(|(name, _)| name == key)
@@ -60,15 +60,15 @@ fn date(pairs: &[(String, String)], key: &str) -> Result<Option<NaiveDate>, Expo
     }
 }
 
-impl ExportParams {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DateRange {
+    pub from: NaiveDate,
+    pub to: NaiveDate,
+}
+
+impl DateRange {
     // `today` is the calendar date in Asia/Ho_Chi_Minh; it is passed in so the defaults are testable.
     pub fn parse(pairs: &[(String, String)], today: NaiveDate) -> Result<Self, ExportError> {
-        let store_id = first(pairs, "store_id")
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .ok_or(ExportError::StoreIdRequired)?
-            .to_owned();
-        let platforms = platforms(pairs)?;
         let to = date(pairs, "to")?.unwrap_or(today);
         let from = match date(pairs, "from")? {
             Some(from) => from,
@@ -81,6 +81,19 @@ impl ExportParams {
                 max_days: MAX_RANGE_DAYS,
             });
         }
+        Ok(Self { from, to })
+    }
+}
+
+impl ExportParams {
+    pub fn parse(pairs: &[(String, String)], today: NaiveDate) -> Result<Self, ExportError> {
+        let store_id = first(pairs, "store_id")
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .ok_or(ExportError::StoreIdRequired)?
+            .to_owned();
+        let platforms = platforms(pairs)?;
+        let DateRange { from, to } = DateRange::parse(pairs, today)?;
         Ok(Self {
             store_id,
             platforms,

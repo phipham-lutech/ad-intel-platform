@@ -1,5 +1,6 @@
 mod auth;
 mod build;
+mod daily;
 mod error;
 mod params;
 mod runtime;
@@ -16,11 +17,13 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use chrono::{DateTime, NaiveDate, Utc};
 use chrono_tz::Asia::Ho_Chi_Minh;
+use serde::Serialize;
 use sqlx::PgPool;
 use sqlx::types::Uuid;
 
 pub use auth::{API_KEY_HEADER, SecretKey, hash_api_key};
 pub use build::{CostExport, money};
+pub use daily::DailyCost;
 pub use error::ExportError;
 pub use params::{ExportParams, MAX_RANGE_DAYS, PLATFORMS};
 pub use runtime::{ExportConfig, start};
@@ -28,6 +31,7 @@ pub use runtime::{ExportConfig, start};
 use crate::observability::metrics::COST_EXPORT_PATH;
 
 pub const ROUTE: &str = "/api/export/cost";
+pub const DAILY_ROUTE: &str = "/api/export/cost/daily";
 
 #[derive(Clone)]
 pub struct ExportState {
@@ -42,7 +46,16 @@ impl ExportState {
 }
 
 pub fn router(state: ExportState) -> Router {
-    Router::new().route(ROUTE, get(handle)).with_state(state)
+    Router::new()
+        .route(ROUTE, get(handle_campaigns))
+        .route(DAILY_ROUTE, get(handle_daily))
+        .with_state(state)
+}
+
+#[derive(Clone, Copy)]
+enum Report {
+    Campaigns,
+    Daily,
 }
 
 // What the call log needs. Fields stay empty when the call was refused before they were known.
@@ -59,7 +72,15 @@ fn today_in_ho_chi_minh(now: DateTime<Utc>) -> NaiveDate {
     now.with_timezone(&Ho_Chi_Minh).date_naive()
 }
 
-async fn handle(State(state): State<ExportState>, request: Request) -> Response {
+async fn handle_campaigns(State(state): State<ExportState>, request: Request) -> Response {
+    handle(state, request, Report::Campaigns).await
+}
+
+async fn handle_daily(State(state): State<ExportState>, request: Request) -> Response {
+    handle(state, request, Report::Daily).await
+}
+
+async fn handle(state: ExportState, request: Request, report: Report) -> Response {
     let started = Instant::now();
     let socket_ip = request
         .extensions()
@@ -71,9 +92,15 @@ async fn handle(State(state): State<ExportState>, request: Request) -> Response 
     let raw_query = request.uri().query().unwrap_or("").to_owned();
     let mut attempt = Attempt::default();
 
-    let outcome = serve(&state, &headers, client_ip, &path, &raw_query, Utc::now(), &mut attempt).await;
+    let caller = auth::Caller {
+        headers: &headers,
+        client_ip,
+        path: &path,
+        raw_query: &raw_query,
+    };
+    let outcome = serve(&state, &caller, report, Utc::now(), &mut attempt).await;
     let (status, error_code, response) = match outcome {
-        Ok(export) => (StatusCode::OK, None, json_response(StatusCode::OK, &export)),
+        Ok(response) => (StatusCode::OK, None, response),
         Err(error) => (error.status(), Some(error.code()), error.into_response()),
     };
     record_call(
@@ -89,24 +116,32 @@ async fn handle(State(state): State<ExportState>, request: Request) -> Response 
 
 async fn serve(
     state: &ExportState,
-    headers: &HeaderMap,
-    client_ip: Option<std::net::IpAddr>,
-    path: &str,
-    raw_query: &str,
+    caller: &auth::Caller<'_>,
+    report: Report,
     now: DateTime<Utc>,
     attempt: &mut Attempt,
-) -> Result<CostExport, ExportError> {
-    let caller = auth::Caller {
-        headers,
-        client_ip,
-        path,
-        raw_query,
-    };
-    let consumer = auth::authenticate(&state.pool, &state.key, &caller, now.timestamp()).await?;
+) -> Result<Response, ExportError> {
+    let consumer = auth::authenticate(&state.pool, &state.key, caller, now.timestamp()).await?;
     attempt.consumer_id = Some(consumer.id);
 
-    let pairs: Vec<(String, String)> = form_urlencoded::parse(raw_query.as_bytes()).into_owned().collect();
-    let params = ExportParams::parse(&pairs, today_in_ho_chi_minh(now))?;
+    let pairs: Vec<(String, String)> = form_urlencoded::parse(caller.raw_query.as_bytes())
+        .into_owned()
+        .collect();
+    let today = today_in_ho_chi_minh(now);
+    match report {
+        Report::Campaigns => campaign_costs(&state.pool, &consumer, &pairs, today, attempt).await,
+        Report::Daily => daily_costs(&state.pool, &consumer, &pairs, today, attempt).await,
+    }
+}
+
+async fn campaign_costs(
+    pool: &PgPool,
+    consumer: &auth::Consumer,
+    pairs: &[(String, String)],
+    today: NaiveDate,
+    attempt: &mut Attempt,
+) -> Result<Response, ExportError> {
+    let params = ExportParams::parse(pairs, today)?;
     attempt.store_id = Some(params.store_id.clone());
     attempt.platforms = Some(params.platforms.clone());
     attempt.from = Some(params.from);
@@ -115,17 +150,33 @@ async fn serve(
     if !consumer.store_ids.iter().any(|id| id == &params.store_id) {
         return Err(ExportError::StoreIdForbidden);
     }
-    let rows =
-        store::read_campaign_costs(&state.pool, &params.store_id, &params.platforms, params.from, params.to).await?;
-    let data_as_of =
-        store::read_data_as_of(&state.pool, &params.store_id, &params.platforms, params.from, params.to).await?;
-    Ok(build::build(&params, rows, data_as_of))
+    let rows = store::read_campaign_costs(pool, &params.store_id, &params.platforms, params.from, params.to).await?;
+    let data_as_of = store::read_data_as_of(pool, &params.store_id, &params.platforms, params.from, params.to).await?;
+    Ok(json_response(&build::build(&params, rows, data_as_of)))
 }
 
-fn json_response(status: StatusCode, export: &CostExport) -> Response {
+async fn daily_costs(
+    pool: &PgPool,
+    consumer: &auth::Consumer,
+    pairs: &[(String, String)],
+    today: NaiveDate,
+    attempt: &mut Attempt,
+) -> Result<Response, ExportError> {
+    let params = daily::DailyParams::parse(pairs, today)?;
+    attempt.store_id = Some(params.package_id.clone());
+    attempt.platforms = Some(params.platforms.clone());
+    attempt.from = Some(params.range.from);
+    attempt.to = Some(params.range.to);
+
+    let app = daily::find_app(pool, &params, &consumer.store_ids).await?;
+    attempt.store_id = Some(app.store_id.clone());
+    Ok(json_response(&daily::read(pool, &app, &params).await?))
+}
+
+fn json_response(export: &impl Serialize) -> Response {
     let body = serde_json::to_string(export).unwrap_or_else(|_| "{}".to_owned());
     (
-        status,
+        StatusCode::OK,
         [
             (header::CONTENT_TYPE, HeaderValue::from_static("application/json")),
             (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),

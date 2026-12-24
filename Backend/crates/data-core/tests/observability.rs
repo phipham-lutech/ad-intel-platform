@@ -6,6 +6,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use axum::routing::get;
 use data_core::http;
+use data_core::http::export::DAILY_ROUTE;
 use data_core::observability::logging::{RedactingMakeWriter, subscriber};
 use data_core::observability::metrics::{COST_EXPORT_DURATION, COST_EXPORT_PATH, INGEST_MESSAGES};
 use data_core::observability::{Metrics, redact};
@@ -86,14 +87,16 @@ async fn cost_export_requests_are_timed_and_other_routes_are_not() {
     let metrics = Arc::new(Metrics::new(None));
     let routes = Router::new()
         .route(COST_EXPORT_PATH, get(|| async { "ok" }))
+        .route(DAILY_ROUTE, get(|| async { "ok" }))
         .route("/other", get(|| async { "ok" }));
     let tracked = http::with_cost_export_tracking(routes, Arc::clone(&metrics));
     get_body(tracked.clone(), COST_EXPORT_PATH, None).await;
+    get_body(tracked.clone(), DAILY_ROUTE, None).await;
     get_body(tracked.clone(), "/other", None).await;
     get_body(tracked, &format!("{COST_EXPORT_PATH}?app_id=com.x"), None).await;
     let (_, body) = get_body(http::router_with(Arc::clone(&metrics)), "/metrics", None).await;
     assert!(
-        body.contains(&format!("{COST_EXPORT_DURATION}_count{{service=\"data-core\"}} 2")),
+        body.contains(&format!("{COST_EXPORT_DURATION}_count{{service=\"data-core\"}} 3")),
         "{body}"
     );
 }

@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "2562ce5a-2f2d-5893-880d-67f71bf2bade",
     "name": "Ad Intel - Cost Export",
-    "description": "GET /api/export/cost của data-core. Mỗi request tự ký HMAC-SHA256 (x-api-key, x-timestamp, x-signature) bằng pre-request script. Điền api_key và signing_secret của Cost Consumer trong Environment.",
+    "description": "GET /api/export/cost và /api/export/cost/daily của data-core. Mỗi request tự ký HMAC-SHA256 (x-api-key, x-timestamp, x-signature) bằng pre-request script. Điền api_key và signing_secret của Cost Consumer trong Environment.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -886,6 +886,121 @@
                 {
                   "key": "platform",
                   "value": "tiktok"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Theo ngày (package_id)",
+      "item": [
+        {
+          "name": "Theo ngày - mọi network",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const rows = pm.response.json();",
+                  "pm.test(\"Mỗi dòng đủ 7 trường\", () => {",
+                  "  for (const row of rows) {",
+                  "    pm.expect(row).to.have.all.keys(\"package_id\", \"package_name\", \"bundle_id\", \"network\", \"date\", \"ad_spend\", \"currency\");",
+                  "  }",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "store_id trong Environment có thể là package Android, bundle ID iOS hoặc số App Store. Điền from_date và to_date (YYYY-MM-DD).",
+            "url": {
+              "raw": "{{base_url}}/api/export/cost/daily?package_id={{store_id}}&from={{from_date}}&to={{to_date}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost",
+                "daily"
+              ],
+              "query": [
+                {
+                  "key": "package_id",
+                  "value": "{{store_id}}"
+                },
+                {
+                  "key": "from",
+                  "value": "{{from_date}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{to_date}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Theo ngày - một network",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const rows = pm.response.json();",
+                  "pm.test(\"Mỗi dòng đủ 7 trường\", () => {",
+                  "  for (const row of rows) {",
+                  "    pm.expect(row).to.have.all.keys(\"package_id\", \"package_name\", \"bundle_id\", \"network\", \"date\", \"ad_spend\", \"currency\");",
+                  "  }",
+                  "});",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "network: google-ads, meta-ads hoặc tiktok-bussiness.",
+            "url": {
+              "raw": "{{base_url}}/api/export/cost/daily?package_id={{store_id}}&network=meta-ads&from={{from_date}}&to={{to_date}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost",
+                "daily"
+              ],
+              "query": [
+                {
+                  "key": "package_id",
+                  "value": "{{store_id}}"
+                },
+                {
+                  "key": "network",
+                  "value": "meta-ads"
+                },
+                {
+                  "key": "from",
+                  "value": "{{from_date}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{to_date}}"
                 }
               ]
             }

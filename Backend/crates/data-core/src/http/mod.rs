@@ -47,7 +47,7 @@ async fn metrics_endpoint(State(metrics): State<Arc<Metrics>>, headers: HeaderMa
 
 // Times every Cost Export request, whatever its status, so slow failures show up in the p95 as well.
 async fn track_cost_export(State(metrics): State<Arc<Metrics>>, request: Request, next: Next) -> Response {
-    if request.uri().path() != COST_EXPORT_PATH {
+    if ![COST_EXPORT_PATH, export::DAILY_ROUTE].contains(&request.uri().path()) {
         return next.run(request).await;
     }
     let started = Instant::now();

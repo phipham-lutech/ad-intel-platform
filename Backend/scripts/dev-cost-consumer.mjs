@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Creates a Cost Consumer in the local database so the Postman collection can call GET /api/export/cost.
+// Creates a Cost Consumer in the local database so the Postman collection can call the Cost Export routes.
 // Prints the api key and signing secret once; only their hash and sealed form are stored.
 // EXPORT_SECRET_KEY is added to .env when it is missing, and data-core must be restarted to pick it up.
 import { createCipheriv, createHash, randomBytes } from "node:crypto";

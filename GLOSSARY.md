@@ -23,6 +23,11 @@ Mã của App trên store: package name trên Google Play (com.lutech.game), s�
 `apps.store_id` và trường `store_id` của API.
 _Avoid_: Bundle ID, bundle_id, platform app ID
 
+**Bundle ID**:
+Mã dạng com.x.y của một App iOS (com.aichatbot.askmeall), khác với Store ID là số App Store (6446177789). Là cột
+`apps.bundle_id`, chỉ có ở iOS; Cost Export theo ngày trả nó ở trường `bundle_id`.
+_Avoid_: Dùng thay cho Store ID, package name (cho iOS)
+
 **Campaign**:
 Campaign trên Ad Platform, định danh bằng ID gốc của nền tảng; tên chỉ để hiển thị.
 _Avoid_: Chiến dịch (trong code), campaign name làm khóa
@@ -306,6 +311,7 @@ _Avoid_: Bronze (trong giao diện), dump
 
 **Cost Export**:
 Dữ liệu Spend theo campaign, nhóm theo Ad Platform, theo Store ID và khoảng ngày, giữ tiền gốc của từng campaign; cung cấp cho Cost Consumer.
+Có thêm dạng theo ngày: mỗi dòng là Spend của một App trong một Reporting Date, một network và một loại tiền gốc.
 
 **Cost Consumer**:
 Service nội bộ của công ty lấy Cost Export.

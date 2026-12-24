@@ -17,6 +17,7 @@ use tower::ServiceExt;
 use super::writer_support::*;
 
 pub const PATH: &str = "/api/export/cost";
+pub const DAILY_PATH: &str = "/api/export/cost/daily";
 pub const STORE: &str = "com.lutech.export";
 pub const OTHER_STORE: &str = "com.lutech.other";
 pub const API_KEY: &str = "ck_test_consumer_key";
@@ -177,7 +178,24 @@ pub fn get_with(
     timestamp: i64,
     ip: &str,
 ) -> Request<Body> {
-    let canonical = format!("GET\n{PATH}\n{}\n{timestamp}", sorted(sign_query));
+    signed(PATH, sign_query, sent_query, key, secret, timestamp, ip)
+}
+
+// A correctly signed call of the daily route by the seeded consumer.
+pub fn get_daily(query: &str) -> Request<Body> {
+    signed(DAILY_PATH, query, query, API_KEY, SECRET, now(), ALLOWED_IP)
+}
+
+fn signed(
+    path: &str,
+    sign_query: &str,
+    sent_query: &str,
+    key: &str,
+    secret: &[u8],
+    timestamp: i64,
+    ip: &str,
+) -> Request<Body> {
+    let canonical = format!("GET\n{path}\n{}\n{timestamp}", sorted(sign_query));
     let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(secret).unwrap();
     mac.update(canonical.as_bytes());
     let signature: String = mac
@@ -188,7 +206,7 @@ pub fn get_with(
         .collect();
     Request::builder()
         .method("GET")
-        .uri(format!("{PATH}?{sent_query}"))
+        .uri(format!("{path}?{sent_query}"))
         .header("x-api-key", key)
         .header("x-timestamp", timestamp.to_string())
         .header("x-signature", signature)

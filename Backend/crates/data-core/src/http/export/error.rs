@@ -11,6 +11,11 @@ pub enum ExportError {
     SignatureInvalid,
     StoreIdRequired,
     StoreIdForbidden,
+    PackageIdRequired,
+    PackageIdForbidden,
+    PackageIdAmbiguous,
+    OsInvalid { value: String },
+    NetworkInvalid { value: String },
     PlatformRequired,
     PlatformInvalid { value: String },
     RangeInvalid { from: String, to: String, max_days: i64 },
@@ -30,6 +35,11 @@ impl ExportError {
             Self::SignatureInvalid => "SIGNATURE_INVALID",
             Self::StoreIdRequired => "STORE_ID_REQUIRED",
             Self::StoreIdForbidden => "STORE_ID_FORBIDDEN",
+            Self::PackageIdRequired => "PACKAGE_ID_REQUIRED",
+            Self::PackageIdForbidden => "PACKAGE_ID_FORBIDDEN",
+            Self::PackageIdAmbiguous => "PACKAGE_ID_AMBIGUOUS",
+            Self::OsInvalid { .. } => "OS_INVALID",
+            Self::NetworkInvalid { .. } => "NETWORK_INVALID",
             Self::PlatformRequired => "PLATFORM_REQUIRED",
             Self::PlatformInvalid { .. } => "PLATFORM_INVALID",
             Self::RangeInvalid { .. } => "EXPORT_RANGE_INVALID",
@@ -40,8 +50,12 @@ impl ExportError {
     pub fn status(&self) -> StatusCode {
         match self {
             Self::Unauthenticated | Self::TimestampInvalid | Self::SignatureInvalid => StatusCode::UNAUTHORIZED,
-            Self::IpNotAllowed | Self::StoreIdForbidden => StatusCode::FORBIDDEN,
+            Self::IpNotAllowed | Self::StoreIdForbidden | Self::PackageIdForbidden => StatusCode::FORBIDDEN,
+            Self::PackageIdAmbiguous => StatusCode::CONFLICT,
             Self::StoreIdRequired
+            | Self::PackageIdRequired
+            | Self::OsInvalid { .. }
+            | Self::NetworkInvalid { .. }
             | Self::PlatformRequired
             | Self::PlatformInvalid { .. }
             | Self::RangeInvalid { .. } => StatusCode::BAD_REQUEST,
@@ -51,7 +65,10 @@ impl ExportError {
 
     fn params(&self) -> Option<Value> {
         match self {
-            Self::PlatformInvalid { value } => Some(json!({ "value": value })),
+            Self::PlatformInvalid { value } | Self::NetworkInvalid { value } | Self::OsInvalid { value } => {
+                Some(json!({ "value": value }))
+            }
+            Self::PackageIdAmbiguous => Some(json!({ "os": ["android", "ios"] })),
             Self::RangeInvalid { from, to, max_days } => Some(json!({ "from": from, "to": to, "max_days": max_days })),
             _ => None,
         }
