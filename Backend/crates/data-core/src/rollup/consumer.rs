@@ -9,6 +9,7 @@ use std::time::Duration;
 use contracts::events_v1::Event;
 use tokio::sync::watch;
 
+use super::batch::{EventBatch, EventGroup};
 use super::{Rollup, RollupError};
 use crate::ingest::bus::{BusError, DeadLetter, StreamBus, StreamEntry};
 use crate::ingest::consumer::{ConsumerSettings, TickStats};
@@ -45,14 +46,10 @@ impl EventConsumer {
             .claim_idle(self.settings.claim_min_idle, self.settings.batch_size)
             .await?;
         stats.claimed = claimed.len();
-        for entry in claimed {
-            self.handle(entry, &mut stats).await;
-        }
+        self.handle_all(claimed, &mut stats).await;
         let fresh = self.bus.read_new(self.settings.batch_size, self.settings.block).await?;
         stats.read = fresh.len();
-        for entry in fresh {
-            self.handle(entry, &mut stats).await;
-        }
+        self.handle_all(fresh, &mut stats).await;
         Ok(stats)
     }
 
@@ -85,30 +82,100 @@ impl EventConsumer {
         tracing::info!("rollup event consumer stopped");
     }
 
-    async fn handle(&self, entry: StreamEntry, stats: &mut TickStats) {
+    // Applies the entries of one read: mapping.changed and spend.revised events in one transaction per kind, the others
+    // one by one. The order between them does not matter, because every event recomputes from the committed rows.
+    async fn handle_all(&self, entries: Vec<StreamEntry>, stats: &mut TickStats) {
+        let mut events: Vec<(StreamEntry, Event)> = Vec::with_capacity(entries.len());
+        for entry in entries {
+            if let Some(event) = self.parse(&entry, stats).await {
+                events.push((entry, event));
+            }
+        }
+        let mut batch = EventBatch::default();
+        for (position, (entry, event)) in events.iter().enumerate() {
+            if !batch.take(position, event) {
+                self.handle(entry, event, stats).await;
+            }
+        }
+        for group in batch.into_groups() {
+            let positions = group.positions();
+            if positions.len() > 1 {
+                self.handle_group(&group, &positions, &events, stats).await;
+            } else {
+                self.handle_each(&positions, &events, stats).await;
+            }
+        }
+    }
+
+    async fn handle_group(
+        &self,
+        group: &EventGroup,
+        positions: &[usize],
+        events: &[(StreamEntry, Event)],
+        stats: &mut TickStats,
+    ) {
+        match self.rollup.handle_group(group).await {
+            Ok((report, left_out)) => {
+                tracing::info!(
+                    events = positions.len() - left_out.len(),
+                    left_out = left_out.len(),
+                    facts_updated = report.facts_updated,
+                    rows_changed = report.rows_changed(),
+                    store_ids_cleared = report.invalidated_store_ids.len(),
+                    "events applied to the rollup together"
+                );
+                for position in positions.iter().filter(|position| !left_out.contains(position)) {
+                    self.ack(&events[*position].0, stats).await;
+                }
+                self.handle_each(&left_out, events, stats).await;
+            }
+            // The database refused something in the group. One by one, only the event at fault stays pending.
+            Err(RollupError::Database(err)) if err.as_database_error().is_some() => {
+                tracing::warn!(events = positions.len(), %err, "events could not be applied together, trying one by one");
+                self.handle_each(positions, events, stats).await;
+            }
+            Err(err) => {
+                tracing::warn!(events = positions.len(), %err, "events left pending for a retry");
+                stats.left_pending += positions.len();
+            }
+        }
+    }
+
+    async fn handle_each(&self, positions: &[usize], events: &[(StreamEntry, Event)], stats: &mut TickStats) {
+        for position in positions {
+            let (entry, event) = &events[*position];
+            self.handle(entry, event, stats).await;
+        }
+    }
+
+    // Reads the event of an entry. An entry that has none, or was delivered too often, goes to the dead-letter stream.
+    async fn parse(&self, entry: &StreamEntry, stats: &mut TickStats) -> Option<Event> {
         if entry.delivery_count > self.settings.max_deliveries {
             let detail = format!(
                 "delivered {} times without success, the limit is {}",
                 entry.delivery_count, self.settings.max_deliveries
             );
-            self.dead_letter(&entry, reason::MAX_DELIVERIES_EXCEEDED, detail, stats)
+            self.dead_letter(entry, reason::MAX_DELIVERIES_EXCEEDED, detail, stats)
                 .await;
-            return;
+            return None;
         }
         let Some(payload) = entry.payload() else {
             let detail = "the stream entry has no payload field".to_owned();
-            self.dead_letter(&entry, reason::MALFORMED_MESSAGE, detail, stats).await;
-            return;
+            self.dead_letter(entry, reason::MALFORMED_MESSAGE, detail, stats).await;
+            return None;
         };
-        let event: Event = match serde_json::from_str(payload) {
-            Ok(event) => event,
+        match serde_json::from_str(payload) {
+            Ok(event) => Some(event),
             Err(err) => {
-                self.dead_letter(&entry, reason::MALFORMED_MESSAGE, err.to_string(), stats)
+                self.dead_letter(entry, reason::MALFORMED_MESSAGE, err.to_string(), stats)
                     .await;
-                return;
+                None
             }
-        };
-        match self.rollup.handle_event(&event).await {
+        }
+    }
+
+    async fn handle(&self, entry: &StreamEntry, event: &Event, stats: &mut TickStats) {
+        match self.rollup.handle_event(event).await {
             Ok(report) => {
                 tracing::info!(
                     id = %entry.id,
@@ -117,10 +184,10 @@ impl EventConsumer {
                     store_ids_cleared = report.invalidated_store_ids.len(),
                     "event applied to the rollup"
                 );
-                self.ack(&entry, stats).await;
+                self.ack(entry, stats).await;
             }
             Err(RollupError::Invalid(detail)) => {
-                self.dead_letter(&entry, code::INVALID_EVENT_VALUE, detail, stats).await;
+                self.dead_letter(entry, code::INVALID_EVENT_VALUE, detail, stats).await;
             }
             Err(err) => {
                 tracing::warn!(id = %entry.id, delivery = entry.delivery_count, %err, "event left pending for a retry");

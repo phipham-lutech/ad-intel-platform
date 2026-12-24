@@ -274,3 +274,18 @@ pub async fn outbox_events(db: &TestDb) -> Vec<Event> {
         .unwrap();
     payloads.into_iter().map(event).collect()
 }
+
+pub fn spend_revised(account: &AccountContext, day: &str, app: Uuid) -> Event {
+    event(serde_json::json!({
+        "schema_version": 1,
+        "type": "spend.revised",
+        "event_id": EVENT_ID,
+        "occurred_at": OCCURRED_AT,
+        "reporting_date": day,
+        "platform_code": account.source,
+        "ad_account_id": account.ad_account_id.expect("a seeded account").to_string(),
+        "app_ids": [app.to_string()],
+        "old_spend_usd": "1",
+        "new_spend_usd": "2",
+    }))
+}

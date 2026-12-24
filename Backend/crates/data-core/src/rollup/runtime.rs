@@ -28,6 +28,7 @@ pub struct RollupRuntimeConfig {
     pub group: String,
     pub dead_letter_stream: String,
     pub consumer_name: String,
+    // Events read at once. The mapping.changed and spend.revised events among them share one transaction per kind.
     pub batch_size: usize,
     pub block: Duration,
     pub claim_min_idle: Duration,
@@ -86,7 +87,7 @@ impl RollupRuntimeConfig {
                 "ROLLUP_CONSUMER_NAME",
                 &format!("data-core-rollup-{}", std::process::id()),
             ),
-            batch_size: number("ROLLUP_BATCH_SIZE", 10, 1)? as usize,
+            batch_size: number("ROLLUP_BATCH_SIZE", 200, 1)? as usize,
             block: Duration::from_millis(number("ROLLUP_BLOCK_MS", 2_000, 1)?),
             claim_min_idle: Duration::from_millis(number("ROLLUP_CLAIM_IDLE_MS", 30_000, 1)?),
             max_deliveries: number("ROLLUP_MAX_DELIVERIES", 10, 1)?.min(u64::from(u32::MAX)) as u32,
@@ -184,7 +185,7 @@ impl RollupRuntime {
 
     async fn refresh_loop(&self, mut shutdown: watch::Receiver<bool>) {
         while !*shutdown.borrow() {
-            match self.rollup.refresh_changed().await {
+            match self.rollup.refresh_changed_keeping_newest(self.refresh_interval).await {
                 Ok(report) if report.rows_changed() > 0 => tracing::info!(
                     app_hourly = report.app_hourly.total(),
                     campaign_daily = report.campaign_daily.total(),
@@ -228,7 +229,10 @@ mod tests {
             ("events", "data-core-rollup")
         );
         assert_eq!(config.dead_letter_stream, "events.dead");
-        assert_eq!(config.refresh_interval, Duration::from_secs(60));
+        assert_eq!(
+            (config.refresh_interval, config.batch_size),
+            (Duration::from_secs(60), 200)
+        );
         assert_eq!((config.overlap, config.chunk_dates), (Duration::from_secs(600), 3));
     }
 

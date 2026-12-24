@@ -3,7 +3,7 @@
 // more, so a Campaign that left an App takes its Spend out of that App's rows. A row that already holds the recomputed
 // values is not touched, which keeps `updated_at` meaningful and a repeated pass free of writes.
 //
-// The date bounds in every statement are scalar sub-selects over the dirty keys: Postgres then prunes the monthly
+// The date bounds in the daily statements are scalar sub-selects over the dirty keys: Postgres then prunes the monthly
 // fact partitions and reads the primary key by Reporting Date instead of scanning the table.
 
 use std::collections::BTreeSet;
@@ -15,20 +15,31 @@ use super::dirty::{self, DirtyKeys};
 use super::report::{Applied, RowChanges};
 
 // One row per Reporting Hour, App, OS and Ad Platform. A fact row without an OS takes the OS of its App; a fact row
-// without an App (an Unmapped Campaign) is not part of this table (spec 7.5b), so the join to apps drops it.
+// without an App (an Unmapped Campaign) is not part of this table (spec 7.5b), and no dirty key names it.
+//
+// The facts of a key are read in two halves, without and with an OS, because the index that starts with the App has
+// the OS as its second column: each half is an exact range of it. Without a condition on the OS, Postgres reads every
+// fact row of the dates and throws away the Apps nobody asked for.
 const APP_HOURLY: &str = "\
 WITH per_currency AS ( \
-  SELECT f.reporting_date, f.reporting_hour, f.app_id, coalesce(f.os, a.os) AS os, f.platform_code, \
+  SELECT k.reporting_date, k.reporting_hour, k.app_id, coalesce(f.os, a.os) AS os, f.platform_code, \
          f.original_currency, sum(f.spend_usd) AS spend_usd, sum(f.spend_original) AS spend_original, \
          bool_or(f.fx_provisional) AS fx_provisional, sum(f.impressions) AS impressions, \
          sum(f.link_clicks) AS link_clicks \
   FROM rollup_dirty_hours k \
-  JOIN fact_delivery_hourly f \
-    ON f.reporting_date = k.reporting_date AND f.reporting_hour = k.reporting_hour AND f.app_id = k.app_id \
-  JOIN apps a ON a.id = f.app_id \
-  WHERE f.reporting_date BETWEEN (SELECT min(reporting_date) FROM rollup_dirty_hours) \
-                             AND (SELECT max(reporting_date) FROM rollup_dirty_hours) \
-  GROUP BY f.reporting_date, f.reporting_hour, f.app_id, coalesce(f.os, a.os), f.platform_code, f.original_currency \
+  JOIN apps a ON a.id = k.app_id \
+  CROSS JOIN LATERAL ( \
+    SELECT x.os, x.platform_code, x.original_currency, x.spend_usd, x.spend_original, x.fx_provisional, \
+           x.impressions, x.link_clicks FROM fact_delivery_hourly x \
+    WHERE x.app_id = k.app_id AND x.os IS NULL \
+      AND x.reporting_date = k.reporting_date AND x.reporting_hour = k.reporting_hour \
+    UNION ALL \
+    SELECT x.os, x.platform_code, x.original_currency, x.spend_usd, x.spend_original, x.fx_provisional, \
+           x.impressions, x.link_clicks FROM fact_delivery_hourly x \
+    WHERE x.app_id = k.app_id AND x.os IS NOT NULL \
+      AND x.reporting_date = k.reporting_date AND x.reporting_hour = k.reporting_hour \
+  ) f \
+  GROUP BY k.reporting_date, k.reporting_hour, k.app_id, coalesce(f.os, a.os), f.platform_code, f.original_currency \
 ), fresh AS ( \
   SELECT reporting_date, reporting_hour, app_id, os, platform_code, sum(spend_usd) AS spend_usd, \
          jsonb_object_agg(original_currency, trim_scale(spend_original)::text) AS spend_original_by_ccy, \
@@ -177,11 +188,17 @@ async fn daily(conn: &mut PgConnection, statement: &'static str) -> Result<RowCh
     Ok(counted(written, removed))
 }
 
-// Recomputes the rollup rows of every dirty key. A table whose key list is empty is not queried.
-pub(super) async fn apply(conn: &mut PgConnection, keys: DirtyKeys) -> Result<Applied, sqlx::Error> {
+// Recomputes the rollup rows of every dirty key, and of every App already rolled up in the same hours.
+pub(super) async fn apply(conn: &mut PgConnection, mut keys: DirtyKeys) -> Result<Applied, sqlx::Error> {
+    keys.hours += dirty::mark_rolled_up_apps_of_hours(conn).await?;
+    apply_listed(conn, keys).await
+}
+
+// Recomputes the rollup rows of the dirty keys alone, for a change that is known to take Spend out of no other App. A
+// table whose key list is empty is not queried.
+pub(super) async fn apply_listed(conn: &mut PgConnection, keys: DirtyKeys) -> Result<Applied, sqlx::Error> {
     let mut applied = Applied::default();
-    let neighbours = dirty::mark_rolled_up_apps_of_hours(conn).await?;
-    if keys.hours + neighbours > 0 {
+    if keys.hours > 0 {
         let (changes, apps) = app_hourly(conn).await?;
         applied.app_hourly = changes;
         applied.changed_apps = apps;

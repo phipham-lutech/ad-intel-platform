@@ -72,23 +72,36 @@ pub(super) async fn mark_observed(
     Ok(marked.rows_affected())
 }
 
-// Every fact row of the given Reporting Dates, optionally only those of one Ad Account.
-pub(super) async fn mark_dates(
-    conn: &mut PgConnection,
-    from: NaiveDate,
-    to: NaiveDate,
-    ad_account_id: Option<Uuid>,
-) -> Result<u64, sqlx::Error> {
+// Every fact row of the given Reporting Dates.
+pub(super) async fn mark_dates(conn: &mut PgConnection, from: NaiveDate, to: NaiveDate) -> Result<u64, sqlx::Error> {
     let marked = sqlx::query(
         "INSERT INTO rollup_dirty_facts (reporting_date, reporting_hour, ad_id, campaign_id, app_id, prior_app_id) \
          SELECT f.reporting_date, f.reporting_hour, f.ad_id, f.campaign_id, f.app_id, f.app_id \
-         FROM fact_delivery_hourly f \
-         WHERE f.reporting_date BETWEEN $1 AND $2 \
-           AND ($3::uuid IS NULL OR f.campaign_id IN (SELECT id FROM campaigns WHERE ad_account_id = $3))",
+         FROM fact_delivery_hourly f WHERE f.reporting_date BETWEEN $1 AND $2",
     )
     .bind(from)
     .bind(to)
-    .bind(ad_account_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(marked.rows_affected())
+}
+
+// Every fact row of the given (Reporting Date, Ad Account) pairs.
+pub(super) async fn mark_account_dates(
+    conn: &mut PgConnection,
+    pairs: &BTreeSet<(NaiveDate, Uuid)>,
+) -> Result<u64, sqlx::Error> {
+    let (dates, accounts): (Vec<NaiveDate>, Vec<Uuid>) = pairs.iter().copied().unzip();
+    let marked = sqlx::query(
+        "INSERT INTO rollup_dirty_facts (reporting_date, reporting_hour, ad_id, campaign_id, app_id, prior_app_id) \
+         SELECT f.reporting_date, f.reporting_hour, f.ad_id, f.campaign_id, f.app_id, f.app_id \
+         FROM fact_delivery_hourly f JOIN campaigns c ON c.id = f.campaign_id \
+         JOIN unnest($1::date[], $2::uuid[]) AS p(reporting_date, ad_account_id) \
+           ON p.reporting_date = f.reporting_date AND p.ad_account_id = c.ad_account_id \
+         WHERE f.reporting_date = ANY($1)",
+    )
+    .bind(&dates)
+    .bind(&accounts)
     .execute(&mut *conn)
     .await?;
     Ok(marked.rows_affected())
@@ -231,15 +244,21 @@ pub(super) async fn mark_creatives_of_dates(
     Ok(marked.rows_affected())
 }
 
-// Adds `app_id` to every Reporting Hour the listed fact rows cover. A Campaign that left an App must have its hours
-// recomputed for that App too, even when a writer already moved some of its fact rows.
-pub(super) async fn mark_hours_of_app(conn: &mut PgConnection, app_id: Uuid) -> Result<u64, sqlx::Error> {
+// Adds the App each Campaign left to every Reporting Hour the listed fact rows of that Campaign cover. Those hours must
+// be recomputed for that App too, even when a writer already moved some of the fact rows.
+pub(super) async fn mark_hours_of_left_apps(
+    conn: &mut PgConnection,
+    left: &BTreeSet<(Uuid, Uuid)>,
+) -> Result<u64, sqlx::Error> {
+    let (campaigns, apps): (Vec<Uuid>, Vec<Uuid>) = left.iter().copied().unzip();
     let added = sqlx::query(
         "INSERT INTO rollup_dirty_hours (reporting_date, reporting_hour, app_id) \
-         SELECT reporting_date, reporting_hour, $1 FROM rollup_dirty_facts \
-         GROUP BY reporting_date, reporting_hour ON CONFLICT DO NOTHING",
+         SELECT DISTINCT d.reporting_date, d.reporting_hour, l.app_id FROM rollup_dirty_facts d \
+         JOIN unnest($1::uuid[], $2::uuid[]) AS l(campaign_id, app_id) ON l.campaign_id = d.campaign_id \
+         ON CONFLICT DO NOTHING",
     )
-    .bind(app_id)
+    .bind(&campaigns)
+    .bind(&apps)
     .execute(&mut *conn)
     .await?;
     Ok(added.rows_affected())

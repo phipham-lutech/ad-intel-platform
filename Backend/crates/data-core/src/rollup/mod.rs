@@ -14,6 +14,8 @@
 //     database queues it and every pass recomputes the Creatives it touched (see `relink`).
 // Whatever changes an App's rollup also clears that App's Cost Export cache (see `cache`).
 //
+// Events read together share one transaction per kind (see `batch`), so a burst of them does not hold back the passes.
+//
 // Every transaction takes one advisory lock, so passes never interleave, and recomputes from the facts with
 // diff-based writes: running anything twice leaves the same rows and the same `updated_at`.
 
@@ -25,6 +27,7 @@ use sqlx::types::Uuid;
 use sqlx::{PgPool, Postgres, Transaction};
 
 mod aggregates;
+mod batch;
 pub mod cache;
 pub mod consumer;
 mod dirty;
@@ -86,43 +89,95 @@ impl Rollup {
         self
     }
 
-    // Rolls up every fact row written since the last pass. A failed Cost Export cache clear is logged and does not fail
-    // the pass: the rows are already right and the 15 minute cache TTL bounds how long an old response survives.
+    // Rolls up every fact row written since the last pass. The newest Reporting Date comes first and in a transaction of
+    // its own: it is the one people watch, and neither a backfill of old dates, nor a new FX Rate, nor a long queue of
+    // moved Creative links may hold it back. A failed Cost Export cache clear is logged and does not fail the pass: the
+    // rows are already right and the 15 minute cache TTL bounds how long an old response survives.
     pub async fn refresh_changed(&self) -> Result<RollupReport, RollupError> {
-        let since = watermark::read(&self.pool)
-            .await?
-            .map(|rolled_up| rolled_up - self.config.overlap);
-        let mut report = self.reprice_stale(since).await?;
-        report.merge(self.refresh_relinked().await?);
+        let since = self.observed_since().await?;
         let days: Vec<(NaiveDate, DateTime<Utc>)> = sqlx::query_as(
             "SELECT reporting_date, max(observed_at) FROM fact_delivery_hourly \
-             WHERE $1::timestamptz IS NULL OR observed_at > $1 GROUP BY reporting_date ORDER BY reporting_date",
+             WHERE $1::timestamptz IS NULL OR observed_at > $1 GROUP BY reporting_date ORDER BY reporting_date DESC",
         )
         .bind(since)
         .fetch_all(&self.pool)
         .await?;
-        let Some(newest) = days.iter().map(|(_, observed_at)| *observed_at).max() else {
-            return Ok(report);
-        };
+        let newest_stamp = days.iter().map(|(_, observed_at)| *observed_at).max();
+        let dates: Vec<NaiveDate> = days.into_iter().map(|(date, _)| date).collect();
+        let (newest_date, older_dates) = dates.split_at(dates.len().min(1));
 
-        for chunk in days.chunks(self.config.chunk_dates) {
-            let (Some((first, _)), Some((last, _))) = (chunk.first(), chunk.last()) else {
-                continue;
-            };
-            let mut tx = self.begin().await?;
-            dirty::mark_observed(&mut tx, *first, *last, since).await?;
-            let keys = dirty::derive(&mut tx).await?;
-            let applied = aggregates::apply(&mut tx, keys).await?;
-            tx.commit().await?;
-            let changed = applied.changed_apps.clone();
-            let mut chunk_report = applied.into_report(0);
-            match self.clear_cache(&changed).await {
-                Ok(store_ids) => chunk_report.invalidated_store_ids = store_ids,
-                Err(err) => tracing::warn!(%err, "rollup could not clear the Cost Export cache"),
-            }
-            report.merge(chunk_report);
+        let mut report = self.refresh_observed(newest_date, since).await?;
+        report.merge(self.reprice_stale(since).await?);
+        for chunk in older_dates.chunks(self.config.chunk_dates) {
+            report.merge(self.refresh_observed(chunk, since).await?);
         }
-        watermark::advance(&self.pool, newest).await?;
+        if let Some(newest_stamp) = newest_stamp {
+            watermark::advance(&self.pool, newest_stamp).await?;
+        }
+        report.merge(self.refresh_relinked().await?);
+        Ok(report)
+    }
+
+    // `refresh_changed`, and while it is still running every `interval` the newest Reporting Date again: a backfill or a
+    // long queue of moved Creative links can keep one pass busy for minutes.
+    pub async fn refresh_changed_keeping_newest(
+        &self,
+        interval: std::time::Duration,
+    ) -> Result<RollupReport, RollupError> {
+        let (running, mut finished) = tokio::sync::oneshot::channel::<()>();
+        let pass = async {
+            let result = self.refresh_changed().await;
+            drop(running);
+            result
+        };
+        let newest = async {
+            while tokio::time::timeout(interval, &mut finished).await.is_err() {
+                match self.refresh_newest().await {
+                    Ok(report) => tracing::info!(rows_changed = report.rows_changed(), "newest date rolled up again"),
+                    Err(err) => tracing::error!(%err, "rollup of the newest date failed"),
+                }
+            }
+        };
+        tokio::join!(pass, newest).0
+    }
+
+    // The newest Reporting Date alone. The watermark stays: it speaks for every date.
+    async fn refresh_newest(&self) -> Result<RollupReport, RollupError> {
+        let since = self.observed_since().await?;
+        let newest: Option<NaiveDate> = sqlx::query_scalar(
+            "SELECT max(reporting_date) FROM fact_delivery_hourly WHERE $1::timestamptz IS NULL OR observed_at > $1",
+        )
+        .bind(since)
+        .fetch_one(&self.pool)
+        .await?;
+        self.refresh_observed(newest.as_slice(), since).await
+    }
+
+    async fn observed_since(&self) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
+        let rolled_up = watermark::read(&self.pool).await?;
+        Ok(rolled_up.map(|rolled_up| rolled_up - self.config.overlap))
+    }
+
+    // One transaction over the fact rows of these Reporting Dates, newest first, written after `since`.
+    async fn refresh_observed(
+        &self,
+        dates: &[NaiveDate],
+        since: Option<DateTime<Utc>>,
+    ) -> Result<RollupReport, RollupError> {
+        let (Some(last), Some(first)) = (dates.first(), dates.last()) else {
+            return Ok(RollupReport::default());
+        };
+        let mut tx = self.begin().await?;
+        dirty::mark_observed(&mut tx, *first, *last, since).await?;
+        let keys = dirty::derive(&mut tx).await?;
+        let applied = aggregates::apply(&mut tx, keys).await?;
+        tx.commit().await?;
+        let changed = applied.changed_apps.clone();
+        let mut report = applied.into_report(0);
+        match self.clear_cache(&changed).await {
+            Ok(store_ids) => report.invalidated_store_ids = store_ids,
+            Err(err) => tracing::warn!(%err, "rollup could not clear the Cost Export cache"),
+        }
         Ok(report)
     }
 
@@ -137,7 +192,7 @@ impl Rollup {
             let end = (start + Duration::days(days)).min(to);
             let mut tx = self.begin().await?;
             let moved = mapping::sync_range(&mut tx, start, end).await?;
-            dirty::mark_dates(&mut tx, start, end, None).await?;
+            dirty::mark_dates(&mut tx, start, end).await?;
             let stored = dirty::mark_rolled_up_dates(&mut tx, start, end).await?;
             let mut keys = dirty::derive(&mut tx).await?;
             keys.hours += stored.hours;
@@ -203,6 +258,7 @@ mod tests {
     async fn the_public_futures_are_send(rollup: &Rollup, consumer: &EventConsumer, runtime: &RollupRuntime) {
         let (_, shutdown) = tokio::sync::watch::channel(false);
         is_send(&rollup.refresh_changed());
+        is_send(&rollup.refresh_changed_keeping_newest(std::time::Duration::ZERO));
         is_send(&rollup.rebuild_dates(NaiveDate::MIN, NaiveDate::MAX));
         is_send(&consumer.tick());
         is_send(&consumer.run(shutdown.clone()));

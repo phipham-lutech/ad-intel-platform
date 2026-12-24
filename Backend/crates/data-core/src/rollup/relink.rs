@@ -16,21 +16,28 @@ const QUEUE_BATCH: i64 = 200;
 
 impl Rollup {
     // Recomputes the Creatives the queued link changes touched. A failed transaction rolls the queue rows back with
-    // the aggregate writes, so nothing is lost and the next pass takes them again.
+    // the aggregate writes, so nothing is lost and the next pass takes them again. Only the rows queued when it starts
+    // are taken: enrichment can queue new ones faster than they are recomputed, and a pass that waited for an empty
+    // queue would never end.
     pub async fn refresh_relinked(&self) -> Result<RollupReport, RollupError> {
         let mut report = RollupReport::default();
+        let newest: Option<i64> = sqlx::query_scalar("SELECT max(id) FROM rollup_creative_relinks")
+            .fetch_one(&self.pool)
+            .await?;
+        let Some(newest) = newest else {
+            return Ok(report);
+        };
         loop {
-            let queued: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM rollup_creative_relinks)")
-                .fetch_one(&self.pool)
-                .await?;
-            if !queued {
+            let mut tx = self.begin().await?;
+            let ids: Vec<i64> =
+                sqlx::query_scalar("SELECT id FROM rollup_creative_relinks WHERE id <= $1 ORDER BY id LIMIT $2")
+                    .bind(newest)
+                    .bind(QUEUE_BATCH)
+                    .fetch_all(&mut *tx)
+                    .await?;
+            if ids.is_empty() {
                 return Ok(report);
             }
-            let mut tx = self.begin().await?;
-            let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM rollup_creative_relinks ORDER BY id LIMIT $1")
-                .bind(QUEUE_BATCH)
-                .fetch_all(&mut *tx)
-                .await?;
             let creatives = dirty::mark_relinked(&mut tx, &ids).await?;
             let applied = aggregates::apply(
                 &mut tx,

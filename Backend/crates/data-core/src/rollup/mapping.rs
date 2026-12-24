@@ -13,21 +13,22 @@
 // os would make every later pull of an identical payload look like a change (spec 9.3). The rollup tables take the OS
 // from the row when it has one and from its App otherwise, so a mapped hour still lands under the OS of its App.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
 use contracts::events_v1::MappingChanged;
-use sqlx::PgConnection;
 use sqlx::types::Uuid;
+use sqlx::{PgConnection, Postgres, Transaction};
 
 use super::events::parse_uuid;
-use super::report::RollupError;
+use super::report::{Applied, RollupError};
 use super::{Rollup, RollupReport, aggregates, dirty};
 
 // A Campaign that had no App is the common case (an Unmapped Campaign gets assigned). Its stale fact rows are exactly
 // those with app_id NULL, which a partial index finds without reading the rest of the table. Any other change lists
 // every fact row of the Campaign, so the hours of the App it left are recomputed even where a writer had already
 // moved the row to the new App, and moves the rows that still differ.
+#[derive(Clone, Copy)]
 struct Predicates {
     listed: &'static str,
     moved: &'static str,
@@ -46,25 +47,29 @@ const ANY_CHANGE: Predicates = Predicates {
 const MOVE: &str = "UPDATE fact_delivery_hourly f SET app_id = c.app_id FROM campaigns c \
                     WHERE c.id = f.campaign_id AND ";
 
-// Lists, then moves, the stale fact rows of a Campaign. Returns how many rows moved.
+// Lists, then moves, the stale fact rows of the Campaigns. Returns how many rows moved. The rows are locked in the order
+// the writer upserts them, so a batch of Campaigns and a writer never wait for each other in a circle.
 async fn move_campaign_facts(
     conn: &mut PgConnection,
-    campaign_id: Uuid,
-    first_assignment: bool,
+    campaign_ids: &[Uuid],
+    predicates: Predicates,
 ) -> Result<u64, sqlx::Error> {
-    let predicates = if first_assignment { FIRST_ASSIGNMENT } else { ANY_CHANGE };
+    if campaign_ids.is_empty() {
+        return Ok(0);
+    }
     sqlx::query(&format!(
         "INSERT INTO rollup_dirty_facts (reporting_date, reporting_hour, ad_id, campaign_id, app_id, prior_app_id) \
          SELECT f.reporting_date, f.reporting_hour, f.ad_id, f.campaign_id, c.app_id, f.app_id \
          FROM fact_delivery_hourly f JOIN campaigns c ON c.id = f.campaign_id \
-         WHERE f.campaign_id = $1 AND {}",
+         WHERE f.campaign_id = ANY($1) AND {} \
+         ORDER BY f.reporting_date, f.reporting_hour, f.ad_id FOR NO KEY UPDATE OF f",
         predicates.listed
     ))
-    .bind(campaign_id)
+    .bind(campaign_ids)
     .execute(&mut *conn)
     .await?;
-    let moved = sqlx::query(&format!("{MOVE} f.campaign_id = $1 AND {}", predicates.moved))
-        .bind(campaign_id)
+    let moved = sqlx::query(&format!("{MOVE} f.campaign_id = ANY($1) AND {}", predicates.moved))
+        .bind(campaign_ids)
         .execute(&mut *conn)
         .await?;
     Ok(moved.rows_affected())
@@ -92,41 +97,116 @@ pub(super) async fn sync_range(conn: &mut PgConnection, from: NaiveDate, to: Nai
     Ok(moved.rows_affected())
 }
 
+// A mapping.changed event whose values the database can take.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Mapping {
+    campaign_id: Uuid,
+    previous: Option<Uuid>,
+    named: Option<Uuid>,
+}
+
+impl Mapping {
+    pub(super) fn parse(event: &MappingChanged) -> Result<Self, RollupError> {
+        let app = |id: &str| parse_uuid(id).map(Some);
+        Ok(Self {
+            campaign_id: parse_uuid(event.campaign_id.as_str())?,
+            previous: event.previous_app_id.as_ref().map_or(Ok(None), |id| app(id.as_str()))?,
+            named: event.app_id.as_ref().map_or(Ok(None), |id| app(id.as_str()))?,
+        })
+    }
+}
+
 impl Rollup {
     pub async fn apply_mapping_changed(&self, event: &MappingChanged) -> Result<RollupReport, RollupError> {
-        let campaign_id = parse_uuid(event.campaign_id.as_str())?;
-        let previous = event
-            .previous_app_id
-            .as_ref()
-            .map(|id| parse_uuid(id.as_str()))
-            .transpose()?;
-        let named = event.app_id.as_ref().map(|id| parse_uuid(id.as_str())).transpose()?;
-        // Cleared even when the Campaign is unknown or already in line: the event may be a redelivery whose first
-        // attempt failed after the commit.
-        let mut apps: BTreeSet<Uuid> = previous.into_iter().chain(named).collect();
-
+        let mapping = Mapping::parse(event)?;
         let mut tx = self.begin().await?;
         // Waits for an uncommitted change of the Campaign, then holds it still until this recompute commits.
-        let stored: Option<Option<Uuid>> = sqlx::query_scalar("SELECT app_id FROM campaigns WHERE id = $1 FOR SHARE")
-            .bind(campaign_id)
-            .fetch_optional(&mut *tx)
-            .await?;
-        let Some(current) = stored else {
-            return self.finish(tx, Default::default(), 0, apps).await;
-        };
-        if current != named {
-            tracing::info!(%campaign_id, "mapping.changed names another App than the committed Campaign, which wins");
-        }
-        apps.extend(current);
+        let stored: Option<(Uuid, Option<Uuid>)> =
+            sqlx::query_as("SELECT id, app_id FROM campaigns WHERE id = $1 FOR SHARE")
+                .bind(mapping.campaign_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        self.move_mapped(tx, &[mapping], stored.into_iter().collect()).await
+    }
 
-        let first_assignment = previous.is_none() && current.is_some();
-        let moved = move_campaign_facts(&mut tx, campaign_id, first_assignment).await?;
+    // Many events in one transaction, so an App hour that a hundred Campaigns feed is recomputed once and not a hundred
+    // times. Returns the positions of the events it left out: their Campaign is locked by a transaction that is still
+    // changing it. Waiting for one here while holding the others could end in a deadlock with a transaction that
+    // changes several Campaigns, so the caller applies them one at a time.
+    pub(super) async fn apply_mappings(&self, mappings: &[Mapping]) -> Result<(RollupReport, Vec<usize>), RollupError> {
+        let ids: Vec<Uuid> = mappings.iter().map(|mapping| mapping.campaign_id).collect();
+        let mut tx = self.begin().await?;
+        let stored: BTreeMap<Uuid, Option<Uuid>> =
+            sqlx::query_as("SELECT id, app_id FROM campaigns WHERE id = ANY($1) FOR SHARE SKIP LOCKED")
+                .bind(&ids)
+                .fetch_all(&mut *tx)
+                .await?
+                .into_iter()
+                .collect();
+        let known: BTreeSet<Uuid> = sqlx::query_scalar("SELECT id FROM campaigns WHERE id = ANY($1)")
+            .bind(&ids)
+            .fetch_all(&mut *tx)
+            .await?
+            .into_iter()
+            .collect();
+        let is_locked =
+            |mapping: &Mapping| known.contains(&mapping.campaign_id) && !stored.contains_key(&mapping.campaign_id);
+        let (locked, free): (Vec<_>, Vec<_>) = mappings.iter().enumerate().partition(|(_, mapping)| is_locked(mapping));
+        let free: Vec<Mapping> = free.into_iter().map(|(_, mapping)| *mapping).collect();
+        let report = self.move_mapped(tx, &free, stored).await?;
+        Ok((report, locked.into_iter().map(|(position, _)| position).collect()))
+    }
+
+    // `stored` holds the committed App of every Campaign that exists, locked by `tx`.
+    async fn move_mapped(
+        &self,
+        mut tx: Transaction<'static, Postgres>,
+        mappings: &[Mapping],
+        stored: BTreeMap<Uuid, Option<Uuid>>,
+    ) -> Result<RollupReport, RollupError> {
+        // Cleared even when the Campaign is unknown or already in line: the event may be a redelivery whose first
+        // attempt failed after the commit.
+        let mut apps: BTreeSet<Uuid> = BTreeSet::new();
+        let mut assigned: BTreeSet<Uuid> = BTreeSet::new();
+        let mut changed: BTreeSet<Uuid> = BTreeSet::new();
+        let mut left: BTreeSet<(Uuid, Uuid)> = BTreeSet::new();
+        for mapping in mappings {
+            apps.extend(mapping.previous.into_iter().chain(mapping.named));
+            let campaign_id = mapping.campaign_id;
+            let Some(current) = stored.get(&campaign_id).copied() else {
+                continue;
+            };
+            if current != mapping.named {
+                tracing::info!(%campaign_id, "mapping.changed names another App than the committed Campaign, which wins");
+            }
+            apps.extend(current);
+            left.extend(mapping.previous.map(|previous| (campaign_id, previous)));
+            if mapping.previous.is_none() && current.is_some() {
+                assigned.insert(campaign_id);
+            } else {
+                changed.insert(campaign_id);
+            }
+        }
+        if assigned.is_empty() && changed.is_empty() {
+            return self.finish(tx, Applied::default(), 0, apps).await;
+        }
+
+        let assigned: Vec<Uuid> = assigned.difference(&changed).copied().collect();
+        let changed: Vec<Uuid> = changed.into_iter().collect();
+        let mut moved = move_campaign_facts(&mut tx, &changed, ANY_CHANGE).await?;
+        moved += move_campaign_facts(&mut tx, &assigned, FIRST_ASSIGNMENT).await?;
         let mut keys = dirty::derive(&mut tx).await?;
-        if let Some(previous) = previous {
-            keys.hours += dirty::mark_hours_of_app(&mut tx, previous).await?;
+        if !left.is_empty() {
+            keys.hours += dirty::mark_hours_of_left_apps(&mut tx, &left).await?;
         }
         apps.extend(dirty::apps(&mut tx).await?);
-        let applied = aggregates::apply(&mut tx, keys).await?;
+        // The rows a first assignment moves had no App, so no other App loses Spend and only the hours of the new App
+        // are recomputed.
+        let applied = if changed.is_empty() {
+            aggregates::apply_listed(&mut tx, keys).await?
+        } else {
+            aggregates::apply(&mut tx, keys).await?
+        };
         self.finish(tx, applied, moved, apps).await
     }
 }

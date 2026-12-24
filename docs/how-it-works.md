@@ -441,6 +441,9 @@ flowchart LR
     FACT --> ROLL --> EVAL
 ```
 
+Mỗi lượt rollup tính **Reporting Date mới nhất trước**, rồi mới tới các ngày cũ. Sự kiện `spend.revised` và
+`mapping.changed` được gộp theo lô, nên một đợt đổi mapping lớn không làm số hôm nay trên dashboard trễ theo.
+
 Quy tắc vàng: **cái gì suy ra được thì không lưu chung với dữ liệu nguyên tử**. Nhờ vậy đổi công thức chỉ cần tính lại
 phần suy ra, dữ liệu gốc không bị động tới.
 

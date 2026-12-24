@@ -186,6 +186,20 @@ biết nó thuộc app nào, nên có thể đọc một nhóm app trong một c
       là sạch sau khi giờ đó kết thúc và trong 24 giờ gần nhất, chỉ được cập nhật Watermark. Giờ đang suspect hoặc còn
       Anomaly Hold mở vẫn luôn được xét lại. `suspect_checked_at` vì vậy là lần cuối luật thật sự xem giờ đó.
 
+17. **Rollup ưu tiên hôm nay và xử lý event theo lô (chủ dự án duyệt, 2026-12-24).**
+    - Mỗi lượt rollup tính Reporting Date mới nhất trước, trong transaction riêng, rồi mới tới tính lại FX, các ngày cũ
+      và Creative đổi liên kết. Phần sau lỗi hoặc chậm không giữ số hôm nay lại; Watermark của rollup chỉ tiến khi mọi
+      ngày đã xong, nên lượt kế tiếp tính lại phần còn thiếu.
+    - Lượt nào chạy lâu hơn chu kỳ (`ROLLUP_REFRESH_SECONDS`, 60 giây) thì ngày mới nhất vẫn được tính lại song song
+      mỗi chu kỳ.
+    - Mỗi lượt chỉ xử lý các Creative đổi liên kết đã nằm trong hàng đợi lúc nó bắt đầu. Trước đây lượt rollup chờ hàng
+      đợi rỗng, mà enrich media đẩy thêm liên tục, nên lượt đó không kết thúc và số hôm nay đứng yên.
+    - Tối đa 200 event (`ROLLUP_BATCH_SIZE`) đọc cùng lúc được gộp, mỗi loại `spend.revised` và `mapping.changed` một
+      transaction. Campaign đang bị transaction khác khóa được tách ra xử lý riêng. Postgres từ chối cả lô thì lô đó
+      chạy lại từng event, để một event hỏng không chặn các event khác.
+    - Lý do: xử lý từng event chỉ đạt khoảng 15 event mỗi phút, trong khi một lần đồng bộ mapping phát hàng nghìn event.
+      Các transaction đó dùng chung một advisory lock với lượt rollup hôm nay nên làm số hôm nay trễ theo.
+
 ## Hệ quả
 
 Số pull mỗi ngày, đo bằng cách chạy planner thật qua 24 giờ mô phỏng trên DB local (60 Ad Account, 285 Adjust app gồm

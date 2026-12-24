@@ -18,6 +18,29 @@ pub(super) fn parse_date(text: &str) -> Result<NaiveDate, RollupError> {
         .map_err(|err| RollupError::Invalid(format!("{text:?} is not a date: {err}")))
 }
 
+// A spend.revised event whose values the database can take.
+#[derive(Debug, Clone)]
+pub(super) struct Revision {
+    date_and_account: (NaiveDate, Uuid),
+    apps: BTreeSet<Uuid>,
+}
+
+impl Revision {
+    pub(super) fn parse(event: &SpendRevised) -> Result<Self, RollupError> {
+        Ok(Self {
+            date_and_account: (
+                parse_date(event.reporting_date.as_str())?,
+                parse_uuid(event.ad_account_id.as_str())?,
+            ),
+            apps: event
+                .app_ids
+                .iter()
+                .map(|id| parse_uuid(id.as_str()))
+                .collect::<Result<_, _>>()?,
+        })
+    }
+}
+
 impl Rollup {
     // fx.updated, mapping.changed and spend.revised recompute their rollups. cohort.batch.completed is for the
     // Evaluation job and anomaly.released is for the release job, which writes the held batch through the writer: its
@@ -39,18 +62,16 @@ impl Rollup {
     // before it announced the event, so the date is rolled up here without waiting for the next incremental pass, and
     // the cache of every App the event names is cleared (spec 9.3).
     pub async fn apply_spend_revised(&self, event: &SpendRevised) -> Result<RollupReport, RollupError> {
-        let date = parse_date(event.reporting_date.as_str())?;
-        let ad_account_id = parse_uuid(event.ad_account_id.as_str())?;
-        let named = event
-            .app_ids
-            .iter()
-            .map(|id| parse_uuid(id.as_str()))
-            .collect::<Result<BTreeSet<_>, _>>()?;
+        self.apply_revisions(&[Revision::parse(event)?]).await
+    }
 
+    // Many revisions in one transaction. A date and account several events name is read once.
+    pub(super) async fn apply_revisions(&self, revisions: &[Revision]) -> Result<RollupReport, RollupError> {
+        let pairs = revisions.iter().map(|revision| revision.date_and_account).collect();
+        let mut apps: BTreeSet<Uuid> = revisions.iter().flat_map(|revision| revision.apps.clone()).collect();
         let mut tx = self.begin().await?;
-        dirty::mark_dates(&mut tx, date, date, Some(ad_account_id)).await?;
+        dirty::mark_account_dates(&mut tx, &pairs).await?;
         let keys = dirty::derive(&mut tx).await?;
-        let mut apps = named;
         apps.extend(dirty::apps(&mut tx).await?);
         let applied = aggregates::apply(&mut tx, keys).await?;
         self.finish(tx, applied, 0, apps).await
