@@ -17,7 +17,7 @@ const APPS: AdjustTrackedApp[] = [
 const NOW = new Date("2026-12-12T19:00:00Z");
 
 describe("createMmpTodayTick", () => {
-  it("enqueues the T-7..T-0 cohort of every mapped app on the first tick of an hour", async () => {
+  it("enqueues the T-7..T-0 cohort on the first tick of an hour, and today by country", async () => {
     const pulls = new RecordingPullEnqueuer();
     const tick = createMmpTodayTick({
       apps: new MemoryApps(APPS),
@@ -25,10 +25,11 @@ describe("createMmpTodayTick", () => {
       pulls,
       clock: () => NOW,
     });
-    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 1 });
+    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 2 });
     expect(pulls.enqueued).toHaveLength(1);
     expect(pulls.enqueued[0]?.map((pull) => [pull.data.kind, pull.data.accountIds])).toEqual([
       ["cohort", [ANDROID_TOKEN, IOS_TOKEN].sort()],
+      ["cohort_country", [ANDROID_TOKEN, IOS_TOKEN].sort()],
     ]);
     expect(pulls.enqueued[0]?.[0]?.data).toMatchObject({ fromDate: "2026-12-06", date: "2026-12-13" });
   });
@@ -80,7 +81,7 @@ describe("createMmpTodayTick", () => {
       },
       clock: () => NOW,
     });
-    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 1 });
+    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 2 });
     expect(synced).toEqual(["api-token"]);
   });
 
@@ -95,7 +96,7 @@ describe("createMmpTodayTick", () => {
       onTokensMatched: () => Promise.resolve(void order.push("cohort-maturity")),
       clock: () => NOW,
     });
-    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 1 });
+    expect(await tick()).toEqual({ status: "planned", apps: 2, jobs: 2 });
     expect(order).toEqual(["pulls", "cohort-maturity"]);
   });
 

@@ -34,8 +34,8 @@ const schedulerEnvSchema = z.object({
   SCHEDULER_HOURLY_RETENTION_DAYS_GOOGLE: days(90, 365),
   // UNVERIFIED(SPK-003): TikTok stat_time_hour retention is unknown, 30 days is a conservative placeholder
   SCHEDULER_HOURLY_RETENTION_DAYS_TIKTOK: days(30, 365),
-  // The same setting the queue registry ticks delivery-today with; the scheduler reads it to find the first tick of
-  // an hour, which carries today's by-country pull.
+  // The same setting the queue registry ticks delivery-today with; gap recovery and the delivery-today check read it to
+  // know when the last tick was due.
   DELIVERY_TODAY_EVERY_MS: z.preprocess(
     blankAsUnset,
     z.coerce.number().int().min(60_000).default(DEFAULT_DELIVERY_TODAY_EVERY_MS),

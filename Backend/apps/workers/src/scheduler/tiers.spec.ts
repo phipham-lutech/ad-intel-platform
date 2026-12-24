@@ -106,25 +106,11 @@ describe("planTierJobs", () => {
     expect(planTierJobs("structure-sync", [meta], today, { country: true })).toHaveLength(1);
   });
 
-  it("carries country on the first delivery-today tick of an hour, every hot tick and every stabilization tick", () => {
-    const hour = Date.parse("2026-12-13T03:00:00Z");
-    const quarter = 15 * 60_000;
-    expect(tierCarriesCountry("delivery-today", hour, quarter)).toBe(true);
-    expect(tierCarriesCountry("delivery-today", hour + 14 * 60_000, quarter)).toBe(true);
-    expect(tierCarriesCountry("delivery-today", hour + quarter, quarter)).toBe(false);
-    expect(tierCarriesCountry("delivery-today", hour + 5 * 60_000, 5 * 60_000)).toBe(false);
-    expect(tierCarriesCountry("delivery-hot", hour + 45 * 60_000, quarter)).toBe(true);
-    expect(tierCarriesCountry("delivery-stabilize", hour + 45 * 60_000, quarter)).toBe(true);
-    expect(tierCarriesCountry("structure-sync", hour, quarter)).toBe(false);
-  });
-
-  it("judges the delivery-today window by the slot the tick was scheduled for, not when it ran", () => {
-    const hour = Date.parse("2026-12-13T03:00:00Z");
-    const quarter = 15 * 60_000;
-    expect(tierCarriesCountry("delivery-today", hour, quarter, hour + 20 * 60_000)).toBe(true);
-    expect(tierCarriesCountry("delivery-today", hour + quarter, quarter, hour + 50 * 60_000)).toBe(false);
-    // The last tick of the hour ran past the hour: it took the next hour's first slot, so it pulls by-country for it.
-    expect(tierCarriesCountry("delivery-today", hour + 45 * 60_000, quarter, hour + 62 * 60_000)).toBe(true);
+  it("carries by-country on every delivery tick, and never on the structure", () => {
+    for (const queue of ["delivery-today", "delivery-hot", "delivery-stabilize"] as const) {
+      expect(tierCarriesCountry(queue)).toBe(true);
+    }
+    expect(tierCarriesCountry("structure-sync")).toBe(false);
   });
 
   it("plans nothing without tracked accounts", () => {

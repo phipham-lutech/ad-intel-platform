@@ -70,10 +70,10 @@ export interface MmpHotTickDeps {
   clock?: () => Date;
 }
 
-// Every 15 minutes: enqueue today's cohort of every app with an Adjust token, and T-7..T-0 on the first tick of an
-// hour (of the slot the tick was scheduled for, see scheduledAtOf). Token matching lives here, on the 15 minute queue,
-// so a new token starts Cohort Maturity within a quarter of an hour. No event: Evaluation follows the Cohort Maturity
-// batch, which a newly matched token also starts.
+// Every 15 minutes: enqueue today's cohort of every app with an Adjust token, in total and by country, and the total of
+// T-7..T-0 on the first tick of an hour (of the slot the tick was scheduled for, see scheduledAtOf). Token matching
+// lives here, on the 15 minute queue, so a new token starts Cohort Maturity within a quarter of an hour. No event:
+// Evaluation follows the Cohort Maturity batch, which a newly matched token also starts.
 export function createMmpTodayTick(deps: MmpTodayTickDeps): (job?: ScheduledTickJob) => Promise<TickOutcome> {
   const clock = deps.clock ?? (() => new Date());
   return async (job) => {

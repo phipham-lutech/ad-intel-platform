@@ -227,24 +227,15 @@ describe("createScheduler queue handlers", () => {
 });
 
 describe("createScheduler delivery-today by country", () => {
-  it("pulls today's by-country breakdown on the first tick of an hour only", async () => {
-    const onHour = setup(Date.parse("2026-12-13T10:00:00+07:00"));
-    await onHour.scheduler.runTier("delivery-today");
-    expect(onHour.sink.jobs.map((job) => job.data.kind)).toEqual(["delivery", "delivery_country"]);
-
-    const later = setup(Date.parse("2026-12-13T10:20:00+07:00"));
-    await later.scheduler.runTier("delivery-today");
-    expect(later.sink.jobs.map((job) => job.data.kind)).toEqual(["delivery"]);
-  });
-
-  it("still pulls by-country when the tick scheduled on the hour runs late", async () => {
-    const late = setup(Date.parse("2026-12-13T10:20:00+07:00"));
-    await late.scheduler.tick("delivery-today")(scheduledTickJob("delivery-today", "2026-12-13T10:00:00+07:00"));
-    expect(late.sink.jobs.map((job) => job.data.kind)).toEqual(["delivery", "delivery_country"]);
-
-    const quarterPast = setup(Date.parse("2026-12-13T10:20:00+07:00"));
-    await quarterPast.scheduler.tick("delivery-today")(scheduledTickJob("delivery-today", "2026-12-13T10:15:00+07:00"));
-    expect(quarterPast.sink.jobs.map((job) => job.data.kind)).toEqual(["delivery"]);
+  it("pulls today's by-country breakdown on every tick, after the delivery", async () => {
+    for (const at of ["10:01", "10:16", "10:31", "10:46"]) {
+      const { sink, scheduler } = setup(Date.parse(`2026-12-13T${at}:00+07:00`));
+      await scheduler.runTier("delivery-today");
+      expect(sink.jobs.map((job) => [job.data.kind, job.data.date])).toEqual([
+        ["delivery", "2026-12-13"],
+        ["delivery_country", "2026-12-13"],
+      ]);
+    }
   });
 
   it("dates the pull by the time the tick ran, so a tick late past midnight pulls the new today", async () => {

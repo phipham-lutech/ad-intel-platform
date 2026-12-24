@@ -82,14 +82,14 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
   const now = deps.now ?? Date.now;
   const gapDeps = { store: deps.store, sink: deps.sink, config: deps.config, now };
 
-  // The windows (first tick of the hour, of 4 hours) follow the slot the tick was scheduled for, so a tick that starts
-  // late does not lose them; the reporting day follows the clock, so a tick late past midnight pulls the new today.
+  // The 4 hour window of the older hot days follows the slot the tick was scheduled for, so a tick that starts
+  // late does not lose it; the reporting day follows the clock, so a tick late past midnight pulls the new today.
   const runTier = async (queue: TierQueue, scheduledAtMs?: number): Promise<TierReport> => {
     const accounts = await deps.store.trackedAccounts();
     const nowMs = now();
     const slotMs = scheduledAtMs ?? nowMs;
     const jobs = planTierJobs(queue, accounts, reportingDateOf(nowMs), {
-      country: tierCarriesCountry(queue, slotMs, deps.config.deliveryTodayEveryMs, nowMs),
+      country: tierCarriesCountry(queue),
       ...(queue === "delivery-hot" ? { ages: hotAgesAt(slotMs, nowMs) } : {}),
       ...(queue === "delivery-today" ? { ages: [0] } : {}),
     });

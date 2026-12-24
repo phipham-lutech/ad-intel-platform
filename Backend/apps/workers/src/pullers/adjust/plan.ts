@@ -69,7 +69,8 @@ export const COUNTRY_SLICE_DAYS = 7;
 // days. Sized from the calls measured in docs/research/2026-12-23-adjust-multi-app-report.md so the slowest call on the
 // busiest apps stays near 20 seconds, a third of the timeout: cohort reads 50 apps for today, 10 apps for T-7..T-0 and
 // one app for the 53 days of Cohort Maturity; SKAN reads the 12 iOS apps over 8 days in one call; by country stays at
-// one app per call, because 3 busy apps over 14 days took 64 seconds and 7 apps over 8 days ran past 90.
+// 8 app-days, one app for T-7..T-0 or 8 apps for today, because 3 busy apps over 14 days took 64 seconds and 7 apps
+// over 8 days ran past 90. Today by country of all 285 apps took 36 calls, median 3 seconds, on 2026-12-24.
 export const MAX_APPS_PER_CALL = 50;
 export const MAX_APP_DAYS: Readonly<Record<AdjustPullKind, number>> = { cohort: 80, skan: 96, cohort_country: 8 };
 
@@ -151,13 +152,17 @@ const HOUR_MS = 60 * 60_000;
 // grow by the day, so T-1..T-7 ride along on the first tick of each hour in the same call instead of a call of their
 // own. The first tick is judged by `scheduledAt`, the slot the tick was due for, so one that starts late keeps it
 // (UTC+7 is a whole number of hours from UTC, so a UTC hour is a local one). The day and the job id follow `now`; the
-// id carries the UTC+7 quarter hour, so a tick that runs twice in one slot enqueues nothing new.
+// id carries the UTC+7 quarter hour, so a tick that runs twice in one slot enqueues nothing new. Today by country goes
+// after the cohort on every tick, today only: that lets one call read several apps, where T-7..T-0 takes a call per
+// app.
 export function planMmpToday(apps: readonly AdjustTrackedApp[], now: Date, scheduledAt: Date = now): PlannedPull[] {
   const date = reportingDay(now);
   const firstOfHour = opensWindow(scheduledAt.getTime(), now.getTime(), HOUR_MS, QUARTER_MS);
   const range = { from: firstOfHour ? addDays(date, -MMP_HOT_DEPTH_DAYS) : date, to: date };
   const slot = reportingQuarterBucket(now);
-  return groupPulls(apps, "cohort", range, "mmp_hot", (groupId) => `adjust-mmp-today-${groupId}-cohort-${slot}`);
+  const pullsOf = (kind: AdjustPullKind, days: { from: string; to: string }): PlannedPull[] =>
+    groupPulls(apps, kind, days, "mmp_hot", (groupId) => `adjust-mmp-today-${groupId}-${kind}-${slot}`);
+  return [...pullsOf("cohort", range), ...pullsOf("cohort_country", { from: date, to: date })];
 }
 
 // mmp-hot, once an hour: SKAN postbacks land 24 to 72 hours late, so an hourly read loses nothing, and the cohort by
@@ -230,9 +235,9 @@ function countryPulls(
   );
 }
 
-// The Cohort by country over T-7..T-0, once per UTC+7 hour: a lighter cadence than the 15 minute cohort of mmp-today,
-// because the country breakdown multiplies the rows Adjust returns. The hour in the job id keeps a tick that runs twice
-// in one hour from enqueueing it more than once.
+// The Cohort by country over T-7..T-0, once per UTC+7 hour: a lighter cadence than the 15 minute pulls of mmp-today,
+// because the country breakdown multiplies the rows Adjust returns over 8 days. The hour in the job id keeps a tick
+// that runs twice in one hour from enqueueing it more than once.
 export function planMmpHotCountry(apps: readonly AdjustTrackedApp[], now: Date): PlannedPull[] {
   const date = reportingDay(now);
   const range = { from: addDays(date, -MMP_HOT_DEPTH_DAYS), to: date };

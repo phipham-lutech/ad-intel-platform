@@ -36,7 +36,6 @@ describe("planMmpToday", () => {
 
   it("reads T-7..T-0 on the first tick of an hour so the older cohorts move once an hour", () => {
     const pulls = planMmpToday([ANDROID, IOS], onHour);
-    expect(pulls).toHaveLength(1);
     expect(pulls[0]?.data).toEqual({
       platform: "adjust",
       accountId: groupAccountId(["tokandroid", "tokios"]),
@@ -64,10 +63,24 @@ describe("planMmpToday", () => {
     expect(planMmpToday([ANDROID], pastTheHour, lastQuarter)[0]?.data).toMatchObject({ fromDate: "2026-12-06" });
   });
 
-  it("never reads SKAN or by country: those stay on the hourly mmp-hot", () => {
+  it("reads today only by country on every tick, after the cohort, and never SKAN", () => {
     for (const now of [onHour, quarterPast]) {
-      expect(planMmpToday([ANDROID, IOS], now).map((pull) => pull.data.kind)).toEqual(["cohort"]);
+      const pulls = planMmpToday([ANDROID, IOS], now);
+      expect(pulls.map((pull) => pull.data.kind)).toEqual(["cohort", "cohort_country"]);
+      expect(pulls[1]?.data).toMatchObject({
+        accountIds: ["tokandroid", "tokios"],
+        profile: "mmp_hot",
+        fromDate: "2026-12-13",
+        date: "2026-12-13",
+      });
+      expect(new Set(pulls.map((pull) => pull.jobId)).size).toBe(2);
     }
+  });
+
+  it("puts 8 apps in one by-country call, so today by country stays within the measured size", () => {
+    const apps = Array.from({ length: 30 }, (_, index) => ({ ...ANDROID, appToken: `tok${String(index)}` }));
+    const country = planMmpToday(apps, onHour).filter((pull) => pull.data.kind === "cohort_country");
+    expect(country.map((pull) => pull.data.accountIds.length)).toEqual([8, 8, 8, 6]);
   });
 
   it("gives a new job id in every 15 minute slot and the same id twice in one slot", () => {
@@ -83,8 +96,12 @@ describe("planMmpToday", () => {
       ...ANDROID,
       appToken: `tok${String(index).padStart(2, "0")}`,
     }));
-    expect(planMmpToday(apps, onHour).map((pull) => pull.data.accountIds.length)).toEqual([10, 10, 10]);
-    expect(planMmpToday(apps, quarterPast).map((pull) => pull.data.accountIds.length)).toEqual([30]);
+    const cohortSizes = (now: Date) =>
+      planMmpToday(apps, now)
+        .filter((pull) => pull.data.kind === "cohort")
+        .map((pull) => pull.data.accountIds.length);
+    expect(cohortSizes(onHour)).toEqual([10, 10, 10]);
+    expect(cohortSizes(quarterPast)).toEqual([30]);
   });
 
   it("rewrites characters BullMQ does not accept in a job id", () => {

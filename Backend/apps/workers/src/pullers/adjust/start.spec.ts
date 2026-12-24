@@ -166,7 +166,7 @@ describeRedis("adjust pullers on Redis", () => {
     await cleanup(h);
   }, 40_000);
 
-  it("the first mmp-today run of an hour reads the T-7..T-0 cohort of every app in one call, no event", async () => {
+  it("the first mmp-today run of an hour reads T-7..T-0 in one call and today by country in one", async () => {
     const h = harness();
     const queue = h.runtime.queue("mmp-today");
     const tick = await queue.add("tick", { queue: "mmp-today" });
@@ -179,9 +179,12 @@ describeRedis("adjust pullers on Redis", () => {
     expect(count(h.androidToken, "cohort")).toBe(8);
     expect(count(h.androidToken, "active_ad_revenue")).toBe(8);
     expect(count(h.iosToken, "cohort")).toBe(8);
-    expect(ingested).toHaveLength(8 * 4);
-    expect(ingested.some((message) => message.kind === "skan" || message.kind === "cohort_country")).toBe(false);
-    expect(h.fetchMock).toHaveBeenCalledTimes(1);
+    const country = ingested.filter((message) => message.kind === "cohort_country");
+    expect(country.map((message) => message.account_id).sort()).toEqual([h.androidToken, h.iosToken].sort());
+    expect(new Set(country.map((message) => message.reporting_date))).toEqual(new Set(["2026-12-13"]));
+    expect(ingested).toHaveLength(8 * 4 + 2);
+    expect(ingested.some((message) => message.kind === "skan")).toBe(false);
+    expect(h.fetchMock).toHaveBeenCalledTimes(2);
     expect(await h.runtime.redis.xlen(h.eventsStream)).toBe(0);
     await cleanup(h);
   }, 40_000);
