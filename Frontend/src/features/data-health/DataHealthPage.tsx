@@ -18,8 +18,8 @@ import {
 } from "./api";
 import { FreshnessPanel } from "./FreshnessPanel";
 import { buildAlertRows, buildFreshnessRows, buildHeatmap, countByKind, filterAlertsByPlatform } from "./model";
-import { RunReconcileButton } from "./RunReconcileButton";
 import { StatusStrip } from "./StatusStrip";
+import { SyncButtons } from "./SyncButtons";
 import { WatermarkHeatmap } from "./WatermarkHeatmap";
 
 import type { AlertKind } from "./model";
@@ -119,7 +119,7 @@ export function DataHealthPage() {
           title={t("title")}
           meta={[t("window"), t("heatmapWindow"), ...(clock === null ? [] : [t("updated", { time: clock })])]}
         />
-        <RunReconcileButton />
+        <SyncButtons />
       </div>
       <StatusStrip
         counts={summary.data?.counts ?? null}

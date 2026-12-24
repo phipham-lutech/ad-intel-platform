@@ -151,6 +151,13 @@ biết nó thuộc app nào, nên có thể đọc một nhóm app trong một c
     - Job của T-7…T-1 có job id riêng, vì cùng một tập app có thể ra cùng nhóm ở cả hai lượt đọc, và đi lane `recent`
       của backlog gate. Chỉ cohort tổng của T-0 còn đi lane `fresh`.
 
+13. **Yêu cầu từ Data Health kéo hai ngày mới nhất trước (bổ sung 2026-12-24).** Thay cho thứ tự ở mục 8.
+    - "Đồng bộ ngay" (`scope = window`): T-0 và T-1 kèm by-country trước, rồi T-2…T-7 của mọi Ad Account, ngày mới
+      trước. Các ngày cũ mang priority theo tuổi như `delivery-hot`, vì BullMQ lấy job không có priority trước job có.
+    - "Đồng bộ hôm nay" (`scope = today`): chỉ T-0, dùng khi số hôm nay có vấn đề. Nó không ghi `reconciliation_runs`,
+      để không che một lượt đối soát đêm bị lỗi; kết quả nằm ở `reconcile_requests`.
+    - Cả hai chỉ kéo delivery từ Ad Platform, không kéo Adjust.
+
 ## Hệ quả
 
 Số pull mỗi ngày, đo bằng cách chạy planner thật qua 24 giờ mô phỏng trên DB local (60 Ad Account, 285 Adjust app gồm

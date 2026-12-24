@@ -8,6 +8,8 @@ import type {
   DiscoveredAccount,
   DiscoveryCredential,
   GapHour,
+  ReconcileRequest,
+  ReconcileRequestScope,
   ReconciliationRun,
   SavedAccount,
   SuspectHour,
@@ -125,15 +127,15 @@ export class PgSchedulerStore implements SchedulerStore {
     }));
   }
 
-  async claimReconcileRequest(): Promise<{ id: string; adAccountId: string | null } | null> {
-    const result = await this.pool.query<{ id: string; ad_account_id: string | null }>(
+  async claimReconcileRequest(): Promise<ReconcileRequest | null> {
+    const result = await this.pool.query<{ id: string; ad_account_id: string | null; scope: ReconcileRequestScope }>(
       `UPDATE reconcile_requests SET status = 'running', started_at = now()
        WHERE id = (SELECT id FROM reconcile_requests WHERE status = 'queued' ORDER BY requested_at
                    FOR UPDATE SKIP LOCKED LIMIT 1)
-       RETURNING id, ad_account_id`,
+       RETURNING id, ad_account_id, scope`,
     );
     const row = result.rows[0];
-    return row === undefined ? null : { id: row.id, adAccountId: row.ad_account_id };
+    return row === undefined ? null : { id: row.id, adAccountId: row.ad_account_id, scope: row.scope };
   }
 
   async finishReconcileRequest(id: string, status: "done" | "failed", error: string | null): Promise<void> {

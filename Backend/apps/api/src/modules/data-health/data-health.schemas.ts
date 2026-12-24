@@ -45,8 +45,13 @@ export const alertQuerySchema = z.object({
   status: z.enum(["open", "resolved"]).default("open"),
 });
 
-// The optional Ad Account to re-check; without one the whole tracked set is reconciled.
-export const reconcileRequestSchema = z.object({ adAccountId: z.uuid().optional() }).strict();
+// The optional Ad Account to re-check; without one the whole tracked set is reconciled. Scope 'window' pulls today and
+// yesterday first and then the older days of the window; 'today' pulls today only.
+export const reconcileRequestSchema = z
+  .object({ adAccountId: z.uuid().optional(), scope: z.enum(["window", "today"]).default("window") })
+  .strict();
+
+export type ReconcileScope = z.output<typeof reconcileRequestSchema>["scope"];
 
 export type GapQuery = z.output<typeof gapQuerySchema>;
 export type FreshnessQuery = z.output<typeof freshnessQuerySchema>;

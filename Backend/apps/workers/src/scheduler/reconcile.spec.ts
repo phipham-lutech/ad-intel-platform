@@ -62,6 +62,29 @@ describe("runReconciliation", () => {
   });
 });
 
+describe("runReconciliation for a Data Health request", () => {
+  const request = (store: MemorySchedulerStore, sink: MemoryJobSink, scope: "window" | "today") =>
+    runReconciliation({ store, sink, config: loadSchedulerConfig({}), now: () => NOW }, { request: scope });
+
+  it("finishes the two newest days of every Ad Account before any older day", async () => {
+    const { store, sink } = setup();
+    const report = await request(store, sink, "window");
+    const dates = sink.jobs.map((job) => job.data.date);
+    expect(dates.slice(0, 8)).toEqual([...Array<string>(4).fill("2026-12-13"), ...Array<string>(4).fill("2026-12-12")]);
+    expect(dates.slice(8)).not.toContain("2026-12-12");
+    // No older job may go without a priority: BullMQ would take it before yesterday.
+    expect(sink.jobs.slice(8).every((job) => (job.priority ?? 0) >= 2)).toBe(true);
+    expect(report).toEqual({ reenqueued: 2, windowFrom: "2026-12-06", windowTo: "2026-12-13", jobs: 22 });
+  });
+
+  it("pulls only today, without suspect hours, for a today request", async () => {
+    const { store, sink } = setup();
+    const report = await request(store, sink, "today");
+    expect([...new Set(sink.jobs.map((job) => job.data.date))]).toEqual(["2026-12-13"]);
+    expect(report).toEqual({ reenqueued: 0, windowFrom: "2026-12-13", windowTo: "2026-12-13", jobs: 4 });
+  });
+});
+
 describe("failedRunError", () => {
   it("keeps the message of an Error", () => {
     expect(failedRunError(new Error("db down"))).toBe("db down");

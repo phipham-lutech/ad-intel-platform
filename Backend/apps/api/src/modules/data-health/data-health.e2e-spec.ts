@@ -322,6 +322,28 @@ describe("data health API", () => {
     });
   });
 
+  describe("sync request", () => {
+    it("queues the whole window by default and only today when asked", async () => {
+      const first = await t.request("POST", "/data-health/reconcile", { headers: admin });
+      expect(first.status).toBe(202);
+      expect(t.health.reconcileQueued).toMatchObject({ adAccountId: null, scope: "window" });
+
+      const busy = await t.request("POST", "/data-health/reconcile", { headers: admin, payload: { scope: "today" } });
+      expect([busy.status, busy.body]).toEqual([409, { code: "RECONCILE_ALREADY_QUEUED" }]);
+
+      t.health.reconcileQueued = null;
+      const today = await t.request("POST", "/data-health/reconcile", { headers: admin, payload: { scope: "today" } });
+      expect(today.status).toBe(202);
+      expect(t.health.reconcileQueued).toMatchObject({ adAccountId: null, scope: "today" });
+    });
+
+    it("refuses an unknown scope", async () => {
+      const bad = await t.request("POST", "/data-health/reconcile", { headers: admin, payload: { scope: "week" } });
+      expect(bad.status).toBe(400);
+      expect(t.health.reconcileQueued).toBeNull();
+    });
+  });
+
   describe("release", () => {
     it("releases the hold, resolves its alert, publishes anomaly.released and writes an audit record", async () => {
       const hold = t.health.addHold();

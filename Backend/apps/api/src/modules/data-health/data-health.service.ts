@@ -211,13 +211,13 @@ export class DataHealthService {
   async requestReconcile(input: unknown, userId: string, audit: AuditRecorder): Promise<{ status: "queued" }> {
     const body = parseBody(reconcileRequestSchema, input ?? {});
     const adAccountId = body.adAccountId ?? null;
-    const queued = await this.repository.queueReconcile(userId, adAccountId);
+    const queued = await this.repository.queueReconcile(userId, adAccountId, body.scope);
     if (!queued) throw dataHealthErrors.reconcileAlreadyQueued();
     audit({
       permission: RUN_BACKFILL_PERMISSION,
       entityId: adAccountId ?? "all",
       before: null,
-      after: { status: "queued" },
+      after: { status: "queued", scope: body.scope },
     });
     return { status: "queued" };
   }

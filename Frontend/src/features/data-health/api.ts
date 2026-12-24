@@ -146,11 +146,14 @@ export const useReconciliationSummary = (): UseQueryResult<Schemas["Reconciliati
     ...REFRESH,
   });
 
-// Queues a reconciliation pass on the worker. The worker picks it up within a minute, so the list refreshes after it.
-export const useRunReconcile = (): UseMutationResult<{ status: "queued" }, ApiError, undefined> => {
+export type SyncScope = "window" | "today";
+
+// Queues a sync on the worker: the whole window (today and yesterday first) or today only. The worker picks it up
+// within a minute, so the list refreshes after it.
+export const useRunReconcile = (): UseMutationResult<{ status: "queued" }, ApiError, SyncScope> => {
   const queryClient = useQueryClient();
-  return useMutation<{ status: "queued" }, ApiError, undefined>({
-    mutationFn: async () => unwrap(await getClient().POST("/data-health/reconcile")),
+  return useMutation<{ status: "queued" }, ApiError, SyncScope>({
+    mutationFn: async (scope) => unwrap(await getClient().POST("/data-health/reconcile", { body: { scope } })),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: [DATA_HEALTH_KEY] });
     },

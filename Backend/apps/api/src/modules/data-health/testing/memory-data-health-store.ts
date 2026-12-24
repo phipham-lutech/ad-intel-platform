@@ -14,6 +14,7 @@ import type {
   HoldTransaction,
   ReconciliationSummaryRecord,
 } from "../data-health.repository";
+import type { ReconcileScope } from "../data-health.schemas";
 import type { HoldEventPublisher } from "../hold-event.publisher";
 
 export class MemoryHoldEvents implements HoldEventPublisher {
@@ -66,14 +67,14 @@ export class MemoryDataHealthStore {
     countOpen: (platform) => Promise.resolve(this.countOpen(platform)),
     transaction: (work) => this.transaction(work),
     reconciliationSummary: () => Promise.resolve(this.reconciliationSummary()),
-    queueReconcile: (requestedBy, adAccountId) => {
+    queueReconcile: (requestedBy, adAccountId, scope) => {
       if (this.reconcileQueued) return Promise.resolve(false);
-      this.reconcileQueued = { requestedBy, adAccountId };
+      this.reconcileQueued = { requestedBy, adAccountId, scope };
       return Promise.resolve(true);
     },
   };
 
-  reconcileQueued: { requestedBy: string; adAccountId: string | null } | null = null;
+  reconcileQueued: { requestedBy: string; adAccountId: string | null; scope: ReconcileScope } | null = null;
 
   private reconciliationSummary(): ReconciliationSummaryRecord {
     const newest = (status: "ok" | "failed") =>

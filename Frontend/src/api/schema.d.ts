@@ -2938,6 +2938,15 @@ export interface components {
       // @enum {string}
       status: "queued";
     };
+    ReconcileRequest: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      adAccountId?: string;
+      // @default window
+      // @example today
+      // @enum {string}
+      scope: "window" | "today";
+    };
     ReconciliationSummary: {
       // @example null
       last_error: string | null;
@@ -7908,7 +7917,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReconcileRequest"];
+      };
+    };
     responses: {
       // @description Success
       202: {

@@ -8,6 +8,7 @@ import type {
   DiscoveredAccount,
   DiscoveryCredential,
   GapHour,
+  ReconcileRequest,
   ReconciliationRun,
   SuspectHour,
   SavedAccount,
@@ -153,13 +154,13 @@ export class MemorySchedulerStore implements SchedulerStore {
     return Promise.resolve([...this.suspects]);
   }
 
-  readonly reconcileRequests: { id: string; adAccountId: string | null; status: string; error: string | null }[] = [];
+  readonly reconcileRequests: (ReconcileRequest & { status: string; error: string | null })[] = [];
 
-  claimReconcileRequest(): Promise<{ id: string; adAccountId: string | null } | null> {
+  claimReconcileRequest(): Promise<ReconcileRequest | null> {
     const next = this.reconcileRequests.find((request) => request.status === "queued");
     if (next === undefined) return Promise.resolve(null);
     next.status = "running";
-    return Promise.resolve({ id: next.id, adAccountId: next.adAccountId });
+    return Promise.resolve({ id: next.id, adAccountId: next.adAccountId, scope: next.scope });
   }
 
   finishReconcileRequest(id: string, status: "done" | "failed", error: string | null): Promise<void> {

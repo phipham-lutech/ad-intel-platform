@@ -225,7 +225,7 @@ sequenceDiagram
 | `gap-today`            | 5 phút (:04 :09 :14 …)     | Soát riêng hôm nay và hôm qua, kéo lại ngay giờ thiếu hoặc dở dang              |
 | `account-discovery`    | 1 ngày                     | Tìm Ad Account đang có Spend mà chưa được theo dõi                              |
 | `reconciliation`       | 03:00 hằng ngày            | Đối soát số liệu với nguồn                                                      |
-| `reconcile-requests`   | 1 phút                     | Nút "Đồng bộ ngay" ở Data Health: kéo hôm nay trước, rồi T-1 tới T-7            |
+| `reconcile-requests`   | 1 phút                     | Nút Data Health: "ngay" kéo T-0, T-1 rồi T-2…T-7; "hôm nay" chỉ kéo T-0         |
 | `enrichment-sync`      | 15 phút (:07 :22 :37 :52)  | Kéo Creative Attribute và video facts từ Ads Management (ưu tiên)               |
 | `ai-attributes`        | 5 phút một nhịp            | AI gắn Attribute cho Creative thiếu, dừng khi hết ngân sách ngày                |
 | `video-facts`          | 5 phút                     | Video Meta chưa có facts từ Ads Management: AI tự trích (proxy 480p)            |

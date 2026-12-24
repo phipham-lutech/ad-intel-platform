@@ -14,6 +14,7 @@ import {
   FreshnessPage,
   GapPage,
   ReconcileQueued,
+  ReconcileRequest,
   ReconciliationSummary,
 } from "../../openapi/contract/operations.contract";
 import { Audit } from "../iam/audit/audit.context";
@@ -109,7 +110,7 @@ export class DataHealthController {
     status: HttpStatus.ACCEPTED,
   })
   requestReconcile(
-    @Body() body: unknown,
+    @Body() body: ReconcileRequest,
     @CurrentAccess() access: AccessContext,
     @Audit() audit: AuditRecorder,
   ): Promise<{ status: "queued" }> {

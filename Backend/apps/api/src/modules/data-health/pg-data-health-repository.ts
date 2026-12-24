@@ -16,6 +16,7 @@ import type {
   HoldTransaction,
   ReconciliationSummaryRecord,
 } from "./data-health.repository";
+import type { ReconcileScope } from "./data-health.schemas";
 import type { Pool, PoolClient } from "pg";
 
 interface GapRow {
@@ -259,12 +260,12 @@ export class PgDataHealthRepository implements DataHealthRepository {
     };
   }
 
-  async queueReconcile(requestedBy: string, adAccountId: string | null): Promise<boolean> {
+  async queueReconcile(requestedBy: string, adAccountId: string | null, scope: ReconcileScope): Promise<boolean> {
     const result = await this.pool.query(
-      `INSERT INTO reconcile_requests (requested_by, ad_account_id)
-       SELECT $1, $2 WHERE NOT EXISTS (SELECT 1 FROM reconcile_requests WHERE status IN ('queued', 'running'))
+      `INSERT INTO reconcile_requests (requested_by, ad_account_id, scope)
+       SELECT $1, $2, $3 WHERE NOT EXISTS (SELECT 1 FROM reconcile_requests WHERE status IN ('queued', 'running'))
        ON CONFLICT DO NOTHING`,
-      [requestedBy, adAccountId],
+      [requestedBy, adAccountId, scope],
     );
     return (result.rowCount ?? 0) === 1;
   }

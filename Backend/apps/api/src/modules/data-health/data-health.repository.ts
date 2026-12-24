@@ -1,3 +1,5 @@
+import type { ReconcileScope } from "./data-health.schemas";
+
 export const DATA_HEALTH_REPOSITORY = Symbol("DATA_HEALTH_REPOSITORY");
 
 export type GapStatus = "pending" | "gap_retrying";
@@ -112,7 +114,7 @@ export interface DataHealthRepository {
   countOpen(platform: string | undefined): Promise<Partial<AlertCounts>>;
   transaction<T>(work: (tx: HoldTransaction) => Promise<T>): Promise<T>;
   // Queues one reconciliation request for the worker. Returns false when a request is already queued or running.
-  queueReconcile(requestedBy: string, adAccountId: string | null): Promise<boolean>;
+  queueReconcile(requestedBy: string, adAccountId: string | null, scope: ReconcileScope): Promise<boolean>;
   reconciliationSummary(): Promise<ReconciliationSummaryRecord>;
 }
 

@@ -137,6 +137,32 @@ describePostgres("PgSchedulerStore on Postgres (needs TEST_DATABASE_URL with eve
     ]);
   });
 
+  it("claims a sync request once, with its scope, and defaults the scope to the whole window", async () => {
+    const role = await pool.query<{ id: string }>(
+      "INSERT INTO roles (code, name) VALUES ('it_sync', 'it_sync') RETURNING id",
+    );
+    const user = await pool.query<{ id: string }>(
+      `INSERT INTO users (email, display_name, password_hash, role_id)
+       VALUES ('it-sync@example.test', 'Tester', 'x', $1) RETURNING id`,
+      [role.rows[0]?.id],
+    );
+    const userId = user.rows[0]?.id;
+    try {
+      await pool.query("INSERT INTO reconcile_requests (requested_by, scope) VALUES ($1, 'today')", [userId]);
+      const today = await store.claimReconcileRequest();
+      expect(today).toMatchObject({ adAccountId: null, scope: "today" });
+      expect(await store.claimReconcileRequest()).toBeNull();
+      await store.finishReconcileRequest(today?.id ?? "", "done", null);
+
+      await pool.query("INSERT INTO reconcile_requests (requested_by) VALUES ($1)", [userId]);
+      expect(await store.claimReconcileRequest()).toMatchObject({ scope: "window" });
+    } finally {
+      await pool.query("DELETE FROM reconcile_requests WHERE requested_by = $1", [userId]);
+      await pool.query("DELETE FROM users WHERE id = $1", [userId]);
+      await pool.query("DELETE FROM roles WHERE id = $1", [role.rows[0]?.id]);
+    }
+  });
+
   describe("backfill plan", () => {
     const seeds = [
       { reportingDate: "2026-12-04", reportingHour: 0, hourlyUnavailable: false },

@@ -317,11 +317,11 @@ describe("watermark heatmap", () => {
   });
 
   it("asks for a sync from the header button", async () => {
-    let requests = 0;
+    const scopes: unknown[] = [];
     server.use(
-      http.post(`${API}/data-health/reconcile`, () => {
-        requests += 1;
-        return requests === 1
+      http.post(`${API}/data-health/reconcile`, async ({ request }) => {
+        scopes.push(await request.json());
+        return scopes.length === 1
           ? HttpResponse.json({ status: "queued" }, { status: 202 })
           : HttpResponse.json({ code: "RECONCILE_ALREADY_QUEUED", params: {} }, { status: 409 });
       }),
@@ -329,10 +329,39 @@ describe("watermark heatmap", () => {
     const user = userEvent.setup();
     await mount();
     await user.click(await screen.findByRole("button", { name: "Đồng bộ ngay" }));
-    expect(await screen.findByText(/kéo hôm nay trước/)).toBeInTheDocument();
+    expect(await screen.findByText(/kéo hôm nay và hôm qua trước/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Đồng bộ ngay" }));
     expect(await screen.findByText(/Đã có lệnh đồng bộ đang chờ/)).toBeInTheDocument();
-    expect(requests).toBe(2);
+    expect(scopes).toEqual([{ scope: "window" }, { scope: "window" }]);
+  });
+
+  it("asks for today only, and locks both buttons while the request is sent", async () => {
+    const scopes: unknown[] = [];
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      http.post(`${API}/data-health/reconcile`, async ({ request }) => {
+        scopes.push(await request.json());
+        await held;
+        return HttpResponse.json({ status: "queued" }, { status: 202 });
+      }),
+    );
+    const user = userEvent.setup();
+    await mount();
+    const today = await screen.findByRole("button", { name: "Đồng bộ hôm nay" });
+    const all = screen.getByRole("button", { name: "Đồng bộ ngay" });
+    await user.click(today);
+    await waitFor(() => {
+      expect(today).toHaveAttribute("aria-busy", "true");
+    });
+    expect(all).toBeDisabled();
+    expect(all).not.toHaveAttribute("aria-busy");
+    answer();
+    expect(await screen.findByText(/chỉ kéo lại số hôm nay/)).toBeInTheDocument();
+    expect(all).toBeEnabled();
+    expect(scopes).toEqual([{ scope: "today" }]);
   });
 
   it("says the account lacks the permission when a sync is refused", async () => {

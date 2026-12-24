@@ -2,6 +2,15 @@ export type WatermarkStatus = "pending" | "ok" | "gap_retrying" | "anomaly_hold"
 
 export type CredentialStatus = "active" | "error" | "disabled";
 
+// What a Data Health request pulls: the whole window with the two newest days first, or today only.
+export type ReconcileRequestScope = "window" | "today";
+
+export interface ReconcileRequest {
+  id: string;
+  adAccountId: string | null;
+  scope: ReconcileRequestScope;
+}
+
 export interface TrackedAccount {
   id: string;
   platform: string;
@@ -109,7 +118,7 @@ export interface SchedulerStore {
   suspectHours(from: string, to: string): Promise<SuspectHour[]>;
   recordReconciliation(run: ReconciliationRun): Promise<void>;
   // Takes the oldest queued Run now request and marks it running; null when none is waiting.
-  claimReconcileRequest(): Promise<{ id: string; adAccountId: string | null } | null>;
+  claimReconcileRequest(): Promise<ReconcileRequest | null>;
   finishReconcileRequest(id: string, status: "done" | "failed", error: string | null): Promise<void>;
   plannedAccountIds(kind: BackfillKind): Promise<ReadonlySet<string>>;
   createBackfillPlan(plan: BackfillPlan): Promise<void>;

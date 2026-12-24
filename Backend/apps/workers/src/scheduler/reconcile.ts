@@ -6,7 +6,7 @@ import { planTierJobs } from "./tiers";
 import { lookbackTierOfAge } from "../runtime/lookback";
 
 import type { SchedulerConfig } from "./config";
-import type { SchedulerStore, SuspectHour, TrackedAccount } from "./types";
+import type { ReconcileRequestScope, SchedulerStore, SuspectHour, TrackedAccount } from "./types";
 
 export interface ReconcileDeps {
   store: SchedulerStore;
@@ -17,8 +17,8 @@ export interface ReconcileDeps {
 
 export interface ReconcileScope {
   adAccountId?: string | undefined;
-  // Also pulls today, ahead of the window (a Data Health request).
-  includeToday?: boolean;
+  // What a Data Health request asks for; the nightly pass has none.
+  request?: ReconcileRequestScope | undefined;
 }
 
 export interface ReconcileReport {
@@ -38,15 +38,23 @@ export const RECONCILE_WINDOW_DAYS = 7;
 // stored hours alone. A suspect hour is cleared by the writer only when the later pull looks normal.
 // With an Ad Account id (a Data Health request for one account) only that account is re-pulled, and nothing at all when
 // it is no longer pulled, exactly as the nightly pass would leave it out.
-// Today is pulled with the jobs and dedupe ids of the delivery-today tick, so one that is already waiting is not
-// stacked.
+// A Data Health request pulls today and yesterday first and T-2..T-7 after them, newest day first; with scope 'today'
+// it pulls today and nothing else. Today and yesterday use the jobs and dedupe ids of their own ticks, so one that is
+// already waiting is not stacked.
 export async function runReconciliation(deps: ReconcileDeps, scope: ReconcileScope = {}): Promise<ReconcileReport> {
-  const { adAccountId, includeToday = false } = scope;
+  const { adAccountId, request } = scope;
   const nowMs = deps.now();
   const today = reportingDateOf(nowMs);
-  const { windowFrom, windowTo } = reconcileWindow(nowMs, includeToday);
+  const { windowFrom, windowTo } = reconcileWindow(nowMs, request);
 
   const accounts = await accountsToReconcile(deps.store, adAccountId);
+  if (request === "today") {
+    const jobs = todayJobs(accounts, today);
+    if (jobs.length > 0) {
+      await deps.sink.enqueue(jobs);
+    }
+    return { reenqueued: 0, windowFrom, windowTo, jobs: jobs.length };
+  }
   const allSuspects = await deps.store.suspectHours(windowFrom, shiftDate(today, -1));
   const suspects =
     adAccountId === undefined
@@ -56,27 +64,67 @@ export async function runReconciliation(deps: ReconcileDeps, scope: ReconcileSco
     jobFor(day.account, day.reportingDate, day.hours, "suspect", today),
   );
 
-  const windowJobs: PullJobSpec[] = [];
-  for (const account of accounts) {
-    for (let age = 1; age <= RECONCILE_WINDOW_DAYS; age += 1) {
-      windowJobs.push(jobFor(account, shiftDate(today, -age), undefined, "reconcile", today));
-    }
-  }
-
-  const todayJobs = includeToday ? planTierJobs("delivery-today", accounts, today, { country: true, ages: [0] }) : [];
-  const jobs = [...todayJobs, ...suspectJobs, ...windowJobs];
+  const jobs =
+    request === "window"
+      ? [
+          ...todayJobs(accounts, today),
+          ...yesterdayJobs(accounts, today),
+          ...[...olderJobs(accounts, today), ...suspectJobs].map((job) => byAge(job, today)),
+        ]
+      : [...suspectJobs, ...nightlyJobs(accounts, today)];
   if (jobs.length > 0) {
     await deps.sink.enqueue(jobs);
   }
   return { reenqueued: suspects.length, windowFrom, windowTo, jobs: jobs.length };
 }
 
-export function reconcileWindow(nowMs: number, includeToday = false): { windowFrom: string; windowTo: string } {
+export function reconcileWindow(
+  nowMs: number,
+  request?: ReconcileRequestScope,
+): { windowFrom: string; windowTo: string } {
   const today = reportingDateOf(nowMs);
   return {
-    windowFrom: shiftDate(today, -RECONCILE_WINDOW_DAYS),
-    windowTo: includeToday ? today : shiftDate(today, -1),
+    windowFrom: request === "today" ? today : shiftDate(today, -RECONCILE_WINDOW_DAYS),
+    windowTo: request === undefined ? shiftDate(today, -1) : today,
   };
+}
+
+function todayJobs(accounts: readonly TrackedAccount[], today: string): PullJobSpec[] {
+  return planTierJobs("delivery-today", accounts, today, { country: true, ages: [0] });
+}
+
+// The hourly tick puts yesterday by country behind T-7. A request wants both newest days complete first, so here it
+// only stands behind yesterday's totals: T-2 has the same priority but is enqueued later.
+function yesterdayJobs(accounts: readonly TrackedAccount[], today: string): PullJobSpec[] {
+  return planTierJobs("delivery-hot", accounts, today, { country: true, ages: [1] }).map((job) =>
+    job.data.kind === "delivery_country" ? { ...job, priority: 2 } : job,
+  );
+}
+
+function olderJobs(accounts: readonly TrackedAccount[], today: string): PullJobSpec[] {
+  const jobs: PullJobSpec[] = [];
+  for (let age = 2; age <= RECONCILE_WINDOW_DAYS; age += 1) {
+    for (const account of accounts) {
+      jobs.push(jobFor(account, shiftDate(today, -age), undefined, "reconcile", today));
+    }
+  }
+  return jobs;
+}
+
+function nightlyJobs(accounts: readonly TrackedAccount[], today: string): PullJobSpec[] {
+  const jobs: PullJobSpec[] = [];
+  for (const account of accounts) {
+    for (let age = 1; age <= RECONCILE_WINDOW_DAYS; age += 1) {
+      jobs.push(jobFor(account, shiftDate(today, -age), undefined, "reconcile", today));
+    }
+  }
+  return jobs;
+}
+
+// BullMQ takes a job without a priority before every job that has one, so the older days need one to stay behind
+// yesterday. The numbers match those of the delivery-hot tick.
+function byAge(job: PullJobSpec, today: string): PullJobSpec {
+  return { ...job, priority: Math.max(1, daysBetween(job.data.date, today)) };
 }
 
 async function accountsToReconcile(store: SchedulerStore, adAccountId: string | undefined): Promise<TrackedAccount[]> {

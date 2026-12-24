@@ -73,6 +73,15 @@ export class ReconciliationSummary {
   suspect_hours!: number;
 }
 
+export class ReconcileRequest {
+  @ApiPropertyOptional({ type: String, format: "uuid", example: UUID_EXAMPLE })
+  adAccountId?: string;
+
+  // window: today and yesterday first, then T-2..T-7. today: today only.
+  @ApiPropertyOptional({ enum: ["window", "today"], default: "window", example: "today" })
+  scope?: "window" | "today";
+}
+
 export class ReconcileQueued {
   @ApiProperty({ enum: ["queued"] })
   status!: "queued";

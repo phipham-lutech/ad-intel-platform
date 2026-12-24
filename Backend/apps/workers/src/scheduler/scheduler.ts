@@ -19,7 +19,7 @@ import { scheduledAtOf } from "../runtime/scheduled-at";
 
 import type { SchedulerConfig } from "./config";
 import type { JobSink } from "./pull-jobs";
-import type { SchedulerStore } from "./types";
+import type { ReconcileRequestScope, SchedulerStore } from "./types";
 import type { PlatformPullHandlers, PullHandler } from "../runtime/pull-processor";
 import type { QueueName } from "../runtime/queue-registry";
 import type { QueueWorkerHandlers } from "../runtime/worker-runtime";
@@ -125,18 +125,20 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     backfill: await runBackfill(),
   });
 
-  const runReconcile = async (adAccountId?: string, includeToday = false): Promise<ReconcileReport> => {
+  const runReconcile = async (adAccountId?: string, request?: ReconcileRequestScope): Promise<ReconcileReport> => {
     const reconcileDeps = { store: deps.store, sink: deps.sink, config: deps.config, now };
-    const window = reconcileWindow(now(), includeToday);
+    const window = reconcileWindow(now(), request);
     let report: ReconcileReport;
     try {
-      report = await runReconciliation(reconcileDeps, { adAccountId, includeToday });
+      report = await runReconciliation(reconcileDeps, { adAccountId, request });
     } catch (error) {
       // The failed row is best effort: the store may be what failed, and BullMQ must still see the pass error.
-      await recordFailedReconcileRun(deps.store, window, error).catch(() => undefined);
+      if (request !== "today") await recordFailedReconcileRun(deps.store, window, error).catch(() => undefined);
       throw error;
     }
-    await recordReconcileRun(deps.store, report);
+    // Data Health shows the newest recorded pass as the last reconciliation. A today-only pull is not one, and
+    // recording it would hide a nightly pass that failed.
+    if (request !== "today") await recordReconcileRun(deps.store, report);
     return report;
   };
 
@@ -146,9 +148,9 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     const request = await deps.store.claimReconcileRequest();
     if (request === null) return { status: "idle" };
     try {
-      // A request without an Ad Account reconciles every tracked one. Someone who presses the button wants the newest
-      // data, so today is pulled first; the nightly pass leaves today to its own ticks.
-      const report = await runReconcile(request.adAccountId ?? undefined, true);
+      // A request without an Ad Account covers every tracked one. Someone who presses the button wants the newest data,
+      // so today and yesterday are pulled first; the nightly pass leaves today to its own ticks.
+      const report = await runReconcile(request.adAccountId ?? undefined, request.scope);
       await deps.store.finishReconcileRequest(request.id, "done", null);
       return report;
     } catch (error) {

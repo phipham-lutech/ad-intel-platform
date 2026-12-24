@@ -134,9 +134,15 @@
   "heatmapWindow": "Heatmap 48 giờ · UTC+7",
   "globalNote": "Orphan Campaign, Unmapped Campaign, FX provisional và Enrichment không lọc theo Ad Platform",
   "reconcile": {
-    "run": "Đồng bộ ngay",
-    "queued": "Đã nhận lệnh đồng bộ: kéo hôm nay trước, sau đó 7 ngày gần nhất. Bắt đầu trong khoảng 1 phút",
-    "alreadyQueued": "Đã có lệnh đồng bộ đang chờ chạy, không cần bấm lại",
+    "run": {
+      "window": "Đồng bộ ngay",
+      "today": "Đồng bộ hôm nay"
+    },
+    "queued": {
+      "window": "Đã nhận lệnh đồng bộ: kéo hôm nay và hôm qua trước, sau đó các ngày cũ hơn trong 7 ngày gần nhất. Bắt đầu trong khoảng 1 phút",
+      "today": "Đã nhận lệnh đồng bộ: chỉ kéo lại số hôm nay. Bắt đầu trong khoảng 1 phút"
+    },
+    "alreadyQueued": "Đã có lệnh đồng bộ đang chờ chạy. Nếu cần lệnh khác, bấm lại sau khoảng 1 phút",
     "failed": "Không đồng bộ được: {{reason}}",
     "errors": {
       "PERMISSION_DENIED": "tài khoản chưa có quyền chạy bù, nhờ admin cấp trong Cài đặt"
