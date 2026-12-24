@@ -82,12 +82,6 @@ const insightsRoute = createRoute({
   component: lazyRouteComponent(() => import("../features/insights/InsightsPage"), "InsightsPage"),
 });
 
-const devComponentsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/dev/components",
-  component: lazyRouteComponent(() => import("./dev/ComponentGallery"), "ComponentGallery"),
-});
-
 interface CreativesSearch {
   attribute?: string | undefined;
   attribute_value?: string | undefined;
@@ -129,11 +123,21 @@ const twoFactorRoute = createRoute({
   component: lazyRouteComponent(() => import("../features/auth/TwoFactorSetupPage"), "TwoFactorSetupPage"),
 });
 
-const stepUpDemoRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/dev/step-up",
-  component: lazyRouteComponent(() => import("../features/auth/dev/StepUpDemoPage"), "StepUpDemoPage"),
-});
+// Left out of the production bundle: Vite drops this branch and the chunks it imports.
+const devRoutes = import.meta.env.DEV
+  ? [
+      createRoute({
+        getParentRoute: () => rootRoute,
+        path: "/dev/components",
+        component: lazyRouteComponent(() => import("./dev/ComponentGallery"), "ComponentGallery"),
+      }),
+      createRoute({
+        getParentRoute: () => rootRoute,
+        path: "/dev/step-up",
+        component: lazyRouteComponent(() => import("../features/auth/dev/StepUpDemoPage"), "StepUpDemoPage"),
+      }),
+    ]
+  : [];
 
 const profileRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -158,10 +162,9 @@ const routeTree = rootRoute.addChildren([
   profileRoute,
   ...createSettingsRoutes(rootRoute),
   createAccessRoutes(rootRoute),
-  devComponentsRoute,
   loginRoute,
   twoFactorRoute,
-  stepUpDemoRoute,
+  ...devRoutes,
 ]);
 
 interface RouterOptions {

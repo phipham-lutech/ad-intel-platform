@@ -11,7 +11,7 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml ./
 RUN --mount=type=cache,id=adintel-pnpm-store-web,target=/pnpm/store pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm build
+RUN pnpm build && rm dist/mockServiceWorker.js
 
 FROM ${CADDY_IMAGE} AS runtime
 COPY <<'CADDYFILE' /etc/caddy/Caddyfile
