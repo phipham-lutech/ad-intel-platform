@@ -3,6 +3,7 @@ mod build;
 mod daily;
 mod error;
 mod params;
+mod quality;
 mod runtime;
 mod signing;
 mod store;
@@ -130,7 +131,7 @@ async fn serve(
     let today = today_in_ho_chi_minh(now);
     match report {
         Report::Campaigns => campaign_costs(&state.pool, &consumer, &pairs, today, attempt).await,
-        Report::Daily => daily_costs(&state.pool, &consumer, &pairs, today, attempt).await,
+        Report::Daily => daily_costs(&state.pool, &consumer, &pairs, now, attempt).await,
     }
 }
 
@@ -159,10 +160,10 @@ async fn daily_costs(
     pool: &PgPool,
     consumer: &auth::Consumer,
     pairs: &[(String, String)],
-    today: NaiveDate,
+    now: DateTime<Utc>,
     attempt: &mut Attempt,
 ) -> Result<Response, ExportError> {
-    let params = daily::DailyParams::parse(pairs, today)?;
+    let params = daily::DailyParams::parse(pairs, today_in_ho_chi_minh(now))?;
     attempt.store_id = Some(params.package_id.clone());
     attempt.platforms = Some(params.platforms.clone());
     attempt.from = Some(params.range.from);
@@ -170,7 +171,10 @@ async fn daily_costs(
 
     let app = daily::find_app(pool, &params, &consumer.store_ids).await?;
     attempt.store_id = Some(app.store_id.clone());
-    Ok(json_response(&daily::read(pool, &app, &params).await?))
+    // Read before the rows: a pull that lands in between gives a warning too many, never one too few.
+    let quality = quality::read(pool, app.id, &params.platforms, params.range, now).await?;
+    let data = daily::read(pool, &app, &params).await?;
+    Ok(json_response(&daily::DailyExport { quality, data }))
 }
 
 fn json_response(export: &impl Serialize) -> Response {

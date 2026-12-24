@@ -773,28 +773,41 @@ GET /api/export/cost/daily?package_id=com.x&from=2026-12-01&to=2026-12-20
 ```
 
 ```json
-[
-  {
-    "package_id": "com.x",
-    "os": "android",
-    "package_name": "com.x",
-    "bundle_id": null,
-    "network": "meta-ads",
-    "date": "2026-12-05",
-    "ad_spend": "2.5",
-    "currency": "USD"
-  },
-  {
-    "package_id": "6450000001",
-    "os": "ios",
-    "package_name": null,
-    "bundle_id": "com.x.y",
-    "network": "meta-ads",
-    "date": "2026-12-05",
-    "ad_spend": "3",
-    "currency": "USD"
-  }
-]
+{
+  "status": "warning",
+  "freshness": [{ "network": "meta-ads", "synced_at": "2026-12-20T02:16:40Z" }],
+  "warnings": [
+    {
+      "code": "DATA_MISSING",
+      "network": "meta-ads",
+      "from": "2026-12-18",
+      "to": "2026-12-19",
+      "message": "Some hours have no data yet, so ad_spend may be too low or have no row."
+    }
+  ],
+  "data": [
+    {
+      "package_id": "com.x",
+      "os": "android",
+      "package_name": "com.x",
+      "bundle_id": null,
+      "network": "meta-ads",
+      "date": "2026-12-05",
+      "ad_spend": "2.5",
+      "currency": "USD"
+    },
+    {
+      "package_id": "6450000001",
+      "os": "ios",
+      "package_name": null,
+      "bundle_id": "com.x.y",
+      "network": "meta-ads",
+      "date": "2026-12-05",
+      "ad_spend": "3",
+      "currency": "USD"
+    }
+  ]
+}
 ```
 
 | Tham số      | Bắt buộc | Giá trị                                                                                           |
@@ -804,7 +817,15 @@ GET /api/export/cost/daily?package_id=com.x&from=2026-12-01&to=2026-12-20
 | `os`         | không    | `android` hoặc `ios`; chỉ cần khi hai App dùng chung một `package_id`                             |
 | `from`, `to` | không    | Reporting Date (UTC+7), tối đa 92 ngày; bỏ trống là 3 tháng đến hôm nay                           |
 
-- Mỗi dòng là một ngày, một network, một loại tiền gốc. Cùng ngày có cả USD và VND thì ra hai dòng. Ngày không có dữ
+- `status` là `ok` khi không có cảnh báo nào, `warning` khi có. Có cảnh báo vẫn trả `200` kèm đủ `data`; bên gọi tự quyết
+  định dùng ngay hay gọi lại sau.
+- `freshness` là độ tươi của từng network: lần đọc gần nhất (UTC) trong khoảng ngày đang hỏi. Nhiều Ad Account thì lấy
+  account cũ nhất; `null` là có account chưa đọc được lần nào.
+- `warnings` chỉ rõ vùng dữ liệu có vấn đề: network nào, từ ngày nào đến ngày nào (Reporting Date). Các ngày liền nhau
+  gộp làm một.
+- Chỉ xét Ad Account đang theo dõi, còn hoạt động và có Campaign của App. Dữ liệu được kéo theo Ad Account, nên account
+  lỗi sẽ cảnh báo cho mọi App dùng chung account đó. Network không có account như vậy thì không có trong `freshness`.
+- Mỗi dòng của `data` là một ngày, một network, một loại tiền gốc. Cùng ngày có cả USD và VND thì ra hai dòng. Ngày không có dữ
   liệu thì không có dòng.
 - `tiktok-bussiness` viết đúng như hợp đồng của bên gọi, không phải lỗi gõ.
 - `package_id` luôn là Store ID của App, `os` là `android` hoặc `ios`. Android có thêm `package_name`
@@ -813,6 +834,13 @@ GET /api/export/cost/daily?package_id=com.x&from=2026-12-01&to=2026-12-20
 - `bundle_id` là `null` khi chưa tra được. `workers` tra mỗi giờ cho App iOS còn thiếu: hỏi App Store trước, rồi tới
   Adjust. Đổi Store ID hoặc OS của App thì bundle ID bị xoá để tra lại.
 - Danh sách `store_id` của consumer vẫn chứa số App Store cho App iOS, không chứa bundle ID.
+
+| Cảnh báo       | Nghĩa                                                                                                 |
+| -------------- | ----------------------------------------------------------------------------------------------------- |
+| `DATA_MISSING` | Có giờ đã kết thúc quá 30 phút mà chưa có dữ liệu, kể cả ngày chưa từng tải: Spend có thể thiếu       |
+| `DATA_STALE`   | Có giờ được đọc trước khi giờ đó kết thúc, hoặc hôm nay quá 30 phút chưa đọc lại: Spend có thể thấp   |
+| `DATA_HELD`    | Có giờ bị giữ lại chờ kiểm tra, chưa tính vào Spend                                                   |
+| `DATA_SUSPECT` | Spend tăng bất thường (`SPEND_SPIKE`) và chưa ai xác nhận; số vẫn nằm trong `data`                    |
 
 | Lỗi riêng                  | Khi nào                                                                                |
 | -------------------------- | -------------------------------------------------------------------------------------- |

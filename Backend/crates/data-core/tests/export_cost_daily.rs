@@ -1,5 +1,5 @@
 // Cost Export GET /api/export/cost/daily against a real Postgres: one row per day, network and currency for an Android
-// package or an iOS bundle ID, the store scope and the refusals.
+// package or an iOS bundle ID, the freshness and warnings of the data, the store scope and the refusals.
 
 mod export_support;
 mod writer_support;
@@ -67,7 +67,7 @@ async fn android_spend_is_summed_per_day_network_and_currency() {
     assert_eq!(all.status, 200);
     let row = |network: &str, date: &str, ad_spend: &str, currency: &str| json!({ "package_id": STORE, "os": "android", "package_name": STORE, "bundle_id": null, "network": network, "date": date, "ad_spend": ad_spend, "currency": currency });
     assert_eq!(
-        all.body,
+        all.body["data"],
         json!([
             row("meta-ads", "2026-12-05", "2.5", "USD"),
             row("meta-ads", "2026-12-05", "30000", "VND"),
@@ -82,7 +82,7 @@ async fn android_spend_is_summed_per_day_network_and_currency() {
     )
     .await;
     assert_eq!(
-        one.body,
+        one.body["data"],
         json!([row("tiktok-bussiness", "2026-12-05", "150000", "VND")])
     );
 
@@ -91,7 +91,14 @@ async fn android_spend_is_summed_per_day_network_and_currency() {
         get_daily(&format!("package_id={STORE}&network=google-ads&{WINDOW}")),
     )
     .await;
-    assert_eq!((none.status, none.body), (200, json!([])));
+    // The Ad Accounts of the seed are not tracked, so there is nothing to judge.
+    assert_eq!(
+        (none.status, none.body),
+        (
+            200,
+            json!({ "status": "ok", "freshness": [], "warnings": [], "data": [] })
+        )
+    );
     seed.db.drop_database().await;
 }
 
@@ -108,13 +115,92 @@ async fn an_ios_row_has_the_app_store_number_and_the_bundle_id() {
     let row = |bundle_id: Option<&str>| json!([{ "package_id": APP_STORE_ID, "os": "ios", "package_name": null, "bundle_id": bundle_id, "network": "meta-ads", "date": "2026-12-05", "ad_spend": "2.5", "currency": "USD" }]);
 
     let unknown = send(&app, get_daily(&format!("package_id={APP_STORE_ID}&{WINDOW}"))).await;
-    assert_eq!((unknown.status, unknown.body), (200, row(None)));
+    assert_eq!((unknown.status, &unknown.body["data"]), (200, &row(None)));
 
     set_bundle_id(db, ios, BUNDLE_ID).await;
     for package_id in [BUNDLE_ID, APP_STORE_ID] {
         let reply = send(&app, get_daily(&format!("package_id={package_id}&{WINDOW}"))).await;
-        assert_eq!((reply.status, reply.body), (200, row(Some(BUNDLE_ID))));
+        assert_eq!((reply.status, &reply.body["data"]), (200, &row(Some(BUNDLE_ID))));
     }
+    seed.db.drop_database().await;
+}
+
+#[tokio::test]
+async fn regions_of_wrong_data_are_warned_about() {
+    let Some(url) = database_url() else { return };
+    let seed = seed(&url).await;
+    let db = &seed.db;
+    let app = router(db);
+    sqlx::query("UPDATE ad_accounts SET is_tracked = true")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    // Every hour of 5 to 8 December was read well after it ended, by the Meta account only.
+    sqlx::query(
+        "INSERT INTO ingestion_watermarks \
+         (source, ad_account_id, reporting_date, reporting_hour, kind, status, last_synced_at) \
+         SELECT 'meta', a.id, d::date, h, 'delivery', 'ok', '2026-12-20T02:15:00Z' FROM ad_accounts a, \
+           generate_series('2026-12-05'::date, '2026-12-08'::date, '1 day') d, generate_series(0, 23) h \
+         WHERE a.platform_code = 'meta'",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    let query = |network: &str| format!("package_id={STORE}&network={network}&from=2026-12-05&to=2026-12-08");
+
+    let good = send(&app, get_daily(&query("meta-ads"))).await;
+    assert_eq!(
+        good.body,
+        json!({
+            "status": "ok",
+            "freshness": [{ "network": "meta-ads", "synced_at": "2026-12-20T02:15:00Z" }],
+            "warnings": [],
+            "data": [],
+        })
+    );
+
+    // 5 and 6 December lack an hour; on 8 December one alert is about Spend and still open, one is about clicks.
+    for statement in [
+        "DELETE FROM ingestion_watermarks WHERE reporting_date = '2026-12-05' AND reporting_hour = 7",
+        "UPDATE ingestion_watermarks SET status = 'pending' WHERE reporting_date = '2026-12-06' AND reporting_hour = 9",
+        "INSERT INTO anomaly_holds \
+         (source, ad_account_id, reporting_date, reporting_hour, kind, rule, observed, baseline) \
+         SELECT 'meta', id, d::date, 4, 'delivery', rule, 100, 1 FROM ad_accounts, \
+           (VALUES ('2026-12-07', 'LINK_CLICK_DROP'), ('2026-12-08', 'SPEND_SPIKE')) alerts (d, rule) \
+         WHERE platform_code = 'meta'",
+    ] {
+        sqlx::query(statement).execute(&db.pool).await.unwrap();
+    }
+    let reply = send(&app, get_daily(&query("meta-ads,tiktok-bussiness"))).await;
+    assert_eq!((reply.status, &reply.body["status"]), (200, &json!("warning")));
+    assert_eq!(
+        reply.body["freshness"],
+        json!([
+            { "network": "meta-ads", "synced_at": "2026-12-20T02:15:00Z" },
+            { "network": "tiktok-bussiness", "synced_at": null },
+        ])
+    );
+    let warnings: Vec<_> = reply.body["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|warning| ["code", "network", "from", "to"].map(|key| warning[key].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        warnings,
+        [
+            ["DATA_MISSING", "meta-ads", "2026-12-05", "2026-12-06"],
+            ["DATA_SUSPECT", "meta-ads", "2026-12-08", "2026-12-08"],
+            ["DATA_MISSING", "tiktok-bussiness", "2026-12-05", "2026-12-08"],
+        ]
+    );
+
+    sqlx::query("UPDATE anomaly_holds SET status = 'released', resolved_at = now()")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let released = send(&app, get_daily(&query("meta-ads"))).await;
+    assert_eq!(released.body["warnings"].as_array().unwrap().len(), 1);
     seed.db.drop_database().await;
 }
 
@@ -132,15 +218,15 @@ async fn a_package_shared_by_both_systems_needs_the_os() {
 
     // The iOS App is outside the scope, so nothing is ambiguous and none of its Spend shows.
     let scoped = send(&app, get_daily(&query)).await;
-    assert_eq!((scoped.status, &scoped.body[0]["ad_spend"]), (200, &json!("1")));
+    assert_eq!((scoped.status, &scoped.body["data"][0]["ad_spend"]), (200, &json!("1")));
 
     allow_stores(db, &[STORE, APP_STORE_ID]).await;
     let ambiguous = send(&app, get_daily(&query)).await;
     assert_eq!((ambiguous.status, code(&ambiguous)), (409, "PACKAGE_ID_AMBIGUOUS"));
     for (os, spend) in [("android", "1"), ("ios", "2")] {
         let reply = send(&app, get_daily(&format!("{query}&os={os}"))).await;
-        assert_eq!(reply.body.as_array().unwrap().len(), 1);
-        assert_eq!(reply.body[0]["ad_spend"], spend);
+        assert_eq!(reply.body["data"].as_array().unwrap().len(), 1);
+        assert_eq!(reply.body["data"][0]["ad_spend"], spend);
     }
     seed.db.drop_database().await;
 }

@@ -312,6 +312,7 @@ _Avoid_: Bronze (trong giao diện), dump
 **Cost Export**:
 Dữ liệu Spend theo campaign, nhóm theo Ad Platform, theo Store ID và khoảng ngày, giữ tiền gốc của từng campaign; cung cấp cho Cost Consumer.
 Có thêm dạng theo ngày: mỗi dòng là Spend của một App trong một Reporting Date, một network và một loại tiền gốc.
+Dạng này kèm độ tươi của từng network và cảnh báo cho những ngày dữ liệu còn thiếu, cũ hoặc chưa được xác nhận.
 
 **Cost Consumer**:
 Service nội bộ của công ty lấy Cost Export.

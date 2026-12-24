@@ -9,6 +9,7 @@ use sqlx::types::Uuid;
 use super::build::MONEY_SCALE;
 use super::error::ExportError;
 use super::params::{DateRange, PLATFORMS, first};
+use super::quality::Quality;
 
 // The names the daily consumer uses for our platform codes, spelled exactly as in its contract ("bussiness" included).
 // A platform missing here goes by its own code.
@@ -56,6 +57,14 @@ pub struct DailyCost {
     pub currency: String,
 }
 
+// An object rather than a bare list: a day whose data never came has no row to carry its warning.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct DailyExport {
+    #[serde(flatten)]
+    pub quality: Quality,
+    pub data: Vec<DailyCost>,
+}
+
 #[derive(Debug, sqlx::FromRow)]
 pub struct ExportApp {
     pub id: Uuid,
@@ -64,7 +73,7 @@ pub struct ExportApp {
     pub bundle_id: Option<String>,
 }
 
-fn network_of(platform: &str) -> &str {
+pub(super) fn network_of(platform: &str) -> &str {
     NETWORK_NAMES
         .iter()
         .find(|(code, _)| *code == platform)
