@@ -118,6 +118,30 @@ biết nó thuộc app nào, nên có thể đọc một nhóm app trong một c
    giờ thiếu, và kéo lại cả ngày khi một giờ `ok` được đọc lần cuối trước lúc nó hết. Khi mọi thứ đủ thì nó chỉ tốn một
    lượt đọc Watermark, không thêm pull. Yêu cầu từ Data Health kéo T-0 trước rồi tới T-1…T-7; lượt đêm vẫn chỉ T-1…T-7.
 
+9. **Soát ngay trước khi bên ngoài đọc API (bổ sung 2026-12-24).** Bên gọi đọc số lúc :05 :20 :35 :50. Queue
+   `delivery-today-check` chạy lúc :03 :18 :33 :48, hai phút sau mỗi tick `delivery-today` và cùng nhịp
+   `DELIVERY_TODAY_EVERY_MS`. Nó chỉ sửa Ad Account mà tick vừa rồi chưa làm mới được: job đang chờ retry thì chạy ngay,
+   job hỏng hẳn hoặc chưa từng có thì đẩy lại với dedupe id của tick nên không chồng job. Job đang chạy hoặc đang chờ
+   rate limit thì để yên. Job bị nền tảng từ chối (quyền, request sai) cũng không chạy lại, vì gọi nữa vẫn lỗi. Một
+   phút sau có lượt xem lại, ghi log cảnh báo tên account còn trễ và lý do. `gap-today` không thay được việc này vì nó
+   chờ ít nhất 20 phút sau khi một giờ kết thúc.
+
+10. **By-country của hôm nay đi cùng nhịp 15 phút (bổ sung 2026-12-24).** Thay cho nhịp mỗi giờ ở mục 2 và 3:
+    - Mọi tick `delivery-today` kèm Meta by-country của T-0, xếp sau mọi pull delivery của tick.
+    - Mọi tick `mmp-today` kèm cohort by-country của **riêng T-0**, 8 app mỗi call (vẫn là 8 app-ngày ở mục 4), xếp sau
+      cohort tổng và đi lane `recent` của backlog gate. `mmp-hot` vẫn đọc by-country T-7…T-0 mỗi giờ. Hai queue cùng
+      ghi T-0 không làm số lùi lại, vì data-core bỏ payload có `fetched_at` cũ hơn Watermark.
+    - Đo ngày 2026-12-24 trên 285 app, 8 call song song: T-0 lúc 09:21 hết 36 call trong 38 giây (trung vị 2.7 giây, lâu
+      nhất 37.6 giây); trọn ngày T-1 hết 45 giây (trung vị 3.6 giây, lâu nhất 45.1 giây). Không call nào lỗi, nhưng call
+      lâu nhất đã gần timeout 60 giây; quá timeout thì job retry.
+    - Tính theo DB local, thêm 1,440 call Meta và 3,456 call Adjust mỗi ngày. Google và TikTok chưa có pull by-country.
+
+11. **Token để dành cho `delivery-today` (bổ sung 2026-12-24).** Bốn queue delivery và structure dùng chung một token
+    bucket cho mỗi Ad Account, mà priority của BullMQ chỉ có tác dụng trong một queue. `delivery-hot`,
+    `delivery-stabilize` và `structure-sync` vì vậy phải chừa lại 40% bucket (`TODAY_BUCKET_RESERVE_RATIO`): 2 trong 5
+    token của TikTok, 4 trong 10 của Meta và Google. `delivery-today` được dùng cả bucket, `backfill` vẫn chừa 80%. Tốc
+    độ nạp token không đổi, nên tổng số call không tăng; các ngày cũ chờ lâu hơn khi trùng lúc với hôm nay.
+
 ## Hệ quả
 
 Số pull mỗi ngày, đo bằng cách chạy planner thật qua 24 giờ mô phỏng trên DB local (60 Ad Account, 285 Adjust app gồm
