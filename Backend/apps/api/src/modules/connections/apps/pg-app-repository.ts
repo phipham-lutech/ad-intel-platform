@@ -99,11 +99,13 @@ export class PgAppRepository implements AppRepository {
     );
   }
 
+  // bundle_id belongs to the App Store number it was looked up for, so another Store ID or OS clears it.
   update(id: string, write: AppWrite): Promise<AppWriteResult> {
     return this.write(
       `WITH saved AS (
          UPDATE apps SET store_id = $2, os = $3, name = $4, monetization = $5,
-                cohort_primary_age = COALESCE($6, cohort_primary_age)
+                cohort_primary_age = COALESCE($6, cohort_primary_age),
+                bundle_id = CASE WHEN store_id = $2 AND os = $3 THEN bundle_id END
          WHERE id = $1
          RETURNING *
        )

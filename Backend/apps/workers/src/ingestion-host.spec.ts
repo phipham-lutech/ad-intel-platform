@@ -1,7 +1,9 @@
 import {
+  APP_BUNDLE_IDS_EVERY_MS,
   CREATIVE_IDENTITY_EVERY_MS,
   ingestionEnabled,
   PULL_QUEUES,
+  scheduleAppBundleIds,
   scheduleCreativeIdentity,
   startAiAttributes,
   startAiInsights,
@@ -101,6 +103,22 @@ describe("scheduleCreativeIdentity", () => {
       "creative-identity-schedule",
       { every: CREATIVE_IDENTITY_EVERY_MS },
       { name: "creative-identity", data: {} },
+    );
+  });
+});
+
+describe("scheduleAppBundleIds", () => {
+  it("repeats the app-bundle-ids job on the structure-sync queue", async () => {
+    const upsertJobScheduler = jest.fn(() => Promise.resolve());
+    const queue = jest.fn(() => ({ upsertJobScheduler }));
+
+    await scheduleAppBundleIds({ queue } as never);
+
+    expect(queue).toHaveBeenCalledWith("structure-sync");
+    expect(upsertJobScheduler).toHaveBeenCalledWith(
+      "app-bundle-ids-schedule",
+      { every: APP_BUNDLE_IDS_EVERY_MS },
+      { name: "app-bundle-ids", data: {} },
     );
   });
 });

@@ -73,6 +73,18 @@ SELECT pg_temp.expect_error(
   $q$INSERT INTO apps (store_id, os, name, monetization) VALUES ('com.acme.y', 'ios', 'Y', 'free')$q$,
   '23514', 'apps monetization domain');
 
+-- apps.bundle_id: iOS only, unique, optional
+SELECT pg_temp.expect_ok(
+  $q$INSERT INTO apps (store_id, os, name, bundle_id) VALUES ('6450000001', 'ios', 'Bundle', 'com.acme.Bundle')$q$,
+  'apps bundle_id on ios');
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO apps (store_id, os, name, bundle_id) VALUES ('6450000002', 'ios', 'Bundle', 'com.acme.Bundle')$q$,
+  '23505', 'apps bundle_id unique');
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO apps (store_id, os, name, bundle_id) VALUES ('com.acme.z', 'android', 'Z', 'com.acme.z')$q$,
+  '23514', 'apps bundle_id only on ios');
+DELETE FROM apps WHERE store_id = '6450000001';
+
 -- credentials and ad_accounts
 INSERT INTO credentials (id, platform_code, kind, secret_enc, meta)
 VALUES ('00000000-0000-0000-0000-0000000000c1', 'meta', 'system_user_token', 'enc:v1:abc', '{"business_id": "1"}');

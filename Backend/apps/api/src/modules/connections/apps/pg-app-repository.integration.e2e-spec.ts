@@ -110,6 +110,23 @@ suite("PgAppRepository against real Postgres", () => {
     });
   });
 
+  it("keeps the bundle ID of an iOS App until its Store ID changes", async () => {
+    const original = storeId();
+    const inserted = await pool.query<{ id: string }>(
+      "INSERT INTO apps (store_id, os, name, bundle_id) VALUES ($1, 'ios', $1, $1) RETURNING id",
+      [original],
+    );
+    const id = inserted.rows[0]?.id ?? "";
+    const bundleId = async (): Promise<string | null | undefined> =>
+      (await pool.query<{ bundle_id: string | null }>("SELECT bundle_id FROM apps WHERE id = $1", [id])).rows[0]
+        ?.bundle_id;
+
+    await repository().update(id, write({ storeId: original, os: "ios", name: `${TAG}Renamed` }));
+    expect(await bundleId()).toBe(original);
+    await repository().update(id, write({ storeId: storeId(), os: "ios", name: `${TAG}Moved` }));
+    expect(await bundleId()).toBeNull();
+  });
+
   it("counts the Campaigns of an App and lists its Ad Accounts, most Campaigns first", async () => {
     const created = await repository().create(write({ name: `${TAG}Counted` }));
     if (created.status !== "saved") throw new Error("the App was not created");

@@ -9,3 +9,4 @@ export * from "./google";
 export * from "./tiktok";
 export * from "./adjust";
 export * from "./fx";
+export * from "./apple";

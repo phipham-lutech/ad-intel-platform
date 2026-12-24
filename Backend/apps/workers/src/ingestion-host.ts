@@ -2,6 +2,7 @@ import { SecretCipher, type ClientLogger } from "@adintel/platform-clients";
 import { shutdownGraceMs } from "@adintel/shared";
 import { Pool } from "pg";
 
+import { APP_BUNDLE_IDS_JOB, liveAppBundleIdsDeps, runAppBundleIds } from "./app-bundle-ids";
 import { CREATIVE_IDENTITY_JOB, createCreativeIdentityHandler, liveCreativeIdentityDeps } from "./creative-identity";
 import { createEnrichmentApplyHandler, ENRICHMENT_APPLY_JOB, liveEnrichmentApplyDeps } from "./enrichment-apply";
 import { AI_ATTRIBUTES_QUEUE, liveAiAttributesTick } from "./jobs/ai-attributes";
@@ -63,6 +64,9 @@ export type PullQueue = (typeof PULL_QUEUES)[number];
 // Platform Media thumbnails it reads, on its own repeat next to the structure-sync tick.
 export const CREATIVE_IDENTITY_EVERY_MS = 30 * 60_000;
 
+// The bundle ID lookup shares structure-sync too: that is the queue that adds the Apps it completes.
+export const APP_BUNDLE_IDS_EVERY_MS = 60 * 60_000;
+
 type Source = Record<string, string | undefined>;
 
 const present = (value: string | undefined): value is string => value !== undefined && value !== "";
@@ -104,6 +108,16 @@ export async function scheduleCreativeIdentity(runtime: Pick<WorkerRuntime, "que
       data: {},
     },
   );
+}
+
+export async function scheduleAppBundleIds(runtime: Pick<WorkerRuntime, "queue">): Promise<void> {
+  await runtime
+    .queue("structure-sync")
+    .upsertJobScheduler(
+      `${APP_BUNDLE_IDS_JOB}-schedule`,
+      { every: APP_BUNDLE_IDS_EVERY_MS },
+      { name: APP_BUNDLE_IDS_JOB, data: {} },
+    );
 }
 
 // Runs the ai-attributes tick on its queue (every 5 minutes, spec 8.2). The live tick always exists: without an LLM key
@@ -257,18 +271,29 @@ export function createIngestionHost(observability: WorkersObservability, source:
   return {
     start: async () => {
       const creativeIdentity = createCreativeIdentityHandler(liveCreativeIdentityDeps(pool, source));
+      const adjustCredentials = new PgAdjustCredentialStore(pool, decrypt);
+      const bundleIds = liveAppBundleIdsDeps(pool, adjustCredentials, (message, error) => {
+        jobLogger.warn({ err: error }, message);
+      });
+      const appBundleIds = async (): Promise<unknown> => {
+        const result = await runAppBundleIds(bundleIds);
+        if (result.saved > 0) jobLogger.info({ result }, "app bundle ids saved");
+        if (result.unknown.length > 0) jobLogger.warn({ result }, "iOS apps without a bundle id");
+        return result;
+      };
       const workers = await startPullQueues(
         runtime,
         scheduler,
         { meta, google, tiktok },
-        { "structure-sync": { [CREATIVE_IDENTITY_JOB]: creativeIdentity } },
+        { "structure-sync": { [CREATIVE_IDENTITY_JOB]: creativeIdentity, [APP_BUNDLE_IDS_JOB]: appBundleIds } },
       );
       await scheduleCreativeIdentity(runtime);
+      await scheduleAppBundleIds(runtime);
       const matchTokens = createAdjustAppSync({ store: new PgAdjustTokenStore(pool) });
       const adjust = startAdjustPullers({
         runtime,
         apps: new PgAdjustAppDirectory(pool),
-        credentials: new PgAdjustCredentialStore(pool, decrypt),
+        credentials: adjustCredentials,
         events: new RedisCohortBatchEvents(runtime.redis),
         countryCoverage: new PgAdjustCountryCoverage(pool),
         pendingTokens: new RedisAdjustTokenSignal(runtime.redis),
