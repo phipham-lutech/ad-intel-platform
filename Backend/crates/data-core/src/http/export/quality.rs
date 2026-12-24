@@ -61,7 +61,7 @@ impl Problem {
 
     fn message(self) -> &'static str {
         match self {
-            Self::Missing => "Some hours have no data yet, so ad_spend may be too low or have no row.",
+            Self::Missing => "Some hours have no cost data yet, so ad_spend may be too low or have no row.",
             Self::Held => "Some hours are held back for review and are not in ad_spend.",
             Self::Stale => "The latest data has not arrived yet, so ad_spend may be too low.",
             Self::Suspect => "ad_spend is unusually high in some hours and has not been confirmed.",

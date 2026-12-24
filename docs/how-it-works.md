@@ -782,7 +782,7 @@ GET /api/export/cost/daily?package_id=com.x&from=2026-12-01&to=2026-12-20
       "network": "meta-ads",
       "from": "2026-12-18",
       "to": "2026-12-19",
-      "message": "Some hours have no data yet, so ad_spend may be too low or have no row."
+      "message": "Some hours have no cost data yet, so ad_spend may be too low or have no row."
     }
   ],
   "data": [
