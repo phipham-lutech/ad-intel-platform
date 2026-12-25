@@ -59,15 +59,14 @@ pub async fn handle(
             })
             .collect();
         let ids: Vec<Uuid> = rows.iter().map(|row| row.creative_id).collect();
-        let (evaluations, names, thumbnails, units) = tokio::try_join!(
+        let (evaluations, names, videos) = tokio::try_join!(
             evaluation::latest_for_list(pool, "creative", &units, window.to),
             names(pool, &ids),
-            thumbnails(pool, &ids),
-            unit_facts(pool, &scope, window, &ids),
+            videos(pool, &ids),
         )?;
-        Ok::<_, ApiError>((rows, evaluations, names, thumbnails, units))
+        Ok::<_, ApiError>((rows, evaluations, names, videos))
     };
-    let (cohorts, (rows, evaluations, names, thumbnails, mut lookup)) =
+    let (cohorts, (rows, evaluations, names, videos)) =
         tokio::try_join!(cohort::creatives(pool, &scope, window, age), deliveries)?;
 
     let mut cohort_cells: HashMap<UnitKey, CohortCell> = HashMap::new();
@@ -108,13 +107,11 @@ pub async fn handle(
         }
         let cohort_cell = cohort_cells.remove(&key).unwrap_or_default();
         let figures = Figures::new(&row.cell, &cohort_cell);
-        let facts = lookup.remove(&key).unwrap_or_default();
-        let video = lookup.video.contains(&(row.creative_id, row.platform_code.clone()));
+        let video = videos.contains(&(row.creative_id, row.platform_code.clone()));
         let hook_rate = report::figures::hook_rate(&figures.delivery, video, metrics::hook_rate).value();
         let platform_only = evaluation
             .as_ref()
             .map_or(!cohort_cell.has_rows(), |found| found.platform_only);
-        let thumbnail = thumbnails.get(&(row.creative_id, row.platform_code.clone())).cloned();
         let sortable_hook_rate = hook_rate.filter(|_| hook_allowed);
         let sort = sort_key(field, &display_name, &figures, sortable_hook_rate, evaluation.as_ref());
         // One Creative has a row per Evaluation unit, so ties are broken on the whole unit, not on the Creative alone.
@@ -125,12 +122,10 @@ pub async fn handle(
             item: Item {
                 row,
                 display_name,
-                thumbnail,
                 figures,
                 hook_rate,
                 platform_only,
                 evaluation,
-                facts,
             },
         });
     }
@@ -139,10 +134,29 @@ pub async fn handle(
     paging::sort(&mut items, order);
     let limit = usize::try_from(query.limit.get()).map_err(ApiError::contract)?;
     let page = paging::page(&items, position.as_ref(), limit, field.as_str(), order);
+    // Neither read ranks or filters a row, and both are slow for every Creative of the range: only the page needs them.
+    let shown: Vec<Uuid> = page
+        .items
+        .iter()
+        .map(|keyed| keyed.id)
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    let (thumbnails, facts) = tokio::try_join!(thumbnails(pool, &shown), unit_facts(pool, &scope, window, &shown))?;
     let rows = page
         .items
         .iter()
-        .map(|keyed| creative_row(&keyed.item))
+        .map(|keyed| {
+            let row = &keyed.item.row;
+            let thumbnail = thumbnails.get(&(row.creative_id, row.platform_code.clone()));
+            let key = UnitKey {
+                subject_id: row.creative_id,
+                app_id: row.app_id,
+                os: row.os.clone(),
+                platform_code: row.platform_code.clone(),
+            };
+            creative_row(&keyed.item, thumbnail, facts.get(&key).copied().unwrap_or_default())
+        })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(page_of(rows, page.next, total)?))
 }
@@ -150,12 +164,10 @@ pub async fn handle(
 struct Item {
     row: CreativeDelivery,
     display_name: String,
-    thumbnail: Option<String>,
     figures: Figures,
     hook_rate: Option<Decimal>,
     platform_only: bool,
     evaluation: Option<EvaluationRow>,
-    facts: UnitFacts,
 }
 
 fn sort_key(
@@ -181,15 +193,12 @@ fn sort_key(
     }
 }
 
-fn creative_row(item: &Item) -> Result<CreativeRow, ApiError> {
+fn creative_row(item: &Item, thumbnail: Option<&String>, facts: UnitFacts) -> Result<CreativeRow, ApiError> {
     let row = &item.row;
     let figures = &item.figures;
     let evaluation = item.evaluation.as_ref();
     // A thumbnail the contract's URL pattern refuses is left out: a missing picture beats a broken answer.
-    let thumbnail_url = item
-        .thumbnail
-        .as_ref()
-        .and_then(|url| contracts::common_v1::HttpUrl::try_from(url.clone()).ok());
+    let thumbnail_url = thumbnail.and_then(|url| contracts::common_v1::HttpUrl::try_from(url.clone()).ok());
     Ok(CreativeRow {
         creative_id: output::uuid(row.creative_id)?,
         display_name: output::name::<512>(&item.display_name, &row.creative_id.to_string())?,
@@ -209,9 +218,9 @@ fn creative_row(item: &Item) -> Result<CreativeRow, ApiError> {
         cpm: report::figures::derived(metrics::cpm(&figures.delivery))?,
         platform_installs: report::figures::count(metrics::platform_installs(&figures.delivery))?,
         platform_cpi: report::figures::derived(metrics::platform_cpi(&figures.delivery))?,
-        campaign_count: output::count_i64(item.facts.campaigns)?,
-        first_delivery_date: item.facts.first.map(output::calendar_date).transpose()?,
-        last_delivery_date: item.facts.last.map(output::calendar_date).transpose()?,
+        campaign_count: output::count_i64(facts.campaigns)?,
+        first_delivery_date: facts.first.map(output::calendar_date).transpose()?,
+        last_delivery_date: facts.last.map(output::calendar_date).transpose()?,
         score: evaluation.and_then(EvaluationRow::score),
         label: evaluation.and_then(EvaluationRow::label),
         platform_only: item.platform_only,
@@ -271,19 +280,6 @@ struct UnitFacts {
     campaigns: i64,
 }
 
-#[derive(Debug, Default)]
-struct UnitLookup {
-    units: HashMap<UnitKey, UnitFacts>,
-    // (Creative, Ad Platform) pairs with video Platform Media: Hook Rate only applies to those.
-    video: HashSet<(Uuid, String)>,
-}
-
-impl UnitLookup {
-    fn remove(&mut self, key: &UnitKey) -> Option<UnitFacts> {
-        self.units.remove(key)
-    }
-}
-
 #[derive(Debug, FromRow)]
 struct UnitRow {
     creative_id: Uuid,
@@ -295,9 +291,28 @@ struct UnitRow {
     campaigns: i64,
 }
 
+// (Creative, Ad Platform) pairs with video Platform Media: Hook Rate only applies to those.
+async fn videos(pool: &PgPool, ids: &[Uuid]) -> Result<HashSet<(Uuid, String)>, ApiError> {
+    let rows: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT DISTINCT m.creative_id, m.platform_code FROM platform_media m \
+         WHERE m.creative_id = ANY($1) AND m.kind = 'video'",
+    )
+    .bind(ids)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
 // The span reads the rollup over all time; the Campaign count reads the hourly facts of the range, the only place
 // that keeps the Campaign of a Creative's Delivery. Fact rows carry no OS, so it is the App's, as in the rollup.
-async fn unit_facts(pool: &PgPool, scope: &Scope, window: Window, ids: &[Uuid]) -> Result<UnitLookup, ApiError> {
+// An Ad never changes Campaign and its facts all follow the Campaign's App, so one fact row per Ad answers for it:
+// the probe goes through the Campaign index and stops there instead of reading every hour of the range.
+async fn unit_facts(
+    pool: &PgPool,
+    scope: &Scope,
+    window: Window,
+    ids: &[Uuid],
+) -> Result<HashMap<UnitKey, UnitFacts>, ApiError> {
     let units: Vec<UnitRow> = sqlx::query_as(
         "WITH spans AS ( \
            SELECT d.creative_id, d.platform_code, d.app_id, d.os, min(d.reporting_date) AS first, \
@@ -305,10 +320,15 @@ async fn unit_facts(pool: &PgPool, scope: &Scope, window: Window, ids: &[Uuid]) 
            FROM agg_creative_daily d WHERE d.creative_id = ANY($1) AND d.app_id = ANY($2) \
            GROUP BY d.creative_id, d.platform_code, d.app_id, d.os), \
          counts AS ( \
-           SELECT pm.creative_id, f.platform_code, f.app_id, ap.os, count(DISTINCT f.campaign_id) AS campaigns \
-           FROM fact_delivery_hourly f JOIN ads a ON a.id = f.ad_id \
-           JOIN platform_media pm ON pm.id = a.platform_media_id JOIN apps ap ON ap.id = f.app_id \
-           WHERE pm.creative_id = ANY($1) AND f.app_id = ANY($2) AND f.reporting_date BETWEEN $3 AND $4 \
+           SELECT pm.creative_id, f.platform_code, f.app_id, ap.os, count(DISTINCT a.campaign_id) AS campaigns \
+           FROM platform_media pm JOIN ads a ON a.platform_media_id = pm.id \
+           CROSS JOIN LATERAL ( \
+             SELECT x.platform_code, x.app_id FROM fact_delivery_hourly x \
+             WHERE x.campaign_id = a.campaign_id AND x.ad_id = a.id AND x.app_id = ANY($2) \
+               AND x.reporting_date BETWEEN $3 AND $4 \
+             ORDER BY x.reporting_date DESC, x.reporting_hour DESC LIMIT 1) f \
+           JOIN apps ap ON ap.id = f.app_id \
+           WHERE pm.creative_id = ANY($1) \
            GROUP BY pm.creative_id, f.platform_code, f.app_id, ap.os) \
          SELECT s.creative_id, s.platform_code, s.app_id, s.os, s.first, s.last, \
                 coalesce(c.campaigns, 0) AS campaigns \
@@ -320,31 +340,21 @@ async fn unit_facts(pool: &PgPool, scope: &Scope, window: Window, ids: &[Uuid]) 
     .bind(window.to)
     .fetch_all(pool)
     .await?;
-    let video: Vec<(Uuid, String)> = sqlx::query_as(
-        "SELECT DISTINCT m.creative_id, m.platform_code FROM platform_media m \
-         WHERE m.creative_id = ANY($1) AND m.kind = 'video'",
-    )
-    .bind(ids)
-    .fetch_all(pool)
-    .await?;
-    Ok(UnitLookup {
-        units: units
-            .into_iter()
-            .map(|row| {
-                let key = UnitKey {
-                    subject_id: row.creative_id,
-                    app_id: row.app_id,
-                    os: row.os,
-                    platform_code: row.platform_code,
-                };
-                let facts = UnitFacts {
-                    first: row.first,
-                    last: row.last,
-                    campaigns: row.campaigns,
-                };
-                (key, facts)
-            })
-            .collect(),
-        video: video.into_iter().collect(),
-    })
+    Ok(units
+        .into_iter()
+        .map(|row| {
+            let key = UnitKey {
+                subject_id: row.creative_id,
+                app_id: row.app_id,
+                os: row.os,
+                platform_code: row.platform_code,
+            };
+            let facts = UnitFacts {
+                first: row.first,
+                last: row.last,
+                campaigns: row.campaigns,
+            };
+            (key, facts)
+        })
+        .collect())
 }

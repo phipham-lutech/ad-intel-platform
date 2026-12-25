@@ -481,3 +481,83 @@ async fn the_cursor_returns_every_unit_of_a_creative_that_runs_on_several_platfo
     }
     db.drop_database().await;
 }
+
+// A sort decides which figures are read before paging and which only for the page. The row must not depend on it.
+#[tokio::test]
+async fn a_row_reads_the_same_whichever_sort_and_page_size_found_it() {
+    let Some((_db, router)) = scenario().await else { return };
+    let row_key = |row: &Value| {
+        ["campaign_id", "creative_id", "app_id", "os", "platform_code"]
+            .map(|key| row[key].as_str().unwrap_or_default().to_owned())
+    };
+    for (endpoint, sorts) in [
+        (
+            "campaign-list",
+            &["spend_usd", "name", "score", "opportunity", "roas", "cpi"][..],
+        ),
+        (
+            "creative-list",
+            &["spend_usd", "display_name", "score", "roas", "cpi"][..],
+        ),
+    ] {
+        let mut expected: Option<Vec<Value>> = None;
+        for sort in sorts {
+            for limit in [1, 50] {
+                let mut query = if endpoint == "campaign-list" {
+                    list_query(&BOTH, sort, "desc", limit)
+                } else {
+                    creative_query(&BOTH, sort, "desc", limit)
+                };
+                let mut rows: Vec<Value> = Vec::new();
+                loop {
+                    let reply = call(&router, endpoint, query.clone()).await;
+                    assert_eq!(reply.status, 200, "{endpoint} by {sort}: {}", reply.body);
+                    rows.extend(reply.body["rows"].as_array().unwrap().iter().cloned());
+                    if reply.body["next_cursor"].is_null() {
+                        break;
+                    }
+                    query["cursor"] = reply.body["next_cursor"].clone();
+                }
+                rows.sort_by_key(row_key);
+                assert!(rows.len() > 1);
+                match &expected {
+                    None => expected = Some(rows),
+                    Some(expected) => assert_eq!(&rows, expected, "{endpoint} by {sort}, {limit} a page"),
+                }
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_creative_counts_each_campaign_that_delivered_it_in_the_range_once() {
+    let Some((db, router)) = scenario().await else { return };
+    // Two more Ads of the Creative: one of C2 with Delivery in the range, one of C3 with Delivery before it only.
+    run(
+        &db.pool,
+        &format!(
+            "INSERT INTO ads (id, campaign_id, external_id, name, platform_media_id, status) VALUES \
+               ('00000000-0000-4000-8000-000000000e11', '{C2}', 'ad11', 'Ad 11', \
+                '00000000-0000-4000-8000-000000000b01', 'ACTIVE'), \
+               ('00000000-0000-4000-8000-000000000e12', '{C3}', 'ad12', 'Ad 12', \
+                '00000000-0000-4000-8000-000000000b01', 'ACTIVE'); \
+             INSERT INTO fact_delivery_hourly (reporting_date, reporting_hour, ad_id, campaign_id, app_id, os, \
+               platform_code, spend_original, original_currency, fx_rate_applied, spend_usd, impressions, link_clicks) \
+             SELECT day, hour, ad, campaign, '{APP_A}', 'android', 'meta', 5, 'USD', 1, 5, 0, 0 \
+             FROM (VALUES ('2026-12-02'::date, 3, '00000000-0000-4000-8000-000000000e11'::uuid, '{C2}'::uuid), \
+                          ('2026-12-03'::date, 4, '00000000-0000-4000-8000-000000000e11'::uuid, '{C2}'::uuid), \
+                          ('2026-11-30'::date, 5, '00000000-0000-4000-8000-000000000e12'::uuid, '{C3}'::uuid)) \
+                  AS f (day, hour, ad, campaign)"
+        ),
+    )
+    .await;
+    let reply = call(
+        &router,
+        "creative-list",
+        creative_query(&[APP_A], "spend_usd", "desc", 50),
+    )
+    .await;
+    let rows = reply.body["rows"].as_array().unwrap();
+    let row = rows.iter().find(|row| row["creative_id"] == json!(CR1)).unwrap();
+    assert_eq!(row["campaign_count"], json!(2));
+}

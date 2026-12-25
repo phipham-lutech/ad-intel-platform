@@ -5,6 +5,8 @@ use axum::extract::State;
 use contracts::analytics_campaign_list_v1::{
     AnalyticsCampaignList, AnalyticsCampaignListQuery, CampaignRow, CampaignSortField,
 };
+use contracts::common_v1::CohortAge;
+use sqlx::PgPool;
 use sqlx::types::Uuid;
 
 use super::AnalyticsState;
@@ -38,29 +40,39 @@ pub async fn handle(
 
     let pool = &state.pool;
     let age = query.cohort_age;
+    // Cohorts and Evaluations are the slow reads. They are read for every Campaign only when they decide which rows are
+    // on the page, and for the rows of the page otherwise.
+    let ranks_by_cohort = matches!(
+        field,
+        CampaignSortField::AttributedInstalls
+            | CampaignSortField::Cpi
+            | CampaignSortField::Roas
+            | CampaignSortField::Ipm
+    );
+    let ranks_by_evaluation =
+        query.label.is_some() || matches!(field, CampaignSortField::Score | CampaignSortField::Opportunity);
     let deliveries = async {
         let rows = delivery::campaigns(pool, &scope, window).await?;
-        let units: Vec<UnitKey> = rows
-            .iter()
-            .map(|row| UnitKey {
-                subject_id: row.campaign_id,
-                app_id: row.app_id,
-                os: row.os.clone(),
-                platform_code: row.platform_code.clone(),
-            })
-            .collect();
-        let evaluations = evaluation::latest_for_list(pool, "campaign", &units, window.to).await?;
+        let evaluations = if ranks_by_evaluation {
+            evaluations_of(pool, rows.iter(), window).await?
+        } else {
+            HashMap::new()
+        };
         Ok::<_, ApiError>((rows, evaluations))
     };
-    let (cohorts, (rows, evaluations)) = tokio::try_join!(cohort::campaigns(pool, &scope, window, age), deliveries)?;
+    let every_cohort = async {
+        if ranks_by_cohort {
+            cohorts_of(pool, &scope, window, age, None).await
+        } else {
+            Ok(HashMap::new())
+        }
+    };
+    let (mut cohorts, (rows, mut evaluations)) = tokio::try_join!(every_cohort, deliveries)?;
 
-    let cohorts: HashMap<Uuid, CohortCell> = cohorts.into_iter().map(|row| (row.campaign_id, row.cell)).collect();
-    let mut evaluations: HashMap<Uuid, EvaluationRow> =
-        evaluations.into_iter().map(|row| (row.subject_id, row)).collect();
     let needle = query.search.as_ref().map(|text| text.to_lowercase());
     let wanted = query.label.map(|label| label.as_str());
 
-    let mut items: Vec<Keyed<Item>> = Vec::with_capacity(rows.len());
+    let mut items: Vec<Keyed<CampaignDelivery>> = Vec::with_capacity(rows.len());
     for row in rows {
         if needle
             .as_ref()
@@ -68,22 +80,18 @@ pub async fn handle(
         {
             continue;
         }
-        let evaluation = evaluations.remove(&row.campaign_id);
-        if wanted.is_some_and(|label| evaluation.as_ref().map(|found| found.label.as_str()) != Some(label)) {
+        let evaluation = evaluations.get(&row.campaign_id);
+        if wanted.is_some_and(|label| evaluation.map(|found| found.label.as_str()) != Some(label)) {
             continue;
         }
         let cohort_cell = cohorts.get(&row.campaign_id).copied().unwrap_or_default();
         let figures = Figures::new(&row.cell, &cohort_cell);
-        let key = sort_key(field, &row, &figures, evaluation.as_ref());
+        let key = sort_key(field, &row, &figures, evaluation);
         items.push(Keyed {
             id: row.campaign_id,
             unit: String::new(),
             key,
-            item: Item {
-                row,
-                figures,
-                evaluation,
-            },
+            item: row,
         });
     }
 
@@ -91,18 +99,51 @@ pub async fn handle(
     paging::sort(&mut items, order);
     let limit = usize::try_from(query.limit.get()).map_err(ApiError::contract)?;
     let page = paging::page(&items, position.as_ref(), limit, field.as_str(), order);
+    if !ranks_by_cohort {
+        let ids: Vec<Uuid> = page.items.iter().map(|keyed| keyed.id).collect();
+        cohorts = cohorts_of(pool, &scope, window, age, Some(&ids)).await?;
+    }
+    if !ranks_by_evaluation {
+        evaluations = evaluations_of(pool, page.items.iter().map(|keyed| &keyed.item), window).await?;
+    }
     let rows = page
         .items
         .iter()
-        .map(|keyed| campaign_row(&keyed.item))
+        .map(|keyed| {
+            let cohort_cell = cohorts.get(&keyed.id).copied().unwrap_or_default();
+            let figures = Figures::new(&keyed.item.cell, &cohort_cell);
+            campaign_row(&keyed.item, &figures, evaluations.get(&keyed.id))
+        })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(page_of(rows, page.next, total)?))
 }
 
-struct Item {
-    row: CampaignDelivery,
-    figures: Figures,
-    evaluation: Option<EvaluationRow>,
+async fn cohorts_of(
+    pool: &PgPool,
+    scope: &Scope,
+    window: Window,
+    age: CohortAge,
+    only: Option<&[Uuid]>,
+) -> Result<HashMap<Uuid, CohortCell>, ApiError> {
+    let rows = cohort::campaigns(pool, scope, window, age, only).await?;
+    Ok(rows.into_iter().map(|row| (row.campaign_id, row.cell)).collect())
+}
+
+async fn evaluations_of(
+    pool: &PgPool,
+    rows: impl Iterator<Item = &CampaignDelivery>,
+    window: Window,
+) -> Result<HashMap<Uuid, EvaluationRow>, ApiError> {
+    let units: Vec<UnitKey> = rows
+        .map(|row| UnitKey {
+            subject_id: row.campaign_id,
+            app_id: row.app_id,
+            os: row.os.clone(),
+            platform_code: row.platform_code.clone(),
+        })
+        .collect();
+    let found = evaluation::latest_for_list(pool, "campaign", &units, window.to).await?;
+    Ok(found.into_iter().map(|row| (row.subject_id, row)).collect())
 }
 
 fn sort_key(
@@ -127,10 +168,11 @@ fn sort_key(
     }
 }
 
-fn campaign_row(item: &Item) -> Result<CampaignRow, ApiError> {
-    let row = &item.row;
-    let figures = &item.figures;
-    let evaluation = item.evaluation.as_ref();
+fn campaign_row(
+    row: &CampaignDelivery,
+    figures: &Figures,
+    evaluation: Option<&EvaluationRow>,
+) -> Result<CampaignRow, ApiError> {
     Ok(CampaignRow {
         campaign_id: output::uuid(row.campaign_id)?,
         name: output::name::<512>(&row.name, &row.campaign_id.to_string())?,

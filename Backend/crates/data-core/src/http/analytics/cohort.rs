@@ -137,26 +137,36 @@ pub struct CampaignCohort {
 
 // Cohorts per Campaign. The Ad Platform is not filtered here: the caller reads the Campaigns Delivery already found
 // for the Ad Platform and looks their Cohorts up by id, so the join to campaigns would only cost time.
+// `only` reads the Cohorts of those Campaigns alone, through the Campaign index.
 pub async fn campaigns(
     pool: &PgPool,
     scope: &Scope,
     window: Window,
     age: CohortAge,
+    only: Option<&[Uuid]>,
 ) -> Result<Vec<CampaignCohort>, ApiError> {
+    let picked = if only.is_some() {
+        "AND f.campaign_id = ANY($6)"
+    } else {
+        ""
+    };
     let sql = format!(
         "SELECT f.campaign_id, {} FROM fact_cohort_daily f {COUNTED_SHARES_JOIN} \
          WHERE f.app_id = ANY($1) AND ($2::text IS NULL OR f.os = $2) AND f.install_date BETWEEN $3 AND $4 \
-           AND NOT f.is_skan GROUP BY f.campaign_id",
+           AND NOT f.is_skan {picked} GROUP BY f.campaign_id",
         sums("$5::text")
     );
-    Ok(sqlx::query_as(&sql)
+    let query: Query<'_, CampaignCohort> = sqlx::query_as(&sql)
         .bind(&scope.app_ids[..])
         .bind(scope.os)
         .bind(window.from)
         .bind(window.to)
-        .bind(age.as_str())
-        .fetch_all(pool)
-        .await?)
+        .bind(age.as_str());
+    let query = match only {
+        Some(ids) => query.bind(ids),
+        None => query,
+    };
+    Ok(query.fetch_all(pool).await?)
 }
 
 #[derive(Debug, Clone, FromRow)]
