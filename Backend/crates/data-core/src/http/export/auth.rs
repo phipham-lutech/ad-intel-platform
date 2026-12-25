@@ -1,6 +1,6 @@
 use std::net::IpAddr;
 
-use aes_gcm::aead::{Aead, KeyInit};
+use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng};
 use aes_gcm::{Aes256Gcm, Nonce};
 use axum::http::HeaderMap;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -32,7 +32,16 @@ impl SecretKey {
         Ok(Self(key))
     }
 
-    // Stored form is base64(nonce || AES-256-GCM ciphertext).
+    // Stored form is base64(nonce || AES-256-GCM ciphertext), with a new random nonce for every secret.
+    pub fn seal(&self, secret: &[u8]) -> Result<String, String> {
+        let cipher = Aes256Gcm::new_from_slice(&self.0).map_err(|error| error.to_string())?;
+        let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
+        let sealed = cipher
+            .encrypt(&nonce, secret)
+            .map_err(|_| "the signing secret cannot be encrypted".to_owned())?;
+        Ok(STANDARD.encode([nonce.as_slice(), &sealed].concat()))
+    }
+
     fn open(&self, sealed_b64: &str) -> Result<Vec<u8>, ExportError> {
         let bytes = STANDARD.decode(sealed_b64).map_err(ExportError::internal)?;
         if bytes.len() <= NONCE_LEN {
@@ -163,17 +172,11 @@ mod tests {
     #[test]
     fn sealed_secret_round_trips_and_rejects_tampering() {
         let key = SecretKey([9u8; 32]);
-        let nonce = [1u8; NONCE_LEN];
-        let cipher = Aes256Gcm::new_from_slice(&key.0).unwrap();
-        let sealed = cipher
-            .encrypt(Nonce::from_slice(&nonce), b"the-secret".as_ref())
-            .unwrap();
-        let mut stored = nonce.to_vec();
-        stored.extend(sealed);
-        let encoded = STANDARD.encode(&stored);
+        let encoded = key.seal(b"the-secret").unwrap();
         assert_eq!(key.open(&encoded).unwrap(), b"the-secret");
+        assert_ne!(key.seal(b"the-secret").unwrap(), encoded);
 
-        let mut corrupted = stored.clone();
+        let mut corrupted = STANDARD.decode(&encoded).unwrap();
         let last = corrupted.len() - 1;
         corrupted[last] ^= 1;
         assert!(key.open(&STANDARD.encode(&corrupted)).is_err());

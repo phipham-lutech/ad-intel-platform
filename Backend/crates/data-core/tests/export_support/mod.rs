@@ -23,7 +23,7 @@ pub const OTHER_STORE: &str = "com.lutech.other";
 pub const API_KEY: &str = "ck_test_consumer_key";
 pub const SECRET: &[u8] = b"consumer-signing-secret";
 pub const ALLOWED_IP: &str = "203.0.113.10";
-const KEY_BYTES: [u8; 32] = [5; 32];
+pub const KEY_BYTES: [u8; 32] = [5; 32];
 
 pub struct Seed {
     pub db: TestDb,
@@ -186,7 +186,7 @@ pub fn get_daily(query: &str) -> Request<Body> {
     signed(DAILY_PATH, query, query, API_KEY, SECRET, now(), ALLOWED_IP)
 }
 
-fn signed(
+pub fn signed(
     path: &str,
     sign_query: &str,
     sent_query: &str,

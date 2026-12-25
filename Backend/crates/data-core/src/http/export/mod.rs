@@ -1,5 +1,6 @@
 mod auth;
 mod build;
+pub mod consumers;
 mod daily;
 mod error;
 mod params;

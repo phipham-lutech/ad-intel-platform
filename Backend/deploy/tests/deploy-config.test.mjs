@@ -485,6 +485,18 @@ describe("deploy.sh", () => {
     assert.doesNotMatch(result.stdout, /a-long-production-password/);
   });
 
+  it("manages Cost Consumers through the data-core image", () => {
+    const env = { ENV_FILE: envFile(0o600), DEPLOY_STATE_DIR: scratchDir() };
+    const args = ["create", "--name", "bi-team", "--ip", "203.0.113.10", "--store", "com.lutech.a"];
+    const created = dry(["cost-consumer", ...args], env);
+    assert.equal(created.status, 0, created.stderr);
+    assert.ok(created.stdout.includes(`run --rm --no-deps data-core cost-consumer ${args.join(" ")}`), created.stdout);
+
+    const bare = dry(["cost-consumer"], env);
+    assert.equal(bare.status, 2);
+    assert.match(bare.stderr, /cost-consumer create --name/);
+  });
+
   it("rolls back to a named tag without building", () => {
     const result = dry(["rollback", "v1"], { ENV_FILE: envFile(0o600), DEPLOY_STATE_DIR: scratchDir() });
     assert.equal(result.status, 0, result.stderr);

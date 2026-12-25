@@ -340,9 +340,31 @@ chạy `deploy.sh restore --key <khóa> --production` và khôi phục `Backend/
 | Xoay mật khẩu/khóa | Sửa `Backend/.env` rồi `deploy.sh up`. Đổi `POSTGRES_PASSWORD` cần `ALTER USER` trong DB. |
 | Đổi tên miền       | Sửa `SITE_ADDRESS`, trỏ DNS, `deploy.sh up`                                               |
 | Thêm admin         | `bash scripts/deploy.sh create-admin EMAIL "Tên hiển thị"`                                |
+| Key Cost Export    | `bash scripts/deploy.sh cost-consumer create \| list \| revoke` (xem ngay dưới)           |
 
 Log container xoay vòng 5 file x 10 MB. Không log secret: Caddy xóa `X-Api-Key`, `Authorization`, `Cookie` khỏi access
 log.
+
+### Cấp key Cost Export cho team khác
+
+Mỗi team một key riêng, chỉ gọi được từ IP đã khai và chỉ đọc được App đã khai. Cần `EXPORT_SECRET_KEY` trong
+`Backend/.env`; key mới dùng được ngay, không cần restart.
+
+```bash
+bash scripts/deploy.sh cost-consumer create --name bi-team --ip 203.0.113.10 --store com.lutech.app1,6450000001
+bash scripts/deploy.sh cost-consumer list
+bash scripts/deploy.sh cost-consumer revoke --name bi-team
+```
+
+- `--ip`: IP public của server gọi API, hoặc dải CIDR; nhiều giá trị cách nhau bằng dấu phẩy.
+- `--store`: Store ID của App đã có trong hệ thống. Android là package name, iOS là số App Store (không phải bundle ID).
+- `create` in `api_key` và `signing_secret` đúng một lần. Gửi cho team qua kênh bảo mật; database chỉ giữ hash và bản mã
+  hóa nên không đọc lại được. Mất key thì tạo key mới rồi thu hồi key cũ.
+- `revoke` có hiệu lực ngay và không hoàn tác được. Tên đã dùng không dùng lại được, nên xoay key hoặc đổi IP, đổi App
+  thì tạo tên mới (ví dụ `bi-team-2`), đợi team chuyển sang, rồi thu hồi tên cũ.
+- Đổi `EXPORT_SECRET_KEY` làm hỏng mọi key đã cấp.
+
+Trên máy local: `set -a; . ./.env; set +a; cargo run -p data-core -- cost-consumer list` trong `Backend/`.
 
 ## Production — Chấp nhận trên VPS thật (chưa thực hiện)
 

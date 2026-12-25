@@ -4,7 +4,7 @@ use std::sync::Arc;
 use axum::Router;
 use data_core::config::{Config, Role};
 use data_core::http::analytics::{self, AnalyticsConfig, Availability};
-use data_core::http::export::{self, ExportConfig};
+use data_core::http::export::{self, ExportConfig, consumers};
 use data_core::observability::{Metrics, logging};
 use data_core::rollup::repair;
 use data_core::server;
@@ -17,6 +17,7 @@ async fn main() -> ExitCode {
     match args.next().as_deref() {
         Some(repair::REBUILD_CREATIVE_COMMAND) => return rebuild_creative_rollup(args).await,
         Some(data_core::eval::job::EVALUATE_COMMAND) => return evaluate_once(args).await,
+        Some(consumers::COST_CONSUMER_COMMAND) => return manage_cost_consumers(args).await,
         _ => {}
     }
     let role = match Role::from_args(std::env::args().skip(1)) {
@@ -134,6 +135,32 @@ async fn evaluate_once(args: impl Iterator<Item = String>) -> ExitCode {
     match data_core::eval::job::run_evaluate(&database_url, args).await {
         Ok(summary) => {
             println!("{summary}");
+            ExitCode::SUCCESS
+        }
+        Err(message) => {
+            eprintln!("{message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+// Issues, lists and revokes the keys of the teams that read the Cost Export.
+async fn manage_cost_consumers(args: impl Iterator<Item = String>) -> ExitCode {
+    let command = match consumers::parse_args(args) {
+        Ok(command) => command,
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::from(2);
+        }
+    };
+    let config = ExportConfig::from_env();
+    let Some(database_url) = config.database_url else {
+        eprintln!("DATABASE_URL is required");
+        return ExitCode::from(2);
+    };
+    match consumers::run(&database_url, config.secret_key.as_deref(), command).await {
+        Ok(text) => {
+            println!("{text}");
             ExitCode::SUCCESS
         }
         Err(message) => {
