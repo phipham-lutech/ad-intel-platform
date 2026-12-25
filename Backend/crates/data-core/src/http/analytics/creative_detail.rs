@@ -21,7 +21,7 @@ use super::report::cohort::{self, CohortSource, InstallDay};
 use super::report::figures::{self, Tally};
 use super::report::freshness::{HOURLY, freshness};
 use super::report::platforms::ByPlatform;
-use super::report::subject::{self, LINKED_MEDIA};
+use super::report::subject::{self, LINKED_MEDIA_IDS};
 use crate::metrics::{self, Derived};
 use crate::writer::config::reporting_today;
 
@@ -128,15 +128,21 @@ async fn span(pool: &PgPool, scope: &Scope, creative_id: Uuid) -> Result<Span, A
     .await?)
 }
 
-// The hourly facts of the Ads that show one of the Creative's Platform Media, in the range and the App Scope, with the
-// Campaign and its current App.
-fn facts_of_creative() -> String {
+// The Ads that show one of the Creative's Platform Media.
+fn shown_ads() -> String {
     format!(
-        "fact_delivery_hourly f JOIN ads a ON a.id = f.ad_id JOIN platform_media pm ON pm.id = a.platform_media_id \
-         JOIN campaigns c ON c.id = f.campaign_id JOIN apps ap ON ap.id = c.app_id \
-         WHERE {LINKED_MEDIA} AND f.app_id = ANY($2) AND c.app_id = ANY($2) AND f.reporting_date BETWEEN $3 AND $4"
+        "WITH shown AS MATERIALIZED (SELECT a.id, a.external_id, a.name, a.status, a.campaign_id FROM ads a \
+           WHERE a.platform_media_id = ANY({LINKED_MEDIA_IDS}))"
     )
 }
+
+// The hourly facts of those Ads in the range and the App Scope, with the Campaign and its current App. An Ad never
+// changes Campaign, so naming the Campaigns first loses nothing and lets the (campaign_id, reporting_date) index answer
+// instead of a read of every fact in the range.
+const FACTS_OF_SHOWN_ADS: &str = "fact_delivery_hourly f JOIN shown a ON a.id = f.ad_id \
+     JOIN campaigns c ON c.id = f.campaign_id JOIN apps ap ON ap.id = c.app_id \
+     WHERE f.campaign_id = ANY(ARRAY(SELECT DISTINCT campaign_id FROM shown)) \
+       AND f.app_id = ANY($2) AND c.app_id = ANY($2) AND f.reporting_date BETWEEN $3 AND $4";
 
 #[derive(Debug, FromRow)]
 struct CampaignSpend {
@@ -157,12 +163,12 @@ async fn campaigns(
     creative_id: Uuid,
 ) -> Result<Vec<CreativeCampaign>, ApiError> {
     let sql = format!(
-        "SELECT c.id AS campaign_id, c.name, c.platform_code, c.app_id, ap.os, c.status, \
+        "{} SELECT c.id AS campaign_id, c.name, c.platform_code, c.app_id, ap.os, c.status, \
                 sum(f.spend_usd) AS spend_usd, sum(f.impressions)::numeric AS impressions \
-         FROM {} \
+         FROM {FACTS_OF_SHOWN_ADS} \
          GROUP BY c.id, c.name, c.platform_code, c.app_id, ap.os, c.status \
          ORDER BY sum(f.spend_usd) DESC, c.id LIMIT $5",
-        facts_of_creative()
+        shown_ads()
     );
     let rows: Vec<CampaignSpend> = sqlx::query_as(&sql)
         .bind(creative_id)
@@ -201,11 +207,11 @@ struct AdSpend {
 
 async fn ads(pool: &PgPool, scope: &Scope, window: Window, creative_id: Uuid) -> Result<Vec<CreativeAd>, ApiError> {
     let sql = format!(
-        "SELECT a.id AS ad_id, a.external_id, a.name, a.status, c.id AS campaign_id, c.name AS campaign_name, \
+        "{} SELECT a.id AS ad_id, a.external_id, a.name, a.status, c.id AS campaign_id, c.name AS campaign_name, \
                 sum(f.spend_usd) AS spend_usd \
-         FROM {} GROUP BY a.id, a.external_id, a.name, a.status, c.id, c.name \
+         FROM {FACTS_OF_SHOWN_ADS} GROUP BY a.id, a.external_id, a.name, a.status, c.id, c.name \
          ORDER BY sum(f.spend_usd) DESC, a.id LIMIT $5",
-        facts_of_creative()
+        shown_ads()
     );
     let rows: Vec<AdSpend> = sqlx::query_as(&sql)
         .bind(creative_id)

@@ -4,9 +4,11 @@ use sqlx::{FromRow, PgPool};
 use super::super::error::ApiError;
 use super::super::input::{Scope, Window};
 
-// The Platform Media of a Creative: those that point at it, and those a creative link ties to it.
-pub const LINKED_MEDIA: &str = "(pm.creative_id = $1 OR EXISTS (SELECT 1 FROM creative_links cl \
-     WHERE cl.creative_id = $1 AND cl.platform_media_id = pm.id))";
+// The ids of the Platform Media of a Creative: those that point at it, and those a creative link ties to it. An array
+// of ids lets Postgres look each one up by index; the same rule written as "creative_id = $1 OR EXISTS (...)" reads
+// the whole table.
+pub const LINKED_MEDIA_IDS: &str = "ARRAY(SELECT own.id FROM platform_media own WHERE own.creative_id = $1 \
+     UNION SELECT cl.platform_media_id FROM creative_links cl WHERE cl.creative_id = $1)";
 
 // What a report needs to know about its Campaign or Creative besides the numbers: whose pulls date it, and whether
 // Hook Rate applies.
@@ -54,10 +56,12 @@ pub async fn creative(
 ) -> Result<Option<Head>, ApiError> {
     let sql = format!(
         "SELECT \
-           ARRAY(SELECT DISTINCT pm.ad_account_id FROM platform_media pm WHERE {LINKED_MEDIA}) AS ad_accounts, \
+           ARRAY(SELECT DISTINCT pm.ad_account_id FROM platform_media pm \
+                   WHERE pm.id = ANY({LINKED_MEDIA_IDS})) AS ad_accounts, \
            ARRAY(SELECT DISTINCT d.app_id FROM agg_creative_daily d WHERE d.creative_id = $1 \
                    AND d.app_id = ANY($2) AND d.reporting_date BETWEEN $3 AND $4) AS app_ids, \
-           EXISTS (SELECT 1 FROM platform_media pm WHERE {LINKED_MEDIA} AND pm.kind = 'video') AS video \
+           EXISTS (SELECT 1 FROM platform_media pm \
+                   WHERE pm.id = ANY({LINKED_MEDIA_IDS}) AND pm.kind = 'video') AS video \
          FROM creatives c WHERE c.id = $1"
     );
     let row: Option<CreativeRow> = sqlx::query_as(&sql)
