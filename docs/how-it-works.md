@@ -877,6 +877,11 @@ GET /api/export/cost/daily?package_id=com.x&from=2026-12-01&to=2026-12-20
 | `DATA_MISMATCH` | Lần đối soát gần nhất thấy số lưu khác số Ad Platform báo; đang được kéo lại                        |
 | `DATA_HELD`     | Có giờ bị giữ lại chờ kiểm tra, chưa tính vào Spend                                                 |
 | `DATA_SUSPECT`  | Spend tăng bất thường (`SPEND_SPIKE`) và chưa ai xác nhận; số vẫn nằm trong `data`                  |
+| `DATA_UNMAPPED` | Có Campaign phát sinh Spend mà chưa gán App, nên phần Spend đó không nằm trong `data`               |
+
+`DATA_UNMAPPED` xét mọi Ad Account có Campaign của App, kể cả account không còn theo dõi, vì Spend đã lưu vẫn thiếu trong
+`data`. Khi cả network chưa có Campaign nào gán App thì mọi App đều nhận cảnh báo. Ad Account chỉ chạy web hoặc bán hàng
+(không có Campaign nào gán App) không tạo cảnh báo, nên Campaign mới trong account như vậy phải xem ở Data Health.
 
 | Lỗi riêng                  | Khi nào                                                                                |
 | -------------------------- | -------------------------------------------------------------------------------------- |

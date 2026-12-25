@@ -5,7 +5,7 @@ mod export_support;
 mod writer_support;
 
 use export_support::*;
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::types::Uuid;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -219,6 +219,52 @@ async fn regions_of_wrong_data_are_warned_about() {
         ["DATA_MISMATCH", "2026-12-07", "2026-12-07"]
     );
     assert_eq!(checked.body["warnings"].as_array().unwrap().len(), 2);
+    seed.db.drop_database().await;
+}
+
+#[tokio::test]
+async fn spend_without_an_app_is_warned_about_to_the_apps_it_may_belong_to() {
+    let Some(url) = database_url() else { return };
+    let seed = seed(&url).await;
+    let db = &seed.db;
+    let app = router(db);
+    let query = format!("package_id={STORE}&from=2026-12-05&to=2026-12-08");
+    let warned = |reply: &Reply| -> Vec<Vec<String>> {
+        let fields =
+            |warning: &Value| ["code", "network", "from", "to"].map(|key| warning[key].as_str().unwrap().into());
+        let warnings = reply.body["warnings"].as_array().unwrap();
+        warnings.iter().map(|warning| fields(warning).to_vec()).collect()
+    };
+    for (day, spend) in [("2026-12-05", "3"), ("2026-12-06", "2"), ("2026-12-08", "0")] {
+        for (campaign, platform) in [(seed.meta_b, "meta"), (seed.tiktok_a, "tiktok")] {
+            let row = fact(campaign, seed.app, platform, day, spend, "USD");
+            insert_fact(db, Fact { app: None, ..row }).await;
+        }
+    }
+    let unmap = |id: Uuid| sqlx::query("UPDATE campaigns SET app_id = NULL WHERE id = $1").bind(id);
+    unmap(seed.meta_b).execute(&db.pool).await.unwrap();
+    unmap(seed.tiktok_a).execute(&db.pool).await.unwrap();
+
+    // Meta: the account also holds a Campaign of this App. TikTok: no Campaign of the network has an App.
+    let reply = send(&app, get_daily(&query)).await;
+    assert_eq!((reply.status, &reply.body["status"]), (200, &json!("warning")));
+    assert_eq!(
+        warned(&reply),
+        [
+            ["DATA_UNMAPPED", "meta-ads", "2026-12-05", "2026-12-06"],
+            ["DATA_UNMAPPED", "tiktok-bussiness", "2026-12-05", "2026-12-06"],
+        ]
+    );
+
+    // An account without a Campaign of this App says nothing about it once the network has mapped Campaigns.
+    sqlx::query("UPDATE campaigns SET app_id = $1 WHERE platform_code = 'meta' AND app_id = $2")
+        .bind(seed.other_app)
+        .bind(seed.app)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let elsewhere = send(&app, get_daily(&format!("{query}&network=meta-ads"))).await;
+    assert_eq!(warned(&elsewhere), Vec::<Vec<String>>::new());
     seed.db.drop_database().await;
 }
 

@@ -35,6 +35,17 @@ const MISMATCH_SQL: &str = "\
 SELECT v.ad_account_id, v.reporting_date FROM delivery_value_checks v \
 WHERE v.ad_account_id = ANY($1) AND v.reporting_date BETWEEN $2 AND $3 AND v.mismatched <> '{}'";
 
+// Days with Spend of a Campaign without an App, which no Cost Export returns. It counts for an App when the Campaign is
+// in an Ad Account the App also has Campaigns in, and for every App while no Campaign of the network has one at all. An
+// account that promotes no App (a web shop, say) would otherwise put a warning on every App for good.
+const UNMAPPED_SQL: &str = "\
+SELECT DISTINCT f.platform_code, f.reporting_date \
+FROM fact_delivery_hourly f JOIN campaigns c ON c.id = f.campaign_id \
+WHERE f.app_id IS NULL AND f.spend_original > 0 AND f.platform_code = ANY($2) AND f.reporting_date BETWEEN $3 AND $4 \
+  AND (c.ad_account_id IN (SELECT m.ad_account_id FROM campaigns m WHERE m.app_id = $1) \
+    OR f.platform_code IN (SELECT p.code FROM ad_platforms p WHERE NOT EXISTS \
+      (SELECT 1 FROM campaigns m WHERE m.platform_code = p.code AND m.app_id IS NOT NULL)))";
+
 type WatermarkRow = (
     Uuid,
     String,
@@ -53,6 +64,7 @@ enum Problem {
     Stale,
     Mismatch,
     Suspect,
+    Unmapped,
 }
 
 impl Problem {
@@ -63,6 +75,7 @@ impl Problem {
             Self::Stale => "DATA_STALE",
             Self::Mismatch => "DATA_MISMATCH",
             Self::Suspect => "DATA_SUSPECT",
+            Self::Unmapped => "DATA_UNMAPPED",
         }
     }
 
@@ -73,6 +86,7 @@ impl Problem {
             Self::Stale => "The latest data has not arrived yet, so ad_spend may be too low.",
             Self::Mismatch => "The stored numbers differ from what the ad platform reports and are being corrected.",
             Self::Suspect => "ad_spend is unusually high in some hours and has not been confirmed.",
+            Self::Unmapped => "Some campaigns with spend are not assigned to an app yet, so ad_spend may be too low.",
         }
     }
 }
@@ -174,7 +188,12 @@ fn day_problems(date: NaiveDate, hours: Option<&BTreeMap<i64, Hour>>, now: DateT
     problems
 }
 
-fn assess<'a>(accounts: impl Iterator<Item = &'a Account>, range: DateRange, now: DateTime<Utc>) -> Quality {
+fn assess<'a>(
+    accounts: impl Iterator<Item = &'a Account>,
+    unmapped: &[(String, NaiveDate)],
+    range: DateRange,
+    now: DateTime<Utc>,
+) -> Quality {
     let last = range.to.min(now.with_timezone(&Ho_Chi_Minh).date_naive());
     let mut synced: BTreeMap<&str, Option<DateTime<Utc>>> = BTreeMap::new();
     let mut found: BTreeMap<(&str, Problem), BTreeSet<NaiveDate>> = BTreeMap::new();
@@ -194,6 +213,10 @@ fn assess<'a>(accounts: impl Iterator<Item = &'a Account>, range: DateRange, now
                 found.entry((network, Problem::Mismatch)).or_default().insert(date);
             }
         }
+    }
+    for (platform, date) in unmapped {
+        let key = (network_of(platform), Problem::Unmapped);
+        found.entry(key).or_default().insert(*date);
     }
     let warnings: Vec<Warning> = found
         .into_iter()
@@ -278,7 +301,14 @@ pub async fn read(
     for (id, date) in mismatched {
         accounts.entry(id).or_default().mismatched.insert(date);
     }
-    Ok(assess(accounts.values(), range, now))
+    let unmapped: Vec<(String, NaiveDate)> = sqlx::query_as(UNMAPPED_SQL)
+        .bind(app)
+        .bind(platforms)
+        .bind(range.from)
+        .bind(range.to)
+        .fetch_all(pool)
+        .await?;
+    Ok(assess(accounts.values(), &unmapped, range, now))
 }
 
 #[cfg(test)]
@@ -408,7 +438,7 @@ mod tests {
             from: day("2026-12-19"),
             to: day("2026-12-23"),
         };
-        let quality = assess(accounts.iter(), range, now);
+        let quality = assess(accounts.iter(), &[], range, now);
         assert_eq!(quality.status, Status::Warning);
         assert_eq!(quality.freshness[0].synced_at.as_deref(), Some("2026-12-24T02:01:00Z"));
         let found: Vec<(&str, &str)> = quality
@@ -430,7 +460,7 @@ mod tests {
             days: BTreeMap::new(),
             mismatched: BTreeSet::new(),
         };
-        let quality = assess([account].iter(), range, at("2026-12-24", 9, 20));
+        let quality = assess([account].iter(), &[], range, at("2026-12-24", 9, 20));
         assert_eq!((quality.status, quality.warnings), (Status::Ok, vec![]));
     }
 
@@ -443,7 +473,7 @@ mod tests {
             mismatched: BTreeSet::from([today]),
         };
         let range = DateRange { from: today, to: today };
-        let quality = assess([account].iter(), range, at("2026-12-24", 9, 20));
+        let quality = assess([account].iter(), &[], range, at("2026-12-24", 9, 20));
         let codes: Vec<_> = quality.warnings.iter().map(|warning| warning.code).collect();
         assert_eq!((quality.status, codes), (Status::Warning, vec!["DATA_MISMATCH"]));
     }
