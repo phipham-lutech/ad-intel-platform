@@ -9,6 +9,8 @@ import { loadModules } from "./model.mts";
 
 export const SCHEMAS_DIR = "contracts/schemas";
 const OUT_DIRS = [TS_OUT_DIR, RUST_OUT_DIR];
+// Claude Code can leave this folder in any directory it works in.
+const TOOL_DIR = ".claude";
 
 export async function generate(root: string): Promise<Map<string, string>> {
   const modules = loadModules(path.join(root, SCHEMAS_DIR));
@@ -28,7 +30,10 @@ export async function generate(root: string): Promise<Map<string, string>> {
 function existingOutputs(root: string): string[] {
   return OUT_DIRS.flatMap((dir) => {
     const abs = path.join(root, dir);
-    return existsSync(abs) ? readdirSync(abs).map((f) => `${dir}/${f}`) : [];
+    if (!existsSync(abs)) return [];
+    return readdirSync(abs)
+      .filter((f) => f !== TOOL_DIR)
+      .map((f) => `${dir}/${f}`);
   });
 }
 

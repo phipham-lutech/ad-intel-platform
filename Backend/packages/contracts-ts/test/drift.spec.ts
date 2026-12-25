@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -77,6 +77,14 @@ describe("contracts codegen drift", () => {
       expect(failed.code).toBe(1);
       expect(failed.output).toContain("packages/contracts-ts/src/generated/llm-insight-output.v1.ts");
       expect(failed.output).toContain("crates/contracts/src/generated/llm_insight_output_v1.rs");
+    });
+
+    it("leaves a .claude folder beside the generated files alone", () => {
+      const toolDir = path.join(root, "crates/contracts/src/generated/.claude/.cc-writes");
+      mkdirSync(toolDir, { recursive: true });
+      expect(runCli(root, "--check")).toMatchObject({ code: 0 });
+      expect(runCli(root)).toMatchObject({ code: 0 });
+      expect(existsSync(toolDir)).toBe(true);
     });
 
     it("rejects schema keywords the generators cannot honour", () => {
