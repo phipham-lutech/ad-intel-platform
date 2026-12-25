@@ -4,13 +4,15 @@ use crate::ingest::normalizer::{NormalizeError, NormalizeInput};
 use crate::ingest::rows::SourceRow;
 use crate::ingest::structure::{MediaKind, PlatformApp, SourceAd, SourceCampaign, SourceMedia, StructureBuilder};
 use crate::normalizers::read::{Row, rows};
+use crate::normalizers::store_link::store_app;
 
 const CAMPAIGN: &str = "tiktok campaign";
 const AD: &str = "tiktok ad";
+const AD_GROUP_APP: &str = "tiktok ad group app";
 
-// The payload holds the two lists a TikTok puller reads under `campaigns` and `ads`, each the `list` of a response, a
-// list of such pages, or a bare list. A Campaign names its App in `app_id`; an Ad names its Campaign and carries the
-// `video_id`, or the first of its `image_ids`, that is its Platform Media.
+// The lists read here are `campaigns` and `ads`, each the `list` of a response, a list of such pages, or a bare list.
+// They hold the Smart+ objects too. An Ad names its Campaign and carries the `video_id`, or the first of its
+// `image_ids`, that is its Platform Media.
 // UNVERIFIED(SPK-003): field names follow the TikTok Business API reference, not a recorded response
 pub(super) fn structure_rows(input: &NormalizeInput<'_>) -> Result<Vec<SourceRow>, NormalizeError> {
     let mut builder = StructureBuilder::new();
@@ -50,8 +52,48 @@ fn list<'a>(payload: &'a Value, key: &str) -> Result<Vec<&'a Value>, NormalizeEr
     }
 }
 
-// The App is the platform's `app_id` only: TikTok gives no store link or package here, so a Campaign maps itself only
-// when that id is also the Store ID of a known App, else an admin assigns it (spec 7.5b).
+// The App of a Campaign is the one its ad groups promote. The puller puts what they name on the Campaign row as
+// `ad_group_apps`, because a large account arrives in parts and its ad groups may be in another one. The store link
+// there names the App; TikTok's own `app_id` never does. Ad groups that promote different Apps leave the Campaign
+// without one, for an admin to assign (spec 7.5b): its Spend cannot be told apart.
+fn read_app(row: &Row<'_>) -> Result<Option<PlatformApp>, NormalizeError> {
+    let named = row.get(&["ad_group_apps"]).and_then(Value::as_array);
+    let mut linked: Vec<PlatformApp> = Vec::new();
+    let mut linked_ids = Vec::new();
+    let mut bare_ids = Vec::new();
+    for (index, value) in named.into_iter().flatten().enumerate() {
+        let entry = Row::new(value, index, AD_GROUP_APP)?;
+        let platform_app_id = entry.opt_text(&["app_id"])?.unwrap_or_default();
+        let (store_id, os) = entry
+            .opt_text(&["app_download_url"])?
+            .map_or((None, None), |url| store_app(&url));
+        if store_id.is_none() {
+            bare_ids.push(platform_app_id);
+            continue;
+        }
+        linked_ids.push(platform_app_id.clone());
+        if !linked.iter().any(|app| app.store_id == store_id && app.os == os) {
+            linked.push(PlatformApp {
+                platform_app_id,
+                store_id,
+                os,
+            });
+        }
+    }
+    bare_ids.retain(|id| !id.is_empty() && !linked_ids.contains(id));
+    bare_ids.sort();
+    bare_ids.dedup();
+    if linked.is_empty() && bare_ids.is_empty() {
+        bare_ids.extend(row.opt_text(&["app_id"])?.filter(|app_id| !app_id.is_empty()));
+    }
+    linked.extend(bare_ids.into_iter().map(|platform_app_id| PlatformApp {
+        platform_app_id,
+        store_id: None,
+        os: None,
+    }));
+    Ok(if linked.len() == 1 { linked.pop() } else { None })
+}
+
 fn read_campaign(row: &Row<'_>) -> Result<SourceCampaign, NormalizeError> {
     let external_id = row.text(&["campaign_id"])?;
     Ok(SourceCampaign {
@@ -60,14 +102,7 @@ fn read_campaign(row: &Row<'_>) -> Result<SourceCampaign, NormalizeError> {
             .opt_text(&["operation_status", "secondary_status"])?
             .unwrap_or_default(),
         attribution_window: None,
-        app: row
-            .opt_text(&["app_id"])?
-            .filter(|app_id| !app_id.is_empty())
-            .map(|platform_app_id| PlatformApp {
-                platform_app_id,
-                store_id: None,
-                os: None,
-            }),
+        app: read_app(row)?,
         external_id,
     })
 }

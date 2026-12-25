@@ -63,6 +63,37 @@ describe("collectStructure", () => {
     expect((payload.ads as Section).map((ad) => ad.ad_id)).toEqual(["9900000113001", "9900000113002", "9900000113003"]);
   });
 
+  it("puts the distinct apps of its ad groups on each campaign, in an order the paging cannot change", async () => {
+    const link = (name: string): string => `https://play.google.com/store/apps/details?id=com.example.${name}`;
+    const adGroup = (id: string, campaign: string, app: string, url?: string): Record<string, unknown> => ({
+      adgroup_id: id,
+      campaign_id: campaign,
+      app_id: app,
+      ...(url === undefined ? {} : { app_download_url: url }),
+    });
+    const adGroups = [
+      adGroup("9900000115001", "9900000112001", "9900000114002", link("racer")),
+      adGroup("9900000115002", "9900000112001", "9900000114001", link("puzzle")),
+      adGroup("9900000115003", "9900000112001", "9900000114001", link("puzzle")),
+      adGroup("9900000115004", "9900000112002", "9900000114001"),
+      adGroup("9900000115005", "9900000112003", ""),
+    ];
+    const appsOf = async (list: Record<string, unknown>[]): Promise<unknown[]> => {
+      const served = serve({ "adgroup/get/": () => success({ list, page_info: { page: 1, total_page: 1 } }) });
+      return ((await payloadOf(served)).campaigns as Section).map((campaign) => campaign.ad_group_apps);
+    };
+    const expected = [
+      [
+        { app_id: "9900000114002", app_download_url: link("racer") },
+        { app_id: "9900000114001", app_download_url: link("puzzle") },
+      ],
+      [{ app_id: "9900000114001", app_download_url: null }],
+      undefined,
+    ];
+    expect(await appsOf(adGroups)).toEqual(expected);
+    expect(await appsOf([...adGroups].reverse())).toEqual(expected);
+  });
+
   it("resolves the thumbnail of every video and image an ad uses", async () => {
     const served = serve();
     const payload = await payloadOf(served);

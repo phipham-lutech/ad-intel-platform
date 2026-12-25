@@ -810,6 +810,29 @@ async fn tiktok_campaign_with_an_unknown_app_id_stays_unmapped_for_the_data_heal
 }
 
 #[tokio::test]
+async fn a_stored_tiktok_campaign_takes_the_app_its_ad_groups_link_to() {
+    let Some(url) = database_url() else { return };
+    let harness = Harness::new(&url).await;
+    let puzzle = harness.schema.insert_app("com.example.puzzle", "android").await;
+    let mut campaign = json!({"campaign_id": "9900000112001", "campaign_name": "TT 1", "operation_status": "ENABLE"});
+    let part = |campaign: &Value| json!({"advertiser_id": "9900000111001", "campaigns": [campaign]});
+    harness
+        .ingest("tiktok", "9900000111001", &part(&campaign))
+        .await
+        .unwrap();
+    assert_eq!(harness.app_of("9900000112001").await, None);
+
+    campaign["ad_group_apps"] = json!([{"app_id": "9900000115001",
+        "app_download_url": "https://play.google.com/store/apps/details?id=com.example.puzzle&pli=1"}]);
+    harness
+        .ingest("tiktok", "9900000111001", &part(&campaign))
+        .await
+        .unwrap();
+    assert_eq!(harness.app_of("9900000112001").await, Some(puzzle));
+    harness.schema.drop_schema().await;
+}
+
+#[tokio::test]
 async fn an_ad_of_a_campaign_the_payload_does_not_list_gets_a_placeholder_campaign_and_the_batch_is_stored() {
     // Meta's /campaigns leaves out some Campaigns whose Ads /ads still lists (archived, deleted or with issues).
     let Some(url) = database_url() else { return };

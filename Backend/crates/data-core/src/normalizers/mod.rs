@@ -2,6 +2,7 @@ pub mod adjust;
 pub mod google;
 pub mod meta;
 pub mod read;
+mod store_link;
 #[cfg(test)]
 mod testing;
 pub mod tiktok;

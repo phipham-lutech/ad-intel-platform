@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::{TiktokDeliveryNormalizer, TiktokStructureNormalizer};
 use crate::ingest::normalizer::NormalizeError;
-use crate::ingest::rows::{SourceDeliveryRow, SourceTime};
+use crate::ingest::rows::{Os, SourceDeliveryRow, SourceTime};
 use crate::ingest::structure::{MediaKind, SourceStructure};
 use crate::normalizers::testing::{deliveries, hour, run, structure};
 
@@ -244,6 +244,58 @@ fn ad(id: &str, campaign: &str, media: Value) -> Value {
         row[key] = value.clone();
     }
     row
+}
+
+fn campaign_app(ad_group_apps: Value) -> Option<(String, Option<String>, Option<Os>)> {
+    let mut row = campaign("9900000112001", Some("9900000115009"));
+    row["ad_group_apps"] = ad_group_apps;
+    let app = structure_of(json!({"campaigns": [row]})).unwrap().campaigns[0]
+        .app
+        .clone();
+    app.map(|app| (app.platform_app_id, app.store_id, app.os))
+}
+
+#[test]
+fn the_store_link_of_the_ad_groups_names_the_app_of_the_campaign() {
+    let android = json!({"app_id": "9900000115001",
+        "app_download_url": "https://play.google.com/store/apps/details?id=com.example.puzzle&hl=en"});
+    let same_app = json!({"app_id": "9900000115001",
+        "app_download_url": "https://play.google.com/store/apps/details?id=com.example.puzzle"});
+    let without_link = json!({"app_id": "9900000115001"});
+    let ios = json!({"app_id": "9900000115002",
+        "app_download_url": "https://apps.apple.com/us/app/example/id6450000001"});
+    let puzzle = Some((
+        "9900000115001".to_owned(),
+        Some("com.example.puzzle".to_owned()),
+        Some(Os::Android),
+    ));
+    assert_eq!(campaign_app(json!([android])), puzzle);
+    assert_eq!(campaign_app(json!([without_link, android, same_app])), puzzle);
+    assert_eq!(
+        campaign_app(json!([ios])),
+        Some(("9900000115002".to_owned(), Some("6450000001".to_owned()), Some(Os::Ios)))
+    );
+}
+
+#[test]
+fn ad_groups_of_different_apps_leave_the_campaign_without_an_app() {
+    let link = |package: &str| format!("https://play.google.com/store/apps/details?id={package}");
+    let puzzle = json!({"app_id": "9900000115001", "app_download_url": link("com.example.puzzle")});
+    let racer = json!({"app_id": "9900000115002", "app_download_url": link("com.example.racer")});
+    assert_eq!(campaign_app(json!([puzzle, racer])), None);
+    assert_eq!(campaign_app(json!([puzzle, {"app_id": "9900000115003"}])), None);
+}
+
+#[test]
+fn ad_groups_without_a_usable_link_leave_only_a_platform_app_id() {
+    let bare = |id: &str| Some((id.to_owned(), None, None));
+    assert_eq!(
+        campaign_app(json!([{"app_id": "9900000115001", "app_download_url": "https://example.test/app"}])),
+        bare("9900000115001")
+    );
+    for nothing in [json!([]), json!(null), json!([{"app_id": ""}])] {
+        assert_eq!(campaign_app(nothing), bare("9900000115009"));
+    }
 }
 
 #[test]

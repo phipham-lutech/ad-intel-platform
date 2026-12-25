@@ -155,9 +155,34 @@ async function collectMedia(
   return [...byId.entries()].sort(([left], [right]) => compareIds(left, right)).map(([, row]) => row);
 }
 
+// Each campaign with the distinct apps its ad groups promote, as `ad_group_apps`. TikTok names the app on the ad group
+// and leaves it off most campaigns, and a large snapshot is split by section, so data-core may read a campaign without
+// its ad groups. The classic ad group list holds the Smart+ ones too, and is the only one with the store link.
+function withAdGroupApps(campaigns: readonly Row[], adGroups: readonly Row[]): Row[] {
+  const byCampaign = new Map<string, Map<string, Row>>();
+  for (const adGroup of adGroups) {
+    const campaignId = idText(adGroup.campaign_id);
+    const appId = idText(adGroup.app_id);
+    const url = idText(adGroup.app_download_url);
+    if (campaignId === null || (appId === null && url === null)) {
+      continue;
+    }
+    const apps = byCampaign.get(campaignId) ?? new Map<string, Row>();
+    apps.set(JSON.stringify([appId, url]), { app_id: appId, app_download_url: url });
+    byCampaign.set(campaignId, apps);
+  }
+  return campaigns.map((campaign) => {
+    const apps = byCampaign.get(idText(campaign.campaign_id) ?? "");
+    if (!apps) {
+      return campaign;
+    }
+    const sorted = [...apps.entries()].sort(([left], [right]) => compareIds(left, right));
+    return { ...campaign, ad_group_apps: sorted.map(([, app]) => app) };
+  });
+}
+
 // One snapshot of the Campaign, Ad Group and Ad objects of an advertiser with the thumbnail of every video and image
-// the ads use (FR-ING-02). Ad Group rows are there because an Android campaign carries its app on the ad group. Rows
-// are sorted by id so an unchanged account hashes to the same SHA-256.
+// the ads use (FR-ING-02). Rows are sorted by id so an unchanged account hashes to the same SHA-256.
 export async function collectStructure(read: TiktokRead, advertiserId: string): Promise<string> {
   return JSON.stringify(await collectStructureSnapshot(read, advertiserId));
 }
@@ -170,6 +195,7 @@ export async function collectStructureSnapshot(
   for (const source of LIST_SOURCES) {
     sections[source.section] = await collectList(read, advertiserId, source);
   }
+  sections.campaigns = withAdGroupApps(sections.campaigns ?? [], sections.adgroups ?? []);
   const refs: MediaRefs = { videos: new Set(), images: new Set() };
   for (const ad of [...(sections.ads ?? []), ...(sections.smart_plus_ads ?? [])]) {
     addMediaOf(ad, refs);
