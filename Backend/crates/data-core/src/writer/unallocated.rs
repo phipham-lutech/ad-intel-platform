@@ -2,14 +2,13 @@ use chrono::NaiveDate;
 use sqlx::PgConnection;
 use sqlx::types::Uuid;
 
+use crate::ingest::rows::UNALLOCATED_AD_PREFIX;
 use crate::ingest::time::ReportingSlot;
 
 const TIKTOK: &str = "tiktok";
 
 // The TikTok puller puts what a Campaign spent beyond its ads on the ad `unallocated:<campaign id>`, and only sends the
 // row while there is a difference (apps/workers/src/pullers/tiktok/unallocated.ts).
-const UNALLOCATED_AD_PREFIX: &str = "unallocated:";
-
 // Spend in USD is the Spend divided by the FX Rate, at this scale, as the normalizer does it (ingest/finalize.rs).
 const SPEND_USD_SCALE: i32 = 4;
 

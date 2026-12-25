@@ -8,7 +8,11 @@ export type PullGranularity = "hourly" | "daily";
 export type PullKind = "delivery" | "delivery_country" | "structure";
 
 // The platforms with a by-country delivery pull.
-export const COUNTRY_PLATFORMS: ReadonlySet<string> = new Set(["meta"]);
+export const COUNTRY_PLATFORMS: ReadonlySet<string> = new Set(["meta", "google", "tiktok"]);
+
+// The platforms whose by-country pull of today runs on delivery-today, next to today's totals. For the others it runs
+// on delivery-hot (todayCountryJobs in tiers.ts), so today's totals never wait behind it.
+export const COUNTRY_ON_TODAY_QUEUE: ReadonlySet<string> = new Set(["meta"]);
 
 // The job data the scheduler hands to the pullers. platform, accountId, date and kind are the base of every pull job
 // (runtime pull-processor); the rest is the contract between the scheduler and ING-003..005:

@@ -1,3 +1,4 @@
+mod country;
 mod delivery;
 mod structure;
 #[cfg(test)]
@@ -21,6 +22,15 @@ pub struct GoogleDeliveryNormalizer;
 impl Normalizer for GoogleDeliveryNormalizer {
     fn normalize(&self, input: &NormalizeInput<'_>) -> Result<Vec<SourceRow>, NormalizeError> {
         delivery::delivery_rows(input)
+    }
+}
+
+// kind delivery_country: one row per Campaign, country and Ad Account calendar day.
+pub struct GoogleDeliveryCountryNormalizer;
+
+impl Normalizer for GoogleDeliveryCountryNormalizer {
+    fn normalize(&self, input: &NormalizeInput<'_>) -> Result<Vec<SourceRow>, NormalizeError> {
+        country::country_rows(input)
     }
 }
 

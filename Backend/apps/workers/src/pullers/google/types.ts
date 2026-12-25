@@ -26,7 +26,7 @@ export interface GoogleAccountStore {
   hasOfficialFxRate(currency: string, reportingDate: string): Promise<boolean>;
 }
 
-export type PullKind = "delivery" | "structure";
+export type PullKind = "delivery" | "delivery_country" | "structure";
 
 export interface PendingWatermarks {
   adAccountId: string;

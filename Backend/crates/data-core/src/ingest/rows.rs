@@ -58,6 +58,15 @@ pub struct SourceDeliveryRow {
     pub video_plays: Option<i64>,
 }
 
+// The ad that holds what a source gives to a Campaign but to no ad of it: the Spend TikTok leaves unallocated, and the
+// by-country delivery of the platforms that only have it per Campaign. The TikTok puller writes the same id
+// (apps/workers/src/pullers/tiktok/unallocated.ts).
+pub const UNALLOCATED_AD_PREFIX: &str = "unallocated:";
+
+pub fn unallocated_ad_id(campaign_external_id: &str) -> String {
+    format!("{UNALLOCATED_AD_PREFIX}{campaign_external_id}")
+}
+
 // A delivery row of a by-country payload (kind delivery_country): one Ad Account calendar day per ad and country, never
 // an hour. The country is already an ISO 3166 alpha-2 code, ZZ when the source gave none.
 #[derive(Debug, Clone, PartialEq)]

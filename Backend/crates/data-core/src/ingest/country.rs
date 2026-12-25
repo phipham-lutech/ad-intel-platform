@@ -44,7 +44,7 @@ pub fn on_reporting_clock(timezone: Tz, date: NaiveDate) -> bool {
 }
 
 // A by-country delivery batch: the FR-ING-06 checks of delivery, then the FX Rate of the day. The rows stay on the Ad
-// Account's calendar day: Meta cannot split a country row by hour, so it cannot be moved to the UTC+7 day either.
+// Account's calendar day: no platform splits a country row by hour, so it cannot be moved to the UTC+7 day either.
 // UNVERIFIED(SPK-003): Meta dates a country row by the Ad Account's calendar day, as it does a daily row without
 // breakdown
 pub(super) async fn finalize_country(

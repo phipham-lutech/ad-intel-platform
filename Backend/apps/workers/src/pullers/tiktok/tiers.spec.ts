@@ -12,6 +12,15 @@ describe("planOf", () => {
     expect(planOf("structure-sync", "structure")).toEqual({ tier: "structure", kind: "structure" });
   });
 
+  it("runs by country on every delivery queue but the one of today's totals", () => {
+    const country = "delivery_country";
+    expect(planOf("delivery-hot", country)).toEqual({ tier: "hot", kind: country });
+    expect(planOf("delivery-stabilize", country)).toEqual({ tier: "stabilize", kind: country });
+    expect(planOf("backfill", country)).toEqual({ tier: "backfill", kind: country });
+    expect(planOf("delivery-today", country)).toBeNull();
+    expect(planOf("structure-sync", country)).toBeNull();
+  });
+
   it("refuses a kind the queue does not carry", () => {
     expect(planOf("delivery-hot", "structure")).toBeNull();
     expect(planOf("structure-sync", "delivery")).toBeNull();

@@ -90,7 +90,7 @@ fn build(
         }
     }
     let mut ranked: Vec<(String, Tally)> = countries.into_iter().collect();
-    // Installs break Spend ties, so countries Adjust already reports still rank before the Meta country pull lands.
+    // Installs break Spend ties, so countries Adjust already reports still rank before the by-country pull lands.
     ranked.sort_by(|(a_code, a), (b_code, b)| {
         b.spend()
             .cmp(&a.spend())

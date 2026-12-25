@@ -24,6 +24,30 @@ export function dailyDeliveryQuery(date: string): string {
   return `SELECT ${deliverySelect(false)} FROM ad_group_ad WHERE segments.date = '${assertCalendarDate(date)}'`;
 }
 
+// Where the user was, which is also how Adjust tells the country of an install. Google has no country at the ad level.
+// Checked on 2026-12-25 with live accounts: per campaign the rows add up to the day total, but for a few impressions.
+export function countryDeliveryQuery(date: string): string {
+  const fields = [
+    "campaign.id",
+    "segments.date",
+    "user_location_view.country_criterion_id",
+    "user_location_view.targeting_location",
+    ...ATOMIC_DELIVERY_METRICS.map((name) => `metrics.${name}`),
+  ];
+  return `SELECT ${fields.join(", ")} FROM user_location_view WHERE segments.date = '${assertCalendarDate(date)}'`;
+}
+
+// Asked by id and not by target_type: Google files Taiwan, Hong Kong or Puerto Rico under "Region", not "Country".
+export function countryConstantsQuery(criterionIds: readonly string[]): string {
+  if (criterionIds.length === 0 || !criterionIds.every((id) => /^\d+$/.test(id))) {
+    throw new RangeError("country criterion ids must be numbers");
+  }
+  return (
+    "SELECT geo_target_constant.id, geo_target_constant.country_code FROM geo_target_constant " +
+    `WHERE geo_target_constant.id IN (${criterionIds.join(", ")})`
+  );
+}
+
 // UNVERIFIED(SPK-001): campaign.app_campaign_setting.app_id is the app id of an App campaign (spec 7.5b)
 const CAMPAIGN_FIELDS = [
   "campaign.id",

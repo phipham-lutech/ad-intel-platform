@@ -108,7 +108,7 @@ describe("reconcileBackfill", () => {
     store.addAccount({ id: "acc-tt", platform: "tiktok", externalId: "301", isTracked: true, credentialId: "cred-tt" });
     await reconcileBackfill({ store, sink, config, now: () => NOW }, { adAccountId: "acc-tt" });
 
-    const day = sink.jobs.filter((job) => job.data.accountId === "301");
+    const day = sink.jobs.filter((job) => job.data.accountId === "301" && job.data.kind === "delivery");
     expect(day.map((job) => [job.data.date, job.data.granularity])).toEqual([
       ["2026-11-28", "hourly"],
       ["2026-11-27", "hourly"],
@@ -288,12 +288,12 @@ describe("reconcileBackfill by country", () => {
     expect(await run()).toMatchObject({ completed: 2, jobs: 0 });
   });
 
-  it("plans no by-country backfill for a platform without that pull", async () => {
+  it("plans the by-country backfill of TikTok too", async () => {
     const { store, sink } = setup();
     store.addCredential("cred-tt", "tiktok");
     store.addAccount({ id: "acc-tt", platform: "tiktok", externalId: "301", isTracked: true, credentialId: "cred-tt" });
     await reconcileBackfill({ store, sink, config, now: () => NOW }, { adAccountId: "acc-tt" });
-    expect(store.countryPlans.has("acc-tt")).toBe(false);
-    expect(sink.jobs.some((job) => job.data.kind === "delivery_country")).toBe(false);
+    expect(store.countryPlans.has("acc-tt")).toBe(true);
+    expect(sink.jobs.some((job) => job.data.kind === "delivery_country")).toBe(true);
   });
 });

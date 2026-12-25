@@ -2,7 +2,7 @@ import { scrubString } from "@adintel/shared";
 
 import { deliveryJob, type JobSink, type PullJobSpec } from "./pull-jobs";
 import { daysBetween, reportingDateOf, shiftDate } from "./reporting-time";
-import { planTierJobs } from "./tiers";
+import { planTierJobs, todayCountryJobs } from "./tiers";
 import { lookbackTierOfAge } from "../runtime/lookback";
 
 import type { SchedulerConfig } from "./config";
@@ -89,15 +89,21 @@ export function reconcileWindow(
   };
 }
 
+// Behind yesterday's totals (priority 1), ahead of the older days.
+export const REQUESTED_COUNTRY_PRIORITY = 2;
+
 function todayJobs(accounts: readonly TrackedAccount[], today: string): PullJobSpec[] {
-  return planTierJobs("delivery-today", accounts, today, { country: true, ages: [0] });
+  return [
+    ...planTierJobs("delivery-today", accounts, today, { country: true, ages: [0] }),
+    ...todayCountryJobs(accounts, today, REQUESTED_COUNTRY_PRIORITY),
+  ];
 }
 
 // The hourly tick puts yesterday by country behind T-7. A request wants both newest days complete first, so here it
 // only stands behind yesterday's totals: T-2 has the same priority but is enqueued later.
 function yesterdayJobs(accounts: readonly TrackedAccount[], today: string): PullJobSpec[] {
   return planTierJobs("delivery-hot", accounts, today, { country: true, ages: [1] }).map((job) =>
-    job.data.kind === "delivery_country" ? { ...job, priority: 2 } : job,
+    job.data.kind === "delivery_country" ? { ...job, priority: REQUESTED_COUNTRY_PRIORITY } : job,
   );
 }
 

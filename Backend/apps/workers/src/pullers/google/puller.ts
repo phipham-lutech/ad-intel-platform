@@ -9,6 +9,7 @@ import {
 import { UnrecoverableError } from "bullmq";
 import { z } from "zod";
 
+import { CountryNames, countryPayload, selectCountryRows } from "./country";
 import { readGoogleAccess, type GoogleAccess, type SecretReader } from "./credential";
 import {
   DEFAULT_HOURLY_RETENTION_DAYS,
@@ -19,6 +20,7 @@ import {
   type DeliveryPlan,
 } from "./delivery";
 import { GoogleCredentialError, GoogleRequestError } from "./errors";
+import { countryConstantsQuery, countryDeliveryQuery } from "./gaql";
 import { ZoneClock } from "./reporting-window";
 import { searchAll, type GoogleSearchTarget, type SearchHooks } from "./search";
 import { structurePayloads, structureQueries } from "./structure";
@@ -44,7 +46,7 @@ function summarize(outcomes: readonly IngestResult[]): OutcomeSummary {
 const KEY_FAILURES = new Set<string>(["GOOGLE_KEY_INVALID", "GOOGLE_KEY_REJECTED"]);
 
 const jobExtrasSchema = z.looseObject({
-  kind: z.enum(["delivery", "structure"]),
+  kind: z.enum(["delivery", "delivery_country", "structure"]),
   hours: z.array(z.number().int().min(0).max(23)).min(1).max(24).optional(),
 });
 
@@ -86,6 +88,12 @@ export function createGooglePullHandler(deps: GooglePullerDeps): PullHandler<Goo
   const retentionDays = deps.hourlyRetentionDays ?? DEFAULT_HOURLY_RETENTION_DAYS;
   const maxPayloadBytes = deps.maxPayloadBytes ?? DEFAULT_MAX_PAYLOAD_BYTES;
 
+  const countryNames = new CountryNames();
+
+  async function isFxProvisional(account: GoogleAccountRecord, date: string): Promise<boolean> {
+    return account.currency !== "USD" && !(await deps.accounts.hasOfficialFxRate(account.currency, date));
+  }
+
   async function pullDelivery(scope: PullScope, requestedHours: readonly number[] | null): Promise<GooglePullResult> {
     const { data, account, context, zone, target, hooks, nowMs } = scope;
     const planInput = {
@@ -99,8 +107,7 @@ export function createGooglePullHandler(deps: GooglePullerDeps): PullHandler<Goo
     if (plan === null) {
       return { status: "skipped", reason: "nothing_to_pull" };
     }
-    const fxProvisional =
-      account.currency !== "USD" && !(await deps.accounts.hasOfficialFxRate(account.currency, data.date));
+    const fxProvisional = await isFxProvisional(account, data.date);
     await deps.watermarks.markPending({
       adAccountId: account.adAccountId,
       reportingDate: data.date,
@@ -135,6 +142,52 @@ export function createGooglePullHandler(deps: GooglePullerDeps): PullHandler<Goo
       granularity: plan.granularity,
       rows: rows.length,
       pages: found.pages,
+    };
+  }
+
+  // One day by country at the campaign level, in one payload: data-core drops the stored rows a payload leaves out.
+  async function pullCountry(scope: PullScope): Promise<GooglePullResult> {
+    const { data, account, context, zone, target, hooks, nowMs } = scope;
+    const tier = lookbackTierOf(data.date, nowMs);
+    // West of UTC+7 the Reporting Date starts before the Ad Account's own day does, and Google has nothing for it yet.
+    if (tier === null || data.date > zone.localDate(nowMs)) {
+      return { status: "skipped", reason: "nothing_to_pull" };
+    }
+    const fxProvisional = await isFxProvisional(account, data.date);
+    await deps.watermarks.markPending({
+      adAccountId: account.adAccountId,
+      reportingDate: data.date,
+      hours: [0],
+      kind: "delivery_country",
+      fxProvisional,
+      hourlyUnavailable: false,
+    });
+    const found = await searchAll(target, countryDeliveryQuery(data.date), hooks);
+    const { rows, criterionIds } = selectCountryRows(found.rows, data.date);
+    let { pages } = found;
+    const countries = await countryNames.of(criterionIds, async (unknown) => {
+      const constants = await searchAll(target, countryConstantsQuery(unknown), hooks);
+      pages += constants.pages;
+      return constants.rows;
+    });
+    const outcome = await context.ingest({
+      source: GOOGLE_PLATFORM,
+      accountId: data.accountId,
+      kind: "delivery_country",
+      reportingDate: data.date,
+      hours: [],
+      hourlyUnavailable: false,
+      fxProvisional,
+      payload: countryPayload(rows, countries, data.date, zone),
+    });
+    return {
+      ...summarize([outcome]),
+      kind: "delivery_country",
+      tier,
+      hours: [0],
+      granularity: "daily",
+      rows: rows.length,
+      pages,
     };
   }
 
@@ -187,6 +240,9 @@ export function createGooglePullHandler(deps: GooglePullerDeps): PullHandler<Goo
   }
 
   function run(kind: PullKind, scope: PullScope, hours: readonly number[] | null): Promise<GooglePullResult> {
+    if (kind === "delivery_country") {
+      return pullCountry(scope);
+    }
     return kind === "delivery" ? pullDelivery(scope, hours) : pullStructure(scope);
   }
 

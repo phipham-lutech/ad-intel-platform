@@ -273,8 +273,8 @@
       "error": "Không tải được số liệu theo quốc gia",
       "emptyTitle": "Chưa có dữ liệu theo quốc gia",
       "emptyHint": "Số liệu quốc gia có sau lần backfill kế tiếp",
-      "pendingSpend": "Meta chưa gửi Spend theo quốc gia",
-      "spendPendingNote": "Meta chưa gửi đủ Spend theo quốc gia cho khoảng ngày này. Spend và các chỉ số tính từ Spend (CPM, CTR, CPI, ROAS) đang chờ; Installs và doanh thu từ Adjust đã có."
+      "pendingSpend": "Chưa kéo được Spend theo quốc gia",
+      "spendPendingNote": "Chưa kéo đủ Spend theo quốc gia cho khoảng ngày này. Spend và các chỉ số tính từ Spend (CPM, CTR, CPI, ROAS) đang chờ; Installs và doanh thu từ Adjust đã có."
     },
     "evaluation": {
       "title": "Đánh giá",

@@ -59,6 +59,16 @@ export function deliveryQuery(input: DeliveryQueryInput): Record<string, string>
   };
 }
 
+// Seen as an alpha-2 code in live answers, "None" where TikTok does not know the country
+export const COUNTRY_DIMENSION = "country_code";
+
+export function countryQuery(advertiserId: string, localDate: string): Record<string, string> {
+  return {
+    ...deliveryQuery({ level: "campaign", advertiserId, localDate, granularity: "daily" }),
+    dimensions: JSON.stringify([LEVELS.campaign.idDimension, TIME_DIMENSION.daily, COUNTRY_DIMENSION]),
+  };
+}
+
 function fieldOf(row: ReportRow, group: "dimensions" | "metrics", name: string): string {
   const fields = row[group];
   const value = typeof fields === "object" && fields !== null ? (fields as ReportRow)[name] : undefined;

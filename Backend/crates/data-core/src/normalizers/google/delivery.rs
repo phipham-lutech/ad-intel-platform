@@ -24,6 +24,15 @@ pub(super) fn delivery_rows(input: &NormalizeInput<'_>) -> Result<Vec<SourceRow>
 }
 
 fn read_row(row: &Row<'_>, account_currency: Option<&str>) -> Result<SourceDeliveryRow, NormalizeError> {
+    read_row_of(row, row.text(&["adGroupAd.ad.id"])?, account_currency)
+}
+
+// The same fields for a row that names no ad: the caller says which ad it goes to.
+pub(super) fn read_row_of(
+    row: &Row<'_>,
+    ad_external_id: String,
+    account_currency: Option<&str>,
+) -> Result<SourceDeliveryRow, NormalizeError> {
     let date = row.date(&["segments.date"])?;
     let time = match row.opt_count(&["segments.hour"])? {
         Some(hour) => SourceTime::Hour {
@@ -35,7 +44,7 @@ fn read_row(row: &Row<'_>, account_currency: Option<&str>) -> Result<SourceDeliv
     let link_clicks = row.count(&["metrics.clicks"])?;
     Ok(SourceDeliveryRow {
         time,
-        ad_external_id: row.text(&["adGroupAd.ad.id"])?,
+        ad_external_id,
         campaign_external_id: row.text(&["campaign.id"])?,
         os: None,
         spend: Decimal::new(row.count(&["metrics.costMicros"])?, MICROS_SCALE),

@@ -2,9 +2,9 @@ use contracts::ingest_raw_v1::IngestRawKind;
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
 
-use super::{TiktokDeliveryNormalizer, TiktokStructureNormalizer};
+use super::{TiktokDeliveryCountryNormalizer, TiktokDeliveryNormalizer, TiktokStructureNormalizer};
 use crate::ingest::normalizer::NormalizeError;
-use crate::ingest::rows::{Os, SourceDeliveryRow, SourceTime};
+use crate::ingest::rows::{Os, SourceCountryDeliveryRow, SourceDeliveryRow, SourceRow, SourceTime};
 use crate::ingest::structure::{MediaKind, SourceStructure};
 use crate::normalizers::testing::{deliveries, hour, run, structure};
 
@@ -383,4 +383,51 @@ fn an_empty_structure_gives_no_row_and_missing_ids_are_errors() {
     assert_eq!(error.detail, "tiktok campaign 0 has no campaign_id");
     let error = structure_of(json!({"ads": [{"ad_id": "1"}]})).unwrap_err();
     assert_eq!(error.detail, "tiktok ad 0 has no campaign_id");
+}
+
+fn by_country(dimensions: Value) -> Result<Vec<SourceCountryDeliveryRow>, NormalizeError> {
+    let mut row = report_row(
+        json!({"ad_id": null, "stat_time_hour": null, "stat_time_day": "2026-12-12 00:00:00", "campaign_id": "77"}),
+        json!({"campaign_id": null}),
+    );
+    for (key, value) in dimensions.as_object().unwrap() {
+        row["dimensions"][key] = value.clone();
+    }
+    let rows = run(
+        &TiktokDeliveryCountryNormalizer,
+        "tiktok",
+        IngestRawKind::DeliveryCountry,
+        false,
+        &json!({"code": 0, "message": "OK", "data": {"list": [row]}}),
+    )?;
+    Ok(rows
+        .into_iter()
+        .map(|row| match row {
+            SourceRow::CountryDelivery(row) => row,
+            other => panic!("expected a country delivery row, got {other:?}"),
+        })
+        .collect())
+}
+
+#[test]
+fn a_country_row_goes_to_the_unallocated_ad_of_its_campaign() {
+    let rows = by_country(json!({"country_code": "KR"})).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].country_code, "KR");
+    let delivery = &rows[0].delivery;
+    assert_eq!(delivery.ad_external_id, "unallocated:77");
+    assert_eq!(delivery.campaign_external_id, "77");
+    assert!(matches!(delivery.time, SourceTime::Day { .. }));
+    assert_eq!(delivery.spend, "25.60".parse::<Decimal>().unwrap());
+    assert_eq!((delivery.impressions, delivery.link_clicks), (4000, 120));
+    assert_eq!((delivery.video_plays, delivery.hook_views), (Some(3000), Some(900)));
+}
+
+#[test]
+fn a_country_tiktok_does_not_know_is_the_unknown_country() {
+    assert_eq!(
+        by_country(json!({"country_code": "None"})).unwrap()[0].country_code,
+        "ZZ"
+    );
+    assert_eq!(by_country(json!({})).unwrap()[0].country_code, "ZZ");
 }

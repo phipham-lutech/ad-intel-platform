@@ -6,6 +6,7 @@ import { guardPullHandlers } from "./credential-guard";
 import { runAccountDiscovery, type AccountDiscoverySources, type DiscoveryReport } from "./discovery";
 import { runGapRecovery, runGapToday, type GapRecoveryReport } from "./gap-recovery";
 import {
+  REQUESTED_COUNTRY_PRIORITY,
   recordFailedReconcileRun,
   recordReconcileRun,
   reconcileWindow,
@@ -13,7 +14,7 @@ import {
   type ReconcileReport,
 } from "./reconcile";
 import { reportingDateOf } from "./reporting-time";
-import { hotAgesAt, planTierJobs, tierCarriesCountry, type TierQueue } from "./tiers";
+import { hotAgesAt, planTierJobs, tierCarriesCountry, todayCountryJobs, type TierQueue } from "./tiers";
 import { scheduledAtOf } from "../runtime/scheduled-at";
 
 import type { SchedulerConfig } from "./config";
@@ -94,6 +95,9 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       ...(queue === "delivery-today" ? { ages: [0] } : {}),
       ...(queue === "structure-sync" ? { structureSynced: await deps.store.structureSyncedAccounts(today) } : {}),
     });
+    if (queue === "delivery-hot") {
+      jobs.push(...todayCountryJobs(accounts, today));
+    }
     if (jobs.length > 0) {
       await deps.sink.enqueue(jobs);
     }
@@ -113,6 +117,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     const jobs = [
       ...planTierJobs("structure-sync", [account], today),
       ...planTierJobs("delivery-today", [account], today, { country: true, ages: [0] }),
+      ...todayCountryJobs([account], today, REQUESTED_COUNTRY_PRIORITY),
     ];
     await deps.sink.enqueue(jobs);
     return { jobs: jobs.length };

@@ -425,3 +425,40 @@ describe("TikTok job validation", () => {
     await expect(bad.run("delivery-hot", {})).rejects.toBeInstanceOf(UnrecoverableError);
   });
 });
+
+describe("TikTok by-country pull", () => {
+  const countryReport: FakeRoute = () =>
+    success({
+      list: [
+        {
+          dimensions: { campaign_id: "77", stat_time_day: "2026-12-12 00:00:00", country_code: "KR" },
+          metrics: { spend: "1.50", impressions: "10", clicks: "1", currency: "USD" },
+        },
+      ],
+      page_info: { page: 1, total_page: 1 },
+    });
+
+  it("marks the by-country Watermark pending, then publishes the day in one message", async () => {
+    const h = harness({ [CAMPAIGN_REPORT]: countryReport });
+    const result = await h.run("delivery-hot", { kind: "delivery_country" });
+    expect(result).toMatchObject({ status: "ingested", kind: "delivery_country", published: 1, rows: 1 });
+    expect(h.log[0]).toBe("pending:delivery_country:2026-12-12");
+    expect(h.watermarks.pending).toMatchObject([{ hours: [0], hourlyUnavailable: false }]);
+    expect(h.messages).toHaveLength(1);
+    expect(IngestRaw.parse(h.messages[0])).toMatchObject({
+      source: "tiktok",
+      kind: "delivery_country",
+      reporting_date: "2026-12-12",
+      hours: [],
+      hourly_unavailable: false,
+    });
+  });
+
+  it("does not pull a day that has not started on the clock of the advertiser", async () => {
+    const h = harness({ [CAMPAIGN_REPORT]: countryReport }, { timezone: "America/Los_Angeles" });
+    const result = await h.run("delivery-hot", { kind: "delivery_country", date: "2026-12-13" });
+    expect(result).toEqual({ status: "skipped", reason: "nothing-to-pull" });
+    expect(h.calls).toHaveLength(0);
+    expect(h.watermarks.pending).toEqual([]);
+  });
+});

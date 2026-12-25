@@ -257,6 +257,63 @@ describe("createScheduler delivery-today by country", () => {
   });
 });
 
+describe("createScheduler by country of Google and TikTok", () => {
+  const IDS = { google: "5b2f8f4e-0f3c-4c1e-9d3f-444444444444", tiktok: "5b2f8f4e-0f3c-4c1e-9d3f-555555555555" };
+
+  function setupBoth() {
+    const both = setup();
+    for (const platform of ["google", "tiktok"] as const) {
+      both.store.addCredential(`cred-${platform}`, platform);
+      both.store.addAccount({
+        id: IDS[platform],
+        platform,
+        externalId: platform,
+        isTracked: true,
+        credentialId: `cred-${platform}`,
+      });
+    }
+    return both;
+  }
+  const countryOf = (sink: MemoryJobSink) =>
+    sink.jobs
+      .filter((job) => job.data.kind === "delivery_country" && job.data.platform !== "meta")
+      .map((job) => [job.queue, job.data.platform, job.data.date, job.priority]);
+
+  it("never adds a job to the delivery-today tick", async () => {
+    const { sink, scheduler } = setupBoth();
+    await scheduler.runTier("delivery-today");
+    expect(sink.jobs).toHaveLength(4);
+    expect(countryOf(sink)).toEqual([]);
+  });
+
+  it("pulls today and yesterday on every delivery-hot tick, behind the totals", async () => {
+    const { sink, scheduler } = setupBoth();
+    await scheduler.runTier("delivery-hot");
+    expect(countryOf(sink)).toEqual([
+      ["delivery-hot", "google", "2026-12-12", 8],
+      ["delivery-hot", "tiktok", "2026-12-12", 8],
+      ["delivery-hot", "google", "2026-12-13", 8],
+      ["delivery-hot", "tiktok", "2026-12-13", 8],
+    ]);
+  });
+
+  it("pulls today for a newly tracked Ad Account and for a today request", async () => {
+    const { store, sink, scheduler } = setupBoth();
+    await scheduler.runAccountTracked(IDS.google);
+    expect(countryOf(sink)).toEqual([["delivery-hot", "google", "2026-12-13", 2]]);
+    sink.clear();
+    store.reconcileRequests.push({
+      id: "req-1",
+      adAccountId: IDS.tiktok,
+      scope: "today",
+      status: "queued",
+      error: null,
+    });
+    await scheduler.tick("reconcile-requests")(tickJob("reconcile-requests"));
+    expect(countryOf(sink)).toEqual([["delivery-hot", "tiktok", "2026-12-13", 2]]);
+  });
+});
+
 describe("createScheduler runAccountTracked", () => {
   it("pulls the structure and today's delivery of a newly tracked Ad Account, ahead of the ticks", async () => {
     const { sink, scheduler } = setup();

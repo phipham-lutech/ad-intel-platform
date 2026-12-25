@@ -139,7 +139,7 @@ thuật ngữ kỹ thuật (Spend, ROAS, CPI, IPM, CTR, CPM, Hook rate, Creative
 ## Theo quốc gia (bổ sung 2026-12-16)
 
 Meta không ghép được breakdown giờ với `country`, nên country là pull theo ngày riêng, ghi vào bảng riêng
-`fact_delivery_country_daily` (Meta) và `fact_cohort_country_daily` (Adjust, dimension `country_code`). Bảng giờ và
+`fact_delivery_country_daily` (Meta; từ 2026-12-25 thêm Google và TikTok ở cấp Campaign) và `fact_cohort_country_daily` (Adjust, dimension `country_code`). Bảng giờ và
 Cohort hiện có không đổi grain. Quốc gia không xác định dùng mã `ZZ`.
 
 ```ts

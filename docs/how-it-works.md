@@ -210,28 +210,28 @@ sequenceDiagram
 `workers` chạy nhiều **queue** BullMQ, mỗi queue một nhịp. Định nghĩa ở
 [queue-registry.ts](../Backend/apps/workers/src/runtime/queue-registry.ts).
 
-| Queue                  | Nhịp                       | Việc                                                                         |
-| ---------------------- | -------------------------- | ---------------------------------------------------------------------------- |
-| `fx-daily`             | 00:05 hằng ngày            | Lấy tỷ giá, quy ra USD; chạy thêm một lượt nền khi worker khởi động          |
-| `delivery-today`       | 15 phút (:01 :16 :31 :46)  | Hôm nay (T-0), kèm Meta theo quốc gia                                        |
-| `delivery-today-check` | 15 phút (:03 :18 :33 :48)  | Sửa job `delivery-today` bị hỏng, trước khi bên ngoài đọc API lúc :05        |
-| `delivery-value-check` | 15 phút (:03 :18 :33 :48)  | So số hôm nay với tổng Ad Platform báo, lệch thì kéo lại                     |
-| `delivery-hot`         | 1 giờ, phút :05            | Hôm qua mỗi tick; T-2 tới T-7 mỗi 4 giờ; theo quốc gia mỗi tick              |
-| `mmp-today`            | 15 phút (:03 :18 :33 :48)  | Cohort Adjust hôm nay, tổng rồi theo quốc gia; tick đầu giờ thêm T-7 tới T-1 |
-| `mmp-hot`              | 1 giờ, phút :08            | SKAN (iOS) và Cohort Adjust theo quốc gia, T-7 tới T-0                       |
-| `delivery-stabilize`   | 4 giờ (03:35, 07:35, …)    | Kéo lại T-8 tới T-14 để bắt các điều chỉnh muộn của Ad Platform              |
-| `structure-sync`       | 1 giờ, phút :20            | Cấu trúc Campaign, Ad, Platform Media, thumbnail                             |
-| `cohort-maturity`      | 02:00 hằng ngày            | Adjust cho các Cohort chưa Finalized (T-8 tới T-14)                          |
-| `gap-recovery`         | 30 phút (:10 :40)          | Tìm giờ thiếu dữ liệu, đẩy job chạy bù                                       |
-| `gap-today`            | 5 phút (:04 :09 :14 …)     | Soát riêng hôm nay và hôm qua, kéo lại ngay giờ thiếu hoặc dở dang           |
-| `account-discovery`    | 1 ngày                     | Tìm Ad Account đang có Spend mà chưa được theo dõi                           |
-| `reconciliation`       | 03:00 hằng ngày            | Đối soát số liệu với nguồn                                                   |
-| `reconcile-requests`   | 1 phút                     | Nút Data Health: "ngay" kéo T-0, T-1 rồi T-2…T-7; "hôm nay" chỉ kéo T-0      |
-| `enrichment-sync`      | 15 phút (:07 :22 :37 :52)  | Kéo Creative Attribute và video facts từ Ads Management (ưu tiên)            |
-| `ai-attributes`        | 5 phút một nhịp            | AI gắn Attribute cho Creative thiếu, dừng khi hết ngân sách ngày             |
-| `video-facts`          | 5 phút                     | Video Meta chưa có facts từ Ads Management: AI tự trích (proxy 480p)         |
-| `ai-insights`          | Sau Evaluation hằng ngày   | AI diễn giải Lift thành Insight                                              |
-| `backfill`             | Khi kết nối Ad Account mới | Mặc định không kéo gì; chạy khi `SCHEDULER_BACKFILL_DAYS` > 14               |
+| Queue                  | Nhịp                       | Việc                                                                                              |
+| ---------------------- | -------------------------- | ------------------------------------------------------------------------------------------------- |
+| `fx-daily`             | 00:05 hằng ngày            | Lấy tỷ giá, quy ra USD; chạy thêm một lượt nền khi worker khởi động                               |
+| `delivery-today`       | 15 phút (:01 :16 :31 :46)  | Hôm nay (T-0), kèm Meta theo quốc gia                                                             |
+| `delivery-today-check` | 15 phút (:03 :18 :33 :48)  | Sửa job `delivery-today` bị hỏng, trước khi bên ngoài đọc API lúc :05                             |
+| `delivery-value-check` | 15 phút (:03 :18 :33 :48)  | So số hôm nay với tổng Ad Platform báo, lệch thì kéo lại                                          |
+| `delivery-hot`         | 1 giờ, phút :05            | Hôm qua mỗi tick; T-2 tới T-7 mỗi 4 giờ; theo quốc gia mỗi tick, kèm hôm nay của Google và TikTok |
+| `mmp-today`            | 15 phút (:03 :18 :33 :48)  | Cohort Adjust hôm nay, tổng rồi theo quốc gia; tick đầu giờ thêm T-7 tới T-1                      |
+| `mmp-hot`              | 1 giờ, phút :08            | SKAN (iOS) và Cohort Adjust theo quốc gia, T-7 tới T-0                                            |
+| `delivery-stabilize`   | 4 giờ (03:35, 07:35, …)    | Kéo lại T-8 tới T-14 để bắt các điều chỉnh muộn của Ad Platform                                   |
+| `structure-sync`       | 1 giờ, phút :20            | Cấu trúc Campaign, Ad, Platform Media, thumbnail                                                  |
+| `cohort-maturity`      | 02:00 hằng ngày            | Adjust cho các Cohort chưa Finalized (T-8 tới T-14)                                               |
+| `gap-recovery`         | 30 phút (:10 :40)          | Tìm giờ thiếu dữ liệu, đẩy job chạy bù                                                            |
+| `gap-today`            | 5 phút (:04 :09 :14 …)     | Soát riêng hôm nay và hôm qua, kéo lại ngay giờ thiếu hoặc dở dang                                |
+| `account-discovery`    | 1 ngày                     | Tìm Ad Account đang có Spend mà chưa được theo dõi                                                |
+| `reconciliation`       | 03:00 hằng ngày            | Đối soát số liệu với nguồn                                                                        |
+| `reconcile-requests`   | 1 phút                     | Nút Data Health: "ngay" kéo T-0, T-1 rồi T-2…T-7; "hôm nay" chỉ kéo T-0                           |
+| `enrichment-sync`      | 15 phút (:07 :22 :37 :52)  | Kéo Creative Attribute và video facts từ Ads Management (ưu tiên)                                 |
+| `ai-attributes`        | 5 phút một nhịp            | AI gắn Attribute cho Creative thiếu, dừng khi hết ngân sách ngày                                  |
+| `video-facts`          | 5 phút                     | Video Meta chưa có facts từ Ads Management: AI tự trích (proxy 480p)                              |
+| `ai-insights`          | Sau Evaluation hằng ngày   | AI diễn giải Lift thành Insight                                                                   |
+| `backfill`             | Khi kết nối Ad Account mới | Mặc định không kéo gì; chạy khi `SCHEDULER_BACKFILL_DAYS` > 14                                    |
 
 Nhịp đi theo **tuổi của ngày**, không theo queue: T-0 mỗi 15 phút, T-1 mỗi giờ, T-2 tới T-7 mỗi 4 giờ (Cohort Adjust
 T-1 tới T-7 mỗi giờ), T-8 tới T-14 mỗi 4 giờ ([ADR 0017](adr/0017-pull-cadence-by-day-age-and-adjust-app-groups.md)).

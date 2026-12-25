@@ -1,9 +1,10 @@
-import { hotAgesAt, planTierJobs, tierCarriesCountry } from "./tiers";
+import { hotAgesAt, planTierJobs, tierCarriesCountry, todayCountryJobs } from "./tiers";
 import { pullJobDataSchema } from "../runtime/pull-processor";
 import { account } from "./testing/fixtures";
 
 const meta = account("meta", "101");
 const google = account("google", "202");
+const tiktok = account("tiktok", "303");
 const today = "2026-12-13";
 
 describe("planTierJobs", () => {
@@ -93,10 +94,11 @@ describe("planTierJobs", () => {
     }
   });
 
-  it("adds the same days by country for a platform that has that pull, when asked to", () => {
-    const hot = planTierJobs("delivery-hot", [meta, google], today, { country: true });
+  it("adds the same days by country for every platform, when asked to", () => {
+    const hot = planTierJobs("delivery-hot", [meta, google, tiktok], today, { country: true });
     const country = hot.filter((job) => job.data.kind === "delivery_country");
-    expect(country).toHaveLength(7);
+    expect(country).toHaveLength(21);
+    expect(country.slice(0, 3).map((job) => job.data.platform)).toEqual(["meta", "google", "tiktok"]);
     expect(country[0]?.data).toEqual({
       platform: "meta",
       accountId: "101",
@@ -130,6 +132,26 @@ describe("delivery-today", () => {
     const jobs = planTierJobs("delivery-today", [meta, google], today, { country: true, ages: [0] });
     expect(new Set(jobs.map((job) => job.data.date))).toEqual(new Set([today]));
     expect(new Set(jobs.map((job) => job.queue))).toEqual(new Set(["delivery-today"]));
+  });
+
+  it("holds no by-country pull of Google or TikTok, which would stand in the way of today's totals", () => {
+    const jobs = planTierJobs("delivery-today", [meta, google, tiktok], today, { country: true, ages: [0] });
+    expect(jobs.map((job) => [job.data.platform, job.data.kind])).toEqual([
+      ["meta", "delivery"],
+      ["google", "delivery"],
+      ["tiktok", "delivery"],
+      ["meta", "delivery_country"],
+    ]);
+  });
+
+  it("leaves today by country of Google and TikTok to delivery-hot, behind every delivery day", () => {
+    const jobs = todayCountryJobs([meta, google, tiktok], today);
+    expect(jobs.map((job) => [job.queue, job.data.platform, job.data.kind, job.data.date])).toEqual([
+      ["delivery-hot", "google", "delivery_country", today],
+      ["delivery-hot", "tiktok", "delivery_country", today],
+    ]);
+    const delivery = planTierJobs("delivery-hot", [google], today).map((job) => job.priority ?? 0);
+    expect(jobs.every((job) => (job.priority ?? 0) > Math.max(...delivery))).toBe(true);
   });
 });
 

@@ -193,7 +193,7 @@ describe("CampaignDrawer", () => {
     await mountApp(`/campaigns?campaign=${WINNER_ID}`);
     const drawer = await screen.findByRole("dialog", { name: WINNER_NAME });
     const top = await within(drawer).findByRole("table", { name: "5 quốc gia Spend cao nhất" });
-    expect(within(drawer).getByRole("note")).toHaveTextContent("Meta chưa gửi đủ Spend theo quốc gia");
+    expect(within(drawer).getByRole("note")).toHaveTextContent("Chưa kéo đủ Spend theo quốc gia");
     const first = within(top).getAllByRole("row")[1] as HTMLElement;
     expect(first).not.toHaveTextContent("$");
     expect(first).not.toHaveTextContent("%");

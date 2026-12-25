@@ -72,7 +72,7 @@ async fn pool(url: &str, max_connections: u32) -> Result<PgPool, String> {
         .map_err(|err| format!("cannot connect to Postgres: {err}"))
 }
 
-// Every source the pullers publish: delivery and structure of each Ad Platform, Meta by country, the Adjust kinds.
+// Every source the pullers publish: delivery, by-country delivery and structure of each Ad Platform, the Adjust kinds.
 fn ingest_normalizers() -> NormalizerRegistry {
     let mut normalizers = NormalizerRegistry::new();
     register_ad_platform_normalizers(&mut normalizers);
@@ -195,7 +195,12 @@ mod tests {
         ] {
             assert!(registry.get("adjust", kind).is_some(), "adjust {kind}");
         }
-        assert!(registry.get("meta", IngestRawKind::DeliveryCountry).is_some());
+        for platform in ["meta", "google", "tiktok"] {
+            assert!(
+                registry.get(platform, IngestRawKind::DeliveryCountry).is_some(),
+                "{platform}"
+            );
+        }
     }
 
     #[tokio::test]

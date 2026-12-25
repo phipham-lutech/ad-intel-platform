@@ -1,3 +1,4 @@
+mod country;
 mod delivery;
 mod structure;
 #[cfg(test)]
@@ -20,6 +21,15 @@ pub struct TiktokDeliveryNormalizer;
 impl Normalizer for TiktokDeliveryNormalizer {
     fn normalize(&self, input: &NormalizeInput<'_>) -> Result<Vec<SourceRow>, NormalizeError> {
         delivery::delivery_rows(input)
+    }
+}
+
+// kind delivery_country: one row per Campaign, country and Ad Account calendar day.
+pub struct TiktokDeliveryCountryNormalizer;
+
+impl Normalizer for TiktokDeliveryCountryNormalizer {
+    fn normalize(&self, input: &NormalizeInput<'_>) -> Result<Vec<SourceRow>, NormalizeError> {
+        country::country_rows(input)
     }
 }
 

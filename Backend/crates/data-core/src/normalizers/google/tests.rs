@@ -2,9 +2,9 @@ use contracts::ingest_raw_v1::IngestRawKind;
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
 
-use super::{GoogleDeliveryNormalizer, GoogleStructureNormalizer};
+use super::{GoogleDeliveryCountryNormalizer, GoogleDeliveryNormalizer, GoogleStructureNormalizer};
 use crate::ingest::normalizer::NormalizeError;
-use crate::ingest::rows::{Os, SourceDeliveryRow, SourceTime};
+use crate::ingest::rows::{Os, SourceCountryDeliveryRow, SourceDeliveryRow, SourceRow, SourceTime};
 use crate::ingest::structure::{MediaKind, SourceStructure};
 use crate::normalizers::testing::{deliveries, hour, run, structure};
 
@@ -376,4 +376,99 @@ fn an_empty_structure_gives_no_row_and_missing_ids_are_errors() {
     assert_eq!(error.detail, "google ad 0 has no adGroupAd.ad.id");
     let error = structure_of(json!({"assets": [asset_row("1", json!({"type": "IMAGE"}))]})).unwrap_err();
     assert_eq!(error.detail, "google ad asset 0 has no asset.id");
+}
+
+fn by_country(rows: Vec<Value>, countries: Value) -> Result<Vec<SourceCountryDeliveryRow>, NormalizeError> {
+    let payload = json!({"results": rows, "countries": countries});
+    let rows = run(
+        &GoogleDeliveryCountryNormalizer,
+        "google",
+        IngestRawKind::DeliveryCountry,
+        false,
+        &payload,
+    )?;
+    Ok(rows
+        .into_iter()
+        .map(|row| match row {
+            SourceRow::CountryDelivery(row) => row,
+            other => panic!("expected a country delivery row, got {other:?}"),
+        })
+        .collect())
+}
+
+fn country_row(campaign: &str, criterion: Option<&str>, targeting: bool, micros: &str) -> Value {
+    let mut view = json!({"targetingLocation": targeting});
+    if let Some(id) = criterion {
+        view["countryCriterionId"] = json!(id);
+    }
+    json!({
+        "campaign": {"id": campaign},
+        "userLocationView": view,
+        "segments": {"date": "2026-12-12"},
+        "metrics": {"costMicros": micros, "impressions": "10", "clicks": "2"}
+    })
+}
+
+#[test]
+fn a_country_row_goes_to_the_unallocated_ad_of_its_campaign() {
+    let rows = by_country(
+        vec![country_row("7", Some("2410"), true, "250062813")],
+        json!({"2410": "KR"}),
+    )
+    .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].country_code, "KR");
+    let delivery = &rows[0].delivery;
+    assert_eq!(delivery.ad_external_id, "unallocated:7");
+    assert_eq!(delivery.campaign_external_id, "7");
+    assert_eq!(
+        delivery.time,
+        SourceTime::Day {
+            date: "2026-12-12".parse().unwrap()
+        }
+    );
+    assert_eq!(delivery.spend, dec("250.062813"));
+    assert_eq!(delivery.currency.as_deref(), Some("USD"));
+    assert_eq!((delivery.impressions, delivery.link_clicks), (10, 2));
+}
+
+#[test]
+fn targeted_and_untargeted_rows_of_one_country_add_up_per_campaign() {
+    let rows = by_country(
+        vec![
+            country_row("7", Some("2410"), false, "1000000"),
+            country_row("7", Some("2410"), true, "2500000"),
+            country_row("8", Some("2410"), true, "4000000"),
+        ],
+        json!({"2410": "KR"}),
+    )
+    .unwrap();
+    let totals: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            let delivery = &row.delivery;
+            (
+                delivery.campaign_external_id.as_str(),
+                delivery.spend,
+                delivery.impressions,
+                delivery.all_clicks,
+            )
+        })
+        .collect();
+    assert_eq!(totals, [("7", dec("3.5"), 20, 4), ("8", dec("4"), 10, 2)]);
+}
+
+#[test]
+fn a_country_google_does_not_name_is_the_unknown_country() {
+    let rows = by_country(
+        vec![
+            country_row("7", Some("2999"), true, "1000000"),
+            country_row("7", None, true, "2000000"),
+        ],
+        json!({}),
+    )
+    .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].country_code, "ZZ");
+    assert_eq!(rows[0].delivery.spend, dec("3"));
 }

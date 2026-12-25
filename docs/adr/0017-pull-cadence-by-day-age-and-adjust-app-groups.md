@@ -135,7 +135,14 @@ biết nó thuộc app nào, nên có thể đọc một nhóm app trong một c
     - Đo ngày 2026-12-24 trên 285 app, 8 call song song: T-0 lúc 09:21 hết 36 call trong 38 giây (trung vị 2.7 giây, lâu
       nhất 37.6 giây); trọn ngày T-1 hết 45 giây (trung vị 3.6 giây, lâu nhất 45.1 giây). Không call nào lỗi, nhưng call
       lâu nhất đã gần timeout 60 giây; quá timeout thì job retry.
-    - Tính theo DB local, thêm 1,440 call Meta và 3,456 call Adjust mỗi ngày. Google và TikTok chưa có pull by-country.
+    - Tính theo DB local, thêm 1,440 call Meta và 3,456 call Adjust mỗi ngày.
+    - **Google và TikTok (bổ sung 2026-12-25).** Hai nền tảng này có pull by-country ở cấp Campaign, cùng nhịp với Meta cho
+      T-1…T-14 và backfill. Riêng T-0 đi `delivery-hot` mỗi giờ, sau mọi pull delivery của tick, chứ không vào
+      `delivery-today`: danh sách job của `delivery-today` không đổi, và phần token để dành ở mục 11 vẫn thuộc về nó. Đổi
+      lại, Spend theo quốc gia của hôm nay chậm hơn tổng tối đa khoảng 1 giờ. Google đọc `user_location_view` (nơi người
+      dùng ở), TikTok đọc báo cáo `AUCTION_CAMPAIGN` thêm dimension `country_code`. Đo ngày 2026-12-25 trên 6 account
+      Google và 2 account TikTok: tổng các nước khớp tổng Campaign, Google lệch nhiều nhất 325 micros và 6 impression.
+      Không nơi nào đọc by-country theo Ad, nên dòng được ghi vào Ad `unallocated:<campaign id>`.
 
 11. **Token để dành cho `delivery-today` (bổ sung 2026-12-24).** Bốn queue delivery và structure dùng chung một token
     bucket cho mỗi Ad Account, mà priority của BullMQ chỉ có tác dụng trong một queue. `delivery-hot`,

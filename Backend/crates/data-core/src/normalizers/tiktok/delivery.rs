@@ -25,6 +25,15 @@ pub(super) fn delivery_rows(input: &NormalizeInput<'_>) -> Result<Vec<SourceRow>
 
 // The currency of the row, else the one of the Ad Account the payload belongs to (TikTok bills one per advertiser).
 fn read_row(row: &Row<'_>, account_currency: Option<&str>) -> Result<SourceDeliveryRow, NormalizeError> {
+    read_row_of(row, row.text(&["dimensions.ad_id", "metrics.ad_id"])?, account_currency)
+}
+
+// The same fields for a row that names no ad: the caller says which ad it goes to.
+pub(super) fn read_row_of(
+    row: &Row<'_>,
+    ad_external_id: String,
+    account_currency: Option<&str>,
+) -> Result<SourceDeliveryRow, NormalizeError> {
     let campaign_external_id = row.text(&["metrics.campaign_id", "dimensions.campaign_id"])?;
     // The puller leaves such ads out and keeps their Spend on the unallocated row of the real Campaign. Stored here,
     // that Spend would be counted twice, under a Campaign that does not exist.
@@ -34,7 +43,7 @@ fn read_row(row: &Row<'_>, account_currency: Option<&str>) -> Result<SourceDeliv
     let link_clicks = row.count(&["metrics.clicks"])?;
     Ok(SourceDeliveryRow {
         time: time_of(row)?,
-        ad_external_id: row.text(&["dimensions.ad_id", "metrics.ad_id"])?,
+        ad_external_id,
         campaign_external_id,
         os: None,
         spend: row.decimal(&["metrics.spend"])?,

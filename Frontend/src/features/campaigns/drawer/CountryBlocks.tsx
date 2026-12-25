@@ -53,8 +53,8 @@ function CountryEmpty() {
   );
 }
 
-// Meta answers by country once a day, apart from the hourly Delivery: until a day of the range is in, its Spend and
-// every figure divided by it wait, while Adjust's Installs and revenue already show.
+// The platforms answer by country in a pull of its own, apart from the hourly Delivery: until a day of the range is in,
+// its Spend and every figure divided by it wait, while Adjust's Installs and revenue already show.
 function SpendPendingNote({ report }: { report: CountryReport }) {
   const { t } = useTranslation("campaigns");
   if (!report.totals.spend.pending) return null;

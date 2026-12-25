@@ -1,4 +1,11 @@
-import { COUNTRY_PLATFORMS, deliveryCountryJob, deliveryJob, structureJob, type PullJobSpec } from "./pull-jobs";
+import {
+  COUNTRY_ON_TODAY_QUEUE,
+  COUNTRY_PLATFORMS,
+  deliveryCountryJob,
+  deliveryJob,
+  structureJob,
+  type PullJobSpec,
+} from "./pull-jobs";
 import { shiftDate } from "./reporting-time";
 import { HOT_MAX_AGE_DAYS, STABILIZATION_MAX_AGE_DAYS } from "../runtime/lookback";
 import { opensWindow } from "../runtime/scheduled-at";
@@ -13,8 +20,8 @@ const FOUR_HOURS_MS = 4 * HOUR_MS;
 // hours falls in the first hour of them.
 export const HOT_TICK_MS = HOUR_MS;
 
-// Every delivery tick also pulls its days by country, today's included: one short call per Ad Account, queued after all
-// the delivery pulls of the tick.
+// Every delivery tick also pulls its days by country, queued after all the delivery pulls of the tick. On
+// delivery-today that is only the platforms of COUNTRY_ON_TODAY_QUEUE; todayCountryJobs has the rest.
 export function tierCarriesCountry(queue: TierQueue): boolean {
   return queue !== "structure-sync";
 }
@@ -72,13 +79,29 @@ export function planTierJobs(
       jobs.push({ ...deliveryJob(queue, tier, account, date), priority: age - from + 1 });
     }
   }
+  const withCountry = queue === "delivery-today" ? COUNTRY_ON_TODAY_QUEUE : COUNTRY_PLATFORMS;
   for (const age of options.country === true ? ages : []) {
     const date = shiftDate(today, -age);
     for (const account of accounts) {
-      if (COUNTRY_PLATFORMS.has(account.platform)) {
+      if (withCountry.has(account.platform)) {
         jobs.push({ ...deliveryCountryJob(queue, tier, account, date), priority: span + age - from + 1 });
       }
     }
   }
   return jobs;
+}
+
+// After every delivery day of the tick (T-1 to T-7), level with yesterday by country.
+export const TODAY_COUNTRY_PRIORITY = HOT_MAX_AGE_DAYS + 1;
+
+// Today by country for the platforms that keep it off delivery-today. delivery-hot leaves part of every platform quota
+// to today's totals, so this pull waits for them and never the other way round.
+export function todayCountryJobs(
+  accounts: readonly TrackedAccount[],
+  today: string,
+  priority: number = TODAY_COUNTRY_PRIORITY,
+): PullJobSpec[] {
+  return accounts
+    .filter(({ platform }) => COUNTRY_PLATFORMS.has(platform) && !COUNTRY_ON_TODAY_QUEUE.has(platform))
+    .map((account) => ({ ...deliveryCountryJob("delivery-hot", "hot", account, today), priority }));
 }

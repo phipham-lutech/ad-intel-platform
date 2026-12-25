@@ -1,13 +1,21 @@
 import { TiktokPlatformError, type FetchLike } from "@adintel/platform-clients";
 import { UnrecoverableError } from "bullmq";
 
+import { collectCountryDelivery } from "./country";
 import { DEFAULT_MAX_ROWS_PER_PAYLOAD, collectDelivery, type DeliveryBatch } from "./delivery";
 import { createReader } from "./reader";
 import { withReadRetry, type RetrySleep } from "./retry";
 import { collectStructureSnapshot } from "./structure";
 import { DEFAULT_MAX_STRUCTURE_BYTES, structurePayloads } from "./structure-payloads";
-import { granularityOf, planOf, type PullPlan } from "./tiers";
-import { completedReportingHours, daysBetween, isCalendarDate, isKnownTimezone, reportingDateOf } from "./time";
+import { granularityOf, planOf, type PullPlan, type TiktokKind } from "./tiers";
+import {
+  completedReportingHours,
+  daysBetween,
+  isCalendarDate,
+  isKnownTimezone,
+  localDateOf,
+  reportingDateOf,
+} from "./time";
 
 import type { CredentialRegistry, TiktokAccount, TiktokAccountDirectory, TiktokRead, WatermarkStore } from "./ports";
 import type { IngestInput, IngestResult } from "../../runtime/ingest-pipeline";
@@ -27,7 +35,7 @@ export interface TiktokPullerDeps {
 }
 
 export type TiktokPullResult =
-  | { status: "ingested"; kind: "delivery" | "structure"; published: number; unchanged: number; rows: number }
+  | { status: "ingested"; kind: TiktokKind; published: number; unchanged: number; rows: number }
   | { status: "skipped"; reason: "account-not-tracked" | "credential-inactive" | "nothing-to-pull" }
   | { status: "stopped"; reason: "credential-rejected" };
 
@@ -38,7 +46,7 @@ function countOf(results: readonly IngestResult[], status: IngestResult["status"
   return results.filter((result) => result.status === status).length;
 }
 
-function summarize(kind: "delivery" | "structure", results: IngestResult[], rows: number): TiktokPullResult {
+function summarize(kind: TiktokKind, results: IngestResult[], rows: number): TiktokPullResult {
   return {
     status: "ingested",
     kind,
@@ -93,9 +101,11 @@ export function createTiktokPullHandler(deps: TiktokPullerDeps): PullHandler<Tik
     );
 
     try {
-      return plan.kind === "structure"
-        ? await pullStructure(deps, data, context, read)
-        : await pullDelivery({ deps, data, context, read, plan, account, now: clock(), maxRows });
+      if (plan.kind === "structure") {
+        return await pullStructure(deps, data, context, read);
+      }
+      const pull: DeliveryPull = { deps, data, context, read, plan, account, now: clock(), maxRows };
+      return plan.kind === "delivery_country" ? await pullCountry(pull) : await pullDelivery(pull);
     } catch (error) {
       if (error instanceof TiktokPlatformError && CREDENTIAL_REASONS.has(error.reason)) {
         await deps.credentials.markError(credentialId, error.reason);
@@ -204,4 +214,38 @@ async function pullDelivery(pull: DeliveryPull): Promise<TiktokPullResult> {
     results,
     batches.reduce((total, batch) => total + batch.rowCount, 0),
   );
+}
+
+// One row per campaign, country and Ad Account calendar day; its watermark sits on hour 0 as that of a daily pull.
+async function pullCountry(pull: DeliveryPull): Promise<TiktokPullResult> {
+  const { deps, data, context, account, now } = pull;
+  // West of UTC+7 the Reporting Date starts before the Ad Account's own day does: TikTok has nothing for it yet, and an
+  // empty answer would be stored as a finished day without Spend.
+  if (data.date > localDateOf(account.timezone, now.getTime())) {
+    return { status: "skipped", reason: "nothing-to-pull" };
+  }
+  await deps.watermarks.markPending({
+    source: "tiktok",
+    accountId: data.accountId,
+    reportingDate: data.date,
+    kind: "delivery_country",
+    hours: [0],
+    hourlyUnavailable: false,
+  });
+  const { payload, rowCount } = await collectCountryDelivery(pull.read, {
+    advertiserId: data.accountId,
+    timezone: account.timezone,
+    reportingDate: data.date,
+  });
+  const result = await context.ingest({
+    source: "tiktok",
+    accountId: data.accountId,
+    kind: "delivery_country",
+    reportingDate: data.date,
+    hours: [],
+    hourlyUnavailable: false,
+    fxProvisional: false,
+    payload,
+  });
+  return summarize("delivery_country", [result], rowCount);
 }
