@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { createIntegrationHarness } from "../admin/testing/integration-harness";
+import { DATABASE_HOOK_TIMEOUT_MS } from "../auth/testing/database-test-lock";
 
 import type { IntegrationHarness, Session } from "../admin/testing/integration-harness";
 
@@ -21,7 +22,7 @@ suite("API keys against real Postgres and Redis", () => {
     h = harness;
     adminId = await h.addUser("admin", "admin");
     admin = await h.login("admin");
-  });
+  }, DATABASE_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
     await h.close();

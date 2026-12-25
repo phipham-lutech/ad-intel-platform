@@ -1,4 +1,5 @@
 import { createIntegrationHarness } from "./testing/integration-harness";
+import { DATABASE_HOOK_TIMEOUT_MS } from "../auth/testing/database-test-lock";
 
 import type { IntegrationHarness, Session } from "./testing/integration-harness";
 
@@ -39,7 +40,7 @@ suite("admin API against real Postgres and Redis", () => {
     viewerId = await h.addUser("viewer", "viewer");
     admin = await h.login("admin");
     viewer = await h.login("viewer");
-  });
+  }, DATABASE_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
     await h.pool.query("DELETE FROM user_app_scope WHERE app_id = $1", [appId]);
