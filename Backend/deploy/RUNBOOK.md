@@ -129,12 +129,11 @@ image từ code hiện tại; data-core được tạo lại không mở cổng 
 
 ## Development — Toàn bộ stack trên Docker local
 
-`deploy/compose.local.yml` dựng đúng các image production (cùng Dockerfile) trên máy dev, không cần file env, không cần
-R2 hay tên miền. Khác production ở các điểm: Caddy phục vụ HTTP thuần ở `127.0.0.1`, cookie không gắn cờ
-`Secure`, dùng R2
-thật, không có service `backup`, Redis không đặt mật khẩu, và mọi khóa mã hóa có giá trị mặc định chỉ dùng cho local.
-Project Compose là `adintel-local`, nên không đụng tới `Backend/docker-compose.yml` (chỉ Postgres và Redis cho
-`pnpm dev`) hay stack diễn tập.
+`deploy/compose.local.yml` dựng đúng các image production (cùng Dockerfile) trên máy dev, không cần tên miền. Bắt buộc
+có `Backend/.env` với các biến `R2_*` (bucket R2 thật, tạo sẵn); các biến khác đều có giá trị mặc định. Khác production
+ở các điểm: Caddy phục vụ HTTP thuần ở `127.0.0.1`, cookie không gắn cờ `Secure`, không có service `backup`, Redis không
+đặt mật khẩu, và mọi khóa mã hóa có giá trị mặc định chỉ dùng cho local. Project Compose là `adintel-local`, nên không
+đụng tới `Backend/docker-compose.yml` (project `adintel-dev`, chỉ Postgres và Redis cho `pnpm dev`) hay stack diễn tập.
 
 ```bash
 cd Backend/deploy

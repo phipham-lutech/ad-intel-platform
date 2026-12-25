@@ -1,8 +1,9 @@
 name: adintel-local
 
 # The whole product on one machine: Postgres, Redis, migrations, api, workers, data-core, the
-# web image and a plain-http edge on http://localhost:8080. Every value has a local default, so it starts with no env
-# file: `bash scripts/local.sh up`. These defaults are for this machine only; production uses compose.prod.yml.
+# web image and a plain-http edge on http://localhost:8080. Start it with `bash scripts/local.sh up`. The R2_* values
+# have no default and must be set in Backend/.env; every other value has a local default. These defaults are for
+# this machine only; production uses compose.prod.yml.
 
 x-logging: &logging
   driver: json-file

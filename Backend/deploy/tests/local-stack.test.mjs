@@ -11,6 +11,7 @@ import { parse } from "yaml";
 const deployDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path) => readFileSync(path, "utf8");
 const local = parse(read(join(deployDir, "compose.local.yml")), { merge: true });
+const infra = parse(read(join(deployDir, "../docker-compose.yml")));
 const prod = parse(read(join(deployDir, "compose.prod.yml")), { merge: true });
 const prodEnvExample = read(join(deployDir, "../.env.example"));
 
@@ -25,6 +26,18 @@ function localScript(args, env = {}) {
     env: { PATH: process.env.PATH, LOCAL_DRY_RUN: "1", ENV_FILE: "/nonexistent/.env.local", ...env },
   });
 }
+
+describe("docker-compose.yml", () => {
+  it("has its own project name, so it never shares volumes with another stack", () => {
+    assert.ok(![local.name, prod.name].includes(infra.name), infra.name);
+  });
+
+  it("publishes its ports on localhost only", () => {
+    for (const [name, service] of Object.entries(infra.services)) {
+      for (const port of service.ports ?? []) assert.match(port, /^127\.0\.0\.1:/, `${name} ${port}`);
+    }
+  });
+});
 
 describe("compose.local.yml", () => {
   it("runs the same application services as production, against the real R2 bucket", () => {
