@@ -73,6 +73,19 @@ function resolveHandler<R>(handlers: PullHandler<R> | PlatformPullHandlers<R>, p
   return handler;
 }
 
+export interface PutOffPull {
+  platform: string;
+  accountId: string;
+  date: string;
+  kind: string;
+  until: Date;
+}
+
+// Told when a pull waits for a rate limit, the platform's or our own bucket for it. It must not reject.
+export interface RateLimitListener {
+  putOff(pull: PutOffPull): Promise<void>;
+}
+
 export interface PullProcessorDeps {
   lock: PullLock;
   limiter: TokenBucketLimiter;
@@ -81,6 +94,7 @@ export interface PullProcessorDeps {
   maxBucketWaitMs?: number;
   bucketReserveRatio?: number;
   backlog?: { gate: BacklogGate; now?: () => number };
+  rateLimited?: RateLimitListener;
   random?: () => number;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
@@ -195,8 +209,18 @@ export function createPullProcessor<R>(
         await deps.limiter.block(data.platform, data.accountId, error.retryAfterMs);
       }
       const delayMs = Math.ceil(error.retryAfterMs * (1 + DELAY_JITTER_RATIO * random()));
+      const until = Date.now() + delayMs;
       await job.updateData({ ...data, rateLimitDelays: delays });
-      await job.moveToDelayed(Date.now() + delayMs, token);
+      if (error.origin !== "lock") {
+        await deps.rateLimited?.putOff({
+          platform: data.platform,
+          accountId: data.accountId,
+          date: data.date,
+          kind: data.kind,
+          until: new Date(until),
+        });
+      }
+      await job.moveToDelayed(until, token);
       throw new DelayedError();
     }
   };

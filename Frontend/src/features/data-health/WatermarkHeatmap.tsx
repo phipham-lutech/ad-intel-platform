@@ -51,6 +51,7 @@ function Legend() {
 
 function HeatmapBody({ heatmap }: { heatmap: Heatmap }) {
   const { t } = useTranslation("data-health");
+  const { t: tc } = useTranslation("components");
   const columns = `repeat(${String(heatmap.slots.length)}, minmax(10px, 1fr))`;
   return (
     <div className="relative overflow-x-auto">
@@ -129,6 +130,14 @@ function HeatmapBody({ heatmap }: { heatmap: Heatmap }) {
                     );
                   })}
                 </div>
+                {row.retryTime === null ? null : (
+                  <p className="mt-1 mb-0.5 text-caption text-foreground-muted">
+                    {t("heatmap.rateLimited", {
+                      platform: tc(`filters.${row.account.platform}`, { defaultValue: row.account.platform }),
+                      time: row.retryTime,
+                    })}
+                  </p>
+                )}
               </td>
               <td className="num w-28 py-[3px] pl-3 text-right text-label font-normal whitespace-nowrap">
                 {row.issues > 0 ? (

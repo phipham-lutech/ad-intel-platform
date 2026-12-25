@@ -3,7 +3,13 @@ import { DeadLetterQueue } from "./dead-letter";
 import { IngestPipeline } from "./ingest-pipeline";
 import { IngestPublisher } from "./ingest-publisher";
 import { PullLock, pullLockKey } from "./pull-lock";
-import { RateLimitedError, createPullProcessor, type PullHandler, type PullOutcome } from "./pull-processor";
+import {
+  RateLimitedError,
+  createPullProcessor,
+  type PullHandler,
+  type PullOutcome,
+  type PutOffPull,
+} from "./pull-processor";
 import { QueueRegistry, type QueueName } from "./queue-registry";
 import { RawStore } from "./raw-store";
 import { MemoryDigestIndex, MemoryObjectStore } from "./testing/memory-stores";
@@ -54,6 +60,7 @@ describeRedis("pull processor on BullMQ", () => {
     maxBucketWaitMs?: number;
     bucketReserveRatio?: number;
     backlog?: BacklogGate;
+    putOff?: (pull: PutOffPull) => Promise<void>;
   }
 
   function start<R>(handler: PullHandler<R>, options: StartOptions = {}) {
@@ -65,6 +72,7 @@ describeRedis("pull processor on BullMQ", () => {
         ingest,
         random: () => 0,
         ...(options.backlog === undefined ? {} : { backlog: { gate: options.backlog, now: () => HOT_NOW } }),
+        ...(options.putOff === undefined ? {} : { rateLimited: { putOff: options.putOff } }),
         ...(options.maxRateLimitDelays === undefined ? {} : { maxRateLimitDelays: options.maxRateLimitDelays }),
         ...(options.maxBucketWaitMs === undefined ? {} : { maxBucketWaitMs: options.maxBucketWaitMs }),
         ...(options.bucketReserveRatio === undefined ? {} : { bucketReserveRatio: options.bucketReserveRatio }),
@@ -148,6 +156,32 @@ describeRedis("pull processor on BullMQ", () => {
     expect(calls).toBe(8);
     expect(await done?.getState()).toBe("completed");
     expect(await deadLetters.queue.getJobCounts("waiting")).toEqual({ waiting: 0 });
+  });
+
+  it("reports until when a rate limited pull waits, but not a wait for its own lock", async () => {
+    const waits: PutOffPull[] = [];
+    const putOff = (pull: PutOffPull): Promise<void> => {
+      waits.push(pull);
+      return Promise.resolve();
+    };
+    const origins = ["platform", "bucket", "lock"] as const;
+    let calls = 0;
+    start(
+      () => {
+        const origin = origins[calls];
+        calls += 1;
+        return origin === undefined ? Promise.resolve("ok") : Promise.reject(new RateLimitedError(50, origin));
+      },
+      { putOff },
+    );
+    const account = uniqueName("act");
+    const before = Date.now();
+    await registry.queue(QUEUE).add("pull", data(account));
+    await settle(1);
+    expect(calls).toBe(4);
+    expect(waits).toHaveLength(2);
+    expect(waits[0]).toMatchObject({ platform: "meta", accountId: account, date: "2026-12-12", kind: "delivery" });
+    expect(waits[0]?.until.getTime()).toBeGreaterThanOrEqual(before + 50);
   });
 
   it("puts the account on cooldown after a platform 429 so other jobs of it wait", async () => {

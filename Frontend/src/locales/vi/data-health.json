@@ -92,6 +92,7 @@
     "legendLabel": "Chú giải trạng thái Watermark",
     "cell": "{{date}} {{hour}}:00 · {{status}}",
     "issues": "{{count}} giờ cần chú ý",
+    "rateLimited": "Tự thử lại lúc {{time}}: {{platform}} giới hạn tần suất",
     "emptyTitle": "Chưa có Ad Account được theo dõi",
     "emptyDescription": "Kết nối và bật theo dõi Ad Account để xem Watermark",
     "status": {
@@ -154,6 +155,7 @@
       "today": "Đã nhận lệnh đồng bộ: chỉ kéo lại số hôm nay. Bắt đầu trong khoảng 1 phút"
     },
     "alreadyQueued": "Đã có lệnh đồng bộ đang chờ chạy. Nếu cần lệnh khác, bấm lại sau khoảng 1 phút",
+    "rateLimited": "{{count}} Ad Account đang bị giới hạn tần suất nên số về chậm hơn, tự thử lại chậm nhất lúc {{time}}",
     "failed": "Không đồng bộ được: {{reason}}",
     "errors": {
       "PERMISSION_DENIED": "tài khoản chưa có quyền chạy bù, nhờ admin cấp trong Cài đặt"

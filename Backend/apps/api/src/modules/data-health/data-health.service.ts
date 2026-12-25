@@ -45,6 +45,7 @@ export interface FreshnessView {
   latest_ok_date: string | null;
   latest_ok_hour: number | null;
   last_synced_at: string | null;
+  rate_limited_until: string | null;
 }
 
 export interface HoldView {
@@ -104,6 +105,7 @@ function toFreshness(record: FreshnessRecord): FreshnessView {
     latest_ok_date: record.latestOkDate,
     latest_ok_hour: record.latestOkHour,
     last_synced_at: record.lastSyncedAt === null ? null : record.lastSyncedAt.toISOString(),
+    rate_limited_until: record.rateLimitedUntil === null ? null : record.rateLimitedUntil.toISOString(),
   };
 }
 

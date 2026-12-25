@@ -120,6 +120,7 @@ const freshnessAt = (now: number): Schemas["Freshness"][] => {
       latest_ok_date: slot?.reporting_date ?? null,
       latest_ok_hour: slot?.reporting_hour ?? null,
       last_synced_at: syncMinutesAgo === null ? null : isoAt(now, syncMinutesAgo),
+      rate_limited_until: account.id === META_VN.id ? isoAt(now, -8) : null,
     };
   };
   return [

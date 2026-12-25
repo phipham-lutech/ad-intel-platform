@@ -3906,6 +3906,7 @@ paths:
                     latest_ok_date: 2026-12-18
                     latest_ok_hour: 23
                     last_synced_at: null
+                    rate_limited_until: null
                 next_cursor: null
         default:
           description: "Error: { code, params }"
@@ -8467,6 +8468,12 @@ components:
             - "null"
           format: date-time
           example: null
+        rate_limited_until:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
       required:
         - platform
         - ad_account_id
@@ -8474,6 +8481,7 @@ components:
         - latest_ok_date
         - latest_ok_hour
         - last_synced_at
+        - rate_limited_until
     FreshnessPage:
       type: object
       properties:

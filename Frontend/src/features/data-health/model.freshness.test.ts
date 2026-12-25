@@ -7,6 +7,8 @@ import {
   freshnessStateOf,
   needsAttention,
   sortFreshnessRows,
+  formatRetryTime,
+  rateLimitWaits,
   summarizeFreshness,
 } from "./model";
 
@@ -23,7 +25,23 @@ const item = (overrides: Partial<Schemas["Freshness"]>): Schemas["Freshness"] =>
   latest_ok_date: "2026-12-19",
   latest_ok_hour: 8,
   last_synced_at: new Date(NOW - 30 * 60_000).toISOString(),
+  rate_limited_until: null,
   ...overrides,
+});
+
+describe("rate limit waits", () => {
+  const until = (minutes: number): string => new Date(NOW + minutes * 60_000).toISOString();
+
+  it("counts the Ad Accounts still waiting and keeps the latest time", () => {
+    const items = [5, 12, -1].map((minutes) => item({ rate_limited_until: until(minutes) }));
+    expect(rateLimitWaits([...items, item({})], NOW)).toEqual({ accounts: 2, retryTime: "10:12" });
+    expect(rateLimitWaits([item({}), item({ rate_limited_until: until(-1) })], NOW)).toBeNull();
+  });
+
+  it("adds the date only when the retry is on another day", () => {
+    expect(formatRetryTime(NOW + 12 * 60_000, NOW)).toBe("10:12");
+    expect(formatRetryTime(NOW + 15 * HOUR, NOW)).toBe("01:00 20/12");
+  });
 });
 
 describe("freshnessStateOf", () => {

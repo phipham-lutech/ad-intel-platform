@@ -29,6 +29,7 @@ const synced = (lastSyncedAt: string | null): Schemas["Freshness"] => ({
   latest_ok_date: "2026-12-19",
   latest_ok_hour: 7,
   last_synced_at: lastSyncedAt,
+  rate_limited_until: null,
 });
 
 // Status of 07:00, 08:00, 09:00 and the running hour 10:00.
@@ -53,6 +54,20 @@ describe("buildHeatmap sync times", () => {
   it("leaves an hour that has just ended alone until the grace is over", () => {
     expect(lastHours([synced(at("09:50"))], "10:19")).toEqual(["ok", "ok", "ok", "ok"]);
     expect(lastHours([synced(at("09:50"))], "10:20")).toEqual(["ok", "ok", "pending", "ok"]);
+  });
+
+  it("says until when a row with missing hours waits for the rate limit", () => {
+    const retryOf = (syncedAt: string, until: string) =>
+      buildHeatmap({
+        accounts: [ACCOUNT],
+        gaps: [],
+        holds: [],
+        freshness: [{ ...synced(at(syncedAt)), rate_limited_until: at(until) }],
+        now: new Date(at("10:30")),
+      }).rows[0]?.retryTime;
+    expect(retryOf("08:30", "10:41")).toBe("10:41");
+    expect(retryOf("08:30", "10:29")).toBeNull();
+    expect(retryOf("10:25", "10:41")).toBeNull();
   });
 
   it("treats an Ad Account that never synced as pending throughout", () => {

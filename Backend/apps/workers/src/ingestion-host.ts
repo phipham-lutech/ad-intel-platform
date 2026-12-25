@@ -43,6 +43,7 @@ import { createGooglePuller, sqlClientOf } from "./pullers/google";
 import { buildMetaPullHandler } from "./pullers/meta/wiring";
 import { createTiktokPuller, sqlClientOf as tiktokSqlClientOf } from "./pullers/tiktok";
 import { PgCheckedMarker } from "./runtime/pg-checked-marker";
+import { PgRateLimitMarker } from "./runtime/pg-rate-limit-marker";
 import { QUEUE_NAMES } from "./runtime/queue-registry";
 import { createWorkerRuntime, type WorkerRuntime } from "./runtime/worker-runtime";
 import { createSchedulerHost, type SchedulerHost, type SchedulerRuntime } from "./scheduler/host";
@@ -202,16 +203,19 @@ export function createIngestionHost(observability: WorkersObservability, source:
   }
   const cipher = new SecretCipher(key);
   const pool = new Pool({ connectionString: source.DATABASE_URL, max: 8 });
+  const jobLogger = observability.logger.child({ component: "jobs" });
   const runtime = createWorkerRuntime({
     source,
     observability,
     closeGraceMs: shutdownGraceMs(source),
     unchanged: new PgCheckedMarker(pool),
+    rateLimited: new PgRateLimitMarker(pool, (message, error) => {
+      jobLogger.warn({ err: error }, message);
+    }),
   });
   pool.on("error", (error) => {
     observability.logger.error({ err: error }, "postgres pool error");
   });
-  const jobLogger = observability.logger.child({ component: "jobs" });
   const scheduler = createSchedulerHost(runtime, {
     source,
     store: new PgSchedulerStore(pool),

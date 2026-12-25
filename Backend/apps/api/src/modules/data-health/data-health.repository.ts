@@ -62,6 +62,8 @@ export interface FreshnessRecord {
   readonly latestOkDate: string | null;
   readonly latestOkHour: number | null;
   readonly lastSyncedAt: Date | null;
+  // Set only while the delivery pulls wait for the rate limit of the platform.
+  readonly rateLimitedUntil: Date | null;
 }
 
 export interface AlertRecord {

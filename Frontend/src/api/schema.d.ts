@@ -2376,6 +2376,9 @@ export interface components {
       latest_ok_hour: number | null;
       // @example meta
       platform: string;
+      // Format: date-time
+      // @example null
+      rate_limited_until: string | null;
     };
     FreshnessPage: {
       items: components["schemas"]["Freshness"][];
@@ -7829,7 +7832,8 @@ export interface operations {
           //           "ad_account_name": "LT Games VN 01",
           //           "latest_ok_date": "2026-12-18",
           //           "latest_ok_hour": 23,
-          //           "last_synced_at": null
+          //           "last_synced_at": null,
+          //           "rate_limited_until": null
           //         }
           //       ],
           //       "next_cursor": null

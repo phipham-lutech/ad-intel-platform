@@ -107,6 +107,9 @@ export class Freshness {
 
   @dateTimeProperty(undefined, true)
   last_synced_at!: string | null;
+
+  @dateTimeProperty(undefined, true)
+  rate_limited_until!: string | null;
 }
 
 export const FreshnessPage = cursorPage(Freshness, "FreshnessPage");

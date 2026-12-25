@@ -24,6 +24,7 @@ import {
   buildHeatmap,
   countByKind,
   filterAlertsByPlatform,
+  rateLimitWaits,
 } from "./model";
 import { StatusStrip } from "./StatusStrip";
 import { SyncButtons } from "./SyncButtons";
@@ -123,7 +124,7 @@ export function DataHealthPage() {
           title={t("title")}
           meta={[t("window"), t("heatmapWindow"), ...(clock === null ? [] : [t("updated", { time: clock })])]}
         />
-        <SyncButtons />
+        <SyncButtons rateLimited={rateLimitWaits(freshnessList ?? [], updatedAt)} />
       </div>
       <StatusStrip
         counts={summary.data?.counts ?? null}

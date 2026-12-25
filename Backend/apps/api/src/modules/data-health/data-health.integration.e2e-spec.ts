@@ -158,6 +158,21 @@ suite("data health against real Postgres and Redis", () => {
     expect(page.next_cursor).toBeNull();
   });
 
+  it("reports a rate limit wait only while it lasts", async () => {
+    const waiting = await addAccount();
+    const over = await addAccount();
+    await pool.query("UPDATE ad_accounts SET rate_limited_until = now() + interval '5 minutes' WHERE id = $1", [
+      waiting,
+    ]);
+    await pool.query("UPDATE ad_accounts SET rate_limited_until = now() - interval '1 minute' WHERE id = $1", [over]);
+
+    const rows = await new PgDataHealthRepository(pool).listFreshness({ platform: undefined, offset: 0, limit: 1_000 });
+
+    const untilOf = (id: string) => rows.find((row) => row.adAccountId === id)?.rateLimitedUntil;
+    expect(untilOf(waiting)?.getTime()).toBeGreaterThan(Date.now());
+    expect(untilOf(over)).toBeNull();
+  });
+
   it("lists holds with the numbers as decimal text and pages through them", async () => {
     const account = await addAccount();
     await addHold(account, 8);

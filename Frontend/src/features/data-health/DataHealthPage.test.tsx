@@ -371,6 +371,21 @@ describe("watermark heatmap", () => {
     expect(scopes).toEqual([{ scope: "window" }, { scope: "window" }]);
   });
 
+  it("says which Ad Account waits for a rate limit, in its row and after a sync request", async () => {
+    const waiting = { ...syncedNow(1, "LT Games VN 01", 300), rate_limited_until: "2999-01-01T02:41:00.000Z" };
+    serveFreshness([waiting, syncedNow(2, "LT Games SEA", 300)]);
+    server.use(
+      http.post(`${API}/data-health/reconcile`, () => HttpResponse.json({ status: "queued" }, { status: 202 })),
+    );
+    const user = userEvent.setup();
+    await mount("/health?platform=meta");
+    const notes = await screen.findAllByText("Tự thử lại lúc 09:41 01/01: Meta giới hạn tần suất");
+    expect(notes).toHaveLength(1);
+    expect(notes[0]?.closest("tr")).toHaveTextContent("LT Games VN 01");
+    await user.click(screen.getByRole("button", { name: "Đồng bộ hôm nay" }));
+    expect(await screen.findByText(/^1 Ad Account đang bị giới hạn tần suất/)).toBeInTheDocument();
+  });
+
   it("asks for today only, and locks both buttons while the request is sent", async () => {
     const scopes: unknown[] = [];
     let answer: () => void = () => undefined;
@@ -438,6 +453,7 @@ const syncedNow = (n: number, name: string, minutesAgo: number) => {
     latest_ok_date: hour.toISOString().slice(0, 10),
     latest_ok_hour: hour.getUTCHours(),
     last_synced_at: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+    rate_limited_until: null as string | null,
   };
 };
 

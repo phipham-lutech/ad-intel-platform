@@ -101,6 +101,7 @@ describe("data health API", () => {
           latestOkDate: "2026-12-18",
           latestOkHour: 23,
           lastSyncedAt: new Date("2026-12-19T03:05:00.000Z"),
+          rateLimitedUntil: new Date("2026-12-19T03:40:00.000Z"),
         },
         {
           platform: "tiktok",
@@ -109,6 +110,7 @@ describe("data health API", () => {
           latestOkDate: null,
           latestOkHour: null,
           lastSyncedAt: null,
+          rateLimitedUntil: null,
         },
       );
 
@@ -123,6 +125,7 @@ describe("data health API", () => {
           latest_ok_date: "2026-12-18",
           latest_ok_hour: 23,
           last_synced_at: "2026-12-19T03:05:00.000Z",
+          rate_limited_until: "2026-12-19T03:40:00.000Z",
         },
         {
           platform: "tiktok",
@@ -131,6 +134,7 @@ describe("data health API", () => {
           latest_ok_date: null,
           latest_ok_hour: null,
           last_synced_at: null,
+          rate_limited_until: null,
         },
       ]);
       expect((byPlatform.body as Page<{ ad_account_id: string }>).items.map((row) => row.ad_account_id)).toEqual([

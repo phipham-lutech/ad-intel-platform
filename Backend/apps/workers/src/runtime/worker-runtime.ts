@@ -8,7 +8,13 @@ import { IngestPublisher, INGEST_RAW_STREAM } from "./ingest-publisher";
 import { createJobRouter, type JobHandlers } from "./job-router";
 import { R2ObjectStore, type ObjectStore } from "./object-store";
 import { PullLock, type PullLockOptions } from "./pull-lock";
-import { PULL_JOB_NAME, createPullProcessor, type PlatformPullHandlers, type PullHandler } from "./pull-processor";
+import {
+  PULL_JOB_NAME,
+  createPullProcessor,
+  type PlatformPullHandlers,
+  type PullHandler,
+  type RateLimitListener,
+} from "./pull-processor";
 import { QueueRegistry, TICK_JOB_NAME, pullBudget, type QueueName } from "./queue-registry";
 import { RawStore, RedisDigestIndex } from "./raw-store";
 import { DEFAULT_RATE_LIMITS, TokenBucketLimiter, type RateLimitConfig } from "./token-bucket";
@@ -29,6 +35,7 @@ export interface WorkerRuntimeOptions {
   concurrency?: number;
   observability?: WorkersObservability;
   unchanged?: UnchangedListener;
+  rateLimited?: RateLimitListener;
 }
 
 export interface QueueWorkerHandlers {
@@ -118,7 +125,14 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions = {}): WorkerR
     const routes: JobHandlers = { ...handlers.jobs, [TICK_JOB_NAME]: handlers.tick ?? skipTick };
     if (handlers.pull) {
       routes[PULL_JOB_NAME] = createPullProcessor(
-        { lock, limiter, ingest, backlog, bucketReserveRatio: budget.bucketReserveRatio },
+        {
+          lock,
+          limiter,
+          ingest,
+          backlog,
+          bucketReserveRatio: budget.bucketReserveRatio,
+          ...(options.rateLimited === undefined ? {} : { rateLimited: options.rateLimited }),
+        },
         handlers.pull,
       );
     }

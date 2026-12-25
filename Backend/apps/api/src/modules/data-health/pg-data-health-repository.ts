@@ -52,6 +52,7 @@ interface FreshnessRow {
   latest_ok_date: string | null;
   latest_ok_hour: number | null;
   last_synced_at: Date | null;
+  rate_limited_until: Date | null;
 }
 
 interface AlertRow {
@@ -155,7 +156,8 @@ export class PgDataHealthRepository implements DataHealthRepository {
     const result = await this.pool.query<FreshnessRow>(
       `SELECT a.platform_code, a.id AS ad_account_id, a.name AS ad_account_name,
               latest.reporting_date AS latest_ok_date, latest.reporting_hour AS latest_ok_hour,
-              synced.last_synced_at
+              synced.last_synced_at,
+              CASE WHEN a.rate_limited_until > now() THEN a.rate_limited_until END AS rate_limited_until
        FROM ad_accounts a
        LEFT JOIN LATERAL (
          SELECT to_char(w.reporting_date, 'YYYY-MM-DD') AS reporting_date, w.reporting_hour::int AS reporting_hour
@@ -181,6 +183,7 @@ export class PgDataHealthRepository implements DataHealthRepository {
       latestOkDate: row.latest_ok_date,
       latestOkHour: row.latest_ok_hour,
       lastSyncedAt: row.last_synced_at,
+      rateLimitedUntil: row.rate_limited_until,
     }));
   }
 

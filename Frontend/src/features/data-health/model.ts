@@ -59,6 +59,8 @@ export interface HeatmapRow {
   // Hours without data, including the listed Gaps older than the heatmap window. A held hour has data, so it is only
   // an issue.
   gapHours: number;
+  // The clock time the pulls run again, for a row with missing hours whose account waits for the platform's rate limit.
+  retryTime: string | null;
 }
 
 export interface Heatmap {
@@ -120,6 +122,21 @@ export interface HeatmapInput {
 const SYNC_GRACE_MS = 20 * 60_000;
 
 const shortId = (id: string): string => id.slice(0, 8);
+
+const waitOf = (item: Schemas["Freshness"], now: number): number | null => {
+  const until = item.rate_limited_until === null ? Number.NaN : Date.parse(item.rate_limited_until);
+  return until > now ? until : null;
+};
+
+export interface RateLimitWaits {
+  accounts: number;
+  retryTime: string;
+}
+
+export const rateLimitWaits = (freshness: readonly Schemas["Freshness"][], now: number): RateLimitWaits | null => {
+  const waits = freshness.map((item) => waitOf(item, now)).filter((until) => until !== null);
+  return waits.length === 0 ? null : { accounts: waits.length, retryTime: formatRetryTime(Math.max(...waits), now) };
+};
 
 export const buildHeatmap = ({ accounts, gaps, holds, freshness, now }: HeatmapInput): Heatmap => {
   const slots = slotsEndingAt(now);
@@ -183,17 +200,21 @@ export const buildHeatmap = ({ accounts, gaps, holds, freshness, now }: HeatmapI
   const ordered = [...rows.values()].sort(
     (a, b) => a.account.platform.localeCompare(b.account.platform) || a.account.name.localeCompare(b.account.name),
   );
+  const waits = new Map(freshness.map((item) => [item.ad_account_id, waitOf(item, now.getTime())]));
   return {
     slots,
     structureWaiting: new Set(gaps.filter((gap) => gap.kind === "structure").map((gap) => gap.ad_account_id)).size,
-    rows: ordered.map((row) => ({
-      account: row.account,
-      cells: row.cells,
-      issues: row.cells.filter((status) => status !== "ok").length,
-      gapHours:
-        row.cells.filter((status) => status === "pending" || status === "gap_retrying").length +
-        (olderGaps.get(row.account.id) ?? 0),
-    })),
+    rows: ordered.map((row) => {
+      const until = waits.get(row.account.id) ?? null;
+      const missing = row.cells.filter((status) => status === "pending" || status === "gap_retrying").length;
+      return {
+        account: row.account,
+        cells: row.cells,
+        issues: row.cells.filter((status) => status !== "ok").length,
+        gapHours: missing + (olderGaps.get(row.account.id) ?? 0),
+        retryTime: missing > 0 && until !== null ? formatRetryTime(until, now.getTime()) : null,
+      };
+    }),
   };
 };
 
@@ -290,6 +311,13 @@ export const formatDateTime = (time: number): string => {
   const shifted = new Date(time + REPORTING_OFFSET_MS);
   const clock = `${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}`;
   return `${clock} ${pad(shifted.getUTCDate())}/${pad(shifted.getUTCMonth() + 1)}`;
+};
+
+// A time of today reads as the clock alone; any other day needs its date.
+export const formatRetryTime = (time: number, now: number): string => {
+  const text = formatDateTime(time);
+  const dayOf = (instant: number): number => Math.floor((instant + REPORTING_OFFSET_MS) / (24 * HOUR_MS));
+  return dayOf(time) === dayOf(now) ? text.slice(0, 5) : text;
 };
 
 export const formatSlotDate = (date: string): string => {
