@@ -8,7 +8,7 @@ use sqlx::{PgPool, Postgres, Row, Transaction};
 use super::events::{EventPublisher, platform_mapping_changed};
 use super::rows::{FactRow, NormalizedBatch, Os, StructureFact};
 use super::sink::{BatchSink, SinkError};
-use super::structure::{SourceAd, SourceCampaign, SourceMedia};
+use super::structure::{SourceAd, SourceCampaign, SourceMedia, SourceStructure};
 use super::structure_plan::{
     KnownApp, MappingPlan, MappingSource, StoredMapping, discoverable_apps, plan_mapping, resolve_app,
 };
@@ -116,13 +116,22 @@ impl StructureStore for PgStructureStore {
     }
 }
 
+// Two payloads may be stored at once and name the same rows in different orders. Every transaction locks rows in the
+// order of their external id, so one waits for the other instead of both waiting forever (a deadlock).
+fn in_lock_order(structure: &SourceStructure) -> SourceStructure {
+    let mut ordered = structure.clone();
+    ordered.campaigns.sort_by(|a, b| a.external_id.cmp(&b.external_id));
+    ordered.media.sort_by(|a, b| a.external_ref.cmp(&b.external_ref));
+    ordered
+}
+
 async fn apply_in(
     tx: &mut Transaction<'_, Postgres>,
     ad_account_id: Uuid,
     fact: &StructureFact,
 ) -> Result<StructureReport, SinkError> {
     let platform = fact.platform_code.as_str();
-    let structure = &fact.structure;
+    let structure = &in_lock_order(&fact.structure);
 
     let media_written = write_media(tx, platform, ad_account_id, &structure.media).await?;
     let media_ids = media_ids(tx, platform, ad_account_id, &structure.media).await?;
@@ -196,7 +205,8 @@ async fn plan_campaigns(
         // The lock keeps a manual App assignment made through the API from being overwritten by this payload.
         let rows = sqlx::query(
             "SELECT id, external_id, app_id, app_mapping_source FROM campaigns \
-             WHERE platform_code = $1 AND external_id = ANY($2) FOR UPDATE",
+             WHERE platform_code = $1 AND external_id = ANY($2) \
+             ORDER BY external_id COLLATE \"C\" FOR UPDATE",
         )
         .bind(platform)
         .bind(&ids)
@@ -234,10 +244,12 @@ async fn plan_campaigns(
 // monetization, so its Campaigns are mapped in this same payload instead of waiting for an admin to register it. The
 // admin renames it and sets its monetization; until then Evaluation skips it. An App already there is left untouched.
 async fn discover_apps(tx: &mut Transaction<'_, Postgres>, campaigns: &[SourceCampaign]) -> Result<(), SinkError> {
-    let found = discoverable_apps(campaigns.iter().filter_map(|campaign| campaign.app.as_ref()));
+    let mut found = discoverable_apps(campaigns.iter().filter_map(|campaign| campaign.app.as_ref()));
     if found.is_empty() {
         return Ok(());
     }
+    // Same lock order in every transaction, see `in_lock_order`: Ad Accounts share Apps.
+    found.sort_by(|(a, a_os), (b, b_os)| (a, a_os.as_str()).cmp(&(b, b_os.as_str())));
     let store_ids: Vec<&str> = found.iter().map(|(id, _)| id.as_str()).collect();
     let oses: Vec<&str> = found.iter().map(|(_, os)| os.as_str()).collect();
     sqlx::query(
@@ -500,6 +512,10 @@ async fn write_ads(
             orphan.external_id, orphan.campaign_external_id
         )));
     }
+
+    // Same lock order as the delivery writer, which adds placeholder Ads by Campaign id and external id.
+    let mut ads: Vec<&SourceAd> = ads.iter().collect();
+    ads.sort_by_key(|ad| (campaigns[&ad.campaign_external_id], ad.external_id.as_str()));
 
     let mut written = 0;
     for chunk in ads.chunks(CHUNK) {

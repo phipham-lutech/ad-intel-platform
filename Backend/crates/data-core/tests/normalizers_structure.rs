@@ -15,9 +15,10 @@ use async_trait::async_trait;
 use contracts::events_v1::Event;
 use data_core::ingest::RecordingEvents;
 use data_core::ingest::normalizer::NormalizerRegistry;
-use data_core::ingest::rows::NormalizedBatch;
+use data_core::ingest::rows::{NormalizedBatch, StructureFact};
 use data_core::ingest::sink::{BatchSink, SinkError};
 use data_core::ingest::store::{ObjectStoreError, RawObjectStore};
+use data_core::ingest::structure::{MediaKind, SourceAd, SourceCampaign, SourceMedia, SourceStructure};
 use data_core::ingest::structure_store::{PgStructureStore, StructureReport, StructureSink, StructureStore};
 use data_core::ingest::testing::{StaticFx, compress, message_for_payload};
 use data_core::ingest::{AccountDirectory, PgAccountDirectory, Pipeline, PipelineLimits};
@@ -900,4 +901,64 @@ async fn the_store_reports_what_it_changed() {
     assert_eq!(second, StructureReport::default());
     assert!(harness.mapping_events().is_empty());
     harness.schema.drop_schema().await;
+}
+
+// Two workers may store two payloads of one Ad Account at once, each listing the same rows in the order the platform
+// gave them. Rows locked in payload order deadlock as soon as the two orders differ.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn payloads_of_one_account_in_opposite_orders_are_stored_at_once_without_a_deadlock() {
+    let Some(url) = database_url() else { return };
+    let harness = Harness::new(&url).await;
+    let store = PgStructureStore::new(harness.schema.pool.clone(), harness.events.clone());
+    let account: sqlx::types::Uuid = sqlx::query_scalar("SELECT id FROM ad_accounts WHERE platform_code = 'meta'")
+        .fetch_one(&harness.schema.pool)
+        .await
+        .unwrap();
+
+    for round in 0..5 {
+        let forward = numbered_structure(round, 3_000);
+        let mut backward = forward.clone();
+        backward.structure.campaigns.reverse();
+        backward.structure.ads.reverse();
+        backward.structure.media.reverse();
+        let (first, second) = tokio::join!(store.apply(account, &forward), store.apply(account, &backward));
+        first.unwrap_or_else(|err| panic!("round {round}, forward: {err}"));
+        second.unwrap_or_else(|err| panic!("round {round}, backward: {err}"));
+    }
+    for table in ["campaigns", "ads", "platform_media"] {
+        assert_eq!(harness.schema.count(table).await, 3_000, "{table}");
+    }
+    harness.schema.drop_schema().await;
+}
+
+// Every round renames every row, so each payload has to lock all of them.
+fn numbered_structure(round: usize, rows: usize) -> StructureFact {
+    let mut structure = SourceStructure::default();
+    for number in 0..rows {
+        let id = format!("{number:06}");
+        structure.campaigns.push(SourceCampaign {
+            external_id: id.clone(),
+            name: format!("Campaign {round}"),
+            status: "ACTIVE".to_owned(),
+            attribution_window: None,
+            app: None,
+        });
+        structure.ads.push(SourceAd {
+            external_id: id.clone(),
+            campaign_external_id: id.clone(),
+            name: format!("Ad {round}"),
+            status: "ACTIVE".to_owned(),
+            media_ref: Some(id.clone()),
+            preview_url: None,
+        });
+        structure.media.push(SourceMedia {
+            external_ref: id,
+            kind: MediaKind::Video,
+            thumbnail_url: Some(format!("https://cdn.example.test/{round}.jpg")),
+        });
+    }
+    StructureFact {
+        platform_code: "meta".to_owned(),
+        structure,
+    }
 }
