@@ -304,7 +304,7 @@ describe("apply-lifecycle.sh", () => {
     const [rule] = print("raw").Rules;
     assert.equal(rule.Status, "Enabled");
     assert.equal(rule.Expiration.Days, 60);
-    assert.deepEqual(rule.Filter, { Prefix: "" });
+    assert.deepEqual(rule.Filter, { Prefix: "raw/" });
     assert.equal(rule.AbortIncompleteMultipartUpload.DaysAfterInitiation, 7);
   });
 
@@ -312,6 +312,36 @@ describe("apply-lifecycle.sh", () => {
     const [rule] = print("backup", { BACKUP_RETENTION_DAYS: "21" }).Rules;
     assert.equal(rule.Expiration.Days, 21);
     assert.equal(rule.Filter.Prefix, "postgres/");
+  });
+
+  const applied = (rawBucket, backupBucket) => {
+    const bin = scratchDir();
+    const calls = join(bin, "calls.log");
+    writeFileSync(join(bin, "aws"), `#!/usr/bin/env bash\nprintf '%s\\0' "$6" "$8" >>"${calls}"\n`);
+    chmodSync(join(bin, "aws"), 0o755);
+    const result = run("backup/apply-lifecycle.sh", [], {
+      PATH: `${bin}:${process.env.PATH}`,
+      R2_ENDPOINT: "https://r2.example.test",
+      R2_ADMIN_ACCESS_KEY_ID: "id",
+      R2_ADMIN_SECRET_ACCESS_KEY: "secret",
+      R2_BUCKET_RAW: rawBucket,
+      R2_BUCKET_BACKUP: backupBucket,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const values = read(calls).split("\0").slice(0, -1);
+    const prefixes = (json) => JSON.parse(json).Rules.map((rule) => rule.Filter.Prefix);
+    return values.flatMap((bucket, i) => (i % 2 ? [] : [[bucket, prefixes(values[i + 1])]]));
+  };
+
+  it("sets both rules in one call when raw and backup share a bucket", () => {
+    assert.deepEqual(applied("shared", "shared"), [["shared", ["raw/", "postgres/"]]]);
+  });
+
+  it("gives each bucket its own rule when they are separate", () => {
+    assert.deepEqual(applied("a", "b"), [
+      ["a", ["raw/"]],
+      ["b", ["postgres/"]],
+    ]);
   });
 
   it("rejects a retention window that is not a positive integer", () => {

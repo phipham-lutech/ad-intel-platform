@@ -110,17 +110,19 @@ describe("compose.prod.yml application variables", () => {
     assert.match(prod.services.api.environment.TWO_FACTOR_ENCRYPTION_KEY, /^\$\{TWO_FACTOR_ENCRYPTION_KEY:\?/);
   });
 
-  it("passes the optional LLM keys to the api and the workers", () => {
-    for (const name of ["api", "workers"]) {
-      for (const key of ["GEMINI_API_KEY", "OPENAI_API_KEY", "LLM_GATEWAY_CONFIG_JSON"]) {
-        assert.equal(prod.services[name].environment[key], `\${${key}:-}`, `${name}.${key}`);
-      }
-    }
+  it("reads exactly the variables that .env.example lists for production", () => {
+    const names = (text, pattern) => [...new Set([...text.matchAll(pattern)].map((match) => match[1]))].sort();
+    const [production] = prodEnvExample.split("# ---------- Host run only");
+    const used = names(read(join(deployDir, "compose.prod.yml")), /(?<!\$)\$\{([A-Z][A-Z0-9_]*)/g);
+    // deploy.sh sets the tag itself.
+    const expected = used.filter((name) => name !== "ADINTEL_TAG");
+    assert.deepEqual(names(production, /^([A-Z][A-Z0-9_]*)=/gm), expected);
   });
 
-  it("documents every optional application variable in .env.example", () => {
-    for (const key of ["METRICS_TOKEN", "GEMINI_API_KEY", "OPENAI_API_KEY", "ADS_MANAGEMENT_ENABLED"]) {
-      assert.match(prodEnvExample, new RegExp(`^${key}=`, "m"), key);
+  it("leaves LLM and Ads Management connections to Settings", () => {
+    for (const service of Object.values(prod.services)) {
+      const fromSettings = envKeys(service).filter((key) => /^(GEMINI|OPENAI|LLM|ADS_MANAGEMENT)_/.test(key));
+      assert.deepEqual(fromSettings, []);
     }
   });
 });

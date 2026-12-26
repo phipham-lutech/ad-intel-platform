@@ -18,11 +18,6 @@ x-database-url: &database-url >-
   postgres://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:?}?sslmode=disable
 x-redis-url: &redis-url redis://:${REDIS_PASSWORD:?}@redis:6379
 
-x-llm: &llm
-  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-  LLM_GATEWAY_CONFIG_JSON: ${LLM_GATEWAY_CONFIG_JSON:-}
-
 x-r2: &r2
   R2_ENDPOINT: ${R2_ENDPOINT:?}
   R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?}
@@ -50,7 +45,6 @@ services:
       context: ..
       dockerfile: apps/api/Dockerfile
     environment:
-      <<: *llm
       NODE_ENV: production
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DATABASE_URL: *database-url
@@ -73,7 +67,7 @@ services:
       context: ..
       dockerfile: apps/workers/Dockerfile
     environment:
-      <<: [*r2, *llm]
+      <<: *r2
       NODE_ENV: production
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DATABASE_URL: *database-url
@@ -84,9 +78,6 @@ services:
       METRICS_TOKEN: ${METRICS_TOKEN:-}
       SCHEDULER_BACKFILL_DAYS: ${SCHEDULER_BACKFILL_DAYS:-14}
       DELIVERY_TODAY_EVERY_MS: ${DELIVERY_TODAY_EVERY_MS:-900000}
-      ADS_MANAGEMENT_ENABLED: ${ADS_MANAGEMENT_ENABLED:-false}
-      ADS_MANAGEMENT_URL: ${ADS_MANAGEMENT_URL:-}
-      ADS_MANAGEMENT_API_KEY: ${ADS_MANAGEMENT_API_KEY:-}
     # A video-facts tick may be mid-video (ffmpeg proxy up to 120 s, model call up to 150 s) when SIGTERM arrives; the
     # workers close their queues gracefully and wait for it, so give it time before Docker sends SIGKILL.
     stop_grace_period: 5m

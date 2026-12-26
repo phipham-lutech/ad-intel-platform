@@ -31,12 +31,6 @@ x-r2: &r2
   R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?set R2_SECRET_ACCESS_KEY in .env}
   R2_BUCKET_RAW: ${R2_BUCKET_RAW:?set R2_BUCKET_RAW in .env}
 
-x-llm: &llm
-  METRICS_TOKEN: ${METRICS_TOKEN:-}
-  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-  LLM_GATEWAY_CONFIG_JSON: ${LLM_GATEWAY_CONFIG_JSON:-}
-
 x-app-deps: &app-deps
   migrate: { condition: service_completed_successfully }
   postgres: { condition: service_healthy }
@@ -59,7 +53,7 @@ services:
       context: ..
       dockerfile: apps/api/Dockerfile
     environment:
-      <<: *llm
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
       NODE_ENV: production
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DATABASE_URL: *database-url
@@ -78,7 +72,7 @@ services:
       context: ..
       dockerfile: apps/workers/Dockerfile
     environment:
-      <<: [*r2, *llm]
+      <<: *r2
       NODE_ENV: production
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DATABASE_URL: *database-url
@@ -88,9 +82,7 @@ services:
       CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:-bG9jYWwtb25seS1jcmVkZW50aWFsLWtleS0zMmJ5dGU=}
       SCHEDULER_BACKFILL_DAYS: ${SCHEDULER_BACKFILL_DAYS:-14}
       DELIVERY_TODAY_EVERY_MS: ${DELIVERY_TODAY_EVERY_MS:-900000}
-      ADS_MANAGEMENT_ENABLED: ${ADS_MANAGEMENT_ENABLED:-false}
-      ADS_MANAGEMENT_URL: ${ADS_MANAGEMENT_URL:-}
-      ADS_MANAGEMENT_API_KEY: ${ADS_MANAGEMENT_API_KEY:-}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
     depends_on:
       <<: *app-deps
 

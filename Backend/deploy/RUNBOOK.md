@@ -153,8 +153,8 @@ open http://localhost:8080                                  # đăng nhập bằ
 
 Cổng trên máy host (đều chỉ bind `127.0.0.1`): web và API `8080` (`LOCAL_HTTP_PORT`), Postgres `55432`
 (`LOCAL_POSTGRES_PORT`, user và database `adintel`, mật khẩu `adintel_local`), Redis `56379` (`LOCAL_REDIS_PORT`). Muốn
-đổi giá trị nào, sửa `Backend/.env` (đã gitignore, mẫu là `Backend/.env.example`), ví dụ `GEMINI_API_KEY=...` để bật AI
-Insight; `ENV_FILE=đường/dẫn` để dùng file khác. `LOCAL_DRY_RUN=1` in lệnh Docker thay vì chạy.
+đổi giá trị nào, sửa `Backend/.env` (đã gitignore, mẫu là `Backend/.env.example`); `ENV_FILE=đường/dẫn` để dùng file
+khác. Khóa AI nhập trên giao diện, trong Cài đặt. `LOCAL_DRY_RUN=1` in lệnh Docker thay vì chạy.
 
 ## Production — Tổng quan
 
@@ -177,9 +177,9 @@ cổng.
 `/api/export/*` tới `data-core:8081`; `/api/v1/*` và `/healthz` tới `api:3000`; `/internal/*` trả
 404; mọi đường dẫn còn lại là SPA (deep link rơi về `index.html`).
 
-Raw Payload nằm ở bucket R2 `R2_BUCKET_RAW` (hết hạn sau 60 ngày); bản sao lưu Postgres nằm ở bucket riêng
-`R2_BUCKET_BACKUP`. Hai bucket dùng hai API token khác nhau: token ứng dụng chỉ có quyền trên bucket raw, token backup
-chỉ có quyền trên bucket backup, nên một ứng dụng bị chiếm không xóa được bản sao lưu.
+Raw Payload nằm ở `R2_BUCKET_RAW` dưới `raw/` (hết hạn sau 60 ngày); bản sao lưu Postgres nằm ở `R2_BUCKET_BACKUP` dưới
+`postgres/` (30 ngày). Hai biến có thể trỏ cùng một bucket: dữ liệu tách theo prefix và `lifecycle` đặt cả hai quy tắc.
+Tách hai bucket với hai token thì an toàn hơn: ứng dụng bị chiếm không xóa được bản sao lưu.
 
 ## Production — Cài mới trên VPS trống
 
@@ -191,10 +191,10 @@ chỉ có quyền trên bucket backup, nên một ứng dụng bị chiếm khô
 - [ ] Bản ghi DNS A `ads-analytics.lutech.vn` trỏ về IP của VPS. Có AAAA thì phải đúng IPv6 của VPS, không thì đừng tạo.
       Nếu DNS ở Cloudflare, để chế độ "DNS only": bật proxy thì nginx thấy IP của Cloudflare và allowlist IP của Cost
       Export từ chối mọi team.
-- [ ] Hai bucket R2 **khác nhau**, không công khai: raw (`R2_BUCKET_RAW`) và backup (`R2_BUCKET_BACKUP`). Dùng chung một
-      bucket thì lifecycle của backup ghi đè lifecycle của raw và Raw Payload không bao giờ hết hạn.
-- [ ] Hai token R2, quyền Object Read & Write: một token chỉ trên bucket raw, một token chỉ trên bucket backup. Thêm một
-      token Admin Read & Write dùng một lần ở bước E, không lưu vào file.
+- [ ] Bucket R2 không công khai cho `R2_BUCKET_RAW` và `R2_BUCKET_BACKUP`: một bucket chung, hoặc hai bucket riêng (an
+      toàn hơn). Đừng dùng chung bucket với máy dev, vì dữ liệu dev và production sẽ lẫn nhau.
+- [ ] Token R2 quyền Object Read & Write, chỉ trên bucket đó; hai bucket thì hai token. Bucket chung thì điền cùng token
+      vào `R2_*` và `R2_BACKUP_*`. Thêm một token Admin Read & Write dùng một lần ở bước E, không lưu vào file.
 - [ ] `Backend/.env.production` trên máy dev: điền `R2_BACKUP_ACCESS_KEY_ID`, `R2_BACKUP_SECRET_ACCESS_KEY`. Chưa có
       file thì chép từ `.env.example`, thay mọi `CHANGE_ME`.
 - [ ] Lưu `CREDENTIAL_ENCRYPTION_KEY` và `TWO_FACTOR_ENCRYPTION_KEY` ở nơi an toàn riêng. Backup Postgres không chứa hai
@@ -262,11 +262,9 @@ bash scripts/deploy.sh restore --key <khóa vừa in>                           
 - [ ] Docker tự chạy khi VPS khởi động lại: `sudo systemctl enable docker`.
 - [ ] Nhập lại credential Ad Platform, Tracking Provider và LLM trên giao diện. Database production mới và khóa mã hóa
       mới, nên dữ liệu ở máy dev không dùng lại được.
-- [ ] Bật đồng bộ Creative nếu cần: đặt `ADS_MANAGEMENT_ENABLED=true`, `ADS_MANAGEMENT_URL`, `ADS_MANAGEMENT_API_KEY`
-      rồi `deploy.sh up`. URL phải gọi được từ trong container, không dùng `localhost`.
 
 Nếu Cloudflare từ chối `lifecycle` qua API S3, đặt cùng quy tắc trong dashboard (R2, bucket, Settings, Object lifecycle
-rules): bucket raw xóa sau 60 ngày với prefix rỗng, bucket backup xóa sau 30 ngày với prefix `postgres/`.
+rules): bucket raw xóa sau 60 ngày với prefix `raw/`, bucket backup xóa sau 30 ngày với prefix `postgres/`.
 
 ## Production — Triển khai bản mới
 
@@ -408,6 +406,7 @@ Cài mới rồi ghi kết quả của các bước sau; chỉ khi đủ chúng 
 - [ ] Backup đầu tiên xuất hiện ở bucket R2 thật; `deploy.sh restore` vào database tạm báo số bảng và migration đúng.
 - [ ] Lifecycle áp được lên R2 thật (qua S3 API hoặc dashboard) và hiện đúng 60 ngày ở bucket raw.
 - [ ] Rollback một bản thử về bản trước, kiểm tra lại `/healthz`.
-- [ ] Hai token R2 tách phạm vi: token ứng dụng không ghi được vào bucket backup (thử `aws s3 cp` bị 403).
+- [ ] Nếu dùng hai bucket, hai token R2 tách phạm vi: token ứng dụng không ghi được vào bucket backup
+      (thử `aws s3 cp` bị 403).
 - [ ] Máy chủ vận hành: tường lửa, cập nhật bảo mật tự động, SSH khóa công khai (ngoài phạm vi OPS-003, ghi lại để chủ
       dự án quyết định).

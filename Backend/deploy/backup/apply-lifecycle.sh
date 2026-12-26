@@ -21,42 +21,30 @@ BACKUP_DAYS="${BACKUP_RETENTION_DAYS:-30}"
 positive_integer RAW_RETENTION_DAYS "$RAW_DAYS"
 positive_integer BACKUP_RETENTION_DAYS "$BACKUP_DAYS"
 
-raw_rules() {
+rule() {
+  local id="$1" prefix="$2" days="$3"
   cat <<JSON
-{
-  "Rules": [
     {
-      "ID": "expire-raw-payloads",
+      "ID": "$id",
       "Status": "Enabled",
-      "Filter": { "Prefix": "" },
-      "Expiration": { "Days": $RAW_DAYS },
+      "Filter": { "Prefix": "$prefix" },
+      "Expiration": { "Days": $days },
       "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 7 }
     }
-  ]
-}
 JSON
 }
 
-backup_rules() {
-  cat <<JSON
-{
-  "Rules": [
-    {
-      "ID": "expire-postgres-backups",
-      "Status": "Enabled",
-      "Filter": { "Prefix": "postgres/" },
-      "Expiration": { "Days": $BACKUP_DAYS },
-      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 7 }
-    }
-  ]
+document() {
+  printf '{\n  "Rules": [\n%s\n  ]\n}\n' "$1"
 }
-JSON
-}
+
+RAW_RULE="$(rule expire-raw-payloads raw/ "$RAW_DAYS")"
+BACKUP_RULE="$(rule expire-postgres-backups postgres/ "$BACKUP_DAYS")"
 
 if [ "${1:-}" = "--print" ]; then
   case "${2:-}" in
-    raw) raw_rules ;;
-    backup) backup_rules ;;
+    raw) document "$RAW_RULE" ;;
+    backup) document "$BACKUP_RULE" ;;
     *) die "usage: apply-lifecycle.sh --print raw|backup" ;;
   esac
   exit 0
@@ -73,10 +61,16 @@ else
 fi
 
 apply() {
-  local bucket="$1" document="$2"
-  r2 s3api put-bucket-lifecycle-configuration --bucket "$bucket" --lifecycle-configuration "$document"
+  local bucket="$1" rules="$2"
+  r2 s3api put-bucket-lifecycle-configuration --bucket "$bucket" --lifecycle-configuration "$(document "$rules")"
   log "lifecycle applied to $bucket"
 }
 
-apply "$R2_BUCKET_RAW" "$(raw_rules)"
-apply "$R2_BUCKET_BACKUP" "$(backup_rules)"
+# Each call replaces every rule of the bucket, so a shared bucket needs both rules in one call.
+if [ "$R2_BUCKET_RAW" = "$R2_BUCKET_BACKUP" ]; then
+  apply "$R2_BUCKET_RAW" "$RAW_RULE,
+$BACKUP_RULE"
+else
+  apply "$R2_BUCKET_RAW" "$RAW_RULE"
+  apply "$R2_BUCKET_BACKUP" "$BACKUP_RULE"
+fi
