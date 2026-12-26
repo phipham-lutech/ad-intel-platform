@@ -44,7 +44,7 @@ describe("compose.local.yml", () => {
     for (const name of [...APP_SERVICES, "migrate", "postgres", "redis"]) assert.ok(local.services[name], name);
     assert.equal(local.services.floci, undefined, "no R2 emulator: the real bucket is used");
     assert.equal(local.services["r2-init"], undefined, "buckets are created on Cloudflare, not at startup");
-    assert.ok(local.services.edge, "an edge proxy serves the web and api on one origin");
+    assert.equal(local.services.web.ports.length, 1, "the web nginx serves the SPA and the api on one origin");
   });
 
   it("builds every first-party image from the same Dockerfiles as production", () => {
@@ -95,12 +95,6 @@ describe("compose.local.yml", () => {
         assert.match(String(port), /^127\.0\.0\.1:/, `${name} publishes ${port} beyond this machine`);
       }
     }
-  });
-
-  it("keeps the internal analytics routes off the edge", () => {
-    const caddyfile = read(join(deployDir, "caddy/Caddyfile.local"));
-    assert.ok(caddyfile.indexOf("@internal") < caddyfile.indexOf("handle {"), "/internal is matched first");
-    assert.match(caddyfile, /respond 404/);
   });
 
   it("pins every third-party image to a version tag", () => {

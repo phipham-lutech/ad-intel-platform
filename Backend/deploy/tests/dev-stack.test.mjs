@@ -74,7 +74,7 @@ describe("dev.sh", () => {
     const out = devScript(["infra"]).stdout;
     assert.match(out, /compose\.local\.yml -f \S+compose\.dev\.yml up -d --wait/);
     assert.match(out, /up .*postgres redis migrate data-core/);
-    assert.match(out, /stop api workers web edge/);
+    assert.match(out, /stop api workers web$/m);
     assert.doesNotMatch(out, /--volumes|down/);
   });
 

@@ -81,7 +81,6 @@ describe("compose.prod.yml", () => {
     assert.deepEqual(Object.keys(compose.services).sort(), [
       "api",
       "backup",
-      "caddy",
       "data-core",
       "migrate",
       "postgres",
@@ -91,10 +90,10 @@ describe("compose.prod.yml", () => {
     ]);
   });
 
-  it("publishes ports only through the caddy edge", () => {
+  it("publishes only the web port, on localhost, for the host nginx", () => {
     for (const [name, service] of Object.entries(compose.services)) {
-      if (name === "caddy") {
-        assert.ok(service.ports.length >= 2, "caddy publishes http and https");
+      if (name === "web") {
+        assert.deepEqual(service.ports, ["127.0.0.1:${WEB_HOST_PORT:-8080}:8080"]);
       } else {
         assert.equal(service.ports, undefined, `${name} must not publish host ports`);
       }
@@ -189,21 +188,15 @@ describe("compose.prod.yml", () => {
     assert.match(command, /redis-server -/);
   });
 
-  it("keeps postgres and redis off the edge network that caddy shares", () => {
+  it("keeps postgres and redis off the edge network that web shares", () => {
     assert.deepEqual(compose.services.postgres.networks, ["backend"]);
     assert.deepEqual(compose.services.redis.networks, ["backend"]);
-    assert.deepEqual(compose.services.caddy.networks, ["edge"]);
-    for (const name of ["web", "api", "data-core"]) assert.ok(compose.services[name].networks.includes("edge"), name);
+    assert.deepEqual(compose.services.web.networks, ["edge"]);
+    for (const name of ["api", "data-core"]) assert.ok(compose.services[name].networks.includes("edge"), name);
   });
 
   it("persists state in named volumes only", () => {
-    assert.deepEqual(Object.keys(compose.volumes).sort(), [
-      "backup-spool",
-      "caddy-config",
-      "caddy-data",
-      "postgres-data",
-      "redis-data",
-    ]);
+    assert.deepEqual(Object.keys(compose.volumes).sort(), ["backup-spool", "postgres-data", "redis-data"]);
   });
 });
 
@@ -258,30 +251,45 @@ describe("Dockerfiles", () => {
   });
 });
 
-describe("Caddyfile", () => {
-  const caddyfile = read(join(deployDir, "caddy/Caddyfile"));
+describe("web nginx.conf", () => {
+  const conf = read(join(repoDir, "Frontend/nginx.conf"));
 
-  it("terminates TLS for the configured site and requires an ACME contact", () => {
-    assert.match(caddyfile, /email \{\$ACME_EMAIL\}/);
-    assert.match(caddyfile, /^\{\$SITE_ADDRESS\} \{/m);
-    assert.match(caddyfile, /Strict-Transport-Security/);
+  it("keeps /internal off the public origin", () => {
+    assert.match(conf, /location = \/internal \{\s*return 404;/);
+    assert.match(conf, /location \^~ \/internal\/ \{\s*return 404;/);
   });
 
-  it("keeps /internal off the public edge, ahead of the catch-all handler", () => {
-    assert.match(caddyfile, /@internal path \/internal \/internal\/\*/);
-    assert.ok(caddyfile.indexOf("handle @internal") < caddyfile.indexOf("handle /api/export"), "block comes first");
-    assert.match(caddyfile, /handle @internal \{\s*respond 404/);
+  it("routes by path to api, data-core and the SPA", () => {
+    assert.match(conf, /set \$api api:3000;/);
+    assert.match(conf, /set \$data_core data-core:8081;/);
+    assert.match(conf, /location \^~ \/api\/export\/ \{\s*proxy_pass http:\/\/\$data_core;/);
+    assert.match(conf, /location \^~ \/api\/v1\/ \{\s*proxy_pass http:\/\/\$api;/);
+    assert.match(conf, /location = \/healthz \{\s*proxy_pass http:\/\/\$api;/);
+    assert.match(conf, /try_files \$uri \/index\.html;/);
   });
 
-  it("routes by path to api, data-core and the static web image", () => {
-    assert.match(caddyfile, /handle \/api\/export\/\*\s*\{\s*reverse_proxy data-core:8081/);
-    assert.match(caddyfile, /handle \/api\/v1\/\*\s*\{\s*reverse_proxy api:3000/);
-    assert.match(caddyfile, /handle \/healthz\s*\{\s*reverse_proxy api:3000/);
-    assert.match(caddyfile, /handle\s*\{\s*reverse_proxy web:8080/);
+  it("passes the caller address on without appending its own peer", () => {
+    assert.match(conf, /proxy_set_header X-Forwarded-For \$client_ip;/);
+    assert.doesNotMatch(conf, /\$proxy_add_x_forwarded_for/);
   });
 
   it("does not write credentials into the access log", () => {
-    assert.match(caddyfile, /request>headers>X-Api-Key delete/);
+    const format = /log_format[^;]+;/.exec(conf)[0];
+    assert.doesNotMatch(format, /\$(http_(x_api_key|authorization|cookie)|sent_http_set_cookie)/);
+  });
+});
+
+describe("host nginx site", () => {
+  const site = read(join(deployDir, "nginx/ads-analytics.lutech.vn.conf"));
+
+  it("proxies to the port that compose.prod.yml publishes by default", () => {
+    assert.match(site, /proxy_pass http:\/\/127\.0\.0\.1:8080;/);
+    assert.match(envExample, /^WEB_HOST_PORT=8080$/m);
+  });
+
+  it("replaces X-Forwarded-For, so a caller cannot forge an allowed Cost Export address", () => {
+    assert.match(site, /proxy_set_header X-Forwarded-For \$remote_addr;/);
+    assert.doesNotMatch(site, /\$proxy_add_x_forwarded_for/);
   });
 });
 

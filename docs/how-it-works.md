@@ -80,7 +80,7 @@ flowchart TB
 
     subgraph HETHONG["AdIntel"]
         FE["Frontend<br/>React SPA"]
-        CADDY["Caddy<br/>reverse proxy, TLS"]
+        NGINX["nginx<br/>reverse proxy, TLS"]
         API["api<br/>NestJS - đăng nhập, quyền,<br/>cấu hình, điều phối"]
         WK["workers<br/>NestJS + BullMQ<br/>các job kéo dữ liệu và AI"]
         DC["data-core<br/>Rust - mọi công thức,<br/>ghi fact, Evaluation, Cost Export"]
@@ -92,10 +92,10 @@ flowchart TB
         R2[("Cloudflare R2<br/>Raw Payload")]
     end
 
-    UA --> FE --> CADDY
-    CADDY -->|"/api/v1"| API
-    CADDY -->|"/api/export"| DC
-    CONS -->|"API key + chữ ký"| CADDY
+    UA --> FE --> NGINX
+    NGINX -->|"/api/v1"| API
+    NGINX -->|"/api/export"| DC
+    CONS -->|"API key + chữ ký"| NGINX
 
     API -->|"hỏi số liệu"| DC
     API --> PG
@@ -999,7 +999,7 @@ flowchart LR
         L1["local.sh up<br/>toàn bộ stack trên Docker<br/>localhost:8080"]
     end
     subgraph PROD["Production trên VPS: deploy.sh"]
-        P1["deploy.sh up<br/>Caddy, web, api, workers,<br/>data-core, migrate, backup"]
+        P1["deploy.sh up<br/>web (nginx), api, workers,<br/>data-core, migrate, backup"]
     end
 ```
 

@@ -32,38 +32,15 @@ x-r2: &r2
   R2_BUCKET_RAW: ${R2_BUCKET_RAW:?}
 
 services:
-  caddy:
-    image: caddy:2.11.9-alpine
-    restart: unless-stopped
-    cap_drop: [ALL]
-    cap_add: [NET_BIND_SERVICE]
-    security_opt: ["no-new-privileges:true"]
-    ports:
-      - "${CADDY_HTTP_PORT:-80}:80"
-      - "${CADDY_HTTPS_PORT:-443}:443"
-      - "${CADDY_HTTPS_PORT:-443}:443/udp"
-    environment:
-      SITE_ADDRESS: ${SITE_ADDRESS:?}
-      ACME_EMAIL: ${ACME_EMAIL:?}
-    volumes:
-      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
-      - caddy-config:/config
-    networks: [edge]
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-    logging: *logging
-
   web:
     <<: *hardened
     image: ${ADINTEL_IMAGE_PREFIX:-adintel}/web:${ADINTEL_TAG:?}
     build:
       context: ../../Frontend
       dockerfile: Dockerfile
+    # Localhost only: the nginx installed on the host ends TLS and proxies here (deploy/nginx).
+    ports:
+      - "127.0.0.1:${WEB_HOST_PORT:-8080}:8080"
     networks: [edge]
 
   api:
@@ -232,6 +209,4 @@ networks:
 volumes:
   postgres-data:
   redis-data:
-  caddy-data:
-  caddy-config:
   backup-spool:

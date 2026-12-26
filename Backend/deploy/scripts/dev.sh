@@ -2,7 +2,7 @@
 # Host development on top of compose.local.yml: Docker keeps Postgres, Redis, migrations and data-core; api,
 # workers and the web run on this machine, so a code change needs no image build. Only the web reloads on save.
 # Usage: dev.sh infra | backend | web | data-core | migrate | status
-# infra     starts the Docker services above and stops the api, workers, web and edge containers, so the host processes
+# infra     starts the Docker services above and stops the api, workers and web containers, so the host processes
 #           are the only ones consuming the queues. `local.sh up` brings the full Docker stack back.
 # backend   builds the packages and apps, then runs api (:3102) and workers (:3001). No reload on save: Ctrl+C and run
 #           it again to apply a change. Ctrl+C waits until both have exited: the workers stop taking jobs and give
@@ -22,7 +22,7 @@ ENV_FILE="${ENV_FILE:-$BACKEND_DIR/.env}"
 WAIT_TIMEOUT="${LOCAL_WAIT_TIMEOUT:-900}"
 DRY_RUN="${LOCAL_DRY_RUN:-0}"
 INFRA_SERVICES=(postgres redis migrate data-core)
-APP_CONTAINERS=(api workers web edge)
+APP_CONTAINERS=(api workers web)
 TS_PACKAGES=(--filter './packages/*' --filter @adintel/api --filter @adintel/workers)
 STOP_TIMEOUT="${LOCAL_STOP_TIMEOUT:-60}"
 BACKEND_PIDS=()

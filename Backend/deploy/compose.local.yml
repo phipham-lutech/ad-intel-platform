@@ -1,9 +1,9 @@
 name: adintel-local
 
-# The whole product on one machine: Postgres, Redis, migrations, api, workers, data-core, the
-# web image and a plain-http edge on http://localhost:8080. Start it with `bash scripts/local.sh up`. The R2_* values
-# have no default and must be set in Backend/.env; every other value has a local default. These defaults are for
-# this machine only; production uses compose.prod.yml.
+# The whole product on one machine: Postgres, Redis, migrations, api, workers, data-core, and the web image, which also
+# routes the api paths, on http://localhost:8080. Start it with `bash scripts/local.sh up`. The R2_* values have no
+# default and must be set in Backend/.env; every other value has a local default. These defaults are for this machine
+# only; production uses compose.prod.yml.
 
 x-logging: &logging
   driver: json-file
@@ -43,29 +43,14 @@ x-app-deps: &app-deps
   redis: { condition: service_healthy }
 
 services:
-  edge:
-    image: caddy:2.11.9-alpine
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:${LOCAL_HTTP_PORT:-8080}:80"
-    volumes:
-      - ./caddy/Caddyfile.local:/etc/caddy/Caddyfile:ro
-    depends_on:
-      api: { condition: service_healthy }
-      web: { condition: service_healthy }
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/healthz"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    logging: *logging
-
   web:
     <<: *app
     image: adintel-local/web:latest
     build:
       context: ../../Frontend
       dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:${LOCAL_HTTP_PORT:-8080}:8080"
 
   api:
     <<: *app

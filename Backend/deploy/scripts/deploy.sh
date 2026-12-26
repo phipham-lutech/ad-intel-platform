@@ -101,6 +101,9 @@ record_release() {
 cmd_up() {
   ADINTEL_TAG="$(release_tag)"
   compose config --quiet
+  if [ "$DRY_RUN" != "1" ]; then
+    ENV_FILE="$ENV_FILE" COMPOSE_FILES="$COMPOSE_FILES" bash "$DEPLOY_DIR/scripts/check-ports.sh" --quiet
+  fi
   if [ "$PULL_BASE_IMAGES" = "1" ]; then
     compose build --pull
   else

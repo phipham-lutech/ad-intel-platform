@@ -10,7 +10,6 @@ Mọi lệnh `scripts/...` chạy trong thư mục `Backend/deploy`.
 - [Chọn cách chạy](#development--chọn-cách-chạy)
 - [Chạy backend và web trên máy](#development--chạy-backend-và-web-trên-máy)
 - [Toàn bộ stack trên Docker local](#development--toàn-bộ-stack-trên-docker-local)
-- [Diễn tập quy trình production](#development--diễn-tập-quy-trình-production-không-cần-vps)
 
 **Production**
 
@@ -48,7 +47,7 @@ file quá 1 giờ do worker bị kill giữa chừng để lại.
 Lần đầu, và mỗi khi bật lại máy, chỉ cần ba lệnh `infra`, `backend`, `web` theo thứ tự dưới đây. `data-core`, `migrate`
 và `status` không thuộc thứ tự này: chỉ chạy khi cần (xem mục Khi code thay đổi). Mỗi bước một terminal:
 
-1. `bash scripts/dev.sh infra`: dựng hạ tầng, chờ healthy, rồi dừng container `api`, `workers`, `web`, `edge`. Lệnh chạy
+1. `bash scripts/dev.sh infra`: dựng hạ tầng, chờ healthy, rồi dừng container `api`, `workers`, `web`. Lệnh chạy
    xong thì thoát; chạy lại bao nhiêu lần cũng được.
 2. `bash scripts/dev.sh backend`: build `packages/*`, `api`, `workers` (khoảng 4 giây) rồi chạy `api` ở cổng 3102 và
    `workers` ở cổng 3001. Để terminal này mở. Ctrl+C dừng cả hai và chỉ trả terminal khi cả hai đã thoát hẳn: `workers`
@@ -58,7 +57,7 @@ và `status` không thuộc thứ tự này: chỉ chạy khi cần (xem mục K
    terminal khác, hoặc terminal cũ bị đóng giữa chừng), lệnh từ chối chạy và in PID để chờ hoặc `kill`: hai bộ
    `workers` cùng lấy job từ một hàng đợi, và bộ cũ vẫn chạy code cũ.
 3. `bash scripts/dev.sh web`: Vite ở `http://localhost:5173`, tắt MSW mock (`VITE_USE_MOCKS=false`). Vite proxy
-   `/api/v1` tới `127.0.0.1:3102` và `/api/export` tới `127.0.0.1:8081`, cùng cách định tuyến với Caddy, nên cookie
+   `/api/v1` tới `127.0.0.1:3102` và `/api/export` tới `127.0.0.1:8081`, cùng cách định tuyến với nginx, nên cookie
    phiên chạy như production.
 4. Mở `http://localhost:5173` và đăng nhập. Cookie không phân biệt cổng và phiên nằm trong Redis dùng chung, nên đã
    đăng nhập ở `:8080` thì `:5173` cũng đang đăng nhập (phiên hết hạn sau 12 giờ không dùng).
@@ -131,7 +130,8 @@ image từ code hiện tại; data-core được tạo lại không mở cổng 
 
 `deploy/compose.local.yml` dựng đúng các image production (cùng Dockerfile) trên máy dev, không cần tên miền. Bắt buộc
 có `Backend/.env` với các biến `R2_*` (bucket R2 thật, tạo sẵn); các biến khác đều có giá trị mặc định. Khác production
-ở các điểm: Caddy phục vụ HTTP thuần ở `127.0.0.1`, cookie không gắn cờ `Secure`, không có service `backup`, Redis không
+ở các điểm: HTTP thuần ở `127.0.0.1`, không có nginx của máy chủ đứng trước,
+cookie không gắn cờ `Secure`, không có service `backup`, Redis không
 đặt mật khẩu, và mọi khóa mã hóa có giá trị mặc định chỉ dùng cho local. Project Compose là `adintel-local`, nên không
 đụng tới `Backend/docker-compose.yml` (project `adintel-dev`, chỉ Postgres và Redis cho `pnpm dev`) hay stack diễn tập.
 
@@ -158,23 +158,24 @@ Insight; `ENV_FILE=đường/dẫn` để dùng file khác. `LOCAL_DRY_RUN=1` in
 
 ## Production — Tổng quan
 
-Một VPS chạy toàn bộ stack bằng `deploy/compose.prod.yml`. Chỉ Caddy mở cổng ra ngoài (80, 443), mọi service khác nằm
-trong mạng Docker.
+Một VPS chạy toàn bộ stack bằng `deploy/compose.prod.yml`. Nginx cài sẵn trên VPS (không
+phải container) giữ cổng 80/443 và TLS, rồi proxy vào `127.0.0.1:8080` của container `web`. Không container nào khác mở
+cổng.
 
-| Service     | Image                 | Vai trò                                                             |
-| ----------- | --------------------- | ------------------------------------------------------------------- |
-| `caddy`     | `caddy:2.11.9-alpine` | TLS (Let's Encrypt), định tuyến theo đường dẫn, chặn `/internal/*`  |
-| `web`       | `adintel/web`         | Frontend tĩnh (Vite build) phục vụ bằng Caddy nội bộ, cổng 8080     |
-| `api`       | `adintel/api`         | NestJS, `/api/v1/*` và `/healthz`, cổng 3000                        |
-| `workers`   | `adintel/workers`     | NestJS + BullMQ, `/healthz` ở cổng 3001 (chỉ trong mạng Docker)     |
-| `data-core` | `adintel/data-core`   | Rust, `/api/export/*` ra ngoài, `/internal/*` chỉ trong mạng Docker |
-| `migrate`   | `adintel/migrate`     | dbmate `up`, chạy một lần trước khi các service ứng dụng khởi động  |
-| `postgres`  | `postgres:17.12`      | Dữ liệu chính, volume `postgres-data`                               |
-| `redis`     | `redis:7.4.7`         | Session, cache, BullMQ, Redis Stream; AOF bật, volume `redis-data`  |
-| `backup`    | `adintel/backup`      | `pg_dump` hằng ngày 03:30 (giờ Việt Nam) lên R2, công cụ restore    |
+| Service     | Image               | Vai trò                                                              |
+| ----------- | ------------------- | -------------------------------------------------------------------- |
+| `web`       | `adintel/web`       | nginx: SPA, định tuyến theo đường dẫn, chặn `/internal/*`, cổng 8080 |
+| `api`       | `adintel/api`       | NestJS, `/api/v1/*` và `/healthz`, cổng 3000                         |
+| `workers`   | `adintel/workers`   | NestJS + BullMQ, `/healthz` ở cổng 3001 (chỉ trong mạng Docker)      |
+| `data-core` | `adintel/data-core` | Rust, `/api/export/*` ra ngoài, `/internal/*` chỉ trong mạng Docker  |
+| `migrate`   | `adintel/migrate`   | dbmate `up`, chạy một lần trước khi các service ứng dụng khởi động   |
+| `postgres`  | `postgres:17.12`    | Dữ liệu chính, volume `postgres-data`                                |
+| `redis`     | `redis:7.4.7`       | Session, cache, BullMQ, Redis Stream; AOF bật, volume `redis-data`   |
+| `backup`    | `adintel/backup`    | `pg_dump` hằng ngày 03:30 (giờ Việt Nam) lên R2, công cụ restore     |
 
-Định tuyến ở Caddy: `/api/export/*` tới `data-core:8081`; `/api/v1/*` và `/healthz` tới `api:3000`; `/internal/*` trả
-404; mọi đường dẫn còn lại tới `web:8080` (SPA, deep link rơi về `index.html`).
+Định tuyến ở [Frontend/nginx.conf](../../Frontend/nginx.conf):
+`/api/export/*` tới `data-core:8081`; `/api/v1/*` và `/healthz` tới `api:3000`; `/internal/*` trả
+404; mọi đường dẫn còn lại là SPA (deep link rơi về `index.html`).
 
 Raw Payload nằm ở bucket R2 `R2_BUCKET_RAW` (hết hạn sau 60 ngày); bản sao lưu Postgres nằm ở bucket riêng
 `R2_BUCKET_BACKUP`. Hai bucket dùng hai API token khác nhau: token ứng dụng chỉ có quyền trên bucket raw, token backup
@@ -182,72 +183,103 @@ chỉ có quyền trên bucket backup, nên một ứng dụng bị chiếm khô
 
 ## Production — Cài mới trên VPS trống
 
-Điều kiện: một VPS Linux x86_64 hoặc arm64 (chọn nhà cung cấp là việc của chủ dự án), tối thiểu 4 vCPU, 8 GB RAM, 80 GB
-đĩa; một tên miền trỏ bản ghi A/AAAA về IP của VPS; tài khoản Cloudflare có R2.
+Điều kiện: VPS Linux x86_64 hoặc arm64, tối thiểu 4 vCPU, 8 GB RAM, 80 GB đĩa, đã có nginx; tài khoản Cloudflare có R2.
+Đường dẫn nginx dưới đây theo Debian/Ubuntu.
 
-1. **Chuẩn bị máy.** Cài Docker Engine 27 trở lên cùng plugin Compose v2 và `git`, `openssl`. Mở cổng 80/tcp, 443/tcp và
-   443/udp ở tường lửa; không mở cổng nào khác (SSH giới hạn theo IP nếu có thể). Tạo user vận hành thuộc nhóm `docker`.
-2. **Tạo hai bucket R2** trong Cloudflare: một cho Raw Payload (`R2_BUCKET_RAW`), một cho backup (`R2_BUCKET_BACKUP`).
-   Không bật truy cập công khai.
-3. **Tạo API token R2.** (a) token ứng dụng: quyền Object Read & Write, phạm vi chỉ bucket raw; (b) token backup: Object
-   Read & Write, phạm vi chỉ bucket backup; (c) token quản trị bucket (Admin Read & Write) chỉ dùng một lần ở bước
-   lifecycle, không lưu vào file cấu hình. Ghi lại Account ID để dựng
-   `R2_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com`.
-4. **Lấy mã nguồn.** `git clone <repo> /opt/adintel && cd /opt/adintel && git checkout <tag hoặc commit đã duyệt>`.
-5. **Tạo file cấu hình.**
-   ```bash
-   cd /opt/adintel/Backend
-   cp .env.example .env && chmod 600 .env
-   cd deploy   # chạy các lệnh deploy.sh bên dưới từ đây
-   ```
-   Sửa `Backend/.env`: thay mọi giá trị `CHANGE_ME` (sinh mật khẩu bằng `openssl rand -hex 24`;
-   `CREDENTIAL_ENCRYPTION_KEY` và `TWO_FACTOR_ENCRYPTION_KEY` mỗi khóa sinh riêng bằng
-   `openssl rand -base64 32`), đặt `SITE_ADDRESS` là tên miền
-   và `ACME_EMAIL` là email nhận thông báo chứng chỉ. Không commit, không dán vào ticket hay chat. `deploy.sh` từ chối
-   chạy nếu file có quyền cho group hoặc người khác đọc.
-   **Sao lưu `CREDENTIAL_ENCRYPTION_KEY` và `TWO_FACTOR_ENCRYPTION_KEY` ở nơi an toàn riêng**: mất khóa thứ nhất thì mọi
-   credential Ad Platform đã mã hóa không đọc lại được; mất khóa thứ hai thì mọi người dùng đã bật 2FA phải đặt lại 2FA.
-   Bản backup Postgres không chứa hai khóa này. Các biến để trống được (LLM key, `METRICS_TOKEN`, `ADS_MANAGEMENT_*`,
-   `EXPORT_SECRET_KEY`) nghĩa là tắt tính năng tương ứng; chú thích trong `.env.example` nói rõ từng biến.
-6. **Dựng stack.** `bash scripts/deploy.sh up`. Script build image gắn tag là commit hiện tại, bỏ qua backup trước
-   deploy (chưa có Postgres), rồi `docker compose up -d --wait`. Thứ tự: Postgres và Redis healthy, `migrate` chạy xong,
-   sau đó `api`, `workers`, `data-core`, `web`, `caddy`. Lần đầu build Rust mất vài phút.
-7. **Áp lifecycle cho R2** (một lần, và mỗi khi đổi số ngày giữ):
-   ```bash
-   R2_ADMIN_ACCESS_KEY_ID=<token quản trị> R2_ADMIN_SECRET_ACCESS_KEY=<secret> bash scripts/deploy.sh lifecycle
-   ```
-   Raw Payload hết hạn sau `RAW_RETENTION_DAYS` (60) ngày; backup hết hạn sau `BACKUP_RETENTION_DAYS` (30) ngày. Lệnh
-   idempotent. Nếu Cloudflare từ chối thao tác này bằng API S3, đặt cùng quy tắc trong dashboard: R2, chọn bucket,
-   Settings, Object lifecycle rules, "Delete objects" sau 60 ngày với prefix rỗng.
-8. **Kiểm tra sau khi dựng.**
-   ```bash
-   bash scripts/deploy.sh ps                      # mọi dòng ở trạng thái healthy (migrate đã chạy xong nên không hiện)
-   curl -fsS https://<tên miền>/healthz           # {"status":"ok"}
-   curl -sS -o /dev/null -w '%{http_code}\n' https://<tên miền>/internal/analytics/overview   # 404
-   bash scripts/deploy.sh backup                  # in ra khóa đối tượng postgres/daily/...dump
-   bash scripts/deploy.sh restore --key <khóa vừa in>   # khôi phục thử vào database tạm, in số bảng và migration
-   ```
-   Chứng chỉ Let's Encrypt được cấp ở lần truy cập HTTPS đầu tiên; xem `docker compose logs caddy` nếu chưa cấp được
-   (DNS chưa trỏ, cổng 80 bị chặn).
-9. **Tài khoản quản trị đầu tiên.** Stack mới không có tài khoản nào. Tạo admin đầu tiên (mật khẩu tối thiểu 12 ký tự;
-   không truyền `ADMIN_PASSWORD` thì lệnh hỏi mật khẩu trên terminal):
-   ```bash
-   bash scripts/deploy.sh create-admin admin@<tên miền> "Tên hiển thị"
-   ```
-   Lệnh chạy CLI `create-admin` trong image `api` hiện tại và in id người dùng vừa tạo; email đã tồn tại thì báo lỗi,
-   không ghi đè. Người dùng tiếp theo do admin mời trong màn Cài đặt.
+### A. Chuẩn bị (ngoài VPS)
+
+- [ ] Bản ghi DNS A `ads-analytics.lutech.vn` trỏ về IP của VPS. Có AAAA thì phải đúng IPv6 của VPS, không thì đừng tạo.
+      Nếu DNS ở Cloudflare, để chế độ "DNS only": bật proxy thì nginx thấy IP của Cloudflare và allowlist IP của Cost
+      Export từ chối mọi team.
+- [ ] Hai bucket R2 **khác nhau**, không công khai: raw (`R2_BUCKET_RAW`) và backup (`R2_BUCKET_BACKUP`). Dùng chung một
+      bucket thì lifecycle của backup ghi đè lifecycle của raw và Raw Payload không bao giờ hết hạn.
+- [ ] Hai token R2, quyền Object Read & Write: một token chỉ trên bucket raw, một token chỉ trên bucket backup. Thêm một
+      token Admin Read & Write dùng một lần ở bước E, không lưu vào file.
+- [ ] `Backend/.env.production` trên máy dev: điền `R2_BACKUP_ACCESS_KEY_ID`, `R2_BACKUP_SECRET_ACCESS_KEY`. Chưa có
+      file thì chép từ `.env.example`, thay mọi `CHANGE_ME`.
+- [ ] Lưu `CREDENTIAL_ENCRYPTION_KEY` và `TWO_FACTOR_ENCRYPTION_KEY` ở nơi an toàn riêng. Backup Postgres không chứa hai
+      khóa này; mất khóa thứ nhất thì không giải mã được credential Ad Platform, mất khóa thứ hai thì mọi người dùng
+      phải đặt lại 2FA.
+
+### B. Clone code và đặt file cấu hình
+
+```bash
+docker version && docker compose version     # Docker Engine 27+, Compose v2
+git clone <repo> ~/project-be/ad-intel-platform
+cd ~/project-be/ad-intel-platform && git checkout <tag hoặc commit đã duyệt>
+```
+
+Từ máy dev: `scp Backend/.env.production <user>@<vps>:project-be/ad-intel-platform/Backend/.env`. Trên VPS:
+`chmod 600 ~/project-be/ad-intel-platform/Backend/.env` (`deploy.sh` từ chối chạy nếu người khác đọc được file).
+
+Đối soát cổng với các cổng đang chạy trên VPS (script chỉ đọc, `sudo` để thấy tên tiến trình):
+
+```bash
+sudo bash ~/project-be/ad-intel-platform/Backend/deploy/scripts/check-ports.sh
+```
+
+Báo `TAKEN` thì đổi `WEB_HOST_PORT` trong `Backend/.env` sang cổng trống script gợi ý, và đổi `proxy_pass` trong file
+site nginx thành cùng cổng đó. Sau khi cài site nginx, script còn báo `WARN` nếu hai cổng lệch nhau. `deploy.sh up` tự
+chạy bước này trước khi build và dừng nếu trùng cổng.
+
+### C. Build và chạy Docker
+
+```bash
+cd ~/project-be/ad-intel-platform/Backend/deploy
+bash scripts/deploy.sh up                    # build, migrate, chờ mọi service healthy
+bash scripts/deploy.sh ps
+curl -fsS http://127.0.0.1:8080/healthz      # {"status":"ok"}
+```
+
+### D. Nginx và certbot
+
+```bash
+sudo cp nginx/ads-analytics.lutech.vn.conf /etc/nginx/sites-available/
+sudo ln -s /etc/nginx/sites-available/ads-analytics.lutech.vn.conf /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+curl -fsS http://ads-analytics.lutech.vn/healthz
+
+sudo apt install certbot python3-certbot-nginx
+sudo certbot --nginx -d ads-analytics.lutech.vn --redirect
+sudo certbot renew --dry-run
+```
+
+Certbot sửa trực tiếp bản trong `sites-available`; các lần deploy sau không chép file từ repo đè lên nữa.
+Đăng nhập chỉ dùng được qua HTTPS, vì cookie phiên có cờ `Secure`.
+
+### E. Sau khi chạy
+
+```bash
+curl -fsS https://ads-analytics.lutech.vn/healthz                                       # {"status":"ok"}
+curl -sS -o /dev/null -w '%{http_code}\n' https://ads-analytics.lutech.vn/internal/x    # 404
+bash scripts/deploy.sh create-admin <email> "<Tên hiển thị>"                            # hỏi mật khẩu, từ 12 ký tự
+R2_ADMIN_ACCESS_KEY_ID=<id> R2_ADMIN_SECRET_ACCESS_KEY=<secret> bash scripts/deploy.sh lifecycle
+bash scripts/deploy.sh backup                                                           # in khóa postgres/daily/...dump
+bash scripts/deploy.sh restore --key <khóa vừa in>                                      # khôi phục thử vào database tạm
+```
+
+- [ ] Tường lửa chỉ mở 80, 443 và SSH.
+- [ ] Docker tự chạy khi VPS khởi động lại: `sudo systemctl enable docker`.
+- [ ] Nhập lại credential Ad Platform, Tracking Provider và LLM trên giao diện. Database production mới và khóa mã hóa
+      mới, nên dữ liệu ở máy dev không dùng lại được.
+- [ ] Bật đồng bộ Creative nếu cần: đặt `ADS_MANAGEMENT_ENABLED=true`, `ADS_MANAGEMENT_URL`, `ADS_MANAGEMENT_API_KEY`
+      rồi `deploy.sh up`. URL phải gọi được từ trong container, không dùng `localhost`.
+
+Nếu Cloudflare từ chối `lifecycle` qua API S3, đặt cùng quy tắc trong dashboard (R2, bucket, Settings, Object lifecycle
+rules): bucket raw xóa sau 60 ngày với prefix rỗng, bucket backup xóa sau 30 ngày với prefix `postgres/`.
 
 ## Production — Triển khai bản mới
 
 ```bash
-cd /opt/adintel && git fetch && git checkout <tag hoặc commit đã duyệt>
+cd ~/project-be/ad-intel-platform && git fetch && git checkout <tag hoặc commit đã duyệt>
 cd Backend/deploy && bash scripts/deploy.sh up
 ```
 
-`up` làm theo thứ tự: kiểm tra cấu hình (`compose config`), build image với tag mới, **sao lưu trước deploy** lên
-`postgres/predeploy/` (nếu Postgres đang chạy), rồi `up -d --wait`. Compose chạy lại `migrate` trước khi thay container
-ứng dụng; nếu migration lỗi, `up` dừng với mã khác 0: xem `deploy.sh logs migrate`, rồi rollback. Script ghi tag hiện
-tại và tag trước đó vào `~/.local/state/adintel-deploy/` để rollback.
+`up` làm theo thứ tự: kiểm tra cấu hình (`compose config`), đối soát cổng (`check-ports.sh`), build image với tag mới,
+**sao lưu trước deploy** lên `postgres/predeploy/` (nếu Postgres đang chạy), rồi `up -d --wait`. Compose chạy lại
+`migrate` trước khi thay container ứng dụng; nếu migration lỗi, `up` dừng với mã khác 0: xem `deploy.sh logs migrate`,
+rồi rollback. Script ghi tag hiện tại và tag trước đó vào `~/.local/state/adintel-deploy/` để rollback. Trong lúc thay
+container `api`, trang trả 502 khoảng 15 giây (đo khi diễn tập).
 
 Migration của dbmate chỉ nên là thay đổi tương thích ngược (thêm bảng/cột, không đổi tên hay xóa) để bản cũ còn chạy
 được trên schema mới; xem mục Rollback.
@@ -325,9 +357,8 @@ thì dừng), rồi `pg_restore --exit-on-error --single-transaction` vào một
 `<db>_incoming`), nên không bao giờ xóa dần từng đối tượng trên database thật. Chế độ thử in `tables=<n> migrations=<n>
 key=<khóa>`; chạy lệnh này định kỳ (mỗi quý) để biết backup còn dùng được.
 
-Dựng lại từ đầu sau khi mất VPS: thực hiện lại các bước ở mục Cài mới (bước 1 đến 6), dừng ở bước `deploy.sh up`, rồi
-chạy `deploy.sh restore --key <khóa> --production` và khôi phục `Backend/.env` từ nơi lưu riêng (đặc biệt
-`CREDENTIAL_ENCRYPTION_KEY`).
+Dựng lại từ đầu sau khi mất VPS: làm lại mục Cài mới từ A đến D với `Backend/.env` cũ lấy từ nơi lưu riêng (đặc biệt
+`CREDENTIAL_ENCRYPTION_KEY`), rồi chạy `deploy.sh restore --key <khóa> --production`.
 
 ## Production — Vận hành thường ngày
 
@@ -337,12 +368,12 @@ chạy `deploy.sh restore --key <khóa> --production` và khôi phục `Backend/
 | Log một service    | `bash scripts/deploy.sh logs -f --tail 200 api`                                           |
 | Dừng toàn bộ       | `bash scripts/deploy.sh down` (giữ volume; không thêm `-v`)                               |
 | Xoay mật khẩu/khóa | Sửa `Backend/.env` rồi `deploy.sh up`. Đổi `POSTGRES_PASSWORD` cần `ALTER USER` trong DB. |
-| Đổi tên miền       | Sửa `SITE_ADDRESS`, trỏ DNS, `deploy.sh up`                                               |
+| Đổi tên miền       | Trỏ DNS, sửa `server_name` trong site nginx, chạy lại certbot                             |
 | Thêm admin         | `bash scripts/deploy.sh create-admin EMAIL "Tên hiển thị"`                                |
 | Key Cost Export    | `bash scripts/deploy.sh cost-consumer create \| list \| revoke` (xem ngay dưới)           |
 
-Log container xoay vòng 5 file x 10 MB. Không log secret: Caddy xóa `X-Api-Key`, `Authorization`, `Cookie` khỏi access
-log.
+Log container xoay vòng 5 file x 10 MB. Không log secret: access log của nginx không ghi `X-Api-Key`,
+`Authorization`, `Cookie`.
 
 ### Cấp key Cost Export cho team khác
 

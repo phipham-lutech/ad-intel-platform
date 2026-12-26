@@ -77,8 +77,8 @@ pub fn hash_api_key(plain: &str) -> String {
         .collect()
 }
 
-// Behind Caddy the proxy appends the address it received from, so the last X-Forwarded-For entry is the client. The
-// socket address is used only when no proxy header is present (direct connections).
+// The host nginx sets X-Forwarded-For to the address it received from, and the web nginx passes it on unchanged, so the
+// last entry is the client. The socket address is used only when no proxy header is present (direct connections).
 pub fn client_ip(headers: &HeaderMap, socket: Option<IpAddr>) -> Option<IpAddr> {
     let forwarded = headers
         .get("x-forwarded-for")
