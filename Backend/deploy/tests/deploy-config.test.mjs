@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 
 import { parse } from "yaml";
 
@@ -425,6 +426,43 @@ describe("restore.sh", () => {
   it("swaps a fully restored database in for the live one", () => {
     assert.match(restore, /RENAME TO/);
     assert.match(restore, /latest_backup_key/);
+  });
+
+  it("picks the restore tool from the content of a piped dump, whatever its name says", () => {
+    const sql = "CREATE TABLE apps (id int);\n-- PostgreSQL database dump complete\n";
+    const custom = "PGDMP\u0001\n\\c compressed bytes that look like a connect command\n";
+    const cases = [
+      ["plain.sql", sql, "psql"],
+      ["plain.sql.gz", gzipSync(sql), "psql"],
+      ["custom.sql", custom, "pg_restore"],
+      ["custom.dump", custom, "pg_restore"],
+      ["custom.sql.gz", gzipSync(custom), "pg_restore"],
+    ];
+    for (const [name, input, tool] of cases) {
+      const bin = scratchDir();
+      const loads = join(bin, "loads.log");
+      writeFileSync(
+        join(bin, "psql"),
+        `#!/usr/bin/env bash\ncase "$*" in *--file*) echo psql >>"${loads}" ;; *) echo 1 ;; esac\n`,
+      );
+      writeFileSync(join(bin, "pg_restore"), `#!/usr/bin/env bash\necho pg_restore >>"${loads}"\n`);
+      for (const command of ["psql", "pg_restore"]) chmodSync(join(bin, command), 0o755);
+      const result = spawnSync("bash", [join(deployDir, "backup/restore.sh"), "--stdin", name], {
+        encoding: "utf8",
+        input,
+        env: {
+          PATH: `${bin}:${process.env.PATH}`,
+          PGHOST: "db",
+          PGUSER: "u",
+          PGPASSWORD: "p",
+          PGDATABASE: "adintel",
+          BACKUP_SPOOL_DIR: bin,
+        },
+      });
+      assert.equal(result.status, 0, `${name}: ${result.stderr}`);
+      assert.equal(read(loads), `${tool}\n`, name);
+      assert.deepEqual(readdirSync(bin).sort(), ["loads.log", "pg_restore", "psql"], "leaves no dump behind");
+    }
   });
 });
 

@@ -50,6 +50,16 @@ seconds_until() {
   printf '%s\n' "$delta"
 }
 
+# Prints custom, gzip or sql from the first bytes of a dump. File names are no guide: GUI clients save custom-format
+# dumps as .sql.
+dump_format() {
+  case "$(head -c 5 "$1" | od -An -tx1 | tr -d ' \n')" in
+    5047444d50) echo custom ;;
+    1f8b*) echo gzip ;;
+    *) echo sql ;;
+  esac
+}
+
 # A plain SQL dump has no checksum, so pg_dump's closing line is the proof that the file is whole: psql commits a file
 # cut short inside COPY data without an error. A \connect would leave the new database and write to the live one.
 check_sql_dump() {

@@ -351,15 +351,16 @@ bash scripts/deploy.sh restore --file /root/dump.sql                 # file trê
 bash scripts/deploy.sh restore --file /root/dump.sql --production    # file trên VPS, đè lên database thật
 ```
 
-`--file` nhận `.sql`, `.sql.gz` (từ `pg_dump`) và `.dump` (từ `pg_dump --format=custom`), không cần tải lên R2. Lệnh
-chạy trong image `backup` của bản đang deploy, nên `deploy.sh up` phải thành công trước. File `.sql` nên được tạo như
-sau; thiếu `--no-owner` thì restore dừng nếu dump nhắc tới role không có trên VPS:
+`--file` nhận `.sql`, `.sql.gz` và `.dump`, không cần tải lên R2. Script nhận dạng SQL thuần hay định dạng custom của
+`pg_dump` theo nội dung file, không theo đuôi. Lệnh chạy trong image `backup` của bản đang deploy, nên `deploy.sh up`
+phải thành công trước. File SQL thuần nên được tạo như sau; thiếu `--no-owner` thì restore dừng nếu dump nhắc tới role
+không có trên VPS:
 
 ```bash
 pg_dump --no-owner --no-privileges --dbname <url> --file dump.sql
 ```
 
-File `.sql` không có SHA-256, nên script từ chối file thiếu dòng kết thúc của `pg_dump` (file bị cắt) và file có
+File SQL thuần không có SHA-256, nên script từ chối file thiếu dòng kết thúc của `pg_dump` (file bị cắt) và file có
 `\connect` (từ `pg_dump --create` hoặc `pg_dumpall`), vì lệnh đó có thể ghi thẳng vào database thật. Dump từ môi trường
 khác chỉ đọc được credential và 2FA khi `CREDENTIAL_ENCRYPTION_KEY` và `TWO_FACTOR_ENCRYPTION_KEY` trùng với nơi tạo
 dump.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Restore a Postgres backup from the R2 backup bucket, or a dump file piped in by `deploy.sh restore --file`.
 # Usage: restore.sh [--key postgres/daily/NAME.dump | --stdin NAME] [--production] [--keep]
-#   --stdin      read the dump from standard input; the extension of NAME (.sql, .sql.gz, .dump) gives its format
+#   --stdin      read the dump from standard input: plain SQL or custom format, gzipped or not; NAME is for the log
 #   default      restore into a scratch database "<db>_restore", report it, then drop it (--keep skips the drop)
 #   --production restore into "<db>_incoming", then swap it in for the live database, which is kept as
 #                "<db>_pre_restore"; needs RESTORE_CONFIRM=overwrite-production. A failed restore leaves the live
@@ -53,7 +53,7 @@ NAME="$(basename "$KEY")"
 DUMP="$SPOOL/restore-$NAME"
 TARGET=""
 cleanup() {
-  rm -f "$DUMP" "$DUMP.sha256"
+  rm -f "$DUMP" "$DUMP.sha256" "$DUMP.unpacked"
   if [ -n "$TARGET" ]; then
     admin "DROP DATABASE IF EXISTS \"$TARGET\"" || true
   fi
@@ -70,12 +70,14 @@ query() {
 
 FORMAT="custom"
 if [ -n "$STDIN_NAME" ]; then
-  case "$NAME" in
-    *.sql) FORMAT="sql"; cat >"$DUMP" ;;
-    *.sql.gz) FORMAT="sql"; gunzip -c >"$DUMP" ;;
-    *.dump) cat >"$DUMP" ;;
-    *) die "unsupported dump file $NAME; expected .sql, .sql.gz or .dump" ;;
-  esac
+  cat >"$DUMP"
+  FORMAT="$(dump_format "$DUMP")"
+  if [ "$FORMAT" = "gzip" ]; then
+    gunzip -c <"$DUMP" >"$DUMP.unpacked"
+    mv "$DUMP.unpacked" "$DUMP"
+    FORMAT="$(dump_format "$DUMP")"
+  fi
+  log "$NAME is a $FORMAT dump"
   if [ "$FORMAT" = "sql" ]; then
     check_sql_dump "$DUMP"
   fi
