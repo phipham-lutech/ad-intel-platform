@@ -27,7 +27,7 @@ liệu tạo ở cách này vẫn còn khi chuyển sang cách kia.
 | Cách                              | Dùng khi                                   | Địa chỉ          |
 | --------------------------------- | ------------------------------------------ | ---------------- |
 | `dev.sh`: backend và web trên máy | Sửa code hằng ngày, không phải build image | `localhost:5173` |
-| `local.sh`: toàn bộ trên Docker   | Thử đúng image production, demo, test e2e  | `localhost:8080` |
+| `local.sh`: toàn bộ trên Docker   | Thử đúng image production, demo, test e2e  | `localhost:8083` |
 
 Không chạy hai cách cùng lúc: hai bộ `workers` sẽ cùng lấy job từ một hàng đợi. `dev.sh infra` tự dừng container
 `workers`, còn `local.sh up` bật nó lên lại.
@@ -60,7 +60,7 @@ và `status` không thuộc thứ tự này: chỉ chạy khi cần (xem mục K
    `/api/v1` tới `127.0.0.1:3102` và `/api/export` tới `127.0.0.1:8081`, cùng cách định tuyến với nginx, nên cookie
    phiên chạy như production.
 4. Mở `http://localhost:5173` và đăng nhập. Cookie không phân biệt cổng và phiên nằm trong Redis dùng chung, nên đã
-   đăng nhập ở `:8080` thì `:5173` cũng đang đăng nhập (phiên hết hạn sau 12 giờ không dùng).
+   đăng nhập ở `:8083` thì `:5173` cũng đang đăng nhập (phiên hết hạn sau 12 giờ không dùng).
 
 Chưa có tài khoản nào thì tạo admin bằng `local.sh admin` (mục Toàn bộ stack trên Docker local); lệnh chạy được cả khi
 container `api` đang dừng.
@@ -139,7 +139,7 @@ cookie không gắn cờ `Secure`, không có service `backup`, Redis không
 cd Backend/deploy
 bash scripts/local.sh up                                    # build và dựng, chờ mọi service healthy (lần đầu ~3-5 phút)
 ADMIN_PASSWORD='mat-khau-12-ky-tu' bash scripts/local.sh admin admin@lutech.vn "Local Admin"
-open http://localhost:8080                                  # đăng nhập bằng tài khoản vừa tạo
+open http://localhost:8083                                  # đăng nhập bằng tài khoản vừa tạo
 ```
 
 | Lệnh                     | Việc                                                                   |
@@ -151,7 +151,7 @@ open http://localhost:8080                                  # đăng nhập bằ
 | `local.sh config`        | In cấu hình Compose đã nội suy                                         |
 | `local.sh admin EMAIL N` | Tạo admin                                                              |
 
-Cổng trên máy host (đều chỉ bind `127.0.0.1`): web và API `8080` (`LOCAL_HTTP_PORT`), Postgres `55432`
+Cổng trên máy host (đều chỉ bind `127.0.0.1`): web và API `8083` (`LOCAL_HTTP_PORT`), Postgres `55432`
 (`LOCAL_POSTGRES_PORT`, user và database `adintel`, mật khẩu `adintel_local`), Redis `56379` (`LOCAL_REDIS_PORT`). Muốn
 đổi giá trị nào, sửa `Backend/.env` (đã gitignore, mẫu là `Backend/.env.example`); `ENV_FILE=đường/dẫn` để dùng file
 khác. Khóa AI nhập trên giao diện, trong Cài đặt. `LOCAL_DRY_RUN=1` in lệnh Docker thay vì chạy.
@@ -159,7 +159,7 @@ khác. Khóa AI nhập trên giao diện, trong Cài đặt. `LOCAL_DRY_RUN=1` i
 ## Production — Tổng quan
 
 Một VPS chạy toàn bộ stack bằng `deploy/compose.prod.yml`. Nginx cài sẵn trên VPS (không
-phải container) giữ cổng 80/443 và TLS, rồi proxy vào `127.0.0.1:8080` của container `web`. Không container nào khác mở
+phải container) giữ cổng 80/443 và TLS, rồi proxy vào `127.0.0.1:8083` của container `web`. Không container nào khác mở
 cổng.
 
 | Service     | Image               | Vai trò                                                              |
@@ -228,7 +228,7 @@ chạy bước này trước khi build và dừng nếu trùng cổng.
 cd ~/project-be/ad-intel-platform/Backend/deploy
 bash scripts/deploy.sh up                    # build, migrate, chờ mọi service healthy
 bash scripts/deploy.sh ps
-curl -fsS http://127.0.0.1:8080/healthz      # {"status":"ok"}
+curl -fsS http://127.0.0.1:8083/healthz      # {"status":"ok"}
 ```
 
 ### D. Nginx và certbot

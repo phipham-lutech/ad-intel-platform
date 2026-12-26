@@ -996,7 +996,7 @@ flowchart LR
         D1["dev.sh infra<br/>Postgres, Redis, migrate,<br/>data-core trong Docker"] --> D2["dev.sh backend<br/>api :3102 và workers :3001<br/>chạy trên máy"] --> D3["dev.sh web<br/>Vite :5173"]
     end
     subgraph LOC["Thử đúng image production: local.sh"]
-        L1["local.sh up<br/>toàn bộ stack trên Docker<br/>localhost:8080"]
+        L1["local.sh up<br/>toàn bộ stack trên Docker<br/>localhost:8083"]
     end
     subgraph PROD["Production trên VPS: deploy.sh"]
         P1["deploy.sh up<br/>web (nginx), api, workers,<br/>data-core, migrate, backup"]

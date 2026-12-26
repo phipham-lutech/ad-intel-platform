@@ -93,7 +93,7 @@ describe("compose.prod.yml", () => {
   it("publishes only the web port, on localhost, for the host nginx", () => {
     for (const [name, service] of Object.entries(compose.services)) {
       if (name === "web") {
-        assert.deepEqual(service.ports, ["127.0.0.1:${WEB_HOST_PORT:-8080}:8080"]);
+        assert.deepEqual(service.ports, ["127.0.0.1:${WEB_HOST_PORT:-8083}:8080"]);
       } else {
         assert.equal(service.ports, undefined, `${name} must not publish host ports`);
       }
@@ -283,8 +283,8 @@ describe("host nginx site", () => {
   const site = read(join(deployDir, "nginx/ads-analytics.lutech.vn.conf"));
 
   it("proxies to the port that compose.prod.yml publishes by default", () => {
-    assert.match(site, /proxy_pass http:\/\/127\.0\.0\.1:8080;/);
-    assert.match(envExample, /^WEB_HOST_PORT=8080$/m);
+    assert.match(site, /proxy_pass http:\/\/127\.0\.0\.1:8083;/);
+    assert.match(envExample, /^WEB_HOST_PORT=8083$/m);
   });
 
   it("replaces X-Forwarded-For, so a caller cannot forge an allowed Cost Export address", () => {

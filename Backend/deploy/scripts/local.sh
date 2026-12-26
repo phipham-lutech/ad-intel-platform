@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the whole AdIntel stack on this machine with compose.local.yml (no VPS, no Cloudflare account).
 # Usage: local.sh up | down | reset | ps | logs [SERVICE] | admin EMAIL NAME | config
-# up builds every image and waits until all services are healthy; the app is then on http://localhost:8080.
+# up builds every image and waits until all services are healthy; the app is then on http://localhost:8083.
 # admin creates the first admin user; it reads the password from ADMIN_PASSWORD or asks for it.
 # reset stops the stack and deletes its volumes (Postgres, Redis data). Optional overrides: ENV_FILE
 # (default deploy/.env.local when it exists), LOCAL_HTTP_PORT, LOCAL_POSTGRES_PORT, LOCAL_REDIS_PORT.
@@ -48,7 +48,7 @@ case "$COMMAND" in
   up)
     compose up -d --build --remove-orphans --wait --wait-timeout "$WAIT_TIMEOUT"
     compose ps
-    printf '\nAdIntel is up on http://localhost:%s\n' "${LOCAL_HTTP_PORT:-8080}"
+    printf '\nAdIntel is up on http://localhost:%s\n' "${LOCAL_HTTP_PORT:-8083}"
     ;;
   down) compose down --remove-orphans ;;
   reset) compose down --remove-orphans --volumes ;;

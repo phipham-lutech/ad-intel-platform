@@ -35,7 +35,7 @@ services:
       dockerfile: Dockerfile
     # Localhost only: the nginx installed on the host ends TLS and proxies here (deploy/nginx).
     ports:
-      - "127.0.0.1:${WEB_HOST_PORT:-8080}:8080"
+      - "127.0.0.1:${WEB_HOST_PORT:-8083}:8080"
     networks: [edge]
 
   api:

@@ -1,7 +1,7 @@
 name: adintel-local
 
 # The whole product on one machine: Postgres, Redis, migrations, api, workers, data-core, and the web image, which also
-# routes the api paths, on http://localhost:8080. Start it with `bash scripts/local.sh up`. The R2_* values have no
+# routes the api paths, on http://localhost:8083. Start it with `bash scripts/local.sh up`. The R2_* values have no
 # default and must be set in Backend/.env; every other value has a local default. These defaults are for this machine
 # only; production uses compose.prod.yml.
 
@@ -44,7 +44,7 @@ services:
       context: ../../Frontend
       dockerfile: Dockerfile
     ports:
-      - "127.0.0.1:${LOCAL_HTTP_PORT:-8080}:8080"
+      - "127.0.0.1:${LOCAL_HTTP_PORT:-8083}:8080"
 
   api:
     <<: *app

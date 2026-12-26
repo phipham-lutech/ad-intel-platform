@@ -51,54 +51,54 @@ describe("check-ports.sh", () => {
     const result = check();
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /80 +0\.0\.0\.0 +nginx\/10/);
-    assert.match(result.stdout, /OK +WEB_HOST_PORT=8080 \(free\)/);
+    assert.match(result.stdout, /OK +WEB_HOST_PORT=8083 \(free\)/);
   });
 
-  for (const address of ["127.0.0.1:8080", "0.0.0.0:8080", "*:8080", "[::]:8080", "[::ffff:127.0.0.1]:8080"]) {
+  for (const address of ["127.0.0.1:8083", "0.0.0.0:8083", "*:8083", "[::]:8083", "[::ffff:127.0.0.1]:8083"]) {
     it(`reports the process listening on ${address}`, () => {
-      const result = check({ ss: [NGINX, listen(address), listen("127.0.0.1:8081")] });
+      const result = check({ ss: [NGINX, listen(address), listen("127.0.0.1:8084")] });
       assert.equal(result.status, 1);
-      assert.match(result.stdout, /TAKEN WEB_HOST_PORT=8080 by node\/42 .*next free port: 8082/);
+      assert.match(result.stdout, /TAKEN WEB_HOST_PORT=8083 by node\/42 .*next free port: 8085/);
       assert.match(result.stderr, /proxy_pass/);
     });
   }
 
   it("ignores listeners that do not block 127.0.0.1", () => {
-    const others = ["127.0.0.53%lo:8080", "10.0.0.5:8080", "[::1]:8080", "0.0.0.0:18080", "0.0.0.0:80"];
+    const others = ["127.0.0.53%lo:8083", "10.0.0.5:8083", "[::1]:8083", "0.0.0.0:18083", "0.0.0.0:80"];
     const result = check({ ss: others.map((address) => listen(address)) });
     assert.equal(result.status, 0, result.stdout);
   });
 
   it("still reports a port whose process name is hidden without sudo", () => {
-    const result = check({ ss: [listen("0.0.0.0:8080", "")] });
+    const result = check({ ss: [listen("0.0.0.0:8083", "")] });
     assert.equal(result.status, 1);
     assert.match(result.stdout, /TAKEN .* by unknown on/);
   });
 
   it("accepts the port while this stack holds it, so a redeploy works", () => {
     const result = check({
-      ss: [listen("127.0.0.1:8080", `users:(("docker-proxy",pid=7,fd=4))`)],
-      containers: ["adintel-web-1|adintel|127.0.0.1:8080->8080/tcp"],
+      ss: [listen("127.0.0.1:8083", `users:(("docker-proxy",pid=7,fd=4))`)],
+      containers: ["adintel-web-1|adintel|127.0.0.1:8083->8080/tcp"],
     });
     assert.equal(result.status, 0, result.stdout);
     assert.match(result.stdout, /already held by this stack: adintel-web-1/);
   });
 
   it("names another container on the port, even without a visible listener", () => {
-    const result = check({ containers: ["shop-web-1|shop|0.0.0.0:8080->80/tcp, [::]:8080->80/tcp"] });
+    const result = check({ containers: ["shop-web-1|shop|0.0.0.0:8083->80/tcp, [::]:8083->80/tcp"] });
     assert.equal(result.status, 1);
-    assert.match(result.stdout, /TAKEN WEB_HOST_PORT=8080 by container shop-web-1/);
+    assert.match(result.stdout, /TAKEN WEB_HOST_PORT=8083 by container shop-web-1/);
   });
 
   it("reads the port from the env file, and from the shell first", () => {
-    const options = { ss: [listen("0.0.0.0:8080")], env: 'WEB_HOST_PORT="9090" # web' };
+    const options = { ss: [listen("0.0.0.0:8083")], env: 'WEB_HOST_PORT="9090" # web' };
     assert.match(check(options).stdout, /OK +WEB_HOST_PORT=9090/);
-    assert.equal(check(options, [], { WEB_HOST_PORT: "8080" }).status, 1);
+    assert.equal(check(options, [], { WEB_HOST_PORT: "8083" }).status, 1);
   });
 
   it("warns when the installed nginx site proxies to another port", () => {
-    const site = "location / {\n    proxy_pass http://127.0.0.1:8080;\n}\n";
-    assert.match(check({ site, env: "WEB_HOST_PORT=9090" }).stdout, /WARN .*port 8080, but WEB_HOST_PORT is 9090/);
+    const site = "location / {\n    proxy_pass http://127.0.0.1:8083;\n}\n";
+    assert.match(check({ site, env: "WEB_HOST_PORT=9090" }).stdout, /WARN .*port 8083, but WEB_HOST_PORT is 9090/);
     assert.doesNotMatch(check({ site }).stdout, /WARN/);
   });
 
@@ -122,11 +122,11 @@ describe("check-ports.sh", () => {
   }
 
   it("stops deploy.sh up before anything is built", () => {
-    const machine = host({ ss: [listen("0.0.0.0:8080")] });
+    const machine = host({ ss: [listen("0.0.0.0:8083")] });
     const env = { ADINTEL_RELEASE_TAG: "abc123", DEPLOY_STATE_DIR: join(machine.dir, "state") };
     const result = machine.run("deploy.sh", ["up"], env);
     assert.equal(result.status, 1);
-    assert.match(result.stdout, /TAKEN WEB_HOST_PORT=8080/);
+    assert.match(result.stdout, /TAKEN WEB_HOST_PORT=8083/);
     assert.doesNotMatch(readFileSync(join(machine.dir, "calls.log"), "utf8"), / (build|up) /);
     assert.equal(existsSync(join(machine.dir, "state")), false);
   });

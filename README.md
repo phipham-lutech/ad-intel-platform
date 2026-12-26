@@ -37,7 +37,7 @@ Hướng dẫn đầy đủ cho Development và Production nằm ở [Backend/de
 | Mục đích                               | Lệnh                                                 |
 | -------------------------------------- | ---------------------------------------------------- |
 | Dev hằng ngày: backend và web trên máy | `dev.sh infra`, rồi `dev.sh backend` và `dev.sh web` |
-| Toàn bộ stack trên Docker local        | `local.sh up`, mở `localhost:8080`                   |
+| Toàn bộ stack trên Docker local        | `local.sh up`, mở `localhost:8083`                   |
 | Production trên VPS                    | `deploy.sh up`                                       |
 | Chỉ Postgres và Redis                  | `docker compose up -d` (trong `Backend`)             |
 
