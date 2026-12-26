@@ -428,6 +428,37 @@ describe("restore.sh", () => {
   });
 });
 
+describe("SQL dump check", () => {
+  const TRAILER = "--\n-- PostgreSQL database dump complete\n--\n";
+  const check = (sql) => {
+    const file = join(scratchDir(), "dump.sql");
+    writeFileSync(file, sql);
+    return spawnSync("bash", ["-c", `. "${join(deployDir, "backup/lib.sh")}"; check_sql_dump "${file}"`], {
+      encoding: "utf8",
+      env: { PATH: process.env.PATH },
+    });
+  };
+
+  it("accepts a complete pg_dump file", () => {
+    const result = check(`\\restrict abc\nCREATE TABLE apps (id int);\n${TRAILER}\n\\unrestrict abc\n`);
+    assert.equal(result.status, 0, result.stderr);
+  });
+
+  it("rejects a file cut short, which psql would otherwise load as far as it goes", () => {
+    const result = check("COPY apps (id) FROM stdin;\n1\n");
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /incomplete/);
+  });
+
+  it("rejects a file that connects to a database of its own", () => {
+    for (const command of ["\\connect adintel", "\\c adintel", "\\connect -reuse-previous=on \"dbname='adintel'\""]) {
+      const result = check(`${command}\nCREATE TABLE apps (id int);\n${TRAILER}`);
+      assert.notEqual(result.status, 0, command);
+      assert.match(result.stderr, /connect/);
+    }
+  });
+});
+
 describe("backup-health.sh", () => {
   const health = (status, now, started = String(now)) => {
     const file = join(scratchDir(), "status");
@@ -510,6 +541,69 @@ describe("deploy.sh", () => {
     const at = (needle) => lines.findIndex((line) => line.includes(needle));
     assert.ok(at(" stop ") >= 0, "stops the app services");
     assert.ok(at("up -d") > at("restore.sh"), "brings the stack back up after the failed restore");
+  });
+
+  describe("restore --file", () => {
+    const DUMP_CONTENT = "SELECT 1;\n";
+    const dumpFile = (name) => {
+      const file = join(scratchDir(), name);
+      writeFileSync(file, DUMP_CONTENT, { mode: 0o600 });
+      return file;
+    };
+    const restoreWithFakeDocker = (args) => {
+      const bin = scratchDir();
+      const calls = join(bin, "calls.log");
+      const received = join(bin, "stdin.log");
+      writeFileSync(calls, "");
+      writeFileSync(
+        join(bin, "docker"),
+        `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >>"${calls}"\n` +
+          `case "$*" in *restore.sh*) cat >"${received}" ;; esac\nexit 0\n`,
+      );
+      chmodSync(join(bin, "docker"), 0o755);
+      const result = run("scripts/deploy.sh", ["restore", ...args], {
+        PATH: `${bin}:${process.env.PATH}`,
+        ENV_FILE: envFile(0o600),
+        ADINTEL_RELEASE_TAG: "abc123",
+        DEPLOY_STATE_DIR: scratchDir(),
+      });
+      return { result, calls: read(calls).split("\n").filter(Boolean), received };
+    };
+
+    it("streams a local dump into a trial restore without touching the app services", () => {
+      for (const name of ["prod.sql", "prod.sql.gz", "prod.dump"]) {
+        const { result, calls, received } = restoreWithFakeDocker(["--file", dumpFile(name)]);
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(calls.length, 1);
+        assert.ok(calls[0].endsWith(`restore.sh --stdin ${name}`), calls[0]);
+        assert.doesNotMatch(calls[0], /RESTORE_CONFIRM/);
+        assert.equal(read(received), DUMP_CONTENT);
+      }
+    });
+
+    it("stops the app services, restores, then starts them again with --production", () => {
+      const { result, calls, received } = restoreWithFakeDocker(["--file", dumpFile("prod.sql"), "--production"]);
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(calls[0], / stop api workers data-core$/);
+      assert.match(calls[1], /RESTORE_CONFIRM=overwrite-production .*restore\.sh --stdin prod\.sql --production$/);
+      assert.match(calls[2], / up -d /);
+      assert.equal(read(received), DUMP_CONTENT);
+    });
+
+    it("rejects bad input before stopping anything", () => {
+      const cases = [
+        [["--file"], /--file needs/],
+        [["--file", "/nonexistent/prod.sql", "--production"], /not found/],
+        [["--file", dumpFile("prod.zip"), "--production"], /\.sql/],
+        [["--file", dumpFile("prod.sql"), "--key", "postgres/daily/x.dump", "--production"], /--key/],
+      ];
+      for (const [args, message] of cases) {
+        const { result, calls } = restoreWithFakeDocker(args);
+        assert.notEqual(result.status, 0, args.join(" "));
+        assert.match(result.stderr, message);
+        assert.deepEqual(calls, []);
+      }
+    });
   });
 
   it("creates the first admin through the api image without echoing the password", () => {

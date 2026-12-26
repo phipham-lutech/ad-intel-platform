@@ -347,13 +347,28 @@ Luôn thử trước ở database tạm, chỉ khôi phục đè khi cần.
 bash scripts/deploy.sh restore                              # bản mới nhất, vào database tạm <db>_restore, rồi xóa
 bash scripts/deploy.sh restore --key postgres/daily/<tên>.dump
 bash scripts/deploy.sh restore --key <khóa> --production    # đè lên database thật (dừng api, workers, data-core)
+bash scripts/deploy.sh restore --file /root/dump.sql                 # file trên VPS, thử vào database tạm rồi xóa
+bash scripts/deploy.sh restore --file /root/dump.sql --production    # file trên VPS, đè lên database thật
 ```
 
+`--file` nhận `.sql`, `.sql.gz` (từ `pg_dump`) và `.dump` (từ `pg_dump --format=custom`), không cần tải lên R2. Lệnh
+chạy trong image `backup` của bản đang deploy, nên `deploy.sh up` phải thành công trước. File `.sql` nên được tạo như
+sau; thiếu `--no-owner` thì restore dừng nếu dump nhắc tới role không có trên VPS:
+
+```bash
+pg_dump --no-owner --no-privileges --dbname <url> --file dump.sql
+```
+
+File `.sql` không có SHA-256, nên script từ chối file thiếu dòng kết thúc của `pg_dump` (file bị cắt) và file có
+`\connect` (từ `pg_dump --create` hoặc `pg_dumpall`), vì lệnh đó có thể ghi thẳng vào database thật. Dump từ môi trường
+khác chỉ đọc được credential và 2FA khi `CREDENTIAL_ENCRYPTION_KEY` và `TWO_FACTOR_ENCRYPTION_KEY` trùng với nơi tạo
+dump.
+
 Không có `--key`, script lấy bản mới nhất theo thời điểm UTC ghi trong tên file (`<db>-<YYYYMMDDTHHMMSSZ>...dump`), xét
-cả `postgres/daily/` lẫn `postgres/predeploy/`, và in khóa đã chọn. Cả hai chế độ tải bản dump, kiểm tra SHA-256 (sai
-thì dừng), rồi `pg_restore --exit-on-error --single-transaction` vào một database mới (`<db>_restore` hoặc
-`<db>_incoming`), nên không bao giờ xóa dần từng đối tượng trên database thật. Chế độ thử in `tables=<n> migrations=<n>
-key=<khóa>`; chạy lệnh này định kỳ (mỗi quý) để biết backup còn dùng được.
+cả `postgres/daily/` lẫn `postgres/predeploy/`, và in khóa đã chọn. Với bản trên R2, cả hai chế độ tải bản dump, kiểm
+tra SHA-256 (sai thì dừng), rồi `pg_restore --exit-on-error --single-transaction` vào một database mới (`<db>_restore`
+hoặc `<db>_incoming`), nên không bao giờ xóa dần từng đối tượng trên database thật. Chế độ thử in `tables=<n>
+migrations=<n> key=<khóa>`; chạy lệnh này định kỳ (mỗi quý) để biết backup còn dùng được.
 
 Dựng lại từ đầu sau khi mất VPS: làm lại mục Cài mới từ A đến D với `Backend/.env` cũ lấy từ nơi lưu riêng (đặc biệt
 `CREDENTIAL_ENCRYPTION_KEY`), rồi chạy `deploy.sh restore --key <khóa> --production`.

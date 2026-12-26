@@ -50,6 +50,16 @@ seconds_until() {
   printf '%s\n' "$delta"
 }
 
+# A plain SQL dump has no checksum, so pg_dump's closing line is the proof that the file is whole: psql commits a file
+# cut short inside COPY data without an error. A \connect would leave the new database and write to the live one.
+check_sql_dump() {
+  if grep -qE '^\\(c|connect)([[:space:]]|$)' "$1"; then
+    die "the SQL dump switches database with \\connect; dump one database with pg_dump, without --create or pg_dumpall"
+  fi
+  tail -n 20 "$1" | grep '^-- PostgreSQL database dump complete' >/dev/null ||
+    die "the SQL dump is incomplete: the closing line of pg_dump is missing"
+}
+
 # Newest dump in an `aws s3 ls --recursive` listing (date time size key) read from stdin, ordered by the UTC timestamp
 # backup.sh puts in every file name. Plain text order of the keys would rank every predeploy/ dump above daily/.
 latest_backup_key() {

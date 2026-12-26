@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Restore a Postgres backup from the R2 backup bucket.
-# Usage: restore.sh [--key postgres/daily/NAME.dump] [--production] [--keep]
+# Restore a Postgres backup from the R2 backup bucket, or a dump file piped in by `deploy.sh restore --file`.
+# Usage: restore.sh [--key postgres/daily/NAME.dump | --stdin NAME] [--production] [--keep]
+#   --stdin      read the dump from standard input; the extension of NAME (.sql, .sql.gz, .dump) gives its format
 #   default      restore into a scratch database "<db>_restore", report it, then drop it (--keep skips the drop)
 #   --production restore into "<db>_incoming", then swap it in for the live database, which is kept as
 #                "<db>_pre_restore"; needs RESTORE_CONFIRM=overwrite-production. A failed restore leaves the live
@@ -12,19 +13,21 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/lib.sh"
 
 KEY=""
+STDIN_NAME=""
 PRODUCTION=0
 KEEP=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --key) KEY="${2:?--key needs a value}"; shift 2 ;;
+    --stdin) STDIN_NAME="${2:?--stdin needs a file name}"; shift 2 ;;
     --production) PRODUCTION=1; shift ;;
     --keep) KEEP=1; shift ;;
     *) die "unknown argument: $1" ;;
   esac
 done
 
-require_env PGHOST PGUSER PGPASSWORD PGDATABASE R2_BUCKET_BACKUP
-use_backup_credentials
+[ -z "$KEY" ] || [ -z "$STDIN_NAME" ] || die "use either --key or --stdin"
+require_env PGHOST PGUSER PGPASSWORD PGDATABASE
 [[ "$PGDATABASE" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || die "database name $PGDATABASE must be a plain identifier"
 
 if [ "$PRODUCTION" -eq 1 ] && [ "${RESTORE_CONFIRM:-}" != "overwrite-production" ]; then
@@ -32,6 +35,13 @@ if [ "$PRODUCTION" -eq 1 ] && [ "${RESTORE_CONFIRM:-}" != "overwrite-production"
 fi
 
 SPOOL="${BACKUP_SPOOL_DIR:-/spool}"
+
+if [ -n "$STDIN_NAME" ]; then
+  KEY="$(basename "$STDIN_NAME")"
+else
+  require_env R2_BUCKET_BACKUP
+  use_backup_credentials
+fi
 
 if [ -z "$KEY" ]; then
   KEY="$(r2 s3 ls "s3://$R2_BUCKET_BACKUP/postgres/" --recursive | latest_backup_key)"
@@ -58,12 +68,25 @@ query() {
   psql --no-psqlrc --quiet --tuples-only --no-align --set ON_ERROR_STOP=1 --dbname "$1" --command "$2"
 }
 
-r2 s3 cp --only-show-errors "s3://$R2_BUCKET_BACKUP/$KEY" "$DUMP"
-r2 s3 cp --only-show-errors "s3://$R2_BUCKET_BACKUP/$KEY.sha256" "$DUMP.sha256"
-EXPECTED="$(awk '{print $1}' "$DUMP.sha256")"
-ACTUAL="$(sha256sum "$DUMP" | awk '{print $1}')"
-[ -n "$EXPECTED" ] && [ "$EXPECTED" = "$ACTUAL" ] || die "checksum mismatch for $KEY"
-log "checksum verified for $KEY"
+FORMAT="custom"
+if [ -n "$STDIN_NAME" ]; then
+  case "$NAME" in
+    *.sql) FORMAT="sql"; cat >"$DUMP" ;;
+    *.sql.gz) FORMAT="sql"; gunzip -c >"$DUMP" ;;
+    *.dump) cat >"$DUMP" ;;
+    *) die "unsupported dump file $NAME; expected .sql, .sql.gz or .dump" ;;
+  esac
+  if [ "$FORMAT" = "sql" ]; then
+    check_sql_dump "$DUMP"
+  fi
+else
+  r2 s3 cp --only-show-errors "s3://$R2_BUCKET_BACKUP/$KEY" "$DUMP"
+  r2 s3 cp --only-show-errors "s3://$R2_BUCKET_BACKUP/$KEY.sha256" "$DUMP.sha256"
+  EXPECTED="$(awk '{print $1}' "$DUMP.sha256")"
+  ACTUAL="$(sha256sum "$DUMP" | awk '{print $1}')"
+  [ -n "$EXPECTED" ] && [ "$EXPECTED" = "$ACTUAL" ] || die "checksum mismatch for $KEY"
+  log "checksum verified for $KEY"
+fi
 
 # Restores into a brand new database in one transaction, so objects that only exist in the live schema (for example
 # tables added by a migration newer than the dump) can neither block the restore nor survive it.
@@ -72,7 +95,12 @@ restore_into() {
   log "restoring $KEY into new database $TARGET"
   admin "DROP DATABASE IF EXISTS \"$TARGET\""
   admin "CREATE DATABASE \"$TARGET\""
-  pg_restore --no-owner --no-privileges --exit-on-error --single-transaction --dbname "$TARGET" "$DUMP"
+  if [ "$FORMAT" = "sql" ]; then
+    psql --no-psqlrc --quiet --output /dev/null --set ON_ERROR_STOP=1 --single-transaction \
+      --dbname "$TARGET" --file "$DUMP"
+  else
+    pg_restore --no-owner --no-privileges --exit-on-error --single-transaction --dbname "$TARGET" "$DUMP"
+  fi
   TABLES="$(query "$TARGET" "SELECT count(*) FROM pg_stat_user_tables")"
   [ "$TABLES" -gt 0 ] || die "restored database has no tables"
   MIGRATIONS="$(query "$TARGET" "SELECT count(*) FROM schema_migrations")"

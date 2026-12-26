@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Deploys the AdIntel stack with compose.prod.yml on one host.
 # Usage: deploy.sh up | rollback [TAG] | down | ps | logs [SERVICE] | backup | lifecycle
-#        deploy.sh restore [--key K] [--production] | create-admin EMAIL NAME (password from ADMIN_PASSWORD or prompt)
+#        deploy.sh restore [--key K | --file DUMP] [--production]   (DUMP on this host: .sql, .sql.gz or .dump)
+#        deploy.sh create-admin EMAIL NAME (password from ADMIN_PASSWORD or prompt)
 #        deploy.sh cost-consumer create --name N --ip IP[,IP] --store ID[,ID] | list | revoke --name N
 # Environment: ENV_FILE (default Backend/.env, mode 600), ADINTEL_RELEASE_TAG (default: short git commit),
 # COMPOSE_FILES (colon separated, default compose.prod.yml), DEPLOY_STATE_DIR,
@@ -17,7 +18,7 @@ WAIT_TIMEOUT="${DEPLOY_WAIT_TIMEOUT:-420}"
 PULL_BASE_IMAGES="${DEPLOY_PULL_BASE_IMAGES:-1}"
 
 usage() {
-  sed -n '2,8p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -137,15 +138,38 @@ cmd_backup() {
 cmd_restore() {
   ADINTEL_TAG="$(read_state current)"
   ADINTEL_TAG="${ADINTEL_TAG:-$(release_tag)}"
-  local production=0 arg
-  for arg in "$@"; do
-    if [ "$arg" = "--production" ]; then
-      production=1
-    fi
+  local production=0 has_key=0 file=""
+  local run_args=(--rm --no-deps) restore_args=()
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --file)
+        [ -n "${2:-}" ] || fail "--file needs the path of a dump file"
+        file="$2"
+        shift 2
+        continue
+        ;;
+      --key) has_key=1 ;;
+      --production) production=1 ;;
+    esac
+    restore_args+=("$1")
+    shift
   done
+  if [ -n "$file" ]; then
+    [ "$has_key" -eq 0 ] || fail "use either --key (a backup on R2) or --file (a dump on this host)"
+    [ -f "$file" ] && [ -r "$file" ] || fail "dump file $file not found or not readable"
+    case "$file" in
+      *.sql | *.sql.gz | *.dump) ;;
+      *) fail "dump file $file must end in .sql, .sql.gz or .dump" ;;
+    esac
+    # Piped in rather than mounted: the container user could not read a dump that only root may read.
+    exec <"$file"
+    run_args+=(-T)
+    restore_args=(--stdin "$(basename "$file")" ${restore_args[@]+"${restore_args[@]}"})
+  fi
+  set -- ${restore_args[@]+"${restore_args[@]}"}
   if [ "$production" -eq 1 ]; then
     compose stop api workers data-core
-    if ! compose run --rm --no-deps -e RESTORE_CONFIRM=overwrite-production backup /opt/backup/restore.sh "$@"; then
+    if ! compose run "${run_args[@]}" -e RESTORE_CONFIRM=overwrite-production backup /opt/backup/restore.sh "$@"; then
       printf 'deploy: restore failed; the live database was not replaced. Restarting the stack on it.\n' >&2
       compose up -d --no-build --wait --wait-timeout "$WAIT_TIMEOUT" ||
         fail "restore failed and the stack did not come back; run: bash scripts/deploy.sh rollback $ADINTEL_TAG"
@@ -153,7 +177,7 @@ cmd_restore() {
     fi
     compose up -d --no-build --wait --wait-timeout "$WAIT_TIMEOUT"
   else
-    compose run --rm --no-deps backup /opt/backup/restore.sh "$@"
+    compose run "${run_args[@]}" backup /opt/backup/restore.sh "$@"
   fi
 }
 
