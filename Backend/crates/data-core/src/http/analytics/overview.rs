@@ -34,7 +34,7 @@ pub async fn handle(
         return Ok(Json(empty()?));
     }
     let age = query.cohort_age;
-    // Two connections and no more: the Cohort sums take about as long as the other five reads together, and a page that
+    // Two connections and no more: the Cohort sums take about as long as the other four reads together, and a page that
     // takes one connection per read leaves none for the next person, whose page then answers 503.
     let cohorts = async {
         let mut connection = state.pool.acquire().await?;
@@ -43,13 +43,12 @@ pub async fn handle(
     let others = async {
         let mut connection = state.pool.acquire().await?;
         let delivered = delivery::by_day_and_platform(&mut connection, &scope, window).await?;
-        let uncovered = cohort::campaigns_without_cohort(&mut connection, &scope, window).await?;
         let standing = standing(&mut connection, &scope, window).await?;
         let changes = label_changes(&mut connection, &scope, window).await?;
-        let as_of = data_as_of(&mut connection, &scope, window).await?;
-        Ok::<_, ApiError>((delivered, uncovered, standing, changes, as_of))
+        let observed_at = cohorts_observed_at(&mut connection, &scope, window).await?;
+        Ok::<_, ApiError>((delivered, standing, changes, observed_at))
     };
-    let (cohorts, (delivered, uncovered, standing, changes, as_of)) = tokio::try_join!(cohorts, others)?;
+    let (cohorts, (delivered, standing, changes, observed_at)) = tokio::try_join!(cohorts, others)?;
 
     let mut days: BTreeMap<NaiveDate, (DeliveryCell, CohortCell)> = BTreeMap::new();
     let mut platforms: BTreeMap<String, (DeliveryCell, CohortCell)> = BTreeMap::new();
@@ -64,14 +63,15 @@ pub async fn handle(
         total.0.merge(&row.cell);
     }
     for row in &cohorts {
+        let cell = CohortCell::from(row.cell);
         // Installs of a day or platform without Delivery in range still count in the totals, not in the split.
         if let Some(day) = days.get_mut(&row.install_date) {
-            day.1.merge(&row.cell);
+            day.1.merge(&cell);
         }
         if let Some(platform) = platforms.get_mut(&row.platform_code) {
-            platform.1.merge(&row.cell);
+            platform.1.merge(&cell);
         }
-        total.1.merge(&row.cell);
+        total.1.merge(&cell);
     }
 
     let overall = Figures::new(&total.0, &total.1);
@@ -92,7 +92,7 @@ pub async fn handle(
         roas: output::ratio(overall.roas())?,
         winners: output::count_i64(standing.winners)?,
         data_trust: output::percent_derived(trust),
-        mmp_pending: has_delivery && (overall.mmp_pending() || uncovered > 0),
+        mmp_pending: has_delivery && (overall.mmp_pending() || standing.uncovered > 0),
     };
 
     let daily = days
@@ -127,7 +127,7 @@ pub async fn handle(
 
     Ok(Json(AnalyticsOverview {
         schema_version: schema_version()?,
-        data_as_of: output::timestamp(as_of.unwrap_or(DateTime::UNIX_EPOCH))?,
+        data_as_of: output::timestamp(as_of(standing.delivered_at, observed_at).unwrap_or(DateTime::UNIX_EPOCH))?,
         kpis,
         daily: output::list(daily)?,
         by_platform: output::list(by_platform)?,
@@ -168,24 +168,37 @@ struct Standing {
     winners: i64,
     trust_weighted: Option<Decimal>,
     trust_spend: Option<Decimal>,
+    uncovered: i64,
+    delivered_at: Option<DateTime<Utc>>,
 }
 
-// Winners and Data Trust of the Campaigns with Delivery in range, from the newest Evaluation of each on or before the
-// last day. Data Trust is weighted by Spend: the weighted sum and the Spend are summed here, divided in Rust.
+// What the Campaigns with Delivery in range have in common, from one read of the rollup: three statements that each
+// read it again took most of the time of this page.
+// Winners and Data Trust come from the newest Evaluation of each on or before the last day. Data Trust is weighted by
+// Spend: the weighted sum and the Spend are summed here, divided in Rust.
+// `uncovered` counts the Campaigns with Spend that have no Cohort row at all in the range: Adjust has said nothing
+// about them yet, so the installs and revenue of the range are not complete. Used for the Pending flag, never for a metric.
 async fn standing(connection: &mut PgConnection, scope: &Scope, window: Window) -> Result<Standing, ApiError> {
     let sql = format!(
-        "WITH active AS ( \
-           SELECT d.campaign_id, sum(d.spend_usd) AS spend FROM agg_campaign_daily d WHERE {DAILY_SCOPE} \
-           GROUP BY d.campaign_id), \
+        "WITH active AS MATERIALIZED ( \
+           SELECT d.campaign_id, sum(d.spend_usd) AS spend, max(d.updated_at) AS updated_at \
+           FROM agg_campaign_daily d WHERE {DAILY_SCOPE} GROUP BY d.campaign_id), \
          latest AS ( \
            SELECT DISTINCT ON (e.subject_id) e.subject_id, e.label, e.data_trust \
            FROM evaluations e JOIN active a ON a.campaign_id = e.subject_id \
            WHERE e.level = 'campaign' AND e.app_id = ANY($1) AND e.eval_date <= $5 \
-           ORDER BY e.subject_id, e.eval_date DESC) \
-         SELECT count(*) FILTER (WHERE l.label = 'winner') AS winners, \
-                sum(l.data_trust * a.spend) FILTER (WHERE l.data_trust IS NOT NULL) AS trust_weighted, \
-                sum(a.spend) FILTER (WHERE l.data_trust IS NOT NULL) AS trust_spend \
-         FROM latest l JOIN active a ON a.campaign_id = l.subject_id"
+           ORDER BY e.subject_id, e.eval_date DESC), \
+         judged AS ( \
+           SELECT count(*) FILTER (WHERE l.label = 'winner') AS winners, \
+                  sum(l.data_trust * a.spend) FILTER (WHERE l.data_trust IS NOT NULL) AS trust_weighted, \
+                  sum(a.spend) FILTER (WHERE l.data_trust IS NOT NULL) AS trust_spend \
+           FROM latest l JOIN active a ON a.campaign_id = l.subject_id) \
+         SELECT j.winners, j.trust_weighted, j.trust_spend, \
+                (SELECT count(*) FROM active a WHERE a.spend > 0 AND NOT EXISTS ( \
+                   SELECT 1 FROM fact_cohort_daily f WHERE f.campaign_id = a.campaign_id \
+                     AND f.install_date BETWEEN $4 AND $5 AND NOT f.is_skan)) AS uncovered, \
+                (SELECT max(a.updated_at) FROM active a) AS delivered_at \
+         FROM judged j"
     );
     Ok(with_scope(sqlx::query_as(&sql), scope, window)
         .fetch_one(connection)
@@ -245,19 +258,23 @@ async fn label_changes(
 
 // The newest write that feeds the answer: a rollup row or a Cohort row inside the range. None when nothing has been
 // written, which the answer states as the epoch rather than pretending the data is fresh.
-async fn data_as_of(
+fn as_of(delivered_at: Option<DateTime<Utc>>, observed_at: Option<DateTime<Utc>>) -> Option<DateTime<Utc>> {
+    delivered_at.max(observed_at)
+}
+
+async fn cohorts_observed_at(
     connection: &mut PgConnection,
     scope: &Scope,
     window: Window,
 ) -> Result<Option<DateTime<Utc>>, ApiError> {
-    let sql = format!(
-        "SELECT greatest( \
-           (SELECT max(d.updated_at) FROM agg_campaign_daily d WHERE {DAILY_SCOPE}), \
-           (SELECT max(f.observed_at) FROM fact_cohort_daily f WHERE f.app_id = ANY($1) \
-              AND ($2::text IS NULL OR f.os = $2) AND f.install_date BETWEEN $4 AND $5)) AS at"
-    );
-    let (at,): (Option<DateTime<Utc>>,) = with_scope(sqlx::query_as(&sql), scope, window)
-        .fetch_one(connection)
-        .await?;
-    Ok(at)
+    Ok(sqlx::query_scalar(
+        "SELECT max(f.observed_at) FROM fact_cohort_daily f WHERE f.app_id = ANY($1) \
+           AND ($2::text IS NULL OR f.os = $2) AND f.install_date BETWEEN $3 AND $4",
+    )
+    .bind(&scope.app_ids[..])
+    .bind(scope.os)
+    .bind(window.from)
+    .bind(window.to)
+    .fetch_one(connection)
+    .await?)
 }
