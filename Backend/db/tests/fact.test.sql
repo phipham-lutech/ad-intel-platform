@@ -234,6 +234,9 @@ BEGIN
   IF defs NOT LIKE '%USING btree (campaign_id, reporting_date) WHERE (app_id IS NULL)%' THEN
     RAISE EXCEPTION 'FAIL fact_delivery_hourly: partial index for Unmapped Campaign rows missing: %', defs;
   END IF;
+  IF defs NOT LIKE '%USING btree (ad_id, reporting_date)%' THEN
+    RAISE EXCEPTION 'FAIL fact_delivery_hourly: index for the facts of one ad missing: %', defs;
+  END IF;
   SELECT string_agg(indexdef, E'\n') INTO defs FROM pg_indexes WHERE schemaname = 'public'
     AND tablename = 'fact_cohort_daily';
   IF defs NOT LIKE '%USING btree (install_date, app_id) WHERE (NOT finalized)%' THEN
