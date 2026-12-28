@@ -28,12 +28,12 @@ GET {BASE_URL}/api/export/cost/daily?package_id=com.example.app&from=2026-12-01&
 
 ### Tham số
 
-| Tham số      | Bắt buộc | Ý nghĩa                                                                                                         |
-| ------------ | -------- | --------------------------------------------------------------------------------------------------------------- |
-| `package_id` | có       | App cần lấy: package name (Android), số App Store hoặc bundle ID (iOS). Mỗi lần gọi một app                     |
-| `from`, `to` | có       | Ngày đầu và ngày cuối, dạng `YYYY-MM-DD`, tính cả hai ngày, tối đa 92 ngày. Ngày tính theo giờ Việt Nam (UTC+7) |
-| `network`    | không    | `google-ads`, `meta-ads`, `tiktok-bussiness`. Nhiều giá trị thì ngăn bằng dấu phẩy. Bỏ trống là lấy tất cả      |
-| `os`         | không    | `android` hoặc `ios`. Chỉ cần khi app Android và app iOS trùng `package_id`                                     |
+| Tham số      | Bắt buộc | Ý nghĩa                                                                                                                                                |
+| ------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `package_id` | có       | App cần lấy: package name (Android), số App Store hoặc bundle ID (iOS). Mỗi lần gọi một app                                                            |
+| `from`, `to` | có       | Ngày đầu và ngày cuối, dạng `YYYY-MM-DD`, tính cả hai ngày, tối đa 92 ngày. Ngày tính theo giờ Việt Nam (UTC+7)                                        |
+| `network`    | không    | `google-ads`, `meta-ads`, `tiktok-bussiness`. Nhiều giá trị thì ngăn bằng dấu phẩy. Không gửi tham số này là lấy tất cả; gửi `network=` rỗng sẽ bị lỗi |
+| `os`         | không    | `android` hoặc `ios`. Chỉ cần khi app Android và app iOS trùng `package_id`                                                                            |
 
 > `tiktok-bussiness` có hai chữ "s" ở giữa. Đây là giá trị đúng của API, hãy dùng nguyên như vậy.
 
