@@ -129,6 +129,9 @@ export function createMetaPullHandler(deps: MetaPullDeps): PullHandler<MetaPullO
       return lookup.status === "active" ? lookup.credential : "credential_unusable";
     } catch (error) {
       if (error instanceof CredentialUnreadableError) {
+        // Only a new secret helps, so the credential is stopped and Settings shows why, instead of every pull failing.
+        await deps.credentials.markUnreadable(account.credentialId, now(), error.message);
+        logger.warn(`meta credential ${account.credentialId} marked as failed: ${error.message}`);
         throw new UnrecoverableError(`the credential of ${account.externalId} cannot be read: ${error.message}`);
       }
       throw error;

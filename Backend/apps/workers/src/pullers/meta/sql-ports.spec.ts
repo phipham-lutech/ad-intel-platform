@@ -148,6 +148,17 @@ describe("SqlCredentialSource", () => {
     });
     expect(calls[0]?.params[2]).toBe("META_AUTH");
   });
+
+  it("marks a credential whose secret cannot be read with a code of its own", async () => {
+    const { source: credentials, calls } = source([]);
+    await credentials.markUnreadable("cred-1", new Date("2026-12-13T05:00:00.000Z"), "cannot be decrypted");
+    expect(calls[0]?.text).toMatch(/SET status = 'error'/);
+    expect(calls[0]?.params).toEqual([
+      "cred-1",
+      JSON.stringify({ at: "2026-12-13T05:00:00.000Z", message: "cannot be decrypted" }),
+      "SECRET_UNREADABLE",
+    ]);
+  });
 });
 
 describe("SqlWatermarkStore", () => {

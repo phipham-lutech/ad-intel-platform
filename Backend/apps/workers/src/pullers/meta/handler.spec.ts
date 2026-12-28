@@ -540,15 +540,22 @@ describe("meta pull handler, jobs it leaves alone", () => {
     await expect(run(job())).rejects.toBeInstanceOf(UnrecoverableError);
   });
 
-  it("fails, without retry, when the stored credential cannot be read", async () => {
-    const { run } = setup({
+  it("fails, without retry, and marks the credential when its stored secret cannot be read", async () => {
+    const marked: { credentialId: string; at: Date; message: string }[] = [];
+    const { run, graph } = setup({
       deps: {
         credentials: {
           load: () => Promise.reject(new CredentialUnreadableError("bad key")),
-          markFailed: () => Promise.resolve(),
+          markFailed: () => Promise.reject(new Error("Meta never saw this credential")),
+          markUnreadable: (credentialId, at, message) => {
+            marked.push({ credentialId, at, message });
+            return Promise.resolve();
+          },
         },
       },
     });
     await expect(run(job())).rejects.toBeInstanceOf(UnrecoverableError);
+    expect(marked).toEqual([{ credentialId: account.credentialId, at: expect.any(Date) as Date, message: "bad key" }]);
+    expect(graph.calls).toHaveLength(0);
   });
 });
