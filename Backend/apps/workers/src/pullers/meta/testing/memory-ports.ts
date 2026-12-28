@@ -30,10 +30,19 @@ export class MemoryCredentialSource implements MetaCredentialSource {
 
   markFailed(credentialId: string, failure: CredentialFailure): Promise<void> {
     this.failures.push({ credentialId, failure });
+    this.stop(credentialId);
+    return Promise.resolve();
+  }
+
+  markUnreadable(credentialId: string): Promise<void> {
+    this.stop(credentialId);
+    return Promise.resolve();
+  }
+
+  private stop(credentialId: string): void {
     if (this.credentials.get(credentialId)?.status === "active") {
       this.credentials.set(credentialId, { status: "unusable", reason: "error" });
     }
-    return Promise.resolve();
   }
 }
 

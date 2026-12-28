@@ -285,3 +285,60 @@ async fn the_repair_touches_only_agg_creative_daily() {
     assert_eq!(hourly(&db).await, campaign_rows);
     db.drop_database().await;
 }
+
+async fn delivery_rows_read(db: &TestDb) -> i64 {
+    sqlx::query("SELECT pg_stat_force_next_flush()")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    sqlx::query_scalar(
+        "SELECT sum(seq_tup_read + coalesce(idx_tup_fetch, 0))::bigint FROM pg_stat_user_tables \
+         WHERE relname LIKE 'fact\\_delivery\\_hourly\\_p%'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .unwrap()
+}
+
+// Every rollup transaction waits for the same lock. A moved link that read the whole fact table held it for minutes in
+// production, and the newest Reporting Date waited behind it. One connection, so its pg_stat counters can be flushed.
+#[tokio::test]
+async fn a_moved_link_reads_only_the_facts_of_its_own_ads() {
+    let Some(url) = database_url() else { return };
+    let db = TestDb::create(&url, 1).await;
+    let account = db.seed_account("meta", "act_1", "USD", "Asia/Ho_Chi_Minh").await;
+    let app = db.seed_app("com.example.puzzle", "android").await;
+    db.seed_campaign(&account, "camp-1", Some(app)).await;
+    let rows = TWO_DAYS_OF_SPEND
+        .iter()
+        .map(|(ad, day, spend)| fact(ad, day, 10, spend))
+        .collect();
+    writer_at(&db, NOW)
+        .write_batch(&batch(&account, "p1", "2026-12-13T09:50:00+07:00", rows), None)
+        .await
+        .unwrap();
+    for statement in [
+        "INSERT INTO ads (campaign_id, external_id, name, status) \
+         SELECT campaign_id, 'other-' || n, name, status FROM ads, generate_series(1, 2000) AS n \
+         WHERE external_id = 'ad-1'",
+        "INSERT INTO fact_delivery_hourly (reporting_date, reporting_hour, ad_id, campaign_id, app_id, os, \
+           platform_code, spend_original, original_currency, fx_rate_applied, spend_usd) \
+         SELECT f.reporting_date, h, o.id, f.campaign_id, f.app_id, f.os, f.platform_code, f.spend_original, \
+                f.original_currency, f.fx_rate_applied, f.spend_usd \
+         FROM fact_delivery_hourly f JOIN ads a ON a.id = f.ad_id AND a.external_id = 'ad-1' \
+         JOIN ads o ON o.external_id LIKE 'other-%' CROSS JOIN generate_series(0, 9) AS h",
+        "ANALYZE ads, fact_delivery_hourly",
+    ] {
+        sqlx::query(statement).execute(&db.pool).await.unwrap();
+    }
+    link_creative(&db, &account, "ad-1", "Hook A").await;
+    let (rollup, _cache) = rollup(&db);
+    let before = delivery_rows_read(&db).await;
+
+    let report = rollup.refresh_relinked().await.unwrap();
+
+    assert_eq!(report.creative_daily.written, 2);
+    let read = delivery_rows_read(&db).await - before;
+    assert!(read < 100, "read {read} fact rows to move the two of ad-1");
+    db.drop_database().await;
+}

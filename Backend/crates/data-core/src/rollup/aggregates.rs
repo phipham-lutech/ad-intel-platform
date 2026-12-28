@@ -119,6 +119,9 @@ SELECT (SELECT count(*) FROM upserted), (SELECT count(*) FROM removed)";
 
 // One row per Creative, Reporting Date, Ad Platform, App and OS, summed over the Ads whose platform media belongs to
 // the Creative. Facts without an App are left out: the table is per App.
+//
+// OFFSET 0 keeps the facts a lookup per Ad and date. rollup_dirty_creatives has no statistics, and as a plain join the
+// planner read whole month partitions for a few hundred keys, holding the rollup lock for minutes.
 const CREATIVE_DAILY: &str = "\
 WITH fresh AS ( \
   SELECT f.reporting_date, m.creative_id, f.platform_code, f.app_id, coalesce(f.os, a.os) AS os, \
@@ -130,10 +133,9 @@ WITH fresh AS ( \
   FROM rollup_dirty_creatives k \
   JOIN platform_media m ON m.creative_id = k.creative_id \
   JOIN ads d ON d.platform_media_id = m.id \
-  JOIN fact_delivery_hourly f ON f.reporting_date = k.reporting_date AND f.ad_id = d.id \
+  CROSS JOIN LATERAL ( \
+    SELECT * FROM fact_delivery_hourly x WHERE x.reporting_date = k.reporting_date AND x.ad_id = d.id OFFSET 0) f \
   JOIN apps a ON a.id = f.app_id \
-  WHERE f.reporting_date BETWEEN (SELECT min(reporting_date) FROM rollup_dirty_creatives) \
-                             AND (SELECT max(reporting_date) FROM rollup_dirty_creatives) \
   GROUP BY f.reporting_date, m.creative_id, f.platform_code, f.app_id, coalesce(f.os, a.os) \
 ), upserted AS ( \
   INSERT INTO agg_creative_daily AS t (reporting_date, creative_id, platform_code, app_id, os, spend_usd, \

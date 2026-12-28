@@ -33,6 +33,8 @@ export class CredentialUnreadableError extends Error {
 export interface MetaCredentialSource {
   load(credentialId: string): Promise<MetaCredentialLookup>;
   markFailed(credentialId: string, failure: CredentialFailure): Promise<void>;
+  // The stored secret itself is unusable, so Meta was never asked and there is no Meta error to keep.
+  markUnreadable(credentialId: string, at: Date, message: string): Promise<void>;
 }
 
 export interface PendingWatermark {

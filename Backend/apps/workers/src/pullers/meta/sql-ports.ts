@@ -68,6 +68,8 @@ export class SqlUnlistedCampaigns implements UnlistedCampaignSource {
 
 const CREDENTIAL_SQL = "SELECT status, secret_enc, meta FROM credentials WHERE id = $1 AND platform_code = 'meta'";
 
+const SECRET_UNREADABLE = "SECRET_UNREADABLE";
+
 // A failed credential keeps its row; the connections screen shows status error and last_error_code, and last_error
 // keeps the whole Meta error reference. The status guard makes the update safe to repeat and keeps an admin's disabled
 // credential disabled.
@@ -120,6 +122,11 @@ export class SqlCredentialSource implements MetaCredentialSource {
     // An error without a Meta code (one the client built itself) is named by its kind.
     const errorCode = `META_${String(failure.ref.code ?? failure.ref.kind)}`;
     await this.executor.query(CREDENTIAL_FAILED_SQL, [credentialId, JSON.stringify(lastError), errorCode]);
+  }
+
+  async markUnreadable(credentialId: string, at: Date, message: string): Promise<void> {
+    const lastError = JSON.stringify({ at: at.toISOString(), message });
+    await this.executor.query(CREDENTIAL_FAILED_SQL, [credentialId, lastError, SECRET_UNREADABLE]);
   }
 
   // Whatever is wrong with the stored value, the error says only that it cannot be read: neither the decrypted text nor
