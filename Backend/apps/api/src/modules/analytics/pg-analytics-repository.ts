@@ -45,12 +45,13 @@ interface AttributeRow {
   confidence: string;
 }
 
+// The media are picked by a UNION of two index lookups: an OR over both tables reads the whole of platform_media.
 const CREATIVE_IN_SCOPE_SQL =
   "SELECT c.id FROM creatives c WHERE c.id = $1 AND EXISTS (" +
-  " SELECT 1 FROM platform_media pm JOIN ads a ON a.platform_media_id = pm.id" +
-  " JOIN campaigns ca ON ca.id = a.campaign_id" +
-  " WHERE (pm.creative_id = c.id OR EXISTS (SELECT 1 FROM creative_links cl" +
-  "   WHERE cl.creative_id = c.id AND cl.platform_media_id = pm.id)) AND {app_scope})";
+  " SELECT 1 FROM (SELECT pm.id FROM platform_media pm WHERE pm.creative_id = $1" +
+  "   UNION SELECT cl.platform_media_id FROM creative_links cl WHERE cl.creative_id = $1) media" +
+  " JOIN ads a ON a.platform_media_id = media.id JOIN campaigns ca ON ca.id = a.campaign_id" +
+  " WHERE {app_scope})";
 
 // The ids in one lookup come from a page data-core already scoped, so the creative queries filter by id only.
 export class PgAnalyticsReadRepository implements AnalyticsReadRepository {

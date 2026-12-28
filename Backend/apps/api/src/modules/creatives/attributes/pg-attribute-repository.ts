@@ -14,19 +14,21 @@ import type {
 import type { AppScope } from "../../iam/rbac/app-scope";
 import type { Pool } from "pg";
 
-const LINKED_MEDIA = `
-  (pm.creative_id = c.id
-    OR EXISTS (SELECT 1 FROM creative_links cl WHERE cl.creative_id = c.id AND cl.platform_media_id = pm.id))`;
-
+// A Platform Media belongs to a Creative by its own creative_id or by a link. Both reads below take the two as a UNION
+// of index lookups: an OR over both tables reads the whole of platform_media.
 const VISIBLE_IN_SCOPE_SQL = `
   SELECT 1 FROM creatives c
   WHERE c.id = $1::uuid
     AND EXISTS (
       SELECT 1
-      FROM platform_media pm
-      JOIN ads a ON a.platform_media_id = pm.id
+      FROM (
+        SELECT pm.id FROM platform_media pm WHERE pm.creative_id = $1::uuid
+        UNION
+        SELECT cl.platform_media_id FROM creative_links cl WHERE cl.creative_id = $1::uuid
+      ) media
+      JOIN ads a ON a.platform_media_id = media.id
       JOIN campaigns ca ON ca.id = a.campaign_id
-      WHERE ${LINKED_MEDIA} AND {app_scope}
+      WHERE {app_scope}
     )`;
 
 const EFFECTIVE_SQL = `
@@ -77,8 +79,12 @@ const QUEUE_SQL = `
       WHERE ca.creative_id = c.id AND (NOT $4::boolean OR (ca.source = 'naming' AND ca.naming_version_id IS NOT NULL))
     )
     AND ($1::uuid IS NULL OR c.id > $1::uuid)
-    AND ($2::uuid IS NULL OR EXISTS (
-      SELECT 1 FROM platform_media pm WHERE pm.ad_account_id = $2::uuid AND ${LINKED_MEDIA}
+    AND ($2::uuid IS NULL OR c.id IN (
+      SELECT pm.creative_id FROM platform_media pm WHERE pm.ad_account_id = $2::uuid AND pm.creative_id IS NOT NULL
+      UNION
+      SELECT cl.creative_id
+      FROM platform_media pm JOIN creative_links cl ON cl.platform_media_id = pm.id
+      WHERE pm.ad_account_id = $2::uuid
     ))
   ORDER BY c.id
   LIMIT $3`;

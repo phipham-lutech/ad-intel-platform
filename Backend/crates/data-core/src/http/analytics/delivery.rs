@@ -1,7 +1,7 @@
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use sqlx::postgres::PgArguments;
-use sqlx::query::{QueryAs, QueryScalar};
+use sqlx::query::QueryAs;
 use sqlx::types::Uuid;
 use sqlx::{FromRow, PgConnection, PgPool, Postgres};
 
@@ -11,20 +11,10 @@ use super::input::{Lookback, Scope, Window};
 use crate::metrics::{DeliveryTotals, Reading};
 
 pub type Query<'q, O> = QueryAs<'q, Postgres, O, PgArguments>;
-pub type Scalar<'q, O> = QueryScalar<'q, Postgres, O, PgArguments>;
 
 // Binds $1 App Scope, $2 OS, $3 Ad Platform, $4 first and $5 last Reporting Date, the order every analytics
 // statement in this module tree expects. A NULL OS or Ad Platform means "no filter".
 pub fn with_scope<'q, O>(query: Query<'q, O>, scope: &'q Scope, window: Window) -> Query<'q, O> {
-    query
-        .bind(&scope.app_ids[..])
-        .bind(scope.os)
-        .bind(scope.platform.as_deref())
-        .bind(window.from)
-        .bind(window.to)
-}
-
-pub fn scalar_with_scope<'q, O>(query: Scalar<'q, O>, scope: &'q Scope, window: Window) -> Scalar<'q, O> {
     query
         .bind(&scope.app_ids[..])
         .bind(scope.os)
@@ -99,17 +89,30 @@ pub struct CampaignDelivery {
     pub platform_code: String,
     pub app_id: Uuid,
     pub os: String,
-    #[sqlx(flatten)]
-    pub cell: DeliveryCell,
+    pub spend_usd: Decimal,
+    pub impressions: Decimal,
+}
+
+impl CampaignDelivery {
+    // The figures the statement does not read are Pending, so a metric that needs one can never come out as a number.
+    pub fn totals(&self) -> DeliveryTotals {
+        DeliveryTotals {
+            spend_usd: Reading::Known(self.spend_usd),
+            impressions: Reading::Known(self.impressions),
+            ..DeliveryTotals::PENDING
+        }
+    }
 }
 
 // One row per Campaign with Delivery in the range, App and OS taken from the Campaign's current App. The join keeps
-// the rows inside the App Scope even when a rollup row of a Campaign that has since moved Apps is still around.
+// the rows inside the App Scope even when a rollup row of a Campaign that has since moved Apps is still around. The
+// Campaign list shows no other Delivery figure than these two, and summing the rest for every Campaign took longer than
+// all other work of the statement.
 pub async fn campaigns(pool: &PgPool, scope: &Scope, window: Window) -> Result<Vec<CampaignDelivery>, ApiError> {
     let sql = format!(
-        "WITH g AS (SELECT d.campaign_id, {SUMS} FROM agg_campaign_daily d WHERE {DAILY_SCOPE} GROUP BY d.campaign_id) \
-         SELECT g.campaign_id, c.name, c.platform_code, c.app_id, a.os, g.spend_usd, g.impressions, \
-                g.link_clicks, g.click_through_installs, g.view_through_installs, g.hook_views \
+        "WITH g AS (SELECT d.campaign_id, sum(d.spend_usd) AS spend_usd, sum(d.impressions) AS impressions \
+                    FROM agg_campaign_daily d WHERE {DAILY_SCOPE} GROUP BY d.campaign_id) \
+         SELECT g.campaign_id, c.name, c.platform_code, c.app_id, a.os, g.spend_usd, g.impressions \
          FROM g JOIN campaigns c ON c.id = g.campaign_id JOIN apps a ON a.id = c.app_id \
          WHERE c.app_id = ANY($1)"
     );

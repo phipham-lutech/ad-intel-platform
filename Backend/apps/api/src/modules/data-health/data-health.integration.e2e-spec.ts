@@ -173,6 +173,39 @@ suite("data health against real Postgres and Redis", () => {
     expect(untilOf(over)).toBeNull();
   });
 
+  it("takes the newest hour from the ok delivery pulls only, and leaves an account without one empty", async () => {
+    const pulled = await addAccount();
+    const never = await addAccount();
+    await addWatermark(pulled, 23, "ok");
+    await pool.query(
+      `INSERT INTO ingestion_watermarks (source, ad_account_id, reporting_date, reporting_hour, kind, status)
+       VALUES ('meta', $1, '2026-12-13', 0, 'delivery', 'ok'),
+              ('meta', $1, '2026-12-13', 5, 'delivery', 'pending')`,
+      [pulled],
+    );
+    await pool.query(
+      `UPDATE ingestion_watermarks SET checked_at = '2026-12-13T02:00:00Z', last_synced_at = '2026-12-13T01:00:00Z'
+       WHERE ad_account_id = $1 AND reporting_hour = 23`,
+      [pulled],
+    );
+    await pool.query(
+      `UPDATE ingestion_watermarks SET checked_at = '2026-12-13T01:30:00Z', last_synced_at = NULL
+       WHERE ad_account_id = $1 AND reporting_hour = 0`,
+      [pulled],
+    );
+    await addWatermark(never, 9, "pending");
+
+    const rows = await new PgDataHealthRepository(pool).listFreshness({ platform: "meta", offset: 0, limit: 1_000 });
+
+    const rowOf = (id: string) => rows.find((row) => row.adAccountId === id);
+    expect(rowOf(pulled)).toMatchObject({
+      latestOkDate: "2026-12-13",
+      latestOkHour: 0,
+      lastSyncedAt: new Date("2026-12-13T02:00:00Z"),
+    });
+    expect(rowOf(never)).toMatchObject({ latestOkDate: null, latestOkHour: null, lastSyncedAt: null });
+  });
+
   it("lists holds with the numbers as decimal text and pages through them", async () => {
     const account = await addAccount();
     await addHold(account, 8);

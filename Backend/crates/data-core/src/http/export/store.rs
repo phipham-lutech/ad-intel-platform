@@ -7,19 +7,13 @@ use super::error::ExportError;
 // Spend is read from the delivery fact, not the rollup: the rollup has no campaign dimension. The fact keeps the
 // original currency per row, so each campaign is summed in its own currency and never converted.
 const CAMPAIGN_COST_SQL: &str = "\
-SELECT f.platform_code, c.id::text, c.name, f.original_currency, sum(f.spend_original) \
+SELECT f.platform_code, c.id::text, c.name, f.original_currency, sum(f.spend_original), max(f.observed_at) \
 FROM fact_delivery_hourly f \
 JOIN apps a ON a.id = f.app_id \
 JOIN campaigns c ON c.id = f.campaign_id \
 WHERE a.store_id = $1 AND f.platform_code = ANY($2) AND f.reporting_date BETWEEN $3 AND $4 \
 GROUP BY f.platform_code, c.id, c.name, f.original_currency \
 ORDER BY f.platform_code, c.name, c.id, f.original_currency";
-
-const DATA_AS_OF_SQL: &str = "\
-SELECT max(f.observed_at) \
-FROM fact_delivery_hourly f \
-JOIN apps a ON a.id = f.app_id \
-WHERE a.store_id = $1 AND f.platform_code = ANY($2) AND f.reporting_date BETWEEN $3 AND $4";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CampaignCostRow {
@@ -28,6 +22,7 @@ pub struct CampaignCostRow {
     pub name: String,
     pub currency: String,
     pub cost: Decimal,
+    pub observed_at: DateTime<Utc>,
 }
 
 pub async fn read_campaign_costs(
@@ -37,7 +32,7 @@ pub async fn read_campaign_costs(
     from: NaiveDate,
     to: NaiveDate,
 ) -> Result<Vec<CampaignCostRow>, ExportError> {
-    let rows: Vec<(String, String, String, String, Decimal)> = sqlx::query_as(CAMPAIGN_COST_SQL)
+    let rows: Vec<(String, String, String, String, Decimal, DateTime<Utc>)> = sqlx::query_as(CAMPAIGN_COST_SQL)
         .bind(store_id)
         .bind(platforms)
         .bind(from)
@@ -46,29 +41,15 @@ pub async fn read_campaign_costs(
         .await?;
     Ok(rows
         .into_iter()
-        .map(|(platform, campaign_id, name, currency, cost)| CampaignCostRow {
-            platform,
-            campaign_id,
-            name,
-            currency,
-            cost,
-        })
+        .map(
+            |(platform, campaign_id, name, currency, cost, observed_at)| CampaignCostRow {
+                platform,
+                campaign_id,
+                name,
+                currency,
+                cost,
+                observed_at,
+            },
+        )
         .collect())
-}
-
-pub async fn read_data_as_of(
-    pool: &PgPool,
-    store_id: &str,
-    platforms: &[String],
-    from: NaiveDate,
-    to: NaiveDate,
-) -> Result<Option<DateTime<Utc>>, ExportError> {
-    let value: Option<DateTime<Utc>> = sqlx::query_scalar(DATA_AS_OF_SQL)
-        .bind(store_id)
-        .bind(platforms)
-        .bind(from)
-        .bind(to)
-        .fetch_one(pool)
-        .await?;
-    Ok(value)
 }

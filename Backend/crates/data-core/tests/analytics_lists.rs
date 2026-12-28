@@ -493,7 +493,16 @@ async fn a_row_reads_the_same_whichever_sort_and_page_size_found_it() {
     for (endpoint, sorts) in [
         (
             "campaign-list",
-            &["spend_usd", "name", "score", "opportunity", "roas", "cpi"][..],
+            &[
+                "spend_usd",
+                "name",
+                "score",
+                "opportunity",
+                "roas",
+                "cpi",
+                "attributed_installs",
+                "ipm",
+            ][..],
         ),
         (
             "creative-list",

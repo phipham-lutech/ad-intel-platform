@@ -151,29 +151,28 @@ export class PgDataHealthRepository implements DataHealthRepository {
   }
 
   // Every tracked Ad Account, even one without a successful delivery pull yet (its fields are null then). The newest
-  // hour and the newest sync come from the Account's ok delivery watermarks only.
+  // hour and the newest sync come from the Account's ok delivery watermarks only, read in one pass for the whole page.
   async listFreshness(filter: FreshnessFilter): Promise<FreshnessRecord[]> {
     const result = await this.pool.query<FreshnessRow>(
-      `SELECT a.platform_code, a.id AS ad_account_id, a.name AS ad_account_name,
-              latest.reporting_date AS latest_ok_date, latest.reporting_hour AS latest_ok_hour,
-              synced.last_synced_at,
-              CASE WHEN a.rate_limited_until > now() THEN a.rate_limited_until END AS rate_limited_until
-       FROM ad_accounts a
-       LEFT JOIN LATERAL (
-         SELECT to_char(w.reporting_date, 'YYYY-MM-DD') AS reporting_date, w.reporting_hour::int AS reporting_hour
+      `WITH page AS (
+         SELECT a.id, a.platform_code, a.name, a.rate_limited_until
+         FROM ad_accounts a
+         WHERE a.is_tracked AND ($1::text IS NULL OR a.platform_code = $1)
+         ORDER BY a.name, a.id
+         OFFSET $2 LIMIT $3
+       ), pulled AS (
+         SELECT w.ad_account_id, max(w.reporting_date + make_interval(hours => w.reporting_hour)) AS latest_ok,
+                max(greatest(w.last_synced_at, w.checked_at)) AS last_synced_at
          FROM ingestion_watermarks w
-         WHERE w.ad_account_id = a.id AND w.kind = 'delivery' AND w.status = 'ok'
-         ORDER BY w.reporting_date DESC, w.reporting_hour DESC
-         LIMIT 1
-       ) latest ON true
-       LEFT JOIN LATERAL (
-         SELECT max(greatest(w.last_synced_at, w.checked_at)) AS last_synced_at
-         FROM ingestion_watermarks w
-         WHERE w.ad_account_id = a.id AND w.kind = 'delivery' AND w.status = 'ok'
-       ) synced ON true
-       WHERE a.is_tracked AND ($1::text IS NULL OR a.platform_code = $1)
-       ORDER BY a.name, a.id
-       OFFSET $2 LIMIT $3`,
+         WHERE w.ad_account_id IN (SELECT id FROM page) AND w.kind = 'delivery' AND w.status = 'ok'
+         GROUP BY w.ad_account_id
+       )
+       SELECT page.platform_code, page.id AS ad_account_id, page.name AS ad_account_name,
+              to_char(pulled.latest_ok, 'YYYY-MM-DD') AS latest_ok_date,
+              extract(hour FROM pulled.latest_ok)::int AS latest_ok_hour, pulled.last_synced_at,
+              CASE WHEN page.rate_limited_until > now() THEN page.rate_limited_until END AS rate_limited_until
+       FROM page LEFT JOIN pulled ON pulled.ad_account_id = page.id
+       ORDER BY page.name, page.id`,
       [filter.platform ?? null, filter.offset, filter.limit],
     );
     return result.rows.map((row) => ({
