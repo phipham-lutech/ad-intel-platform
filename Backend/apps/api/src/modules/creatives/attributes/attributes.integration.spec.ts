@@ -6,6 +6,7 @@ import { NamingService } from "./naming.service";
 import { PgAttributeRepository } from "./pg-attribute-repository";
 import { PgCreativeDetailReader } from "./pg-creative-detail-reader";
 import { PgCatalogRepository, PgNamingRepository } from "./pg-naming-repository";
+import { PgAnalyticsReadRepository } from "../../analytics/pg-analytics-repository";
 import { pendingFigures, pendingMetric } from "../../analytics/report.mapper";
 import { AppScope } from "../../iam/rbac/app-scope";
 
@@ -302,6 +303,32 @@ suite("Creative Attributes on real Postgres (needs ATTRIBUTES_TEST_DATABASE_URL 
     await expect(attributes.updateManual(id, body, { userId, appScope: AppScope.only([]) })).rejects.toMatchObject({
       response: { code: "CREATIVE_NOT_FOUND" },
     });
+  });
+
+  it.each(["creative_id", "link"])("finds a creative whose media belongs to it only by %s", async (kept) => {
+    const id = await newCreative(`HH-only-by-${kept}`, stableAccountId);
+    await pool.query(
+      kept === "link"
+        ? "UPDATE platform_media SET creative_id = NULL WHERE creative_id = $1"
+        : "DELETE FROM creative_links WHERE creative_id = $1",
+      [id],
+    );
+    const repository = new PgAttributeRepository(pool);
+    const analytics = new PgAnalyticsReadRepository(pool);
+
+    for (const [scope, visible] of [
+      [AppScope.all(), true],
+      [AppScope.only([appId]), true],
+      [AppScope.only([otherAppId]), false],
+      [AppScope.only([]), false],
+    ] as const) {
+      expect(await repository.creativeVisible(id, scope)).toBe(visible);
+      expect(await analytics.creativeVisible(scope, id)).toBe(visible);
+    }
+    const queued = async (adAccountId: string): Promise<string[]> =>
+      (await attributes.listQueue({ adAccountId, limit: 200 })).map((item) => item.creativeId);
+    expect(await queued(stableAccountId)).toContain(id);
+    expect(await queued(accountId)).not.toContain(id);
   });
 
   it("splits an NFD name exactly like the NFC name", async () => {
