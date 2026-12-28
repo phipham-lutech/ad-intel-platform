@@ -216,6 +216,17 @@ async fn returns_cost_per_campaign_in_its_original_currency() {
         },
     )
     .await;
+    // The rows that are not exported are the newest ones: data_as_of must not come from them.
+    sqlx::query(
+        "UPDATE fact_delivery_hourly SET observed_at = CASE WHEN campaign_id = $1 THEN '2026-12-10T12:00:00Z' \
+         WHEN campaign_id IN ($2, $3) THEN '2026-12-12T00:00:00Z' ELSE '2026-12-10T11:00:00Z' END::timestamptz",
+    )
+    .bind(seed.tiktok_a)
+    .bind(seed.unmapped)
+    .bind(seed.other)
+    .execute(&seed.db.pool)
+    .await
+    .unwrap();
 
     let app = router(&seed.db);
     let query = format!("store_id={STORE}&platform=meta,tiktok&{WINDOW}");
@@ -223,7 +234,7 @@ async fn returns_cost_per_campaign_in_its_original_currency() {
     assert_eq!(reply.status, 200);
     assert_eq!(reply.body["store_id"], STORE);
     assert_eq!(reply.body["platform_filter"], json!(["meta", "tiktok"]));
-    assert!(reply.body["data_as_of"].is_string());
+    assert_eq!(reply.body["data_as_of"], "2026-12-10T12:00:00Z");
 
     let meta = platform_entry(&reply.body, "meta");
     assert!(meta.get("cost").is_none() && meta.get("total").is_none());

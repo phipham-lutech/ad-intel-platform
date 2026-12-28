@@ -5,12 +5,11 @@ use axum::extract::State;
 use contracts::analytics_campaign_list_v1::{
     AnalyticsCampaignList, AnalyticsCampaignListQuery, CampaignRow, CampaignSortField,
 };
-use contracts::common_v1::CohortAge;
 use sqlx::PgPool;
 use sqlx::types::Uuid;
 
 use super::AnalyticsState;
-use super::cohort::{self, CohortCell};
+use super::cohort::{self, CampaignCohort, CohortCell};
 use super::delivery::{self, CampaignDelivery};
 use super::error::ApiError;
 use super::evaluation::{self, EvaluationRow, UnitKey};
@@ -41,13 +40,12 @@ pub async fn handle(
     let pool = &state.pool;
     let age = query.cohort_age;
     // Cohorts and Evaluations are the slow reads. They are read for every Campaign only when they decide which rows are
-    // on the page, and for the rows of the page otherwise.
-    let ranks_by_cohort = matches!(
+    // on the page, and for the rows of the page otherwise. Ranking by installs, CPI or IPM needs no revenue, the slow
+    // half of a Cohort, so that is left to the page as well.
+    let ranks_by_revenue = matches!(field, CampaignSortField::Roas);
+    let ranks_by_installs = matches!(
         field,
-        CampaignSortField::AttributedInstalls
-            | CampaignSortField::Cpi
-            | CampaignSortField::Roas
-            | CampaignSortField::Ipm
+        CampaignSortField::AttributedInstalls | CampaignSortField::Cpi | CampaignSortField::Ipm
     );
     let ranks_by_evaluation =
         query.label.is_some() || matches!(field, CampaignSortField::Score | CampaignSortField::Opportunity);
@@ -61,8 +59,10 @@ pub async fn handle(
         Ok::<_, ApiError>((rows, evaluations))
     };
     let every_cohort = async {
-        if ranks_by_cohort {
-            cohorts_of(pool, &scope, window, age, None).await
+        if ranks_by_revenue {
+            Ok(by_campaign(cohort::campaigns(pool, &scope, window, age, None).await?))
+        } else if ranks_by_installs {
+            Ok(by_campaign(cohort::campaign_installs(pool, &scope, window).await?))
         } else {
             Ok(HashMap::new())
         }
@@ -85,7 +85,7 @@ pub async fn handle(
             continue;
         }
         let cohort_cell = cohorts.get(&row.campaign_id).copied().unwrap_or_default();
-        let figures = Figures::new(&row.cell, &cohort_cell);
+        let figures = figures_of(&row, &cohort_cell);
         let key = sort_key(field, &row, &figures, evaluation);
         items.push(Keyed {
             id: row.campaign_id,
@@ -99,9 +99,9 @@ pub async fn handle(
     paging::sort(&mut items, order);
     let limit = usize::try_from(query.limit.get()).map_err(ApiError::contract)?;
     let page = paging::page(&items, position.as_ref(), limit, field.as_str(), order);
-    if !ranks_by_cohort {
+    if !ranks_by_revenue {
         let ids: Vec<Uuid> = page.items.iter().map(|keyed| keyed.id).collect();
-        cohorts = cohorts_of(pool, &scope, window, age, Some(&ids)).await?;
+        cohorts = by_campaign(cohort::campaigns(pool, &scope, window, age, Some(&ids)).await?);
     }
     if !ranks_by_evaluation {
         evaluations = evaluations_of(pool, page.items.iter().map(|keyed| &keyed.item), window).await?;
@@ -111,22 +111,15 @@ pub async fn handle(
         .iter()
         .map(|keyed| {
             let cohort_cell = cohorts.get(&keyed.id).copied().unwrap_or_default();
-            let figures = Figures::new(&keyed.item.cell, &cohort_cell);
+            let figures = figures_of(&keyed.item, &cohort_cell);
             campaign_row(&keyed.item, &figures, evaluations.get(&keyed.id))
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(page_of(rows, page.next, total)?))
 }
 
-async fn cohorts_of(
-    pool: &PgPool,
-    scope: &Scope,
-    window: Window,
-    age: CohortAge,
-    only: Option<&[Uuid]>,
-) -> Result<HashMap<Uuid, CohortCell>, ApiError> {
-    let rows = cohort::campaigns(pool, scope, window, age, only).await?;
-    Ok(rows.into_iter().map(|row| (row.campaign_id, row.cell)).collect())
+fn by_campaign(rows: Vec<CampaignCohort>) -> HashMap<Uuid, CohortCell> {
+    rows.into_iter().map(|row| (row.campaign_id, row.cell.into())).collect()
 }
 
 async fn evaluations_of(
@@ -144,6 +137,13 @@ async fn evaluations_of(
         .collect();
     let found = evaluation::latest_for_list(pool, "campaign", &units, window.to).await?;
     Ok(found.into_iter().map(|row| (row.subject_id, row)).collect())
+}
+
+fn figures_of(row: &CampaignDelivery, cohort: &CohortCell) -> Figures {
+    Figures {
+        delivery: row.totals(),
+        cohort: cohort.totals(),
+    }
 }
 
 fn sort_key(

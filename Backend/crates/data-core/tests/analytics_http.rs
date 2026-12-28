@@ -273,6 +273,14 @@ async fn the_analytics_pool_reads_only_and_stops_a_runaway_query() {
         .await
         .unwrap();
     assert_eq!(read_only, "on");
+    let plans: String = sqlx::query_scalar("SHOW plan_cache_mode")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        plans, "force_custom_plan",
+        "a repeated query must not fall back to a generic plan"
+    );
     let write = sqlx::query("CREATE TEMP TABLE analytics_must_not_write (id int)")
         .execute(&pool)
         .await;

@@ -40,7 +40,8 @@ pub fn money(value: Decimal) -> String {
 }
 
 // Every requested platform appears, even with no campaigns, so a consumer can tell "no spend" from "not asked".
-pub fn build(params: &ExportParams, rows: Vec<CampaignCostRow>, data_as_of: Option<DateTime<Utc>>) -> CostExport {
+pub fn build(params: &ExportParams, rows: Vec<CampaignCostRow>) -> CostExport {
+    let data_as_of: Option<DateTime<Utc>> = rows.iter().map(|row| row.observed_at).max();
     let by_platform = params
         .platforms
         .iter()

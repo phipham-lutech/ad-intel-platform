@@ -1,6 +1,7 @@
+use std::str::FromStr;
 use std::time::Duration;
 
-use sqlx::postgres::PgPoolOptions;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
 use super::ExportState;
 use super::auth::SecretKey;
@@ -43,11 +44,15 @@ pub async fn start(config: &ExportConfig) -> Result<Option<ExportState>, String>
         return Ok(None);
     };
     let key = SecretKey::from_base64(secret)?;
+    // A connection keeps its prepared statements, and after five calls Postgres may settle on one plan for any App and
+    // any range, which takes three times as long. Planning each call costs a few milliseconds.
+    let options = PgConnectOptions::from_str(database_url)
+        .map_err(|err| format!("cost export has an invalid DATABASE_URL: {err}"))?
+        .options([("plan_cache_mode", "force_custom_plan")]);
     let pool = PgPoolOptions::new()
         .max_connections(POOL_SIZE)
         .acquire_timeout(Duration::from_secs(5))
-        .connect_lazy(database_url)
-        .map_err(|err| format!("cost export has an invalid DATABASE_URL: {err}"))?;
+        .connect_lazy_with(options);
     Ok(Some(ExportState::new(pool, key)))
 }
 
@@ -83,5 +88,16 @@ mod tests {
             secret_key: Some("short".to_owned()),
         };
         assert!(start(&config).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn every_call_gets_its_own_plan() {
+        let config = ExportConfig {
+            database_url: Some("postgres://localhost/x".to_owned()),
+            secret_key: Some("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=".to_owned()),
+        };
+        let state = start(&config).await.unwrap().unwrap();
+        let options = state.pool.connect_options();
+        assert_eq!(options.get_options(), Some("-c plan_cache_mode=force_custom_plan"));
     }
 }

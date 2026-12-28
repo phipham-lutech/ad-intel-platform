@@ -153,8 +153,7 @@ async fn campaign_costs(
         return Err(ExportError::StoreIdForbidden);
     }
     let rows = store::read_campaign_costs(pool, &params.store_id, &params.platforms, params.from, params.to).await?;
-    let data_as_of = store::read_data_as_of(pool, &params.store_id, &params.platforms, params.from, params.to).await?;
-    Ok(json_response(&build::build(&params, rows, data_as_of)))
+    Ok(json_response(&build::build(&params, rows)))
 }
 
 async fn daily_costs(

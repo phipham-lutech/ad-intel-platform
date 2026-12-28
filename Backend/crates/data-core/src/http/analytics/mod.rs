@@ -80,7 +80,9 @@ pub fn router(state: AnalyticsState, token: &str) -> Router {
 // answers 503 instead of keeping the process from booting. This side only reads: a read-only session makes sure no
 // statement of it can ever write, and the statement timeout stops a runaway query from holding a connection. JIT is off
 // because compiling a statement costs these sums more than it saves, and the default 4 MB of work_mem sends the hashes
-// of a month of Cohorts to disk.
+// of a month of Cohorts to disk. Every run is planned for its own values: from the sixth run of a statement on a
+// connection Postgres may keep one plan for all values, and for "no filter or this filter" over any number of Apps that
+// plan expects a handful of rows. The same read then took 100 ms five times and ran into the statement timeout after.
 pub fn connect_pool(config: &AnalyticsConfig) -> Result<PgPool, sqlx::Error> {
     let options: PgConnectOptions = config.database_url.parse()?;
     let options = options.options([
@@ -88,6 +90,7 @@ pub fn connect_pool(config: &AnalyticsConfig) -> Result<PgPool, sqlx::Error> {
         ("default_transaction_read_only", "on".to_owned()),
         ("jit", "off".to_owned()),
         ("work_mem", "16MB".to_owned()),
+        ("plan_cache_mode", "force_custom_plan".to_owned()),
     ]);
     Ok(PgPoolOptions::new()
         .max_connections(config.max_connections)
