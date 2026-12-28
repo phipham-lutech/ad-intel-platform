@@ -10,7 +10,7 @@ use contracts::analytics_overview_v1::{
 use contracts::common_v1;
 use rust_decimal::Decimal;
 use sqlx::types::Uuid;
-use sqlx::{FromRow, PgPool};
+use sqlx::{FromRow, PgConnection};
 
 use super::AnalyticsState;
 use super::cohort::{self, CohortCell};
@@ -34,15 +34,22 @@ pub async fn handle(
         return Ok(Json(empty()?));
     }
     let age = query.cohort_age;
-    let pool = &state.pool;
-    let (delivered, cohorts, uncovered, standing, changes, as_of) = tokio::try_join!(
-        delivery::by_day_and_platform(pool, &scope, window),
-        cohort::by_day_and_platform(pool, &scope, window, age),
-        cohort::campaigns_without_cohort(pool, &scope, window),
-        standing(pool, &scope, window),
-        label_changes(pool, &scope, window),
-        data_as_of(pool, &scope, window),
-    )?;
+    // Two connections and no more: the Cohort sums take about as long as the other five reads together, and a page that
+    // takes one connection per read leaves none for the next person, whose page then answers 503.
+    let cohorts = async {
+        let mut connection = state.pool.acquire().await?;
+        cohort::by_day_and_platform(&mut connection, &scope, window, age).await
+    };
+    let others = async {
+        let mut connection = state.pool.acquire().await?;
+        let delivered = delivery::by_day_and_platform(&mut connection, &scope, window).await?;
+        let uncovered = cohort::campaigns_without_cohort(&mut connection, &scope, window).await?;
+        let standing = standing(&mut connection, &scope, window).await?;
+        let changes = label_changes(&mut connection, &scope, window).await?;
+        let as_of = data_as_of(&mut connection, &scope, window).await?;
+        Ok::<_, ApiError>((delivered, uncovered, standing, changes, as_of))
+    };
+    let (cohorts, (delivered, uncovered, standing, changes, as_of)) = tokio::try_join!(cohorts, others)?;
 
     let mut days: BTreeMap<NaiveDate, (DeliveryCell, CohortCell)> = BTreeMap::new();
     let mut platforms: BTreeMap<String, (DeliveryCell, CohortCell)> = BTreeMap::new();
@@ -165,7 +172,7 @@ struct Standing {
 
 // Winners and Data Trust of the Campaigns with Delivery in range, from the newest Evaluation of each on or before the
 // last day. Data Trust is weighted by Spend: the weighted sum and the Spend are summed here, divided in Rust.
-async fn standing(pool: &PgPool, scope: &Scope, window: Window) -> Result<Standing, ApiError> {
+async fn standing(connection: &mut PgConnection, scope: &Scope, window: Window) -> Result<Standing, ApiError> {
     let sql = format!(
         "WITH active AS ( \
            SELECT d.campaign_id, sum(d.spend_usd) AS spend FROM agg_campaign_daily d WHERE {DAILY_SCOPE} \
@@ -180,7 +187,9 @@ async fn standing(pool: &PgPool, scope: &Scope, window: Window) -> Result<Standi
                 sum(a.spend) FILTER (WHERE l.data_trust IS NOT NULL) AS trust_spend \
          FROM latest l JOIN active a ON a.campaign_id = l.subject_id"
     );
-    Ok(with_scope(sqlx::query_as(&sql), scope, window).fetch_one(pool).await?)
+    Ok(with_scope(sqlx::query_as(&sql), scope, window)
+        .fetch_one(connection)
+        .await?)
 }
 
 #[derive(Debug, FromRow)]
@@ -213,7 +222,11 @@ impl LabelChangeRow {
     }
 }
 
-async fn label_changes(pool: &PgPool, scope: &Scope, window: Window) -> Result<Vec<LabelChangeRow>, ApiError> {
+async fn label_changes(
+    connection: &mut PgConnection,
+    scope: &Scope,
+    window: Window,
+) -> Result<Vec<LabelChangeRow>, ApiError> {
     let sql = format!(
         "SELECT h.level, h.subject_id, \
                 CASE h.level WHEN 'campaign' THEN c.name ELSE cr.display_name END AS subject_name, \
@@ -225,18 +238,26 @@ async fn label_changes(pool: &PgPool, scope: &Scope, window: Window) -> Result<V
            AND h.changed_on BETWEEN $4 AND $5 \
          ORDER BY h.changed_on DESC, h.created_at DESC, h.id LIMIT {MAX_LABEL_CHANGES}"
     );
-    Ok(with_scope(sqlx::query_as(&sql), scope, window).fetch_all(pool).await?)
+    Ok(with_scope(sqlx::query_as(&sql), scope, window)
+        .fetch_all(connection)
+        .await?)
 }
 
 // The newest write that feeds the answer: a rollup row or a Cohort row inside the range. None when nothing has been
 // written, which the answer states as the epoch rather than pretending the data is fresh.
-async fn data_as_of(pool: &PgPool, scope: &Scope, window: Window) -> Result<Option<DateTime<Utc>>, ApiError> {
+async fn data_as_of(
+    connection: &mut PgConnection,
+    scope: &Scope,
+    window: Window,
+) -> Result<Option<DateTime<Utc>>, ApiError> {
     let sql = format!(
         "SELECT greatest( \
            (SELECT max(d.updated_at) FROM agg_campaign_daily d WHERE {DAILY_SCOPE}), \
            (SELECT max(f.observed_at) FROM fact_cohort_daily f WHERE f.app_id = ANY($1) \
               AND ($2::text IS NULL OR f.os = $2) AND f.install_date BETWEEN $4 AND $5)) AS at"
     );
-    let (at,): (Option<DateTime<Utc>>,) = with_scope(sqlx::query_as(&sql), scope, window).fetch_one(pool).await?;
+    let (at,): (Option<DateTime<Utc>>,) = with_scope(sqlx::query_as(&sql), scope, window)
+        .fetch_one(connection)
+        .await?;
     Ok(at)
 }

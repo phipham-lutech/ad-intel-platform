@@ -31,6 +31,7 @@ mod error;
 mod evaluation;
 mod evidence_pack;
 mod figures;
+mod in_flight;
 mod input;
 mod output;
 mod overview;
@@ -41,6 +42,7 @@ mod winning_pattern;
 pub use auth::InternalToken;
 pub use config::{AnalyticsConfig, Availability, ConfigError, Missing};
 pub use error::ApiError;
+use in_flight::InFlight;
 
 #[derive(Clone)]
 pub struct AnalyticsState {
@@ -67,6 +69,7 @@ pub fn router(state: AnalyticsState, token: &str) -> Router {
         .route("/internal/analytics/winning-pattern", post(winning_pattern::handle))
         .route("/internal/analytics/evidence-pack", post(evidence_pack::handle))
         .with_state(state)
+        .layer(middleware::from_fn_with_state(InFlight::default(), in_flight::share))
         .layer(middleware::from_fn_with_state(
             InternalToken::new(token),
             auth::require_token,
@@ -75,12 +78,16 @@ pub fn router(state: AnalyticsState, token: &str) -> Router {
 
 // A lazily connected pool: data-core starts even when Postgres is a moment late, and a call made while it is down
 // answers 503 instead of keeping the process from booting. This side only reads: a read-only session makes sure no
-// statement of it can ever write, and the statement timeout stops a runaway query from holding a connection.
+// statement of it can ever write, and the statement timeout stops a runaway query from holding a connection. JIT is off
+// because compiling a statement costs these sums more than it saves, and the default 4 MB of work_mem sends the hashes
+// of a month of Cohorts to disk.
 pub fn connect_pool(config: &AnalyticsConfig) -> Result<PgPool, sqlx::Error> {
     let options: PgConnectOptions = config.database_url.parse()?;
     let options = options.options([
         ("statement_timeout", config.statement_timeout_ms.to_string()),
         ("default_transaction_read_only", "on".to_owned()),
+        ("jit", "off".to_owned()),
+        ("work_mem", "16MB".to_owned()),
     ]);
     Ok(PgPoolOptions::new()
         .max_connections(config.max_connections)

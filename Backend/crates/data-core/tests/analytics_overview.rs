@@ -5,9 +5,11 @@ mod analytics_support;
 mod writer_support;
 
 use analytics_support::*;
+use axum::http::StatusCode;
 use contracts::analytics_cohort_curve_v1::AnalyticsCohortCurve;
 use contracts::analytics_overview_v1::AnalyticsOverview;
 use serde_json::{Value, json};
+use sqlx::postgres::PgPoolOptions;
 
 async fn scenario() -> Option<(TestDb, axum::Router)> {
     let url = database_url()?;
@@ -40,6 +42,21 @@ async fn the_overview_sums_before_it_divides() {
     assert_eq!(kpis["data_trust"], json!("91"));
     // C5 has Spend but no Cohort row at all: Adjust has not said anything about it.
     assert_eq!(kpis["mmp_pending"], json!(true));
+    db.drop_database().await;
+}
+
+// Six queries at once took six of the ten connections of the pool, so the second person to open the page waited for a
+// connection until the wait ran out and the page answered 503.
+#[tokio::test]
+async fn one_overview_never_takes_more_than_two_connections() {
+    let Some((db, _)) = scenario().await else { return };
+    let pool = PgPoolOptions::new()
+        .max_connections(10)
+        .connect_lazy_with((*db.pool.connect_options()).clone());
+    let reply = call(&app(pool.clone()), "overview", overview_query(&[APP_A])).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert!(pool.size() <= 2, "one overview opened {} connections", pool.size());
+    pool.close().await;
     db.drop_database().await;
 }
 

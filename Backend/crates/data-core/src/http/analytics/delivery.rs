@@ -3,7 +3,7 @@ use rust_decimal::Decimal;
 use sqlx::postgres::PgArguments;
 use sqlx::query::{QueryAs, QueryScalar};
 use sqlx::types::Uuid;
-use sqlx::{FromRow, PgPool, Postgres};
+use sqlx::{FromRow, PgConnection, PgPool, Postgres};
 
 use super::error::ApiError;
 use super::evaluation::UnitKey;
@@ -125,7 +125,7 @@ pub struct DayPlatformDelivery {
 }
 
 pub async fn by_day_and_platform(
-    pool: &PgPool,
+    connection: &mut PgConnection,
     scope: &Scope,
     window: Window,
 ) -> Result<Vec<DayPlatformDelivery>, ApiError> {
@@ -133,7 +133,9 @@ pub async fn by_day_and_platform(
         "SELECT d.reporting_date, d.platform_code, {SUMS} FROM agg_campaign_daily d WHERE {DAILY_SCOPE} \
          GROUP BY d.reporting_date, d.platform_code ORDER BY d.reporting_date, d.platform_code"
     );
-    Ok(with_scope(sqlx::query_as(&sql), scope, window).fetch_all(pool).await?)
+    Ok(with_scope(sqlx::query_as(&sql), scope, window)
+        .fetch_all(connection)
+        .await?)
 }
 
 #[derive(Debug, Clone, FromRow)]
