@@ -234,6 +234,47 @@ async fn an_orphan_alert_resolves_once_the_campaign_or_the_app_token_is_known() 
     world.db.drop_database().await;
 }
 
+// Production holds tens of thousands of open Orphan alerts next to hundreds of thousands of Campaigns. Reading every
+// Campaign once per alert kept one Postgres core busy for minutes in each sweep. The small work_mem stands in for the
+// size of production, where the Campaigns no longer fit into one hash table.
+#[tokio::test]
+async fn thousands_of_orphan_alerts_do_not_read_every_campaign_each() {
+    let Some(world) = world().await else { return };
+    let mut conn = world.db.pool.acquire().await.unwrap();
+    let account: Uuid = sqlx::query_scalar("SELECT id FROM ad_accounts WHERE external_id = 'act_1'")
+        .fetch_one(&mut *conn)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO campaigns (platform_code, ad_account_id, external_id, name, status) \
+         SELECT 'meta', $1, 'camp-' || n, 'Test campaign', 'ACTIVE' FROM generate_series(1, 40000) AS n",
+    )
+    .bind(account)
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO data_health_alerts (kind, ref) \
+         SELECT 'orphan_campaign', jsonb_build_object('adjust_app_token', 'tok_a', 'reason', 'campaign_unknown', \
+           'campaign_external_id', CASE WHEN n <= 10 THEN 'camp-' ELSE 'lost-' END || n) \
+         FROM generate_series(1, 5000) AS n",
+    )
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    sqlx::query("ANALYZE campaigns, data_health_alerts")
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    for setting in ["SET work_mem = '64kB'", "SET statement_timeout = '2s'"] {
+        sqlx::query(setting).execute(&mut *conn).await.unwrap();
+    }
+
+    assert_eq!(orphan::resolve_matched(&mut conn).await.unwrap(), 10);
+    drop(conn);
+    world.db.drop_database().await;
+}
+
 #[tokio::test]
 async fn one_sweep_closes_the_alerts_whose_cause_is_fixed_and_a_second_sweep_changes_nothing() {
     let Some(world) = world().await else { return };

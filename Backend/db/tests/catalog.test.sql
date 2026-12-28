@@ -254,14 +254,15 @@ BEGIN
   END IF;
 END $$;
 
--- Foreign key indexes for the common joins named in spec 9.2
+-- Foreign key indexes for the common joins named in spec 9.2, and the Ad Platform ids Adjust names without a platform
 DO $$
 DECLARE
   missing text;
 BEGIN
   SELECT string_agg(rel, ', ') INTO missing
   FROM unnest(ARRAY['ads|campaign_id', 'ads|platform_media_id', 'platform_media|creative_id',
-                    'campaigns|ad_account_id', 'campaigns|app_id']) AS rel
+                    'campaigns|ad_account_id', 'campaigns|app_id', 'campaigns|external_id',
+                    'ads|external_id', 'platform_media|external_ref']) AS rel
   WHERE NOT EXISTS (
     SELECT 1
     FROM pg_index i
