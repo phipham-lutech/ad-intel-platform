@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Deploys the AdIntel stack with compose.prod.yml on one host.
-# Usage: deploy.sh up | rollback [TAG] | down | ps | logs [SERVICE] | backup | lifecycle
+# Usage: deploy.sh up [--no-backup] | rollback [TAG] | down | ps | logs [SERVICE] | backup | lifecycle
 #        deploy.sh restore [--key K | --file DUMP] [--production]   (DUMP on this host: .sql, .sql.gz or .dump)
 #        deploy.sh create-admin EMAIL NAME (password from ADMIN_PASSWORD or prompt)
 #        deploy.sh cost-consumer create --name N --ip IP[,IP] --store ID[,ID] | list | revoke --name N
@@ -100,6 +100,14 @@ record_release() {
 }
 
 cmd_up() {
+  local backup=1
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --no-backup) backup=0 ;;
+      *) usage ;;
+    esac
+    shift
+  done
   ADINTEL_TAG="$(release_tag)"
   compose config --quiet
   if [ "$DRY_RUN" != "1" ]; then
@@ -110,7 +118,9 @@ cmd_up() {
   else
     compose build
   fi
-  if postgres_running; then
+  if [ "$backup" -eq 0 ]; then
+    echo "deploy: --no-backup given, skipping the pre-deploy backup; the restore point is the last backup on R2"
+  elif postgres_running; then
     compose run --rm --no-deps backup /opt/backup/backup.sh --kind predeploy --label "before-$ADINTEL_TAG"
   else
     echo "deploy: postgres is not running yet, skipping the pre-deploy backup (first install)"
@@ -219,7 +229,7 @@ esac
 preflight
 
 case "$COMMAND" in
-  up) cmd_up ;;
+  up) cmd_up "$@" ;;
   rollback) cmd_rollback "$@" ;;
   backup) cmd_backup ;;
   restore) cmd_restore "$@" ;;

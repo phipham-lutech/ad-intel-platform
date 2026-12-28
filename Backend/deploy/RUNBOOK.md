@@ -271,6 +271,7 @@ rules): bucket raw xóa sau 60 ngày với prefix `raw/`, bucket backup xóa sau
 ```bash
 cd ~/project-be/ad-intel-platform && git fetch && git checkout <tag hoặc commit đã duyệt>
 cd Backend/deploy && bash scripts/deploy.sh up
+bash scripts/deploy.sh up --no-backup        # hoặc: deploy nhanh, bỏ bước sao lưu trước deploy
 ```
 
 `up` làm theo thứ tự: kiểm tra cấu hình (`compose config`), đối soát cổng (`check-ports.sh`), build image với tag mới,
@@ -278,6 +279,16 @@ cd Backend/deploy && bash scripts/deploy.sh up
 `migrate` trước khi thay container ứng dụng; nếu migration lỗi, `up` dừng với mã khác 0: xem `deploy.sh logs migrate`,
 rồi rollback. Script ghi tag hiện tại và tag trước đó vào `~/.local/state/adintel-deploy/` để rollback. Trong lúc thay
 container `api`, trang trả 502 khoảng 15 giây (đo khi diễn tập).
+
+`up --no-backup` làm y hệt nhưng không chạy `pg_dump`. Chỉ dùng khi bản mới **không có migration**; kiểm tra bằng lệnh
+dưới đây (chạy trước `up`), không in gì là không có migration mới:
+
+```bash
+git diff --stat "$(cat ~/.local/state/adintel-deploy/current)" HEAD -- ../db/migrations
+```
+
+Nếu vẫn cần khôi phục dữ liệu sau một lần deploy như vậy, điểm quay lại là bản backup gần nhất trên R2 (thường là bản
+03:30 hằng ngày), nên dữ liệu ghi sau đó sẽ mất. `rollback` đổi image không bị ảnh hưởng.
 
 Migration của dbmate chỉ nên là thay đổi tương thích ngược (thêm bảng/cột, không đổi tên hay xóa) để bản cũ còn chạy
 được trên schema mới; xem mục Rollback.

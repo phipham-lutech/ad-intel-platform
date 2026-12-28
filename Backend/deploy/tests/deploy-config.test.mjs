@@ -570,6 +570,26 @@ describe("deploy.sh", () => {
     assert.ok(lines.every((line) => line.includes("ADINTEL_TAG=abc123") || !line.includes("compose")));
   });
 
+  it("builds and starts the stack without a backup on up --no-backup", () => {
+    const result = dry(["up", "--no-backup"], {
+      ENV_FILE: envFile(0o600),
+      DEPLOY_DRY_RUN_POSTGRES_UP: "1",
+      DEPLOY_STATE_DIR: scratchDir(),
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^\+ .* build/m);
+    assert.match(result.stdout, /^\+ .* up -d/m);
+    assert.doesNotMatch(result.stdout, /backup\.sh/);
+    assert.match(result.stdout, /skipping the pre-deploy backup/);
+  });
+
+  it("rejects an unknown option of up before doing anything", () => {
+    const result = dry(["up", "--no-bakcup"], { ENV_FILE: envFile(0o600), DEPLOY_DRY_RUN_POSTGRES_UP: "1" });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /usage/i);
+    assert.doesNotMatch(result.stdout, /^\+ /m);
+  });
+
   it("restarts the stack and says so when a production restore fails", () => {
     const bin = scratchDir();
     const calls = join(bin, "calls.log");

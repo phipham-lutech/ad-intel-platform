@@ -39,6 +39,7 @@ Hướng dẫn đầy đủ cho Development và Production nằm ở [Backend/de
 | Dev hằng ngày: backend và web trên máy | `dev.sh infra`, rồi `dev.sh backend` và `dev.sh web` |
 | Toàn bộ stack trên Docker local        | `local.sh up`, mở `localhost:8083`                   |
 | Production trên VPS                    | `deploy.sh up`                                       |
+| Production, bỏ bước dump database      | `deploy.sh up --no-backup`                           |
 | Chỉ Postgres và Redis                  | `docker compose up -d` (trong `Backend`)             |
 
 Khi dev bằng `dev.sh`, chỉ web tự nạp lại khi lưu file; sửa backend thì Ctrl+C rồi chạy lại `dev.sh backend`.
