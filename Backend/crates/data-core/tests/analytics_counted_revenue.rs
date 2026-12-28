@@ -24,14 +24,24 @@ async fn scenario() -> Option<(TestDb, axum::Router)> {
     Some((db, router))
 }
 
+// C3 is the only Campaign of App B, so the campaign detail, the campaign list and the overview of App B must all say
+// the same: each reads the Cohort rows with a query of its own.
 async fn c3_roas(router: &axum::Router) -> Value {
-    let reply = call(
+    let detail = call(
         router,
         "campaign-detail",
         json!({"app_ids": [APP_A, APP_B], "campaign_id": C3, "range": range(), "cohort_age": "d7"}),
     )
     .await;
-    reply.body["totals"]["roas"].clone()
+    let roas = detail.body["totals"]["roas"].clone();
+    let by_roas = call(router, "campaign-list", list_query(&[APP_B], "roas", "desc", 10)).await;
+    assert_eq!(by_roas.body["rows"][0]["roas"], roas, "{}", by_roas.body);
+    let by_spend = call(router, "campaign-list", list_query(&[APP_B], "spend_usd", "desc", 10)).await;
+    assert_eq!(by_spend.body["rows"][0]["roas"], roas, "{}", by_spend.body);
+    let overview = call(router, "overview", overview_query(&[APP_B])).await;
+    assert_eq!(overview.body["kpis"]["roas"], roas, "{}", overview.body);
+    assert_eq!(overview.body["by_platform"][0]["roas"], roas, "{}", overview.body);
+    roas
 }
 
 async fn set_monetization(db: &TestDb, monetization: &str) {
@@ -73,6 +83,22 @@ async fn the_store_fee_in_force_on_the_install_day_and_the_tax_in_the_price_are_
     .await;
     // (30 + 100 x 0.85 / 1.0625) / 300
     assert_eq!(c3_roas(&router).await, json!("0.366667"));
+    db.drop_database().await;
+}
+
+#[tokio::test]
+async fn a_store_fee_that_changes_inside_the_range_applies_from_its_install_day_on() {
+    let Some((db, router)) = scenario().await else { return };
+    run(
+        &db.pool,
+        &format!(
+            "INSERT INTO app_store_fees (app_id, stream, effective_from, rate) VALUES \
+               ('{APP_B}', 'sub', '2026-12-04', 0.15)"
+        ),
+    )
+    .await;
+    // Three days at the default 30%, four at 15%: (3 x (30 + 70) + 4 x (30 + 85)) / 2,100
+    assert_eq!(c3_roas(&router).await, json!("0.361905"));
     db.drop_database().await;
 }
 

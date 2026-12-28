@@ -2,7 +2,7 @@ use chrono::{Days, NaiveDate};
 use contracts::common_v1::CohortAge;
 use rust_decimal::Decimal;
 use sqlx::types::Uuid;
-use sqlx::{FromRow, PgPool};
+use sqlx::{FromRow, PgConnection, PgPool};
 
 use super::delivery::{Query, scalar_with_scope, with_scope};
 use super::error::ApiError;
@@ -57,6 +57,17 @@ fn sums(age: &str) -> String {
         revenue("iap_rev", "iap"),
         revenue("sub_rev", "sub"),
         counted = counted_revenue_sql(age),
+    )
+}
+
+// The Cohort rows `scope` picks, with the money at one Cohort Age read out of its JSON once. Over every Campaign of a
+// month that is half a million rows, and `sums` parses each amount four times there. OFFSET 0 keeps Postgres from
+// folding the subquery back into the query around it, which would parse again on every use.
+fn rows_at(columns: &str, scope: &str, age: &str) -> String {
+    format!(
+        "(SELECT f.install_date, f.app_id, {columns}, f.attributed_installs, (f.ad_rev ->> {age})::numeric AS ad, \
+           (f.iap_rev ->> {age})::numeric AS iap, (f.sub_rev ->> {age})::numeric AS sub \
+         FROM fact_cohort_daily f {scope} OFFSET 0)"
     )
 }
 
@@ -151,10 +162,25 @@ pub async fn campaigns(
         ""
     };
     let sql = format!(
-        "SELECT f.campaign_id, {} FROM fact_cohort_daily f {COUNTED_SHARES_JOIN} \
-         WHERE f.app_id = ANY($1) AND ($2::text IS NULL OR f.os = $2) AND f.install_date BETWEEN $3 AND $4 \
-           AND NOT f.is_skan {picked} GROUP BY f.campaign_id",
-        sums("$5::text")
+        "SELECT r.campaign_id, count(*) AS cohort_rows, \
+                count(*) FILTER (WHERE r.attributed_installs IS NULL) AS installs_null, \
+                sum(r.attributed_installs) AS installs, \
+                count(*) FILTER (WHERE r.ad IS NULL) AS ad_null, sum(r.ad) AS ad_rev, \
+                count(*) FILTER (WHERE r.iap IS NULL) AS iap_null, sum(r.iap) AS iap_rev, \
+                count(*) FILTER (WHERE r.sub IS NULL) AS sub_null, sum(r.sub) AS sub_rev, \
+                count(*) FILTER (WHERE r.counted IS NULL) AS counted_null, sum(r.counted) AS counted_rev, \
+                max(r.install_date) AS latest_install \
+         FROM (SELECT f.*, counted_revenue(f.ad, f.iap, f.sub, rs.iap_share, rs.sub_share) AS counted \
+               FROM {} f {COUNTED_SHARES_JOIN} OFFSET 0) r \
+         GROUP BY r.campaign_id",
+        rows_at(
+            "f.campaign_id",
+            &format!(
+                "WHERE f.app_id = ANY($1) AND ($2::text IS NULL OR f.os = $2) AND f.install_date BETWEEN $3 AND $4 \
+                   AND NOT f.is_skan {picked}"
+            ),
+            "$5::text"
+        )
     );
     let query: Query<'_, CampaignCohort> = sqlx::query_as(&sql)
         .bind(&scope.app_ids[..])
@@ -177,20 +203,44 @@ pub struct DayPlatformCohort {
     pub cell: CohortCell,
 }
 
+// Every Cohort row of the range, so the rows are summed per install day and App first: a share holds for a whole day of
+// an App, and joining the few sums to it instead of each row takes half the time. A figure counted_revenue needs and
+// one of the rows lacks leaves the counted revenue Pending, as it does row by row. The amount is rounded once per sum
+// here and once per row in the other statements, a difference below one millionth of a dollar per row.
 pub async fn by_day_and_platform(
-    pool: &PgPool,
+    connection: &mut PgConnection,
     scope: &Scope,
     window: Window,
     age: CohortAge,
 ) -> Result<Vec<DayPlatformCohort>, ApiError> {
     let sql = format!(
-        "SELECT f.install_date, c.platform_code, {} FROM fact_cohort_daily f {COUNTED_SHARES_JOIN} \
-         JOIN campaigns c ON c.id = f.campaign_id WHERE {COHORT_SCOPE} GROUP BY f.install_date, c.platform_code",
-        sums("$6::text")
+        "SELECT f.install_date, f.platform_code, sum(f.cohort_rows)::bigint AS cohort_rows, \
+                sum(f.installs_null)::bigint AS installs_null, sum(f.installs) AS installs, \
+                sum(f.ad_null)::bigint AS ad_null, sum(f.ad) AS ad_rev, \
+                sum(f.iap_null)::bigint AS iap_null, sum(f.iap) AS iap_rev, \
+                sum(f.sub_null)::bigint AS sub_null, sum(f.sub) AS sub_rev, \
+                sum(f.ad_null + CASE WHEN coalesce(rs.iap_share, 0) = 0 THEN 0 ELSE f.iap_null END \
+                              + CASE WHEN coalesce(rs.sub_share, 0) = 0 THEN 0 ELSE f.sub_null END)::bigint \
+                  AS counted_null, \
+                sum(counted_revenue(f.ad, f.iap, f.sub, rs.iap_share, rs.sub_share)) AS counted_rev, \
+                max(f.install_date) AS latest_install \
+         FROM (SELECT r.install_date, r.app_id, r.platform_code, count(*) AS cohort_rows, \
+                      count(*) FILTER (WHERE r.attributed_installs IS NULL) AS installs_null, \
+                      sum(r.attributed_installs) AS installs, \
+                      count(*) FILTER (WHERE r.ad IS NULL) AS ad_null, sum(r.ad) AS ad, \
+                      count(*) FILTER (WHERE r.iap IS NULL) AS iap_null, sum(r.iap) AS iap, \
+                      count(*) FILTER (WHERE r.sub IS NULL) AS sub_null, sum(r.sub) AS sub \
+               FROM {} r GROUP BY r.install_date, r.app_id, r.platform_code) f {COUNTED_SHARES_JOIN} \
+         GROUP BY f.install_date, f.platform_code",
+        rows_at(
+            "c.platform_code",
+            &format!("JOIN campaigns c ON c.id = f.campaign_id WHERE {COHORT_SCOPE}"),
+            "$6::text"
+        )
     );
     Ok(with_scope(sqlx::query_as(&sql), scope, window)
         .bind(age.as_str())
-        .fetch_all(pool)
+        .fetch_all(connection)
         .await?)
 }
 
@@ -305,7 +355,11 @@ pub async fn campaign_installs_until(
 
 // Campaigns with Spend in the range that have no Cohort row at all in it: Adjust has said nothing about them yet, so
 // the installs and revenue of the range are not complete. Used for the Pending flag, never for a metric.
-pub async fn campaigns_without_cohort(pool: &PgPool, scope: &Scope, window: Window) -> Result<i64, ApiError> {
+pub async fn campaigns_without_cohort(
+    connection: &mut PgConnection,
+    scope: &Scope,
+    window: Window,
+) -> Result<i64, ApiError> {
     let sql = format!(
         "SELECT count(*) FROM (SELECT DISTINCT d.campaign_id FROM agg_campaign_daily d \
            WHERE {} AND d.spend_usd > 0) g \
@@ -314,6 +368,6 @@ pub async fn campaigns_without_cohort(pool: &PgPool, scope: &Scope, window: Wind
         super::delivery::DAILY_SCOPE
     );
     Ok(scalar_with_scope(sqlx::query_scalar(&sql), scope, window)
-        .fetch_one(pool)
+        .fetch_one(connection)
         .await?)
 }

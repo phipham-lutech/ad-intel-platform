@@ -182,6 +182,17 @@ describe("compose.prod.yml", () => {
     assert.match(command, /requirepass/);
   });
 
+  it("gives postgres memory settings for the month-wide analytics queries", () => {
+    const { command, shm_size: shm } = compose.services.postgres;
+    assert.equal(command[0], "postgres");
+    const settings = command.filter((part) => part !== "-c").slice(1);
+    assert.deepEqual(
+      settings.map((setting) => setting.split("=")[0]),
+      ["shared_buffers", "effective_cache_size", "maintenance_work_mem", "max_wal_size", "random_page_cost"],
+    );
+    assert.equal(shm, "1gb", "parallel queries share their hash tables through /dev/shm");
+  });
+
   it("keeps the redis password out of the container command line", () => {
     const command = JSON.stringify(compose.services.redis.command);
     assert.doesNotMatch(command, /--requirepass/);

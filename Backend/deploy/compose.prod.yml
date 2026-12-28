@@ -128,7 +128,22 @@ services:
   postgres:
     image: postgres:17.12
     restart: unless-stopped
-    shm_size: 256mb
+    # The defaults (128 MB of buffers, spinning disk costs) make the fact queries read from disk again and again. Sized
+    # for the smallest VPS of the runbook, 8 GB shared with other sites. shm_size: parallel queries build their hash
+    # tables in /dev/shm and fail when it is full.
+    shm_size: 1gb
+    command:
+      - postgres
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - effective_cache_size=3GB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - max_wal_size=2GB
+      - -c
+      - random_page_cost=1.1
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
