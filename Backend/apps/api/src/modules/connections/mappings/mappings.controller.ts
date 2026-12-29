@@ -1,4 +1,4 @@
-import { Body, Controller, Param, Query } from "@nestjs/common";
+import { Body, Controller, Param, Query, UseInterceptors } from "@nestjs/common";
 
 import { AdjustMappingService } from "./adjust-mapping.service";
 import { CampaignMappingService } from "./campaign-mapping.service";
@@ -12,6 +12,7 @@ import {
 } from "../../../openapi/contract/catalog.contract";
 import { CursorQuery } from "../../../openapi/contract/common.dto";
 import { ContractTag, Endpoint } from "../../../openapi/contract/endpoint";
+import { ClearsAnalyticsReads } from "../../analytics/analytics-read.module";
 import { RequirePermission } from "../../iam/rbac/access.decorators";
 import { CurrentAccess } from "../../iam/rbac/current-access";
 
@@ -38,6 +39,7 @@ export class MappingsController {
   }
 
   @RequirePermission("connections.manage")
+  @UseInterceptors(ClearsAnalyticsReads)
   @Endpoint.put("adjust-mappings/:app_id", {
     operationId: "updateAdjustMapping",
     summary: "Set the Adjust app token of an App",
@@ -63,6 +65,7 @@ export class MappingsController {
   }
 
   @RequirePermission("connections.manage")
+  @UseInterceptors(ClearsAnalyticsReads)
   @Endpoint.put("campaigns/:id/app", {
     operationId: "assignCampaignApp",
     summary: "Assign an App to an Unmapped Campaign",

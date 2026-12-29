@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 
+import { AnalyticsReadCache } from "./analytics-read.cache";
 import {
   AnalyticsUnavailableError,
   AppNotFoundError,
@@ -31,7 +32,6 @@ import {
 import { ANALYTICS_READ_REPOSITORY } from "./analytics.repository";
 import { mapCreativeAnalytics } from "./creative-analytics.mapper";
 import { mapAttributePerformance, mapWinningPattern } from "./creative-intelligence.mapper";
-import { CreativeReadCache } from "./creative-read.cache";
 import { DATA_CORE_ANALYTICS } from "./data-core.client";
 import { mapCountryReport, mapDailyReport } from "./report.mapper";
 
@@ -41,6 +41,7 @@ import type {
   AnalyticsCampaignListQuery,
   AnalyticsCreativeListQuery,
   AnalyticsCreativeSummaryQuery,
+  AnalyticsOverviewQuery,
   Plain,
 } from "./analytics.types";
 import type { CreativeAnalytics } from "./creative-analytics.mapper";
@@ -86,7 +87,7 @@ export class AnalyticsService {
     @Inject(DATA_CORE_ANALYTICS) private readonly core: DataCoreAnalytics,
     @Inject(ANALYTICS_READ_REPOSITORY) private readonly repository: AnalyticsReadRepository,
     @Inject(ANALYTICS_CLOCK) private readonly now: () => Date,
-    private readonly creativeReads: CreativeReadCache,
+    private readonly reads: AnalyticsReadCache,
   ) {}
 
   // The Apps data-core may read for this request. An App the caller did not ask for, or may not see, is simply absent:
@@ -109,20 +110,20 @@ export class AnalyticsService {
 
   async overview(scope: AppScope, rawQuery: unknown): Promise<Plain<Overview>> {
     const query = parseQuery(overviewQuerySchema, rawQuery);
-    const answer = await this.core.overview({
+    const request: AnalyticsOverviewQuery = {
       app_ids: await this.allowedAppIds(scope, query.app),
       os: query.os === "all" ? null : query.os,
       platform_code: query.platform ?? null,
       range: { from: query.from, to: query.to },
       cohort_age: PRIMARY_COHORT_AGE,
-    });
-    return mapOverview(answer);
+    };
+    return mapOverview(await this.reads.load("overview", request, () => this.core.overview(request)));
   }
 
   async listCampaigns(scope: AppScope, rawQuery: unknown): Promise<CursorPage<Plain<CampaignRow>>> {
     const query = parseQuery(campaignListQuerySchema, rawQuery);
     const appIds = await this.allowedAppIds(scope, query.app_id);
-    const answer = await this.core.campaignList({
+    const request: AnalyticsCampaignListQuery = {
       app_ids: appIds,
       os: query.os ?? null,
       platform_code: query.platform ?? null,
@@ -133,7 +134,8 @@ export class AnalyticsService {
       sort: { field: CAMPAIGN_SORT[query.sort], order: query.order },
       cursor: query.cursor ?? null,
       limit: query.limit,
-    });
+    };
+    const answer = await this.reads.load("campaign-list", request, () => this.core.campaignList(request));
     this.assertInScope(
       "campaign-list",
       appIds,
@@ -199,7 +201,7 @@ export class AnalyticsService {
       cursor: query.cursor ?? null,
       limit: query.limit,
     };
-    const answer = await this.creativeReads.load("creative-list", request, () => this.core.creativeList(request));
+    const answer = await this.reads.load("creative-list", request, () => this.core.creativeList(request));
     this.assertInScope(
       "creative-list",
       appIds,
@@ -219,7 +221,7 @@ export class AnalyticsService {
       range: { from: query.from, to: query.to },
     };
     return mapCreativeSummary(
-      await this.creativeReads.load("creative-summary", request, () => this.core.creativeSummary(request)),
+      await this.reads.load("creative-summary", request, () => this.core.creativeSummary(request)),
     );
   }
 

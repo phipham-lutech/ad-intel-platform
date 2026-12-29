@@ -1,3 +1,4 @@
+import { AnalyticsReadCache } from "../../analytics/analytics-read.cache";
 import { createConnectionsTestApp } from "../testing/connections-test-app";
 
 import type { ConnectionsTestApp } from "../testing/connections-test-app";
@@ -13,6 +14,46 @@ describe("adjust mappings and campaign app assignment", () => {
 
   afterEach(async () => {
     await t.app.close();
+  });
+
+  describe("the overview and Campaign list kept for a moment", () => {
+    let read: jest.Mock<Promise<string>>;
+    const list = () => t.app.get(AnalyticsReadCache, { strict: false }).load("campaign-list", {}, read);
+
+    beforeEach(async () => {
+      read = jest.fn(() => Promise.resolve("rows"));
+      await list();
+      await list();
+      expect(read).toHaveBeenCalledTimes(1);
+    });
+
+    it("are read again after a Campaign or an Adjust token is mapped", async () => {
+      const app = t.store.addApp("Bubble Shooter", "android");
+      const campaign = t.store.addCampaign(null, "platform");
+      const assigned = await t.request("PUT", `/campaigns/${campaign.id}/app`, {
+        headers: admin,
+        payload: { app_id: app.id },
+      });
+      expect(assigned.status).toBe(200);
+      await list();
+      expect(read).toHaveBeenCalledTimes(2);
+
+      const token = { adjust_app_token: "abc123def456" };
+      const saved = await t.request("PUT", `/adjust-mappings/${app.id}`, { headers: admin, payload: token });
+      expect(saved.status).toBe(200);
+      await list();
+      expect(read).toHaveBeenCalledTimes(3);
+    });
+
+    it.each([
+      ["POST", "/apps"],
+      ["PUT", "/apps/3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"],
+      ["PUT", "/apps/3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21/revenue-settings"],
+    ] as const)("are read again after %s %s, even when it fails", async (method, path) => {
+      expect((await t.request(method, path, { headers: admin, payload: {} })).status).toBe(400);
+      await list();
+      expect(read).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe("adjust mappings", () => {

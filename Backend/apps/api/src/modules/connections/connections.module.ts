@@ -33,6 +33,7 @@ import { MAPPING_EVENT_PUBLISHER, RedisMappingEventPublisher } from "./mappings/
 import { MAPPING_REPOSITORY } from "./mappings/mapping.repository";
 import { MappingsController } from "./mappings/mappings.controller";
 import { PgMappingRepository } from "./mappings/pg-mapping-repository";
+import { AnalyticsReadModule } from "../analytics/analytics-read.module";
 import { AuthModule, PG_POOL, REDIS_CLIENT } from "../iam/auth/auth.module";
 
 import type { Clock } from "./connections.tokens";
@@ -52,7 +53,7 @@ function createLogger(): { info(message: string): void; warn(message: string): v
 }
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, AnalyticsReadModule],
   controllers: [
     CredentialsController,
     AdAccountsController,

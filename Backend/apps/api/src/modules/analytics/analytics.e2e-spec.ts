@@ -285,20 +285,32 @@ describe("dashboard API reads through data-core", () => {
     });
   });
 
-  describe("repeated Creative reads", () => {
-    it("asks data-core once for the same list and summary", async () => {
-      for (const path of [`/creatives?${RANGE}`, `/creatives/summary?${RANGE}`]) {
+  describe("repeated reads", () => {
+    it("asks data-core once for the same overview, list and summary", async () => {
+      const paths = ["/overview", "/campaigns", "/creatives", "/creatives/summary"];
+      for (const path of paths.map((name) => `${name}?${RANGE}`)) {
         const first = await get(path, bj);
+        expect(first.status).toBe(200);
         expect(await get(path, bj)).toEqual(first);
       }
-      expect(core.queries.map((item) => item.endpoint)).toEqual(["creative-list", "creative-summary"]);
+      expect(core.queries.map((item) => item.endpoint)).toEqual([
+        "overview",
+        "campaign-list",
+        "creative-list",
+        "creative-summary",
+      ]);
     });
 
     it("never gives one App Scope the answer of another", async () => {
-      await get(`/creatives?${RANGE}`, bj);
-      const page = (await get(`/creatives?${RANGE}`, sm)).body as Items<{ id: string }>;
-      expect(page.items.map((item) => item.id)).toEqual([SM_CREATIVE]);
-      expect(core.queries).toHaveLength(2);
+      for (const [path, own] of [
+        ["/creatives", SM_CREATIVE],
+        ["/campaigns", SM_CAMPAIGN],
+      ] as const) {
+        await get(`${path}?${RANGE}`, bj);
+        const page = (await get(`${path}?${RANGE}`, sm)).body as Items<{ id: string }>;
+        expect(page.items.map((item) => item.id)).toEqual([own]);
+      }
+      expect(core.queries).toHaveLength(4);
     });
 
     it("asks again after a failure", async () => {

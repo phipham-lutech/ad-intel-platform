@@ -8,12 +8,12 @@ interface Entry {
   answer: Promise<unknown>;
 }
 
-// Holds the Creative list and summary answers of data-core for a moment, so a reload or a second person on the same
-// screen does not run the same sums again. The query is the key and it carries the App Scope, so an answer is only ever
-// given to a caller who may see the same Apps. A failed answer is not kept. clear() also forgets the reads still
+// Holds the answers of data-core behind the overview and the lists for a moment, so a reload or a second person on the
+// same screen does not run the same sums again. The query is the key and it carries the App Scope, so an answer is only
+// ever given to a caller who may see the same Apps. A failed answer is not kept. clear() also forgets the reads still
 // running, so one that began before a change is never served after it.
 @Injectable()
-export class CreativeReadCache {
+export class AnalyticsReadCache {
   private readonly entries = new Map<string, Entry>();
 
   load<T>(endpoint: string, query: object, read: () => Promise<T>): Promise<T> {

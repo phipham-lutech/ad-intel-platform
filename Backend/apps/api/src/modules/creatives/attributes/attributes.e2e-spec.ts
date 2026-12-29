@@ -1,5 +1,5 @@
 import { createAttributesTestApp } from "./testing/attributes-test-app";
-import { CreativeReadCache } from "../../analytics/creative-read.cache";
+import { AnalyticsReadCache } from "../../analytics/analytics-read.cache";
 
 import type { AttributesTestApp } from "./testing/attributes-test-app";
 
@@ -75,7 +75,7 @@ describe("Creative Attribute routes", () => {
   describe("PUT /creatives/:id/attributes", () => {
     it("lets the Creative list show the change at once", async () => {
       const read = jest.fn(() => Promise.resolve("rows"));
-      const list = () => t.app.get(CreativeReadCache, { strict: false }).load("creative-list", {}, read);
+      const list = () => t.app.get(AnalyticsReadCache, { strict: false }).load("creative-list", {}, read);
       await list();
       expect((await put(operator, [{ attribute: "format", value: "ugc" }])).status).toBe(200);
       await list();
@@ -152,7 +152,7 @@ describe("Creative Attribute routes", () => {
       const sessionId = (admin.cookie ?? "").replace("adintel_session=", "");
       await t.stepUp.grant(sessionId, new Date(Date.now() + 60_000));
       const read = jest.fn(() => Promise.resolve("rows"));
-      const list = () => t.app.get(CreativeReadCache, { strict: false }).load("creative-list", {}, read);
+      const list = () => t.app.get(AnalyticsReadCache, { strict: false }).load("creative-list", {}, read);
       await list();
       const created = await t.request("POST", "/naming-conventions", { headers: admin, payload: spec });
       expect(created.status).toBe(201);

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { createIdentityTestApp } from "./testing/identity-test-app";
-import { CreativeReadCache } from "../../analytics/creative-read.cache";
+import { AnalyticsReadCache } from "../../analytics/analytics-read.cache";
 
 import type { IdentityTestApp } from "./testing/identity-test-app";
 
@@ -22,7 +22,7 @@ describe("creative identity API", () => {
 
   it("lets the Creative list show a merge and a split at once", async () => {
     const read = jest.fn(() => Promise.resolve("rows"));
-    const list = () => t.app.get(CreativeReadCache, { strict: false }).load("creative-list", {}, read);
+    const list = () => t.app.get(AnalyticsReadCache, { strict: false }).load("creative-list", {}, read);
     const target = t.creatives.addCreative("meta image");
     const source = t.creatives.addCreative("tiktok image");
     t.creatives.addMedia(target, { externalRef: "meta-1" });
