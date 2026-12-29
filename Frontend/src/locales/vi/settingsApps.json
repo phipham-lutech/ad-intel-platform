@@ -75,12 +75,13 @@
     "title": "Campaign chưa gán App",
     "caption": "Campaign chưa gán App",
     "scopeNote": "Xét Campaign 90 ngày gần nhất",
+    "count": "{{count}} Campaign trong 90 ngày gần nhất, Spend cao xếp trước",
     "empty": "Mọi Campaign đã có App",
     "emptyHint": "Campaign mới thiếu App sẽ hiện ở đây.",
     "columns": {
       "name": "Campaign",
       "platform": "Nền tảng",
-      "os": "OS",
+      "adAccount": "Ad Account",
       "assign": "Gán App"
     },
     "assignLabel": "Gán App cho {{name}}",

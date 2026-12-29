@@ -175,7 +175,8 @@ export const createAppRouter = (options: RouterOptions = {}) => {
   const history: RouterHistory | undefined = options.initialEntries
     ? createMemoryHistory({ initialEntries: options.initialEntries })
     : undefined;
-  const config = { routeTree, defaultErrorComponent: RouteError };
+  // Pointing at a link fetches the chunk of its screen, so the click does not wait for it. No route loads data.
+  const config = { routeTree, defaultErrorComponent: RouteError, defaultPreload: "intent" as const };
   return createRouter(history ? { ...config, history } : config);
 };
 

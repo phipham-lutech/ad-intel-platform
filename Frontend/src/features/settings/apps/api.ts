@@ -1,33 +1,19 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { resolveRange } from "../../../components/filters";
+import { fetchApps } from "../../../app/api";
 import { getApi, unwrap } from "../connections/form-kit";
 
 import type { Schemas } from "../../../api/client";
 import type { ApiError } from "../../../app/api";
-import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
+import type { InfiniteData, UseInfiniteQueryResult, UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 
 export const APPS_KEY = ["settings", "apps"] as const;
 export const ADJUST_KEY = ["settings", "adjust-mappings"] as const;
 export const UNMAPPED_KEY = ["settings", "unmapped-campaigns"] as const;
-const PAGE_LIMIT = 200;
+const UNMAPPED_PAGE_SIZE = 25;
 
 export const useAllApps = (): UseQueryResult<Schemas["App"][], ApiError> =>
-  useQuery<Schemas["App"][], ApiError>({
-    queryKey: APPS_KEY,
-    queryFn: async () => {
-      const items: Schemas["App"][] = [];
-      let cursor: string | undefined;
-      do {
-        const page = unwrap(
-          await getApi().GET("/apps", { params: { query: { limit: PAGE_LIMIT, ...(cursor ? { cursor } : {}) } } }),
-        );
-        items.push(...page.items);
-        cursor = page.next_cursor ?? undefined;
-      } while (cursor !== undefined);
-      return items;
-    },
-  });
+  useQuery<Schemas["App"][], ApiError>({ queryKey: APPS_KEY, queryFn: fetchApps });
 
 export const useAdjustMappings = (): UseQueryResult<Schemas["AdjustMapping"][], ApiError> =>
   useQuery<Schemas["AdjustMapping"][], ApiError>({
@@ -77,24 +63,19 @@ export const useSaveAdjustToken = (): UseMutationResult<
   });
 };
 
-export const useUnmappedCampaigns = (): UseQueryResult<Schemas["CampaignRow"][], ApiError> =>
-  useQuery<Schemas["CampaignRow"][], ApiError>({
+type UnmappedPage = Schemas["UnmappedCampaignPage"];
+
+export const useUnmappedCampaigns = (): UseInfiniteQueryResult<InfiniteData<UnmappedPage>, ApiError> =>
+  useInfiniteQuery<UnmappedPage, ApiError, InfiniteData<UnmappedPage>, typeof UNMAPPED_KEY, string | undefined>({
     queryKey: UNMAPPED_KEY,
-    queryFn: async () => {
-      const window = resolveRange("90d");
-      const rows: Schemas["CampaignRow"][] = [];
-      let cursor: string | undefined;
-      do {
-        const page = unwrap(
-          await getApi().GET("/campaigns", {
-            params: { query: { ...window, limit: PAGE_LIMIT, ...(cursor ? { cursor } : {}) } },
-          }),
-        );
-        rows.push(...page.items.filter((row) => row.app_id === null));
-        cursor = page.next_cursor ?? undefined;
-      } while (cursor !== undefined);
-      return rows;
-    },
+    initialPageParam: undefined,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    queryFn: async ({ pageParam }) =>
+      unwrap(
+        await getApi().GET("/unmapped-campaigns", {
+          params: { query: { limit: UNMAPPED_PAGE_SIZE, ...(pageParam === undefined ? {} : { cursor: pageParam }) } },
+        }),
+      ),
   });
 
 export const useAssignCampaignApp = (): UseMutationResult<
