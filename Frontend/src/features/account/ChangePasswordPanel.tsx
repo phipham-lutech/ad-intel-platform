@@ -2,12 +2,13 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../../components/Button";
-import { Panel } from "../../components/Panel";
 import { useToast } from "../../components/Toast";
 import { useChangePassword } from "../auth/api";
 import { FormAlert } from "../auth/components/FormAlert";
 import { TextField } from "../auth/components/TextField";
 import { hasCode, translateError } from "../auth/errors";
+
+import { ProfileBlock } from "./ProfileCard";
 
 import type { SubmitEvent } from "react";
 
@@ -64,13 +65,8 @@ export function ChangePasswordPanel() {
   };
 
   return (
-    <Panel title={t("password.title")}>
-      <form
-        noValidate
-        onSubmit={onSubmit}
-        aria-busy={change.isPending || undefined}
-        className="flex max-w-md flex-col gap-4"
-      >
+    <ProfileBlock title={t("password.title")}>
+      <form noValidate onSubmit={onSubmit} aria-busy={change.isPending || undefined} className="grid gap-4">
         <p className="text-table text-foreground-muted">{t("password.body")}</p>
         {formError ? <FormAlert message={formError} /> : null}
         <TextField
@@ -110,10 +106,10 @@ export function ChangePasswordPanel() {
           disabled={change.isPending}
           revealable
         />
-        <Button type="submit" loading={change.isPending} className="self-start">
+        <Button type="submit" loading={change.isPending} className="justify-self-start">
           {t("password.submit")}
         </Button>
       </form>
-    </Panel>
+    </ProfileBlock>
   );
 }

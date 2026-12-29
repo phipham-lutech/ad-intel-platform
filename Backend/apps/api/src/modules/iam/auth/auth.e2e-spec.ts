@@ -254,6 +254,34 @@ describe("auth endpoints", () => {
     });
   });
 
+  describe("PUT /auth/avatar", () => {
+    it("stores the chosen avatar and goes back to initials with null", async () => {
+      const { sid, csrf } = await login();
+      const cookies = { adintel_session: sid };
+      const me = (): ReturnType<TestAuthApp["call"]> => t.call("GET", "/auth/me", { cookies });
+      expect((await me()).body).toMatchObject({ user: { avatar: null } });
+      for (const avatar of ["animal-fox", null]) {
+        expect((await t.call("PUT", "/auth/avatar", { cookies, csrf, payload: { avatar } })).status).toBe(204);
+        expect((await me()).body).toMatchObject({ user: { avatar } });
+      }
+    });
+
+    it("rejects an unknown id, a missing field and a request without csrf", async () => {
+      const { sid, csrf } = await login();
+      const cookies = { adintel_session: sid };
+      for (const payload of [{ avatar: "../../etc/passwd" }, {}]) {
+        expect(await t.call("PUT", "/auth/avatar", { cookies, csrf, payload })).toMatchObject({
+          status: 400,
+          body: { code: "VALIDATION_FAILED", params: { field: "avatar" } },
+        });
+      }
+      const payload = { avatar: "animal-fox" };
+      expect((await t.call("PUT", "/auth/avatar", { cookies, payload })).status).toBe(403);
+      expect((await t.call("PUT", "/auth/avatar", { csrf, payload })).status).toBe(401);
+      expect(t.users.users.get(userId)?.avatar).toBeNull();
+    });
+  });
+
   describe("POST /auth/password", () => {
     const NEW_PASSWORD = "a much longer new password";
 

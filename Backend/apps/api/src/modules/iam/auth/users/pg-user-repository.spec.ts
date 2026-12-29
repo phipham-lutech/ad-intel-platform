@@ -170,6 +170,14 @@ suite("PgUserRepository and admin provisioning against Postgres", () => {
     await repo.updatePassword(userId, before?.passwordHash ?? "", minutes(3));
   });
 
+  it("stores the avatar id and clears it", async () => {
+    expect((await repo.loadProfile(userId))?.avatar).toBeNull();
+    await repo.updateAvatar(userId, "animal-fox", minutes(4));
+    expect((await repo.loadProfile(userId))?.avatar).toBe("animal-fox");
+    await repo.updateAvatar(userId, null, minutes(5));
+    expect((await repo.loadProfile(userId))?.avatar).toBeNull();
+  });
+
   it("computes permissions as role union grants minus revokes", async () => {
     const role = await pool.query<{ id: string }>("SELECT id FROM roles WHERE code = 'admin'");
     const roleId = role.rows[0]?.id;

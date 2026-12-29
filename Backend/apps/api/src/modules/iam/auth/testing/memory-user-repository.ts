@@ -9,6 +9,7 @@ import type {
 export interface MemoryUser extends UserCredentials {
   email: string;
   displayName: string;
+  avatar: string | null;
   roleCode: string;
   permissions: string[];
   failedCount: number;
@@ -36,6 +37,7 @@ export class MemoryUserRepository implements UserRepository {
       lockedUntil: null,
       totpEnabled: false,
       displayName: "Test User",
+      avatar: null,
       roleCode: "analyst",
       permissions: ["overview.view"],
       failedCount: 0,
@@ -93,6 +95,12 @@ export class MemoryUserRepository implements UserRepository {
     return this.clearUnlessLocked(userId, now, { passwordHash, passwordChangedAt: now, failedCount: 0 });
   }
 
+  updateAvatar(userId: string, avatar: string | null): Promise<void> {
+    const user = this.users.get(userId);
+    if (user) user.avatar = avatar;
+    return Promise.resolve();
+  }
+
   loadProfile(userId: string): Promise<UserProfile | null> {
     const user = this.users.get(userId);
     if (user?.status !== "active") return Promise.resolve(null);
@@ -100,6 +108,7 @@ export class MemoryUserRepository implements UserRepository {
       id: user.id,
       email: user.email,
       displayName: user.displayName,
+      avatar: user.avatar,
       roleCode: user.roleCode,
       superAdmin: false,
       permissions: user.permissions,

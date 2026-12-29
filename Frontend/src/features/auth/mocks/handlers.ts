@@ -16,6 +16,7 @@ const baseUser: Schemas["CurrentUser"] = {
   id: "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b01",
   email: "minh.tran@lutech.vn",
   display_name: "Trần Minh",
+  avatar: null,
   is_super_admin: false,
   roles: ["analyst"],
   permissions: ["overview.view", "campaigns.view", "creatives.view", "insights.view", "data_health.view"],
@@ -120,6 +121,11 @@ export const authHandlers: HttpHandler[] = [
     const body = (await request.json()) as { current_password?: string; new_password?: string };
     if (body.current_password !== MOCK_PASSWORD) return error("CURRENT_PASSWORD_INVALID", 400);
     if (body.new_password === body.current_password) return error("PASSWORD_UNCHANGED", 400);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.put(`${ROOT}/auth/avatar`, async ({ request }) => {
+    const body = (await request.json()) as { avatar: string | null };
+    state = { ...state, user: { ...state.user, avatar: body.avatar } };
     return new HttpResponse(null, { status: 204 });
   }),
   http.post(`${ROOT}/auth/2fa/setup`, () =>
