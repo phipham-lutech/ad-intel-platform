@@ -82,7 +82,7 @@ function googleMessageOf(body: unknown): string | undefined {
 
 function failureOf(status: number, body: unknown, credentialId: string): Error {
   if (status === HTTP_UNAUTHORIZED) {
-    return new GoogleCredentialError(TOKEN_REJECTED, credentialId);
+    return new GoogleCredentialError(TOKEN_REJECTED, credentialId, googleMessageOf(body));
   }
   if (status === HTTP_TOO_MANY_REQUESTS) {
     return new RateLimitedError(quotaDelayMs(body), "platform");

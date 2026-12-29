@@ -3911,6 +3911,7 @@ paths:
                     latest_ok_hour: 23
                     last_synced_at: null
                     rate_limited_until: null
+                    pull_blocked_by: credential_error
                 next_cursor: null
         default:
           description: "Error: { code, params }"
@@ -4097,6 +4098,41 @@ paths:
       security:
         - session: []
       summary: Open count of every alert kind
+      tags:
+        - data-health
+  /data-health/sync-hours:
+    post:
+      operationId: syncHours
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HourSyncRequest"
+      responses:
+        "202":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HourSyncQueued"
+              example:
+                status: queued
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Pull the picked hours again now
       tags:
         - data-health
   /formula-versions:
@@ -8492,6 +8528,11 @@ components:
             - "null"
           format: date-time
           example: null
+        pull_blocked_by:
+          anyOf:
+            - $ref: "#/components/schemas/PullBlock"
+            - type: "null"
+          example: credential_error
       required:
         - platform
         - ad_account_id
@@ -8500,6 +8541,7 @@ components:
         - latest_ok_hour
         - last_synced_at
         - rate_limited_until
+        - pull_blocked_by
     FreshnessPage:
       type: object
       properties:
@@ -8724,6 +8766,53 @@ components:
       required:
         - top
         - all
+    HourSyncItem:
+      type: object
+      properties:
+        ad_account_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        reporting_date:
+          type: string
+          format: date
+          example: 2026-12-12
+        hours:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+            maximum: 23
+          minItems: 1
+          maxItems: 24
+          uniqueItems: true
+          example:
+            - 13
+            - 14
+      required:
+        - ad_account_id
+        - reporting_date
+        - hours
+    HourSyncQueued:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - queued
+      required:
+        - status
+    HourSyncRequest:
+      type: object
+      properties:
+        items:
+          minItems: 1
+          maxItems: 500
+          type: array
+          items:
+            $ref: "#/components/schemas/HourSyncItem"
+      required:
+        - items
     Insight:
       type: object
       properties:
@@ -9620,6 +9709,12 @@ components:
         - gross_excl_tax
         - net
       description: "What the app sends to Adjust as revenue: the price with tax, without tax, or the proceeds it keeps"
+    PullBlock:
+      type: string
+      enum:
+        - credential_error
+        - credential_disabled
+        - credential_missing
     RankingMetric:
       type: string
       enum:

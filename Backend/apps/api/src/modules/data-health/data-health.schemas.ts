@@ -1,7 +1,12 @@
 import { z } from "zod";
 
+import { shiftDate } from "../analytics/analytics.queries";
+
 const MAX_LIMIT = 200;
 const DEFAULT_LIMIT = 50;
+const MAX_HOUR_SYNC_ITEMS = 500;
+// The hot window of the scheduler: an older day belongs to the full sync.
+const HOUR_SYNC_MAX_AGE_DAYS = 7;
 const PLATFORM = /^[a-z][a-z0-9_]*$/;
 
 const page = {
@@ -53,6 +58,33 @@ export const reconcileRequestSchema = z
   .strict();
 
 export type ReconcileScope = z.output<typeof reconcileRequestSchema>["scope"];
+
+// Hours picked on the heatmap, one item per Ad Account and Reporting Date.
+export const hourSyncRequestSchema = (today: string) =>
+  z
+    .object({
+      items: z
+        .array(
+          z
+            .object({
+              ad_account_id: z.uuid(),
+              reporting_date: z.iso
+                .date()
+                .refine((date) => date <= today && date >= shiftDate(today, -HOUR_SYNC_MAX_AGE_DAYS)),
+              hours: z
+                .array(z.number().int().min(0).max(23))
+                .min(1)
+                .max(24)
+                .refine((hours) => new Set(hours).size === hours.length),
+            })
+            .strict(),
+        )
+        .min(1)
+        .max(MAX_HOUR_SYNC_ITEMS),
+    })
+    .strict();
+
+export type HourSyncItem = z.output<ReturnType<typeof hourSyncRequestSchema>>["items"][number];
 
 export type GapQuery = z.output<typeof gapQuerySchema>;
 export type FreshnessQuery = z.output<typeof freshnessQuerySchema>;

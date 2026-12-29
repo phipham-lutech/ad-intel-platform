@@ -5,6 +5,7 @@ import { Pool } from "pg";
 import { APP_BUNDLE_IDS_JOB, liveAppBundleIdsDeps, runAppBundleIds } from "./app-bundle-ids";
 import { CREATIVE_IDENTITY_JOB, createCreativeIdentityHandler, liveCreativeIdentityDeps } from "./creative-identity";
 import { CREDENTIAL_CHECK_QUEUE, liveCredentialCheckTick } from "./credential-check";
+import { CREDENTIAL_RECOVERY_QUEUE, liveCredentialRecovery } from "./credential-recovery";
 import { createEnrichmentApplyHandler, ENRICHMENT_APPLY_JOB, liveEnrichmentApplyDeps } from "./enrichment-apply";
 import { AI_ATTRIBUTES_QUEUE, liveAiAttributesTick } from "./jobs/ai-attributes";
 import {
@@ -354,6 +355,18 @@ export function createIngestionHost(observability: WorkersObservability, source:
             source,
             warn: (message) => {
               jobLogger.warn(message);
+            },
+          }),
+        ),
+      );
+      workers.push(
+        runtime.startQueueWorker(
+          CREDENTIAL_RECOVERY_QUEUE,
+          liveCredentialRecovery({
+            pool,
+            encryptionKey: key,
+            info: (message) => {
+              jobLogger.info(message);
             },
           }),
         ),

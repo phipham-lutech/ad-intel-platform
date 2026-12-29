@@ -1,8 +1,9 @@
 import { Client } from "pg";
 
 import { connectTestPool, databaseUrl, describePostgres, PostgresFixtures } from "./testing/postgres-test-kit";
-import { startTrackedAccountListener, type TrackedListener } from "./tracked-listener";
+import { startTrackedAccountListener } from "./tracked-listener";
 
+import type { ChannelListener } from "./channel-listener";
 import type { Pool } from "pg";
 
 async function waitFor(check: () => boolean, timeoutMs = 5_000): Promise<void> {
@@ -16,7 +17,7 @@ async function waitFor(check: () => boolean, timeoutMs = 5_000): Promise<void> {
 describePostgres("tracked Ad Account trigger and listener (TEST_DATABASE_URL with every migration)", () => {
   let pool: Pool;
   let fixtures: PostgresFixtures;
-  let listener: TrackedListener;
+  let listener: ChannelListener;
   const tracked: string[] = [];
 
   beforeAll(async () => {

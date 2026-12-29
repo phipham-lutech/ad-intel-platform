@@ -11,6 +11,14 @@ export interface ReconcileRequest {
   scope: ReconcileRequestScope;
 }
 
+// Hours of one day of one Ad Account that someone picked on the Data Health heatmap.
+export interface HourSyncRequest {
+  id: string;
+  adAccountId: string;
+  reportingDate: string;
+  hours: number[];
+}
+
 export interface TrackedAccount {
   id: string;
   platform: string;
@@ -122,6 +130,9 @@ export interface SchedulerStore {
   // Takes the oldest queued Run now request and marks it running; null when none is waiting.
   claimReconcileRequest(): Promise<ReconcileRequest | null>;
   finishReconcileRequest(id: string, status: "done" | "failed", error: string | null): Promise<void>;
+  // The picked hours whose pulls are not on a queue yet, oldest first.
+  openHourSyncs(): Promise<HourSyncRequest[]>;
+  finishHourSyncs(ids: readonly string[]): Promise<void>;
   plannedAccountIds(kind: BackfillKind): Promise<ReadonlySet<string>>;
   createBackfillPlan(plan: BackfillPlan): Promise<void>;
   openBackfillDays(adAccountId?: string): Promise<BackfillDay[]>;

@@ -1,6 +1,8 @@
 import { EventEmitter } from "node:events";
 
-import { startTrackedAccountListener, TRACKED_CHANNEL, type ListenClient } from "./tracked-listener";
+import { startTrackedAccountListener, TRACKED_CHANNEL } from "./tracked-listener";
+
+import type { ListenClient } from "./channel-listener";
 
 class FakeClient extends EventEmitter implements ListenClient {
   readonly queries: string[] = [];

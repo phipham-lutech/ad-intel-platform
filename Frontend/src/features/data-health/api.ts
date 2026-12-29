@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 import { ApiError, toApiError } from "../../api/client";
 import { getClient } from "../../app/api";
@@ -158,6 +159,34 @@ export const useRunReconcile = (): UseMutationResult<{ status: "queued" }, ApiEr
       await queryClient.invalidateQueries({ queryKey: [DATA_HEALTH_KEY] });
     },
   });
+};
+
+export type HourSyncItem = Schemas["HourSyncItem"];
+
+// Queues a pull of exactly these hours; the worker starts it at once.
+export const useSyncHours = (): UseMutationResult<Schemas["HourSyncQueued"], ApiError, HourSyncItem[]> =>
+  useMutation<Schemas["HourSyncQueued"], ApiError, HourSyncItem[]>({
+    mutationFn: async (items) => unwrap(await getClient().POST("/data-health/sync-hours", { body: { items } })),
+  });
+
+const FOLLOW_EVERY_MS = 10_000;
+const HOUR_LISTS: readonly unknown[] = ["gaps", "holds", "freshness"];
+
+// Reads the lists behind the heatmap more often while sent hours are on their way.
+export const useFollowHours = (active: boolean): void => {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!active) return undefined;
+    const timer = setInterval(() => {
+      void queryClient.invalidateQueries(
+        { queryKey: [DATA_HEALTH_KEY], predicate: (query) => HOUR_LISTS.includes(query.queryKey[1]) },
+        { cancelRefetch: false },
+      );
+    }, FOLLOW_EVERY_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [active, queryClient]);
 };
 
 export { ApiError };

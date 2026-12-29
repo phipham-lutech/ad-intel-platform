@@ -12,6 +12,8 @@ import { createAppRouter } from "../../app/router";
 import { MAX_PAGES } from "./api";
 import { resetDataHealthMocks } from "./mocks";
 
+import type { Schemas } from "../../api/client";
+
 const server = setupServer(...handlers);
 beforeAll(() => {
   server.listen({ onUnhandledFrame: "error" });
@@ -399,6 +401,17 @@ describe("watermark heatmap", () => {
     expect(await screen.findByText(/^1 Ad Account đang bị giới hạn tần suất/)).toBeInTheDocument();
   });
 
+  it("says that a broken credential stopped the pulls of an Ad Account", async () => {
+    const blocked = { ...syncedNow(1, "LT Games VN 01", 300), pull_blocked_by: "credential_error" as const };
+    serveFreshness([blocked, syncedNow(2, "LT Games SEA", 300)]);
+    await mount("/health?platform=meta");
+    const notes = await screen.findAllByText("Ngừng kéo: credential Meta lỗi, xem Cài đặt → Kết nối");
+    expect(notes).toHaveLength(1);
+    expect(notes[0]?.closest("tr")).toHaveTextContent("LT Games VN 01");
+    const table = screen.getByRole("table", { name: /đồng bộ trễ hoặc còn giờ/ });
+    expect(within(table).getByText("Credential lỗi").closest("tr")).toHaveTextContent("LT Games VN 01");
+  });
+
   it("asks for today only, and locks both buttons while the request is sent", async () => {
     const scopes: unknown[] = [];
     let answer: () => void = () => undefined;
@@ -467,6 +480,7 @@ const syncedNow = (n: number, name: string, minutesAgo: number) => {
     latest_ok_hour: hour.getUTCHours(),
     last_synced_at: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
     rate_limited_until: null as string | null,
+    pull_blocked_by: null as Schemas["PullBlock"] | null,
   };
 };
 
@@ -477,6 +491,121 @@ const serveFreshness = (items: ReturnType<typeof syncedNow>[]): void => {
     http.get(`${API}/data-health/freshness`, () => HttpResponse.json({ ...emptyPage, items })),
   );
 };
+
+describe("sync of picked hours", () => {
+  const rowOf = (name: string): HTMLElement => {
+    const row = within(screen.getByRole("table", { name: /Watermark 48 giờ/ }))
+      .getByText(name)
+      .closest("tr");
+    if (row === null) throw new Error(`no heatmap row for ${name}`);
+    return row;
+  };
+  const cellsOf = (name: string): HTMLElement[] => within(rowOf(name)).getAllByRole("button", { name: /:00 · / });
+  const ready = async (name: string): Promise<void> => {
+    await waitFor(() => {
+      expect(cellsOf(name).length).toBeGreaterThan(0);
+    });
+  };
+
+  it("sends exactly the picked hours, then shows them as on their way", async () => {
+    const bodies: Schemas["HourSyncRequest"][] = [];
+    server.use(
+      http.post<never, Schemas["HourSyncRequest"]>(`${API}/data-health/sync-hours`, async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ status: "queued" }, { status: 202 });
+      }),
+    );
+    const user = userEvent.setup();
+    await mount();
+    await ready("LT Google US");
+    expect(screen.getByRole("button", { name: "Đồng bộ giờ đã chọn" })).toBeDisabled();
+    const google = cellsOf("LT Google US")[0] as HTMLElement;
+    const meta = cellsOf("LT Games VN 01")[0] as HTMLElement;
+    const extra = cellsOf("LT Games VN 01")[1] as HTMLElement;
+    await user.click(google);
+    await user.click(meta);
+    await user.click(extra);
+    await user.click(extra);
+    expect(google).toHaveAttribute("aria-pressed", "true");
+    expect(extra).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("Đã chọn 2 giờ")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Đồng bộ 2 giờ" }));
+    expect(await screen.findByText(/^Đã gửi lệnh đồng bộ 2 giờ/)).toBeInTheDocument();
+    // LT Games VN 01 waits for a rate limit in the mock data.
+    expect(await screen.findByText(/^1 Ad Account đang bị giới hạn tần suất/)).toBeInTheDocument();
+    expect(bodies).toHaveLength(1);
+    const items = bodies[0]?.items ?? [];
+    expect(items.map((item) => [item.ad_account_id.slice(-1), item.hours.length]).sort()).toEqual([
+      ["1", 1],
+      ["4", 1],
+    ]);
+    expect(rowOf("LT Google US").querySelectorAll("[data-sent]")).toHaveLength(1);
+    expect(screen.getByText("Đang chờ số của 2 giờ vừa gửi lệnh")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Đồng bộ giờ đã chọn" })).toBeDisabled();
+  });
+
+  it("picks and drops every open hour of an Ad Account from its count", async () => {
+    const user = userEvent.setup();
+    await mount();
+    await ready("LT Games VN 01");
+    const count = cellsOf("LT Games VN 01").length;
+    const all = within(rowOf("LT Games VN 01")).getByRole("button", { name: /Chọn mọi giờ/ });
+    await user.click(all);
+    expect(screen.getByText(`Đã chọn ${String(count)} giờ`)).toBeInTheDocument();
+    await user.click(all);
+    expect(screen.getByText(/^Bấm vào ô chưa ok/)).toBeInTheDocument();
+    await user.click(all);
+    await user.click(screen.getByRole("button", { name: "Bỏ chọn" }));
+    expect(screen.getByText(/^Bấm vào ô chưa ok/)).toBeInTheDocument();
+  });
+
+  it("offers no hour of an Ad Account whose credential is broken", async () => {
+    await mount();
+    await ready("LT Google US");
+    expect(within(rowOf("LT Google VN")).queryAllByRole("button")).toHaveLength(0);
+  });
+
+  it("keeps the selection and says why when the request is refused", async () => {
+    server.use(
+      http.post(`${API}/data-health/sync-hours`, () =>
+        HttpResponse.json({ code: "PERMISSION_DENIED", params: {} }, { status: 403 }),
+      ),
+    );
+    const user = userEvent.setup();
+    await mount();
+    await ready("LT Google US");
+    await user.click(cellsOf("LT Google US")[0] as HTMLElement);
+    await user.click(screen.getByRole("button", { name: "Đồng bộ 1 giờ" }));
+    expect(await screen.findByText(/^Không đồng bộ được: tài khoản chưa có quyền chạy bù/)).toBeInTheDocument();
+    expect(screen.getByText("Đã chọn 1 giờ")).toBeInTheDocument();
+  });
+
+  it("reads the lists again on its own until the sent hours are ok", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      await mount();
+      await ready("LT Google US");
+      const before = cellsOf("LT Google US").length;
+      const gap = rowOf("LT Google US").querySelector("[data-status='gap_retrying']") as HTMLElement;
+      await user.click(gap);
+      await user.click(screen.getByRole("button", { name: "Đồng bộ 1 giờ" }));
+      await waitFor(() => {
+        expect(rowOf("LT Google US").querySelectorAll("[data-sent]")).toHaveLength(1);
+      });
+      await vi.advanceTimersByTimeAsync(11_000);
+      await waitFor(() => {
+        const table = screen.queryByRole("table", { name: /Watermark 48 giờ/ });
+        expect(table?.querySelectorAll("[data-sent]")).toHaveLength(0);
+      });
+      const left = within(screen.getByRole("table", { name: /Watermark 48 giờ/ })).queryByText("LT Google US");
+      expect(left === null ? 0 : cellsOf("LT Google US").length).toBe(before - 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe("late Ad Accounts", () => {
   it("lists only the late ones and still counts all of them in the summary", async () => {

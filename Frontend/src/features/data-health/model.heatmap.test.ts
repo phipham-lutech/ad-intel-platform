@@ -30,6 +30,7 @@ const synced = (lastSyncedAt: string | null): Schemas["Freshness"] => ({
   latest_ok_hour: 7,
   last_synced_at: lastSyncedAt,
   rate_limited_until: null,
+  pull_blocked_by: null,
 });
 
 // Status of 07:00, 08:00, 09:00 and the running hour 10:00.
@@ -68,6 +69,17 @@ describe("buildHeatmap sync times", () => {
     expect(retryOf("08:30", "10:41")).toBe("10:41");
     expect(retryOf("08:30", "10:29")).toBeNull();
     expect(retryOf("10:25", "10:41")).toBeNull();
+  });
+
+  it("gives the credential as the reason, not a retry time that will not come", () => {
+    const [row] = buildHeatmap({
+      accounts: [ACCOUNT],
+      gaps: [],
+      holds: [],
+      freshness: [{ ...synced(at("08:30")), rate_limited_until: at("10:41"), pull_blocked_by: "credential_disabled" }],
+      now: new Date(at("10:30")),
+    }).rows;
+    expect(row).toMatchObject({ blockedBy: "credential_disabled", retryTime: null });
   });
 
   it("treats an Ad Account that never synced as pending throughout", () => {

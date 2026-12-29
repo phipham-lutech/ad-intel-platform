@@ -25,7 +25,7 @@ TRUNCATE
   fact_delivery_daily_reach, fact_delivery_hourly, fact_skan_daily, stg_fact_delivery_hourly,
   agg_app_hourly_spend, agg_campaign_daily, agg_creative_daily, rollup_creative_relinks, rollup_watermarks,
   ingestion_watermarks, delivery_value_checks, anomaly_holds, spend_revisions, data_health_alerts, backfill_plans,
-  reconciliation_runs, reconcile_requests, event_outbox,
+  reconciliation_runs, reconcile_requests, hour_sync_requests, event_outbox,
   campaigns, ad_sets, ads, adjust_campaign_map,
   creatives, creative_links, platform_media, creative_attributes, creative_enrichment_staging,
   creative_video_facts, creative_ai_analyses,

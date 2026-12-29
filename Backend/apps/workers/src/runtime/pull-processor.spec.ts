@@ -59,6 +59,7 @@ describeRedis("pull processor on BullMQ", () => {
     maxRateLimitDelays?: number;
     maxBucketWaitMs?: number;
     bucketReserveRatio?: number;
+    forcedLockWaitMs?: number;
     backlog?: BacklogGate;
     putOff?: (pull: PutOffPull) => Promise<void>;
   }
@@ -72,6 +73,7 @@ describeRedis("pull processor on BullMQ", () => {
         ingest,
         random: () => 0,
         ...(options.backlog === undefined ? {} : { backlog: { gate: options.backlog, now: () => HOT_NOW } }),
+        ...(options.forcedLockWaitMs === undefined ? {} : { forcedLockWaitMs: options.forcedLockWaitMs }),
         ...(options.putOff === undefined ? {} : { rateLimited: { putOff: options.putOff } }),
         ...(options.maxRateLimitDelays === undefined ? {} : { maxRateLimitDelays: options.maxRateLimitDelays }),
         ...(options.maxBucketWaitMs === undefined ? {} : { maxBucketWaitMs: options.maxBucketWaitMs }),
@@ -111,6 +113,51 @@ describeRedis("pull processor on BullMQ", () => {
     expect(
       await redis.exists(pullLockKey({ platform: "meta", accountId: account, date: "2026-12-12", kind: "delivery" })),
     ).toBe(0);
+  });
+
+  it("makes a forced pull wait for the running one instead of skipping it", async () => {
+    const account = uniqueName("act");
+    const hours: unknown[] = [];
+    const putOffs: PutOffPull[] = [];
+    const handler: PullHandler<void> = async (job) => {
+      hours.push(job.hours);
+      await sleep(200);
+    };
+    const options: StartOptions = {
+      forcedLockWaitMs: 50,
+      putOff: (pull) => {
+        putOffs.push(pull);
+        return Promise.resolve();
+      },
+    };
+    start(handler, options);
+    start(handler, options);
+    const queue = registry.queue(QUEUE);
+    await queue.add("pull", { ...data(account), hours: [1] });
+    await waitFor(() => (hours.length === 1 ? true : undefined));
+    await queue.add("pull", { ...data(account), hours: [2], force: true });
+    await settle(2);
+    expect(hours).toEqual([[1], [2]]);
+    // Waiting for a lock is not a rate limit, so the account is not reported as limited.
+    expect(putOffs).toEqual([]);
+  });
+
+  it("skips a forced pull when the lock stays taken", async () => {
+    const account = uniqueName("act");
+    let runs = 0;
+    const handler: PullHandler<void> = async () => {
+      runs += 1;
+      await sleep(400);
+    };
+    start(handler, { forcedLockWaitMs: 5, maxRateLimitDelays: 2 });
+    start(handler, { forcedLockWaitMs: 5, maxRateLimitDelays: 2 });
+    const queue = registry.queue(QUEUE);
+    await queue.add("pull", data(account));
+    await waitFor(() => (runs === 1 ? true : undefined));
+    const forced = await queue.add("pull", { ...data(account), force: true });
+    await settle(2);
+    expect(runs).toBe(1);
+    expect((await queue.getJob(forced.id ?? ""))?.returnvalue).toEqual({ status: "skipped", reason: "locked" });
   });
 
   it("lets jobs of different accounts, dates and kinds run side by side", async () => {

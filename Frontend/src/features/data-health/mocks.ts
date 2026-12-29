@@ -85,9 +85,11 @@ const makeAlert = (
 });
 
 let released = new Set<string>();
+let syncedHours = new Set<string>();
 
 export const resetDataHealthMocks = (): void => {
   released = new Set();
+  syncedHours = new Set();
 };
 
 const holdsAt = (now: number): Hold[] =>
@@ -97,13 +99,18 @@ const holdsAt = (now: number): Hold[] =>
     makeHold(3, TIKTOK_VN, 31, "LINK_CLICK_DROP", ["40.0000", "410.0000"], now),
   ].map((hold) => (released.has(hold.id) ? { ...hold, status: "released", resolved_by: OPERATOR_ID } : hold));
 
-const gapsAt = (now: number): Schemas["Gap"][] => [
+const hourOf = (accountId: string, date: string, hour: number): string => `${accountId}|${date}|${String(hour)}`;
+
+const allGapsAt = (now: number): Schemas["Gap"][] => [
   makeGap(META_VN, 2, "gap_retrying", now),
   makeGap(META_VN, 3, "gap_retrying", now),
   makeGap(META_SEA, 13, "pending", now),
   makeGap(GOOGLE_US, 27, "gap_retrying", now),
   makeGap(GOOGLE_VN, 40, "pending", now),
 ];
+
+const gapsAt = (now: number): Schemas["Gap"][] =>
+  allGapsAt(now).filter((gap) => !syncedHours.has(hourOf(gap.ad_account_id, gap.reporting_date, gap.reporting_hour)));
 
 // One row per tracked Ad Account, covering each freshness state: on time, late, stale, and never synced.
 const freshnessAt = (now: number): Schemas["Freshness"][] => {
@@ -121,6 +128,7 @@ const freshnessAt = (now: number): Schemas["Freshness"][] => {
       latest_ok_hour: slot?.reporting_hour ?? null,
       last_synced_at: syncMinutesAgo === null ? null : isoAt(now, syncMinutesAgo),
       rate_limited_until: account.id === META_VN.id ? isoAt(now, -8) : null,
+      pull_blocked_by: account.id === GOOGLE_VN.id ? "credential_error" : null,
     };
   };
   return [
@@ -223,5 +231,12 @@ export const createDataHealthHandlers = (root: string): HttpHandler[] => [
     }),
   ),
   http.post(`${root}/data-health/reconcile`, () => HttpResponse.json({ status: "queued" }, { status: 202 })),
+  http.post<never, Schemas["HourSyncRequest"]>(`${root}/data-health/sync-hours`, async ({ request }) => {
+    const { items } = await request.json();
+    for (const item of items) {
+      for (const hour of item.hours) syncedHours.add(hourOf(item.ad_account_id, item.reporting_date, hour));
+    }
+    return HttpResponse.json({ status: "queued" }, { status: 202 });
+  }),
   http.get(`${root}/data-health/alerts`, () => HttpResponse.json(page(alertsAt(Date.now())))),
 ];

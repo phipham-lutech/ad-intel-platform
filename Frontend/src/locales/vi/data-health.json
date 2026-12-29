@@ -97,6 +97,11 @@
     "cell": "{{date}} {{hour}}:00 · {{status}}",
     "issues": "{{count}} giờ cần chú ý",
     "rateLimited": "Tự thử lại lúc {{time}}: {{platform}} giới hạn tần suất",
+    "blocked": {
+      "credential_error": "Ngừng kéo: credential {{platform}} lỗi, xem Cài đặt → Kết nối",
+      "credential_disabled": "Ngừng kéo: credential {{platform}} đang tắt, bật ở Cài đặt → Kết nối",
+      "credential_missing": "Không kéo được: chưa gắn credential {{platform}}, xem Cài đặt → Kết nối"
+    },
     "emptyTitle": "Chưa có Ad Account được theo dõi",
     "emptyDescription": "Kết nối và bật theo dõi Ad Account để xem Watermark",
     "status": {
@@ -136,7 +141,13 @@
       "fresh": "Đúng hạn",
       "late": "Trễ",
       "stale": "Rất trễ",
-      "none": "Chưa có dữ liệu"
+      "none": "Chưa có dữ liệu",
+      "blocked": "Ngừng kéo"
+    },
+    "blocked": {
+      "credential_error": "Credential lỗi",
+      "credential_disabled": "Credential đã tắt",
+      "credential_missing": "Chưa gắn credential"
     },
     "unit": {
       "hour": "giờ",
@@ -149,6 +160,17 @@
   "updated": "Tải lúc {{time}}",
   "heatmapWindow": "Heatmap 48 giờ · UTC+7",
   "globalNote": "Orphan Campaign, Unmapped Campaign, FX provisional và Enrichment không lọc theo Ad Platform",
+  "hourSync": {
+    "hint": "Bấm vào ô chưa ok để chọn giờ cần đồng bộ lại",
+    "picked": "Đã chọn {{count}} giờ",
+    "waiting": "Đang chờ số của {{count}} giờ vừa gửi lệnh",
+    "run": "Đồng bộ giờ đã chọn",
+    "runCount": "Đồng bộ {{count}} giờ",
+    "clear": "Bỏ chọn",
+    "pickRow": "Chọn mọi giờ cần chú ý của {{account}}",
+    "sentCell": "{{cell}} · đã gửi lệnh đồng bộ",
+    "queued": "Đã gửi lệnh đồng bộ {{count}} giờ. Ô chuyển sang ok khi số về"
+  },
   "reconcile": {
     "run": {
       "window": "Đồng bộ ngay",

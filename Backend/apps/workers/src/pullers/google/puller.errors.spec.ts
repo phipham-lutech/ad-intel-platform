@@ -47,9 +47,35 @@ describe("a token error stops the Ad Account", () => {
   it("marks the credential when the Ads API still answers 401 after a fresh token", async () => {
     const { handler, harness, google, store } = buildPuller({ ads: () => jsonResponse(401, { error: {} }) });
     await expect(handler(pullData(), harness.context())).rejects.toMatchObject({ code: "GOOGLE_TOKEN_REJECTED" });
-    expect(google.tokenCalls()).toBe(2);
+    // The first token, a new one after the 401, and another one while the key itself is checked.
+    expect(google.tokenCalls()).toBe(3);
     expect(store.events.at(-1)).toEqual({ type: "credential-error", code: "GOOGLE_TOKEN_REJECTED" });
     expect(harness.published).toHaveLength(0);
+  });
+
+  it("keeps the credential when Google refuses one Ad Account with a 401 but still accepts the key", async () => {
+    const { handler, harness, store } = buildPuller({
+      ads: ({ url }) =>
+        url.endsWith("customers:listAccessibleCustomers")
+          ? jsonResponse(200, { resourceNames: ["customers/7837843880"] })
+          : jsonResponse(401, { error: { status: "UNAUTHENTICATED" } }),
+    });
+    const failure = await handler(pullData(), harness.context()).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(GoogleRequestError);
+    expect(failure).toMatchObject({ name: "UnrecoverableError", reason: "access_denied", httpStatus: 401 });
+    expect(store.events.some((event) => event.type === "credential-error")).toBe(false);
+  });
+
+  it("retries and keeps the credential when a 401 cannot be confirmed", async () => {
+    const { handler, harness, store } = buildPuller({
+      ads: ({ url }) =>
+        url.endsWith("customers:listAccessibleCustomers") ? jsonResponse(503, {}) : jsonResponse(401, { error: {} }),
+    });
+    await expect(handler(pullData(), harness.context())).rejects.toMatchObject({
+      name: "GooglePlatformError",
+      reason: "GOOGLE_UNAVAILABLE",
+    });
+    expect(store.events.some((event) => event.type === "credential-error")).toBe(false);
   });
 
   it("marks a secret that cannot be decrypted or read, and never calls Google", async () => {

@@ -9,13 +9,14 @@ abstract class GoogleStopError extends UnrecoverableError {
   }
 }
 
-// Stops every job of the Ad Account: the credential is unusable until an admin replaces it.
+// Stops every job of the credential until it works again (see credential-recovery) or an admin replaces it.
 export class GoogleCredentialError extends GoogleStopError {
   constructor(
     readonly code: string,
     readonly credentialId: string | null,
+    readonly detail?: string,
   ) {
-    super(`google credential ${credentialId ?? "(none)"} cannot be used: ${code}`);
+    super(`google credential ${credentialId ?? "(none)"} cannot be used: ${code}${detail ? ` — ${detail}` : ""}`);
   }
 }
 

@@ -165,6 +165,9 @@ biết nó thuộc app nào, nên có thể đọc một nhóm app trong một c
     - "Đồng bộ hôm nay" (`scope = today`): chỉ T-0, dùng khi số hôm nay có vấn đề. Nó không ghi `reconciliation_runs`,
       để không che một lượt đối soát đêm bị lỗi; kết quả nằm ở `reconcile_requests`.
     - Cả hai chỉ kéo delivery từ Ad Platform, không kéo Adjust.
+    - Giờ chọn trên heatmap (bổ sung 2026-12-29) đi đường riêng, `hour_sync_requests`: `reconcile_requests` chỉ giữ một
+      lệnh đang mở nên một lượt đối soát đang chờ sẽ chặn nó. Mỗi Ad Account và ngày là một job không priority, có
+      `force`, được xếp ngay nhờ `NOTIFY` thay vì chờ tick mỗi phút.
 
 14. **Chỉ kéo 14 ngày gần nhất (chủ dự án yêu cầu, 2026-12-24).** Thay cho T-30, D_max 60 và backfill 60 ngày.
     - Delivery: Stabilization là T-8…T-14, gap detector quét T-0…T-14. Backfill mặc định tắt: Ad Account mới bắt đầu với

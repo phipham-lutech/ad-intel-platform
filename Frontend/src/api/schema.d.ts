@@ -739,6 +739,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/data-health/sync-hours": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    // Pull the picked hours again now
+    post: operations["syncHours"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/formula-versions": {
     parameters: {
       query?: never;
@@ -2382,6 +2399,8 @@ export interface components {
       latest_ok_hour: number | null;
       // @example meta
       platform: string;
+      // @example credential_error
+      pull_blocked_by: components["schemas"]["PullBlock"] | null;
       // Format: date-time
       // @example null
       rate_limited_until: string | null;
@@ -2476,6 +2495,26 @@ export interface components {
     HookTiming: {
       all: components["schemas"]["HookSpread"];
       top: components["schemas"]["HookSpread"];
+    };
+    HourSyncItem: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      ad_account_id: string;
+      // @example [
+      //       13,
+      //       14
+      //     ]
+      hours: number[];
+      // Format: date
+      // @example 2026-12-12
+      reporting_date: string;
+    };
+    HourSyncQueued: {
+      // @enum {string}
+      status: "queued";
+    };
+    HourSyncRequest: {
+      items: components["schemas"]["HourSyncItem"][];
     };
     Insight: {
       // @example Hook dạng câu hỏi có Win Rate cao hơn 1,42 lần.
@@ -2888,6 +2927,8 @@ export interface components {
     // @description What the app sends to Adjust as revenue: the price with tax, without tax, or the proceeds it keeps
     // @enum {string}
     PriceBasis: "gross_incl_tax" | "gross_excl_tax" | "net";
+    // @enum {string}
+    PullBlock: "credential_error" | "credential_disabled" | "credential_missing";
     // @enum {string}
     RankingMetric: "roas" | "spend" | "ipm" | "ctr" | "hook_rate";
     Recommendation: {
@@ -7843,7 +7884,8 @@ export interface operations {
           //           "latest_ok_date": "2026-12-18",
           //           "latest_ok_hour": 23,
           //           "last_synced_at": null,
-          //           "rate_limited_until": null
+          //           "rate_limited_until": null,
+          //           "pull_blocked_by": "credential_error"
           //         }
           //       ],
           //       "next_cursor": null
@@ -8038,6 +8080,48 @@ export interface operations {
           //       }
           //     }
           "application/json": components["schemas"]["DataHealthSummary"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  syncHours: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["HourSyncRequest"];
+      };
+    };
+    responses: {
+      // @description Success
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "status": "queued"
+          //     }
+          "application/json": components["schemas"]["HourSyncQueued"];
         };
       };
       // @description Error: { code, params }

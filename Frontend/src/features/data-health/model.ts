@@ -2,6 +2,7 @@ import type { Schemas } from "../../api/client";
 
 export type AlertKind = Schemas["DataHealthAlertKind"];
 export type GapStatus = Schemas["GapStatus"];
+export type PullBlock = Schemas["PullBlock"];
 export type HeatmapStatus = "ok" | "pending" | "gap_retrying" | "anomaly_hold";
 
 export const HEATMAP_HOURS = 48;
@@ -64,6 +65,8 @@ export interface HeatmapRow {
   gapHours: number;
   // The clock time the pulls run again, for a row with missing hours whose account waits for the platform's rate limit.
   retryTime: string | null;
+  // Why no pull runs at all. Its missing hours stay missing until the credential works again.
+  blockedBy: PullBlock | null;
 }
 
 export interface Heatmap {
@@ -127,7 +130,9 @@ const SYNC_GRACE_MS = 20 * 60_000;
 
 const shortId = (id: string): string => id.slice(0, 8);
 
+// An Ad Account whose pulls are blocked has no retry to wait for.
 const waitOf = (item: Schemas["Freshness"], now: number): number | null => {
+  if (item.pull_blocked_by !== null) return null;
   const until = item.rate_limited_until === null ? Number.NaN : Date.parse(item.rate_limited_until);
   return until > now ? until : null;
 };
@@ -205,6 +210,7 @@ export const buildHeatmap = ({ accounts, gaps, holds, freshness, now }: HeatmapI
     (a, b) => a.account.platform.localeCompare(b.account.platform) || a.account.name.localeCompare(b.account.name),
   );
   const waits = new Map(freshness.map((item) => [item.ad_account_id, waitOf(item, now.getTime())]));
+  const blocks = new Map(freshness.map((item) => [item.ad_account_id, item.pull_blocked_by]));
   return {
     slots,
     structureWaiting: new Set(gaps.filter((gap) => gap.kind === "structure").map((gap) => gap.ad_account_id)).size,
@@ -217,6 +223,7 @@ export const buildHeatmap = ({ accounts, gaps, holds, freshness, now }: HeatmapI
         issues: row.cells.filter((status) => status !== "ok").length,
         gapHours: missing + (olderGaps.get(row.account.id) ?? 0),
         retryTime: missing > 0 && until !== null ? formatRetryTime(until, now.getTime()) : null,
+        blockedBy: blocks.get(row.account.id) ?? null,
       };
     }),
   };
@@ -356,7 +363,7 @@ export const filterAlertsByPlatform = (
 export const FRESH_MAX_MS = HOUR_MS;
 export const LATE_MAX_MS = 4 * HOUR_MS;
 
-export type FreshnessState = "fresh" | "late" | "stale" | "none";
+export type FreshnessState = "fresh" | "late" | "stale" | "none" | "blocked";
 
 export interface FreshnessRow {
   id: string;
@@ -367,6 +374,8 @@ export interface FreshnessRow {
   dataLagMs: number | null;
   syncedAt: number | null;
   state: FreshnessState;
+  // Set when the state is "blocked".
+  blockedBy: PullBlock | null;
   gapHours: number;
 }
 
@@ -404,7 +413,8 @@ export const buildFreshnessRows = (
       latestHour: item.latest_ok_hour,
       dataLagMs: dataEnd === null ? null : Math.max(0, now - dataEnd),
       syncedAt,
-      state: freshnessStateOf(syncedAt, now),
+      state: item.pull_blocked_by === null ? freshnessStateOf(syncedAt, now) : "blocked",
+      blockedBy: item.pull_blocked_by,
       gapHours: gapHours.get(item.ad_account_id) ?? 0,
     };
   });
@@ -440,7 +450,7 @@ export const summarizeFreshness = (rows: readonly FreshnessRow[]): FreshnessSumm
   };
 };
 
-const STATE_RANK: Record<FreshnessState, number> = { none: 0, stale: 1, late: 2, fresh: 3 };
+const STATE_RANK: Record<FreshnessState, number> = { blocked: 0, none: 1, stale: 2, late: 3, fresh: 4 };
 
 const compareNullable = (a: number | null, b: number | null): number => {
   if (a === null && b === null) return 0;

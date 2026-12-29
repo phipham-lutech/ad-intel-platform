@@ -19,6 +19,7 @@ if (!databaseUrl || !redisUrl)
   console.warn("TEST_DATABASE_URL/TEST_REDIS_URL not set: data health integration skipped");
 
 const TAG = "api002-dh-";
+const ROLE_CODE = "api002_dh_role";
 const OPERATOR = randomUUID();
 
 suite("data health against real Postgres and Redis", () => {
@@ -30,6 +31,12 @@ suite("data health against real Postgres and Redis", () => {
     new DataHealthService(new PgDataHealthRepository(pool), events);
 
   async function cleanup(): Promise<void> {
+    await pool.query(
+      "DELETE FROM hour_sync_requests WHERE ad_account_id IN (SELECT id FROM ad_accounts WHERE name LIKE $1)",
+      [`${TAG}%`],
+    );
+    await pool.query("DELETE FROM users WHERE email LIKE $1", [`${TAG}%`]);
+    await pool.query("DELETE FROM roles WHERE code = $1", [ROLE_CODE]);
     await pool.query("DELETE FROM data_health_alerts WHERE ref::text LIKE $1", [`%${TAG}%`]);
     await pool.query(
       "DELETE FROM anomaly_holds WHERE ad_account_id IN (SELECT id FROM ad_accounts WHERE name LIKE $1)",
@@ -40,6 +47,7 @@ suite("data health against real Postgres and Redis", () => {
       [`${TAG}%`],
     );
     await pool.query("DELETE FROM ad_accounts WHERE name LIKE $1", [`${TAG}%`]);
+    await pool.query("DELETE FROM credentials WHERE kind LIKE $1", [`${TAG}%`]);
   }
 
   async function addAccount(tracked = true): Promise<string> {
@@ -173,6 +181,27 @@ suite("data health against real Postgres and Redis", () => {
     expect(untilOf(over)).toBeNull();
   });
 
+  it("says why nothing is pulled for an Ad Account whose credential is not active", async () => {
+    const blockedBy = new Map<string, string | null>();
+    for (const status of ["active", "error", "disabled"]) {
+      const id = await addAccount();
+      await pool.query(
+        `WITH credential AS (
+           INSERT INTO credentials (platform_code, kind, secret_enc, status) VALUES ('meta', $2, 'x', $3) RETURNING id
+         )
+         UPDATE ad_accounts SET credential_id = (SELECT id FROM credential) WHERE id = $1`,
+        [id, `${TAG}${status}`, status],
+      );
+      blockedBy.set(id, status === "active" ? null : `credential_${status}`);
+    }
+    blockedBy.set(await addAccount(), "credential_missing");
+
+    const rows = await new PgDataHealthRepository(pool).listFreshness({ platform: undefined, offset: 0, limit: 1_000 });
+
+    const listed = rows.filter((row) => blockedBy.has(row.adAccountId));
+    expect(new Map(listed.map((row) => [row.adAccountId, row.pullBlockedBy]))).toEqual(blockedBy);
+  });
+
   it("takes the newest hour from the ok delivery pulls only, and leaves an account without one empty", async () => {
     const pulled = await addAccount();
     const never = await addAccount();
@@ -268,6 +297,36 @@ suite("data health against real Postgres and Redis", () => {
     expect(delta(after, before, "orphan_campaign")).toBe(2);
     expect(delta(afterMeta, beforeMeta, "gap")).toBe(1);
     expect(delta(afterMeta, beforeMeta, "orphan_campaign")).toBe(1);
+  });
+
+  it("queues the picked hours of every Ad Account, or none when one is unknown", async () => {
+    const [first, second] = [await addAccount(), await addAccount()];
+    const role = await pool.query<{ id: string }>("INSERT INTO roles (code, name) VALUES ($1, $1) RETURNING id", [
+      ROLE_CODE,
+    ]);
+    const user = await pool.query<{ id: string }>(
+      "INSERT INTO users (email, display_name, password_hash, role_id) VALUES ($1, 'Tester', 'x', $2) RETURNING id",
+      [`${TAG}user@example.test`, role.rows[0]?.id],
+    );
+    const userId = user.rows[0]?.id ?? "";
+    const repository = new PgDataHealthRepository(pool);
+    const items = [
+      { ad_account_id: first, reporting_date: "2026-12-12", hours: [7, 8] },
+      { ad_account_id: second, reporting_date: "2026-12-13", hours: [23] },
+    ];
+    const queued = () =>
+      pool.query(
+        `SELECT ad_account_id, to_char(reporting_date, 'YYYY-MM-DD') AS reporting_date, hours, handled_at
+         FROM hour_sync_requests WHERE requested_by = $1 ORDER BY reporting_date`,
+        [userId],
+      );
+
+    const unknown = { ad_account_id: randomUUID(), reporting_date: "2026-12-12", hours: [1] };
+    await expect(repository.queueHourSync(userId, [...items, unknown])).resolves.toBe(false);
+    expect((await queued()).rows).toEqual([]);
+
+    await expect(repository.queueHourSync(userId, items)).resolves.toBe(true);
+    expect((await queued()).rows).toEqual(items.map((item) => ({ ...item, handled_at: null })));
   });
 
   it("releases a hold, resolves its alert and puts anomaly.released on the events stream", async () => {

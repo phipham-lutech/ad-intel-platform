@@ -14,9 +14,10 @@ import type {
   HoldRecord,
   HoldStatus,
   HoldTransaction,
+  PullBlock,
   ReconciliationSummaryRecord,
 } from "./data-health.repository";
-import type { ReconcileScope } from "./data-health.schemas";
+import type { HourSyncItem, ReconcileScope } from "./data-health.schemas";
 import type { Pool, PoolClient } from "pg";
 
 interface GapRow {
@@ -53,6 +54,7 @@ interface FreshnessRow {
   latest_ok_hour: number | null;
   last_synced_at: Date | null;
   rate_limited_until: Date | null;
+  pull_blocked_by: PullBlock | null;
 }
 
 interface AlertRow {
@@ -155,7 +157,7 @@ export class PgDataHealthRepository implements DataHealthRepository {
   async listFreshness(filter: FreshnessFilter): Promise<FreshnessRecord[]> {
     const result = await this.pool.query<FreshnessRow>(
       `WITH page AS (
-         SELECT a.id, a.platform_code, a.name, a.rate_limited_until
+         SELECT a.id, a.platform_code, a.name, a.rate_limited_until, a.credential_id
          FROM ad_accounts a
          WHERE a.is_tracked AND ($1::text IS NULL OR a.platform_code = $1)
          ORDER BY a.name, a.id
@@ -170,8 +172,11 @@ export class PgDataHealthRepository implements DataHealthRepository {
        SELECT page.platform_code, page.id AS ad_account_id, page.name AS ad_account_name,
               to_char(pulled.latest_ok, 'YYYY-MM-DD') AS latest_ok_date,
               extract(hour FROM pulled.latest_ok)::int AS latest_ok_hour, pulled.last_synced_at,
-              CASE WHEN page.rate_limited_until > now() THEN page.rate_limited_until END AS rate_limited_until
+              CASE WHEN page.rate_limited_until > now() THEN page.rate_limited_until END AS rate_limited_until,
+              CASE WHEN c.id IS NULL THEN 'credential_missing'
+                   WHEN c.status <> 'active' THEN 'credential_' || c.status END AS pull_blocked_by
        FROM page LEFT JOIN pulled ON pulled.ad_account_id = page.id
+       LEFT JOIN credentials c ON c.id = page.credential_id
        ORDER BY page.name, page.id`,
       [filter.platform ?? null, filter.offset, filter.limit],
     );
@@ -183,6 +188,7 @@ export class PgDataHealthRepository implements DataHealthRepository {
       latestOkHour: row.latest_ok_hour,
       lastSyncedAt: row.last_synced_at,
       rateLimitedUntil: row.rate_limited_until,
+      pullBlockedBy: row.pull_blocked_by,
     }));
   }
 
@@ -270,6 +276,21 @@ export class PgDataHealthRepository implements DataHealthRepository {
       [requestedBy, adAccountId, scope],
     );
     return (result.rowCount ?? 0) === 1;
+  }
+
+  async queueHourSync(requestedBy: string, items: readonly HourSyncItem[]): Promise<boolean> {
+    const result = await this.pool.query(
+      `WITH items AS (
+         SELECT * FROM jsonb_to_recordset($2::jsonb) AS item(ad_account_id uuid, reporting_date date, hours smallint[])
+       )
+       INSERT INTO hour_sync_requests (requested_by, ad_account_id, reporting_date, hours)
+       SELECT $1, ad_account_id, reporting_date, hours FROM items
+       WHERE NOT EXISTS (
+         SELECT 1 FROM items i WHERE NOT EXISTS (SELECT 1 FROM ad_accounts a WHERE a.id = i.ad_account_id)
+       )`,
+      [requestedBy, JSON.stringify(items)],
+    );
+    return result.rowCount === items.length;
   }
 
   async transaction<T>(work: (tx: HoldTransaction) => Promise<T>): Promise<T> {

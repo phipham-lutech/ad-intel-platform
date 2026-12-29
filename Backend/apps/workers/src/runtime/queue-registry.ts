@@ -121,6 +121,13 @@ export const QUEUE_DEFINITIONS = [
   },
   // Reads every stored credential secret and calls no platform, so it costs a few queries (see runCredentialCheck).
   { name: "credential-check", schedule: { type: "every", everyMs: 5 * MINUTE_MS }, priority: PRIORITY_REGULAR },
+  // Asks the platform of every credential in `error` whether it works again (see recoverCredentials). All Ad Accounts
+  // of such a credential stand still, so it runs often; it costs one call per credential in error.
+  {
+    name: "credential-recovery",
+    schedule: { type: "every", everyMs: 10 * MINUTE_MS, offsetMs: 2 * MINUTE_MS },
+    priority: PRIORITY_CRITICAL,
+  },
   // Spec 8.2 runs ai-attributes continuously under a budget: a short tick lets AI-005 pick the next creatives and stop
   // for the day once the budget is spent.
   { name: "ai-attributes", schedule: { type: "every", everyMs: 5 * MINUTE_MS }, priority: PRIORITY_AI },
