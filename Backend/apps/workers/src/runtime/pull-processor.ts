@@ -15,6 +15,7 @@ export const PULL_JOB_NAME = "pull";
 const DEFAULT_MAX_RATE_LIMIT_DELAYS = 50;
 const DEFAULT_MAX_BUCKET_WAIT_MS = 30_000;
 const DELAY_JITTER_RATIO = 0.2;
+const FORCED_LOCK_WAIT_MS = 5_000;
 
 const ACCOUNT_ID = /^[A-Za-z0-9_.:-]+$/;
 
@@ -93,6 +94,8 @@ export interface PullProcessorDeps {
   maxRateLimitDelays?: number;
   maxBucketWaitMs?: number;
   bucketReserveRatio?: number;
+  // How long a forced pull waits before it tries a lock another job holds again.
+  forcedLockWaitMs?: number;
   backlog?: { gate: BacklogGate; now?: () => number };
   rateLimited?: RateLimitListener;
   random?: () => number;
@@ -192,6 +195,11 @@ export function createPullProcessor<R>(
       const holder = await deps.lock.holder(key);
       if (holder?.owner.startsWith(`${jobId}:`)) {
         throw new RateLimitedError(Math.max(1, holder.remainingMs), "lock");
+      }
+      // The running pull may read other hours, and drops a payload it has seen before, so it does not stand in for a
+      // forced one: that one waits its turn, and is only skipped when the lock stays taken.
+      if (data.force === true && (data.rateLimitDelays ?? 0) < maxDelays) {
+        throw new RateLimitedError(deps.forcedLockWaitMs ?? FORCED_LOCK_WAIT_MS, "lock");
       }
       return { status: "skipped", reason: "locked" } satisfies PullOutcome<R>;
     } catch (error) {

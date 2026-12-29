@@ -5,6 +5,7 @@ import { reconcileBackfill, type BackfillReport } from "./backfill";
 import { guardPullHandlers } from "./credential-guard";
 import { runAccountDiscovery, type AccountDiscoverySources, type DiscoveryReport } from "./discovery";
 import { runGapRecovery, runGapToday, type GapRecoveryReport } from "./gap-recovery";
+import { runHourSyncs, type HourSyncReport } from "./hour-sync";
 import {
   REQUESTED_COUNTRY_PRIORITY,
   recordFailedReconcileRun,
@@ -68,6 +69,8 @@ export interface Scheduler {
   // Pulls the structure and today's delivery (and by-country where the platform has it) of one Ad Account that has
   // just started being tracked, ahead of the ticks.
   runAccountTracked(adAccountId: string): Promise<TierReport>;
+  // Queues the pulls of the hours picked on the Data Health heatmap.
+  runHourSyncs(): Promise<HourSyncReport>;
   runGapRecovery(): Promise<GapTickReport>;
   runBackfill(adAccountId?: string): Promise<BackfillReport>;
   runDiscovery(): Promise<DiscoveryReport>;
@@ -166,6 +169,17 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     }
   };
 
+  const hourSyncs = (): Promise<HourSyncReport> => runHourSyncs({ store: deps.store, sink: deps.sink, now });
+
+  // The picked hours are normally queued by their notification; this tick catches up on a lost one. Neither kind of
+  // request waits for the other: both run, and then the tick fails if one of them did.
+  const runRequests = async (): Promise<ReconcileReport | { status: "idle" }> => {
+    const [hours, reconcile] = await Promise.allSettled([hourSyncs(), runQueuedReconcile()]);
+    if (reconcile.status === "rejected") throw reconcile.reason;
+    if (hours.status === "rejected") throw hours.reason;
+    return reconcile.value;
+  };
+
   const runDiscovery = (): Promise<DiscoveryReport> =>
     runAccountDiscovery({ store: deps.store, sources: deps.sources ?? {}, config: deps.config, now });
 
@@ -180,7 +194,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       case "reconciliation":
         return () => runReconcile();
       case "reconcile-requests":
-        return runQueuedReconcile;
+        return runRequests;
       default:
         return (job) => runTier(queue, scheduledAtOf(job, now()));
     }
@@ -213,6 +227,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     queueHandlers,
     runTier,
     runAccountTracked,
+    runHourSyncs: hourSyncs,
     runGapRecovery: runGap,
     runBackfill,
     runDiscovery,

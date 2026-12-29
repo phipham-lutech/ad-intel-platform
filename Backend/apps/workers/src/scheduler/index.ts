@@ -7,6 +7,7 @@ export * from "./discovery";
 export * from "./gap-detector";
 export * from "./gap-recovery";
 export * from "./host";
+export * from "./hour-sync";
 export * from "./pg-store";
 export * from "./pull-jobs";
 export * from "./reporting-time";

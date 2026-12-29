@@ -8,6 +8,7 @@ import type {
   DiscoveredAccount,
   DiscoveryCredential,
   GapHour,
+  HourSyncRequest,
   ReconcileRequest,
   ReconcileRequestScope,
   ReconciliationRun,
@@ -38,6 +39,13 @@ const TRACKED_FROM = `
 
 function trackedOf(row: TrackedRow): TrackedAccount {
   return { id: row.id, platform: row.platform_code, externalId: row.external_id, credentialId: row.credential_id };
+}
+
+interface HourSyncRow {
+  id: string;
+  ad_account_id: string;
+  reporting_date: string;
+  hours: number[];
 }
 
 export class PgSchedulerStore implements SchedulerStore {
@@ -153,6 +161,23 @@ export class PgSchedulerStore implements SchedulerStore {
       status,
       error,
     ]);
+  }
+
+  async openHourSyncs(): Promise<HourSyncRequest[]> {
+    const result = await this.pool.query<HourSyncRow>(
+      `SELECT id, ad_account_id, reporting_date::text AS reporting_date, hours FROM hour_sync_requests
+       WHERE handled_at IS NULL ORDER BY requested_at, id`,
+    );
+    return result.rows.map((row) => ({
+      id: row.id,
+      adAccountId: row.ad_account_id,
+      reportingDate: row.reporting_date,
+      hours: row.hours,
+    }));
+  }
+
+  async finishHourSyncs(ids: readonly string[]): Promise<void> {
+    await this.pool.query("UPDATE hour_sync_requests SET handled_at = now() WHERE id = ANY($1::uuid[])", [ids]);
   }
 
   async recordReconciliation(run: ReconciliationRun): Promise<void> {

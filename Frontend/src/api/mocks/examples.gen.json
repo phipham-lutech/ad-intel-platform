@@ -1592,7 +1592,8 @@
           "latest_ok_date": "2026-12-18",
           "latest_ok_hour": 23,
           "last_synced_at": null,
-          "rate_limited_until": null
+          "rate_limited_until": null,
+          "pull_blocked_by": "credential_error"
         }
       ],
       "next_cursor": null
@@ -1642,6 +1643,7 @@
       }
     }
   },
+  { "method": "post", "path": "/data-health/sync-hours", "status": 202, "body": { "status": "queued" } },
   {
     "method": "get",
     "path": "/formula-versions",

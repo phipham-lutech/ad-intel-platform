@@ -1,8 +1,10 @@
-import type { ReconcileScope } from "./data-health.schemas";
+import type { HourSyncItem, ReconcileScope } from "./data-health.schemas";
 
 export const DATA_HEALTH_REPOSITORY = Symbol("DATA_HEALTH_REPOSITORY");
 
 export type GapStatus = "pending" | "gap_retrying";
+// Why no pull runs for an Ad Account: only an active credential gets one.
+export type PullBlock = "credential_error" | "credential_disabled" | "credential_missing";
 export type HoldStatus = "open" | "released";
 export type AlertKind =
   | "gap"
@@ -64,6 +66,7 @@ export interface FreshnessRecord {
   readonly lastSyncedAt: Date | null;
   // Set only while the delivery pulls wait for the rate limit of the platform.
   readonly rateLimitedUntil: Date | null;
+  readonly pullBlockedBy: PullBlock | null;
 }
 
 export interface AlertRecord {
@@ -117,6 +120,8 @@ export interface DataHealthRepository {
   transaction<T>(work: (tx: HoldTransaction) => Promise<T>): Promise<T>;
   // Queues one reconciliation request for the worker. Returns false when a request is already queued or running.
   queueReconcile(requestedBy: string, adAccountId: string | null, scope: ReconcileScope): Promise<boolean>;
+  // Queues the picked hours for the scheduler, all or none. Returns false when an Ad Account does not exist.
+  queueHourSync(requestedBy: string, items: readonly HourSyncItem[]): Promise<boolean>;
   reconciliationSummary(): Promise<ReconciliationSummaryRecord>;
 }
 

@@ -17,6 +17,7 @@ import {
 import type { Os } from "./common.dto";
 
 const GAP_STATUS_VALUES = ["pending", "gap_retrying"] as const;
+const PULL_BLOCK_VALUES = ["credential_error", "credential_disabled", "credential_missing"] as const;
 const HOLD_STATUS_VALUES = ["open", "released"] as const;
 const ALERT_KIND_VALUES = [
   "gap",
@@ -87,6 +88,35 @@ export class ReconcileQueued {
   status!: "queued";
 }
 
+export class HourSyncItem {
+  @uuidProperty()
+  ad_account_id!: string;
+
+  // Today or one of the seven days before it.
+  @dateProperty()
+  reporting_date!: string;
+
+  @ApiProperty({
+    type: "array",
+    items: { type: "integer", minimum: 0, maximum: 23 },
+    minItems: 1,
+    maxItems: 24,
+    uniqueItems: true,
+    example: [13, 14],
+  })
+  hours!: number[];
+}
+
+export class HourSyncRequest {
+  @ApiProperty({ type: () => HourSyncItem, isArray: true, minItems: 1, maxItems: 500 })
+  items!: HourSyncItem[];
+}
+
+export class HourSyncQueued {
+  @ApiProperty({ enum: ["queued"] })
+  status!: "queued";
+}
+
 export const GapPage = cursorPage(Gap, "GapPage");
 
 export class Freshness {
@@ -110,6 +140,9 @@ export class Freshness {
 
   @dateTimeProperty(undefined, true)
   rate_limited_until!: string | null;
+
+  @ApiProperty({ enum: PULL_BLOCK_VALUES, enumName: "PullBlock", nullable: true, example: "credential_error" })
+  pull_blocked_by!: (typeof PULL_BLOCK_VALUES)[number] | null;
 }
 
 export const FreshnessPage = cursorPage(Freshness, "FreshnessPage");

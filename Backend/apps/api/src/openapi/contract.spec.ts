@@ -22,6 +22,7 @@ const IMPLEMENTED = new Set([
   "POST /credentials",
   "GET /data-health/reconciliation",
   "POST /data-health/reconcile",
+  "POST /data-health/sync-hours",
   "GET /llm-keys",
   "POST /llm-keys",
   "POST /llm-keys/test-draft",

@@ -13,6 +13,8 @@ import {
   DataHealthSummaryQuery,
   FreshnessPage,
   GapPage,
+  HourSyncQueued,
+  HourSyncRequest,
   ReconcileQueued,
   ReconcileRequest,
   ReconciliationSummary,
@@ -115,6 +117,21 @@ export class DataHealthController {
     @Audit() audit: AuditRecorder,
   ): Promise<{ status: "queued" }> {
     return this.health.requestReconcile(body, access.userId, audit);
+  }
+
+  @RequirePermission("data_health.run_backfill")
+  @Endpoint.post("sync-hours", {
+    operationId: "syncHours",
+    summary: "Pull the picked hours again now",
+    response: HourSyncQueued,
+    status: HttpStatus.ACCEPTED,
+  })
+  requestHourSync(
+    @Body() body: HourSyncRequest,
+    @CurrentAccess() access: AccessContext,
+    @Audit() audit: AuditRecorder,
+  ): Promise<{ status: "queued" }> {
+    return this.health.requestHourSync(body, access.userId, audit);
   }
 
   @RequirePermission("data_health.view")

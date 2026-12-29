@@ -23,6 +23,7 @@ const STATE_DOT: Record<FreshnessState, string> = {
   late: "bg-warning",
   stale: "bg-destructive",
   none: "bg-neutral-badge border border-border-strong",
+  blocked: "bg-destructive",
 };
 
 const SORT_COLUMNS: readonly FreshnessSortColumn[] = ["name", "latest", "synced", "lag", "gaps", "state"];
@@ -143,7 +144,7 @@ export function FreshnessPanel({ rows, status, onRetry }: FreshnessPanelProps) {
       cell: (row) => (
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
           <span aria-hidden="true" className={cn("size-2 rounded-badge", STATE_DOT[row.state])} />
-          {t(`freshness.state.${row.state}`)}
+          {row.blockedBy === null ? t(`freshness.state.${row.state}`) : t(`freshness.blocked.${row.blockedBy}`)}
         </span>
       ),
     },

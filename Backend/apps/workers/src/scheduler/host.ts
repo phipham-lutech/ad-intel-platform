@@ -1,12 +1,14 @@
 import { Client, Pool } from "pg";
 
 import { BullJobSink } from "./bull-job-sink";
+import { startChannelListener, type ChannelListener } from "./channel-listener";
 import { loadSchedulerConfig, type SchedulerConfig } from "./config";
+import { HOUR_SYNC_CHANNEL } from "./hour-sync";
 import { PgSchedulerStore } from "./pg-store";
 import { createScheduler, type Scheduler } from "./scheduler";
 import { todayCheckHandlers } from "./today-check";
 import { BullTodayJobs, TODAY_CHECK_QUEUE } from "./today-jobs";
-import { startTrackedAccountListener, type TrackedListener } from "./tracked-listener";
+import { startTrackedAccountListener } from "./tracked-listener";
 
 import type { AccountDiscoverySources } from "./discovery";
 import type { SchedulerStore } from "./types";
@@ -44,9 +46,10 @@ const SCHEDULER_ONLY_QUEUES = [
 ] as const;
 
 // The scheduler on top of the worker runtime: its Postgres store, the BullMQ job sink and the config. start() starts
-// the workers of the scheduler-only queues and, with DATABASE_URL, listens for Ad Accounts that start being tracked so
-// their structure is pulled before their first delivery lands. The repeat ticks of spec 8.2 are written by the host
-// once every worker runs (QueueRegistry.syncSchedulers), so only queues with a worker get one.
+// the workers of the scheduler-only queues and, with DATABASE_URL, listens for Ad Accounts that start being tracked, so
+// their structure is pulled before their first delivery lands, and for hours picked on the Data Health heatmap. The
+// repeat ticks of spec 8.2 are written by the host once every worker runs (QueueRegistry.syncSchedulers), so only
+// queues with a worker get one.
 export function createSchedulerHost(runtime: SchedulerRuntime, options: SchedulerHostOptions = {}): SchedulerHost {
   const source = options.source ?? process.env;
   const config = options.config ?? loadSchedulerConfig(source);
@@ -78,16 +81,30 @@ export function createSchedulerHost(runtime: SchedulerRuntime, options: Schedule
     ...(options.now === undefined ? {} : { now: options.now }),
   });
   const url = source.DATABASE_URL;
-  let listener: TrackedListener | null = null;
+  let listeners: ChannelListener[] = [];
   return {
     scheduler,
     start: () => {
-      if (url && listener === null) {
-        listener = startTrackedAccountListener({
-          newClient: () => new Client({ connectionString: url }),
-          onTracked: (adAccountId) => scheduler.runAccountTracked(adAccountId),
-          warn,
-        });
+      if (url && listeners.length === 0) {
+        const newClient = (): Client => new Client({ connectionString: url });
+        listeners = [
+          startTrackedAccountListener({
+            newClient,
+            onTracked: (adAccountId) => scheduler.runAccountTracked(adAccountId),
+            warn,
+          }),
+          startChannelListener({
+            channel: HOUR_SYNC_CHANNEL,
+            name: "hour sync",
+            newClient,
+            onNotify: () => {
+              scheduler.runHourSyncs().catch((error: unknown) => {
+                warn("could not queue the picked hours, the next tick tries again", error);
+              });
+            },
+            warn,
+          }),
+        ];
       }
       return Promise.resolve([
         ...SCHEDULER_ONLY_QUEUES.map((name) => runtime.startQueueWorker(name, scheduler.queueHandlers(name))),
@@ -95,8 +112,8 @@ export function createSchedulerHost(runtime: SchedulerRuntime, options: Schedule
       ]);
     },
     close: async () => {
-      await listener?.close();
-      listener = null;
+      await Promise.all(listeners.map((listener) => listener.close()));
+      listeners = [];
       await pool?.end();
     },
   };

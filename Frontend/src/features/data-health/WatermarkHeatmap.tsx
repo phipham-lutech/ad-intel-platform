@@ -7,9 +7,12 @@ import { Panel } from "../../components/Panel";
 import { Skeleton } from "../../components/Skeleton";
 
 import { anomalyBlockingEnabled } from "./flags";
+import { hourKey, useHourSelection } from "./hour-selection";
+import { HourSyncBar } from "./HourSyncBar";
 import { formatSlotDate } from "./model";
 
-import type { Heatmap, HeatmapStatus } from "./model";
+import type { HourSelection } from "./hour-selection";
+import type { Heatmap, HeatmapRow, HeatmapSlot, HeatmapStatus, RateLimitWaits } from "./model";
 
 const LEGEND: readonly HeatmapStatus[] = ["ok", "pending", "gap_retrying", "anomaly_hold"];
 
@@ -33,6 +36,8 @@ interface WatermarkHeatmapProps {
   heatmap: Heatmap | null;
   status: "ready" | "loading" | "error";
   onRetry: () => void;
+  // The rate limits that hold back the pulls of these Ad Accounts.
+  waitsOf: (accountIds: ReadonlySet<string>) => RateLimitWaits | null;
 }
 
 function Legend() {
@@ -49,9 +54,102 @@ function Legend() {
   );
 }
 
-function HeatmapBody({ heatmap }: { heatmap: Heatmap }) {
+// Why the row has missing hours, when the page knows it.
+function RowNote({ row }: { row: HeatmapRow }) {
   const { t } = useTranslation("data-health");
   const { t: tc } = useTranslation("components");
+  const platform = tc(`filters.${row.account.platform}`, { defaultValue: row.account.platform });
+  if (row.blockedBy !== null) {
+    return (
+      <p className="mt-1 mb-0.5 text-caption text-destructive">{t(`heatmap.blocked.${row.blockedBy}`, { platform })}</p>
+    );
+  }
+  if (row.retryTime === null) return null;
+  return (
+    <p className="mt-1 mb-0.5 text-caption text-foreground-muted">
+      {t("heatmap.rateLimited", { platform, time: row.retryTime })}
+    </p>
+  );
+}
+
+interface HeatmapCellProps {
+  slot: HeatmapSlot;
+  status: HeatmapStatus;
+  account: HeatmapRow["account"];
+  selection: HourSelection;
+}
+
+// An hour that can be synced again is a toggle; an ok hour, or one of a blocked Ad Account, is only a colour.
+function HeatmapCell({ slot, status, account, selection }: HeatmapCellProps) {
+  const { t } = useTranslation("data-health");
+  const key = hourKey(account.id, slot.date, slot.hour);
+  const text = t("heatmap.cell", { date: formatSlotDate(slot.date), hour: slot.hour, status: t(statusKey(status)) });
+  const style = cn("block h-5 rounded-[2px] border", CELL_STYLES[status]);
+  if (selection.sent.has(key)) {
+    const sentText = t("hourSync.sentCell", { cell: text });
+    return (
+      <span data-status={status} data-sent="" title={sentText} className={cn(style, "motion-safe:animate-pulse")}>
+        <span className="sr-only">{sentText}</span>
+      </span>
+    );
+  }
+  if (!selection.pickable.has(key)) {
+    return (
+      <span data-status={status} title={text} className={style}>
+        <span className="sr-only">{text}</span>
+      </span>
+    );
+  }
+  const picked = selection.picked.has(key);
+  return (
+    <button
+      type="button"
+      data-status={status}
+      aria-pressed={picked}
+      title={text}
+      className={cn(
+        style,
+        "cursor-pointer hover:border-foreground",
+        picked && "border-primary bg-primary ring-primary hover:border-primary",
+      )}
+      onClick={() => {
+        selection.toggle(key);
+      }}
+    >
+      <span className="sr-only">
+        {account.name} {text}
+      </span>
+    </button>
+  );
+}
+
+// The number of hours that need attention, which also picks all of them.
+function RowIssues({ row, selection }: { row: HeatmapRow; selection: HourSelection }) {
+  const { t } = useTranslation("data-health");
+  if (row.issues === 0) return null;
+  const text = t("heatmap.issues", { count: row.issues });
+  const open = [...selection.pickable].filter(
+    ([key, hour]) => hour.accountId === row.account.id && !selection.sent.has(key),
+  );
+  if (open.length === 0) return <span className="text-warning">{text}</span>;
+  return (
+    <button
+      type="button"
+      aria-pressed={open.every(([key]) => selection.picked.has(key))}
+      title={t("hourSync.pickRow", { account: row.account.name })}
+      className="cursor-pointer rounded-badge text-warning underline decoration-dotted underline-offset-2 hover:decoration-solid"
+      onClick={() => {
+        selection.toggleRow(row);
+      }}
+    >
+      {text}
+      <span className="sr-only"> · {t("hourSync.pickRow", { account: row.account.name })}</span>
+    </button>
+  );
+}
+
+function HeatmapBody({ heatmap, selection }: { heatmap: Heatmap; selection: HourSelection }) {
+  const { t } = useTranslation("data-health");
   const columns = `repeat(${String(heatmap.slots.length)}, minmax(10px, 1fr))`;
   return (
     <div className="relative overflow-x-auto">
@@ -109,40 +207,20 @@ function HeatmapBody({ heatmap }: { heatmap: Heatmap }) {
               </th>
               <td className="py-[3px]">
                 <div className="grid gap-[2px]" style={{ gridTemplateColumns: columns }}>
-                  {row.cells.map((cell, index) => {
-                    const slot = heatmap.slots[index];
-                    const text = slot
-                      ? t("heatmap.cell", {
-                          date: formatSlotDate(slot.date),
-                          hour: slot.hour,
-                          status: t(statusKey(cell)),
-                        })
-                      : "";
-                    return (
-                      <span
-                        key={slot ? `${slot.date}-${String(slot.hour)}` : index}
-                        data-status={cell}
-                        title={text}
-                        className={cn("block h-5 rounded-[2px] border", CELL_STYLES[cell])}
-                      >
-                        <span className="sr-only">{text}</span>
-                      </span>
-                    );
-                  })}
+                  {heatmap.slots.map((slot, index) => (
+                    <HeatmapCell
+                      key={`${slot.date}-${String(slot.hour)}`}
+                      slot={slot}
+                      status={row.cells[index] ?? "ok"}
+                      account={row.account}
+                      selection={selection}
+                    />
+                  ))}
                 </div>
-                {row.retryTime === null ? null : (
-                  <p className="mt-1 mb-0.5 text-caption text-foreground-muted">
-                    {t("heatmap.rateLimited", {
-                      platform: tc(`filters.${row.account.platform}`, { defaultValue: row.account.platform }),
-                      time: row.retryTime,
-                    })}
-                  </p>
-                )}
+                <RowNote row={row} />
               </td>
               <td className="num w-28 py-[3px] pl-3 text-right text-label font-normal whitespace-nowrap">
-                {row.issues > 0 ? (
-                  <span className="text-warning">{t("heatmap.issues", { count: row.issues })}</span>
-                ) : null}
+                <RowIssues row={row} selection={selection} />
               </td>
             </tr>
           ))}
@@ -152,8 +230,9 @@ function HeatmapBody({ heatmap }: { heatmap: Heatmap }) {
   );
 }
 
-export function WatermarkHeatmap({ heatmap, status, onRetry }: WatermarkHeatmapProps) {
+export function WatermarkHeatmap({ heatmap, status, onRetry, waitsOf }: WatermarkHeatmapProps) {
   const { t } = useTranslation("data-health");
+  const selection = useHourSelection(heatmap);
   let body;
   if (status === "error") body = <ErrorState title={t("errorTitle")} onRetry={onRetry} />;
   else if (status === "loading" || heatmap === null) {
@@ -172,7 +251,7 @@ export function WatermarkHeatmap({ heatmap, status, onRetry }: WatermarkHeatmapP
       rows.length === 0 ? (
         <EmptyState title={t("heatmap.clearTitle")} description={t("heatmap.clearDescription")} />
       ) : (
-        <HeatmapBody heatmap={{ ...heatmap, rows }} />
+        <HeatmapBody heatmap={{ ...heatmap, rows }} selection={selection} />
       );
   }
   return (
@@ -182,6 +261,9 @@ export function WatermarkHeatmap({ heatmap, status, onRetry }: WatermarkHeatmapP
         <p className="mt-3 text-caption text-foreground-muted">
           {t("heatmap.structureWaiting", { count: heatmap.structureWaiting })}
         </p>
+      ) : null}
+      {status === "ready" && selection.pickable.size > 0 ? (
+        <HourSyncBar selection={selection} waitsOf={waitsOf} />
       ) : null}
     </Panel>
   );

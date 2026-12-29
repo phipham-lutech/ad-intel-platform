@@ -477,4 +477,21 @@ describe("createScheduler reconciliation runs", () => {
     expect([...new Set(sink.jobs.map((job) => job.data.accountId))]).toEqual(["act_101"]);
     expect(store.reconcileRequests[0]).toMatchObject({ status: "done" });
   });
+
+  it("queues the picked hours next to a request that failed", async () => {
+    const { store, sink, scheduler } = setup();
+    store.suspectHours = () => Promise.reject(new Error("db down"));
+    store.reconcileRequests.push({ id: "req-1", adAccountId: null, scope: "window", status: "queued", error: null });
+    store.hourSyncs.push({ id: "h1", adAccountId: ACCOUNT_ID, reportingDate: "2026-12-13", hours: [7] });
+    await expect(scheduler.tick("reconcile-requests")(tickJob("reconcile-requests"))).rejects.toThrow("db down");
+    expect(sink.jobs.map((job) => job.data.hours)).toEqual([[7]]);
+  });
+
+  it("runs the request, and still fails the tick, when the picked hours cannot be read", async () => {
+    const { store, scheduler } = setup();
+    store.openHourSyncs = () => Promise.reject(new Error("no table"));
+    store.reconcileRequests.push({ id: "req-1", adAccountId: null, scope: "today", status: "queued", error: null });
+    await expect(scheduler.tick("reconcile-requests")(tickJob("reconcile-requests"))).rejects.toThrow("no table");
+    expect(store.reconcileRequests[0]).toMatchObject({ status: "done" });
+  });
 });

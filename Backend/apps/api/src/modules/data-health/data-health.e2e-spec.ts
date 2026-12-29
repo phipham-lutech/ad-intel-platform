@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { createOperationsTestApp } from "./testing/operations-test-app";
+import { reportingToday } from "../analytics/analytics.queries";
 
 import type { OperationsTestApp } from "./testing/operations-test-app";
 
@@ -102,6 +103,7 @@ describe("data health API", () => {
           latestOkHour: 23,
           lastSyncedAt: new Date("2026-12-19T03:05:00.000Z"),
           rateLimitedUntil: new Date("2026-12-19T03:40:00.000Z"),
+          pullBlockedBy: null,
         },
         {
           platform: "tiktok",
@@ -111,6 +113,7 @@ describe("data health API", () => {
           latestOkHour: null,
           lastSyncedAt: null,
           rateLimitedUntil: null,
+          pullBlockedBy: "credential_error",
         },
       );
 
@@ -126,6 +129,7 @@ describe("data health API", () => {
           latest_ok_hour: 23,
           last_synced_at: "2026-12-19T03:05:00.000Z",
           rate_limited_until: "2026-12-19T03:40:00.000Z",
+          pull_blocked_by: null,
         },
         {
           platform: "tiktok",
@@ -135,6 +139,7 @@ describe("data health API", () => {
           latest_ok_hour: null,
           last_synced_at: null,
           rate_limited_until: null,
+          pull_blocked_by: "credential_error",
         },
       ]);
       expect((byPlatform.body as Page<{ ad_account_id: string }>).items.map((row) => row.ad_account_id)).toEqual([
@@ -345,6 +350,57 @@ describe("data health API", () => {
       const bad = await t.request("POST", "/data-health/reconcile", { headers: admin, payload: { scope: "week" } });
       expect(bad.status).toBe(400);
       expect(t.health.reconcileQueued).toBeNull();
+    });
+  });
+
+  describe("hour sync request", () => {
+    const dayOf = (age: number): string => reportingToday(new Date(Date.now() - age * 86_400_000));
+    const send = (items: unknown, headers = admin) =>
+      t.request("POST", "/data-health/sync-hours", { headers, payload: { items } });
+
+    it("queues the picked hours of several Ad Accounts, as often as asked, with one audit record each", async () => {
+      const items = [
+        { ad_account_id: randomUUID(), reporting_date: dayOf(0), hours: [7, 8] },
+        { ad_account_id: randomUUID(), reporting_date: dayOf(1), hours: [23] },
+      ];
+      const first = await send(items);
+      const second = await send(items);
+      expect([first.status, first.body, second.status]).toEqual([202, { status: "queued" }, 202]);
+      expect(t.health.hourSyncs.map((request) => request.items)).toEqual([items, items]);
+      expect(t.audit.entries.map((entry) => entry.after)).toEqual([
+        { status: "queued", items },
+        { status: "queued", items },
+      ]);
+    });
+
+    it("refuses an empty, malformed, future or too old selection", async () => {
+      const item = { ad_account_id: randomUUID(), reporting_date: dayOf(0), hours: [7] };
+      const bad: unknown[] = [
+        [],
+        [{ ...item, hours: [] }],
+        [{ ...item, hours: [24] }],
+        [{ ...item, hours: [7, 7] }],
+        [{ ...item, ad_account_id: "act_1" }],
+        [{ ...item, reporting_date: "2026-02-31" }],
+        [{ ...item, reporting_date: dayOf(-1) }],
+        [{ ...item, reporting_date: dayOf(8) }],
+        [{ ...item, force: true }],
+      ];
+      for (const items of bad) expect((await send(items)).status).toBe(400);
+      expect(t.health.hourSyncs).toEqual([]);
+    });
+
+    it("answers 404 for an unknown Ad Account and queues nothing", async () => {
+      t.health.unknownAccounts.add(UNKNOWN_ID);
+      const missing = await send([{ ad_account_id: UNKNOWN_ID, reporting_date: dayOf(0), hours: [7] }]);
+      expect([missing.status, missing.body]).toEqual([404, { code: "AD_ACCOUNT_NOT_FOUND" }]);
+      expect(t.health.hourSyncs).toEqual([]);
+    });
+
+    it("needs the permission to run a backfill", async () => {
+      const viewer = await t.addUser("viewer", { roleCode: "viewer", allApps: true });
+      const denied = await send([{ ad_account_id: UNKNOWN_ID, reporting_date: dayOf(0), hours: [7] }], viewer);
+      expect(denied.status).toBe(403);
     });
   });
 

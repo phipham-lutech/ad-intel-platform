@@ -7,11 +7,13 @@ import {
   freshnessQuerySchema,
   gapQuerySchema,
   holdQuerySchema,
+  hourSyncRequestSchema,
   reconcileRequestSchema,
   summaryQuerySchema,
 } from "./data-health.schemas";
 import { HOLD_EVENT_PUBLISHER } from "./hold-event.publisher";
 import { decodeCursor, toPage } from "./offset-cursor";
+import { reportingToday } from "../analytics/analytics.queries";
 import { parseId } from "../connections/connections.schemas";
 import { parseBody } from "../iam/auth/auth.schemas";
 
@@ -22,6 +24,7 @@ import type {
   FreshnessRecord,
   GapRecord,
   HoldRecord,
+  PullBlock,
 } from "./data-health.repository";
 import type { HoldEventPublisher } from "./hold-event.publisher";
 import type { OffsetPage } from "./offset-cursor";
@@ -46,6 +49,7 @@ export interface FreshnessView {
   latest_ok_hour: number | null;
   last_synced_at: string | null;
   rate_limited_until: string | null;
+  pull_blocked_by: PullBlock | null;
 }
 
 export interface HoldView {
@@ -106,6 +110,7 @@ function toFreshness(record: FreshnessRecord): FreshnessView {
     latest_ok_hour: record.latestOkHour,
     last_synced_at: record.lastSyncedAt === null ? null : record.lastSyncedAt.toISOString(),
     rate_limited_until: record.rateLimitedUntil === null ? null : record.rateLimitedUntil.toISOString(),
+    pull_blocked_by: record.pullBlockedBy,
   };
 }
 
@@ -220,6 +225,21 @@ export class DataHealthService {
       entityId: adAccountId ?? "all",
       before: null,
       after: { status: "queued", scope: body.scope },
+    });
+    return { status: "queued" };
+  }
+
+  // Asks the scheduler to pull the picked hours now. Unlike the reconciliation, any number of these may be open.
+  async requestHourSync(input: unknown, userId: string, audit: AuditRecorder): Promise<{ status: "queued" }> {
+    const { items } = parseBody(hourSyncRequestSchema(reportingToday(new Date())), input ?? {});
+    const queued = await this.repository.queueHourSync(userId, items);
+    if (!queued) throw dataHealthErrors.adAccountNotFound();
+    const accounts = new Set(items.map((item) => item.ad_account_id));
+    audit({
+      permission: RUN_BACKFILL_PERMISSION,
+      entityId: accounts.size === 1 ? [...accounts].join() : "picked",
+      before: null,
+      after: { status: "queued", items },
     });
     return { status: "queued" };
   }

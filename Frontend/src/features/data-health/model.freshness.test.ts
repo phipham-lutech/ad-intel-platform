@@ -26,6 +26,7 @@ const item = (overrides: Partial<Schemas["Freshness"]>): Schemas["Freshness"] =>
   latest_ok_hour: 8,
   last_synced_at: new Date(NOW - 30 * 60_000).toISOString(),
   rate_limited_until: null,
+  pull_blocked_by: null,
   ...overrides,
 });
 
@@ -36,6 +37,11 @@ describe("rate limit waits", () => {
     const items = [5, 12, -1].map((minutes) => item({ rate_limited_until: until(minutes) }));
     expect(rateLimitWaits([...items, item({})], NOW)).toEqual({ accounts: 2, retryTime: "10:12" });
     expect(rateLimitWaits([item({}), item({ rate_limited_until: until(-1) })], NOW)).toBeNull();
+  });
+
+  it("leaves out an Ad Account whose credential stopped its pulls, because it will not retry", () => {
+    const items = [item({ rate_limited_until: until(5), pull_blocked_by: "credential_error" })];
+    expect(rateLimitWaits(items, NOW)).toBeNull();
   });
 
   it("adds the date only when the retry is on another day", () => {
@@ -58,6 +64,13 @@ describe("freshnessStateOf", () => {
 });
 
 describe("buildFreshnessRows", () => {
+  it("marks an Ad Account without a working credential as blocked, even right after a sync", () => {
+    const [row] = buildFreshnessRows([item({ pull_blocked_by: "credential_error" })], NOW);
+    expect(row).toMatchObject({ state: "blocked", blockedBy: "credential_error" });
+    expect(row && needsAttention(row)).toBe(true);
+    expect(summarizeFreshness(row ? [row] : []).onTime).toBe(0);
+  });
+
   it("measures the data lag from the end of the newest ok hour, not its start", () => {
     const [row] = buildFreshnessRows([item({ latest_ok_hour: 8 })], NOW);
     // Hour 08 ends at 09:00 UTC+7, the clock reads 10:00: one hour of lag.

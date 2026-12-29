@@ -157,7 +157,17 @@ export function DataHealthPage() {
         activeKind={activeKind}
         onSelectKind={setActiveKind}
       />
-      <WatermarkHeatmap heatmap={heatmap} status={heatmapStatus} onRetry={refetchHeatmap} />
+      <WatermarkHeatmap
+        heatmap={heatmap}
+        status={heatmapStatus}
+        onRetry={refetchHeatmap}
+        waitsOf={(accountIds) =>
+          rateLimitWaits(
+            (freshnessList ?? []).filter((item) => accountIds.has(item.ad_account_id)),
+            updatedAt,
+          )
+        }
+      />
     </div>
   );
 }

@@ -14,7 +14,7 @@ import type {
   HoldTransaction,
   ReconciliationSummaryRecord,
 } from "../data-health.repository";
-import type { ReconcileScope } from "../data-health.schemas";
+import type { HourSyncItem, ReconcileScope } from "../data-health.schemas";
 import type { HoldEventPublisher } from "../hold-event.publisher";
 
 export class MemoryHoldEvents implements HoldEventPublisher {
@@ -72,7 +72,15 @@ export class MemoryDataHealthStore {
       this.reconcileQueued = { requestedBy, adAccountId, scope };
       return Promise.resolve(true);
     },
+    queueHourSync: (requestedBy, items) => {
+      if (items.some((item) => this.unknownAccounts.has(item.ad_account_id))) return Promise.resolve(false);
+      this.hourSyncs.push({ requestedBy, items: [...items] });
+      return Promise.resolve(true);
+    },
   };
+
+  readonly unknownAccounts = new Set<string>();
+  readonly hourSyncs: { requestedBy: string; items: HourSyncItem[] }[] = [];
 
   reconcileQueued: { requestedBy: string; adAccountId: string | null; scope: ReconcileScope } | null = null;
 

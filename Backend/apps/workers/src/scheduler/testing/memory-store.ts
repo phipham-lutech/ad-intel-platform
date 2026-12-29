@@ -8,6 +8,7 @@ import type {
   DiscoveredAccount,
   DiscoveryCredential,
   GapHour,
+  HourSyncRequest,
   ReconcileRequest,
   ReconciliationRun,
   SuspectHour,
@@ -175,6 +176,18 @@ export class MemorySchedulerStore implements SchedulerStore {
       request.status = status;
       request.error = error;
     }
+    return Promise.resolve();
+  }
+
+  readonly hourSyncs: HourSyncRequest[] = [];
+  readonly handledHourSyncs = new Set<string>();
+
+  openHourSyncs(): Promise<HourSyncRequest[]> {
+    return Promise.resolve(this.hourSyncs.filter((request) => !this.handledHourSyncs.has(request.id)));
+  }
+
+  finishHourSyncs(ids: readonly string[]): Promise<void> {
+    for (const id of ids) this.handledHourSyncs.add(id);
     return Promise.resolve();
   }
 
