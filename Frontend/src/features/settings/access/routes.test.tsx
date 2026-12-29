@@ -29,14 +29,13 @@ describe("settings access routes", () => {
     ["/settings/roles", "Roles", () => screen.findByRole("list", { name: "Role hệ thống" })],
     ["/settings/security", "Bảo mật", () => screen.findByLabelText("Session idle (phút)")],
     ["/settings/audit", "Audit", () => screen.findByRole("table", { name: "Audit log" })],
-    ["/settings/api-keys", "API keys", () => screen.findByRole("table", { name: "Danh sách API key" })],
   ])("serves %s inside the settings shell", async (path, title, findContent) => {
     await mount(path);
     expect(await screen.findByRole("heading", { level: 1, name: "Cài đặt" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { level: 2, name: title })).toBeInTheDocument();
     const nav = within(screen.getByRole("navigation", { name: "Mục cài đặt" }));
     await waitFor(() => {
-      expect(nav.getAllByRole("link")).toHaveLength(12);
+      expect(nav.getAllByRole("link")).toHaveLength(11);
     });
     expect(nav.getAllByRole("group")).toHaveLength(4);
     expect(await findContent()).toBeInTheDocument();

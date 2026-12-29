@@ -31,10 +31,5 @@ export const createAccessRoutes = <TParent extends AnyRoute>(parent: TParent) =>
     path: "/settings/audit",
     component: lazyRouteComponent(() => import("../audit/AuditPage"), "AuditPage"),
   });
-  const apiKeys = createRoute({
-    getParentRoute: () => shell,
-    path: "/settings/api-keys",
-    component: lazyRouteComponent(() => import("../api-keys/ApiKeysPage"), "ApiKeysPage"),
-  });
-  return shell.addChildren([users, teams, roles, security, audit, apiKeys]);
+  return shell.addChildren([users, teams, roles, security, audit]);
 };

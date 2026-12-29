@@ -400,9 +400,23 @@ Dựng lại từ đầu sau khi mất VPS: làm lại mục Cài mới từ A �
 Log container xoay vòng 5 file x 10 MB. Không log secret: access log của nginx không ghi `X-Api-Key`,
 `Authorization`, `Cookie`.
 
-### Cấp key Cost Export cho team khác
+### Key Cost Export đặt trong env
 
-Mỗi team một key riêng, chỉ gọi được từ IP đã khai và chỉ đọc được App đã khai. Cần `EXPORT_SECRET_KEY` trong
+Một bộ key đọc được mọi App, kể cả App thêm sau này. Khai đủ ba biến trong `Backend/.env` rồi chạy `deploy.sh up`:
+
+| Biến                    | Giá trị                                                                                   |
+| ----------------------- | ----------------------------------------------------------------------------------------- |
+| `EXPORT_API_KEY`        | `ck_` + `openssl rand -hex 16`                                                            |
+| `EXPORT_SIGNING_SECRET` | `openssl rand -hex 24`                                                                    |
+| `EXPORT_ALLOWED_IPS`    | IP public hoặc dải CIDR được gọi, cách nhau bằng dấu phẩy: `203.0.113.10,198.51.100.0/24` |
+
+- Để trống cả ba là tắt. Chỉ khai một phần, key ngắn hơn 32 ký tự hoặc IP sai thì `data-core` không khởi động và ghi
+  lý do vào log.
+- Đổi key hay thêm IP: sửa `Backend/.env` rồi `deploy.sh up`. Key cũ hết hiệu lực ngay khi `data-core` khởi động lại.
+
+### Cấp thêm key riêng cho từng team
+
+Dùng khi một team chỉ được đọc một số App. Mỗi key chỉ gọi được từ IP đã khai. Cần `EXPORT_SECRET_KEY` trong
 `Backend/.env`; key mới dùng được ngay, không cần restart.
 
 ```bash

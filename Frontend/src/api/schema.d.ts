@@ -277,6 +277,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/auth/avatar": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    // Choose own preset avatar, or null for initials
+    put: operations["setAvatar"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/auth/login": {
     parameters: {
       query?: never;
@@ -2141,6 +2158,9 @@ export interface components {
     };
     CurrentUser: {
       app_scope: components["schemas"]["AppScope"];
+      // @description Id of a preset avatar, <theme>-<name>; null shows the initials
+      // @example animal-fox
+      avatar: string | null;
       // @example Minh Anh
       display_name: string;
       // Format: email
@@ -3178,6 +3198,11 @@ export interface components {
       // @example c2f1d9b7e4a84c0f9b3a
       csrf_token: string;
       user: components["schemas"]["CurrentUser"];
+    };
+    SetAvatarRequest: {
+      // @description Id of a preset avatar, <theme>-<name>; null shows the initials
+      // @example animal-fox
+      avatar: string | null;
     };
     // @enum {string}
     SortOrder: "asc" | "desc";
@@ -4545,6 +4570,43 @@ export interface operations {
       };
     };
   };
+  setAvatar: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SetAvatarRequest"];
+      };
+    };
+    responses: {
+      // @description No content
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   login: {
     parameters: {
       query?: never;
@@ -4569,6 +4631,7 @@ export interface operations {
           //         "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //         "email": "analyst@lutech.vn",
           //         "display_name": "Minh Anh",
+          //         "avatar": "animal-fox",
           //         "roles": [
           //           "analyst"
           //         ],
@@ -4663,6 +4726,7 @@ export interface operations {
           //         "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //         "email": "analyst@lutech.vn",
           //         "display_name": "Minh Anh",
+          //         "avatar": "animal-fox",
           //         "roles": [
           //           "analyst"
           //         ],

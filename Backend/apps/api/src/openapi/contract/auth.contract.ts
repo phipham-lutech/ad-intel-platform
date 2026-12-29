@@ -16,6 +16,14 @@ export function roleLevelProperty(): PropertyDecorator {
   });
 }
 
+const avatarProperty = (): PropertyDecorator =>
+  ApiProperty({
+    type: String,
+    nullable: true,
+    example: "animal-fox",
+    description: "Id of a preset avatar, <theme>-<name>; null shows the initials",
+  });
+
 export class AppScope {
   @ApiProperty({ type: Boolean, example: false, description: "True when the user sees every App" })
   all!: boolean;
@@ -33,6 +41,9 @@ export class CurrentUser {
 
   @ApiProperty({ type: String, example: "Minh Anh" })
   display_name!: string;
+
+  @avatarProperty()
+  avatar!: string | null;
 
   @ApiProperty({ type: String, isArray: true, example: ["analyst"] })
   roles!: string[];
@@ -119,4 +130,9 @@ export class ChangePasswordRequest {
 
   @ApiProperty({ type: String, format: "password", minLength: 12, example: "a much longer new password" })
   new_password!: string;
+}
+
+export class SetAvatarRequest {
+  @avatarProperty()
+  avatar!: string | null;
 }

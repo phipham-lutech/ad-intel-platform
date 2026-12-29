@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { authErrors } from "./auth.errors";
+import { avatarIdSchema } from "./avatar";
 
 const MAX_PASSWORD_LENGTH = 1024;
 const MIN_NEW_PASSWORD_LENGTH = 12;
@@ -19,6 +20,8 @@ export const changePasswordSchema = z.object({
   current_password: z.string().min(1).max(MAX_PASSWORD_LENGTH),
   new_password: z.string().min(MIN_NEW_PASSWORD_LENGTH).max(MAX_PASSWORD_LENGTH),
 });
+
+export const setAvatarSchema = z.object({ avatar: avatarIdSchema.nullable() });
 
 export function parseBody<T extends z.ZodType>(schema: T, body: unknown): z.output<T> {
   const result = schema.safeParse(body);

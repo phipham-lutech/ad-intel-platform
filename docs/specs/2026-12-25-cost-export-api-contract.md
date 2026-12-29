@@ -1,26 +1,49 @@
 # Cost Export API: hướng dẫn đấu nối
 
-API trả **chi phí quảng cáo theo ngày** của một app, tách theo từng nền tảng (Google Ads, Meta Ads, TikTok) và từng loại
-tiền. Đơn vị đấu nối gọi API theo lịch của mình; hệ thống không tự đẩy dữ liệu.
+API trả **chi phí quảng cáo** của từng app trên Google Ads, Meta Ads và TikTok, giữ nguyên loại tiền gốc. Đơn vị đấu nối
+gọi API theo lịch của mình; hệ thống không tự đẩy dữ liệu.
+
+| API                          | Trả về                                           | Khi nào dùng                                    |
+| ---------------------------- | ------------------------------------------------ | ----------------------------------------------- |
+| `GET /api/export/cost/daily` | Chi phí **từng ngày**, kèm cảnh báo chất lượng   | Đồng bộ chi phí hằng ngày. **Nên dùng API này** |
+| `GET /api/export/cost`       | Tổng chi phí **từng campaign** trong khoảng ngày | Cần xem chi tiết campaign                       |
+
+Hai API dùng chung key, cách ký và cách báo lỗi. Tên tham số và tên nền tảng của chúng **khác nhau**, xem mục 2 và
+mục 5.
+
+_Cập nhật 29/12/2026: key đọc được mọi app, không cần đăng ký từng app; thêm API theo campaign; thêm Postman
+collection._
 
 ## 1. Cần có trước khi gọi
 
 Bên cung cấp gửi cho bạn:
 
-| Thông tin        | Dùng để                                                      |
-| ---------------- | ------------------------------------------------------------ |
-| `BASE_URL`       | Địa chỉ gốc của API, dạng `https://...`                      |
-| `API_KEY`        | Định danh đơn vị gọi, gửi trong header                       |
-| `SIGNING_SECRET` | Khoá bí mật để ký request. **Không bao giờ gửi kèm request** |
+| Thông tin             | Dùng để                                                                       |
+| --------------------- | ----------------------------------------------------------------------------- |
+| `BASE_URL`            | Địa chỉ gốc của API: `https://ads-analytics.lutech.vn`                        |
+| `API_KEY`             | Định danh đơn vị gọi, gửi trong header                                        |
+| `SIGNING_SECRET`      | Khoá bí mật để ký request. **Không bao giờ gửi kèm request**                  |
+| Danh sách app         | `package_id` của các app. API không có đường lấy danh sách này                |
+| Postman (2 file JSON) | Collection có sẵn phần ký và file environment, để gọi thử trước khi viết code |
 
-Bạn gửi lại cho bên cung cấp:
+Bạn gửi lại cho bên cung cấp **IP public** của server sẽ gọi API (có thể nhiều IP). IP chưa đăng ký sẽ bị từ chối. Chạy
+`curl -4 https://ifconfig.me` trên server đó để biết IP.
 
-- **IP tĩnh** của server sẽ gọi API. IP không đăng ký sẽ bị từ chối.
-- **Danh sách app** cần lấy chi phí: package name (Android) hoặc số App Store (iOS).
+Key đọc được **mọi app** trong hệ thống, kể cả app thêm sau này. Mỗi lần gọi lấy **một app**, nên muốn lấy hết thì gọi
+lần lượt từng app.
 
 Chỉ gọi API từ server. Không đặt `API_KEY` và `SIGNING_SECRET` trong app mobile hoặc trang web.
 
-## 2. Request
+### Gọi thử bằng Postman
+
+1. Import `ad-intel-cost-export.postman_collection.json` và `ad-intel-production.postman_environment.json`.
+2. Chọn environment **Ad Intel - Production**, điền `api_key`, `signing_secret` và `package_id`.
+3. Chạy request **Kiểm tra kết nối**. Collection tự ký từng request.
+
+Postman gửi request từ máy đang mở nó, nên IP public của **máy đó** cũng phải được đăng ký, nếu không sẽ nhận
+`IP_NOT_ALLOWED`.
+
+## 2. API chi phí theo ngày: request
 
 ```
 GET {BASE_URL}/api/export/cost/daily?package_id=com.example.app&from=2026-12-01&to=2026-12-07
@@ -37,7 +60,7 @@ GET {BASE_URL}/api/export/cost/daily?package_id=com.example.app&from=2026-12-01&
 
 > `tiktok-bussiness` có hai chữ "s" ở giữa. Đây là giá trị đúng của API, hãy dùng nguyên như vậy.
 
-### Header
+### Header (dùng cho cả hai API)
 
 | Header        | Giá trị                                                                                  |
 | ------------- | ---------------------------------------------------------------------------------------- |
@@ -47,12 +70,14 @@ GET {BASE_URL}/api/export/cost/daily?package_id=com.example.app&from=2026-12-01&
 
 ## 3. Cách ký request
 
-Chữ ký chứng minh request do bạn gửi và không bị sửa trên đường đi. Mỗi request phải ký lại.
+Chữ ký chứng minh request do bạn gửi và không bị sửa trên đường đi. Mỗi request phải ký lại. Hai API ký giống nhau, chỉ
+khác đường dẫn ở dòng thứ hai.
 
 **Bước 1.** Sắp xếp các cặp `key=value` của query theo thứ tự bảng chữ cái, nối bằng `&`. Dùng đúng chuỗi có trên URL,
 kể cả phần đã URL-encode.
 
-**Bước 2.** Ghép 4 dòng, ngăn bằng ký tự xuống dòng `\n`, không có xuống dòng ở cuối:
+**Bước 2.** Ghép 4 dòng (method, đường dẫn, query đã sắp xếp, timestamp), ngăn bằng ký tự xuống dòng `\n`, không có
+xuống dòng ở cuối:
 
 ```
 GET
@@ -76,8 +101,7 @@ const { createHmac } = require("node:crypto");
 
 const { BASE_URL, API_KEY, SIGNING_SECRET } = process.env;
 
-async function getDailyCost(params) {
-  const path = "/api/export/cost/daily";
+async function getCost(path, params) {
   const query = new URLSearchParams(params).toString().split("&").sort().join("&");
   const timestamp = String(Math.floor(Date.now() / 1000));
   const text = ["GET", path, query, timestamp].join("\n");
@@ -93,10 +117,51 @@ async function getDailyCost(params) {
   return body;
 }
 
-getDailyCost({ package_id: "com.example.app", from: "2026-12-01", to: "2026-12-07" }).then(console.log);
+getCost("/api/export/cost/daily", {
+  package_id: "com.example.app",
+  from: "2026-12-01",
+  to: "2026-12-07",
+}).then((body) => console.log(JSON.stringify(body, null, 2)));
 ```
 
-## 4. Response
+### Code mẫu (Python 3, không cần cài thêm thư viện)
+
+```python
+import hashlib, hmac, json, os, time
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+
+def get_cost(path, params):
+    query = "&".join(sorted(urlencode(params).split("&")))
+    timestamp = str(int(time.time()))
+    text = "\n".join(["GET", path, query, timestamp])
+    signature = hmac.new(os.environ["SIGNING_SECRET"].encode(), text.encode(), hashlib.sha256).hexdigest()
+    headers = {"X-Api-Key": os.environ["API_KEY"], "X-Timestamp": timestamp, "X-Signature": signature}
+    try:
+        with urlopen(Request(f"{os.environ['BASE_URL']}{path}?{query}", headers=headers), timeout=60) as response:
+            return json.load(response)
+    except HTTPError as error:
+        raise RuntimeError(f"{error.code} {error.read().decode()}") from error
+
+
+print(get_cost("/api/export/cost/daily", {"package_id": "com.example.app", "from": "2026-12-01", "to": "2026-12-07"}))
+```
+
+### Gọi thử bằng `curl` trên server
+
+```bash
+export BASE_URL="https://ads-analytics.lutech.vn" API_KEY="..." SIGNING_SECRET="..."
+
+P="/api/export/cost/daily"
+Q="from=2026-12-01&package_id=com.example.app&to=2026-12-07" # các tham số phải theo thứ tự bảng chữ cái
+T=$(date +%s)
+S=$(printf 'GET\n%s\n%s\n%s' "$P" "$Q" "$T" | openssl dgst -sha256 -hmac "$SIGNING_SECRET" | awk '{print $NF}')
+curl -sS "$BASE_URL$P?$Q" -H "X-Api-Key: $API_KEY" -H "X-Timestamp: $T" -H "X-Signature: $S"
+```
+
+## 4. API chi phí theo ngày: response
 
 Thành công trả `200`:
 
@@ -148,7 +213,8 @@ Mỗi dòng là chi phí của **một ngày, một nền tảng, một loại t
 
 ### `status`, `freshness`, `warnings`: số đã đủ tin chưa
 
-- `status`: `ok` là không có vấn đề nào được phát hiện; `warning` là có ít nhất một cảnh báo. Cả hai đều trả `200` và có `data`.
+- `status`: `ok` là không có vấn đề nào được phát hiện; `warning` là có ít nhất một cảnh báo. Cả hai đều trả `200` và có
+  `data`.
 - `freshness`: lần cập nhật gần nhất của từng nền tảng (giờ UTC). `null` là có tài khoản chưa có dữ liệu.
 - `warnings`: nền tảng nào, từ ngày nào đến ngày nào đang có vấn đề.
 
@@ -161,7 +227,60 @@ Mỗi dòng là chi phí của **một ngày, một nền tảng, một loại t
 | `DATA_SUSPECT`  | Chi phí tăng bất thường, chưa được xác nhận nhưng vẫn nằm trong `data` | Dùng thận trọng, gọi lại sau |
 | `DATA_UNMAPPED` | Có chiến dịch chưa gán app, chi phí của app có thể thiếu               | Báo bên cung cấp nếu kéo dài |
 
-## 5. Lỗi
+## 5. API chi phí theo campaign
+
+```
+GET {BASE_URL}/api/export/cost?store_id=com.example.app&platform=meta,google&from=2026-12-01&to=2026-12-07
+```
+
+| Tham số      | Bắt buộc | Ý nghĩa                                                                  |
+| ------------ | -------- | ------------------------------------------------------------------------ |
+| `store_id`   | có       | Package name (Android) hoặc số App Store (iOS). **Không nhận bundle ID** |
+| `platform`   | có       | `google`, `meta`, `tiktok`. Nhiều giá trị thì ngăn bằng dấu phẩy         |
+| `from`, `to` | có       | Như API theo ngày                                                        |
+
+Header và cách ký như mục 2 và mục 3. Thành công trả `200`:
+
+```json
+{
+  "store_id": "com.example.app",
+  "from": "2026-12-01",
+  "to": "2026-12-07",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "platform_filter": ["google", "meta"],
+  "by_platform": [
+    { "platform": "google", "campaigns": [] },
+    {
+      "platform": "meta",
+      "campaigns": [
+        {
+          "campaign_id": "7d3f2a10-5b1c-4e8e-9a51-0c6f3f1f2b77",
+          "name": "Example campaign",
+          "currency": "USD",
+          "cost": "12.5000"
+        }
+      ]
+    }
+  ],
+  "data_as_of": "2026-12-07T02:16:40Z"
+}
+```
+
+| Trường            | Kiểu           | Ý nghĩa                                                                             |
+| ----------------- | -------------- | ----------------------------------------------------------------------------------- |
+| `platform_filter` | string[]       | Các nền tảng đã hỏi                                                                 |
+| `by_platform`     | object[]       | Mỗi nền tảng đã hỏi có một phần tử; `campaigns` rỗng là không có chi phí            |
+| `campaign_id`     | string         | Mã campaign trong hệ thống này, **không phải** ID trên Google, Meta hay TikTok      |
+| `name`            | string         | Tên campaign, có thể đổi theo thời gian                                             |
+| `currency`        | string         | Loại tiền gốc. Một campaign có hai loại tiền thì ra hai dòng                        |
+| `cost`            | string         | Tổng chi phí cả khoảng ngày, luôn có 4 số lẻ                                        |
+| `data_as_of`      | string \| null | Thời điểm của số mới nhất trong kết quả (giờ UTC); `null` khi không có campaign nào |
+
+- API này **không có** `status` và `warnings`. Muốn biết số đã đủ tin chưa thì xem API theo ngày.
+- `store_id` sai hoặc không tồn tại vẫn trả `200` với `campaigns` rỗng, không báo lỗi. Hãy kiểm tra lại mã app nếu kết
+  quả rỗng ngoài dự kiến.
+
+## 6. Lỗi
 
 Khi lỗi, response có `code`, và có thể có `params` để giải thích thêm:
 
@@ -169,25 +288,32 @@ Khi lỗi, response có `code`, và có thể có `params` để giải thích t
 { "code": "NETWORK_INVALID", "params": { "value": "facebook" } }
 ```
 
-| HTTP | `code`                 | Nguyên nhân và cách xử lý                                              |
-| ---- | ---------------------- | ---------------------------------------------------------------------- |
-| 400  | `PACKAGE_ID_REQUIRED`  | Thiếu `package_id`                                                     |
-| 400  | `NETWORK_INVALID`      | `network` sai giá trị                                                  |
-| 400  | `OS_INVALID`           | `os` không phải `android` hoặc `ios`                                   |
-| 400  | `EXPORT_RANGE_INVALID` | Ngày sai định dạng, `from` sau `to`, hoặc quá 92 ngày                  |
-| 401  | `UNAUTHENTICATED`      | Thiếu `X-Api-Key`, key sai hoặc đã bị thu hồi                          |
-| 401  | `TIMESTAMP_INVALID`    | `X-Timestamp` thiếu, sai hoặc lệch quá 5 phút. Kiểm tra đồng hồ server |
-| 401  | `SIGNATURE_INVALID`    | Chữ ký thiếu hoặc sai. So lại với mục 3                                |
-| 403  | `IP_NOT_ALLOWED`       | IP gọi chưa được đăng ký                                               |
-| 403  | `PACKAGE_ID_FORBIDDEN` | App không tồn tại hoặc chưa được cấp quyền cho bạn                     |
-| 409  | `PACKAGE_ID_AMBIGUOUS` | App Android và iOS trùng `package_id`. Gọi lại kèm `os`                |
-| 500  | `INTERNAL_ERROR`       | Lỗi phía server. Thử lại sau, báo bên cung cấp nếu vẫn lỗi             |
+| HTTP | `code`                 | API      | Nguyên nhân và cách xử lý                                              |
+| ---- | ---------------------- | -------- | ---------------------------------------------------------------------- |
+| 400  | `PACKAGE_ID_REQUIRED`  | ngày     | Thiếu `package_id`                                                     |
+| 400  | `NETWORK_INVALID`      | ngày     | `network` sai giá trị                                                  |
+| 400  | `OS_INVALID`           | ngày     | `os` không phải `android` hoặc `ios`                                   |
+| 400  | `STORE_ID_REQUIRED`    | campaign | Thiếu `store_id`                                                       |
+| 400  | `PLATFORM_REQUIRED`    | campaign | Thiếu `platform`                                                       |
+| 400  | `PLATFORM_INVALID`     | campaign | `platform` sai giá trị                                                 |
+| 400  | `EXPORT_RANGE_INVALID` | cả hai   | Ngày sai định dạng, `from` sau `to`, hoặc quá 92 ngày                  |
+| 401  | `UNAUTHENTICATED`      | cả hai   | Thiếu `X-Api-Key`, key sai hoặc đã được thay                           |
+| 401  | `TIMESTAMP_INVALID`    | cả hai   | `X-Timestamp` thiếu, sai hoặc lệch quá 5 phút. Kiểm tra đồng hồ server |
+| 401  | `SIGNATURE_INVALID`    | cả hai   | Chữ ký thiếu hoặc sai. So lại với mục 3                                |
+| 403  | `IP_NOT_ALLOWED`       | cả hai   | IP gọi chưa được đăng ký                                               |
+| 403  | `PACKAGE_ID_FORBIDDEN` | ngày     | Không có app này trong hệ thống. Kiểm tra lại `package_id`             |
+| 409  | `PACKAGE_ID_AMBIGUOUS` | ngày     | App Android và iOS trùng `package_id`. Gọi lại kèm `os`                |
+| 500  | `INTERNAL_ERROR`       | cả hai   | Lỗi phía server. Thử lại sau, báo bên cung cấp nếu vẫn lỗi             |
+
+Server kiểm tra lần lượt: key, IP, timestamp, chữ ký, rồi mới đến tham số. Vì vậy khi đã nhận lỗi 400 nghĩa là key, IP
+và chữ ký đều đúng. Khi server bảo trì, bạn có thể nhận `502` hoặc `504` không kèm JSON; hãy thử lại sau.
 
 Lỗi 4xx phải sửa request rồi mới gọi lại; gọi lại y nguyên sẽ vẫn lỗi.
 
-## 6. Khuyến nghị khi đồng bộ
+## 7. Khuyến nghị khi đồng bộ
 
 - **Số của ngày cũ có thể thay đổi**, vì nền tảng quảng cáo còn điều chỉnh. Mỗi ngày nên lấy lại cả 30 ngày gần nhất.
+- **Lấy nhiều app thì gọi lần lượt**, đừng gọi hàng trăm request cùng lúc. Một app lỗi thì ghi lại và đi tiếp.
 - **Ghi đè, không cộng dồn.** Mỗi lần lấy, thay toàn bộ dữ liệu cũ của app đó trong khoảng ngày và nền tảng vừa hỏi.
 - **Số hôm nay chưa đủ ngày**, thường cập nhật khoảng 15 phút một lần, nên không cần gọi dày hơn.
 - **Lưu cả `status` và `warnings`** để biết khoảng ngày nào cần lấy lại.

@@ -37,6 +37,7 @@ const SESSION: Schemas["Session"] = {
     id: ME_ID,
     email: "minh.tran@lutech.vn",
     display_name: "Trần Minh",
+    avatar: null,
     roles: ["System Admin"],
     role_level: "system",
     permissions: [...ALL_KEYS],

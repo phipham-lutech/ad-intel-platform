@@ -16,6 +16,7 @@ interface ProfileRow {
   id: string;
   email: string;
   display_name: string;
+  avatar: string | null;
   role_code: string;
   role_level: RoleLevel;
   role_permissions: string[];
@@ -105,7 +106,7 @@ RETURNING u.locked_until`;
 
 const PROFILE_SQL = `
 SELECT
-  u.id, u.email, u.display_name, r.code AS role_code, r.level AS role_level, u.all_apps, u.totp_enabled_at,
+  u.id, u.email, u.display_name, u.avatar, r.code AS role_code, r.level AS role_level, u.all_apps, u.totp_enabled_at,
   (
     r.require_2fa
     OR COALESCE((SELECT (value)::text = 'true' FROM security_settings WHERE key = 'require_2fa_all'), false)
@@ -183,6 +184,14 @@ export class PgUserRepository implements UserRepository {
     return toLockState(result.rows[0], "updatePassword");
   }
 
+  async updateAvatar(userId: string, avatar: string | null, now: Date): Promise<void> {
+    await this.pool.query("UPDATE users SET avatar = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL", [
+      userId,
+      avatar,
+      now,
+    ]);
+  }
+
   async loadProfile(userId: string): Promise<UserProfile | null> {
     const result = await this.pool.query<ProfileRow>(PROFILE_SQL, [userId]);
     const row = result.rows[0];
@@ -192,6 +201,7 @@ export class PgUserRepository implements UserRepository {
       id: row.id,
       email: row.email,
       displayName: row.display_name,
+      avatar: row.avatar,
       roleCode: row.role_code,
       roleLevel: row.role_level,
       permissions: computeEffectivePermissions({

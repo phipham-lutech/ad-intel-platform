@@ -2,7 +2,7 @@ import { HttpStatus, Inject, Injectable, Logger } from "@nestjs/common";
 
 import { AUTH_OPTIONS } from "./auth.config";
 import { authErrors } from "./auth.errors";
-import { changePasswordSchema, loginSchema, parseBody } from "./auth.schemas";
+import { changePasswordSchema, loginSchema, parseBody, setAvatarSchema } from "./auth.schemas";
 import { hashPassword, verifyAgainstDummy, verifyPassword } from "./password";
 import { newCsrfToken, SESSION_STORE } from "./session/session-store";
 import { USER_REPOSITORY } from "./users/user-repository";
@@ -30,6 +30,7 @@ function toSession(profile: UserProfile, csrfToken: string, stepUpExpiresAt: Dat
       id: profile.id,
       email: profile.email,
       display_name: profile.displayName,
+      avatar: profile.avatar,
       roles: [profile.roleCode],
       role_level: profile.roleLevel,
       permissions: profile.permissions,
@@ -131,6 +132,11 @@ export class AuthService {
     this.assertUnlocked(await this.users.updatePassword(credentials.id, passwordHash, now));
     await this.sessions.destroyAllForUser(credentials.id, auth.sessionId);
     this.logger.log(`password changed: user ${credentials.id}`);
+  }
+
+  async setAvatar(auth: AuthContext, body: unknown): Promise<void> {
+    const input = parseBody(setAvatarSchema, body);
+    await this.users.updateAvatar(auth.userId, input.avatar, this.options.now());
   }
 
   private async reserveAttempt(userId: string, now: Date): Promise<void> {

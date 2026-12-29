@@ -19,8 +19,7 @@
     "teams": "Nhóm",
     "roles": "Roles",
     "security": "Bảo mật",
-    "audit": "Audit",
-    "apiKeys": "API keys"
+    "audit": "Audit"
   },
   "sectionHints": {
     "connections": "Credential Ad Platform, Adjust, Ads Management, LLM provider và Ad Account được theo dõi",
@@ -33,8 +32,7 @@
     "teams": "Nhóm Operator và các Leader cùng quản lý nhóm đó",
     "roles": "Bộ quyền của từng role",
     "security": "Bắt buộc 2FA, thời gian session và khóa tài khoản khi đăng nhập sai",
-    "audit": "Lịch sử thay đổi: ai đổi gì, lúc nào",
-    "apiKeys": "Key để hệ thống khác đọc dữ liệu qua API"
+    "audit": "Lịch sử thay đổi: ai đổi gì, lúc nào"
   },
   "requiredMark": "bắt buộc",
   "noPermission": "Bạn chỉ có quyền xem mục này.",

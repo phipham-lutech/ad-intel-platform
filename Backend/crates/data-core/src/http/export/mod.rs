@@ -23,7 +23,7 @@ use serde::Serialize;
 use sqlx::PgPool;
 use sqlx::types::Uuid;
 
-pub use auth::{API_KEY_HEADER, SecretKey, hash_api_key};
+pub use auth::{API_KEY_HEADER, EnvConsumer, SecretKey, hash_api_key};
 pub use build::{CostExport, money};
 pub use daily::DailyCost;
 pub use error::ExportError;
@@ -38,12 +38,17 @@ pub const DAILY_ROUTE: &str = "/api/export/cost/daily";
 #[derive(Clone)]
 pub struct ExportState {
     pool: PgPool,
-    key: SecretKey,
+    key: Option<SecretKey>,
+    env_consumer: Option<EnvConsumer>,
 }
 
 impl ExportState {
-    pub fn new(pool: PgPool, key: SecretKey) -> Self {
-        Self { pool, key }
+    pub fn new(pool: PgPool, key: Option<SecretKey>, env_consumer: Option<EnvConsumer>) -> Self {
+        Self {
+            pool,
+            key,
+            env_consumer,
+        }
     }
 }
 
@@ -123,8 +128,15 @@ async fn serve(
     now: DateTime<Utc>,
     attempt: &mut Attempt,
 ) -> Result<Response, ExportError> {
-    let consumer = auth::authenticate(&state.pool, &state.key, caller, now.timestamp()).await?;
-    attempt.consumer_id = Some(consumer.id);
+    let consumer = auth::authenticate(
+        &state.pool,
+        state.key.as_ref(),
+        state.env_consumer.as_ref(),
+        caller,
+        now.timestamp(),
+    )
+    .await?;
+    attempt.consumer_id = consumer.id;
 
     let pairs: Vec<(String, String)> = form_urlencoded::parse(caller.raw_query.as_bytes())
         .into_owned()
@@ -149,7 +161,11 @@ async fn campaign_costs(
     attempt.from = Some(params.from);
     attempt.to = Some(params.to);
 
-    if !consumer.store_ids.iter().any(|id| id == &params.store_id) {
+    if consumer
+        .store_ids
+        .as_ref()
+        .is_some_and(|ids| !ids.contains(&params.store_id))
+    {
         return Err(ExportError::StoreIdForbidden);
     }
     let rows = store::read_campaign_costs(pool, &params.store_id, &params.platforms, params.from, params.to).await?;
@@ -169,7 +185,7 @@ async fn daily_costs(
     attempt.from = Some(params.range.from);
     attempt.to = Some(params.range.to);
 
-    let app = daily::find_app(pool, &params, &consumer.store_ids).await?;
+    let app = daily::find_app(pool, &params, consumer.store_ids.as_deref()).await?;
     attempt.store_id = Some(app.store_id.clone());
     // Read before the rows: a pull that lands in between gives a warning too many, never one too few.
     let quality = quality::read(pool, app.id, &params.platforms, params.range, now).await?;

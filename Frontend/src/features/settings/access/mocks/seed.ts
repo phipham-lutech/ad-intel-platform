@@ -217,27 +217,6 @@ export const seedAudit = (): Schemas["AuditEntry"][] =>
     };
   });
 
-export const seedApiKeys = (): Schemas["ApiKey"][] => [
-  {
-    id: "c0ffee00-0000-4000-8000-000000000001",
-    name: "Finance cost sync",
-    prefix: "aik_7f3a",
-    scopes: ["export_cost"],
-    last_used_at: "2026-12-13T06:00:00+07:00",
-    revoked_at: null,
-    created_at: "2026-11-20T09:15:00+07:00",
-  },
-  {
-    id: "c0ffee00-0000-4000-8000-000000000002",
-    name: "Legacy BI export",
-    prefix: "aik_91bc",
-    scopes: ["export_cost"],
-    last_used_at: null,
-    revoked_at: "2026-12-01T12:00:00+07:00",
-    created_at: "2026-10-02T09:15:00+07:00",
-  },
-];
-
 export const seedSecurity = (): Schemas["SecuritySettings"] => ({
   require_2fa_all: false,
   session_idle_minutes: 720,

@@ -2,7 +2,6 @@ import {
   Blocks,
   Bot,
   Coins,
-  KeyRound,
   Layers,
   Plug,
   Scale,
@@ -53,7 +52,6 @@ export const SETTINGS_GROUPS = [
     sections: [
       { key: "security", to: "/settings/security", permission: "security.manage", icon: Shield },
       { key: "audit", to: "/settings/audit", permission: "audit.view", icon: ScrollText },
-      { key: "apiKeys", to: "/settings/api-keys", permission: "export_keys.manage", icon: KeyRound },
     ],
   },
 ] as const satisfies readonly { key: string; sections: readonly SettingsSectionShape[] }[];

@@ -25,7 +25,7 @@ const OPERATING_SYSTEMS: [&str; 2] = ["android", "ios"];
 const APP_SQL: &str = "\
 SELECT id, store_id, os, bundle_id \
 FROM apps \
-WHERE (store_id = $1 OR bundle_id = $1) AND store_id = ANY($2) AND ($3::text IS NULL OR os = $3) \
+WHERE (store_id = $1 OR bundle_id = $1) AND ($2::text[] IS NULL OR store_id = ANY($2)) AND ($3::text IS NULL OR os = $3) \
 ORDER BY os, id";
 
 const DAILY_COST_SQL: &str = "\
@@ -120,7 +120,8 @@ impl DailyParams {
 }
 
 // One package name can belong to both an Android and an iOS App. A call reads one App, so the caller must choose.
-pub async fn find_app(pool: &PgPool, params: &DailyParams, scope: &[String]) -> Result<ExportApp, ExportError> {
+// Without a scope every App can be read.
+pub async fn find_app(pool: &PgPool, params: &DailyParams, scope: Option<&[String]>) -> Result<ExportApp, ExportError> {
     let mut apps: Vec<ExportApp> = sqlx::query_as(APP_SQL)
         .bind(&params.package_id)
         .bind(scope)

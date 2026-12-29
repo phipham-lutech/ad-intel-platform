@@ -32,6 +32,7 @@ const user = (patch: Partial<Schemas["CurrentUser"]>): Schemas["CurrentUser"] =>
   id: "u1",
   email: "a@lutech.vn",
   display_name: "A",
+  avatar: null,
   role_level: "member",
   roles: [],
   permissions: [],

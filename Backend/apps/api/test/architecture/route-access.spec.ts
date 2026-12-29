@@ -75,6 +75,7 @@ describe("every route declares who may call it", () => {
       "authenticated",
       "authenticated",
       "authenticated",
+      "authenticated",
     ]);
   });
 });

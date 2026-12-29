@@ -12,6 +12,7 @@ const IMPLEMENTED = new Set([
   "POST /auth/logout",
   "GET /auth/me",
   "POST /auth/password",
+  "PUT /auth/avatar",
   "POST /auth/2fa/setup",
   "POST /auth/2fa/verify",
   "POST /auth/2fa/disable",

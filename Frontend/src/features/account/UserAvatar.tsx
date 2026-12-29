@@ -1,5 +1,7 @@
 import { cn } from "../../components/cn";
 
+import { avatarUrl } from "./avatars";
+
 const SIZE = {
   sm: "size-7 rounded-badge text-caption",
   md: "size-[34px] rounded-control text-table",
@@ -25,11 +27,14 @@ export const initialsOf = (name: string, email = ""): string => {
 interface UserAvatarProps {
   name: string;
   email?: string | undefined;
+  avatar?: string | null | undefined;
   size: keyof typeof SIZE;
   className?: string | undefined;
 }
 
-export function UserAvatar({ name, email, size, className }: UserAvatarProps) {
+export function UserAvatar({ name, email, avatar, size, className }: UserAvatarProps) {
+  const url = avatarUrl(avatar);
+  if (url !== undefined) return <img src={url} alt="" className={cn("shrink-0 rounded-full", SIZE[size], className)} />;
   return (
     <span
       aria-hidden="true"
