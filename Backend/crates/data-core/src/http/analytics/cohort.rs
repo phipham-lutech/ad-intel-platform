@@ -305,10 +305,11 @@ pub struct CreativeCohort {
     pub app_id: Uuid,
     pub os: String,
     #[sqlx(flatten)]
-    pub cell: CohortCell,
+    pub cell: CountedCell,
 }
 
-// Cohorts Adjust broke down by Creative. Installs without a Creative match (creative_id NULL) belong to no Creative.
+// Cohorts Adjust broke down by Creative. Installs without a Creative match (creative_id NULL) belong to no Creative. The
+// money is worked out once per row behind OFFSET 0, as in `campaigns`.
 pub async fn creatives(
     pool: &PgPool,
     scope: &Scope,
@@ -316,10 +317,15 @@ pub async fn creatives(
     age: CohortAge,
 ) -> Result<Vec<CreativeCohort>, ApiError> {
     let sql = format!(
-        "SELECT f.creative_id, c.platform_code, f.app_id, f.os, {} FROM fact_cohort_daily f {COUNTED_SHARES_JOIN} \
-         JOIN campaigns c ON c.id = f.campaign_id WHERE {COHORT_SCOPE} AND f.creative_id IS NOT NULL \
-         GROUP BY f.creative_id, c.platform_code, f.app_id, f.os",
-        sums("$6::text")
+        "SELECT r.creative_id, r.platform_code, r.app_id, r.os, count(*) AS cohort_rows, \
+                count(*) FILTER (WHERE r.attributed_installs IS NULL) AS installs_null, \
+                sum(r.attributed_installs) AS installs, \
+                count(*) FILTER (WHERE r.counted IS NULL) AS counted_null, sum(r.counted) AS counted_rev \
+         FROM (SELECT f.creative_id, c.platform_code, f.app_id, f.os, f.attributed_installs, {} AS counted \
+               FROM fact_cohort_daily f {COUNTED_SHARES_JOIN} JOIN campaigns c ON c.id = f.campaign_id \
+               WHERE {COHORT_SCOPE} AND f.creative_id IS NOT NULL OFFSET 0) r \
+         GROUP BY r.creative_id, r.platform_code, r.app_id, r.os",
+        counted_revenue_sql("$6::text")
     );
     Ok(with_scope(sqlx::query_as(&sql), scope, window)
         .bind(age.as_str())

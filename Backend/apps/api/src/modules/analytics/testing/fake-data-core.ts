@@ -15,6 +15,8 @@ import type {
   AnalyticsCreativeDetailQuery,
   AnalyticsCreativeList,
   AnalyticsCreativeListQuery,
+  AnalyticsCreativeSummary,
+  AnalyticsCreativeSummaryQuery,
   AnalyticsDailyReport,
   AnalyticsDailyReportQuery,
   AnalyticsOverview,
@@ -31,6 +33,8 @@ export interface FakeDataCoreData {
   campaigns: CampaignRow[];
   creatives: CreativeRow[];
   details: AnalyticsCampaignDetail[];
+  // Served while app_ids is not empty; an empty scope counts nothing.
+  creativeSummary?: AnalyticsCreativeSummary;
   // Served for any subject while app_ids is not empty; absent means data-core answers 404.
   dailyReport?: AnalyticsDailyReport;
   countryReport?: AnalyticsCountryReport;
@@ -89,6 +93,14 @@ export class FakeDataCore implements DataCoreAnalytics {
     this.record("creative-list", query);
     const rows = this.data.creatives.filter((row) => this.inScope(query.app_ids, row.app_id));
     return Promise.resolve({ schema_version: 1, rows, next_cursor: null, total: rows.length });
+  }
+
+  creativeSummary(query: AnalyticsCreativeSummaryQuery): Promise<AnalyticsCreativeSummary> {
+    this.record("creative-summary", query);
+    const none = { creatives: 0, ai_attributed: 0, multi_campaign: 0, latest_delivery_date: null };
+    if (query.app_ids.length === 0) return Promise.resolve({ schema_version: 1, ...none });
+    if (this.data.creativeSummary === undefined) throw new AnalyticsUnavailableError();
+    return Promise.resolve(this.data.creativeSummary);
   }
 
   cohortCurve(query: AnalyticsCohortCurveQuery): Promise<AnalyticsCohortCurve> {

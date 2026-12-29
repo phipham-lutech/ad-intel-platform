@@ -251,7 +251,12 @@ describe("Creative detail: many Platform Media", () => {
   }));
 
   const serveManyMedia = (): void => {
-    server.use(http.get("*/api/v1/creatives/:id", () => HttpResponse.json({ ...base, platform_media: media })));
+    server.use(
+      http.get("*/api/v1/creatives/:id", ({ params }) =>
+        // The summary has its own handler further down the list.
+        params["id"] === "summary" ? undefined : HttpResponse.json({ ...base, platform_media: media }),
+      ),
+    );
   };
   const mediaRows = (scope: HTMLElement): HTMLElement[] =>
     within(within(scope).getByRole("table", { name: "Platform Media đã gộp" }))

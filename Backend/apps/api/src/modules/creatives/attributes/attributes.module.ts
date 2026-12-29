@@ -16,12 +16,13 @@ import { PgCreativeDetailReader } from "./pg-creative-detail-reader";
 import { PgCatalogRepository, PgNamingRepository } from "./pg-naming-repository";
 import { AnalyticsModule } from "../../analytics/analytics.module";
 import { AnalyticsService } from "../../analytics/analytics.service";
+import { CreativeReadModule } from "../../analytics/creative-read.module";
 import { AuthModule, PG_POOL } from "../../iam/auth/auth.module";
 
 import type { Pool } from "pg";
 
 @Module({
-  imports: [AuthModule, AnalyticsModule],
+  imports: [AuthModule, AnalyticsModule, CreativeReadModule],
   controllers: [CreativeAttributesController, NamingConventionsController],
   providers: [
     AttributesService,

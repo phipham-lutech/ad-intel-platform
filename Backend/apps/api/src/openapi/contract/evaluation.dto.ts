@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { ApiProperty, ApiPropertyOptional, OmitType } from "@nestjs/swagger";
 
 import {
   COHORT_AGE_VALUES,
@@ -321,6 +321,36 @@ export class CreativeRow {
 }
 
 export const CreativePage = cursorPage(CreativeRow, "CreativePage");
+
+export class CreativeSummaryQuery extends OmitType(ScopeFilterQuery, ["cursor", "limit"] as const) {}
+
+export class CreativeSummary {
+  @ApiProperty({
+    type: Number,
+    example: 6885,
+    description: "Creatives with Delivery in the range, each counted once over its Ad Platforms and Apps",
+  })
+  creatives!: number;
+
+  @ApiProperty({ type: Number, example: 412, description: "Those with an Attribute whose effective source is AI" })
+  with_ai_attributes!: number;
+
+  @ApiProperty({
+    type: Number,
+    example: 2523,
+    description: "Those delivered by two or more Campaigns in the range, over all Ad Platforms of the filter",
+  })
+  multi_campaign!: number;
+
+  @ApiProperty({
+    type: String,
+    format: "date",
+    nullable: true,
+    example: "2026-12-12",
+    description: "Last day in the range with Delivery",
+  })
+  latest_delivery_date!: string | null;
+}
 
 export class CreativeListQuery extends ScopeFilterQuery {
   @ApiPropertyOptional({ enum: LABEL_VALUES, enumName: "Label" })

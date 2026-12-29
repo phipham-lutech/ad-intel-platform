@@ -31,6 +31,9 @@ const respond = async (build: () => JsonBodyType | Promise<JsonBodyType>): Promi
 
 export const creativeHandlers: HttpHandler[] = [
   http.get(`${ROOT}/creatives`, ({ request }) => respond(() => store.list(new URL(request.url).searchParams))),
+  http.get(`${ROOT}/creatives/summary`, ({ request }) =>
+    respond(() => store.summary(new URL(request.url).searchParams)),
+  ),
   http.post(`${ROOT}/creatives/merge`, ({ request }) =>
     respond(async () => store.merge((await request.json()) as Schemas["CreativeMergeRequest"])),
   ),

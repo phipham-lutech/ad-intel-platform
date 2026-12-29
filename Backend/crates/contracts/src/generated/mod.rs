@@ -7,6 +7,7 @@ pub mod analytics_cohort_curve_v1;
 pub mod analytics_country_report_v1;
 pub mod analytics_creative_detail_v1;
 pub mod analytics_creative_list_v1;
+pub mod analytics_creative_summary_v1;
 pub mod analytics_daily_report_v1;
 pub mod analytics_overview_v1;
 pub mod analytics_winning_pattern_v1;
@@ -45,6 +46,9 @@ crate::runtime::registry! {
     "analytics-creative-list.v1" => analytics_creative_list_v1 {
         AttributeFilter, CreativeSortField, CreativeSort, AnalyticsCreativeListQuery, CreativeRow,
         AnalyticsCreativeList,
+    },
+    "analytics-creative-summary.v1" => analytics_creative_summary_v1 {
+        AnalyticsCreativeSummaryQuery, AnalyticsCreativeSummary,
     },
     "analytics-daily-report.v1" => analytics_daily_report_v1 {
         AnalyticsDailyReportQuery, Freshness, Measure, RevenueSplit, CohortAgeRevenue, DailyFigures, DailyRow,

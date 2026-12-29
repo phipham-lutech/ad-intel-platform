@@ -11,6 +11,8 @@ import {
   AnalyticsCohortCurveQuery,
   AnalyticsCreativeList,
   AnalyticsCreativeListQuery,
+  AnalyticsCreativeSummary,
+  AnalyticsCreativeSummaryQuery,
   AnalyticsOverview,
   AnalyticsOverviewQuery,
   AnalyticsWinningPattern,
@@ -108,6 +110,24 @@ describe("HttpDataCoreAnalytics", () => {
             ),
           ),
         body: contractExample("analytics-creative-list.v1", AnalyticsCreativeList, "AnalyticsCreativeList", "page"),
+      },
+      {
+        path: "creative-summary",
+        run: (c: HttpDataCoreAnalytics) =>
+          c.creativeSummary(
+            contractExample(
+              "analytics-creative-summary.v1",
+              AnalyticsCreativeSummaryQuery,
+              "AnalyticsCreativeSummaryQuery",
+              "all",
+            ),
+          ),
+        body: contractExample(
+          "analytics-creative-summary.v1",
+          AnalyticsCreativeSummary,
+          "AnalyticsCreativeSummary",
+          "busy",
+        ),
       },
       {
         path: "cohort-curve",

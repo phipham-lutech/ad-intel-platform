@@ -9,4 +9,5 @@ export type CreativeAd = Schemas["CreativeAd"];
 export type AiAnalysis = Schemas["CreativeAiAnalysis"];
 export type CreativeRow = Schemas["CreativeRow"];
 export type CreativeDetail = Schemas["CreativeDetail"];
+export type CreativeSummary = Schemas["CreativeSummary"];
 export type CreativePage = Schemas["CreativePage"];

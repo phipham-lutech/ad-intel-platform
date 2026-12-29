@@ -10,15 +10,17 @@ use contracts::analytics_campaign_detail_v1::AnalyticsCampaignDetail;
 use contracts::analytics_campaign_list_v1::AnalyticsCampaignList;
 use contracts::analytics_cohort_curve_v1::AnalyticsCohortCurve;
 use contracts::analytics_creative_list_v1::AnalyticsCreativeList;
+use contracts::analytics_creative_summary_v1::AnalyticsCreativeSummary;
 use contracts::analytics_overview_v1::AnalyticsOverview;
 use data_core::http::analytics::{AnalyticsConfig, Availability, connect_pool, unavailable_router};
 use serde_json::json;
 
-const ENDPOINTS: [&str; 7] = [
+const ENDPOINTS: [&str; 8] = [
     "overview",
     "campaign-list",
     "campaign-detail",
     "creative-list",
+    "creative-summary",
     "cohort-curve",
     "attribute-performance",
     "winning-pattern",
@@ -130,6 +132,14 @@ async fn an_empty_app_scope_answers_no_rows_and_never_every_app() {
     let creatives: AnalyticsCreativeList = creatives.contract();
     assert!(creatives.rows.is_empty());
     assert_eq!(creatives.total.get(), 0);
+
+    let summary = call(&router, "creative-summary", summary_query(&[])).await;
+    assert_eq!(summary.status, StatusCode::OK);
+    let summary: AnalyticsCreativeSummary = summary.contract();
+    assert_eq!(summary.creatives.get(), 0);
+    assert_eq!(summary.ai_attributed.get(), 0);
+    assert_eq!(summary.multi_campaign.get(), 0);
+    assert!(summary.latest_delivery_date.is_none());
 
     let detail = call(
         &router,

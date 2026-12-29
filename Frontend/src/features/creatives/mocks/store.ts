@@ -5,7 +5,7 @@ import { buildSeed, toMetric, uuid } from "./seed";
 
 import type { Schemas } from "../../../api/client";
 import type { DateWindow } from "../../../components/filters";
-import type { CreativeDetail, CreativePage, CreativeRow, DailyReport } from "../contract";
+import type { CreativeDetail, CreativePage, CreativeRow, CreativeSummary, DailyReport } from "../contract";
 import type { CreativeRecord } from "./seed";
 
 type Row = CreativeRow;
@@ -119,8 +119,18 @@ const decodeCursor = (cursor: string | null): number => {
 const matches = (value: string, wanted: string | null): boolean =>
   wanted === null || wanted === "all" || value === wanted;
 
+const inScope = (record: CreativeRecord, params: URLSearchParams): boolean => {
+  const platform = params.get("platform");
+  return (
+    matches(record.appId, params.get("app_id")) &&
+    matches(record.os, params.get("os")) &&
+    (platform === null || platform === "all" || platformsOf(record).includes(platform))
+  );
+};
+
 export interface CreativeStore {
   list: (params: URLSearchParams) => CreativePage;
+  summary: (params: URLSearchParams) => CreativeSummary;
   get: (id: string, window?: DateWindow) => Detail;
   daily: (id: string, window: DateWindow) => DailyReport;
   updateAttributes: (id: string, update: Schemas["AttributeAssignment"][]) => Detail;
@@ -149,12 +159,9 @@ export const createCreativeStore = (seed: CreativeRecord[] = buildSeed()): Creat
     const attributeValue = params.get("attribute_value");
     const text = params.get("q")?.toLowerCase() ?? "";
     const limit = Math.min(Math.max(Number.parseInt(params.get("limit") ?? "", 10) || DEFAULT_LIMIT, 1), MAX_LIMIT);
-    const platform = params.get("platform");
     const filtered = records.filter(
       (record) =>
-        matches(record.appId, params.get("app_id")) &&
-        matches(record.os, params.get("os")) &&
-        (platform === null || platform === "all" || platformsOf(record).includes(platform)) &&
+        inScope(record, params) &&
         (label === null || record.label === label) &&
         record.displayName.toLowerCase().includes(text) &&
         (attribute === null || attribute === "" || effectiveValue(record, attribute) !== null) &&
@@ -178,6 +185,17 @@ export const createCreativeStore = (seed: CreativeRecord[] = buildSeed()): Creat
     return {
       items: sorted.slice(offset, next).map((record) => toRow(record)),
       next_cursor: next < sorted.length ? btoa(String(next)) : null,
+    };
+  };
+
+  const summary = (params: URLSearchParams): CreativeSummary => {
+    const delivered = records.filter((record) => inScope(record, params) && hasDelivery(record));
+    const last = delivered.map((record) => record.profile.lastDelivery).sort();
+    return {
+      creatives: delivered.length,
+      with_ai_attributes: delivered.filter((record) => record.attributes.some((item) => item.source === "ai")).length,
+      multi_campaign: delivered.filter((record) => record.campaigns.length > 1).length,
+      latest_delivery_date: last.at(-1) ?? null,
     };
   };
 
@@ -249,6 +267,7 @@ export const createCreativeStore = (seed: CreativeRecord[] = buildSeed()): Creat
 
   return {
     list,
+    summary,
     get: (id, window) => toDetail(find(id), window),
     daily: (id, window) => reportFor(find(id).profile, window),
     updateAttributes,

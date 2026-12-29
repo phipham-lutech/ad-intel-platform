@@ -1,4 +1,5 @@
 import { createAttributesTestApp } from "./testing/attributes-test-app";
+import { CreativeReadCache } from "../../analytics/creative-read.cache";
 
 import type { AttributesTestApp } from "./testing/attributes-test-app";
 
@@ -72,6 +73,15 @@ describe("Creative Attribute routes", () => {
   });
 
   describe("PUT /creatives/:id/attributes", () => {
+    it("lets the Creative list show the change at once", async () => {
+      const read = jest.fn(() => Promise.resolve("rows"));
+      const list = () => t.app.get(CreativeReadCache, { strict: false }).load("creative-list", {}, read);
+      await list();
+      expect((await put(operator, [{ attribute: "format", value: "ugc" }])).status).toBe(200);
+      await list();
+      expect(read).toHaveBeenCalledTimes(2);
+    });
+
     it("lets an operator set manual attributes and returns them as effective", async () => {
       const response = await put(operator, [{ attribute: "format", value: "motion" }]);
       const body = response.body as Body;
@@ -141,8 +151,13 @@ describe("Creative Attribute routes", () => {
       expect((noStepUp.body as Body).code).toBe("STEP_UP_REQUIRED");
       const sessionId = (admin.cookie ?? "").replace("adintel_session=", "");
       await t.stepUp.grant(sessionId, new Date(Date.now() + 60_000));
+      const read = jest.fn(() => Promise.resolve("rows"));
+      const list = () => t.app.get(CreativeReadCache, { strict: false }).load("creative-list", {}, read);
+      await list();
       const created = await t.request("POST", "/naming-conventions", { headers: admin, payload: spec });
       expect(created.status).toBe(201);
+      await list();
+      expect(read).toHaveBeenCalledTimes(2);
       expect(created.body).toMatchObject({ ad_account_id: ACCOUNT, version: 1, status: "active", separator: "_" });
     });
 

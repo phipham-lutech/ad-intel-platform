@@ -6,6 +6,7 @@ import {
   AnalyticsCampaignList,
   AnalyticsCountryReport,
   AnalyticsCreativeList,
+  AnalyticsCreativeSummary,
   AnalyticsDailyReport,
   AnalyticsOverview,
 } from "./analytics.types";
@@ -52,6 +53,13 @@ const countryExample = contractExample(
   "report",
 );
 
+const summaryExample = contractExample(
+  "analytics-creative-summary.v1",
+  AnalyticsCreativeSummary,
+  "AnalyticsCreativeSummary",
+  "busy",
+);
+
 function campaign(id: string, appId: string, name: string): CampaignRow {
   return { ...campaignExample, campaign_id: id, app_id: appId, name };
 }
@@ -86,6 +94,7 @@ describe("dashboard API reads through data-core", () => {
         { ...creativeExample, creative_id: BJ_CREATIVE, app_id: BJ, display_name: "BJ hook" },
         { ...creativeExample, creative_id: SM_CREATIVE, app_id: SM, display_name: "SM hook" },
       ],
+      creativeSummary: summaryExample,
       details: [detailFor(BJ_CAMPAIGN, BJ), detailFor(SM_CAMPAIGN, SM)],
       dailyReport: dailyExample,
       countryReport: countryExample,
@@ -144,9 +153,12 @@ describe("dashboard API reads through data-core", () => {
       const creatives = await get(`/creatives?${RANGE}&app_id=${SM}`, bj);
       expect((creatives.body as Items<unknown>).items).toEqual([]);
 
+      const summary = await get(`/creatives/summary?${RANGE}&app_id=${SM}`, bj);
+      expect(summary.body).toMatchObject({ creatives: 0, latest_delivery_date: null });
+
       const overview = await get(`/overview?${RANGE}&app=${SM}`, bj);
       expect(overview.status).toBe(200);
-      expect(core.queries[2]?.query).toMatchObject({ app_ids: [] });
+      expect(core.queries[3]?.query).toMatchObject({ app_ids: [] });
     });
 
     it("answers 404 for the detail of an SM Campaign, the same as for a Campaign that does not exist", async () => {
@@ -191,6 +203,7 @@ describe("dashboard API reads through data-core", () => {
       ["campaigns", `/campaigns?${RANGE}`],
       ["campaign detail", `/campaigns/${BJ_CAMPAIGN}`],
       ["creatives", `/creatives?${RANGE}`],
+      ["creative summary", `/creatives/summary?${RANGE}`],
     ])("answers 503 ANALYTICS_UNAVAILABLE on %s", async (_name, path) => {
       core.failing = true;
       const response = await get(path, bj);
@@ -238,7 +251,61 @@ describe("dashboard API reads through data-core", () => {
       expect((await get(`/creatives?${RANGE}`, headers)).status).toBe(200);
       const none = await t.addUser("no-creatives", { roleCode: "viewer", revokes: ["creatives.view"], appIds: [BJ] });
       expect((await get(`/creatives?${RANGE}`, none)).status).toBe(403);
+      expect((await get(`/creatives/summary?${RANGE}`, none)).status).toBe(403);
       expect(core.queries).toHaveLength(1);
+    });
+  });
+
+  describe("creative summary", () => {
+    it("relays the counts of data-core for the filters, and is not read as a Creative id", async () => {
+      const response = await get(`/creatives/summary?${RANGE}&os=android&platform=meta`, bj);
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        creatives: summaryExample.creatives,
+        with_ai_attributes: summaryExample.ai_attributed,
+        multi_campaign: summaryExample.multi_campaign,
+        latest_delivery_date: summaryExample.latest_delivery_date,
+      });
+      expect(core.queries).toEqual([
+        {
+          endpoint: "creative-summary",
+          query: {
+            app_ids: [BJ],
+            os: "android",
+            platform_code: "meta",
+            range: { from: "2026-11-13", to: "2026-12-12" },
+          },
+        },
+      ]);
+    });
+
+    it("refuses a range that ends before it starts", async () => {
+      expect((await get("/creatives/summary?from=2026-12-12&to=2026-11-13", bj)).status).toBe(400);
+      expect(core.queries).toEqual([]);
+    });
+  });
+
+  describe("repeated Creative reads", () => {
+    it("asks data-core once for the same list and summary", async () => {
+      for (const path of [`/creatives?${RANGE}`, `/creatives/summary?${RANGE}`]) {
+        const first = await get(path, bj);
+        expect(await get(path, bj)).toEqual(first);
+      }
+      expect(core.queries.map((item) => item.endpoint)).toEqual(["creative-list", "creative-summary"]);
+    });
+
+    it("never gives one App Scope the answer of another", async () => {
+      await get(`/creatives?${RANGE}`, bj);
+      const page = (await get(`/creatives?${RANGE}`, sm)).body as Items<{ id: string }>;
+      expect(page.items.map((item) => item.id)).toEqual([SM_CREATIVE]);
+      expect(core.queries).toHaveLength(2);
+    });
+
+    it("asks again after a failure", async () => {
+      core.failing = true;
+      expect((await get(`/creatives?${RANGE}`, bj)).status).toBe(503);
+      core.failing = false;
+      expect((await get(`/creatives?${RANGE}`, bj)).status).toBe(200);
     });
   });
 

@@ -6,6 +6,7 @@ import {
   analyticsCountryReportV1,
   analyticsCreativeDetailV1,
   analyticsCreativeListV1,
+  analyticsCreativeSummaryV1,
   analyticsDailyReportV1,
   analyticsOverviewV1,
   analyticsWinningPatternV1,
@@ -22,6 +23,8 @@ export const AnalyticsCampaignDetailQuery = analyticsCampaignDetailV1.AnalyticsC
 export const AnalyticsCampaignDetail = analyticsCampaignDetailV1.AnalyticsCampaignDetail;
 export const AnalyticsCreativeListQuery = analyticsCreativeListV1.AnalyticsCreativeListQuery;
 export const AnalyticsCreativeList = analyticsCreativeListV1.AnalyticsCreativeList;
+export const AnalyticsCreativeSummaryQuery = analyticsCreativeSummaryV1.AnalyticsCreativeSummaryQuery;
+export const AnalyticsCreativeSummary = analyticsCreativeSummaryV1.AnalyticsCreativeSummary;
 export const AnalyticsCohortCurveQuery = analyticsCohortCurveV1.AnalyticsCohortCurveQuery;
 export const AnalyticsCohortCurve = analyticsCohortCurveV1.AnalyticsCohortCurve;
 export const AnalyticsDailyReportQuery = analyticsDailyReportV1.AnalyticsDailyReportQuery;
@@ -48,6 +51,8 @@ export type AnalyticsCampaignDetail = analyticsCampaignDetailV1.AnalyticsCampaig
 export type AnalyticsCreativeListQuery = analyticsCreativeListV1.AnalyticsCreativeListQuery;
 export type AnalyticsCreativeList = analyticsCreativeListV1.AnalyticsCreativeList;
 export type CreativeRow = analyticsCreativeListV1.CreativeRow;
+export type AnalyticsCreativeSummaryQuery = analyticsCreativeSummaryV1.AnalyticsCreativeSummaryQuery;
+export type AnalyticsCreativeSummary = analyticsCreativeSummaryV1.AnalyticsCreativeSummary;
 export type AnalyticsCohortCurveQuery = analyticsCohortCurveV1.AnalyticsCohortCurveQuery;
 export type AnalyticsCohortCurve = analyticsCohortCurveV1.AnalyticsCohortCurve;
 export type AnalyticsDailyReportQuery = analyticsDailyReportV1.AnalyticsDailyReportQuery;

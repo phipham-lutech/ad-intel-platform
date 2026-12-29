@@ -132,6 +132,10 @@ pub fn creative_query(apps: &[&str], sort: &str, order: &str, limit: u32) -> Val
     })
 }
 
+pub fn summary_query(apps: &[&str]) -> Value {
+    json!({"app_ids": apps, "os": null, "platform_code": null, "range": range()})
+}
+
 pub async fn run(pool: &PgPool, sql: &str) {
     sqlx::raw_sql(sql)
         .execute(pool)

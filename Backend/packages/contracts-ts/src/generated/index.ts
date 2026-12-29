@@ -7,6 +7,7 @@ import * as analyticsCohortCurveV1 from "./analytics-cohort-curve.v1";
 import * as analyticsCountryReportV1 from "./analytics-country-report.v1";
 import * as analyticsCreativeDetailV1 from "./analytics-creative-detail.v1";
 import * as analyticsCreativeListV1 from "./analytics-creative-list.v1";
+import * as analyticsCreativeSummaryV1 from "./analytics-creative-summary.v1";
 import * as analyticsDailyReportV1 from "./analytics-daily-report.v1";
 import * as analyticsOverviewV1 from "./analytics-overview.v1";
 import * as analyticsWinningPatternV1 from "./analytics-winning-pattern.v1";
@@ -29,6 +30,7 @@ export {
   analyticsCountryReportV1,
   analyticsCreativeDetailV1,
   analyticsCreativeListV1,
+  analyticsCreativeSummaryV1,
   analyticsDailyReportV1,
   analyticsOverviewV1,
   analyticsWinningPatternV1,
@@ -52,6 +54,7 @@ export const registry = {
   "analytics-country-report.v1": analyticsCountryReportV1,
   "analytics-creative-detail.v1": analyticsCreativeDetailV1,
   "analytics-creative-list.v1": analyticsCreativeListV1,
+  "analytics-creative-summary.v1": analyticsCreativeSummaryV1,
   "analytics-daily-report.v1": analyticsDailyReportV1,
   "analytics-overview.v1": analyticsOverviewV1,
   "analytics-winning-pattern.v1": analyticsWinningPatternV1,

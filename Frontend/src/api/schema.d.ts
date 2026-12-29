@@ -583,6 +583,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/creatives/summary": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Counts over every Creative with Delivery in the range
+    get: operations["getCreativeSummary"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/credentials": {
     parameters: {
       query?: never;
@@ -2099,6 +2116,21 @@ export interface components {
       //       "6a1f2e3d-4c5b-4a69-8877-665544332211"
       //     ]
       platform_media_ids: string[];
+    };
+    CreativeSummary: {
+      // @description Creatives with Delivery in the range, each counted once over its Ad Platforms and Apps
+      // @example 6885
+      creatives: number;
+      // Format: date
+      // @description Last day in the range with Delivery
+      // @example 2026-12-12
+      latest_delivery_date: string | null;
+      // @description Those delivered by two or more Campaigns in the range, over all Ad Platforms of the filter
+      // @example 2523
+      multi_campaign: number;
+      // @description Those with an Attribute whose effective source is AI
+      // @example 412
+      with_ai_attributes: number;
     };
     Credential: {
       // Format: date-time
@@ -7662,6 +7694,53 @@ export interface operations {
           //       }
           //     }
           "application/json": components["schemas"]["CreativeDetail"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getCreativeSummary: {
+    parameters: {
+      query: {
+        app_id?: string;
+        from: string;
+        os?: components["schemas"]["Os"];
+        platform?: string;
+        to: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "creatives": 6885,
+          //       "with_ai_attributes": 412,
+          //       "multi_campaign": 2523,
+          //       "latest_delivery_date": "2026-12-12"
+          //     }
+          "application/json": components["schemas"]["CreativeSummary"];
         };
       };
       // @description Error: { code, params }

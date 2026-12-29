@@ -5,12 +5,10 @@ import { DEFAULT_FILTERS, filterWindow } from "../../components/filters";
 
 import type { ApiClient, ApiError, Schemas } from "../../api/client";
 import type { DateWindow, FilterState } from "../../components/filters";
-import type { CreativeDetail, CreativePage, DailyReport } from "./contract";
+import type { CreativeDetail, CreativePage, CreativeSummary, DailyReport } from "./contract";
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 
 type Detail = Schemas["CreativeDetail"];
-
-export const SUMMARY_LIMIT = 200;
 
 export interface CreativeQueryOptions {
   label?: Schemas["Label"] | undefined;
@@ -73,8 +71,13 @@ export const useCreatives = (
     placeholderData: keepPreviousData,
   });
 
-export const useCreativeSummary = (filters: FilterState): UseQueryResult<CreativePage, ApiError> =>
-  useCreatives(filters, { sort: "spend", order: "desc", limit: SUMMARY_LIMIT });
+export const useCreativeSummary = (filters: FilterState): UseQueryResult<CreativeSummary, ApiError> =>
+  useQuery<CreativeSummary, ApiError>({
+    queryKey: ["creatives", "summary", filters],
+    queryFn: async () =>
+      unwrap(await getClient().GET("/creatives/summary", { params: { query: buildCreativeQuery(filters, {}) } })),
+    placeholderData: keepPreviousData,
+  });
 
 export const useCreative = (id: string, window: DateWindow): UseQueryResult<CreativeDetail, ApiError> =>
   useQuery<CreativeDetail, ApiError>({

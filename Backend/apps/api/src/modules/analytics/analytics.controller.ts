@@ -15,6 +15,8 @@ import {
   CampaignPage,
   CreativeListQuery,
   CreativePage,
+  CreativeSummary,
+  CreativeSummaryQuery,
   Overview,
   OverviewQuery,
 } from "../../openapi/contract/evaluation.dto";
@@ -111,6 +113,19 @@ export class CreativesController {
     @Query() query: CreativeListQuery,
   ): Promise<CursorPage<Plain<CreativeRow>>> {
     return this.analytics.listCreatives(access.appScope, query);
+  }
+
+  @RequirePermission("creatives.view")
+  @Endpoint.get("summary", {
+    operationId: "getCreativeSummary",
+    summary: "Counts over every Creative with Delivery in the range",
+    response: CreativeSummary,
+  })
+  getCreativeSummary(
+    @CurrentAccess() access: AccessContext,
+    @Query() query: CreativeSummaryQuery,
+  ): Promise<Plain<CreativeSummary>> {
+    return this.analytics.creativeSummary(access.appScope, query);
   }
 
   @RequirePermission("creatives.view")

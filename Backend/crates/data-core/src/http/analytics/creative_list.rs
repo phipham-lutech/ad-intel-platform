@@ -40,6 +40,10 @@ pub async fn handle(
         return Ok(Json(page_of(Vec::new(), None, 0)?));
     }
 
+    // Hook views are defined per Ad Platform (Meta 3s, TikTok 2s). Each row is one Ad Platform, so its Hook Rate is
+    // answered, but rows of different platforms are not comparable: Hook Rate only sorts within one Ad Platform.
+    let sorts_by_hook_rate = field == CreativeSortField::HookRate && scope.platform.is_some();
+
     let pool = &state.pool;
     let age = query.cohort_age;
     let attributes: Vec<(String, String)> = query
@@ -59,10 +63,12 @@ pub async fn handle(
             })
             .collect();
         let ids: Vec<Uuid> = rows.iter().map(|row| row.creative_id).collect();
+        // Only a sort by Hook Rate needs to know every Creative with video; the other sorts ask for the page alone.
+        let ranked: &[Uuid] = if sorts_by_hook_rate { &ids } else { &[] };
         let (evaluations, names, videos) = tokio::try_join!(
             evaluation::latest_for_list(pool, "creative", &units, window.to),
             names(pool, &ids),
-            videos(pool, &ids),
+            videos_of(pool, ranked),
         )?;
         Ok::<_, ApiError>((rows, evaluations, names, videos))
     };
@@ -77,14 +83,11 @@ pub async fn handle(
             os: row.os,
             platform_code: row.platform_code,
         };
-        cohort_cells.entry(key).or_default().merge(&row.cell);
+        cohort_cells.entry(key).or_default().merge(&row.cell.into());
     }
     let mut evaluations = evaluation::by_unit(evaluations);
     let needle = query.search.as_ref().map(|text| text.to_lowercase());
     let wanted = query.label.map(|label| label.as_str());
-    // Hook views are defined per Ad Platform (Meta 3s, TikTok 2s). Each row is one Ad Platform, so its Hook Rate is
-    // answered, but rows of different platforms are not comparable: Hook Rate only sorts within one Ad Platform.
-    let hook_allowed = scope.platform.is_some();
 
     let mut items: Vec<Keyed<Item>> = Vec::with_capacity(rows.len());
     for row in rows {
@@ -107,13 +110,15 @@ pub async fn handle(
         }
         let cohort_cell = cohort_cells.remove(&key).unwrap_or_default();
         let figures = Figures::new(&row.cell, &cohort_cell);
-        let video = videos.contains(&(row.creative_id, row.platform_code.clone()));
-        let hook_rate = report::figures::hook_rate(&figures.delivery, video, metrics::hook_rate).value();
         let platform_only = evaluation
             .as_ref()
             .map_or(!cohort_cell.has_rows(), |found| found.platform_only);
-        let sortable_hook_rate = hook_rate.filter(|_| hook_allowed);
-        let sort = sort_key(field, &display_name, &figures, sortable_hook_rate, evaluation.as_ref());
+        let hook_rate = if sorts_by_hook_rate {
+            hook_rate(&row, &figures, &videos)
+        } else {
+            None
+        };
+        let sort = sort_key(field, &display_name, &figures, hook_rate, evaluation.as_ref());
         // One Creative has a row per Evaluation unit, so ties are broken on the whole unit, not on the Creative alone.
         items.push(Keyed {
             id: row.creative_id,
@@ -123,7 +128,6 @@ pub async fn handle(
                 row,
                 display_name,
                 figures,
-                hook_rate,
                 platform_only,
                 evaluation,
             },
@@ -134,7 +138,7 @@ pub async fn handle(
     paging::sort(&mut items, order);
     let limit = usize::try_from(query.limit.get()).map_err(ApiError::contract)?;
     let page = paging::page(&items, position.as_ref(), limit, field.as_str(), order);
-    // Neither read ranks or filters a row, and both are slow for every Creative of the range: only the page needs them.
+    // None of these reads filters a row, and all are slow for every Creative of the range: only the page needs them.
     let shown: Vec<Uuid> = page
         .items
         .iter()
@@ -142,7 +146,11 @@ pub async fn handle(
         .collect::<HashSet<_>>()
         .into_iter()
         .collect();
-    let (thumbnails, facts) = tokio::try_join!(thumbnails(pool, &shown), unit_facts(pool, &scope, window, &shown))?;
+    let (thumbnails, facts, shown_videos) = tokio::try_join!(
+        thumbnails(pool, &shown),
+        unit_facts(pool, &scope, window, &shown),
+        videos_of(pool, &shown),
+    )?;
     let rows = page
         .items
         .iter()
@@ -155,7 +163,13 @@ pub async fn handle(
                 os: row.os.clone(),
                 platform_code: row.platform_code.clone(),
             };
-            creative_row(&keyed.item, thumbnail, facts.get(&key).copied().unwrap_or_default())
+            let hook_rate = hook_rate(row, &keyed.item.figures, &shown_videos);
+            creative_row(
+                &keyed.item,
+                thumbnail,
+                facts.get(&key).copied().unwrap_or_default(),
+                hook_rate,
+            )
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(page_of(rows, page.next, total)?))
@@ -165,7 +179,6 @@ struct Item {
     row: CreativeDelivery,
     display_name: String,
     figures: Figures,
-    hook_rate: Option<Decimal>,
     platform_only: bool,
     evaluation: Option<EvaluationRow>,
 }
@@ -193,7 +206,17 @@ fn sort_key(
     }
 }
 
-fn creative_row(item: &Item, thumbnail: Option<&String>, facts: UnitFacts) -> Result<CreativeRow, ApiError> {
+fn hook_rate(row: &CreativeDelivery, figures: &Figures, videos: &HashSet<(Uuid, String)>) -> Option<Decimal> {
+    let video = videos.contains(&(row.creative_id, row.platform_code.clone()));
+    report::figures::hook_rate(&figures.delivery, video, metrics::hook_rate).value()
+}
+
+fn creative_row(
+    item: &Item,
+    thumbnail: Option<&String>,
+    facts: UnitFacts,
+    hook_rate: Option<Decimal>,
+) -> Result<CreativeRow, ApiError> {
     let row = &item.row;
     let figures = &item.figures;
     let evaluation = item.evaluation.as_ref();
@@ -211,7 +234,7 @@ fn creative_row(item: &Item, thumbnail: Option<&String>, facts: UnitFacts) -> Re
         cpi: output::ratio(figures.cpi())?,
         roas: output::ratio(figures.roas())?,
         ipm: output::ratio(figures.ipm())?,
-        hook_rate: item.hook_rate.map(output::ratio_value).transpose()?,
+        hook_rate: hook_rate.map(output::ratio_value).transpose()?,
         impressions: output::count(figures.delivery.impressions)?
             .ok_or_else(|| ApiError::contract("impressions pending"))?,
         ctr: report::figures::derived(metrics::ctr(&figures.delivery))?,
@@ -292,7 +315,7 @@ struct UnitRow {
 }
 
 // (Creative, Ad Platform) pairs with video Platform Media: Hook Rate only applies to those.
-async fn videos(pool: &PgPool, ids: &[Uuid]) -> Result<HashSet<(Uuid, String)>, ApiError> {
+async fn videos_of(pool: &PgPool, ids: &[Uuid]) -> Result<HashSet<(Uuid, String)>, ApiError> {
     let rows: Vec<(Uuid, String)> = sqlx::query_as(
         "SELECT DISTINCT m.creative_id, m.platform_code FROM platform_media m \
          WHERE m.creative_id = ANY($1) AND m.kind = 'video'",

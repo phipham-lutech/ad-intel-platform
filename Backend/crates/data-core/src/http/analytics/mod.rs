@@ -26,6 +26,7 @@ mod cohort_curve;
 pub mod config;
 mod creative_detail;
 mod creative_list;
+mod creative_summary;
 mod delivery;
 mod error;
 mod evaluation;
@@ -58,6 +59,7 @@ pub fn router(state: AnalyticsState, token: &str) -> Router {
         .route("/internal/analytics/campaign-list", post(campaign_list::handle))
         .route("/internal/analytics/campaign-detail", post(campaign_detail::handle))
         .route("/internal/analytics/creative-list", post(creative_list::handle))
+        .route("/internal/analytics/creative-summary", post(creative_summary::handle))
         .route("/internal/analytics/cohort-curve", post(cohort_curve::handle))
         .route("/internal/analytics/daily-report", post(report::daily::handle))
         .route("/internal/analytics/country-report", post(report::country::handle))

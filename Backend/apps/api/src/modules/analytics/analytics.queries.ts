@@ -104,6 +104,10 @@ export const creativeListQuerySchema = z
     path: ["attribute_value"],
   });
 
+export const creativeSummaryQuerySchema = z
+  .object({ app_id: GUID.optional(), os: OS.optional(), platform: PLATFORM.optional(), from: DATE, to: DATE })
+  .refine((query) => query.from <= query.to, RANGE_ISSUE);
+
 export const campaignDetailQuerySchema = z
   .object({ from: DATE.optional(), to: DATE.optional() })
   .refine((query) => (query.from === undefined) === (query.to === undefined), RANGE_ISSUE)
