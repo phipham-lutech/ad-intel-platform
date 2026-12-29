@@ -13,12 +13,33 @@ const openAddDrawer = async (user: ReturnType<typeof userEvent.setup>) => {
 };
 
 describe("settings connections", () => {
-  it("lists credentials with their status and the platform error code", async () => {
+  it("says since when a credential is broken, why, and with which code", async () => {
     await mountSettings("/settings/connections");
     const table = await screen.findByRole("table", { name: "Danh sách credential" });
     expect(within(table).getByText("Meta system user VN")).toBeInTheDocument();
-    expect(within(table).getByText("AUTHENTICATION_ERROR")).toBeInTheDocument();
-    expect(within(table).getByText("Lỗi")).toBeInTheDocument();
+    const broken = within(table).getByRole("row", { name: /Google Ads MCC/ });
+    expect(within(broken).getByText("Lỗi")).toBeInTheDocument();
+    expect(within(broken).getByText("từ 19/12/2026 08:15")).toBeInTheDocument();
+    expect(within(broken).getByText(/Google từ chối cấp quyền bằng khoá service account này/)).toBeInTheDocument();
+    expect(within(broken).getByText("GOOGLE_KEY_REJECTED")).toBeInTheDocument();
+    expect(within(table).getAllByText(/^từ /)).toHaveLength(1);
+  });
+
+  it("tells why a credential cannot be turned on when its secret does not decrypt", async () => {
+    harness.server.use(
+      http.patch("*/api/v1/credentials/:id", () =>
+        HttpResponse.json(
+          { code: "CREDENTIAL_INVALID", params: { platform: "google", platform_error_code: "SECRET_UNREADABLE" } },
+          { status: 422 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    await mountSettings("/settings/connections");
+    await user.click(await screen.findByRole("button", { name: "Kết nối lại Google Ads MCC" }));
+    expect(await screen.findByText(/Không giải mã được secret đã lưu/)).toBeInTheDocument();
+    const row = screen.getByRole("row", { name: /Google Ads MCC/ });
+    expect(within(row).getByText("Lỗi")).toBeInTheDocument();
   });
 
   it("shows a loading state, then an error state with retry when credentials fail", async () => {
@@ -138,6 +159,7 @@ describe("settings connections", () => {
             label: "TT",
             status: "active",
             last_error_code: null,
+            last_error_at: null,
             rotated_at: null,
             created_at: "2026-12-22T00:00:00Z",
           },

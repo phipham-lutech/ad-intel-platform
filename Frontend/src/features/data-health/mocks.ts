@@ -137,6 +137,13 @@ const alertsAt = (now: number): Schemas["DataHealthAlert"][] => [
   makeAlert(2, "orphan_campaign", { adjust_campaign: "sm_vn_and_0307", installs: 41 }, 240, now),
   makeAlert(3, "untracked_account", { ad_account_id: TIKTOK_TEST.id, platform: "tiktok" }, 410, now),
   makeAlert(4, "unmapped_campaign", { campaign_id: "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21" }, 130, now),
+  makeAlert(
+    6,
+    "credential_error",
+    { platform: "google", credential_id: "c-1", label: "Google Ads MCC", code: "SECRET_UNREADABLE" },
+    35,
+    now,
+  ),
   makeAlert(5, "fx_provisional", { currency: "VND", date: slotAt(now, 3).reporting_date }, 60, now),
 ];
 
@@ -150,6 +157,7 @@ const summaryAt = (now: number, platform: string | null): Schemas["DataHealthSum
     counts: {
       gap: gapsAt(now).filter((gap) => matches(gap.platform, platform)).length,
       anomaly: holdsAt(now).filter((hold) => hold.status === "open" && matches(hold.platform, platform)).length,
+      credential_error: alertsOf("credential_error"),
       orphan_campaign: alertsOf("orphan_campaign"),
       untracked_account: alertsOf("untracked_account"),
       unmapped_campaign: alertsOf("unmapped_campaign"),

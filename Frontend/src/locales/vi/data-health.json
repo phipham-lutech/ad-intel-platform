@@ -9,6 +9,7 @@
     "enrichmentDown": "Down",
     "filter": "Lọc cảnh báo {{kind}}: {{value}}",
     "tip": {
+      "credential_error": "Credential bị nền tảng từ chối hoặc không giải mã được; Ad Account dùng nó ngừng cập nhật",
       "gap": "Giờ thiếu cost, hoặc danh sách Campaign/Ad chưa đồng bộ; đang chờ hoặc đang chạy bù",
       "anomaly": "Giờ có số nhưng lệch xa mức thường ngày, cần kiểm tra; không phải giờ thiếu dữ liệu",
       "orphan_campaign": "Có Install trên Adjust nhưng không khớp Campaign đang theo dõi",
@@ -22,6 +23,7 @@
     "reconcileFailed": "Lần chạy gần nhất lỗi lúc {{time}}"
   },
   "kind": {
+    "credential_error": "Credential lỗi",
     "gap": "Gap",
     "anomaly": "Anomaly Hold",
     "orphan_campaign": "Orphan Campaign",
@@ -56,6 +58,7 @@
       "delivery_country": "Cost theo quốc gia",
       "structure": "Danh sách Campaign/Ad"
     },
+    "credential": "Mã lỗi {{code}}",
     "gapPending": "Chờ chạy bù",
     "gapRetrying": "Đang chạy bù",
     "lastSynced": "sync cuối {{time}}",
@@ -70,6 +73,7 @@
     "release": "Nhả lô",
     "releaseLabel": "Nhả lô {{subject}} lúc {{time}}",
     "autoRetry": "Tự chạy bù",
+    "openConnections": "Mở Kết nối",
     "resolve": "Xử lý trong Cài đặt"
   },
   "release": {

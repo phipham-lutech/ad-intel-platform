@@ -40,6 +40,7 @@ export const alertQuerySchema = z.object({
       "enrichment_down",
       "fx_provisional",
       "app_mapping_conflict",
+      "credential_error",
     ])
     .optional(),
   status: z.enum(["open", "resolved"]).default("open"),

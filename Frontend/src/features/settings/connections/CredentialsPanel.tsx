@@ -11,6 +11,7 @@ import { useToast } from "../../../components/Toast";
 
 import { useCredentials, useDeleteCredential, useUpdateCredential } from "./api";
 import { CredentialDrawer } from "./CredentialDrawer";
+import { credentialReason, platformCode } from "./credentialReason";
 import { errorMessage, formatDateTime, isCancelled, StatusPill, tableStatus } from "./form-kit";
 
 import type { Schemas } from "../../../api/client";
@@ -25,6 +26,26 @@ const STATUS_TONE: Record<Schemas["CredentialStatus"], StatusTone> = {
   error: "danger",
   disabled: "neutral",
 };
+
+// The badge alone leaves the admin guessing, so a broken credential also says since when, why and what to do.
+function StatusCell({ row }: { row: Credential }) {
+  const { t } = useTranslation("settingsConnections");
+  const code = row.status === "error" ? row.last_error_code : null;
+  const reason = code === null ? null : credentialReason(t, code);
+  const since = row.status === "error" ? formatDateTime(row.last_error_at) : null;
+  return (
+    <span className="inline-flex flex-col items-start gap-0.5 py-1.5">
+      <span className="inline-flex items-center gap-2">
+        <StatusPill tone={STATUS_TONE[row.status]}>{t(`credentials.status.${row.status}`)}</StatusPill>
+        {since === null ? null : (
+          <span className="num text-caption text-foreground-muted">{t("credentials.errorSince", { time: since })}</span>
+        )}
+      </span>
+      {reason === null ? null : <span className="block w-80 text-caption whitespace-normal">{reason}</span>}
+      {code === null ? null : <code className="font-mono text-caption text-foreground-muted">{code}</code>}
+    </span>
+  );
+}
 
 interface CredentialsPanelProps {
   canManage: boolean;
@@ -42,7 +63,9 @@ export function CredentialsPanel({ canManage, stepUp }: CredentialsPanelProps) {
   const [drawer, setDrawer] = useState<{ existing: Credential | null } | null>(null);
 
   const fail = (error: unknown): void => {
-    if (!isCancelled(error)) toast({ message: errorMessage(t, error), kind: "error" });
+    if (isCancelled(error)) return;
+    const code = platformCode(error);
+    toast({ message: (code && credentialReason(t, code)) ?? errorMessage(t, error), kind: "error" });
   };
 
   const toggle = (row: Credential): void => {
@@ -70,14 +93,7 @@ export function CredentialsPanel({ canManage, stepUp }: CredentialsPanelProps) {
       {
         id: "status",
         header: t("credentials.columns.status"),
-        cell: (row) => (
-          <span className="inline-flex items-center gap-2">
-            <StatusPill tone={STATUS_TONE[row.status]}>{t(`credentials.status.${row.status}`)}</StatusPill>
-            {row.status === "error" && row.last_error_code ? (
-              <code className="font-mono text-caption text-destructive">{row.last_error_code}</code>
-            ) : null}
-          </span>
-        ),
+        cell: (row) => <StatusCell row={row} />,
       },
       {
         id: "rotatedAt",

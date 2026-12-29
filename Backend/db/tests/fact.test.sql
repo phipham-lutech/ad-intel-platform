@@ -901,12 +901,12 @@ DECLARE
   n integer := 0;
 BEGIN
   FOREACH k IN ARRAY ARRAY['gap', 'anomaly', 'orphan_campaign', 'untracked_account', 'unmapped_campaign',
-                           'enrichment_down', 'fx_provisional', 'app_mapping_conflict']
+                           'enrichment_down', 'fx_provisional', 'app_mapping_conflict', 'credential_error']
   LOOP
     INSERT INTO data_health_alerts (kind, ref) VALUES (k, jsonb_build_object('n', n));
     n := n + 1;
   END LOOP;
-  PERFORM pg_temp.expect_equal((SELECT count(*)::int FROM data_health_alerts), 8, 'all alert kinds accepted');
+  PERFORM pg_temp.expect_equal((SELECT count(*)::int FROM data_health_alerts), 9, 'all alert kinds accepted');
   PERFORM pg_temp.expect_equal(
     (SELECT status FROM data_health_alerts WHERE kind = 'gap'), 'open', 'alert status defaults to open');
 END $$;

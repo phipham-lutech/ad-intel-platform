@@ -8,6 +8,7 @@ import {
   startAiAttributes,
   startAiInsights,
   startVideoFacts,
+  startCredentialCheck,
   startEnrichment,
   startPullQueues,
   syncServedSchedulers,
@@ -169,6 +170,18 @@ describe("startVideoFacts", () => {
   });
 });
 
+describe("startCredentialCheck", () => {
+  it("runs the credential-check tick on its own queue", () => {
+    const { runtime, started } = fakeRuntime();
+    const tick = (): Promise<string> => Promise.resolve("ran");
+
+    startCredentialCheck(runtime, tick);
+
+    expect([...started.keys()]).toEqual(["credential-check"]);
+    expect(started.get("credential-check")?.tick).toBe(tick);
+  });
+});
+
 describe("startEnrichment", () => {
   function enrichmentRuntime() {
     const started = new Map<string, QueueWorkerHandlers>();
@@ -188,7 +201,7 @@ describe("startEnrichment", () => {
   it("runs the sync tick and the apply job on enrichment-sync and schedules nothing else", () => {
     const { runtime, started, upsertJobScheduler } = enrichmentRuntime();
     const apply = (): Promise<string> => Promise.resolve("applied");
-    const settings = { current: () => Promise.resolve(null) };
+    const settings = { current: () => Promise.resolve(null), rejected: jest.fn(), accepted: jest.fn() };
 
     startEnrichment(runtime as never, { settings, sql: { query: () => Promise.resolve({ rows: [] }) } }, { apply });
 
@@ -200,7 +213,7 @@ describe("startEnrichment", () => {
 
   it("enqueues one deduplicated apply job after every tick, even while the connection is off", async () => {
     const { runtime, started, add } = enrichmentRuntime();
-    const settings = { current: () => Promise.resolve(null) };
+    const settings = { current: () => Promise.resolve(null), rejected: jest.fn(), accepted: jest.fn() };
     startEnrichment(
       runtime as never,
       { settings, sql: { query: () => Promise.resolve({ rows: [] }) } },

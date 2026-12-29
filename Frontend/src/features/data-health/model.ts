@@ -11,6 +11,7 @@ const REPORTING_OFFSET_MS = 7 * HOUR_MS;
 const REPORTING_OFFSET_ISO = "+07:00";
 
 export const KIND_ORDER: readonly AlertKind[] = [
+  "credential_error",
   "anomaly",
   "gap",
   "untracked_account",
@@ -22,6 +23,7 @@ export const KIND_ORDER: readonly AlertKind[] = [
 ];
 
 export const STRIP_KINDS: readonly AlertKind[] = [
+  "credential_error",
   "gap",
   "anomaly",
   "orphan_campaign",
@@ -30,7 +32,8 @@ export const STRIP_KINDS: readonly AlertKind[] = [
   "enrichment_down",
 ];
 
-export const KIND_ACTIONS: Record<AlertKind, "release" | "autoRetry" | "resolve"> = {
+export const KIND_ACTIONS: Record<AlertKind, "release" | "autoRetry" | "resolve" | "openConnections"> = {
+  credential_error: "openConnections",
   anomaly: "release",
   gap: "autoRetry",
   orphan_campaign: "resolve",
@@ -73,6 +76,7 @@ export interface Heatmap {
 export type AlertDetail =
   | { type: "anomaly"; rule: string; observed: string; baseline: string }
   | { type: "gap"; status: GapStatus; pull: string; lastSyncedAt: string | null }
+  | { type: "credential"; code: string }
   | { type: "ref"; entries: [string, string][] };
 
 export interface AlertRow {
@@ -226,10 +230,12 @@ const flatten = (ref: Record<string, unknown>): [string, string][] =>
       : JSON.stringify(value),
   ]);
 
-const refPlatform = (alert: Schemas["DataHealthAlert"]): string | null => {
-  const value = alert.ref["platform"];
-  return typeof value === "string" ? value : null;
+const refText = (alert: Schemas["DataHealthAlert"], key: string): string | null => {
+  const value = alert.ref[key];
+  return typeof value === "string" && value !== "" ? value : null;
 };
+
+const refPlatform = (alert: Schemas["DataHealthAlert"]): string | null => refText(alert, "platform");
 
 export interface AlertRowsInput {
   accounts: readonly Schemas["AdAccount"][];
@@ -266,13 +272,16 @@ export const buildAlertRows = ({ accounts, gaps, holds, alerts }: AlertRowsInput
   }
   for (const alert of alerts) {
     if (alert.status !== "open" || alert.kind === "gap" || alert.kind === "anomaly") continue;
+    const broken = alert.kind === "credential_error";
     rows.push({
       id: `alert:${alert.id}`,
       kind: alert.kind,
       platform: refPlatform(alert),
-      subject: null,
+      subject: broken ? (refText(alert, "label") ?? refPlatform(alert)) : null,
       time: Date.parse(alert.created_at),
-      detail: { type: "ref", entries: flatten(alert.ref) },
+      detail: broken
+        ? { type: "credential", code: refText(alert, "code") ?? "UNKNOWN" }
+        : { type: "ref", entries: flatten(alert.ref) },
       holdId: null,
     });
   }

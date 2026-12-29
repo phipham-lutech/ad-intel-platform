@@ -10,7 +10,9 @@ const decrypt = (stored: string): string => {
   return stored.slice(4);
 };
 
-function credentials(rows: { secret_enc: string; status: string }[][]): SqlExecutor & { calls: number } {
+const CREDENTIAL_ID = "0192f0c1-2d3e-7a4b-8c5d-6e7f8091a2b3";
+
+function credentials(rows: { id: string; secret_enc: string; status: string }[][]): SqlExecutor & { calls: number } {
   const executor = {
     calls: 0,
     query: () => {
@@ -22,7 +24,11 @@ function credentials(rows: { secret_enc: string; status: string }[][]): SqlExecu
   return executor;
 }
 
-const secret = (value: unknown) => ({ secret_enc: `enc:${JSON.stringify(value)}`, status: "active" });
+const secret = (value: unknown) => ({
+  id: CREDENTIAL_ID,
+  secret_enc: `enc:${JSON.stringify(value)}`,
+  status: "active",
+});
 const ENV = {
   ADS_MANAGEMENT_ENABLED: "true",
   ADS_MANAGEMENT_URL: "https://env.example.test",
@@ -65,7 +71,7 @@ describe("PgAdsManagementSettingsSource", () => {
   it("ignores a credential it cannot read, warns once and never logs the secret", async () => {
     const warnings: string[] = [];
     const sql = credentials([
-      [{ secret_enc: "garbage-secret", status: "active" }],
+      [{ id: CREDENTIAL_ID, secret_enc: "garbage-secret", status: "active" }],
       [secret({ base_url: "ftp://x", api_key: "k" })],
     ]);
     const source = new PgAdsManagementSettingsSource(sql, decrypt, {}, { warn: (m) => warnings.push(m) });
@@ -80,6 +86,66 @@ describe("PgAdsManagementSettingsSource", () => {
     const source = new PgAdsManagementSettingsSource(sql, decrypt, {}, { warn: () => undefined });
     expect(await source.current()).toBeNull();
     expect(await source.current()).toMatchObject({ apiKey: "new" });
+  });
+});
+
+describe("the status of the Settings credential", () => {
+  const AT = new Date("2026-12-29T03:00:00Z");
+
+  function sourceWith(row: { id: string; secret_enc: string; status: string } | null, env = {}) {
+    const updates: unknown[][] = [];
+    const sql: SqlExecutor = {
+      query: (text, params) => {
+        if (/^\s*SELECT/u.test(text)) return Promise.resolve({ rows: row === null ? [] : [row] });
+        updates.push([text, ...params]);
+        return Promise.resolve({ rows: [] });
+      },
+    };
+    const source = new PgAdsManagementSettingsSource(sql, decrypt, env, { warn: () => undefined }, () => AT);
+    return { source, updates };
+  }
+
+  const stored = secret({ base_url: "https://am.example.test", api_key: "ui-key" });
+
+  it("marks the credential it served when Ads Management refuses it, only while the secret is the same", async () => {
+    const { source, updates } = sourceWith(stored);
+    await source.current();
+    await source.rejected("UNAUTHORIZED");
+
+    expect(updates).toHaveLength(1);
+    const [text, ...params] = updates[0] ?? [];
+    expect(text).toMatch(/status = 'error'[\s\S]*secret_enc = \$4/u);
+    expect(params).toEqual([
+      CREDENTIAL_ID,
+      JSON.stringify({ at: AT.toISOString(), code: "UNAUTHORIZED" }),
+      "UNAUTHORIZED",
+      stored.secret_enc,
+    ]);
+  });
+
+  it("still tries a credential in error and turns it active once it is accepted", async () => {
+    const { source, updates } = sourceWith({ ...stored, status: "error" }, ENV);
+    expect(await source.current()).toMatchObject({ apiKey: "ui-key" });
+    await source.accepted();
+
+    expect(updates).toHaveLength(1);
+    expect(updates[0]?.[0]).toMatch(/status = 'active'/u);
+    expect(updates[0]?.slice(1)).toEqual([CREDENTIAL_ID, stored.secret_enc]);
+  });
+
+  it("writes nothing when an active credential is accepted", async () => {
+    const { source, updates } = sourceWith(stored);
+    await source.current();
+    await source.accepted();
+    expect(updates).toEqual([]);
+  });
+
+  it("marks no credential for what the env connection did", async () => {
+    const { source, updates } = sourceWith({ ...stored, secret_enc: "garbage" }, ENV);
+    expect(await source.current()).toMatchObject({ apiKey: "env-key" });
+    await source.rejected("UNAUTHORIZED");
+    await source.accepted();
+    expect(updates).toEqual([]);
   });
 });
 
@@ -120,6 +186,8 @@ describe("buildEnrichmentSyncTick with a settings source", () => {
     const settings = {
       current: () =>
         Promise.resolve(current === null ? null : { ...current, pageSize: 10, timeoutMs: 1000, maxPagesPerRun: 1 }),
+      rejected: () => Promise.resolve(),
+      accepted: () => Promise.resolve(),
     };
     const { tick, fetched } = tickWith(settings, warnings);
     expect(await tick()).toEqual({ status: "disabled" });

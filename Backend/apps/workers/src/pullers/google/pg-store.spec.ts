@@ -213,7 +213,14 @@ describePg("PgGoogleStore against Postgres", () => {
     );
     expect(row.rows[0]).toEqual({
       status: "error",
-      meta: { login_customer_id: "7837843880", last_error_code: "GOOGLE_KEY_REJECTED" },
+      meta: {
+        login_customer_id: "7837843880",
+        last_error_code: "GOOGLE_KEY_REJECTED",
+        last_error: {
+          code: "GOOGLE_KEY_REJECTED",
+          at: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/) as string,
+        },
+      },
     });
     expect((await store.findAccount(externalId))?.credential?.status).toBe("error");
   });

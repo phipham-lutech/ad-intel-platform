@@ -145,6 +145,22 @@ describe("runEnrichmentSync", () => {
     expect(logs.join("\n")).toMatch(/could not raise/);
   });
 
+  it("reports a refused key, and only that failure, to the credential", async () => {
+    const connection = { rejected: jest.fn(() => Promise.resolve()), accepted: jest.fn(() => Promise.resolve()) };
+    const { deps } = setup([
+      new AdsManagementError("UNAVAILABLE", "HTTP 503"),
+      new AdsManagementError("UNAUTHORIZED", "HTTP 401"),
+      page([]),
+    ]);
+    await runEnrichmentSync({ ...deps, connection });
+    expect(connection.rejected).not.toHaveBeenCalled();
+    await runEnrichmentSync({ ...deps, connection });
+    expect(connection.rejected).toHaveBeenCalledWith("UNAUTHORIZED");
+    expect(connection.accepted).not.toHaveBeenCalled();
+    await runEnrichmentSync({ ...deps, connection });
+    expect(connection.accepted).toHaveBeenCalledTimes(1);
+  });
+
   it("stops at the page budget and continues from the stored updated_since next run", async () => {
     const { deps, source } = setup(
       [

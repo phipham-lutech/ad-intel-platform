@@ -81,8 +81,8 @@ function setup(options: SetupOptions = {}) {
   const credentials = new MemoryCredentialSource(
     options.credentials ??
       new Map<string, MetaCredentialLookup>([
-        ["cred-1", { status: "active", credential: CREDENTIAL }],
-        ["cred-2", { status: "active", credential: { ...CREDENTIAL, token: "tok_two" } }],
+        ["cred-1", { status: "active", credential: CREDENTIAL, secretEnc: "enc-1" }],
+        ["cred-2", { status: "active", credential: { ...CREDENTIAL, token: "tok_two" }, secretEnc: "enc-2" }],
       ]),
   );
   const pending: PendingWatermark[] = [];
@@ -397,7 +397,11 @@ describe("meta pull handler, Meta errors", () => {
     expect(credentials.failures).toHaveLength(1);
     expect(credentials.failures[0]).toMatchObject({
       credentialId: "cred-1",
-      failure: { at: NOW, ref: { kind: "AUTH", code: 190, subcode: 463, fbtraceId: "Abc", httpStatus: 400 } },
+      failure: {
+        at: NOW,
+        secretEnc: "enc-1",
+        ref: { kind: "AUTH", code: 190, subcode: 463, fbtraceId: "Abc", httpStatus: 400 },
+      },
     });
     expect(published).toHaveLength(0);
   });
@@ -452,6 +456,16 @@ describe("meta pull handler, Meta errors", () => {
     expect(credentials.failures).toHaveLength(1);
   });
 
+  it("marks the credential as failed when its app secret is wrong, which Meta reports as code 100", async () => {
+    const wrongSecret: EdgeReply = {
+      status: 400,
+      body: { error: { message: "Invalid appsecret_proof provided in the API argument", code: 100 } },
+    };
+    const { run, credentials } = setup({ edges: { insights: wrongSecret } });
+    await expect(run(job())).rejects.toBeInstanceOf(UnrecoverableError);
+    expect(credentials.failures).toMatchObject([{ credentialId: "cred-1", failure: { ref: { code: 100 } } }]);
+  });
+
   it("turns a quota error into a rate limit wait of the time Meta gives", async () => {
     const quota: EdgeReply = {
       status: 400,
@@ -489,8 +503,9 @@ describe("meta pull handler, Meta errors", () => {
 
   it("gives up at once on a request Meta calls invalid", async () => {
     const invalid: EdgeReply = { status: 400, body: { error: { message: "Invalid parameter", code: 100 } } };
-    const { run } = setup({ edges: { insights: invalid } });
+    const { run, credentials } = setup({ edges: { insights: invalid } });
     await expect(run(job())).rejects.toBeInstanceOf(UnrecoverableError);
+    expect(credentials.failures).toHaveLength(0);
   });
 });
 

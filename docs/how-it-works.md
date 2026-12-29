@@ -224,6 +224,7 @@ sequenceDiagram
 | `cohort-maturity`      | 02:00 hằng ngày            | Adjust cho các Cohort chưa Finalized (T-8 tới T-14)                                               |
 | `gap-recovery`         | 30 phút (:10 :40)          | Tìm giờ thiếu dữ liệu, đẩy job chạy bù                                                            |
 | `gap-today`            | 5 phút (:04 :09 :14 …)     | Soát riêng hôm nay và hôm qua, kéo lại ngay giờ thiếu hoặc dở dang                                |
+| `credential-check`     | 5 phút                     | Kiểm tra secret đã lưu còn giải mã được, đồng bộ cảnh báo credential lỗi                          |
 | `account-discovery`    | 1 ngày                     | Tìm Ad Account đang có Spend mà chưa được theo dõi                                                |
 | `reconciliation`       | 03:00 hằng ngày            | Đối soát số liệu với nguồn                                                                        |
 | `reconcile-requests`   | 1 phút                     | Nút Data Health: "ngay" kéo T-0, T-1 rồi T-2…T-7; "hôm nay" chỉ kéo T-0                           |
@@ -390,6 +391,13 @@ Spend, impressions và clicks theo giờ ở mức account, rồi so với tổn
   cảnh báo `DATA_MISMATCH`, và cả ngày được kéo lại với `force` để không bị bỏ qua vì payload trùng.
 - 75 giây sau kiểm tra lại: khớp thì gỡ cảnh báo, chưa khớp thì ghi log. Sau 3 lần kéo lại không hết lệch thì mỗi giờ
   thử một lần. Ngày cũ còn lệch được kiểm tra lại mỗi giờ, trong 14 ngày.
+
+**Trạng thái credential phản ánh kết quả thật.** Một credential rời `active` trong hai trường hợp: Ad Platform từ chối nó
+khi kéo dữ liệu, hoặc worker không giải mã được secret đã lưu. Queue `credential-check` thử giải mã mọi credential mỗi 5
+phút, không gọi Ad Platform: hỏng thì ghi `error` với mã `SECRET_UNREADABLE`, đọc lại được thì trả về `active`. Cùng nhịp
+đó, mỗi credential `error` có một cảnh báo `credential_error` ở Data Health; thay secret xong, cảnh báo tự đóng sau tối
+đa 5 phút. API và worker phải dùng cùng `CREDENTIAL_ENCRYPTION_KEY`; bật lại một credential mà API không giải mã được
+secret sẽ bị từ chối.
 
 Trên heatmap, giờ đã hết mà Ad Account chưa sync lại hiện là "chờ đồng bộ". Ô viền đỏ "có số, cần
 kiểm tra" là Anomaly Hold: giờ đó đã có số, không phải giờ thiếu dữ liệu. Heatmap chỉ xét cost theo giờ; danh sách
@@ -954,7 +962,8 @@ ngày không muộn hơn cuối khoảng ngày (hôm qua).
 | ------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------ |
 | Ad Platform 429 hoặc hết quota                                | Hoãn job theo quota, không retry dồn                                | Log workers, token bucket      |
 | Ad Platform 5xx hoặc timeout                                  | Retry tối đa 5 lần, backoff mũ, rồi vào DLQ; Gap detector chạy bù   | Data Health, mục Gap           |
-| Token hết hạn hoặc bị thu hồi                                 | Đánh dấu credential lỗi, cảnh báo admin, dừng job của Ad Account đó | Settings, Connections          |
+| Token hết hạn hoặc bị thu hồi                                 | Đánh dấu credential lỗi, cảnh báo `credential_error`, dừng job      | Settings, Connections          |
+| `CREDENTIAL_ENCRYPTION_KEY` sai, secret không giải mã được    | Credential thành `SECRET_UNREADABLE` trong 5 phút, đúng key tự hết  | Settings, Connections          |
 | Chưa có tỷ giá                                                | Dùng Provisional FX, tự tính lại khi có                             | Data Health, FX provisional    |
 | `data-core` chậm hoặc dừng                                    | Message nằm lại trong stream, chạy lại là xử lý tiếp                | Redis stream `ingest.raw`      |
 | Adjust trả chậm                                               | Giá trị Pending, G4 trượt, Label không lên winner                   | Cột Gate của Campaign          |
