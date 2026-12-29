@@ -36,7 +36,7 @@ export function PaginationBar({ pagination, busy }: PaginationBarProps) {
   return (
     <nav
       aria-label={t("table.pagination")}
-      className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 pt-3 text-label font-normal text-foreground-muted"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-surface px-3 pt-3 text-label font-normal text-foreground-muted sm:sticky sm:bottom-0 sm:z-10 sm:pb-3"
     >
       <span className="inline-flex items-center gap-2">
         {page === undefined ? null : (

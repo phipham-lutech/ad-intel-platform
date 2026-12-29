@@ -304,7 +304,14 @@ export function DataTable<T extends RowData>({
           {tc("state.loading")}
         </span>
       ) : null}
-      <div ref={scroller} className="relative max-h-[78vh] overflow-auto">
+      <div
+        ref={scroller}
+        className={cn(
+          "relative max-h-[78vh] overflow-auto",
+          // 21rem is the page header, toolbar and pagination bar, so the bar stays in view under the rows.
+          pagination && "sm:max-h-[max(24rem,calc(100dvh-21rem))]",
+        )}
+      >
         <table
           ref={tableElement}
           aria-busy={status === "loading" || busy || undefined}
