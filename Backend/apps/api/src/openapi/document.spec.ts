@@ -16,6 +16,7 @@ const REQUIRED_OPERATIONS: readonly (readonly [string, string])[] = [
   ["post", "/auth/2fa/disable"],
   ["post", "/auth/step-up"],
   ["post", "/auth/password"],
+  ["put", "/auth/avatar"],
   ["get", "/apps"],
   ["get", "/ad-accounts"],
   ["get", "/credentials"],

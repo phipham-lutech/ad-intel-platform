@@ -42,7 +42,7 @@ export interface TestAuthApp {
   twoFactorStore: MemoryTwoFactorStore;
   stepUpStore: MemoryStepUpStore;
   clock: TestClock;
-  call: (method: "GET" | "POST", path: string, options?: CallOptions) => Promise<CallResult>;
+  call: (method: "GET" | "POST" | "PUT", path: string, options?: CallOptions) => Promise<CallResult>;
   addUser: (email: string, password: string, extra?: Partial<MemoryUser>) => Promise<string>;
 }
 

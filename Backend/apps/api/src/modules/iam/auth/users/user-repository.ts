@@ -12,6 +12,7 @@ export interface UserProfile {
   id: string;
   email: string;
   displayName: string;
+  avatar: string | null;
   roleCode: string;
   superAdmin: boolean;
   permissions: string[];
@@ -39,5 +40,6 @@ export interface UserRepository {
   recordFailedLogin(userId: string, now: Date): Promise<FailedLoginResult>;
   recordCorrectPassword(userId: string, now: Date, signedIn: boolean): Promise<LockState>;
   updatePassword(userId: string, passwordHash: string, now: Date): Promise<LockState>;
+  updateAvatar(userId: string, avatar: string | null, now: Date): Promise<void>;
   loadProfile(userId: string): Promise<UserProfile | null>;
 }

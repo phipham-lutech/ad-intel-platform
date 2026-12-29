@@ -4,7 +4,12 @@ import { AUTH_OPTIONS } from "./auth.config";
 import { CurrentAuth, SessionGuard } from "./auth.guard";
 import { AuthService } from "./auth.service";
 import { clearSessionCookies, readSessionId, writeSessionCookies } from "./cookies";
-import { LoginRequest, ChangePasswordRequest, Session } from "../../../openapi/contract/auth.contract";
+import {
+  LoginRequest,
+  ChangePasswordRequest,
+  Session,
+  SetAvatarRequest,
+} from "../../../openapi/contract/auth.contract";
 import { ContractTag, Endpoint } from "../../../openapi/contract/endpoint";
 import { Authenticated, Public } from "../rbac/access.decorators";
 import { AllowPendingTwoFactor } from "../two-factor/allow-pending-two-factor";
@@ -61,5 +66,12 @@ export class AuthController {
   @Endpoint.post("password", { operationId: "changePassword", summary: "Change own password" })
   changePassword(@CurrentAuth() auth: AuthContext, @Body() body: ChangePasswordRequest): Promise<void> {
     return this.auth.changePassword(auth, body);
+  }
+
+  @UseGuards(SessionGuard)
+  @Authenticated()
+  @Endpoint.put("avatar", { operationId: "setAvatar", summary: "Choose own preset avatar, or null for initials" })
+  setAvatar(@CurrentAuth() auth: AuthContext, @Body() body: SetAvatarRequest): Promise<void> {
+    return this.auth.setAvatar(auth, body);
   }
 }
