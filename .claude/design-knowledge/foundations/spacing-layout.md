@@ -12,15 +12,15 @@
 4 / 8 / 12 / 16 / 20 / 24 / 32 / 40 / 48 / 64 px.
 
 ## Layout decisions to document
-- App shell: sidebar trái cố định + header lọc dính + vùng nội dung cuộn.
-- Sidebar width / collapsed width: 232px / 64px (thu gọn tự động ở 1024–1279px, có nút thu gọn thủ công).
-- Header height: 56px.
+- App shell: sidebar nằm trên nền trang + một tấm trắng chứa đầu trang và nội dung cuộn. Đầu trang không có bộ lọc;
+  bộ lọc nằm trong màn (`ListToolbar`).
+- Sidebar width / collapsed width: 236px / 76px (thu gọn tự động ở 1024–1279px, có nút thu gọn thủ công).
+- Header height: 72px.
 - Main content max width: không giới hạn tới 1920px (bảng cần chiều ngang); trên 1920 giới hạn 1920 và căn giữa.
-- Default page padding: 24px (≥1280), 16px (<1280).
-- Khoảng cách giữa các khối trang: 16px; trong panel: 16px padding, 12px giữa các phần tử.
-- Radius: 8px panel/dialog, 6px input/nút, 4px badge. Không bo lớn hơn.
-- Elevation: panel không shadow (chỉ viền); menu/popover `0 4px 12px rgb(17 26 46 / 0.08)`; dialog/drawer
-  `0 12px 32px rgb(17 26 46 / 0.16)`.
+- Default page padding: 28px (≥1024), 16px (<1024).
+- Khoảng cách giữa các khối trang: 24px; trong panel: 16px padding, 12px giữa các phần tử.
+- Radius: 20px tấm nội dung/dialog/drawer, 14px panel, 10px input/nút, 7px badge, 3px khối.
+- Elevation: panel không shadow; menu/popover `--shadow-menu`; dialog/drawer `--shadow-dialog`.
 - Breakpoints: 1024 / 1280 / 1440 / 1920.
-- Table overflow strategy: cuộn ngang trong panel, cột đầu (checkbox + tên) dính trái, header dính trên; dòng 40px.
+- Table overflow strategy: cuộn ngang trong panel, cột đầu (checkbox + tên) dính trái, header dính trên; dòng 48px.
 - Mobile navigation behavior: <1024 sidebar thành drawer mở bằng nút menu; chỉ Overview được tối ưu cho mobile.
