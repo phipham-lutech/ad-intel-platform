@@ -36,7 +36,7 @@ export function AccountMenu() {
             {role}
           </span>
         ) : null}
-        <UserAvatar name={user.display_name} email={user.email} size="sm" />
+        <UserAvatar name={user.display_name} email={user.email} avatar={user.avatar} size="sm" />
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content
@@ -45,7 +45,7 @@ export function AccountMenu() {
           className="z-50 w-72 max-w-[calc(100vw-1rem)] rounded-panel border border-border bg-surface p-1 shadow-menu"
         >
           <div className="flex items-center gap-3 px-2.5 py-2.5">
-            <UserAvatar name={user.display_name} email={user.email} size="md" />
+            <UserAvatar name={user.display_name} email={user.email} avatar={user.avatar} size="md" />
             <div className="min-w-0">
               <p className="truncate text-body font-semibold" title={user.display_name}>
                 {user.display_name}

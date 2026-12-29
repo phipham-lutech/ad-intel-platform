@@ -1,6 +1,8 @@
 import { cn } from "../../components/cn";
 
-const SIZE = { sm: "size-7 text-caption", md: "size-9 text-label", lg: "size-14 text-section" } as const;
+import { avatarUrl } from "./avatars";
+
+const SIZE = { sm: "size-7 text-caption", md: "size-9 text-label", lg: "size-16 text-page" } as const;
 
 export const initialsOf = (name: string, email = ""): string => {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -13,11 +15,14 @@ export const initialsOf = (name: string, email = ""): string => {
 interface UserAvatarProps {
   name: string;
   email?: string | undefined;
+  avatar: string | null;
   size: keyof typeof SIZE;
   className?: string | undefined;
 }
 
-export function UserAvatar({ name, email, size, className }: UserAvatarProps) {
+export function UserAvatar({ name, email, avatar, size, className }: UserAvatarProps) {
+  const url = avatarUrl(avatar);
+  if (url !== undefined) return <img src={url} alt="" className={cn("shrink-0 rounded-full", SIZE[size], className)} />;
   return (
     <span
       aria-hidden="true"

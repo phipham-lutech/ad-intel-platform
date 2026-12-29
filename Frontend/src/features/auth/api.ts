@@ -112,6 +112,21 @@ export const useChangePassword = (): UseMutationResult<undefined, ApiError, Chan
     },
   });
 
+export const useSetAvatar = (): UseMutationResult<undefined, ApiError, string | null> => {
+  const queryClient = useQueryClient();
+  return useMutation<undefined, ApiError, string | null>({
+    mutationFn: async (avatar) => {
+      ensureOk(await getClient().PUT("/auth/avatar", { body: { avatar } }));
+      return undefined;
+    },
+    onSuccess: (_, avatar) => {
+      queryClient.setQueryData<CurrentUser>(ME_KEY, (current) =>
+        current === undefined ? current : { ...current, avatar },
+      );
+    },
+  });
+};
+
 export const useSetupTwoFactor = (): UseMutationResult<Schemas["TwoFactorSetup"], ApiError, undefined> =>
   useMutation<Schemas["TwoFactorSetup"], ApiError, undefined>({
     meta: AUTH_FLOW,

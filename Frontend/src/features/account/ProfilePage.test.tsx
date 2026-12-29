@@ -1,11 +1,12 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
 import { MOCK_PASSWORD, setMockUser } from "../auth/mocks/handlers";
 import { mountApp, startAuthServer } from "../auth/test-helpers";
 
-startAuthServer();
+const server = startAuthServer();
 
 const NEW_PASSWORD = "a-much-longer-new-password";
 
@@ -30,8 +31,16 @@ describe("ProfilePage", () => {
     expect(within(summary).getByText("minh.tran@lutech.vn")).toBeInTheDocument();
     expect(within(summary).getByText("Tất cả App")).toBeInTheDocument();
     expect(within(summary).getByText("5 quyền")).toBeInTheDocument();
-    const twoFactor = screen.getByRole("region", { name: "Xác thực 2 bước (2FA)" });
+    expect(within(summary).queryByText(/2 bước|2FA/)).not.toBeInTheDocument();
+  });
+
+  it("groups 2FA and the password form under security", async () => {
+    await openProfile();
+    const security = screen.getByRole("region", { name: "Bảo mật" });
+    const twoFactor = within(security).getByRole("region", { name: "Xác thực 2 bước (2FA)" });
+    expect(within(twoFactor).getByRole("status")).toHaveTextContent("Chưa bật");
     expect(within(twoFactor).getByRole("link", { name: "Bật 2FA" })).toHaveAttribute("href", "/account/2fa");
+    expect(within(security).getByRole("region", { name: "Đổi mật khẩu" })).toBeInTheDocument();
   });
 
   it("offers to manage 2FA once it is on", async () => {
@@ -40,6 +49,44 @@ describe("ProfilePage", () => {
     const twoFactor = screen.getByRole("region", { name: "Xác thực 2 bước (2FA)" });
     expect(within(twoFactor).getByRole("status")).toHaveTextContent("Đang bật");
     expect(within(twoFactor).getByRole("link", { name: "Quản lý 2FA" })).toBeInTheDocument();
+  });
+
+  it("saves the picked avatar at once and shows it in the header", async () => {
+    await openProfile();
+    const user = userEvent.setup();
+    const panel = screen.getByRole("region", { name: "Ảnh đại diện" });
+    const menu = screen.getByRole("button", { name: "Menu tài khoản" });
+    expect(within(panel).getByRole("button", { name: "Dùng chữ viết tắt" })).toHaveAttribute("aria-pressed", "true");
+    expect(menu).toHaveTextContent("TM");
+
+    await user.click(within(panel).getByRole("tab", { name: "Động vật" }));
+    await user.click(within(panel).getByRole("button", { name: "Cáo" }));
+    await waitFor(() => {
+      expect(within(panel).getByRole("button", { name: "Cáo" })).toHaveAttribute("aria-pressed", "true");
+    });
+    expect(menu.querySelector("img")).toHaveAttribute("src", expect.stringContaining("fox"));
+
+    await user.click(within(panel).getByRole("button", { name: "Dùng chữ viết tắt" }));
+    await waitFor(() => {
+      expect(menu).toHaveTextContent("TM");
+    });
+  });
+
+  it("opens on the theme of the current avatar", async () => {
+    setMockUser({ avatar: "sport-golf" });
+    await openProfile();
+    expect(screen.getByRole("tab", { name: "Thể thao" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "Golf" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("keeps the current avatar and reports the error when saving fails", async () => {
+    server.use(
+      http.put("*/api/v1/auth/avatar", () => HttpResponse.json({ code: "UNKNOWN", params: {} }, { status: 500 })),
+    );
+    await openProfile();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Cà phê" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cà phê" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("validates the password form before calling the API", async () => {
