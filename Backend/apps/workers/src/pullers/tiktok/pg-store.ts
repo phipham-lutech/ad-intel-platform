@@ -47,7 +47,11 @@ WHERE a.platform_code = $1 AND a.external_id = $2`;
 
 const MARK_CREDENTIAL_ERROR_SQL = `
 UPDATE credentials
-SET status = 'error', meta = meta || jsonb_build_object('last_error_code', $2::text)
+SET status = 'error',
+    meta = meta || jsonb_build_object(
+      'last_error_code', $2::text,
+      'last_error', jsonb_build_object(
+        'at', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'code', $2::text))
 WHERE id = $1::uuid AND status = 'active'`;
 
 // The job names the Ad Account by its advertiser id; the watermark is keyed on the ad_accounts uuid. A watermark that

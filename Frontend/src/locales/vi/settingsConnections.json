@@ -35,8 +35,16 @@
       "error": "Lỗi",
       "disabled": "Đã tắt"
     },
+    "errorSince": "từ {{time}}",
     "errorCode": "Mã lỗi nền tảng: {{code}}",
     "reasons": {
+      "SECRET_UNREADABLE": "Không giải mã được secret đã lưu: CREDENTIAL_ENCRYPTION_KEY của API và worker khác nhau, hoặc đã bị đổi. Đặt lại đúng key thì trạng thái tự về hoạt động trong khoảng 5 phút; nếu không còn key cũ, thay secret mới.",
+      "META_190": "Meta từ chối access token: token sai, hết hạn hoặc đã bị thu hồi. Tạo token System User mới rồi thay secret.",
+      "META_102": "Phiên của access token Meta không còn hiệu lực. Tạo token System User mới rồi thay secret.",
+      "META_100": "Meta từ chối yêu cầu, thường do App secret không khớp với app của token. Kiểm tra App ID và App secret rồi thay secret.",
+      "GOOGLE_TOKEN_REJECTED": "Google Ads từ chối phiên truy cập của service account. Kiểm tra khoá và quyền của service account trên MCC rồi thay secret.",
+      "TIKTOK_TOKEN_INVALID": "Access token TikTok sai, hết hạn hoặc đã bị thu hồi. Uỷ quyền lại app rồi thay secret.",
+      "UNAUTHORIZED": "Ads Management từ chối API key. Kiểm tra key còn hiệu lực rồi thay secret; hệ thống vẫn tự thử lại mỗi 15 phút.",
       "GOOGLE_KEY_INVALID": "Tệp khoá service account không đúng định dạng. Dán lại nguyên tệp JSON tải từ Google Cloud (cần có client_email và private_key).",
       "GOOGLE_KEY_REJECTED": "Google từ chối cấp quyền bằng khoá service account này. Khoá có thể đã bị xoá hoặc vô hiệu; tạo khoá mới rồi dán lại.",
       "GOOGLE_MCC_NOT_ACCESSIBLE": "Service account không thấy MCC này, kể cả qua các MCC nó được thêm trực tiếp. Kiểm tra MCC ID, thêm email service account vào MCC (hoặc MCC cha), và chắc chắn Google Ads API đã bật, developer token hợp lệ.",

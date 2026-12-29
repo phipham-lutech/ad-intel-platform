@@ -106,6 +106,7 @@ describe("PgTiktokStore", () => {
     await new PgTiktokStore(sql, cipher).markError("cred-1", "TIKTOK_TOKEN_REJECTED");
     expect(calls[0]?.text).toMatch(/SET status = 'error'/);
     expect(calls[0]?.text).toMatch(/AND status = 'active'/);
+    expect(calls[0]?.text).toMatch(/'last_error', jsonb_build_object\(\s*'at'/);
     expect(calls[0]?.values).toEqual(["cred-1", "TIKTOK_TOKEN_REJECTED"]);
   });
 

@@ -76,6 +76,7 @@ describe("SqlCredentialSource", () => {
     expect(await credentials.load("cred-1")).toEqual({
       status: "active",
       credential: { token: "tok_live", appId: "9900000001", appSecret: "app_secret_live" },
+      secretEnc: secret,
     });
   });
 
@@ -121,6 +122,7 @@ describe("SqlCredentialSource", () => {
     await credentials.markFailed("cred-1", {
       at,
       message: "Error validating access token",
+      secretEnc: "v1:refused",
       ref: { code: 190, subcode: 463, fbtraceId: "Abc", httpStatus: 400, kind: "AUTH" },
     });
     expect(calls[0]?.text).toMatch(/SET status = 'error'/);
@@ -137,6 +139,9 @@ describe("SqlCredentialSource", () => {
     });
     expect(calls[0]?.text).toMatch(/'last_error_code', \$3::text/);
     expect(calls[0]?.params[2]).toBe("META_190");
+    // A secret an admin entered after the pull started is not the one Meta refused.
+    expect(calls[0]?.text).toMatch(/secret_enc = \$4/);
+    expect(calls[0]?.params[3]).toBe("v1:refused");
   });
 
   it("names a failure without a Meta code by its kind", async () => {
@@ -144,6 +149,7 @@ describe("SqlCredentialSource", () => {
     await credentials.markFailed("cred-1", {
       at: new Date("2026-12-13T05:00:00.000Z"),
       message: "refused",
+      secretEnc: "v1:refused",
       ref: { code: null, subcode: null, fbtraceId: null, httpStatus: 401, kind: "AUTH" },
     });
     expect(calls[0]?.params[2]).toBe("META_AUTH");
@@ -157,6 +163,7 @@ describe("SqlCredentialSource", () => {
       "cred-1",
       JSON.stringify({ at: "2026-12-13T05:00:00.000Z", message: "cannot be decrypted" }),
       "SECRET_UNREADABLE",
+      null,
     ]);
   });
 });

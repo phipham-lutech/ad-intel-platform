@@ -10,7 +10,17 @@ const META_BODY = {
   label: "Meta system user",
   secret: { access_token: "EAAB-super-secret-token", app_id: "1234", app_secret: "app-secret-value" },
 };
-const VIEW_KEYS = ["created_at", "id", "kind", "label", "last_error_code", "provider", "rotated_at", "status"];
+const VIEW_KEYS = [
+  "created_at",
+  "id",
+  "kind",
+  "label",
+  "last_error_at",
+  "last_error_code",
+  "provider",
+  "rotated_at",
+  "status",
+];
 
 const UNKNOWN_ID = "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21";
 
@@ -184,9 +194,34 @@ describe("credentials", () => {
       expect(t.store.credentials.get(id)?.secretEnc).toBe(secretEnc);
 
       const stored = t.store.credentials.get(id);
-      if (stored) t.store.credentials.set(id, { ...stored, status: "error", lastErrorCode: "META_190" });
+      const lastErrorAt = new Date("2026-12-28T03:00:00.000Z");
+      if (stored) t.store.credentials.set(id, { ...stored, status: "error", lastErrorCode: "META_190", lastErrorAt });
+      const list = await t.request("GET", "/credentials", { headers: admin });
+      expect(list.body).toMatchObject({
+        items: [{ status: "error", last_error_code: "META_190", last_error_at: "2026-12-28T03:00:00.000Z" }],
+      });
       const on = await t.request("PATCH", `/credentials/${id}`, { headers: admin, payload: { status: "active" } });
-      expect(on.body).toMatchObject({ status: "active", last_error_code: null });
+      expect(on.body).toMatchObject({ status: "active", last_error_code: null, last_error_at: null });
+    });
+
+    it("refuses to turn on a credential whose stored secret cannot be decrypted, and leaves it as it was", async () => {
+      const id = await connect();
+      const stored = t.store.credentials.get(id);
+      const broken = { status: "error", lastErrorCode: "SECRET_UNREADABLE", secretEnc: "v1:bm90:dGhl:a2V5" } as const;
+      if (stored) t.store.credentials.set(id, { ...stored, ...broken });
+
+      const on = await t.request("PATCH", `/credentials/${id}`, { headers: admin, payload: { status: "active" } });
+
+      expect(on).toEqual({
+        status: 422,
+        body: {
+          code: "CREDENTIAL_INVALID",
+          params: { platform: "meta", platform_error_code: "SECRET_UNREADABLE" },
+        },
+      });
+      expect(t.store.credentials.get(id)).toMatchObject(broken);
+      const off = await t.request("PATCH", `/credentials/${id}`, { headers: admin, payload: { status: "disabled" } });
+      expect(off.status).toBe(200);
     });
 
     it("needs no step-up, but needs connections.manage and a settable status", async () => {

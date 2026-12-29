@@ -32,6 +32,7 @@ const emptyPage = { items: [], next_cursor: null };
 const EMPTY_COUNTS = {
   gap: 0,
   anomaly: 0,
+  credential_error: 0,
   orphan_campaign: 0,
   untracked_account: 0,
   unmapped_campaign: 0,
@@ -176,6 +177,18 @@ describe("alert table", () => {
     expect(within(table).getAllByRole("button", { name: /Nhả lô/ })).toHaveLength(3);
     expect(within(table).getAllByText("Đang chạy bù")).toHaveLength(3);
     expect(within(table).getAllByRole("link", { name: "Xử lý trong Cài đặt" }).length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("names a broken credential first, says why, and links to the connections screen", async () => {
+    await mount();
+    await waitForRows();
+    expect(within(stripCell("credential_error")).getByText("1")).toBeInTheDocument();
+    const first = within(alertsTable()).getAllByRole("row")[1];
+    if (first === undefined) throw new Error("no alert row");
+    expect(within(first).getByText("Credential lỗi")).toBeInTheDocument();
+    expect(within(first).getByText("Google Ads MCC")).toBeInTheDocument();
+    expect(within(first).getByText(/Không giải mã được secret đã lưu/)).toBeInTheDocument();
+    expect(within(first).getByRole("link", { name: "Mở Kết nối" })).toHaveAttribute("href", "/settings/connections");
   });
 
   it("releases an Anomaly Hold after confirmation and refreshes the list", async () => {

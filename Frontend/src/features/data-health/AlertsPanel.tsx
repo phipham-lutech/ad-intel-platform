@@ -11,6 +11,7 @@ import { formatInteger } from "../../components/format";
 import { Panel } from "../../components/Panel";
 import { TabPanel, Tabs } from "../../components/Tabs";
 import { useToast } from "../../components/Toast";
+import { credentialReason } from "../settings/connections/credentialReason";
 
 import { useReleaseHold } from "./api";
 import { anomalyBlockingEnabled } from "./flags";
@@ -42,7 +43,7 @@ const toAlertSort = (sort: DataTableSort | null): AlertSort | null => {
 
 function KindBadge({ kind }: { kind: AlertKind }) {
   const { t } = useTranslation("data-health");
-  const critical = kind === "anomaly";
+  const critical = kind === "anomaly" || kind === "credential_error";
   return (
     <span
       className={cn(
@@ -77,6 +78,13 @@ function DetailCell({ row }: { row: AlertRow }) {
         <span className="num text-foreground-muted">
           {`· ${synced === null ? t("detail.neverSynced") : t("detail.lastSynced", { time: formatDateTime(synced) })}`}
         </span>
+      </span>
+    );
+  }
+  if (detail.type === "credential") {
+    return (
+      <span className="block w-72 py-1.5 text-label whitespace-normal xl:w-96">
+        {credentialReason(t, detail.code) ?? t("detail.credential", { code: detail.code })}
       </span>
     );
   }
@@ -214,6 +222,13 @@ export function AlertsPanel({
         }
         if (action === "autoRetry") {
           return <span className="text-label text-foreground-muted">{t("action.autoRetry")}</span>;
+        }
+        if (action === "openConnections") {
+          return (
+            <Link to="/settings/connections" className={LINK_CLASS}>
+              {t("action.openConnections")}
+            </Link>
+          );
         }
         return (
           <Link to="/settings" className={LINK_CLASS}>

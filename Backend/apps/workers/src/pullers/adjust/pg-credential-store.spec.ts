@@ -12,7 +12,10 @@ function poolReturning(rows: unknown[]): { pool: Pick<Pool, "query">; calls: () 
   };
 }
 
-const decrypt = (stored: string): string => stored.replace(/^enc:/, "");
+const decrypt = (stored: string): string => {
+  if (!stored.startsWith("enc:")) throw new Error("bad tag");
+  return stored.slice(4);
+};
 
 describe("PgAdjustCredentialStore", () => {
   it("reads the api token of the newest active Adjust credential", async () => {
@@ -28,13 +31,22 @@ describe("PgAdjustCredentialStore", () => {
     expect(await new PgAdjustCredentialStore(poolReturning([]).pool, decrypt).activeToken()).toBeNull();
   });
 
-  it("answers null when the stored secret holds no api token, without echoing the secret", async () => {
-    const store = new PgAdjustCredentialStore(
-      poolReturning([{ id: CREDENTIAL_ID, secret_enc: 'enc:{"other":"x"}' }]).pool,
-      decrypt,
-    );
+  it.each([
+    ["holds no api token", 'enc:{"other":"x"}'],
+    ["cannot be decrypted", "foreign:x"],
+  ])("answers null and marks the credential when its secret %s", async (_name, secret_enc) => {
+    const { pool, calls } = poolReturning([{ id: CREDENTIAL_ID, secret_enc }]);
+    const store = new PgAdjustCredentialStore(pool, decrypt, () => new Date("2026-12-14T10:00:00.000Z"));
 
     expect(await store.activeToken()).toBeNull();
+    const [sql, params] = calls()[1] ?? [];
+    expect(String(sql)).toMatch(/SET status = 'error'/);
+    expect(params).toEqual([
+      CREDENTIAL_ID,
+      JSON.stringify({ at: "2026-12-14T10:00:00.000Z", code: "SECRET_UNREADABLE" }),
+      "SECRET_UNREADABLE",
+      secret_enc,
+    ]);
   });
 
   it("marks the credential it served as error when Adjust rejects the token", async () => {
@@ -51,7 +63,9 @@ describe("PgAdjustCredentialStore", () => {
       CREDENTIAL_ID,
       JSON.stringify({ at: "2026-12-14T10:00:00.000Z", code: "ADJUST_TOKEN_REJECTED" }),
       "ADJUST_TOKEN_REJECTED",
+      'enc:{"api_token":"tok-1"}',
     ]);
+    expect(String(sql)).toMatch(/secret_enc = \$4/);
   });
 
   it("marks nothing when it never served a credential", async () => {

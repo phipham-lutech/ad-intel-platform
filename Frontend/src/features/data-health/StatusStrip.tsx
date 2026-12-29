@@ -11,6 +11,8 @@ import { STRIP_KINDS } from "./model";
 
 import type { AlertKind } from "./model";
 
+const CELL_CLASS = "min-w-0 shadow-[1px_0_0_0_var(--border),0_1px_0_0_var(--border)]";
+
 interface StatusStripProps {
   counts: Record<AlertKind, number> | null;
   loading: boolean;
@@ -64,7 +66,7 @@ export function StatusStrip({
       aria-busy={loading || undefined}
       className="overflow-hidden rounded-panel border border-border bg-surface"
     >
-      <ul className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <ul className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {STRIP_KINDS.map((kind) => {
           const count = counts?.[kind] ?? 0;
           const attention = count > 0;
@@ -75,11 +77,7 @@ export function StatusStrip({
             : formatInteger(count);
           const label = t(`kind.${kind}`);
           return (
-            <li
-              key={kind}
-              data-testid={`health-${kind}`}
-              className="min-w-0 shadow-[1px_0_0_0_var(--border),0_1px_0_0_var(--border)]"
-            >
+            <li key={kind} data-testid={`health-${kind}`} className={CELL_CLASS}>
               <div className="flex items-center gap-1 px-4 pt-3.5 text-label text-foreground-muted">
                 {label}
                 <Tooltip content={t(`strip.tip.${kind}`)}>
@@ -126,20 +124,18 @@ export function StatusStrip({
             </li>
           );
         })}
-        <li data-testid="health-suspect" className="block px-4 pt-1 pb-3.5">
-          <span className="num block text-left text-kpi">
+        <li data-testid="health-suspect" className={cn(CELL_CLASS, "px-4 pt-3.5 pb-3.5")}>
+          <span className="block text-label text-foreground-muted">{t("strip.suspectHours")}</span>
+          <span className="num mt-1 block text-left text-kpi">
             {reconciliation === undefined ? "—" : String(reconciliation.suspectHours)}
           </span>
-          <span className="mt-0.5 block text-caption font-normal text-foreground-muted">{t("strip.suspectHours")}</span>
         </li>
-        <li data-testid="health-reconcile" className="block px-4 pt-1 pb-3.5">
-          <span className="num block text-left text-kpi">
+        <li data-testid="health-reconcile" className={cn(CELL_CLASS, "px-4 pt-3.5 pb-3.5")}>
+          <span className="block text-label text-foreground-muted">{t("strip.lastReconcile")}</span>
+          <span className="num mt-1 block text-left text-kpi">
             {reconciliation?.lastRunAt == null
               ? t("strip.neverRun")
               : (formatClock(reconciliation.lastRunAt) ?? t("strip.neverRun"))}
-          </span>
-          <span className="mt-0.5 block text-caption font-normal text-foreground-muted">
-            {t("strip.lastReconcile")}
           </span>
           {failedAt === null ? null : (
             <FailedRunLine label={t("strip.reconcileFailed", { time: failedAt })} error={reconciliation?.lastError} />

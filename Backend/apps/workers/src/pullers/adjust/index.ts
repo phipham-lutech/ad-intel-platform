@@ -5,7 +5,7 @@ export { BullBatchEnqueuer, BullPullEnqueuer } from "./bull-enqueuers";
 export { addDays, dateRange, reportingDay, reportingQuarterBucket } from "./dates";
 export { PgAdjustAppDirectory } from "./pg-app-directory";
 export { PgAdjustCountryCoverage } from "./pg-country-coverage";
-export { PgAdjustCredentialStore } from "./pg-credential-store";
+export { openAdjustToken, PgAdjustCredentialStore } from "./pg-credential-store";
 export { PgAdjustTokenStore } from "./pg-token-store";
 export {
   COHORT_BATCH_JOB_NAME,

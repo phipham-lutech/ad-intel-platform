@@ -1,12 +1,12 @@
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { ApiError } from "../../../app/api";
 import { Button } from "../../../components/Button";
 import { Drawer } from "../../../components/Drawer";
 import { useToast } from "../../../components/Toast";
 
 import { useSaveCredential } from "./api";
+import { credentialReason, platformCode } from "./credentialReason";
 import { buildSecret, kindsFor, PROVIDER_SPECS, serverFieldError, specFor, validateSecret } from "./credentialSpecs";
 import { errorMessage, FormSelect, isCancelled, TextField } from "./form-kit";
 
@@ -22,12 +22,6 @@ interface CredentialDrawerProps {
 }
 
 const LLM_PROVIDERS: ReadonlySet<CredentialProvider> = new Set(["gemini", "openai", "anthropic"]);
-
-const platformCode = (error: unknown): string | null => {
-  if (!(error instanceof ApiError)) return null;
-  const code = error.params["platform_error_code"];
-  return typeof code === "string" || typeof code === "number" ? String(code) : null;
-};
 
 export function CredentialDrawer({ open, onOpenChange, existing, stepUp }: CredentialDrawerProps) {
   const { t } = useTranslation("settingsConnections");
@@ -73,7 +67,7 @@ export function CredentialDrawer({ open, onOpenChange, existing, stepUp }: Crede
   };
 
   const code = platformCode(submitError);
-  const reason = code ? t(`credentials.reasons.${code}`, { defaultValue: "" }) : "";
+  const reason = code ? credentialReason(t, code) : null;
   const rejectedField = serverFieldError(submitError);
   const rejected = t("form.errors.rejected");
 

@@ -201,6 +201,7 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
         label: body.label,
         status: "active",
         last_error_code: null,
+        last_error_at: null,
         rotated_at: null,
         created_at: now().toISOString(),
       };
@@ -224,6 +225,7 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
         label: body.label,
         status: "active",
         last_error_code: null,
+        last_error_at: null,
         rotated_at: now().toISOString(),
       };
       credentials[index] = next;
@@ -239,6 +241,7 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
         ...current,
         status: body.status,
         last_error_code: body.status === "active" ? null : current.last_error_code,
+        last_error_at: body.status === "active" ? null : current.last_error_at,
       };
       credentials[index] = next;
       return HttpResponse.json(next);

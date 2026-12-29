@@ -3505,6 +3505,7 @@ paths:
                     label: Meta system user
                     status: active
                     last_error_code: null
+                    last_error_at: null
                     rotated_at: null
                     created_at: 2026-12-13T09:15:00+07:00
         default:
@@ -3545,6 +3546,7 @@ paths:
                 label: Meta system user
                 status: active
                 last_error_code: null
+                last_error_at: null
                 rotated_at: null
                 created_at: 2026-12-13T09:15:00+07:00
         default:
@@ -3593,6 +3595,7 @@ paths:
                 label: Meta system user
                 status: active
                 last_error_code: null
+                last_error_at: null
                 rotated_at: null
                 created_at: 2026-12-13T09:15:00+07:00
         default:
@@ -3640,6 +3643,7 @@ paths:
                 label: Meta system user
                 status: active
                 last_error_code: null
+                last_error_at: null
                 rotated_at: null
                 created_at: 2026-12-13T09:15:00+07:00
         default:
@@ -4080,6 +4084,7 @@ paths:
                   enrichment_down: 0
                   fx_provisional: 0
                   app_mapping_conflict: 0
+                  credential_error: 0
         default:
           description: "Error: { code, params }"
           content:
@@ -7737,6 +7742,12 @@ components:
             - "null"
           example: null
           description: Platform error code when status=error
+        last_error_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
         rotated_at:
           type:
             - string
@@ -7754,6 +7765,7 @@ components:
         - label
         - status
         - last_error_code
+        - last_error_at
         - rotated_at
         - created_at
     CredentialInput:
@@ -8126,6 +8138,7 @@ components:
         - enrichment_down
         - fx_provisional
         - app_mapping_conflict
+        - credential_error
     DataHealthAlertPage:
       type: object
       properties:
@@ -8188,6 +8201,10 @@ components:
           type: number
           minimum: 0
           example: 0
+        credential_error:
+          type: number
+          minimum: 0
+          example: 0
       required:
         - gap
         - anomaly
@@ -8197,6 +8214,7 @@ components:
         - enrichment_down
         - fx_provisional
         - app_mapping_conflict
+        - credential_error
     ErrorResponse:
       type: object
       properties:

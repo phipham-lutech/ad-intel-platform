@@ -119,6 +119,8 @@ export const QUEUE_DEFINITIONS = [
     schedule: { type: "every", everyMs: 5 * MINUTE_MS, offsetMs: 4 * MINUTE_MS },
     priority: PRIORITY_CRITICAL,
   },
+  // Reads every stored credential secret and calls no platform, so it costs a few queries (see runCredentialCheck).
+  { name: "credential-check", schedule: { type: "every", everyMs: 5 * MINUTE_MS }, priority: PRIORITY_REGULAR },
   // Asks the platform of every credential in `error` whether it works again (see recoverCredentials). All Ad Accounts
   // of such a credential stand still, so it runs often; it costs one call per credential in error.
   {

@@ -72,11 +72,12 @@ const SECRET_UNREADABLE = "SECRET_UNREADABLE";
 
 // A failed credential keeps its row; the connections screen shows status error and last_error_code, and last_error
 // keeps the whole Meta error reference. The status guard makes the update safe to repeat and keeps an admin's disabled
-// credential disabled.
+// credential disabled. The secret Meta refused is compared when it is known, so a pull that started before an admin
+// entered a new secret cannot stop the new one.
 const CREDENTIAL_FAILED_SQL = `
 UPDATE credentials
 SET status = 'error', meta = meta || jsonb_build_object('last_error', $2::jsonb, 'last_error_code', $3::text)
-WHERE id = $1 AND platform_code = 'meta' AND status = 'active'`;
+WHERE id = $1 AND platform_code = 'meta' AND status = 'active' AND ($4::text IS NULL OR secret_enc = $4)`;
 
 const credentialRowSchema = z.object({
   status: z.enum(["active", "error", "disabled"]),
@@ -132,7 +133,11 @@ export class SqlCredentialSource implements MetaCredentialSource {
     if (parsed.status !== "active") {
       return { status: "unusable", reason: parsed.status };
     }
-    return { status: "active", credential: openMetaSecret(this.decrypt, parsed.secret_enc, parsed.meta) };
+    return {
+      status: "active",
+      credential: openMetaSecret(this.decrypt, parsed.secret_enc, parsed.meta),
+      secretEnc: parsed.secret_enc,
+    };
   }
 
   async markFailed(credentialId: string, failure: CredentialFailure): Promise<void> {
@@ -147,12 +152,17 @@ export class SqlCredentialSource implements MetaCredentialSource {
     };
     // An error without a Meta code (one the client built itself) is named by its kind.
     const errorCode = `META_${String(failure.ref.code ?? failure.ref.kind)}`;
-    await this.executor.query(CREDENTIAL_FAILED_SQL, [credentialId, JSON.stringify(lastError), errorCode]);
+    await this.executor.query(CREDENTIAL_FAILED_SQL, [
+      credentialId,
+      JSON.stringify(lastError),
+      errorCode,
+      failure.secretEnc,
+    ]);
   }
 
   async markUnreadable(credentialId: string, at: Date, message: string): Promise<void> {
     const lastError = JSON.stringify({ at: at.toISOString(), message });
-    await this.executor.query(CREDENTIAL_FAILED_SQL, [credentialId, lastError, SECRET_UNREADABLE]);
+    await this.executor.query(CREDENTIAL_FAILED_SQL, [credentialId, lastError, SECRET_UNREADABLE, null]);
   }
 }
 

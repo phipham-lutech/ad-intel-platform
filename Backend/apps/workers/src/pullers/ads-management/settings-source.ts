@@ -8,17 +8,53 @@ import type { SqlExecutor, SyncLogger } from "./ports";
 // Settings takes effect without a restart. null means the connection is off.
 export interface AdsManagementSettingsSource {
   current(): Promise<AdsManagementSettings | null>;
+  // What Ads Management said about the connection current() gave last.
+  rejected(code: string): Promise<void>;
+  accepted(): Promise<void>;
 }
 
 export const ADS_MANAGEMENT_CREDENTIAL_SQL = `
-SELECT secret_enc, status
+SELECT id::text AS id, secret_enc, status
   FROM credentials
  WHERE platform_code = 'ads_management'
- ORDER BY (status = 'active') DESC, COALESCE(rotated_at, created_at) DESC
+ ORDER BY (status = 'active') DESC, (status = 'error') DESC, COALESCE(rotated_at, created_at) DESC
  LIMIT 1`;
+
+const REJECTED_SQL = `
+UPDATE credentials
+   SET status = 'error',
+       meta = meta || jsonb_build_object('last_error', $2::jsonb, 'last_error_code', $3::text)
+ WHERE id = $1::uuid AND platform_code = 'ads_management' AND status = 'active' AND secret_enc = $4`;
+
+const ACCEPTED_SQL = `
+UPDATE credentials
+   SET status = 'active', meta = meta - 'last_error' - 'last_error_code'
+ WHERE id = $1::uuid AND platform_code = 'ads_management' AND status = 'error' AND secret_enc = $2`;
 
 // The secret the api stores for provider ads_management, kind api_key (connections.schemas.ts).
 const secretSchema = z.object({ base_url: z.url({ protocol: /^https?$/u }), api_key: z.string().min(1) });
+
+const credentialRowSchema = z.object({ id: z.string(), secret_enc: z.string(), status: z.string() });
+
+// The connection inside a stored secret, or null when it cannot be read; neither the text nor a parse issue leaves this
+// function.
+export function openAdsManagementSecret(
+  decrypt: (stored: string) => string,
+  stored: string,
+): z.output<typeof secretSchema> | null {
+  try {
+    const parsed = secretSchema.safeParse(JSON.parse(decrypt(stored)));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+interface ServedCredential {
+  id: string;
+  secretEnc: string;
+  status: string;
+}
 
 type Source = Record<string, string | undefined>;
 
@@ -46,17 +82,21 @@ export function envAdsManagementSettings(
 
 // The active ads_management credential from the encrypted credentials table, newest first. The env connection is used
 // only while Settings holds none: one that is there but turned off means off, not "use the env". A secret that cannot
-// be decrypted or read counts as no credential; neither its text nor a parse issue is logged.
+// be decrypted or read counts as no credential.
+// A credential Ads Management refused shows status error but is still tried on every tick: one call each 15 minutes,
+// and the first answer turns it active again without an admin.
 export class PgAdsManagementSettingsSource implements AdsManagementSettingsSource {
   private readonly tuning;
   private readonly fallback;
   private warnedUnreadable = false;
+  private served: ServedCredential | null = null;
 
   constructor(
     private readonly sql: SqlExecutor,
     private readonly decrypt: (stored: string) => string,
     source: Source,
     private readonly logger: Pick<SyncLogger, "warn">,
+    private readonly now: () => Date = () => new Date(),
   ) {
     this.tuning = loadAdsManagementTuning(source);
     this.fallback = envAdsManagementSettings(source, logger);
@@ -65,28 +105,32 @@ export class PgAdsManagementSettingsSource implements AdsManagementSettingsSourc
   async current(): Promise<AdsManagementSettings | null> {
     const result = await this.sql.query(ADS_MANAGEMENT_CREDENTIAL_SQL, []);
     const row = result.rows[0];
-    if (row !== undefined && row.status !== "active") return null;
-    const stored = row?.secret_enc;
-    if (typeof stored === "string") {
-      const secret = this.open(stored);
+    this.served = null;
+    if (row?.status === "disabled") return null;
+    if (row !== undefined) {
+      const { id, secret_enc: stored, status } = credentialRowSchema.parse(row);
+      const secret = openAdsManagementSecret(this.decrypt, stored);
       if (secret !== null) {
         this.warnedUnreadable = false;
+        this.served = { id, secretEnc: stored, status };
         return { ...this.tuning, baseUrl: secret.base_url, apiKey: secret.api_key };
       }
       if (!this.warnedUnreadable) {
-        this.logger.warn("enrichment-sync: the active ads_management credential cannot be read and is ignored");
+        this.logger.warn("enrichment-sync: the ads_management credential cannot be read and is ignored");
         this.warnedUnreadable = true;
       }
     }
     return this.fallback;
   }
 
-  private open(stored: string): z.output<typeof secretSchema> | null {
-    try {
-      const parsed = secretSchema.safeParse(JSON.parse(this.decrypt(stored)));
-      return parsed.success ? parsed.data : null;
-    } catch {
-      return null;
-    }
+  async rejected(code: string): Promise<void> {
+    if (this.served === null) return;
+    const lastError = JSON.stringify({ at: this.now().toISOString(), code });
+    await this.sql.query(REJECTED_SQL, [this.served.id, lastError, code, this.served.secretEnc]);
+  }
+
+  async accepted(): Promise<void> {
+    if (this.served?.status !== "error") return;
+    await this.sql.query(ACCEPTED_SQL, [this.served.id, this.served.secretEnc]);
   }
 }
