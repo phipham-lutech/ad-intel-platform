@@ -2,12 +2,9 @@
   "title": "Sức khỏe dữ liệu",
   "window": "Cảnh báo đang mở · Gap trong 7 ngày",
   "strip": {
-    "label": "Trạng thái dữ liệu",
-    "ok": "Ổn",
     "attention": "Cần xử lý",
-    "enrichmentOk": "OK",
     "enrichmentDown": "Down",
-    "filter": "Lọc cảnh báo {{kind}}: {{value}}",
+    "filter": "Xem cảnh báo {{kind}}: {{value}}",
     "tip": {
       "credential_error": "Credential bị nền tảng từ chối hoặc không giải mã được; Ad Account dùng nó ngừng cập nhật",
       "gap": "Giờ thiếu cost, hoặc danh sách Campaign/Ad chưa đồng bộ; đang chờ hoặc đang chạy bù",
@@ -15,12 +12,18 @@
       "orphan_campaign": "Có Install trên Adjust nhưng không khớp Campaign đang theo dõi",
       "untracked_account": "Ad Account có Spend nhưng chưa được theo dõi",
       "fx_provisional": "Ngày dùng tỷ giá tạm, sẽ tự tính lại khi có tỷ giá chính thức",
-      "enrichment_down": "Nguồn đặc điểm Creative từ Ads Management không phản hồi"
+      "enrichment_down": "Nguồn đặc điểm Creative từ Ads Management không phản hồi",
+      "unmapped_campaign": "Campaign chưa gắn App nên Spend chưa được tính vào số liệu theo App và Cost Export",
+      "app_mapping_conflict": "App gán tay của Campaign khác App mà Ad Platform trả về; hệ thống đang giữ App gán tay"
     },
     "suspectHours": "Giờ đang suspect",
     "lastReconcile": "Đối soát lần cuối",
     "neverRun": "Chưa chạy",
-    "reconcileFailed": "Lần chạy gần nhất lỗi lúc {{time}}"
+    "reconcileFailed": "Lần chạy gần nhất lỗi lúc {{time}}",
+    "okTitle": "Đang ổn",
+    "total": "{{value}} cảnh báo",
+    "clear": "Không có mục nào cần xử lý",
+    "show": "Xem cảnh báo"
   },
   "kind": {
     "credential_error": "Credential lỗi",
@@ -90,7 +93,7 @@
     "ANOMALY_HOLD_ALREADY_RELEASED": "lô đã được nhả trước đó"
   },
   "heatmap": {
-    "title": "Watermark theo giờ",
+    "title": "Dữ liệu về trong 48 giờ",
     "caption": "Trạng thái Watermark 48 giờ gần nhất của Ad Account còn giờ cần chú ý",
     "account": "Ad Account",
     "legendLabel": "Chú giải trạng thái Watermark",
@@ -121,7 +124,6 @@
     "title": "Ad Account đang trễ hoặc còn gap",
     "caption": "Ad Account đồng bộ trễ hoặc còn giờ chưa có dữ liệu trong 7 ngày gần nhất",
     "loading": "Đang tải tiến độ đồng bộ…",
-    "retry": "Thử lại",
     "emptyTitle": "Chưa có Ad Account được theo dõi",
     "emptyDescription": "Kết nối và bật theo dõi Ad Account để xem tiến độ đồng bộ",
     "summary": {

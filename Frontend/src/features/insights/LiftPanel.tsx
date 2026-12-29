@@ -52,7 +52,6 @@ export function LiftPanel({ filters }: { filters: FilterState }) {
     <Panel
       id="lift"
       title={t("lift.title")}
-      bodyClassName="p-0"
       actions={
         <>
           <SelectField
@@ -74,7 +73,7 @@ export function LiftPanel({ filters }: { filters: FilterState }) {
         </>
       }
     >
-      <div className="flex flex-col gap-1 border-b border-border px-4 py-2.5 text-label font-normal text-foreground-muted">
+      <div className="mb-3 flex flex-col gap-1 text-label font-normal text-foreground-muted">
         <p>{t("lift.description")}</p>
         {basis === "platform_only" ? <p className="text-warning">{t("lift.basis.platformOnlyNote")}</p> : null}
       </div>
@@ -104,7 +103,7 @@ export function LiftPanel({ filters }: { filters: FilterState }) {
         }
         onRetry={() => void lift.refetch()}
       />
-      <p className="border-t border-border px-4 py-2.5 text-caption text-foreground-muted">{t("lift.ciLegend")}</p>
+      <p className="mt-3 text-caption text-foreground-muted">{t("lift.ciLegend")}</p>
     </Panel>
   );
 }

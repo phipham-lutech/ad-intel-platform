@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -15,7 +14,8 @@ import { credentialReason } from "../settings/connections/credentialReason";
 
 import { useReleaseHold } from "./api";
 import { anomalyBlockingEnabled } from "./flags";
-import { formatDateTime, KIND_ACTIONS, KIND_ORDER, sortAlertRows, toRatio } from "./model";
+import { KindActionLink } from "./KindActionLink";
+import { CRITICAL_KINDS, formatDateTime, KIND_ACTIONS, KIND_ORDER, sortAlertRows, toRatio } from "./model";
 
 import type { DataTableColumn, DataTableSort } from "../../components/DataTable";
 import type { ApiError } from "./api";
@@ -26,6 +26,7 @@ const ALL = "all";
 const SORT_COLUMNS: readonly AlertSort["columnId"][] = ["kind", "subject", "time"];
 
 interface AlertsPanelProps {
+  id: string;
   rows: readonly AlertRow[];
   counts: Record<AlertKind, number>;
   truncated: boolean;
@@ -43,7 +44,7 @@ const toAlertSort = (sort: DataTableSort | null): AlertSort | null => {
 
 function KindBadge({ kind }: { kind: AlertKind }) {
   const { t } = useTranslation("data-health");
-  const critical = kind === "anomaly" || kind === "credential_error";
+  const critical = CRITICAL_KINDS.has(kind);
   return (
     <span
       className={cn(
@@ -99,17 +100,8 @@ function DetailCell({ row }: { row: AlertRow }) {
   );
 }
 
-const TABS_CLASS = cn(
-  "[&_[role=tablist]]:max-w-full [&_[role=tablist]]:min-w-0 [&_[role=tablist]]:overflow-x-auto",
-  "[&_[role=tab]]:shrink-0 [&_[role=tab]]:whitespace-nowrap",
-);
-
-const LINK_CLASS = cn(
-  "inline-flex h-7 items-center rounded-control border border-border-strong bg-surface px-2.5 text-label",
-  "whitespace-nowrap text-foreground hover:border-foreground-subtle",
-);
-
 export function AlertsPanel({
+  id,
   rows,
   counts,
   truncated,
@@ -182,14 +174,17 @@ export function AlertsPanel({
     {
       id: "subject",
       header: t("alerts.columns.subject"),
+      grow: true,
       sortable: true,
       cell: (row) =>
         row.subject === null ? (
           <span className="text-foreground-subtle">—</span>
         ) : (
-          <span className="inline-flex items-baseline gap-1.5">
+          <span className="flex min-w-0 items-baseline gap-1.5">
             {row.platform ? <span className="text-caption text-foreground-muted uppercase">{row.platform}</span> : null}
-            <span className="font-medium">{row.subject}</span>
+            <span className="truncate font-medium" title={row.subject}>
+              {row.subject}
+            </span>
           </span>
         ),
     },
@@ -209,8 +204,7 @@ export function AlertsPanel({
         if (action === "release" && row.holdId !== null && anomalyBlockingEnabled()) {
           return (
             <Button
-              variant="primary"
-              className="h-7 px-2.5 text-label"
+              size="sm"
               aria-label={t("action.releaseLabel", { subject: subjectOf(row), time: formatDateTime(row.time) })}
               onClick={() => {
                 setPending(row);
@@ -221,20 +215,9 @@ export function AlertsPanel({
           );
         }
         if (action === "autoRetry") {
-          return <span className="text-label text-foreground-muted">{t("action.autoRetry")}</span>;
+          return <span className="text-foreground-muted">{t("action.autoRetry")}</span>;
         }
-        if (action === "openConnections") {
-          return (
-            <Link to="/settings/connections" className={LINK_CLASS}>
-              {t("action.openConnections")}
-            </Link>
-          );
-        }
-        return (
-          <Link to="/settings" className={LINK_CLASS}>
-            {t("action.resolve")}
-          </Link>
-        );
+        return <KindActionLink kind={row.kind} />;
       },
     },
   ];
@@ -247,10 +230,9 @@ export function AlertsPanel({
       : t("alerts.emptyKind");
 
   return (
-    <Panel title={t("alerts.title")} bodyClassName="p-0">
+    <Panel id={id} title={t("alerts.title")} className="scroll-mt-24">
       <Tabs
         items={tabs}
-        className={TABS_CLASS}
         value={activeKind ?? ALL}
         onValueChange={(value) => {
           setPageIndex(0);
@@ -296,12 +278,12 @@ export function AlertsPanel({
             }
           />
           {partlyLoaded ? (
-            <p className="px-4 py-3 text-caption text-foreground-muted">
+            <p className="px-3 py-3 text-caption text-foreground-muted">
               {t("alerts.partlyLoaded", { loaded: formatInteger(visible.length), total: formatInteger(total) })}
             </p>
           ) : null}
           {status === "error" && errorCode ? (
-            <p className="px-4 pb-3 text-center">
+            <p className="px-3 pb-3 text-center">
               <code className="rounded-badge bg-surface-muted px-1.5 py-0.5 font-mono text-caption">{errorCode}</code>
             </p>
           ) : null}

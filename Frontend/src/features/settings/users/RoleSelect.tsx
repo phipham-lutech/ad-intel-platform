@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 
+import { useAccess } from "../../../app/permissions";
 import { LabelledSelect } from "../access/fields";
 
 import type { Schemas } from "../../../api/client";
@@ -12,14 +13,18 @@ interface RoleSelectProps {
   onChange: (roleIds: string[]) => void;
   disabled?: boolean | undefined;
   error?: string | undefined;
+  hint?: string | undefined;
 }
 
 // A User holds one Role. One who still has several shows them as they are until another choice replaces them.
-export function RoleSelect({ roles, value, onChange, disabled, error }: RoleSelectProps) {
+export function RoleSelect({ roles, value, onChange, disabled, error, hint }: RoleSelectProps) {
   const { t } = useTranslation("settingsAccess");
+  const access = useAccess();
   const current = value.join(SEPARATOR);
   const nameOf = (id: string): string => roles.find((role) => role.id === id)?.name ?? id;
-  const choices = roles.map((role) => ({ value: role.id, label: role.name }));
+  const choices = roles
+    .filter((role) => access.isSystemAdmin || role.level !== "system")
+    .map((role) => ({ value: role.id, label: role.name }));
   const options =
     value.length === 0
       ? [{ value: "", label: t("users.rolePlaceholder") }, ...choices]
@@ -36,6 +41,7 @@ export function RoleSelect({ roles, value, onChange, disabled, error }: RoleSele
       }}
       disabled={disabled}
       error={error}
+      hint={hint}
     />
   );
 }

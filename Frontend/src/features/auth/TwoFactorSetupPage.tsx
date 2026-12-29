@@ -113,9 +113,9 @@ function ScanStep({ setup, onVerified }: ScanStepProps) {
   return (
     <>
       <p className="text-body text-foreground-muted">{t("twoFactor.scan.body")}</p>
-      <div className="flex flex-col gap-1">
-        <span className="text-label">{t("twoFactor.scan.secret")}</span>
-        <code className="rounded-control border border-border bg-surface-muted px-3 py-2 font-mono text-body tracking-wider break-all">
+      <div className="flex flex-col gap-1.5">
+        <span className="text-table font-semibold">{t("twoFactor.scan.secret")}</span>
+        <code className="rounded-control bg-wash px-4 py-3 font-mono text-body tracking-wider break-all">
           {groupSecret(setup.secret)}
         </code>
         <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -286,7 +286,7 @@ export function TwoFactorSetupPage() {
   return (
     <AuthLayout title={t("twoFactor.title")} subtitle={t("twoFactor.pageSubtitle")} wide>
       {forced ? (
-        <div className="rounded-control border border-warning/30 bg-warning-soft px-3 py-2 text-table text-warning">
+        <div className="rounded-control bg-warning-soft px-3 py-2.5 text-table text-warning">
           {t("twoFactor.requiredBanner")}
         </div>
       ) : null}
@@ -300,7 +300,7 @@ export function TwoFactorSetupPage() {
             {t("twoFactor.backToApp")}
           </Link>
         )}
-        <Button variant="ghost" loading={pending} onClick={signOut}>
+        <Button variant="ghost" className="-mr-3.5" loading={pending} onClick={signOut}>
           {t("twoFactor.logout")}
         </Button>
       </div>

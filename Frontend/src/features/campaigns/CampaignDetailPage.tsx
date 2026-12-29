@@ -60,11 +60,11 @@ const buildKpis = (
 function DetailSkeleton() {
   const { t } = useTranslation("common");
   return (
-    <div role="status" aria-busy="true" className="flex flex-col gap-4">
+    <div role="status" aria-busy="true" className="flex flex-col gap-7">
       <span className="sr-only">{t("state.loading")}</span>
       <Skeleton className="h-12 w-1/2" />
       <Skeleton className="h-20 w-full" />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-7 lg:grid-cols-2">
         <Skeleton className="h-64" />
         <Skeleton className="h-64" />
       </div>
@@ -92,9 +92,9 @@ export function CampaignDetailPage() {
     if (query.isError) {
       const notFound = query.error instanceof ApiError && query.error.status === NOT_FOUND_STATUS;
       return (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-7">
           <div className="text-label font-normal text-foreground-muted">{back}</div>
-          <div className="rounded-panel border border-border bg-surface">
+          <div className="rounded-panel bg-wash">
             {notFound ? (
               <EmptyState title={t("detail.notFoundTitle")} description={t("detail.notFoundHint")} />
             ) : (
@@ -114,7 +114,7 @@ export function CampaignDetailPage() {
   const canRequest = me.data?.permissions.includes(REQUEST_PERMISSION) ?? false;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-7">
       <PageHeader
         title={campaign.name}
         breadcrumb={<span>{back}</span>}
@@ -131,15 +131,15 @@ export function CampaignDetailPage() {
         ].filter((item) => item !== null)}
       />
       <KpiStrip ariaLabel={t("detail.kpiGroup")} items={buildKpis(campaign, t, tc, tx)} />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-7 lg:grid-cols-2">
         <GatesPanel gates={campaign.evaluation?.gates ?? campaign.gates} />
         <ScorePanel evaluation={campaign.evaluation} />
       </div>
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="grid gap-7 lg:grid-cols-2">
         <CohortPanel curve={campaign.cohort_curve} />
         <RecommendationPanel campaign={campaign} canRequest={canRequest} />
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-7 lg:grid-cols-2">
         <VelocityPanel velocity={campaign.velocity} />
         <CreativesPanel creatives={campaign.creatives} />
       </div>

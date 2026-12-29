@@ -220,8 +220,8 @@ export function AttributePerformanceTab({ filters }: { filters: FilterState }) {
   };
 
   return (
-    <Panel id="attribute-performance" title={t("performance.title")} bodyClassName="p-0 @container">
-      <div className="flex flex-col gap-3 border-b border-border px-4 py-3">
+    <Panel id="attribute-performance" title={t("performance.title")} bodyClassName="@container">
+      <div className="mb-3 flex flex-col gap-3">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <p className="text-label font-normal text-foreground-muted">{t("performance.description")}</p>
           {data === undefined ? null : <ScopeSummary total={data.total} />}
@@ -234,7 +234,7 @@ export function AttributePerformanceTab({ filters }: { filters: FilterState }) {
         />
       </div>
       {status === "ready" && unknownShare > UNKNOWN_HEAVY_SHARE ? (
-        <div role="status" className="flex gap-2 border-b border-border bg-primary-soft px-4 py-2.5 text-label">
+        <div role="status" className="mb-3 flex gap-2 rounded-control bg-primary-soft px-3 py-2.5 text-label">
           <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
           <span className="flex flex-col gap-0.5">
             <span className="font-medium text-foreground">
@@ -260,6 +260,7 @@ export function AttributePerformanceTab({ filters }: { filters: FilterState }) {
         onSortChange={(next) => {
           setSort(next ?? defaultSortFor(attribute));
         }}
+        alwaysSorted
         onRowClick={openCreatives}
         isRowClickable={(row) => row.value !== UNKNOWN_VALUE && attribute !== HOOK_ATTRIBUTE}
         onRetry={() => {

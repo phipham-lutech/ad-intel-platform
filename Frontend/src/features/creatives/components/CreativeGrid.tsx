@@ -24,15 +24,18 @@ export function CreativeGrid({ rows, selectedIds, onToggle, onOpen, selectable }
   const { t } = useTranslation("creatives");
   const { t: tc } = useTranslation("components");
   return (
-    <ul aria-label={t("list.gridLabel")} className="grid grid-cols-2 gap-3 p-4 lg:grid-cols-4 2xl:grid-cols-6">
+    <ul
+      aria-label={t("list.gridLabel")}
+      className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5"
+    >
       {rows.map((row) => {
         const selected = selectedIds.has(row.id);
         return (
           <li
             key={row.id}
             className={cn(
-              "relative flex min-w-0 flex-col gap-2 rounded-panel border bg-surface p-2.5",
-              selected ? "border-primary bg-primary-soft" : "border-border hover:border-border-strong",
+              "relative flex min-w-0 flex-col gap-2.5 rounded-panel border bg-surface p-3",
+              selected ? "border-primary bg-primary-soft" : "border-border hover:border-border-hover",
             )}
           >
             <button
@@ -56,17 +59,17 @@ export function CreativeGrid({ rows, selectedIds, onToggle, onOpen, selectable }
                 onChange={() => {
                   onToggle(row);
                 }}
-                className="absolute top-4 left-4 size-4 accent-primary"
+                className="absolute top-5 left-5 size-4 accent-primary"
               />
             ) : null}
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex min-h-6 items-center">
               <CreativeLabel row={row} />
             </div>
             <div className="flex items-center justify-between gap-2 text-table">
-              <span className="num">{formatUsd(row.spend)}</span>
+              <span className="num font-semibold">{formatUsd(row.spend)}</span>
               <ScoreBar score={toScore(row.score)} />
             </div>
-            <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 text-caption">
+            <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-label font-normal">
               <dt className="text-foreground-muted">{t("columns.impressions")}</dt>
               <dd className="num">
                 <MetricText metric={row.impressions} format={fmt.integer} />

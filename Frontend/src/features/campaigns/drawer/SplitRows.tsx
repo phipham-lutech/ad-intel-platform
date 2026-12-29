@@ -6,7 +6,7 @@ import { STREAMS } from "./figures";
 
 import type { FigureColumn } from "./SortableFigureTable";
 
-const SUB_CELL = "h-8 border-b border-border bg-background px-2.5 text-label whitespace-nowrap";
+const SUB_CELL = "h-8 border-b border-border bg-wash px-2.5 text-label whitespace-nowrap";
 const STREAM_LABEL = { ad: "drawer.table.ads", iap: "drawer.table.iap", sub: "drawer.table.sub" } as const;
 
 export type SplitColumn<T> = FigureColumn<T> & { fullLabel: string };

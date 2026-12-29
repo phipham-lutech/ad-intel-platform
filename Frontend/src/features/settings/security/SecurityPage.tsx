@@ -1,22 +1,31 @@
-import { useState } from "react";
+import { Clock, Lock, LogIn, ShieldCheck, UserLock } from "lucide-react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../../../components/Button";
-import { Panel } from "../../../components/Panel";
-import { CheckboxField, TextField } from "../access/fields";
 import { useAccessActions, useRoles, useSecuritySettings } from "../access/queries";
 import { QueryBoundary } from "../access/QueryBoundary";
 import { useRunAction } from "../access/StepUp";
+import { SettingsPane, Switch } from "../connections/form-kit";
+
+import { NumberSetting } from "./NumberSetting";
+import { SettingRow } from "./SettingRow";
 
 import type { Schemas } from "../../../api/client";
+import type { LucideIcon } from "lucide-react";
 
 type Settings = Schemas["SecuritySettings"];
 type NumericKey = "session_idle_minutes" | "lockout_attempts" | "lockout_minutes";
 
-const NUMERIC_FIELDS: readonly { key: NumericKey; labelKey: string }[] = [
-  { key: "session_idle_minutes", labelKey: "security.sessionIdle" },
-  { key: "lockout_attempts", labelKey: "security.lockoutAttempts" },
-  { key: "lockout_minutes", labelKey: "security.lockoutMinutes" },
+const NUMERIC_FIELDS: readonly { key: NumericKey; labelKey: string; hintKey: string; icon: LucideIcon }[] = [
+  { key: "session_idle_minutes", labelKey: "security.sessionIdle", hintKey: "security.sessionIdleHint", icon: Clock },
+  {
+    key: "lockout_attempts",
+    labelKey: "security.lockoutAttempts",
+    hintKey: "security.lockoutAttemptsHint",
+    icon: LogIn,
+  },
+  { key: "lockout_minutes", labelKey: "security.lockoutMinutes", hintKey: "security.lockoutMinutesHint", icon: Lock },
 ];
 
 const parsePositive = (raw: string): number | null => {
@@ -29,6 +38,7 @@ function SecurityForm({ saved }: { saved: Settings }) {
   const { t } = useTranslation("settingsAccess");
   const actions = useAccessActions();
   const run = useRunAction();
+  const switchId = useId();
   const roles = useRoles();
   const [require2faAll, setRequire2faAll] = useState(saved.require_2fa_all);
   const [raw, setRaw] = useState<Record<NumericKey, string>>({
@@ -64,15 +74,38 @@ function SecurityForm({ saved }: { saved: Settings }) {
   };
 
   return (
-    <div className="flex max-w-xl flex-col gap-4">
-      <CheckboxField label={t("security.require2faAll")} checked={require2faAll} onChange={setRequire2faAll} />
-      <div className="grid gap-3.5 sm:grid-cols-3">
-        {NUMERIC_FIELDS.map(({ key, labelKey }) => (
-          <TextField
+    <div className="flex flex-col gap-4">
+      <ul className="divide-y divide-border">
+        <SettingRow
+          icon={ShieldCheck}
+          title={
+            <label htmlFor={switchId} className="cursor-pointer">
+              {t("security.require2faAll")}
+            </label>
+          }
+          hint={t("security.require2faAllHint")}
+          hintId={`${switchId}-hint`}
+        >
+          <Switch id={switchId} describedBy={`${switchId}-hint`} checked={require2faAll} onChange={setRequire2faAll} />
+        </SettingRow>
+        <SettingRow
+          icon={UserLock}
+          title={t("security.rolesRequire2fa")}
+          hint={
+            <QueryBoundary query={roles} rows={1}>
+              {(loaded) => {
+                const names = loaded.filter((role) => role.require_2fa).map((role) => role.name);
+                return names.length === 0 ? t("security.rolesNone") : names.join(", ");
+              }}
+            </QueryBoundary>
+          }
+        />
+        {NUMERIC_FIELDS.map(({ key, labelKey, hintKey, icon }) => (
+          <NumberSetting
             key={key}
+            icon={icon}
             label={t(labelKey)}
-            inputMode="numeric"
-            numeric
+            hint={t(hintKey)}
             value={raw[key]}
             onChange={(value) => {
               setRaw({ ...raw, [key]: value });
@@ -80,18 +113,10 @@ function SecurityForm({ saved }: { saved: Settings }) {
             error={parsed[key] === null ? t("security.fieldError") : undefined}
           />
         ))}
-      </div>
-      <div className="text-table text-foreground-muted">
-        <span className="text-label">{t("security.rolesRequire2fa")}: </span>
-        <QueryBoundary query={roles} rows={1}>
-          {(loaded) => {
-            const names = loaded.filter((role) => role.require_2fa).map((role) => role.name);
-            return names.length === 0 ? t("security.rolesNone") : names.join(", ");
-          }}
-        </QueryBoundary>
-      </div>
-      <div className="flex justify-end">
+      </ul>
+      <div className="flex justify-end border-t border-border pt-4">
         <Button
+          className="max-sm:w-full"
           loading={busy}
           disabled={!dirty || !valid}
           onClick={() => {
@@ -106,13 +131,12 @@ function SecurityForm({ saved }: { saved: Settings }) {
 }
 
 export function SecurityPage() {
-  const { t } = useTranslation("settingsAccess");
   const settings = useSecuritySettings();
   return (
-    <Panel title={t("security.title")}>
+    <SettingsPane section="security">
       <QueryBoundary query={settings} rows={3}>
         {(saved) => <SecurityForm saved={saved} />}
       </QueryBoundary>
-    </Panel>
+    </SettingsPane>
   );
 }

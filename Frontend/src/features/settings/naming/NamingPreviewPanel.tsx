@@ -80,7 +80,7 @@ export function NamingPreviewPanel({ versions, selectedId, onSelect }: NamingPre
                 <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-table">
                   {entries.map(([attribute, value]) => (
                     <div key={attribute} className="contents">
-                      <dt className="font-mono text-caption text-foreground-muted">{attribute}</dt>
+                      <dt className="font-mono text-label font-normal text-foreground-muted">{attribute}</dt>
                       <dd className="font-medium">{value}</dd>
                     </div>
                   ))}

@@ -52,7 +52,7 @@ export function VelocityPanel({ velocity, readingControl }: VelocityPanelProps) 
       actions={
         hasData ? (
           <Button
-            variant={open ? "secondary" : "primary"}
+            variant="secondary"
             aria-expanded={open}
             aria-controls={open ? readingId : undefined}
             onClick={toggle}

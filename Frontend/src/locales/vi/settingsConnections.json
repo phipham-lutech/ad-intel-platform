@@ -23,7 +23,6 @@
     "empty": "Chưa có credential nào",
     "emptyHint": "Thêm credential Meta, Google Ads, TikTok, Adjust hoặc Ads Management để bắt đầu. Key AI được quản lý ở mục Kho key AI.",
     "columns": {
-      "provider": "Nền tảng",
       "label": "Tên",
       "status": "Trạng thái",
       "rotatedAt": "Đổi secret lần cuối",
@@ -230,7 +229,6 @@
     "empty": "Kho key AI đang trống",
     "emptyHint": "Thêm key Gemini, OpenAI hoặc Claude (gateway) để các tác vụ AI chạy. Nhiều key cùng nhà cung cấp sẽ được dùng luân phiên.",
     "columns": {
-      "provider": "Nhà cung cấp",
       "label": "Tên · khoá · model",
       "status": "Trạng thái",
       "usage": "Hôm nay",

@@ -26,14 +26,32 @@ export const useUsers = (q: string, cursor: string | undefined): UseQueryResult<
 export const useUserLookup = (): UseQueryResult<Schemas["User"][], ApiError> =>
   useQuery<Schemas["User"][], ApiError>({
     queryKey: [ROOT_KEY, "user-lookup"],
-    queryFn: async () =>
-      unwrap(await accessClient().GET("/users", { params: { query: { limit: LOOKUP_LIMIT } } })).items,
+    queryFn: async () => {
+      const users: Schemas["User"][] = [];
+      let cursor: string | null = null;
+      do {
+        const query: { limit: number; cursor?: string } = {
+          limit: LOOKUP_LIMIT,
+          ...(cursor === null ? {} : { cursor }),
+        };
+        const page: Schemas["UserPage"] = unwrap(await accessClient().GET("/users", { params: { query } }));
+        users.push(...page.items);
+        cursor = page.next_cursor;
+      } while (cursor !== null);
+      return users;
+    },
   });
 
 export const useRoles = (): UseQueryResult<Schemas["Role"][], ApiError> =>
   useQuery<Schemas["Role"][], ApiError>({
     queryKey: [ROOT_KEY, "roles"],
     queryFn: async () => unwrap(await accessClient().GET("/roles")).items,
+  });
+
+export const useTeams = (): UseQueryResult<Schemas["Team"][], ApiError> =>
+  useQuery<Schemas["Team"][], ApiError>({
+    queryKey: [ROOT_KEY, "teams"],
+    queryFn: async () => unwrap(await accessClient().GET("/teams")).items,
   });
 
 export const usePermissionCatalog = (): UseQueryResult<Schemas["PermissionEntry"][], ApiError> =>
@@ -105,6 +123,9 @@ export interface AccessActions {
   createRole: (body: Schemas["RoleInput"]) => Promise<Schemas["Role"]>;
   updateRole: (id: string, body: Schemas["RoleInput"]) => Promise<Schemas["Role"]>;
   deleteRole: (id: string) => Promise<void>;
+  createTeam: (body: Schemas["TeamInput"]) => Promise<Schemas["Team"]>;
+  updateTeam: (id: string, body: Schemas["TeamInput"]) => Promise<Schemas["Team"]>;
+  deleteTeam: (id: string) => Promise<void>;
   updateSecurity: (body: Schemas["SecuritySettings"]) => Promise<Schemas["SecuritySettings"]>;
   createApiKey: (body: Schemas["ApiKeyCreate"]) => Promise<Schemas["ApiKeyCreated"]>;
   revokeApiKey: (id: string) => Promise<void>;
@@ -119,10 +140,10 @@ export const useAccessActions = (): AccessActions => {
     await refresh(...parts);
     return value;
   };
-  // A User or Role write can move any effective permission, the signed-in User's own included.
+  // A User, Role or Team write can move any effective permission, the signed-in User's own included.
   const refreshAccess = async (...parts: string[]): Promise<void> => {
     await Promise.all([
-      ...["users", "user-lookup", "roles", ...parts].map((part) => refresh(part)),
+      ...["users", "user-lookup", "roles", "teams", ...parts].map((part) => refresh(part)),
       queryClient.invalidateQueries({ queryKey: ["me"] }),
     ]);
   };
@@ -148,6 +169,13 @@ export const useAccessActions = (): AccessActions => {
       applied(unwrap(await client.PUT("/roles/{id}", { params: { path: { id } }, body }))),
     deleteRole: async (id) => {
       ensureOk(await client.DELETE("/roles/{id}", { params: { path: { id } } }));
+      await refreshAccess();
+    },
+    createTeam: async (body) => applied(unwrap(await client.POST("/teams", { body }))),
+    updateTeam: async (id, body) =>
+      applied(unwrap(await client.PUT("/teams/{id}", { params: { path: { id } }, body }))),
+    deleteTeam: async (id) => {
+      ensureOk(await client.DELETE("/teams/{id}", { params: { path: { id } } }));
       await refreshAccess();
     },
     updateSecurity: async (body) => settled(unwrap(await client.PUT("/settings/security", { body })), "security"),

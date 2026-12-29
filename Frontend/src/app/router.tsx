@@ -8,12 +8,10 @@ import {
 } from "@tanstack/react-router";
 
 import { filtersToSearch, parseFilters } from "../components/filters";
-import { isLabel } from "../components/LabelBadge";
 import { PROFILE_PATH } from "../features/account/paths";
 import { LOGIN_PATH, TWO_FACTOR_PATH } from "../features/auth/paths";
 import { CampaignDetailPage } from "../features/campaigns/CampaignDetailPage";
 import { CampaignsPage } from "../features/campaigns/CampaignsPage";
-import { isPageSize } from "../features/campaigns/useCampaignList";
 import { isKnownAttribute } from "../features/creatives/attributes";
 import { DEFAULT_INSIGHTS_TAB, parseInsightsTab } from "../features/insights/tabs";
 import { OverviewPage } from "../features/overview/OverviewPage";
@@ -22,10 +20,11 @@ import { createSettingsRoutes } from "../features/settings/routes";
 
 import { RootLayout } from "./RootLayout";
 import { RouteError } from "./RouteError";
+import { parseListSearch, parseRowId } from "./urlFilters";
 
 import type { FilterSearch } from "../components/filters";
-import type { Label } from "../components/LabelBadge";
 import type { InsightsTab } from "../features/insights/tabs";
+import type { ListSearch } from "./urlFilters";
 import type { RouterHistory } from "@tanstack/react-router";
 
 const FILTER_KEYS: (keyof FilterSearch)[] = ["app", "os", "platform", "range", "from", "to"];
@@ -37,14 +36,9 @@ const rootRoute = createRootRoute({
 });
 
 const overviewRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: OverviewPage });
-const CAMPAIGN_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
-const MAX_QUERY_LENGTH = 120;
 
-interface CampaignsSearch {
+interface CampaignsSearch extends ListSearch {
   campaign?: string | undefined;
-  label?: Label | undefined;
-  q?: string | undefined;
-  size?: number | undefined;
 }
 
 const campaignsRoute = createRoute({
@@ -52,14 +46,8 @@ const campaignsRoute = createRoute({
   path: "/campaigns",
   component: CampaignsPage,
   validateSearch: (search: Record<string, unknown>): CampaignsSearch => {
-    const { campaign, label, q } = search;
-    const size = Number(search["size"]);
-    return {
-      ...(typeof campaign === "string" && CAMPAIGN_ID_PATTERN.test(campaign) ? { campaign } : {}),
-      ...(isLabel(label) ? { label } : {}),
-      ...(typeof q === "string" && q.trim() !== "" ? { q: q.slice(0, MAX_QUERY_LENGTH) } : {}),
-      ...(isPageSize(size) ? { size } : {}),
-    };
+    const campaign = parseRowId(search["campaign"]);
+    return { ...(campaign === undefined ? {} : { campaign }), ...parseListSearch(search) };
   },
 });
 const campaignDetailRoute = createRoute({
@@ -82,24 +70,36 @@ const insightsRoute = createRoute({
   component: lazyRouteComponent(() => import("../features/insights/InsightsPage"), "InsightsPage"),
 });
 
-interface CreativesSearch {
+interface CreativesSearch extends ListSearch {
+  creative?: string | undefined;
   attribute?: string | undefined;
   attribute_value?: string | undefined;
+  view?: "grid" | undefined;
 }
 
 const MAX_ATTRIBUTE_VALUE_LENGTH = 64;
+
+const parseAttributeSearch = (search: Record<string, unknown>): CreativesSearch => {
+  const { attribute, attribute_value: value } = search;
+  if (typeof attribute !== "string" || !isKnownAttribute(attribute)) return {};
+  return {
+    attribute,
+    ...(typeof value === "string" && value.trim() !== ""
+      ? { attribute_value: value.slice(0, MAX_ATTRIBUTE_VALUE_LENGTH) }
+      : {}),
+  };
+};
 
 const creativesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/creatives",
   validateSearch: (search: Record<string, unknown>): CreativesSearch => {
-    const { attribute, attribute_value: value } = search;
-    if (typeof attribute !== "string" || !isKnownAttribute(attribute)) return {};
+    const creative = parseRowId(search["creative"]);
     return {
-      attribute,
-      ...(typeof value === "string" && value.trim() !== ""
-        ? { attribute_value: value.slice(0, MAX_ATTRIBUTE_VALUE_LENGTH) }
-        : {}),
+      ...(creative === undefined ? {} : { creative }),
+      ...parseListSearch(search),
+      ...parseAttributeSearch(search),
+      ...(search["view"] === "grid" ? { view: "grid" } : {}),
     };
   },
   component: lazyRouteComponent(() => import("../features/creatives/CreativesPage"), "CreativesPage"),

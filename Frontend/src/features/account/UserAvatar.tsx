@@ -1,6 +1,18 @@
 import { cn } from "../../components/cn";
 
-const SIZE = { sm: "size-7 text-caption", md: "size-9 text-label", lg: "size-14 text-section" } as const;
+const SIZE = {
+  sm: "size-7 rounded-badge text-caption",
+  md: "size-[34px] rounded-control text-table",
+  lg: "size-12 rounded-panel text-section",
+} as const;
+
+const TONES = ["bg-sun", "bg-mint", "bg-logo-light", "bg-pink", "bg-coral"] as const;
+
+const toneOf = (key: string): string => {
+  let hash = 0;
+  for (const char of key) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) >>> 0;
+  return TONES[hash % TONES.length] ?? TONES[0];
+};
 
 export const initialsOf = (name: string, email = ""): string => {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -22,7 +34,8 @@ export function UserAvatar({ name, email, size, className }: UserAvatarProps) {
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full bg-primary-soft font-semibold text-primary-soft-fg",
+        "inline-flex shrink-0 items-center justify-center font-bold text-foreground",
+        toneOf((email ?? name).toLowerCase()),
         SIZE[size],
         className,
       )}

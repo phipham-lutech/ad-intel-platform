@@ -1,64 +1,50 @@
-import { Fragment } from "react";
-
-import { MENU_TONE_CLASS, useActiveNav } from "./activeNav";
 import { cn } from "./cn";
 
-import type { MenuTone } from "./activeNav";
-import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-
-interface PageIdentity {
-  icon: LucideIcon;
-  tone: MenuTone;
-  context?: string | undefined;
-}
 
 interface PageHeaderProps {
   title: string;
   meta?: readonly ReactNode[] | undefined;
   breadcrumb?: ReactNode | undefined;
   actions?: ReactNode | undefined;
-  identity?: PageIdentity | undefined;
   className?: string | undefined;
 }
 
-export function PageHeader({ title, meta, breadcrumb, actions, identity, className }: PageHeaderProps) {
-  const activeNav = useActiveNav();
-  const resolved: PageIdentity | undefined =
-    identity ??
-    (activeNav && !breadcrumb
-      ? { icon: activeNav.icon, tone: activeNav.tone, context: activeNav.groupLabel }
-      : undefined);
-  const lineItems = [...(resolved?.context ? [resolved.context] : []), ...(meta ?? [])];
+// Every item carries the line on its left; the row starts one gap too far left, so the line of whichever item begins a
+// row is cut off.
+const META_ITEM = cn(
+  "relative inline-flex items-center gap-1.5 pl-3",
+  "before:absolute before:top-1/2 before:left-0 before:h-3 before:w-px before:-translate-y-1/2 before:bg-border-strong",
+);
+
+export function PageHeader({ title, meta = [], breadcrumb, actions, className }: PageHeaderProps) {
+  const items = meta.filter((item) => item !== null && item !== undefined && item !== false);
   return (
-    <div className={cn("flex flex-wrap items-end gap-3", className)}>
-      <div className="flex min-w-0 max-w-full items-center gap-3">
-        {resolved ? (
-          <span
-            aria-hidden="true"
-            className="flex size-10 shrink-0 items-center justify-center rounded-panel border border-border bg-surface"
-          >
-            <resolved.icon className={cn("size-5", MENU_TONE_CLASS[resolved.tone])} />
-          </span>
-        ) : null}
-        <div className="min-w-0">
-          {breadcrumb ? <div className="mb-1 text-label font-normal text-foreground-muted">{breadcrumb}</div> : null}
-          <h1 title={title} className="truncate text-page text-foreground">
-            {title}
-          </h1>
-          {lineItems.length > 0 ? (
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-label font-normal text-foreground-muted">
-              {lineItems.map((item, index) => (
-                <Fragment key={index}>
-                  {index > 0 ? <span aria-hidden="true">·</span> : null}
-                  <span className="inline-flex items-center gap-1.5">{item}</span>
-                </Fragment>
+    <div
+      className={cn(
+        "-mx-4 flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface px-4 py-3",
+        "lg:sticky lg:top-0 lg:z-20 lg:-mx-7 lg:min-h-[var(--header-height)] lg:px-7",
+        className,
+      )}
+    >
+      <div className="min-w-0 flex-1 basis-60">
+        {breadcrumb ? <div className="mb-0.5 text-label font-normal text-foreground-muted">{breadcrumb}</div> : null}
+        <h1 title={title} className="truncate text-page text-foreground max-lg:text-[20px] max-lg:leading-7">
+          {title}
+        </h1>
+        {items.length > 0 ? (
+          <div className="mt-1 overflow-x-clip text-table font-normal text-foreground-muted">
+            <div className="-ml-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+              {items.map((item, index) => (
+                <span key={index} data-meta="" className={META_ITEM}>
+                  {item}
+                </span>
               ))}
             </div>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
       </div>
-      {actions ? <div className="flex gap-2 sm:ml-auto">{actions}</div> : null}
+      {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
     </div>
   );
 }

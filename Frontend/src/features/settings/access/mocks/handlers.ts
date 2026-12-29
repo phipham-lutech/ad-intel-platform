@@ -8,10 +8,12 @@ import {
   seedAudit,
   seedRoles,
   seedSecurity,
+  seedTeams,
   seedUsers,
 } from "./seed";
 
 import type { Schemas } from "../../../../api/client";
+import type { MockTeam } from "./seed";
 import type { HttpHandler } from "msw";
 
 const STEP_UP_WINDOW_MS = 10 * 60_000;
@@ -22,6 +24,7 @@ const MAX_DELAY_MS = 3000;
 export interface AccessStore {
   users: Schemas["User"][];
   roles: Schemas["Role"][];
+  teams: MockTeam[];
   overrides: Map<string, Schemas["PermissionOverrides"]>;
   security: Schemas["SecuritySettings"];
   audit: Schemas["AuditEntry"][];
@@ -33,6 +36,7 @@ export interface AccessStore {
 export const createAccessStore = (): AccessStore => ({
   users: seedUsers(),
   roles: seedRoles(),
+  teams: seedTeams(),
   overrides: new Map(),
   security: seedSecurity(),
   audit: seedAudit(),
@@ -50,6 +54,47 @@ const withUserCounts = (store: AccessStore): Schemas["Role"][] =>
     user_count: store.users.filter((user) => user.role_ids.includes(role.id)).length,
   }));
 
+const levelOf = (store: AccessStore, user: Schemas["User"]): Schemas["RoleLevel"] =>
+  store.roles.find((role) => user.role_ids.includes(role.id))?.level ?? "member";
+
+const inTeam = (team: MockTeam, userId: string): boolean =>
+  team.leader_ids.includes(userId) || team.member_ids.includes(userId);
+
+const userBody = (store: AccessStore, user: Schemas["User"]): Schemas["User"] => ({
+  ...user,
+  role_level: levelOf(store, user),
+  teams: store.teams.filter((team) => inTeam(team, user.id)).map(({ id, name }) => ({ id, name })),
+});
+
+const teamBody = (store: AccessStore, team: MockTeam): Schemas["Team"] => {
+  const people = (ids: readonly string[]): Schemas["TeamPerson"][] =>
+    store.users
+      .filter((user) => ids.includes(user.id))
+      .map(({ id, email, display_name }) => ({ id, email, display_name }));
+  return { id: team.id, name: team.name, leaders: people(team.leader_ids), members: people(team.member_ids) };
+};
+
+const teamProblem = (store: AccessStore, body: Schemas["TeamInput"], id: string | null): Response | null => {
+  const others = store.teams.filter((team) => team.id !== id);
+  if (others.some((team) => team.name.toLowerCase() === body.name.toLowerCase())) {
+    return error("TEAM_NAME_TAKEN", 409, { field: "name" });
+  }
+  const taken = body.member_ids.filter((member) => others.some((team) => team.member_ids.includes(member)));
+  return taken.length === 0 ? null : error("TEAM_MEMBER_TAKEN", 409, { user_ids: taken });
+};
+
+// A Role of another level takes the User out of the Team seats that no longer fit.
+const leaveUnfitSeats = (store: AccessStore, user: Schemas["User"]): void => {
+  const level = levelOf(store, user);
+  for (const team of store.teams) {
+    if (level !== "leader") team.leader_ids = team.leader_ids.filter((id) => id !== user.id);
+    if (level !== "member") team.member_ids = team.member_ids.filter((id) => id !== user.id);
+  }
+};
+
+const isLastSystemAdmin = (store: AccessStore, user: Schemas["User"]): boolean =>
+  !store.users.some((other) => other.id !== user.id && other.status === "active" && levelOf(store, other) === "system");
+
 const paginate = <T>(rows: readonly T[], params: URLSearchParams): { items: T[]; next_cursor: string | null } => {
   const limit = Math.min(Math.max(Number.parseInt(params.get("limit") ?? "", 10) || DEFAULT_LIMIT, 1), MAX_LIMIT);
   const cursor = params.get("cursor");
@@ -60,7 +105,7 @@ const paginate = <T>(rows: readonly T[], params: URLSearchParams): { items: T[];
 };
 
 const effective = (store: AccessStore, user: Schemas["User"]): string[] => {
-  if (user.is_super_admin) return [...ALL_KEYS];
+  if (levelOf(store, user) === "system") return [...ALL_KEYS];
   const keys = new Set<string>();
   for (const role of store.roles) {
     if (user.role_ids.includes(role.id)) for (const key of role.permissions) keys.add(key);
@@ -112,7 +157,8 @@ export const createAccessMockHandlers = (root: string, store: AccessStore = crea
       const rows = store.users.filter(
         (user) => user.email.toLowerCase().includes(q) || user.display_name.toLowerCase().includes(q),
       );
-      return HttpResponse.json(paginate(rows, params));
+      const page = paginate(rows, params);
+      return HttpResponse.json({ ...page, items: page.items.map((user) => userBody(store, user)) });
     }),
     http.post(`${root}/users`, async ({ request }) => {
       const stepUp = needStepUp();
@@ -127,13 +173,14 @@ export const createAccessMockHandlers = (root: string, store: AccessStore = crea
         role_ids: body.role_ids,
         two_factor_enabled: false,
         app_scope: { all: false, app_ids: [] },
-        is_super_admin: false,
+        role_level: "member",
+        teams: [],
         last_login_at: null,
       };
       store.users.push(user);
       if (body.overrides) store.overrides.set(user.id, body.overrides);
       record("users.create", "POST /api/v1/users", user.id, null, { email: user.email, role_ids: user.role_ids });
-      return HttpResponse.json(user, { status: 201 });
+      return HttpResponse.json(userBody(store, user), { status: 201 });
     }),
     http.patch(`${root}/users/:id`, async ({ request, params }) => {
       const stepUp = needStepUp();
@@ -141,28 +188,30 @@ export const createAccessMockHandlers = (root: string, store: AccessStore = crea
       const user = store.users.find((item) => item.id === params["id"]);
       if (!user) return error("NOT_FOUND", 404);
       const body = (await request.json()) as Schemas["UserUpdate"];
-      if (user.id === ME_USER_ID && (body.status === "disabled" || body.is_super_admin === false)) {
+      const level = levelOf(store, user);
+      const nextLevel = body.role_ids === undefined ? level : levelOf(store, { ...user, role_ids: body.role_ids });
+      if (user.id === ME_USER_ID && (body.status === "disabled" || nextLevel !== level)) {
         return error("SELF_LOCKOUT", 409, { permission: "users.update" });
       }
+      const steppingDown = level === "system" && (nextLevel !== "system" || body.status === "disabled");
+      if (steppingDown && isLastSystemAdmin(store, user)) return error("LAST_SYSTEM_ADMIN", 409);
       const before = {
         display_name: user.display_name,
         status: user.status,
         role_ids: user.role_ids,
-        is_super_admin: user.is_super_admin,
       };
       Object.assign(user, {
         ...(body.display_name === undefined ? {} : { display_name: body.display_name }),
         ...(body.status === undefined ? {} : { status: body.status }),
         ...(body.role_ids === undefined ? {} : { role_ids: body.role_ids }),
-        ...(body.is_super_admin === undefined ? {} : { is_super_admin: body.is_super_admin }),
       });
+      leaveUnfitSeats(store, user);
       record("users.update", "PATCH /api/v1/users/{id}", user.id, before, {
         display_name: user.display_name,
         status: user.status,
         role_ids: user.role_ids,
-        is_super_admin: user.is_super_admin,
       });
-      return HttpResponse.json(user);
+      return HttpResponse.json(userBody(store, user));
     }),
     http.delete(`${root}/users/:id`, ({ params }) => {
       const stepUp = needStepUp();
@@ -171,6 +220,10 @@ export const createAccessMockHandlers = (root: string, store: AccessStore = crea
       if (!user) return error("USER_NOT_FOUND", 404);
       if (user.id === ME_USER_ID) return error("SELF_LOCKOUT", 409, { permission: "users.delete" });
       store.users = store.users.filter((item) => item.id !== user.id);
+      for (const team of store.teams) {
+        team.leader_ids = team.leader_ids.filter((id) => id !== user.id);
+        team.member_ids = team.member_ids.filter((id) => id !== user.id);
+      }
       store.overrides.delete(user.id);
       record("users.delete", "DELETE /api/v1/users/{id}", user.id, { email: user.email }, null);
       return new HttpResponse(null, { status: 204 });
@@ -238,7 +291,15 @@ export const createAccessMockHandlers = (root: string, store: AccessStore = crea
       const role = store.roles.find((item) => item.id === params["id"]);
       if (!role) return error("NOT_FOUND", 404);
       const body = (await request.json()) as Schemas["RoleInput"];
-      const before = { name: role.name, require_2fa: role.require_2fa, permissions: role.permissions };
+      const held = withUserCounts(store).find((item) => item.id === role.id)?.user_count ?? 0;
+      if (body.level !== role.level && role.is_system) return error("ROLE_IS_SYSTEM", 409);
+      if (body.level !== role.level && held > 0) return error("ROLE_IN_USE", 409, { user_count: held });
+      const before = {
+        name: role.name,
+        level: role.level,
+        require_2fa: role.require_2fa,
+        permissions: role.permissions,
+      };
       Object.assign(role, body);
       record("roles.update", "PUT /api/v1/roles/{id}", role.id, before, body);
       return HttpResponse.json(withUserCounts(store).find((item) => item.id === role.id));
@@ -252,6 +313,44 @@ export const createAccessMockHandlers = (root: string, store: AccessStore = crea
       if (role.user_count > 0) return error("ROLE_IN_USE", 409, { user_count: role.user_count });
       store.roles = store.roles.filter((item) => item.id !== role.id);
       record("roles.delete", "DELETE /api/v1/roles/{id}", role.id, { name: role.name }, null);
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.get(`${root}/teams`, async ({ request }) => {
+      const forced = await gate(request);
+      if (forced) return forced;
+      return HttpResponse.json({ items: store.teams.map((team) => teamBody(store, team)) });
+    }),
+    http.post(`${root}/teams`, async ({ request }) => {
+      const stepUp = needStepUp();
+      if (stepUp) return stepUp;
+      const body = (await request.json()) as Schemas["TeamInput"];
+      const problem = teamProblem(store, body, null);
+      if (problem) return problem;
+      const team: MockTeam = { id: newId("7ea30000"), ...body };
+      store.teams.push(team);
+      record("teams.manage", "POST /api/v1/teams", team.id, null, body);
+      return HttpResponse.json(teamBody(store, team), { status: 201 });
+    }),
+    http.put(`${root}/teams/:id`, async ({ request, params }) => {
+      const stepUp = needStepUp();
+      if (stepUp) return stepUp;
+      const team = store.teams.find((item) => item.id === params["id"]);
+      if (!team) return error("TEAM_NOT_FOUND", 404);
+      const body = (await request.json()) as Schemas["TeamInput"];
+      const problem = teamProblem(store, body, team.id);
+      if (problem) return problem;
+      const before = { name: team.name, leader_ids: team.leader_ids, member_ids: team.member_ids };
+      Object.assign(team, body);
+      record("teams.manage", "PUT /api/v1/teams/{id}", team.id, before, body);
+      return HttpResponse.json(teamBody(store, team));
+    }),
+    http.delete(`${root}/teams/:id`, ({ params }) => {
+      const stepUp = needStepUp();
+      if (stepUp) return stepUp;
+      const team = store.teams.find((item) => item.id === params["id"]);
+      if (!team) return error("TEAM_NOT_FOUND", 404);
+      store.teams = store.teams.filter((item) => item.id !== team.id);
+      record("teams.manage", "DELETE /api/v1/teams/{id}", team.id, { name: team.name }, null);
       return new HttpResponse(null, { status: 204 });
     }),
     http.get(`${root}/permissions`, async ({ request }) => {

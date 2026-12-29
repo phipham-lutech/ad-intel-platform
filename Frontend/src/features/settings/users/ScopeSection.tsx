@@ -5,7 +5,7 @@ import { useApps } from "../../../app/api";
 import { useAccess } from "../../../app/permissions";
 import { Button } from "../../../components/Button";
 import { Panel } from "../../../components/Panel";
-import { CheckboxField, FieldGroup } from "../access/fields";
+import { ChipCheckbox, FieldGroup } from "../access/fields";
 import { sameSet, toggleInSet } from "../access/permissions";
 import { useAccessActions } from "../access/queries";
 import { useRunAction } from "../access/StepUp";
@@ -28,7 +28,7 @@ export function ScopeSection({ user, canEdit, onUserChange }: ScopeSectionProps)
   const [appIds, setAppIds] = useState<ReadonlySet<string>>(new Set(user.app_scope.app_ids));
   const [busy, setBusy] = useState(false);
   const dirty = all !== user.app_scope.all || (!all && !sameSet(appIds, new Set(user.app_scope.app_ids)));
-  const mayGiveAll = access.isSuperAdmin || access.allApps || user.app_scope.all;
+  const mayGiveAll = access.isSystemAdmin || access.allApps || user.app_scope.all;
 
   const save = async (): Promise<void> => {
     setBusy(true);
@@ -43,11 +43,11 @@ export function ScopeSection({ user, canEdit, onUserChange }: ScopeSectionProps)
   return (
     <Panel title={t("users.scopeLabel")} headingLevel={3}>
       <div className="flex flex-col gap-3">
-        <div role="radiogroup" aria-label={t("users.scopeLabel")} className="flex flex-wrap gap-x-4">
+        <div role="radiogroup" aria-label={t("users.scopeLabel")} className="flex flex-wrap gap-x-5">
           {[true, false].map((value) => (
             <label
               key={String(value)}
-              className="inline-flex min-h-8 cursor-pointer items-center gap-2 text-table has-disabled:cursor-not-allowed has-disabled:opacity-60"
+              className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-table has-disabled:cursor-not-allowed has-disabled:opacity-60"
             >
               <input
                 type="radio"
@@ -57,7 +57,7 @@ export function ScopeSection({ user, canEdit, onUserChange }: ScopeSectionProps)
                 onChange={() => {
                   setAll(value);
                 }}
-                className="size-[15px] accent-primary"
+                className="size-4 accent-primary"
               />
               {value ? t("users.scopeModeAll") : t("users.scopeModeSelected")}
             </label>
@@ -68,17 +68,19 @@ export function ScopeSection({ user, canEdit, onUserChange }: ScopeSectionProps)
             {apps.data === undefined || apps.data.length === 0 ? (
               <p className="text-table text-foreground-muted">{t("users.appsEmpty")}</p>
             ) : (
-              apps.data.map((app) => (
-                <CheckboxField
-                  key={app.id}
-                  label={app.name}
-                  checked={appIds.has(app.id)}
-                  disabled={!canEdit}
-                  onChange={() => {
-                    setAppIds(toggleInSet(app.id, appIds));
-                  }}
-                />
-              ))
+              <div className="flex flex-wrap gap-2">
+                {apps.data.map((app) => (
+                  <ChipCheckbox
+                    key={app.id}
+                    label={app.name}
+                    checked={appIds.has(app.id)}
+                    disabled={!canEdit}
+                    onChange={() => {
+                      setAppIds(toggleInSet(app.id, appIds));
+                    }}
+                  />
+                ))}
+              </div>
             )}
           </FieldGroup>
         )}

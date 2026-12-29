@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { CircleDollarSign, Pencil, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -54,10 +54,10 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
         className: "max-w-0 min-w-[200px] py-1",
         cell: (row) => (
           <div className="min-w-0 max-w-[480px]">
-            <div className="truncate font-medium" title={row.name}>
+            <div className="truncate font-semibold" title={row.name}>
               {row.name}
             </div>
-            <div className="truncate text-caption text-foreground-muted" title={row.store_id}>
+            <div className="truncate text-label font-normal text-foreground-muted" title={row.store_id}>
               <span className="font-mono">{row.store_id}</span> · {tc(`os.${row.os}`)}
             </div>
           </div>
@@ -73,29 +73,34 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
         id: "campaigns",
         header: t("apps.columns.campaigns"),
         align: "right",
-        cell: (row) => <span className="tabular-nums">{row.campaign_count}</span>,
+        cell: (row) => <span className="num">{row.campaign_count}</span>,
       },
       {
         id: "monetization",
         header: t("apps.columns.monetization"),
-        cell: (row) =>
-          row.monetization === null ? (
-            <span className="inline-flex items-center gap-2" title={t("apps.monetizationUnsetHint")}>
-              <StatusPill tone="warning">{t("apps.monetizationUnset")}</StatusPill>
-              <span className="sr-only">{t("apps.monetizationUnsetHint")}</span>
+        cell: (row) => (
+          <span className="flex flex-col items-start gap-0.5 py-1">
+            {row.monetization === null ? (
+              <span title={t("apps.monetizationUnsetHint")}>
+                <StatusPill tone="warning">{t("apps.monetizationUnset")}</StatusPill>
+                <span className="sr-only">{t("apps.monetizationUnsetHint")}</span>
+              </span>
+            ) : (
+              <span>{t(`monetization.${row.monetization}`)}</span>
+            )}
+            <span className="text-label font-normal text-foreground-muted">
+              {t("apps.cohortAge", { age: row.cohort_primary_age.toUpperCase() })}
             </span>
-          ) : (
-            t(`monetization.${row.monetization}`)
-          ),
+          </span>
+        ),
       },
-      { id: "cohortAge", header: t("apps.columns.cohortAge"), cell: (row) => row.cohort_primary_age.toUpperCase() },
       {
         id: "adjust",
         header: t("apps.columns.adjust"),
         cell: (row) => {
           const { token, source } = tokenOf(row);
           return (
-            <span className="inline-flex items-center gap-2">
+            <span className="inline-flex items-center gap-1">
               {token === null ? (
                 <span className="text-foreground-muted" title={t("apps.noTokenHint")}>
                   {t("apps.noToken")}
@@ -115,6 +120,7 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
               {canManage ? (
                 <Button
                   variant="ghost"
+                  size="sm"
                   aria-label={t("adjust.dialogTitle", { name: `${row.name} (${tc(`os.${row.os}`)})` })}
                   onClick={() => {
                     setOverlay({ kind: "token", app: row });
@@ -142,21 +148,27 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
                 <span className="inline-flex justify-end gap-1">
                   <Button
                     variant="ghost"
+                    size="sm"
+                    iconOnly
+                    title={t("revenue.open")}
                     aria-label={t("revenue.openFor", { name: row.name })}
                     onClick={() => {
                       setOverlay({ kind: "revenue", app: row });
                     }}
                   >
-                    {t("revenue.open")}
+                    <CircleDollarSign aria-hidden="true" className="size-4" />
                   </Button>
                   <Button
                     variant="ghost"
+                    size="sm"
+                    iconOnly
+                    title={t("apps.edit")}
                     aria-label={t("apps.editFor", { name: row.name })}
                     onClick={() => {
                       setOverlay({ kind: "app", app: row });
                     }}
                   >
-                    {t("apps.edit")}
+                    <Pencil aria-hidden="true" className="size-4" />
                   </Button>
                 </span>
               ),
@@ -174,7 +186,7 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
   return (
     <Panel
       title={t("apps.title")}
-      bodyClassName="p-0"
+      headingLevel={3}
       actions={
         canManage ? (
           <Button onClick={addApp}>
@@ -286,7 +298,7 @@ function AdAccountList({ accounts }: { accounts: Schemas["App"]["ad_accounts"] }
         </li>
       ))}
       {hidden.length > 0 ? (
-        <li className="text-caption text-foreground-muted" title={hidden.map(label).join("\n")}>
+        <li className="text-label font-normal text-foreground-muted" title={hidden.map(label).join("\n")}>
           {t("apps.moreAdAccounts", { count: hidden.length })}
           <span className="sr-only">: {hidden.map(label).join("; ")}</span>
         </li>

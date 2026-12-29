@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
 import { API_BASE_PATH } from "../../../api/client";
+import { ROLE_IDS } from "../access/mocks/seed";
 import { installAccessServer } from "../access/server";
 import { confirmStepUp } from "../access/stepUpFlow.test-support";
 import { renderAccess, signedInAs } from "../access/test-utils";
@@ -23,8 +24,9 @@ describe("UsersPage: list states", () => {
     renderAccess(<UsersPage />);
     expect(screen.getAllByTestId("skeleton-row").length).toBeGreaterThan(0);
     const row = await screen.findByRole("row", { name: /Trần Minh/ });
-    expect(within(row).getByText("operator")).toBeInTheDocument();
+    expect(within(row).getByText("Operator")).toBeInTheDocument();
     expect(within(row).getByText("2 App")).toBeInTheDocument();
+    expect(within(row).getByText("Puzzle")).toBeInTheDocument();
     expect(within(await screen.findByRole("row", { name: /Nguyễn Linh/ })).getByText("Tất cả App")).toBeInTheDocument();
   });
 
@@ -86,7 +88,7 @@ describe("UsersPage: roles query states", () => {
     fail = false;
     await user.click(screen.getByRole("button", { name: "Thử lại" }));
     const row = await screen.findByRole("row", { name: /Trần Minh/ });
-    expect(within(row).getByText("operator")).toBeInTheDocument();
+    expect(within(row).getByText("Operator")).toBeInTheDocument();
   });
 
   it("does not render the permission matrix or role choices when roles fail to load in the drawer", async () => {
@@ -205,7 +207,7 @@ describe("UsersPage: permission matrix with grant and revoke", () => {
     const user = userEvent.setup();
     server.use(signedInAs({ permissions: ["users.view", "users.update"] }));
     const [me] = backend.store().users;
-    if (me) me.is_super_admin = false;
+    if (me) me.role_ids = [ROLE_IDS.branchAdmin];
     renderAccess(<UsersPage />);
     const dialog = await openUser(user, "Nguyễn Linh");
     await user.click(await within(dialog).findByRole("button", { name: "users.update, theo role" }));
@@ -242,7 +244,7 @@ describe("UsersPage: app scope, profile and creation", () => {
     expect(within(dialog).getByText("Email chưa hợp lệ")).toBeInTheDocument();
     expect(within(dialog).getByText("Nhập tên")).toBeInTheDocument();
     expect(within(dialog).getByText("Chọn role", { selector: "p" })).toBeInTheDocument();
-    expect(backend.store().users).toHaveLength(4);
+    expect(backend.store().users).toHaveLength(6);
 
     await user.type(within(dialog).getByLabelText("Email"), "new.user@lutech.vn");
     await user.type(within(dialog).getByLabelText("Tên hiển thị"), "Người Mới");
@@ -252,9 +254,9 @@ describe("UsersPage: app scope, profile and creation", () => {
     await confirmStepUp(user);
 
     await waitFor(() => {
-      expect(backend.store().users).toHaveLength(5);
+      expect(backend.store().users).toHaveLength(7);
     });
-    expect(backend.store().users[4]?.role_ids).toEqual(["5a1d0c10-0000-4000-8000-000000000003"]);
+    expect(backend.store().users[6]?.role_ids).toEqual(["5a1d0c10-0000-4000-8000-000000000003"]);
     expect(await screen.findByRole("row", { name: /Người Mới/ })).toBeInTheDocument();
   });
 

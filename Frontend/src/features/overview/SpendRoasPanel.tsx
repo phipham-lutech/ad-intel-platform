@@ -34,20 +34,17 @@ export function SpendRoasPanel({ daily, status, onRetry }: SpendRoasPanelProps) 
       title={t("chart.title")}
       status={status === "ready" && daily.length === 0 ? "empty" : status}
       onRetry={onRetry}
-      height={340}
-      legend={[
-        { label: tc("metric.roasD7"), color: "var(--chart-series-1)", shape: "line" },
-        { label: tc("metric.spend"), color: "var(--chart-series-2)" },
-        { label: t("chart.immature"), color: "var(--surface-muted)", dashed: true },
-      ]}
+      height={400}
+      legend={[{ label: t("chart.immature"), color: "var(--surface-muted)", dashed: true }]}
     >
       <SeriesChart
-        height={340}
+        height={400}
         ariaLabel={t("chart.aria")}
         tableHeader={t("chart.day")}
         pendingText={t("chart.pending")}
         categories={daily.map((point) => shortDate(point.date))}
         shades={pendingRanges(immature).map((range) => ({ from: range.from, to: range.to }))}
+        shadeLabel={t("chart.pending")}
         panes={[
           {
             label: tc("metric.roasD7"),
@@ -55,7 +52,7 @@ export function SpendRoasPanel({ daily, status, onRetry }: SpendRoasPanelProps) 
             format: (value) => formatPercent(value, 0),
             references: [{ value: 1, label: t("chart.breakEven") }],
           },
-          { label: tc("metric.spend"), weight: 2, format: compactUsd },
+          { label: tc("metric.spend"), weight: 2, format: compactUsd, blocks: (size) => t("chart.block", { size }) },
         ]}
         series={[
           {

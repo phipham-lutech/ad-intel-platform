@@ -9,10 +9,7 @@ import type { NavDefinition } from "./nav";
 export function NoAccess({ fallback }: { fallback: NavDefinition | undefined }) {
   const { t } = useTranslation("common");
   return (
-    <section
-      aria-labelledby="no-access-title"
-      className="flex flex-col items-center gap-2 rounded-panel border border-border bg-surface px-4 py-12 text-center"
-    >
+    <section aria-labelledby="no-access-title" className="flex flex-col items-center gap-2 px-4 py-12 text-center">
       <Lock aria-hidden="true" className="size-6 text-foreground-subtle" />
       <h1 id="no-access-title" className="text-body font-semibold text-foreground">
         {t("noAccess.title")}

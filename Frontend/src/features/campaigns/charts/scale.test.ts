@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { niceDomain, pendingRanges } from "./scale";
+import { blockSize, niceDomain, pendingRanges } from "./scale";
 
 describe("niceDomain", () => {
   it("rounds the bounds outward to a readable step and lists every tick", () => {
@@ -40,5 +40,15 @@ describe("pendingRanges", () => {
       { from: 2, to: 2 },
     ]);
     expect(pendingRanges([0.1, 0.2])).toEqual([]);
+  });
+});
+
+describe("blockSize", () => {
+  const domain = { min: 0, max: 20_000, ticks: [0, 10_000, 20_000] };
+
+  it("splits a tick into whole blocks and uses fewer, larger ones when the pane is low", () => {
+    expect(blockSize(domain, 200)).toBe(1000);
+    expect(blockSize(domain, 100)).toBe(2000);
+    expect(blockSize(domain, 10)).toBe(10_000);
   });
 });

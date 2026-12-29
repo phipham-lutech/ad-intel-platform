@@ -53,8 +53,8 @@ const cellClass = "h-8 border-b border-border px-3 text-table whitespace-nowrap"
 const confirmClass = "inline-flex cursor-pointer items-center gap-1 text-caption text-foreground-muted";
 
 const headerClass = cn(
-  "h-8 border-b border-border bg-surface-muted px-3 text-left text-label whitespace-nowrap",
-  "text-foreground-muted",
+  "h-[38px] bg-wash px-3 text-left text-label font-semibold whitespace-nowrap text-foreground-muted",
+  "first:rounded-l-control last:rounded-r-control",
 );
 
 function SourceBadge({ source }: { source: Schemas["AttributeSource"] }) {
@@ -260,7 +260,7 @@ export function AttributePanel({ creativeId, attributes, canEdit, scope, window 
         </table>
       </div>
       {editing ? (
-        <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2 pt-3">
           {update.isError ? (
             <span role="alert" className="text-table text-destructive">
               {errorTitle(t, update.error)}

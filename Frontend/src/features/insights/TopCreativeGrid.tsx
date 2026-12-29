@@ -41,7 +41,7 @@ export function TopCreativeGrid({ pattern }: { pattern: WinningPattern }) {
               aria-label={t("pattern.topCreatives.open", { name: creative.display_name })}
               className="group flex flex-col gap-1.5 rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
             >
-              <span className="flex aspect-[4/5] items-center justify-center overflow-hidden rounded-control border border-border bg-surface-muted">
+              <span className="flex aspect-[4/5] items-center justify-center overflow-hidden rounded-control bg-surface-muted">
                 {creative.thumbnail_url === null ? (
                   <ImageOff aria-hidden="true" className="size-5 text-foreground-subtle" />
                 ) : (

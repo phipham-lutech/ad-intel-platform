@@ -15,16 +15,16 @@ const tokenValue = (name: string): string | undefined => {
 describe("design tokens", () => {
   it("defines the brand primary and page background", () => {
     expect(tokenValue("primary")).toBe("#2547E8");
-    expect(tokenValue("background")).toBe("#F7F8FB");
+    expect(tokenValue("background")).toBe("#E4EDFF");
   });
 
   it.each([
     ["primary-hover", "#1D3BC7"],
-    ["foreground", "#0F172A"],
+    ["foreground", "#101A3A"],
     ["surface", "#FFFFFF"],
-    ["surface-muted", "#EEF1F8"],
-    ["border", "#DFE3EE"],
-    ["foreground-muted", "#55607A"],
+    ["surface-muted", "#EDF2FF"],
+    ["border", "#E3E9F7"],
+    ["foreground-muted", "#56627F"],
     ["success", "#11743A"],
     ["warning", "#A14A07"],
     ["destructive", "#B42318"],

@@ -7,7 +7,7 @@ import { buildAttributeRows, isTrusted } from "../attributes";
 import type { Schemas } from "../../../api/client";
 
 const CHIP_CLASS = cn(
-  "inline-flex h-5 items-center rounded-badge bg-neutral-badge px-1.5 text-caption font-medium",
+  "inline-flex h-5 items-center whitespace-nowrap rounded-badge bg-neutral-badge px-1.5 text-caption font-medium",
   "text-neutral-badge-fg",
 );
 
@@ -25,7 +25,7 @@ export function AttributeChips({ attributes, max = 2 }: AttributeChipsProps) {
   const shown = trusted.slice(0, max);
   const rest = trusted.length - shown.length;
   return (
-    <span className="inline-flex items-center gap-1">
+    <span className="inline-flex flex-wrap items-center gap-1">
       {shown.map((item) => (
         <span
           key={item.name}

@@ -28,6 +28,7 @@
     "reviewedAt": "Duyệt {{date}}",
     "lift": "Lift",
     "evidence": "Xem bằng chứng",
+    "winRate": "Win Rate {{with}} ({{withN}}\u00a0mẫu), còn lại {{without}} ({{withoutN}}\u00a0mẫu)",
     "evidenceCount": "{{count}} dòng Lift",
     "evidenceFor": "Xem bằng chứng của Insight {{subject}}"
   },
@@ -87,6 +88,7 @@
       "scope": "OS · Ad Platform",
       "winRate": "Win Rate có / không"
     },
+    "baseline": "1x",
     "ciTip": "Khoảng tin cậy Wilson của Lift. Khoảng chứa 1.0 nghĩa là chưa đủ căn cứ để kết luận.",
     "ciLegend": "Vạch đứng là Lift 1.0. Xanh: khoảng nằm trên 1.0. Đỏ: nằm dưới 1.0. Xám: khoảng chứa 1.0.",
     "verdict": {
@@ -202,5 +204,8 @@
       "rankBySpend": "Xếp theo Spend"
     },
     "notFound": "Không tìm thấy App này"
+  },
+  "toolbar": {
+    "group": "Bộ lọc Insight"
   }
 }

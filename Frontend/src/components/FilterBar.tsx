@@ -56,7 +56,7 @@ export function FilterBar({ value, onChange, apps, disabled, now, className }: F
         options={appOptions}
         disabled={disabled}
         active={value.app !== DEFAULT_FILTERS.app}
-        className={FIELD}
+        className={cn(FIELD, "lg:max-w-[200px]")}
         onChange={(app) => {
           onChange({ ...value, app });
         }}

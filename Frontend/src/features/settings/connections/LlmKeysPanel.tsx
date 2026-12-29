@@ -1,4 +1,4 @@
-import { KeyRound, Pencil, Plus, Power, RefreshCw, Stethoscope, Trash2 } from "lucide-react";
+import { Bot, KeyRound, Pencil, Plus, Power, RefreshCw, Stethoscope, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -10,7 +10,7 @@ import { Panel } from "../../../components/Panel";
 import { useToast } from "../../../components/Toast";
 
 import { useDeleteLlmKey, useLlmKeys, useTestLlmKey, useUpdateLlmKey } from "./api";
-import { errorMessage, formatDateTime, isCancelled, StatusPill, tableStatus } from "./form-kit";
+import { errorMessage, formatDateTime, IdentityCell, isCancelled, StatusPill, tableStatus } from "./form-kit";
 import { LlmKeyDrawer } from "./LlmKeyDrawer";
 import { LlmKeyEditDrawer } from "./LlmKeyEditDrawer";
 
@@ -90,20 +90,23 @@ export function LlmKeysPanel({ canManage, stepUp }: LlmKeysPanelProps) {
 
   const columns = useMemo<DataTableColumn<LlmKey>[]>(
     () => [
-      { id: "provider", header: t("llmKeys.columns.provider"), cell: (row) => t(`providers.${row.provider}`) },
       {
         id: "label",
         header: t("llmKeys.columns.label"),
         grow: true,
         cell: (row) => (
-          <span className="flex min-w-0 flex-col">
-            <span className="truncate">{row.label}</span>
-            <span className="flex min-w-0 items-center gap-1.5 text-caption text-foreground-muted">
-              <span className="font-mono">••••{row.key_last4}</span>
-              <span aria-hidden="true">·</span>
-              <span className="truncate font-mono">{row.model}</span>
-            </span>
-          </span>
+          <IdentityCell
+            icon={Bot}
+            name={row.label}
+            detail={
+              <>
+                <span>{t(`providers.${row.provider}`)}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono">••••{row.key_last4}</span>
+              </>
+            }
+            note={<span className="font-mono">{row.model}</span>}
+          />
         ),
       },
       {
@@ -116,7 +119,7 @@ export function LlmKeysPanel({ canManage, stepUp }: LlmKeysPanelProps) {
             <span className="inline-flex flex-col items-start gap-0.5">
               <StatusPill tone={STATUS_TONE[row.status]}>{t(`llmKeys.status.${row.status}`)}</StatusPill>
               {until !== null || (reason !== null && row.status !== "active" && row.status !== "inactive") ? (
-                <span className="block max-w-56 text-caption text-foreground-muted">
+                <span className="block max-w-48 text-label font-normal whitespace-normal text-foreground-muted">
                   {[until === null ? null : t("llmKeys.coolingUntil", { time: until }), reason]
                     .filter((part) => part !== null)
                     .join(" · ")}
@@ -131,10 +134,7 @@ export function LlmKeysPanel({ canManage, stepUp }: LlmKeysPanelProps) {
         header: t("llmKeys.columns.usage"),
         align: "right",
         cell: (row) => (
-          <span
-            className="font-mono tabular-nums"
-            title={t("llmKeys.usageLabel", { used: row.used_today, limit: row.rpd_limit })}
-          >
+          <span className="num" title={t("llmKeys.usageLabel", { used: row.used_today, limit: row.rpd_limit })}>
             {t("llmKeys.usage", { used: number.format(row.used_today), limit: number.format(row.rpd_limit) })}
           </span>
         ),
@@ -159,6 +159,7 @@ export function LlmKeysPanel({ canManage, stepUp }: LlmKeysPanelProps) {
                   return (
                     <Button
                       variant="ghost"
+                      size="sm"
                       iconOnly
                       aria-label={label}
                       title={label}
@@ -215,7 +216,7 @@ export function LlmKeysPanel({ canManage, stepUp }: LlmKeysPanelProps) {
   return (
     <Panel
       title={t("llmKeys.title")}
-      bodyClassName="p-0"
+      headingLevel={3}
       actions={
         canManage ? (
           <Button
@@ -229,7 +230,7 @@ export function LlmKeysPanel({ canManage, stepUp }: LlmKeysPanelProps) {
         ) : null
       }
     >
-      <p className="border-b border-border px-4 py-3 text-table text-foreground-muted">{t("llmKeys.intro")}</p>
+      <p className="mb-3 max-w-[90ch] text-table font-normal text-foreground-muted">{t("llmKeys.intro")}</p>
       <DataTable
         caption={t("llmKeys.caption")}
         columns={columns}

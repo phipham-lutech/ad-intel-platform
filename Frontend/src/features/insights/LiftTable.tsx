@@ -9,7 +9,8 @@ import { attributeLabel, osLabel, platformLabel } from "./labels";
 import { LiftCiBar } from "./LiftCiBar";
 import { ciScaleMax, formatLift } from "./model";
 
-import type { DataTableColumn, DataTablePagination, DataTableSort } from "../../components/DataTable";
+import type { DataTableColumn, DataTableSort } from "../../components/DataTable";
+import type { DataTablePagination } from "../../components/PaginationBar";
 import type { LiftRow } from "./model";
 
 interface LiftTableProps {
@@ -42,6 +43,7 @@ export function LiftTable({
       {
         id: "attribute",
         header: t("lift.column.attribute"),
+        grow: true,
         sortable: true,
         sticky: true,
         cell: (row) => (

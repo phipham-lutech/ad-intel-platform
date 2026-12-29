@@ -4,14 +4,24 @@ import { Panel } from "../../../components/Panel";
 import { PendingValue } from "../../../components/PendingValue";
 
 import { dnAgeSpan } from "./cohortAges";
-import { STREAM_COLORS, STREAMS, streamAmounts, usd } from "./figures";
+import { numberOf, STREAM_COLORS, STREAMS, streamAmounts, usd } from "./figures";
 import { sharesOf } from "./shares";
 
 import type { DailyReport, RevenueSplit } from "../api";
 
-function MixRow({ period, label, split }: { period: string; label: string; split: RevenueSplit }) {
+interface MixRowProps {
+  period: string;
+  label: string;
+  note?: string | undefined;
+  split: RevenueSplit | null;
+  pendingReason?: string | undefined;
+}
+
+function MixRow({ period, label, note, split, pendingReason }: MixRowProps) {
   const { t } = useTranslation("campaigns");
-  const amounts = streamAmounts(split);
+  const reason = pendingReason ?? t("drawer.kpi.pendingRevenue");
+  const counted = split === null ? null : numberOf(split.counted);
+  const amounts = split === null ? null : streamAmounts(split);
   const shares = amounts === null ? null : sharesOf(amounts);
   const shareText = (index: number): string => `${(shares?.[index] ?? 0).toFixed(1)}%`;
   const summary = STREAMS.map(
@@ -21,18 +31,17 @@ function MixRow({ period, label, split }: { period: string; label: string; split
   return (
     <div className="flex flex-col gap-2" data-testid={`mix-${period}`}>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-label">{label}</span>
+        <span className="min-w-0 text-label">
+          {label}
+          {note ? <span className="ml-1.5 text-caption font-normal text-foreground-muted">{note}</span> : null}
+        </span>
         <span className="num text-table">
-          {split.counted.pending || split.counted.value === null ? (
-            <PendingValue value={null} reason={t("drawer.kpi.pendingRevenue")} />
-          ) : (
-            usd(split.counted.value)
-          )}
+          {counted === null ? <PendingValue value={null} reason={reason} /> : usd(counted)}
         </span>
       </div>
       {shares === null ? (
         <p className="rounded-control bg-surface-muted px-3 py-2 text-caption text-foreground-muted">
-          {amounts === null ? t("drawer.kpi.pendingRevenue") : t("drawer.mix.empty")}
+          {amounts === null ? reason : t("drawer.mix.empty")}
         </p>
       ) : (
         <>
@@ -75,9 +84,17 @@ export function RevenueMix({ report }: { report: DailyReport }) {
   const { t } = useTranslation("campaigns");
   const age = dnAgeSpan(report.days);
   const dnLabel = age === null ? t("drawer.mix.dn") : t("drawer.mix.dnAge", { age });
+  const d3 = report.cohort_ages.find((found) => found.age === "d3");
   return (
     <Panel title={t("drawer.mix.title")} headingLevel={3} bodyClassName="flex flex-col gap-5">
       <MixRow period="d0" label={t("drawer.mix.d0")} split={report.totals.revenue_d0} />
+      <MixRow
+        period="d3"
+        label={t("drawer.mix.d3")}
+        note={d3 && t("drawer.mix.installDays", { count: d3.install_days })}
+        split={d3?.revenue ?? null}
+        pendingReason={t("drawer.mix.d3Pending")}
+      />
       <MixRow period="dn" label={dnLabel} split={report.totals.revenue_dn} />
     </Panel>
   );

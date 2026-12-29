@@ -10,7 +10,7 @@ import { compactUsd, numberOf, percent, shortDate, STREAMS, usd } from "./figure
 import type { DailyReport, DailyRow, RevenueSplit } from "../api";
 import type { TooltipRow } from "../charts/ChartTooltip";
 
-const HEIGHT = 300;
+const HEIGHT = 340;
 
 export function DailyChart({ report }: { report: DailyReport }) {
   const { t } = useTranslation("campaigns");
@@ -75,7 +75,12 @@ export function DailyChart({ report }: { report: DailyReport }) {
             format: (value) => formatPercent(value, 0),
             references: [{ value: 1, label: t("detail.cohortBreakEven") }],
           },
-          { label: t("drawer.kpi.spend"), weight: 2, format: compactUsd },
+          {
+            label: t("drawer.kpi.spend"),
+            weight: 2,
+            format: compactUsd,
+            blocks: (size) => t("drawer.chart.block", { size }),
+          },
         ]}
         series={[
           {

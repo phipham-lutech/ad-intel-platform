@@ -10,35 +10,31 @@ export function StatesSection() {
   return (
     <GallerySectionFrame id="states" title="EmptyState, ErrorState, Skeleton">
       <State label="Empty">
-        <div className="rounded-panel border border-border">
-          <EmptyState
-            title="Không có campaign"
-            description="Đổi bộ lọc App / OS / nền tảng"
-            action={
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  toast({ message: "Đã xóa bộ lọc", kind: "info" });
-                }}
-              >
-                Xóa lọc
-              </Button>
-            }
-          />
-        </div>
+        <EmptyState
+          title="Không có campaign"
+          description="Đổi bộ lọc App / OS / nền tảng"
+          action={
+            <Button
+              variant="secondary"
+              onClick={() => {
+                toast({ message: "Đã xóa bộ lọc", kind: "info" });
+              }}
+            >
+              Xóa lọc
+            </Button>
+          }
+        />
       </State>
       <State label="Error">
-        <div className="rounded-panel border border-border">
-          <ErrorState
-            code="UPSTREAM_TIMEOUT"
-            onRetry={() => {
-              toast({ message: "Đang thử lại", kind: "info" });
-            }}
-          />
-        </div>
+        <ErrorState
+          code="UPSTREAM_TIMEOUT"
+          onRetry={() => {
+            toast({ message: "Đang thử lại", kind: "info" });
+          }}
+        />
       </State>
       <State label="Skeleton">
-        <div className="flex max-w-md flex-col gap-2 rounded-panel border border-border p-4">
+        <div className="flex max-w-md flex-col gap-2">
           <Skeleton className="h-4 w-1/3" />
           <Skeleton className="h-6 w-1/2" />
           <Skeleton className="h-3 w-full" />

@@ -72,8 +72,9 @@ export function UnmappedCampaignsPanel({ canManage }: { canManage: boolean }) {
       {
         id: "name",
         header: t("unmapped.columns.name"),
+        grow: true,
         cell: (row) => (
-          <span className="block max-w-[320px] truncate font-medium" title={row.name}>
+          <span className="block truncate font-semibold" title={row.name}>
             {row.name}
           </span>
         ),
@@ -96,7 +97,7 @@ export function UnmappedCampaignsPanel({ canManage }: { canManage: boolean }) {
   return (
     <Panel
       title={t("unmapped.title")}
-      bodyClassName="p-0"
+      headingLevel={3}
       actions={<span className="text-label font-normal text-foreground-muted">{t("unmapped.scopeNote")}</span>}
     >
       <DataTable

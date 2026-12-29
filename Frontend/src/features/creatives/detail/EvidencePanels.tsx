@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Panel } from "../../../components/Panel";
 import { PendingValue } from "../../../components/PendingValue";
 import { PlatformTag } from "../components/PlatformTag";
+import { MoreMediaButton, useShortList } from "../components/ShortList";
 import { formatDateTime, formatDayRange } from "../display";
 
 import type { Schemas } from "../../../api/client";
@@ -78,12 +79,14 @@ const countBySource = (attributes: readonly Schemas["AttributeValue"][]): Map<st
 interface ProvenanceProps {
   creative: CreativeDetail;
   freshness: DailyReport["freshness"] | undefined;
+  mediaLimit?: number | undefined;
   className?: string | undefined;
 }
 
-export function ProvenancePanel({ creative, freshness, className }: ProvenanceProps) {
+export function ProvenancePanel({ creative, freshness, mediaLimit, className }: ProvenanceProps) {
   const { t } = useTranslation("creatives");
   const counts = countBySource(creative.attributes);
+  const media = useShortList(creative.platform_media, mediaLimit);
   const deliverySync = freshness?.delivery_synced_at ?? creative.last_synced_at;
   const cohortSync = freshness?.cohort_synced_at ?? null;
   const shownAds = creative.ads.slice(0, SHOWN_AD_IDS);
@@ -91,7 +94,7 @@ export function ProvenancePanel({ creative, freshness, className }: ProvenancePr
   const time = (iso: string | null): ReactNode =>
     iso === null ? <PendingValue value={null} /> : <span className="num !text-left">{formatDateTime(iso)}</span>;
   return (
-    <Panel title={t("provenance.title")} headingLevel={2} bodyClassName="px-4 py-1" className={className}>
+    <Panel title={t("provenance.title")} headingLevel={2} className={className}>
       <dl>
         <Row term={t("provenance.delivery")}>
           <span className="inline-flex flex-wrap items-center gap-x-2">
@@ -126,18 +129,29 @@ export function ProvenancePanel({ creative, freshness, className }: ProvenancePr
         </Row>
         <Row term={t("provenance.media")}>
           <ul className="flex flex-col gap-1">
-            {creative.platform_media.map((media) => (
-              <li key={media.id} className="flex flex-wrap items-center gap-x-2">
-                <span className="num !text-left font-normal">{media.external_ref}</span>
+            {media.shown.map((item) => (
+              <li key={item.id} className="flex flex-wrap items-center gap-x-2">
+                <span className="num !text-left font-normal">{item.external_ref}</span>
                 <Muted>
                   {t("provenance.mediaLink", {
-                    source: t(`media.linkSource.${media.link_source}`),
-                    value: Number(media.link_confidence).toFixed(2),
+                    source: t(`media.linkSource.${item.link_source}`),
+                    value: Number(item.link_confidence).toFixed(2),
                   })}
                 </Muted>
               </li>
             ))}
           </ul>
+          {media.extra === 0 ? null : (
+            <div className="mt-1 -ml-2">
+              <MoreMediaButton
+                extra={media.extra}
+                expanded={media.expanded}
+                onToggle={() => {
+                  media.setExpanded(!media.expanded);
+                }}
+              />
+            </div>
+          )}
         </Row>
         <Row term={t("provenance.attributes")}>
           {creative.attributes.length === 0 ? (

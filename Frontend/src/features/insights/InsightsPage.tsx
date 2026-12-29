@@ -1,7 +1,9 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
-import { parseFilters } from "../../components/filters";
+import { useApps } from "../../app/api";
+import { useUrlFilters } from "../../app/urlFilters";
+import { ListToolbar } from "../../components/ListToolbar";
 import { PageHeader } from "../../components/PageHeader";
 import { TabPanel, Tabs } from "../../components/Tabs";
 
@@ -15,7 +17,8 @@ export function InsightsPage() {
   const { t } = useTranslation("insights");
   const navigate = useNavigate();
   const search: Record<string, unknown> = useSearch({ strict: false });
-  const filters = parseFilters(search);
+  const apps = useApps();
+  const { filters, setFilters, clear } = useUrlFilters();
   const tab = parseInsightsTab(search["tab"]);
 
   const chooseTab = (next: string): void => {
@@ -29,12 +32,18 @@ export function InsightsPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader title={t("page.title")} />
+      <ListToolbar
+        ariaLabel={t("toolbar.group")}
+        filters={filters}
+        onFiltersChange={setFilters}
+        apps={apps.data ?? []}
+        onClear={clear}
+      />
       <Tabs
         items={INSIGHTS_TABS.map((value) => ({ value, label: t(`tabs.${value}`) }))}
         value={tab}
         onValueChange={chooseTab}
         ariaLabel={t("tabs.label")}
-        barClassName="px-0"
       >
         <TabPanel value="attributes" className="pt-4">
           <AttributePerformanceTab filters={filters} />

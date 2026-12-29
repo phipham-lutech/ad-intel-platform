@@ -1120,6 +1120,42 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/teams": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Teams; a Leader gets only the ones they lead
+    get: operations["listTeams"];
+    put?: never;
+    // Create a Team (step-up)
+    post: operations["createTeam"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/teams/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    // Replace the name, Leaders and members of a Team (step-up)
+    put: operations["updateTeam"];
+    post?: never;
+    // Delete a Team and keep its Users (step-up)
+    delete: operations["deleteTeam"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/users": {
     parameters: {
       query?: never;
@@ -1748,6 +1784,15 @@ export interface components {
     };
     // @enum {string}
     CohortAge: "d0" | "d1" | "d3" | "d7" | "d14" | "d30";
+    CohortAgeRevenue: {
+      // @example d3
+      age: components["schemas"]["CohortAge"];
+      // @description Install days of the range that have reached the age with complete revenue; revenue sums these only
+      // @example 11
+      install_days: number;
+      // @description USD; ad + iap + sub = counted (ADR 0012)
+      revenue: components["schemas"]["RevenueSplit"];
+    };
     CohortPoint: {
       // @example d7
       age: components["schemas"]["CohortAge"];
@@ -1927,6 +1972,7 @@ export interface components {
       platform_cpi: components["schemas"]["Metric"];
       // @description Installs the Ad Platform reports (click-through + view-through)
       platform_installs: components["schemas"]["Metric"];
+      // @description Newest first, by the time the system first saw the media
       platform_media: components["schemas"]["PlatformMedia"][];
       // @example true
       platform_only: boolean;
@@ -2103,15 +2149,15 @@ export interface components {
       // Format: uuid
       // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
       id: string;
-      // @description Holds every Permission and sees every App
-      // @example false
-      is_super_admin: boolean;
       // @example [
       //       "overview.view",
       //       "campaigns.view",
       //       "creatives.view"
       //     ]
       permissions: string[];
+      // @description Whom holders manage. system: everybody, with every Permission and App. branch: everybody but system. leader: members of the Teams they lead. member: nobody.
+      // @example member
+      role_level: components["schemas"]["RoleLevel"];
       // @example [
       //       "analyst"
       //     ]
@@ -2157,6 +2203,8 @@ export interface components {
       spend: string;
     };
     DailyReport: {
+      // @description Revenue of the range at each Cohort Age, youngest first; an age no install day has reached is absent
+      cohort_ages: components["schemas"]["CohortAgeRevenue"][];
       // @description Every day with Delivery in the range, oldest first
       days: components["schemas"]["DailyRow"][];
       freshness: components["schemas"]["DataFreshness"];
@@ -3069,6 +3117,9 @@ export interface components {
       // @description A system Role cannot be deleted
       // @example false
       is_system: boolean;
+      // @description Whom holders manage. system: everybody, with every Permission and App. branch: everybody but system. leader: members of the Teams they lead. member: nobody.
+      // @example member
+      level: components["schemas"]["RoleLevel"];
       // @example analyst
       name: string;
       // @example [
@@ -3082,6 +3133,9 @@ export interface components {
       user_count: number;
     };
     RoleInput: {
+      // @description Whom holders manage. system: everybody, with every Permission and App. branch: everybody but system. leader: members of the Teams they lead. member: nobody.
+      // @example member
+      level: components["schemas"]["RoleLevel"];
       // @example analyst
       name: string;
       // @example [
@@ -3092,6 +3146,9 @@ export interface components {
       // @example false
       require_2fa: boolean;
     };
+    // @description Whom holders manage. system: everybody, with every Permission and App. branch: everybody but system. leader: members of the Teams they lead. member: nobody.
+    // @enum {string}
+    RoleLevel: "system" | "branch" | "leader" | "member";
     RoleList: {
       items: components["schemas"]["Role"][];
     };
@@ -3146,6 +3203,47 @@ export interface components {
       // @example iap
       stream: components["schemas"]["RevenueStream"];
     };
+    Team: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      leaders: components["schemas"]["TeamPerson"][];
+      members: components["schemas"]["TeamPerson"][];
+      // @example Puzzle
+      name: string;
+    };
+    TeamInput: {
+      // @description Users whose Role has the leader level
+      // @example [
+      //       "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
+      //     ]
+      leader_ids: string[];
+      // @description Users whose Role has the member level and who are in no other Team
+      // @example []
+      member_ids: string[];
+      // @example Puzzle
+      name: string;
+    };
+    TeamList: {
+      items: components["schemas"]["Team"][];
+    };
+    TeamPerson: {
+      // @example Minh Anh
+      display_name: string;
+      // Format: email
+      // @example analyst@lutech.vn
+      email: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+    };
+    TeamRef: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example Puzzle
+      name: string;
+    };
     TopCreative: {
       // @example DRAMA_cliffhanger_v3
       display_name: string;
@@ -3181,9 +3279,6 @@ export interface components {
       // Format: uuid
       // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
       id: string;
-      // @description Holds every Permission and sees every App
-      // @example false
-      is_super_admin: boolean;
       // Format: date-time
       // @example null
       last_login_at: string | null;
@@ -3191,8 +3286,13 @@ export interface components {
       //       "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
       //     ]
       role_ids: string[];
+      // @description Whom holders manage. system: everybody, with every Permission and App. branch: everybody but system. leader: members of the Teams they lead. member: nobody.
+      // @example member
+      role_level: components["schemas"]["RoleLevel"];
       // @example active
       status: components["schemas"]["UserStatus"];
+      // @description Teams that a Leader leads or a member is in
+      teams: components["schemas"]["TeamRef"][];
       // @example true
       two_factor_enabled: boolean;
     };
@@ -3255,8 +3355,6 @@ export interface components {
     UserUpdate: {
       // @example Minh Anh
       display_name?: string;
-      // @description Only a Super Admin may change it
-      is_super_admin?: boolean;
       role_ids?: string[];
       // @description active also clears a temporary login lock
       status?: components["schemas"]["UserStatusInput"];
@@ -4474,7 +4572,7 @@ export interface operations {
           //         "roles": [
           //           "analyst"
           //         ],
-          //         "is_super_admin": false,
+          //         "role_level": "member",
           //         "permissions": [
           //           "overview.view",
           //           "campaigns.view",
@@ -4568,7 +4666,7 @@ export interface operations {
           //         "roles": [
           //           "analyst"
           //         ],
-          //         "is_super_admin": false,
+          //         "role_level": "member",
           //         "permissions": [
           //           "overview.view",
           //           "campaigns.view",
@@ -5416,6 +5514,30 @@ export interface operations {
           //         },
           //         "dn_age": "d7"
           //       },
+          //       "cohort_ages": [
+          //         {
+          //           "age": "d3",
+          //           "install_days": 11,
+          //           "revenue": {
+          //             "ad": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "iap": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "sub": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "counted": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             }
+          //           }
+          //         }
+          //       ],
           //       "days": [
           //         {
           //           "impressions": {
@@ -6643,6 +6765,30 @@ export interface operations {
           //         },
           //         "dn_age": "d7"
           //       },
+          //       "cohort_ages": [
+          //         {
+          //           "age": "d3",
+          //           "install_days": 11,
+          //           "revenue": {
+          //             "ad": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "iap": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "sub": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             },
+          //             "counted": {
+          //               "value": "1.2345",
+          //               "pending": false
+          //             }
+          //           }
+          //         }
+          //       ],
           //       "days": [
           //         {
           //           "impressions": {
@@ -9468,6 +9614,7 @@ export interface operations {
           //         {
           //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //           "name": "analyst",
+          //           "level": "member",
           //           "require_2fa": false,
           //           "permissions": [
           //             "overview.view",
@@ -9520,6 +9667,7 @@ export interface operations {
           // @example {
           //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //       "name": "analyst",
+          //       "level": "member",
           //       "require_2fa": false,
           //       "permissions": [
           //         "overview.view",
@@ -9572,6 +9720,7 @@ export interface operations {
           // @example {
           //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //       "name": "analyst",
+          //       "level": "member",
           //       "require_2fa": false,
           //       "permissions": [
           //         "overview.view",
@@ -9721,6 +9870,214 @@ export interface operations {
       };
     };
   };
+  listTeams: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "name": "Puzzle",
+          //           "leaders": [
+          //             {
+          //               "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //               "email": "analyst@lutech.vn",
+          //               "display_name": "Minh Anh"
+          //             }
+          //           ],
+          //           "members": [
+          //             {
+          //               "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //               "email": "analyst@lutech.vn",
+          //               "display_name": "Minh Anh"
+          //             }
+          //           ]
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["TeamList"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  createTeam: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TeamInput"];
+      };
+    };
+    responses: {
+      // @description Success
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "name": "Puzzle",
+          //       "leaders": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "email": "analyst@lutech.vn",
+          //           "display_name": "Minh Anh"
+          //         }
+          //       ],
+          //       "members": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "email": "analyst@lutech.vn",
+          //           "display_name": "Minh Anh"
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["Team"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  updateTeam: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TeamInput"];
+      };
+    };
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "name": "Puzzle",
+          //       "leaders": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "email": "analyst@lutech.vn",
+          //           "display_name": "Minh Anh"
+          //         }
+          //       ],
+          //       "members": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "email": "analyst@lutech.vn",
+          //           "display_name": "Minh Anh"
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["Team"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  deleteTeam: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description No content
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   listUsers: {
     parameters: {
       query?: {
@@ -9752,7 +10109,13 @@ export interface operations {
           //           "role_ids": [
           //             "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
           //           ],
-          //           "is_super_admin": false,
+          //           "role_level": "member",
+          //           "teams": [
+          //             {
+          //               "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //               "name": "Puzzle"
+          //             }
+          //           ],
           //           "two_factor_enabled": true,
           //           "app_scope": {
           //             "all": false,
@@ -9812,7 +10175,13 @@ export interface operations {
           //       "role_ids": [
           //         "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
           //       ],
-          //       "is_super_admin": false,
+          //       "role_level": "member",
+          //       "teams": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "name": "Puzzle"
+          //         }
+          //       ],
           //       "two_factor_enabled": true,
           //       "app_scope": {
           //         "all": false,
@@ -9906,7 +10275,13 @@ export interface operations {
           //       "role_ids": [
           //         "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
           //       ],
-          //       "is_super_admin": false,
+          //       "role_level": "member",
+          //       "teams": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "name": "Puzzle"
+          //         }
+          //       ],
           //       "two_factor_enabled": true,
           //       "app_scope": {
           //         "all": false,

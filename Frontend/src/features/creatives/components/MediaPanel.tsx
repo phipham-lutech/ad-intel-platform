@@ -12,6 +12,7 @@ import { errorTitle } from "../errors";
 
 import { CreativeThumb } from "./CreativeThumb";
 import { PlatformTag } from "./PlatformTag";
+import { MoreMediaButton, useShortList } from "./ShortList";
 
 import type { Schemas } from "../../../api/client";
 import type { DataTableColumn } from "../../../components/DataTable";
@@ -22,14 +23,18 @@ interface MediaPanelProps {
   creativeId: string;
   media: readonly Media[];
   canSplit: boolean;
+  // Shows only this many media, newest first, with a button for the rest. Without it every media is listed.
+  limit?: number | undefined;
 }
 
-export function MediaPanel({ creativeId, media, canSplit }: MediaPanelProps) {
+export function MediaPanel({ creativeId, media, canSplit, limit }: MediaPanelProps) {
   const { t } = useTranslation("creatives");
   const { toast } = useToast();
   const split = useSplitCreative(creativeId);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
+
+  const { shown, extra, expanded, setExpanded } = useShortList(media, limit);
 
   const ids = new Set(media.map((item) => item.id));
   const chosen = [...selected].filter((id) => ids.has(id));
@@ -60,6 +65,15 @@ export function MediaPanel({ creativeId, media, canSplit }: MediaPanelProps) {
       ),
     },
   ];
+
+  // A media the short list hides again must not stay selected out of sight.
+  const toggleAll = (): void => {
+    if (expanded) {
+      const visible = new Set(media.slice(0, limit).map((item) => item.id));
+      setSelected(new Set(chosen.filter((id) => visible.has(id))));
+    }
+    setExpanded(!expanded);
+  };
 
   const confirm = (): void => {
     split.mutate(chosen, {
@@ -95,13 +109,18 @@ export function MediaPanel({ creativeId, media, canSplit }: MediaPanelProps) {
       <DataTable
         caption={t("media.caption")}
         columns={columns}
-        rows={media}
+        rows={shown}
         getRowId={(row) => row.id}
         rowLabel={(row) => row.external_ref}
         selection={canSplit ? { selectedIds: selected, onChange: setSelected } : undefined}
         emptyState={<EmptyState title={t("media.empty")} />}
         className="[&>div]:max-h-none"
       />
+      {extra === 0 ? null : (
+        <div className="border-t border-border px-1 py-1">
+          <MoreMediaButton extra={extra} expanded={expanded} onToggle={toggleAll} />
+        </div>
+      )}
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}

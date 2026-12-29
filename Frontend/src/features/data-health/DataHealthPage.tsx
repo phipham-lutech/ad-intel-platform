@@ -1,10 +1,11 @@
-import { useSearch } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { parseFilters } from "../../components/filters";
+import { useUrlFilters } from "../../app/urlFilters";
+import { DEFAULT_FILTERS, PLATFORM_VALUES } from "../../components/filters";
 import { formatClock } from "../../components/format";
 import { PageHeader } from "../../components/PageHeader";
+import { SelectField } from "../../components/SelectField";
 
 import { AlertsPanel } from "./AlertsPanel";
 import {
@@ -17,6 +18,7 @@ import {
   useTrackedAccounts,
 } from "./api";
 import { FreshnessPanel } from "./FreshnessPanel";
+import { HealthIssues } from "./HealthIssues";
 import {
   awaitedFreshness,
   buildAlertRows,
@@ -26,12 +28,13 @@ import {
   filterAlertsByPlatform,
   rateLimitWaits,
 } from "./model";
-import { StatusStrip } from "./StatusStrip";
 import { SyncButtons } from "./SyncButtons";
 import { WatermarkHeatmap } from "./WatermarkHeatmap";
 
 import type { AlertKind } from "./model";
 import type { UseQueryResult } from "@tanstack/react-query";
+
+const ALERTS_ID = "data-health-alerts";
 
 type PanelStatus = "ready" | "loading" | "error";
 
@@ -53,8 +56,9 @@ const errorCodeOf = (...queries: UseQueryResult[]): string | undefined => {
 
 export function DataHealthPage() {
   const { t } = useTranslation("data-health");
-  const search: Record<string, unknown> = useSearch({ strict: false });
-  const { platform } = parseFilters(search);
+  const { t: tc } = useTranslation("components");
+  const { filters, setFilters } = useUrlFilters();
+  const { platform } = filters;
   const [activeKind, setActiveKind] = useState<AlertKind | null>(null);
 
   const summary = useHealthSummary(platform);
@@ -117,23 +121,44 @@ export function DataHealthPage() {
     void Promise.all([gaps.refetch(), holds.refetch(), accounts.refetch(), freshness.refetch()]);
   };
 
+  // The alerts sit below the heatmap, so picking a signal also brings its rows into view.
+  const showAlertsOf = (kind: AlertKind | null): void => {
+    setActiveKind(kind);
+    if (kind !== null) document.getElementById(ALERTS_ID)?.scrollIntoView({ block: "start" });
+  };
+
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageHeader
-          title={t("title")}
-          meta={[t("window"), t("heatmapWindow"), ...(clock === null ? [] : [t("updated", { time: clock })])]}
+    <div className="flex flex-col gap-7">
+      <PageHeader
+        title={t("title")}
+        meta={[t("window"), t("heatmapWindow"), ...(clock === null ? [] : [t("updated", { time: clock })])]}
+        actions={<SyncButtons rateLimited={rateLimitWaits(freshnessList ?? [], updatedAt)} />}
+      />
+      <div className="-mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <SelectField
+          label={tc("filters.platform")}
+          value={platform}
+          options={PLATFORM_VALUES.map((value) => ({
+            value,
+            label: value === DEFAULT_FILTERS.platform ? tc("filters.allPlatforms") : tc(`filters.${value}`),
+          }))}
+          active={platform !== DEFAULT_FILTERS.platform}
+          onChange={(next) => {
+            setFilters({ ...filters, platform: PLATFORM_VALUES.find((value) => value === next) ?? platform });
+          }}
         />
-        <SyncButtons rateLimited={rateLimitWaits(freshnessList ?? [], updatedAt)} />
+        {platform === DEFAULT_FILTERS.platform ? null : (
+          <p className="text-label font-normal text-foreground-muted">{t("globalNote")}</p>
+        )}
       </div>
-      <StatusStrip
+      <HealthIssues
         counts={summary.data?.counts ?? null}
         loading={summaryStatus === "loading"}
         failed={summaryStatus === "error"}
         errorCode={errorCodeOf(summary)}
         onRetry={refetchLists}
         activeKind={activeKind}
-        onSelectKind={setActiveKind}
+        onSelectKind={showAlertsOf}
         reconciliation={
           reconciliation.data === undefined
             ? undefined
@@ -145,18 +170,6 @@ export function DataHealthPage() {
               }
         }
       />
-      {platform === "all" ? null : <p className="-mt-2 text-caption text-foreground-muted">{t("globalNote")}</p>}
-      <FreshnessPanel rows={freshnessRows} status={heatmapStatus} onRetry={refetchHeatmap} />
-      <AlertsPanel
-        rows={alertRows}
-        counts={counts}
-        truncated={[gaps, holds, alerts].some((query) => query.data?.truncated === true)}
-        status={listsStatus}
-        errorCode={listsError}
-        onRetry={refetchLists}
-        activeKind={activeKind}
-        onSelectKind={setActiveKind}
-      />
       <WatermarkHeatmap
         heatmap={heatmap}
         status={heatmapStatus}
@@ -167,6 +180,18 @@ export function DataHealthPage() {
             updatedAt,
           )
         }
+      />
+      <FreshnessPanel rows={freshnessRows} status={heatmapStatus} onRetry={refetchHeatmap} />
+      <AlertsPanel
+        id={ALERTS_ID}
+        rows={alertRows}
+        counts={counts}
+        truncated={[gaps, holds, alerts].some((query) => query.data?.truncated === true)}
+        status={listsStatus}
+        errorCode={listsError}
+        onRetry={refetchLists}
+        activeKind={activeKind}
+        onSelectKind={setActiveKind}
       />
     </div>
   );

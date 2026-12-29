@@ -117,5 +117,12 @@
   "brand": {
     "company": "LUTECH",
     "product": "Ads Analytics"
+  },
+  "toolbar": {
+    "filters": "Bộ lọc",
+    "filtersCount": "Bộ lọc ({{count}})",
+    "label": "Label",
+    "allLabels": "Mọi Label",
+    "clear": "Xoá bộ lọc"
   }
 }

@@ -110,6 +110,25 @@ describe("app router: shell", () => {
   });
 });
 
+describe("app router: scroll position of the main region", () => {
+  it("returns to the top on a new page but stays put when only the search changes", async () => {
+    const router = await mount("/campaigns");
+    const main = screen.getByRole("main");
+    await screen.findByRole("heading", { level: 1, name: "Chiến dịch" });
+    main.scrollTop = 400;
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Ad Platform" }), "meta");
+    await waitFor(() => {
+      expect(searchOf(router)).toEqual({ platform: "meta" });
+    });
+    expect(main.scrollTop).toBe(400);
+    await userEvent.click(screen.getByRole("link", { name: /Creative/ }));
+    await screen.findByRole("heading", { level: 1, name: "Creative" });
+    await waitFor(() => {
+      expect(main.scrollTop).toBe(0);
+    });
+  });
+});
+
 describe("app router: global filters in the URL", () => {
   it("initialises the filter bar from the URL", async () => {
     await mount("/campaigns?os=ios&platform=tiktok&range=7d");
@@ -178,7 +197,7 @@ describe("app router: access by permission", () => {
             display_name: "Trần Minh",
             roles: ["viewer"],
             permissions,
-            is_super_admin: false,
+            role_level: "member",
             app_scope: { all: true, app_ids: [] },
             step_up_expires_at: null,
             two_factor_enabled: false,

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
+import { formatUsd } from "../../../components/format";
 import { mountApp, setupMockServer } from "../../testing/mountApp";
 import { buildCountryReport } from "../mocks/countries";
 import { buildDailyReport } from "../mocks/daily";
@@ -109,6 +110,30 @@ describe("CampaignDrawer", () => {
     expect(within(roas).getAllByText("—").length).toBeGreaterThanOrEqual(4);
     expect(roas).not.toHaveTextContent(/\b0(\.0)?%/);
     expect(screen.getByTestId("kpi-revenue-d0")).not.toHaveTextContent("$0");
+  });
+
+  it("splits the revenue at D0, D3 and Dn and says how many install days D3 covers", async () => {
+    const report = winnerReport();
+    const d3 = report.cohort_ages.find((found) => found.age === "d3");
+    await mountApp(`/campaigns?campaign=${WINNER_ID}`);
+    const row = await screen.findByTestId("mix-d3");
+    expect(row).toHaveTextContent(`${String(d3?.install_days)} ngày install đã đủ tuổi`);
+    expect(row).toHaveTextContent(formatUsd(d3?.revenue.counted.value ?? ""));
+    expect(screen.getByTestId("mix-d0")).toHaveTextContent("$");
+    expect(screen.getByTestId("mix-dn")).toHaveTextContent("Dn · ");
+  });
+
+  it("shows D3 as waiting, never zero, while no install day has reached it", async () => {
+    const report = winnerReport();
+    server.use(
+      http.get("*/api/v1/campaigns/:id/daily", () =>
+        HttpResponse.json({ ...report, cohort_ages: report.cohort_ages.filter((found) => found.age === "d0") }),
+      ),
+    );
+    await mountApp(`/campaigns?campaign=${WINNER_ID}`);
+    const row = await screen.findByTestId("mix-d3");
+    expect(row).toHaveTextContent("Chưa có ngày install nào đủ D3");
+    expect(row).not.toHaveTextContent("$");
   });
 
   it("shows an error for the daily block only and recovers on retry", async () => {

@@ -11,6 +11,7 @@ const CATALOG_TABLE: readonly (readonly [string, readonly string[]])[] = [
   ["fx", ["view", "override"]],
   ["users", ["view", "create", "update", "delete"]],
   ["roles", ["view", "create", "update", "delete"]],
+  ["teams", ["view", "manage"]],
   ["security", ["manage"]],
   ["audit", ["view"]],
   ["export_keys", ["manage"]],
@@ -30,40 +31,69 @@ export const PERMISSION_CATALOG: Schemas["PermissionEntry"][] = CATALOG_TABLE.fl
 
 export const ALL_KEYS = PERMISSION_CATALOG.map((entry) => entry.key);
 const VIEWER_KEYS = ["overview.view", "campaigns.view", "creatives.view", "insights.view"];
+const OPERATOR_KEYS = [
+  ...VIEWER_KEYS,
+  "campaigns.request_recommendation",
+  "creatives.edit_attributes",
+  "creatives.merge_split",
+  "creatives.request_recommendation",
+  "insights.review",
+];
+const SYSTEM_ADMIN_ONLY = ["data_health", "security", "audit", "export_keys"];
 
 export const ROLE_IDS = {
-  admin: "5a1d0c10-0000-4000-8000-000000000001",
+  systemAdmin: "5a1d0c10-0000-4000-8000-000000000001",
+  branchAdmin: "5a1d0c10-0000-4000-8000-000000000004",
+  leader: "5a1d0c10-0000-4000-8000-000000000005",
   operator: "5a1d0c10-0000-4000-8000-000000000002",
   viewer: "5a1d0c10-0000-4000-8000-000000000003",
 } as const;
 
 export const seedRoles = (): Schemas["Role"][] => [
-  { id: ROLE_IDS.admin, name: "admin", require_2fa: true, permissions: [...ALL_KEYS], user_count: 1, is_system: true },
+  {
+    id: ROLE_IDS.systemAdmin,
+    name: "System Admin",
+    level: "system",
+    require_2fa: true,
+    permissions: [...ALL_KEYS],
+    user_count: 1,
+    is_system: true,
+  },
+  {
+    id: ROLE_IDS.branchAdmin,
+    name: "Branch Admin",
+    level: "branch",
+    require_2fa: false,
+    permissions: PERMISSION_CATALOG.filter((entry) => !SYSTEM_ADMIN_ONLY.includes(entry.feature)).map(({ key }) => key),
+    user_count: 1,
+    is_system: true,
+  },
+  {
+    id: ROLE_IDS.leader,
+    name: "Leader",
+    level: "leader",
+    require_2fa: false,
+    permissions: [...OPERATOR_KEYS, "users.view", "users.update", "teams.view"],
+    user_count: 1,
+    is_system: true,
+  },
   {
     id: ROLE_IDS.operator,
-    name: "operator",
+    name: "Operator",
+    level: "member",
     require_2fa: false,
-    permissions: [
-      ...VIEWER_KEYS,
-      "data_health.view",
-      "campaigns.request_recommendation",
-      "creatives.edit_attributes",
-      "creatives.merge_split",
-      "creatives.request_recommendation",
-      "insights.review",
-      "data_health.release_hold",
-      "data_health.run_backfill",
-    ],
+    permissions: [...OPERATOR_KEYS],
     user_count: 2,
     is_system: true,
   },
   {
     id: ROLE_IDS.viewer,
     name: "viewer",
+    level: "member",
     require_2fa: false,
     permissions: [...VIEWER_KEYS],
     user_count: 1,
-    is_system: true,
+    is_system: false,
   },
 ];
 
@@ -74,6 +104,7 @@ const APP_IDS = [
 ];
 
 export const ME_USER_ID = "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b01";
+export const LEADER_USER_ID = "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b05";
 
 export const seedUsers = (): Schemas["User"][] => [
   {
@@ -81,10 +112,11 @@ export const seedUsers = (): Schemas["User"][] => [
     email: "linh.nguyen@lutech.vn",
     display_name: "Nguyễn Linh",
     status: "active",
-    role_ids: [ROLE_IDS.admin],
+    role_ids: [ROLE_IDS.systemAdmin],
     two_factor_enabled: true,
     app_scope: { all: true, app_ids: [] },
-    is_super_admin: true,
+    role_level: "system",
+    teams: [],
     last_login_at: "2026-12-13T08:42:00+07:00",
   },
   {
@@ -95,7 +127,8 @@ export const seedUsers = (): Schemas["User"][] => [
     role_ids: [ROLE_IDS.operator],
     two_factor_enabled: false,
     app_scope: { all: false, app_ids: [APP_IDS[0] ?? "", APP_IDS[1] ?? ""] },
-    is_super_admin: false,
+    role_level: "member",
+    teams: [],
     last_login_at: "2026-12-12T17:05:00+07:00",
   },
   {
@@ -106,7 +139,8 @@ export const seedUsers = (): Schemas["User"][] => [
     role_ids: [ROLE_IDS.operator],
     two_factor_enabled: true,
     app_scope: { all: false, app_ids: [APP_IDS[2] ?? ""] },
-    is_super_admin: false,
+    role_level: "member",
+    teams: [],
     last_login_at: null,
   },
   {
@@ -117,8 +151,49 @@ export const seedUsers = (): Schemas["User"][] => [
     role_ids: [ROLE_IDS.viewer],
     two_factor_enabled: false,
     app_scope: { all: true, app_ids: [] },
-    is_super_admin: false,
+    role_level: "member",
+    teams: [],
     last_login_at: "2026-11-30T10:20:00+07:00",
+  },
+  {
+    id: LEADER_USER_ID,
+    email: "quan.do@lutech.vn",
+    display_name: "Đỗ Quân",
+    status: "active",
+    role_ids: [ROLE_IDS.leader],
+    two_factor_enabled: true,
+    app_scope: { all: false, app_ids: [...APP_IDS] },
+    role_level: "leader",
+    teams: [],
+    last_login_at: "2026-12-13T07:30:00+07:00",
+  },
+  {
+    id: "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b06",
+    email: "mai.vu@lutech.vn",
+    display_name: "Vũ Mai",
+    status: "active",
+    role_ids: [ROLE_IDS.branchAdmin],
+    two_factor_enabled: true,
+    app_scope: { all: true, app_ids: [] },
+    role_level: "branch",
+    teams: [],
+    last_login_at: "2026-12-11T14:12:00+07:00",
+  },
+];
+
+export interface MockTeam {
+  id: string;
+  name: string;
+  leader_ids: string[];
+  member_ids: string[];
+}
+
+export const seedTeams = (): MockTeam[] => [
+  {
+    id: "7ea30000-0000-4000-8000-000000000001",
+    name: "Puzzle",
+    leader_ids: [LEADER_USER_ID],
+    member_ids: ["7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b02"],
   },
 ];
 

@@ -20,6 +20,8 @@ export type PermissionKey =
   | "roles.create"
   | "roles.update"
   | "roles.delete"
+  | "teams.view"
+  | "teams.manage"
   | "security.manage"
   | "audit.view"
   | "export_keys.manage";
@@ -27,7 +29,8 @@ export type PermissionKey =
 export interface Access {
   ready: boolean;
   userId: string | null;
-  isSuperAdmin: boolean;
+  isSystemAdmin: boolean;
+  isAdmin: boolean;
   allApps: boolean;
   holds: (key: string) => boolean;
   canAny: (keys: readonly PermissionKey[]) => boolean;
@@ -40,7 +43,8 @@ export const useAccess = (): Access => {
   return {
     ready: me !== undefined,
     userId: me?.id ?? null,
-    isSuperAdmin: me?.is_super_admin ?? false,
+    isSystemAdmin: me?.role_level === "system",
+    isAdmin: me?.role_level === "system" || me?.role_level === "branch",
     allApps: me?.app_scope.all ?? false,
     holds,
     canAny: (keys) => keys.some(holds),

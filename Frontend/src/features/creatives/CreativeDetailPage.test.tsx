@@ -239,6 +239,88 @@ describe("Creative detail: campaigns, ads and provenance", () => {
   });
 });
 
+describe("Creative detail: many Platform Media", () => {
+  const TOTAL = 8;
+  const base = createCreativeStore().get(RICH_ID);
+  const first = base.platform_media[0];
+  if (first === undefined) throw new Error("the seed creative has no Platform Media");
+  const media = Array.from({ length: TOTAL }, (_, index) => ({
+    ...first,
+    id: uuid(9, index + 1),
+    external_ref: `media-${String(index + 1)}`,
+  }));
+
+  const serveManyMedia = (): void => {
+    server.use(http.get("*/api/v1/creatives/:id", () => HttpResponse.json({ ...base, platform_media: media })));
+  };
+  const mediaRows = (scope: HTMLElement): HTMLElement[] =>
+    within(within(scope).getByRole("table", { name: "Platform Media đã gộp" }))
+      .getAllByRole("row")
+      .slice(1);
+
+  const openDrawer = async (): Promise<HTMLElement> => {
+    serveManyMedia();
+    const user = userEvent.setup();
+    await mount("/creatives?view=grid");
+    const grid = await screen.findByRole("list", { name: "Lưới creative" });
+    await user.click(within(grid).getAllByRole("button", { name: /^Mở / })[0] as HTMLElement);
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByRole("table", { name: "Platform Media đã gộp" });
+    return dialog;
+  };
+
+  it("shows the first five in the drawer and the rest after a click on +n", async () => {
+    const user = userEvent.setup();
+    const drawer = await openDrawer();
+    const panel = within(drawer).getByRole("region", { name: "Platform Media" });
+    expect(mediaRows(drawer)).toHaveLength(5);
+    expect(within(panel).getByText("media-1")).toBeInTheDocument();
+    expect(within(panel).queryByText("media-6")).not.toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "+3 media khác" }));
+    expect(mediaRows(drawer)).toHaveLength(TOTAL);
+    await user.click(within(panel).getByRole("button", { name: "Thu gọn" }));
+    expect(mediaRows(drawer)).toHaveLength(5);
+  });
+
+  it("drops the selection of a media that the short list hides again", async () => {
+    const user = userEvent.setup();
+    const drawer = await openDrawer();
+    const panel = within(drawer).getByRole("region", { name: "Platform Media" });
+    await user.click(within(panel).getByRole("button", { name: "+3 media khác" }));
+    await user.click(within(panel).getByRole("checkbox", { name: /media-1$/ }));
+    await user.click(within(panel).getByRole("checkbox", { name: /media-7$/ }));
+    expect(within(panel).getByRole("button", { name: "Tách 2 media" })).toBeEnabled();
+    await user.click(within(panel).getByRole("button", { name: "Thu gọn" }));
+    expect(within(panel).getByRole("button", { name: "Tách 1 media" })).toBeEnabled();
+  });
+
+  it("shortens the media of the provenance panel too", async () => {
+    const drawer = await openDrawer();
+    const panel = within(drawer).getByRole("region", { name: "Nguồn dữ liệu" });
+    expect(within(panel).getAllByText(/^gộp bằng /)).toHaveLength(5);
+    expect(within(panel).getByRole("button", { name: "+3 media khác" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("puts the attributes between the figures and the daily chart in the drawer", async () => {
+    const drawer = await openDrawer();
+    const titles = within(drawer)
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.textContent);
+    const attributes = titles.indexOf("Attribute");
+    expect(attributes).toBeGreaterThan(titles.indexOf("Phân tích AI"));
+    expect(titles[attributes + 1]).toBe("Theo ngày");
+    expect(titles.indexOf("Evaluation theo Ad Platform")).toBeGreaterThan(attributes + 1);
+  });
+
+  it("lists every media on the full page, without a +n button", async () => {
+    serveManyMedia();
+    await mount(`/creatives/${RICH_ID}`);
+    const panel = await screen.findByRole("region", { name: "Platform Media" });
+    expect(mediaRows(panel)).toHaveLength(TOTAL);
+    expect(screen.queryByRole("button", { name: /media khác$/ })).not.toBeInTheDocument();
+  });
+});
+
 describe("Creative detail: attributes", () => {
   it("lists all 11 attributes with source and confidence, and an empty marker for missing ones", async () => {
     await mount(`/creatives/${PLAIN_ID}`);

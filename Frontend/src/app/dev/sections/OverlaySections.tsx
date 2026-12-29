@@ -76,7 +76,7 @@ export function DialogSection() {
           <input
             type="password"
             autoComplete="current-password"
-            className="h-8 w-full rounded-control border border-border-strong bg-surface px-2.5 text-table font-normal text-foreground"
+            className="h-control w-full rounded-control border border-border-strong bg-surface px-3 text-table font-normal text-foreground"
           />
         </label>
       </Dialog>

@@ -6,11 +6,11 @@ import { Button } from "../../../components/Button";
 import { DataTable } from "../../../components/DataTable";
 import { ConfirmDialog } from "../../../components/Dialog";
 import { EmptyState } from "../../../components/EmptyState";
-import { Panel } from "../../../components/Panel";
 import { Badge } from "../access/fields";
 import { formatDateTime } from "../access/format";
 import { useAccessActions, useApiKeys } from "../access/queries";
 import { useRunAction } from "../access/StepUp";
+import { SettingsPane } from "../connections/form-kit";
 
 import { CreateKeyDialog } from "./CreateKeyDialog";
 import { SecretDialog } from "./SecretDialog";
@@ -40,7 +40,16 @@ export function ApiKeysPage() {
   };
 
   const columns: DataTableColumn<ApiKey>[] = [
-    { id: "name", header: t("apiKeys.col.name"), cell: (key) => <span className="font-medium">{key.name}</span> },
+    {
+      id: "name",
+      header: t("apiKeys.col.name"),
+      grow: true,
+      cell: (key) => (
+        <span className="block truncate font-semibold" title={key.name}>
+          {key.name}
+        </span>
+      ),
+    },
     {
       id: "prefix",
       header: t("apiKeys.col.prefix"),
@@ -66,11 +75,13 @@ export function ApiKeysPage() {
     { id: "created", header: t("apiKeys.col.created"), align: "right", cell: (key) => formatDateTime(key.created_at) },
     {
       id: "actions",
+      align: "right",
       header: t("apiKeys.col.actions"),
       cell: (key) =>
         key.revoked_at === null ? (
           <Button
             variant="ghost"
+            size="sm"
             aria-label={t("apiKeys.revokeAria", { name: key.name })}
             onClick={() => {
               setRevoking(key);
@@ -83,11 +94,11 @@ export function ApiKeysPage() {
   ];
 
   return (
-    <Panel
-      title={t("apiKeys.caption")}
-      bodyClassName="p-0"
+    <SettingsPane
+      section="apiKeys"
       actions={
         <Button
+          className="max-sm:w-full"
           onClick={() => {
             setCreating(true);
           }}
@@ -136,6 +147,6 @@ export function ApiKeysPage() {
           void revoke();
         }}
       />
-    </Panel>
+    </SettingsPane>
   );
 }

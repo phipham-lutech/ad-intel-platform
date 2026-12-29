@@ -18,8 +18,8 @@ export interface MatrixModel {
   features: MatrixFeature[];
 }
 
-// These come first so that the columns most features share sit next to each other.
-const COMMON_ACTIONS: readonly string[] = ["view", "create", "update", "delete", "manage"];
+// These have a column of their own; an action that only one or two features have goes into the shared last column.
+export const COMMON_ACTIONS: readonly string[] = ["view", "create", "update", "delete", "manage"];
 
 export const buildMatrix = (catalog: readonly PermissionEntry[]): MatrixModel => {
   const seen: string[] = [];

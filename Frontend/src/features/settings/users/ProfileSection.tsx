@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useAccess } from "../../../app/permissions";
 import { Button } from "../../../components/Button";
 import { Panel } from "../../../components/Panel";
 import { Badge, LabelledSelect, TextField } from "../access/fields";
@@ -37,6 +38,7 @@ export function ProfileSection({
   onUserChange,
 }: ProfileSectionProps) {
   const { t } = useTranslation("settingsAccess");
+  const access = useAccess();
   const actions = useAccessActions();
   const run = useRunAction();
   const [name, setName] = useState(user.display_name);
@@ -47,6 +49,15 @@ export function ProfileSection({
     ...(name.trim() === user.display_name ? {} : { display_name: name.trim() }),
     ...(status === editableStatus(user) ? {} : { status }),
     ...(sameSet(new Set(roleIds), new Set(user.role_ids)) ? {} : { role_ids: roleIds }),
+  };
+  const nextLevel = roles.find((role) => roleIds.includes(role.id))?.level ?? user.role_level;
+  const roleHint = (): string | undefined => {
+    if (canEdit && !access.isAdmin) return t("users.roleAdminOnly");
+    if (nextLevel === user.role_level) return undefined;
+    if (user.teams.length > 0) {
+      return t("users.roleLeavesTeam", { teams: user.teams.map((team) => team.name).join(", ") });
+    }
+    return nextLevel === "system" ? t("users.roleToSystem") : undefined;
   };
   const dirty = Object.keys(changes).length > 0;
 
@@ -85,7 +96,13 @@ export function ProfileSection({
             error={nameError}
             disabled={!canEdit}
           />
-          <RoleSelect roles={roles} value={roleIds} onChange={onRoleIdsChange} disabled={!canEdit || busy} />
+          <RoleSelect
+            roles={isSelf ? roles.filter((role) => role.level === user.role_level) : roles}
+            value={roleIds}
+            onChange={onRoleIdsChange}
+            disabled={!canEdit || !access.isAdmin || busy}
+            hint={roleHint()}
+          />
           <LabelledSelect
             label={t("users.statusLabel")}
             value={status}

@@ -1,18 +1,22 @@
 :root {
-  --background: #f7f8fb;
+  --background: #e4edff;
+  --background-hover: #d3e0ff;
   --surface: #ffffff;
-  --surface-muted: #eef1f8;
-  --border: #dfe3ee;
-  --border-strong: #c9d0e0;
+  --surface-muted: #edf2ff;
+  --wash: #f4f7ff;
+  --border: #e3e9f7;
+  --border-strong: #c8d3ec;
+  --border-hover: #a9b9e0;
 
-  --foreground: #0f172a;
-  --foreground-muted: #55607a;
-  --foreground-subtle: #8a94a6;
+  --foreground: #101a3a;
+  --foreground-nav: #33405f;
+  --foreground-muted: #56627f;
+  --foreground-subtle: #6b7690;
 
   --primary: #2547e8;
   --primary-hover: #1d3bc7;
   --primary-foreground: #ffffff;
-  --primary-soft: #e8edfc;
+  --primary-soft: #e3ebff;
   --primary-soft-fg: #1b338f;
   --accent: #4d8bf3;
   --accent-light: #77c3fc;
@@ -24,14 +28,25 @@
   --on-brand-accent-hover: #9ad4fd;
   --on-brand-danger: #fda29b;
 
+  --sun: #ffc83d;
+  --coral: #ff7a68;
+  --mint: #3dd6a3;
+  --pink: #ff9ccb;
+  --tint-sky: #dcecff;
+  --tint-mint: #dcf5ea;
+  --tint-sun: #fff0cc;
+  --tint-lilac: #e8e4ff;
+  --tint-pink: #ffe6f0;
+  --mark-off: #d5dff5;
+  --mark-idle: #c3cee6;
   --success: #11743a;
   --success-soft: #e7f6ec;
   --warning: #a14a07;
   --warning-soft: #fef3e2;
   --destructive: #b42318;
   --destructive-soft: #fdecec;
-  --neutral-badge: #eef1f5;
-  --neutral-badge-fg: #475467;
+  --neutral-badge: #edf1fa;
+  --neutral-badge-fg: #46526f;
   --focus-ring: #2547e8;
 
   --chart-series-1: #2547e8;
@@ -43,25 +58,27 @@
   --platform-google: #0e9384;
   --platform-tiktok: #c026d3;
 
-  --menu-violet: #7c3aed;
-  --menu-sky: #0284c7;
-  --menu-pink: #db2777;
-  --menu-emerald: #059669;
-  --menu-amber: #d97706;
-  --menu-slate: #64748b;
-
   --font-ui: "Be Vietnam Pro", system-ui, sans-serif;
   --font-code: ui-monospace, monospace;
 
-  --radius-panel: 12px;
-  --radius-control: 8px;
-  --radius-badge: 4px;
+  --radius-sheet: 20px;
+  --radius-panel: 14px;
+  --radius-control: 10px;
+  --radius-badge: 7px;
+  --radius-block: 3px;
 
-  --shadow-menu: 0 4px 12px rgb(17 26 46 / 0.08);
-  --shadow-dialog: 0 12px 32px rgb(17 26 46 / 0.16);
+  --shadow-menu: 0 8px 24px rgb(16 26 58 / 0.14);
+  --shadow-dialog: 0 20px 48px rgb(16 26 58 / 0.24);
 
-  --sidebar-width: 248px;
-  --sidebar-width-collapsed: 64px;
-  --header-height: 56px;
-  --table-row-height: 40px;
+  --sidebar-width: 236px;
+  --sidebar-width-collapsed: 76px;
+  --header-height: 72px;
+  --control-height: 38px;
+  --table-row-height: 48px;
+}
+
+@media (max-width: 639.98px) {
+  :root {
+    --control-height: 42px;
+  }
 }

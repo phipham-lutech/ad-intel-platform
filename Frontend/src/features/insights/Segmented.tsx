@@ -19,7 +19,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, c
       <div
         role="group"
         aria-label={label}
-        className="inline-flex h-8 rounded-control border border-border-strong bg-surface p-0.5"
+        className="inline-flex h-control rounded-control border border-border-strong bg-surface p-0.5"
       >
         {options.map((option) => {
           const active = option.value === value;

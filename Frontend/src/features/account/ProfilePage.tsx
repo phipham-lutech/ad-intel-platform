@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ShieldCheck, ShieldOff, UserRound } from "lucide-react";
+import { ShieldCheck, ShieldOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useMe } from "../../app/api";
@@ -11,6 +11,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { TWO_FACTOR_PATH } from "../auth/paths";
 
 import { ChangePasswordPanel } from "./ChangePasswordPanel";
+import { roleName } from "./roleName";
 import { UserAvatar } from "./UserAvatar";
 
 import type { Schemas } from "../../api/client";
@@ -38,26 +39,19 @@ function TwoFactorStatus({ enabled }: { enabled: boolean }) {
 function SummaryPanel({ user }: { user: Schemas["CurrentUser"] }) {
   const { t } = useTranslation("account");
   return (
-    <section aria-labelledby="profile-summary" className="min-w-0 rounded-panel border border-border bg-surface">
+    <section aria-labelledby="profile-summary" className="min-w-0">
       <h2 id="profile-summary" className="sr-only">
         {t("summary.title")}
       </h2>
-      <div className="flex items-center gap-4 p-4 sm:p-5">
-        <UserAvatar name={user.display_name} email={user.email} size="lg" className="rounded-panel" />
+      <div className="flex items-center gap-4">
+        <UserAvatar name={user.display_name} email={user.email} size="lg" />
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <p className="truncate text-[20px] leading-7 font-semibold tracking-tight">{user.display_name}</p>
-            {user.roles.map((role) => (
-              <span key={role} className="rounded-badge bg-primary-soft px-1.5 py-0.5 text-label text-primary-soft-fg">
-                {role}
-              </span>
-            ))}
-          </div>
+          <p className="truncate text-[20px] leading-7 font-bold tracking-tight">{user.display_name}</p>
           <p className="truncate text-body text-foreground-muted">{user.email}</p>
         </div>
       </div>
-      <dl className="grid gap-x-6 border-t border-border px-4 sm:grid-cols-2 sm:px-5 xl:grid-cols-4">
-        <Fact label={t("summary.role")}>{user.roles.join(", ") || t("summary.none")}</Fact>
+      <dl className="mt-5 grid gap-x-6 rounded-panel bg-wash px-4.5 py-1.5 sm:grid-cols-2 xl:grid-cols-4">
+        <Fact label={t("summary.role")}>{user.roles.map(roleName).join(", ") || t("summary.none")}</Fact>
         <Fact label={t("summary.appScope")}>
           {user.app_scope.all ? t("summary.allApps") : t("summary.someApps", { count: user.app_scope.app_ids.length })}
         </Fact>
@@ -103,9 +97,9 @@ function TwoFactorPanel({ user }: { user: Schemas["CurrentUser"] }) {
       <Link
         to={TWO_FACTOR_PATH}
         className={cn(
-          "inline-flex h-8 items-center justify-center self-start rounded-control border px-3 text-table font-medium",
+          "inline-flex h-control items-center justify-center self-start rounded-control border px-3.5 text-table font-semibold",
           enabled
-            ? "border-border-strong bg-surface text-foreground hover:border-foreground-subtle"
+            ? "border-border-strong bg-surface text-foreground hover:border-border-hover hover:bg-wash"
             : "border-primary bg-primary text-primary-foreground hover:border-primary-hover hover:bg-primary-hover",
         )}
       >
@@ -122,17 +116,15 @@ export function ProfilePage() {
 
   return (
     <>
-      <PageHeader title={t("title")} identity={{ icon: UserRound, tone: "violet", context: t("context") }} />
+      <PageHeader title={t("title")} meta={[t("context")]} />
       {user ? (
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
-          <div className="flex min-w-0 flex-col gap-4">
-            <SummaryPanel user={user} />
+        <>
+          <SummaryPanel user={user} />
+          <div className="grid gap-x-12 gap-y-8 lg:grid-cols-2">
             <ChangePasswordPanel />
-          </div>
-          <div className="min-w-0">
             <TwoFactorPanel user={user} />
           </div>
-        </div>
+        </>
       ) : me.isError ? (
         <ErrorState
           onRetry={() => {

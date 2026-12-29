@@ -239,7 +239,7 @@
       "ipm": "IPM",
       "ctr": "CTR",
       "cpm": "CPM",
-      "platformInstalls": "Installs Meta báo",
+      "platformInstalls": "Installs (Meta)",
       "platformInstallsTip": "Số Meta báo (click-through và view-through), chỉ để đối chiếu với Adjust",
       "pendingInstalls": "Installs còn Pending"
     },
@@ -249,6 +249,7 @@
       "day": "Ngày",
       "roasPane": "ROAS",
       "pendingShade": "Adjust chưa có số",
+      "block": "Mỗi khối là {{size}}",
       "revenueD0": "Doanh thu D0",
       "revenueDn": "Doanh thu Dn",
       "revenueDnAge": "Doanh thu Dn ({{age}})"
@@ -256,6 +257,9 @@
     "mix": {
       "title": "Cơ cấu doanh thu",
       "d0": "D0",
+      "d3": "D3",
+      "installDays": "{{count}} ngày install đã đủ tuổi",
+      "d3Pending": "Chưa có ngày install nào đủ D3",
       "dn": "Dn",
       "dnAge": "Dn · {{age}}",
       "empty": "Chưa có doanh thu",
@@ -324,9 +328,6 @@
     }
   },
   "toolbar": {
-    "group": "Bộ lọc Campaign",
-    "label": "Label",
-    "allLabels": "Mọi Label",
-    "clear": "Xoá bộ lọc"
+    "group": "Bộ lọc Campaign"
   }
 }

@@ -186,6 +186,10 @@ describe("CampaignsPage", () => {
     await waitFor(() => {
       expect(seen).toContain("spend:desc");
     });
+    await user.click(screen.getByRole("button", { name: "Sắp xếp Spend" }));
+    await waitFor(() => {
+      expect(seen).toContain("spend:asc");
+    });
     await user.click(screen.getByRole("button", { name: "Sắp xếp CPI" }));
     await waitFor(() => {
       expect(seen).toContain("cpi:asc");

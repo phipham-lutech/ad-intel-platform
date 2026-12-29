@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -24,6 +24,14 @@ const fillCredentials = async (email: string, password: string) => {
 };
 
 describe("LoginPage", () => {
+  it("shows the product scene and its headline beside the form, which keeps the only page heading", async () => {
+    await openLogin();
+    const aside = within(screen.getByRole("complementary"));
+    expect(aside.getByRole("img", { name: /Meta Ads, Google Ads và TikTok Ads/ })).toBeInTheDocument();
+    expect(aside.getByRole("heading", { level: 2 })).toHaveTextContent("Một nơi đọc hiệu quả quảng cáo đa nền tảng");
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  });
+
   it("validates empty and malformed fields before calling the API", async () => {
     await openLogin();
     const user = userEvent.setup();

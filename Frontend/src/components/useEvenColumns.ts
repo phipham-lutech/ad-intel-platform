@@ -6,6 +6,7 @@ export const EDGE_PADDING = 12;
 export const MIN_COLUMN_GAP = 24;
 const DEFAULT_GROW_MIN = 180;
 const DEFAULT_GROW_MAX = 480;
+const GROW_MIN_SHARE = 0.3;
 
 export interface CellInset {
   left: number;
@@ -24,6 +25,7 @@ interface EvenColumnsOptions {
   scroller: RefObject<HTMLDivElement | null>;
   table: RefObject<HTMLTableElement | null>;
   growIndex: number;
+  growMinWidth?: number | undefined;
   leadingColumns?: number | undefined;
 }
 
@@ -85,7 +87,17 @@ const resetLayout = (table: HTMLTableElement): void => {
   }
 };
 
-const applyLayout = (scroller: HTMLDivElement, table: HTMLTableElement, growIndex: number, leading: number): void => {
+// A wider minimum gives way on narrow screens, where the pinned name would otherwise hide the figures.
+export const growMinimum = (wanted: number, available: number): number =>
+  Math.max(DEFAULT_GROW_MIN, Math.min(wanted, available * GROW_MIN_SHARE));
+
+const applyLayout = (
+  scroller: HTMLDivElement,
+  table: HTMLTableElement,
+  growIndex: number,
+  growMinWidth: number,
+  leading: number,
+): void => {
   const rows = cellsOf(table).map((row) => row.slice(leading));
   const fixed = Array.from(table.rows[0]?.cells ?? []).slice(0, leading);
   const headers = rows[0] ?? [];
@@ -114,7 +126,7 @@ const applyLayout = (scroller: HTMLDivElement, table: HTMLTableElement, growInde
   }
   const hidden = headers.map((header) => getComputedStyle(header).display === "none");
   const contents = natural.map((width, index) => (hidden[index] ? -1 : width));
-  const plan = planEvenColumns(contents, available, growIndex);
+  const plan = planEvenColumns(contents, available, growIndex, growMinimum(growMinWidth, available));
 
   table.style.tableLayout = "fixed";
   table.style.width = px(plan.tableWidth + sum(fixed.map((cell) => cell.getBoundingClientRect().width)));
@@ -138,21 +150,23 @@ export const useEvenColumns = ({
   scroller,
   table,
   growIndex,
+  growMinWidth = DEFAULT_GROW_MIN,
   leadingColumns = 0,
 }: EvenColumnsOptions): void => {
-  const latest = useRef({ enabled, growIndex, leadingColumns });
+  const latest = useRef({ enabled, growIndex, growMinWidth, leadingColumns });
 
   const run = useRef(() => {
     const element = table.current;
     const container = scroller.current;
     if (!element || !container) return;
     const options = latest.current;
-    if (options.enabled) applyLayout(container, element, options.growIndex, options.leadingColumns);
-    else resetLayout(element);
+    if (options.enabled) {
+      applyLayout(container, element, options.growIndex, options.growMinWidth, options.leadingColumns);
+    } else resetLayout(element);
   });
 
   useLayoutEffect(() => {
-    latest.current = { enabled, growIndex, leadingColumns };
+    latest.current = { enabled, growIndex, growMinWidth, leadingColumns };
     run.current();
   });
 

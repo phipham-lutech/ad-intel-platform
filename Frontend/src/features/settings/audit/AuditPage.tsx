@@ -1,23 +1,37 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { cn } from "../../../components/cn";
 import { DataTable } from "../../../components/DataTable";
 import { Drawer } from "../../../components/Drawer";
 import { EmptyState } from "../../../components/EmptyState";
-import { Panel } from "../../../components/Panel";
 import { SelectField } from "../../../components/SelectField";
 import { TextField } from "../access/fields";
 import { dayEndIso, dayStartIso, formatDateTime } from "../access/format";
 import { EMPTY_AUDIT_FILTERS, PAGE_SIZE, useAuditLog, usePermissionCatalog, useUserLookup } from "../access/queries";
 import { useCursorPager } from "../access/usePager";
+import { SettingsPane } from "../connections/form-kit";
 
 import { AuditDetail } from "./AuditDetail";
 
 import type { Schemas } from "../../../api/client";
 import type { DataTableColumn } from "../../../components/DataTable";
 import type { AuditFilters } from "../access/queries";
+import type { ReactNode } from "react";
 
 type Entry = Schemas["AuditEntry"];
+
+// The date fields carry their label above the box, so the selects beside them do too.
+function Filter({ label, className, children }: { label: string; className: string; children: ReactNode }) {
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
+      <span aria-hidden="true" className="text-label text-foreground-muted">
+        {label}
+      </span>
+      {children}
+    </div>
+  );
+}
 
 export function AuditPage() {
   const { t } = useTranslation("settingsAccess");
@@ -46,7 +60,7 @@ export function AuditPage() {
   };
 
   const columns: DataTableColumn<Entry>[] = [
-    { id: "time", header: t("audit.col.time"), align: "right", cell: (entry) => formatDateTime(entry.created_at) },
+    { id: "time", header: t("audit.col.time"), cell: (entry) => formatDateTime(entry.created_at) },
     { id: "actor", header: t("audit.col.actor"), cell: (entry) => entry.actor_email ?? t("audit.system") },
     {
       id: "permission",
@@ -61,18 +75,21 @@ export function AuditPage() {
     {
       id: "target",
       header: t("audit.col.target"),
-      cell: (entry) => <span className="font-mono text-label">{entry.target_id ?? t("audit.noValue")}</span>,
+      grow: true,
+      cell: (entry) => (
+        <span className="block truncate font-mono text-label" title={entry.target_id ?? undefined}>
+          {entry.target_id ?? t("audit.noValue")}
+        </span>
+      ),
     },
   ];
 
   const rangeFrom = pager.pageIndex * PAGE_SIZE + 1;
 
   return (
-    <Panel
-      title={t("audit.caption")}
-      bodyClassName="p-0"
-      actions={
-        <div className="flex flex-wrap items-end gap-2">
+    <SettingsPane section="audit">
+      <div className="grid grid-cols-2 items-start gap-3 sm:flex sm:flex-wrap">
+        <Filter label={t("audit.feature")} className="sm:w-44">
           <SelectField
             label={t("audit.feature")}
             value={filters.feature}
@@ -83,8 +100,9 @@ export function AuditPage() {
             onChange={(feature) => {
               patch({ feature });
             }}
-            className="w-40"
           />
+        </Filter>
+        <Filter label={t("audit.actor")} className="sm:w-48">
           <SelectField
             label={t("audit.actor")}
             value={filters.actorId}
@@ -95,30 +113,28 @@ export function AuditPage() {
             onChange={(actorId) => {
               patch({ actorId });
             }}
-            className="w-48"
           />
-          <TextField
-            label={t("audit.from")}
-            type="date"
-            value={filters.from}
-            onChange={(from) => {
-              patch({ from });
-            }}
-            className="w-36"
-          />
-          <TextField
-            label={t("audit.to")}
-            type="date"
-            value={filters.to}
-            onChange={(to) => {
-              patch({ to });
-            }}
-            error={rangeError}
-            className="w-36"
-          />
-        </div>
-      }
-    >
+        </Filter>
+        <TextField
+          label={t("audit.from")}
+          type="date"
+          value={filters.from}
+          onChange={(from) => {
+            patch({ from });
+          }}
+          className="sm:w-40"
+        />
+        <TextField
+          label={t("audit.to")}
+          type="date"
+          value={filters.to}
+          onChange={(to) => {
+            patch({ to });
+          }}
+          error={rangeError}
+          className="sm:w-40"
+        />
+      </div>
       <DataTable
         caption={t("audit.caption")}
         columns={columns}
@@ -156,6 +172,6 @@ export function AuditPage() {
       >
         {selected === null ? null : <AuditDetail entry={selected} />}
       </Drawer>
-    </Panel>
+    </SettingsPane>
   );
 }

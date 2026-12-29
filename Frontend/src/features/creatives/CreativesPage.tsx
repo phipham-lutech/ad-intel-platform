@@ -1,132 +1,127 @@
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Info, LayoutGrid, Rows3, Search } from "lucide-react";
-import { useId, useState } from "react";
+import { Info, LayoutGrid, Rows3 } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useApps } from "../../app/api";
+import { MAX_QUERY_LENGTH, useListFilters, useUrlDrawer, useUrlText } from "../../app/urlFilters";
+import { pageSizeControl, useCursorPages } from "../../app/useCursorPages";
 import { Button } from "../../components/Button";
-import { cn } from "../../components/cn";
 import { DataTable } from "../../components/DataTable";
 import { EmptyState } from "../../components/EmptyState";
-import { parseFilters } from "../../components/filters";
-import { LABELS } from "../../components/LabelBadge";
+import { ListToolbar } from "../../components/ListToolbar";
 import { PageHeader } from "../../components/PageHeader";
-import { SelectField } from "../../components/SelectField";
-import { Tabs } from "../../components/Tabs";
+import { PaginationBar } from "../../components/PaginationBar";
 import { useToast } from "../../components/Toast";
 import { Tooltip } from "../../components/Tooltip";
 
 import { useCreatives, useMergeCreatives } from "./api";
-import { ATTRIBUTE_NAMES, isKnownAttribute, MAX_VALUE_LENGTH, valueSuggestionsFor } from "./attributes";
+import { valueSuggestionsFor } from "./attributes";
+import { AttributeFilter } from "./components/AttributeFilter";
 import { SORT_BY_COLUMN, useCreativeColumns } from "./components/CreativeColumns";
 import { CreativeGrid } from "./components/CreativeGrid";
 import { MergeDialog } from "./components/MergeDialog";
 import { useSummaryMeta } from "./components/summaryMeta";
+import { CreativeDrawer } from "./detail/CreativeDrawer";
 import { errorTitle } from "./errors";
 import { useCreativePermissions } from "./permissions";
-import { useDebouncedValue } from "./useDebouncedValue";
 
-import type { Schemas } from "../../api/client";
 import type { DataTableSort } from "../../components/DataTable";
 import type { CreativeRow } from "./components/CreativeColumns";
 
-const PAGE_SIZE = 24;
 const MIN_MERGE = 2;
-const SEARCH_DEBOUNCE_MS = 250;
-const TAB_VALUES = ["all", ...LABELS] as const;
 const DEFAULT_SORT: DataTableSort = { columnId: "spend", direction: "desc" };
+const OWN_KEYS = ["attribute", "attribute_value"] as const;
 
 type View = "table" | "grid";
+type Selection = ReadonlyMap<string, string>;
 
-const toLabel = (value: string): Schemas["Label"] | undefined => LABELS.find((label) => label === value);
+const NONE: Selection = new Map();
 
-const sortKeyOf = (sort: DataTableSort | null): Schemas["CreativeSort"] | undefined =>
-  sort === null ? undefined : SORT_BY_COLUMN[sort.columnId];
-
-const fieldClass = cn(
-  "h-8 min-w-0 rounded-control border border-border-strong bg-surface pr-2.5 pl-8 text-table text-foreground",
-  "placeholder:text-foreground-subtle hover:border-foreground-subtle",
-);
-
-const presetAttribute = (search: Record<string, unknown>): string => {
-  const { attribute } = search;
-  return typeof attribute === "string" && isKnownAttribute(attribute) ? attribute : "";
+// Picks belong to the filtered list they were made in; another list starts with none.
+const useSelection = (scope: string) => {
+  const [state, setState] = useState({ scope, picked: NONE });
+  return {
+    selected: state.scope === scope ? state.picked : NONE,
+    setSelected: (picked: Selection) => {
+      setState({ scope, picked });
+    },
+  };
 };
 
-const presetAttributeValue = (search: Record<string, unknown>): string => {
-  const value = search["attribute_value"];
-  return presetAttribute(search) !== "" && typeof value === "string" ? value.slice(0, MAX_VALUE_LENGTH) : "";
-};
+function ViewSwitch({ view, onChange }: { view: View; onChange: (view: View) => void }) {
+  const { t } = useTranslation("creatives");
+  const options = [
+    { value: "table", label: t("toolbar.viewTable"), Icon: Rows3 },
+    { value: "grid", label: t("toolbar.viewGrid"), Icon: LayoutGrid },
+  ] as const;
+  return (
+    <div role="group" aria-label={t("toolbar.view")} className="inline-flex gap-1">
+      {options.map(({ value, label, Icon }) => (
+        <Button
+          key={value}
+          variant={view === value ? "secondary" : "ghost"}
+          iconOnly
+          aria-label={label}
+          aria-pressed={view === value}
+          onClick={() => {
+            onChange(value);
+          }}
+        >
+          <Icon aria-hidden="true" className="size-4" />
+        </Button>
+      ))}
+    </div>
+  );
+}
 
 export function CreativesPage() {
   const { t } = useTranslation("creatives");
-  const { t: tl } = useTranslation("components");
   const { toast } = useToast();
-  const navigate = useNavigate();
-  const search: Record<string, unknown> = useSearch({ strict: false });
-  const filters = parseFilters(search);
+  const apps = useApps();
+  const list = useListFilters(OWN_KEYS);
+  const attribute = useUrlText("attribute").value;
+  const attributeValue = useUrlText("attribute_value");
+  const view: View = useUrlText("view").value === "grid" ? "grid" : "table";
+  const drawer = useUrlDrawer("creative");
   const { canMerge } = useCreativePermissions();
+  const { filters, label, search, pageSize } = list;
 
-  const [tab, setTab] = useState<string>("all");
-  const [text, setText] = useState("");
-  const [attribute, setAttribute] = useState(() => presetAttribute(search));
-  const [attributeValue, setAttributeValue] = useState(() => presetAttributeValue(search));
-  const [view, setView] = useState<View>("table");
-  const [sort, setSort] = useState<DataTableSort | null>(DEFAULT_SORT);
-  const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
-  const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map());
+  const [sort, setSort] = useState<DataTableSort>(DEFAULT_SORT);
   const [mergeOpen, setMergeOpen] = useState(false);
-
   const showHookRate = filters.platform !== "all";
-  const filterKey = JSON.stringify(filters);
-  const [seenFilterKey, setSeenFilterKey] = useState(filterKey);
-  if (seenFilterKey !== filterKey) {
-    setSeenFilterKey(filterKey);
-    setSelected(new Map());
-    setCursors([undefined]);
-  }
-  if (!showHookRate && sort?.columnId === "hookRate") setSort(DEFAULT_SORT);
+  if (!showHookRate && sort.columnId === "hookRate") setSort(DEFAULT_SORT);
 
-  const debouncedText = useDebouncedValue(text, SEARCH_DEBOUNCE_MS);
-  const debouncedValue = useDebouncedValue(attributeValue, SEARCH_DEBOUNCE_MS);
-  const valueListId = useId();
-  const page = cursors.length - 1;
+  const scope = JSON.stringify([filters, label, search, attribute, attributeValue.value]);
+  const { selected, setSelected } = useSelection(scope);
+  const pages = useCursorPages(JSON.stringify([scope, sort, pageSize]));
   const query = useCreatives(filters, {
-    label: toLabel(tab),
-    q: debouncedText,
+    label: label === "all" ? undefined : label,
+    q: search,
     attribute,
-    attributeValue: debouncedValue,
-    sort: sortKeyOf(sort),
-    order: sort?.direction,
-    cursor: cursors[page],
-    limit: PAGE_SIZE,
+    attributeValue: attributeValue.value,
+    sort: SORT_BY_COLUMN[sort.columnId],
+    order: sort.direction,
+    cursor: pages.cursor,
+    limit: pageSize,
   });
   const merge = useMergeCreatives();
   const summaryMeta = useSummaryMeta(filters);
+  const columns = useCreativeColumns(showHookRate);
   const data = query.data;
   const rows = data?.items ?? [];
-  const columns = useCreativeColumns(showHookRate);
-  const status = query.isError ? "error" : data ? "ready" : "loading";
-  const hasActiveFilter = tab !== "all" || text !== "" || attribute !== "";
+  const busy = query.isFetching && query.isPlaceholderData;
 
-  const resetPaging = (): void => {
-    setCursors([undefined]);
-  };
-
-  const resetFilterView = (): void => {
-    setSelected(new Map());
-    resetPaging();
-  };
+  let status: "ready" | "loading" | "error" = "ready";
+  if (query.isError) status = "error";
+  else if (data === undefined) status = "loading";
 
   const clearFilters = (): void => {
-    setTab("all");
-    setText("");
-    setAttribute("");
-    setAttributeValue("");
-    resetFilterView();
+    attributeValue.setDraft("");
+    list.clear();
   };
 
   const openCreative = (row: CreativeRow): void => {
-    void navigate({ to: "/creatives/$creativeId", params: { creativeId: row.id }, search: (previous) => previous });
+    drawer.open(row.id);
   };
 
   const toggleRow = (row: CreativeRow): void => {
@@ -153,131 +148,18 @@ export function CreativesPage() {
       {
         onSuccess: () => {
           toast({ message: t("merge.success", { count: sourceIds.length + 1 }), kind: "success" });
-          setSelected(new Map());
+          setSelected(NONE);
           setMergeOpen(false);
-          resetPaging();
+          pages.goFirst();
         },
       },
     );
   };
 
-  const attributeOptions = [
-    { value: "", label: t("toolbar.anyAttribute") },
-    ...ATTRIBUTE_NAMES.map((name) => ({ value: name, label: t(`attributes.names.${name}`) })),
-  ];
-  const valueSuggestions =
-    attribute === ""
-      ? []
-      : valueSuggestionsFor(
-          attribute,
-          rows.map((row) => row.attributes),
-        );
-
-  const toolbar = (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="relative inline-flex">
-        <Search
-          aria-hidden="true"
-          className="pointer-events-none absolute top-2 left-2.5 size-4 text-foreground-subtle"
-        />
-        <input
-          type="search"
-          aria-label={t("toolbar.search")}
-          placeholder={t("toolbar.searchPlaceholder")}
-          value={text}
-          onChange={(event) => {
-            setText(event.target.value);
-            resetFilterView();
-          }}
-          className={cn(fieldClass, "w-48")}
-        />
-      </span>
-      <SelectField
-        label={t("toolbar.attribute")}
-        value={attribute}
-        options={attributeOptions}
-        onChange={(next) => {
-          setAttribute(next);
-          setAttributeValue("");
-          resetFilterView();
-        }}
-      />
-      <input
-        type="text"
-        aria-label={t("toolbar.attributeValue")}
-        placeholder={t("toolbar.anyValue")}
-        list={valueListId}
-        maxLength={MAX_VALUE_LENGTH}
-        value={attributeValue}
-        disabled={attribute === ""}
-        onChange={(event) => {
-          setAttributeValue(event.target.value);
-          resetFilterView();
-        }}
-        className={cn(
-          fieldClass,
-          "w-40 pl-2.5 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:opacity-60",
-          "[&::-webkit-calendar-picker-indicator]:hidden!",
-        )}
-      />
-      <datalist id={valueListId}>
-        {valueSuggestions.map((value) => (
-          <option key={value} value={value} />
-        ))}
-      </datalist>
-      <div role="group" aria-label={t("toolbar.view")} className="inline-flex gap-1">
-        <Button
-          variant={view === "table" ? "secondary" : "ghost"}
-          iconOnly
-          aria-label={t("toolbar.viewTable")}
-          aria-pressed={view === "table"}
-          onClick={() => {
-            setView("table");
-          }}
-        >
-          <Rows3 aria-hidden="true" className="size-4" />
-        </Button>
-        <Button
-          variant={view === "grid" ? "secondary" : "ghost"}
-          iconOnly
-          aria-label={t("toolbar.viewGrid")}
-          aria-pressed={view === "grid"}
-          onClick={() => {
-            setView("grid");
-          }}
-        >
-          <LayoutGrid aria-hidden="true" className="size-4" />
-        </Button>
-      </div>
-    </div>
-  );
-
-  const emptyState = (
-    <EmptyState
-      title={t("list.empty")}
-      description={t("list.emptyHint")}
-      action={
-        hasActiveFilter ? (
-          <Button variant="secondary" onClick={clearFilters}>
-            {t("list.clearFilters")}
-          </Button>
-        ) : undefined
-      }
-    />
-  );
-
+  const emptyState = <EmptyState title={t("list.empty")} description={t("list.emptyHint")} />;
   const pagination = {
-    from: rows.length === 0 ? 0 : page * PAGE_SIZE + 1,
-    to: page * PAGE_SIZE + rows.length,
-    hasPrevious: page > 0,
-    hasNext: data?.next_cursor !== null && data?.next_cursor !== undefined,
-    onPrevious: () => {
-      setCursors((current) => current.slice(0, -1));
-    },
-    onNext: () => {
-      const next = data?.next_cursor;
-      if (next !== null && next !== undefined) setCursors((current) => [...current, next]);
-    },
+    ...pages.paginate(data, pageSize),
+    pageSize: pageSizeControl(pageSize, list.setPageSize),
   };
 
   let body;
@@ -291,14 +173,15 @@ export function CreativesPage() {
         rowLabel={(row) => row.display_name}
         status={status}
         skeletonRows={8}
+        busy={busy}
         sort={sort}
         onSortChange={(next) => {
-          setSort(next);
-          resetPaging();
+          setSort(next ?? DEFAULT_SORT);
         }}
+        alwaysSorted
         onRowClick={openCreative}
         selection={canMerge ? { selectedIds: new Set(selected.keys()), onChange: changeSelection } : undefined}
-        pagination={rows.length === 0 && page === 0 ? undefined : pagination}
+        pagination={pagination}
         emptyState={emptyState}
         onRetry={() => void query.refetch()}
       />
@@ -307,7 +190,7 @@ export function CreativesPage() {
     body = emptyState;
   } else {
     body = (
-      <>
+      <div>
         <CreativeGrid
           rows={rows}
           selectedIds={new Set(selected.keys())}
@@ -315,25 +198,13 @@ export function CreativesPage() {
           onOpen={openCreative}
           selectable={canMerge}
         />
-        <div className="flex items-center gap-2 px-4 pb-3 text-label font-normal text-foreground-muted">
-          <span className="num !text-left">{`${String(pagination.from)}–${String(pagination.to)}`}</span>
-          <div className="ml-auto flex gap-1">
-            <Button variant="ghost" disabled={!pagination.hasPrevious} onClick={pagination.onPrevious}>
-              {tl("table.previous")}
-            </Button>
-            <Button variant="ghost" disabled={!pagination.hasNext} onClick={pagination.onNext}>
-              {tl("table.next")}
-            </Button>
-          </div>
-        </div>
-      </>
+        <PaginationBar pagination={pagination} busy={busy} />
+      </div>
     );
   }
 
-  const tabs = TAB_VALUES.map((value) => ({ value, label: value === "all" ? t("tabs.all") : tl(`label.${value}`) }));
-
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       <PageHeader
         title={t("page.title")}
         meta={summaryMeta}
@@ -355,29 +226,70 @@ export function CreativesPage() {
           ) : undefined
         }
       />
-      <section aria-label={t("list.caption")} className="min-w-0 rounded-panel border border-border bg-surface">
-        <Tabs
-          items={tabs}
-          value={tab}
-          onValueChange={(next) => {
-            setTab(next);
-            resetFilterView();
+      <section aria-label={t("list.caption")} className="flex min-w-0 flex-col gap-4">
+        <ListToolbar
+          ariaLabel={t("toolbar.group")}
+          filters={filters}
+          onFiltersChange={list.setFilters}
+          apps={apps.data ?? []}
+          search={{
+            label: t("toolbar.search"),
+            placeholder: t("toolbar.searchPlaceholder"),
+            value: list.draft,
+            onChange: list.setDraft,
+            maxLength: MAX_QUERY_LENGTH,
           }}
-          ariaLabel={t("tabs.aria")}
-          barClassName="max-sm:flex-nowrap max-sm:overflow-x-auto [&_[role=tab]]:whitespace-nowrap"
-          trailing={
-            !showHookRate ? (
-              <Tooltip content={t("toolbar.hookRateHidden")}>
-                <span tabIndex={0} aria-label={t("toolbar.hookRateHiddenLabel")} className="text-foreground-subtle">
-                  <Info aria-hidden="true" className="size-4" />
-                </span>
-              </Tooltip>
-            ) : undefined
+          label={{ value: label, onChange: list.setLabel }}
+          extra={
+            <AttributeFilter
+              attribute={attribute}
+              onAttributeChange={(next) => {
+                attributeValue.setDraft("");
+                list.patch({ attribute: next === "" ? undefined : next, attribute_value: undefined });
+              }}
+              value={attributeValue.draft}
+              onValueChange={attributeValue.setDraft}
+              suggestions={
+                attribute === ""
+                  ? []
+                  : valueSuggestionsFor(
+                      attribute,
+                      rows.map((row) => row.attributes),
+                    )
+              }
+            />
           }
+          extraActive={attribute === "" ? 0 : 1}
+          trailing={
+            <>
+              {showHookRate ? null : (
+                <Tooltip content={t("toolbar.hookRateHidden")}>
+                  <span tabIndex={0} aria-label={t("toolbar.hookRateHiddenLabel")} className="text-foreground-subtle">
+                    <Info aria-hidden="true" className="size-4" />
+                  </span>
+                </Tooltip>
+              )}
+              <ViewSwitch
+                view={view}
+                onChange={(next) => {
+                  list.patch({ view: next === "grid" ? next : undefined }, true);
+                }}
+              />
+            </>
+          }
+          onClear={clearFilters}
         />
-        <div className="border-b border-border px-4 py-2.5">{toolbar}</div>
         {body}
       </section>
+      {drawer.shownId === undefined ? null : (
+        <CreativeDrawer
+          key={drawer.shownId}
+          creativeId={drawer.shownId}
+          filters={filters}
+          open={drawer.openId !== undefined}
+          onClose={drawer.close}
+        />
+      )}
       <MergeDialog
         open={mergeOpen}
         onOpenChange={setMergeOpen}

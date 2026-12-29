@@ -26,11 +26,13 @@ interface OverviewTabProps {
 function DailySkeleton() {
   const { t } = useTranslation("common");
   return (
-    <div role="status" aria-busy="true" data-testid="overview-skeleton" className="flex flex-col gap-4">
+    <div role="status" aria-busy="true" data-testid="overview-skeleton" className="flex flex-col gap-7">
       <span className="sr-only">{t("state.loading")}</span>
-      <Skeleton className="h-[148px] w-full rounded-panel" />
-      <Skeleton className="h-14 w-full rounded-panel" />
-      <div className="grid gap-4 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="flex flex-col gap-3">
+        <Skeleton className="h-[148px] w-full rounded-panel" />
+        <Skeleton className="h-[70px] w-full rounded-panel" />
+      </div>
+      <div className="grid gap-7 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Skeleton className="h-[360px] rounded-panel" />
         <Skeleton className="h-[360px] rounded-panel" />
       </div>
@@ -40,7 +42,7 @@ function DailySkeleton() {
 
 export function BlockError({ title, onRetry }: { title: string; onRetry: () => void }) {
   return (
-    <div className="rounded-panel border border-border bg-surface">
+    <div className="rounded-panel bg-wash">
       <ErrorState title={title} onRetry={onRetry} />
     </div>
   );
@@ -49,7 +51,7 @@ export function BlockError({ title, onRetry }: { title: string; onRetry: () => v
 export function NoDelivery() {
   const { t } = useTranslation("campaigns");
   return (
-    <div className="rounded-panel border border-border bg-surface">
+    <div className="rounded-panel bg-wash">
       <EmptyState title={t("drawer.empty.title")} description={t("drawer.empty.hint")} />
     </div>
   );
@@ -72,9 +74,11 @@ function DailyBlocks({ daily }: { daily: UseQueryResult<DailyReport, ApiError> }
   if (report.days.length === 0) return <NoDelivery />;
   return (
     <>
-      <PrimaryKpis figures={report.totals} days={report.days.length} />
-      <DeliveryStrip figures={report.totals} />
-      <div className="grid gap-4 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="flex flex-col gap-3">
+        <PrimaryKpis figures={report.totals} days={report.days.length} />
+        <DeliveryStrip figures={report.totals} />
+      </div>
+      <div className="grid gap-7 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <DailyChart report={report} />
         <RevenueMix report={report} />
       </div>
@@ -97,7 +101,7 @@ export function OverviewTab({ campaign, daily, countries, onShowAllCountries }: 
     );
   }
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-7">
       <DailyBlocks daily={daily} />
       <CountryTopPanel query={countries} onShowAll={onShowAllCountries} />
       {evaluation}

@@ -91,6 +91,7 @@ export function FxPage() {
               cell: (row: Schemas["FxRate"]) => (
                 <Button
                   variant="ghost"
+                  size="sm"
                   aria-label={t("table.overrideFor", {
                     pair: `${row.source_currency}/${row.target_currency}`,
                     date: formatDay(row.rate_date),
@@ -110,10 +111,10 @@ export function FxPage() {
   );
 
   return (
-    <SettingsFrame title={t("title")} readOnlyNote={readOnly}>
+    <SettingsFrame section="fx" readOnlyNote={readOnly}>
       <Panel
         title={t("table.title")}
-        bodyClassName="p-0"
+        headingLevel={3}
         actions={
           <>
             <span className="num !text-left text-label font-normal text-foreground-muted">

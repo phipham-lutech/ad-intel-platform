@@ -1,17 +1,17 @@
 import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, ChevronsLeft, Loader2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Button } from "./Button";
 import { cn } from "./cn";
 import { EmptyState } from "./EmptyState";
 import { ErrorState } from "./ErrorState";
-import { SelectField } from "./SelectField";
+import { PaginationBar } from "./PaginationBar";
 import { Skeleton } from "./Skeleton";
 import { Tooltip } from "./Tooltip";
 import { useEvenColumns } from "./useEvenColumns";
 
+import type { DataTablePagination } from "./PaginationBar";
 import type { RowData } from "@tanstack/react-table";
 import type { KeyboardEvent, ReactNode } from "react";
 
@@ -24,6 +24,7 @@ export interface DataTableColumn<T extends RowData> {
   sortable?: boolean | undefined;
   sticky?: boolean | undefined;
   grow?: boolean | undefined;
+  growMinWidth?: number | undefined;
   className?: string | undefined;
 }
 
@@ -37,25 +38,6 @@ export interface DataTableSelection {
   onChange: (ids: ReadonlySet<string>) => void;
 }
 
-export interface DataTablePageSize {
-  value: number;
-  options: readonly number[];
-  onChange: (size: number) => void;
-}
-
-export interface DataTablePagination {
-  from: number;
-  to: number;
-  total?: number | undefined;
-  page?: number | undefined;
-  hasPrevious: boolean;
-  hasNext: boolean;
-  onPrevious: () => void;
-  onNext: () => void;
-  onFirst?: (() => void) | undefined;
-  pageSize?: DataTablePageSize | undefined;
-}
-
 export interface DataTableProps<T extends RowData> {
   caption: string;
   columns: readonly DataTableColumn<T>[];
@@ -66,6 +48,8 @@ export interface DataTableProps<T extends RowData> {
   skeletonRows?: number | undefined;
   sort?: DataTableSort | null | undefined;
   onSortChange?: ((sort: DataTableSort | null) => void) | undefined;
+  // For lists that always have a sort: the header flips between the two directions and never clears.
+  alwaysSorted?: boolean | undefined;
   onRowClick?: ((row: T) => void) | undefined;
   isRowClickable?: ((row: T) => boolean) | undefined;
   busy?: boolean | undefined;
@@ -79,9 +63,14 @@ export interface DataTableProps<T extends RowData> {
 
 const features = tableFeatures({});
 
-const nextSort = (current: DataTableSort | null | undefined, columnId: string): DataTableSort | null => {
+const nextSort = (
+  current: DataTableSort | null | undefined,
+  columnId: string,
+  alwaysSorted: boolean,
+): DataTableSort | null => {
   if (current?.columnId !== columnId) return { columnId, direction: "asc" };
-  return current.direction === "asc" ? { columnId, direction: "desc" } : null;
+  if (current.direction === "asc") return { columnId, direction: "desc" };
+  return alwaysSorted ? { columnId, direction: "asc" } : null;
 };
 
 const SORT_ICON = { none: ArrowUpDown, asc: ArrowUp, desc: ArrowDown } as const;
@@ -91,10 +80,11 @@ interface HeaderCellProps<T extends RowData> {
   column: DataTableColumn<T>;
   sort: DataTableSort | null | undefined;
   onSortChange: ((sort: DataTableSort | null) => void) | undefined;
+  alwaysSorted: boolean;
   stickyLeft: string;
 }
 
-function HeaderCell<T extends RowData>({ column, sort, onSortChange, stickyLeft }: HeaderCellProps<T>) {
+function HeaderCell<T extends RowData>({ column, sort, onSortChange, alwaysSorted, stickyLeft }: HeaderCellProps<T>) {
   const { t } = useTranslation("components");
   const interactive = column.sortable === true && onSortChange !== undefined;
   const state = sort?.columnId === column.id ? sort.direction : "none";
@@ -106,7 +96,7 @@ function HeaderCell<T extends RowData>({ column, sort, onSortChange, stickyLeft 
         type="button"
         aria-label={t("table.sort", { column: column.header })}
         onClick={() => {
-          onSortChange(nextSort(sort, column.id));
+          onSortChange(nextSort(sort, column.id, alwaysSorted));
         }}
         className="inline-flex cursor-pointer items-center gap-1 hover:text-foreground"
       >
@@ -127,7 +117,7 @@ function HeaderCell<T extends RowData>({ column, sort, onSortChange, stickyLeft 
       scope="col"
       aria-sort={column.sortable ? ARIA_SORT[state] : undefined}
       className={cn(
-        "sticky top-0 z-[1] h-9 border-b border-border bg-surface-muted px-2.5 text-label whitespace-nowrap text-foreground-muted",
+        "sticky top-0 z-[1] h-[38px] bg-wash px-2.5 text-label font-semibold whitespace-nowrap first:rounded-l-control last:rounded-r-control text-foreground-muted",
         column.align === "right" ? "text-right" : "text-left",
         column.sticky && cn("left-0 z-[2]", stickyLeft),
         column.className,
@@ -148,6 +138,7 @@ export function DataTable<T extends RowData>({
   skeletonRows = 6,
   sort,
   onSortChange,
+  alwaysSorted = false,
   onRowClick,
   isRowClickable,
   busy = false,
@@ -193,6 +184,7 @@ export function DataTable<T extends RowData>({
     scroller,
     table: tableElement,
     growIndex: flagged >= 0 ? flagged : Math.max(0, pinned),
+    growMinWidth: columns[flagged]?.growMinWidth,
     leadingColumns: selection ? 1 : 0,
   });
 
@@ -225,7 +217,7 @@ export function DataTable<T extends RowData>({
   if (status === "loading") {
     body = Array.from({ length: skeletonRows }, (_, index) => (
       <tr key={index} data-testid="skeleton-row">
-        <td colSpan={columnCount} className="h-[var(--table-row-height)] border-b border-border px-2.5">
+        <td colSpan={columnCount} className="h-table-row border-b border-border px-2.5">
           <Skeleton className="h-3.5 w-full" />
         </td>
       </tr>
@@ -269,7 +261,7 @@ export function DataTable<T extends RowData>({
           className={cn("group transition-opacity", clickable && "cursor-pointer", busy && "opacity-60")}
         >
           {selection ? (
-            <td className="sticky left-0 z-[1] h-[var(--table-row-height)] w-9 border-b border-border bg-surface px-2.5 group-hover:bg-background">
+            <td className="sticky left-0 z-[1] h-table-row w-9 border-b border-border bg-surface px-2.5 group-hover:bg-wash">
               <input
                 type="checkbox"
                 aria-label={t("table.selectRow", { name: nameOf(row.original, row.id) })}
@@ -290,7 +282,7 @@ export function DataTable<T extends RowData>({
               <td
                 key={cell.id}
                 className={cn(
-                  "h-[var(--table-row-height)] border-b border-border px-2.5 text-table whitespace-nowrap group-hover:bg-background",
+                  "h-table-row border-b border-border px-2.5 text-table whitespace-nowrap group-hover:bg-wash",
                   column?.align === "right" && "num",
                   column?.sticky && cn("sticky z-[1] bg-surface", stickyLeft),
                   column?.className,
@@ -312,7 +304,7 @@ export function DataTable<T extends RowData>({
           {tc("state.loading")}
         </span>
       ) : null}
-      <div ref={scroller} className="relative max-h-[70vh] overflow-auto">
+      <div ref={scroller} className="relative max-h-[78vh] overflow-auto">
         <table
           ref={tableElement}
           aria-busy={status === "loading" || busy || undefined}
@@ -322,10 +314,7 @@ export function DataTable<T extends RowData>({
           <thead>
             <tr>
               {selection ? (
-                <th
-                  scope="col"
-                  className="sticky top-0 left-0 z-[2] h-9 w-9 border-b border-border bg-surface-muted px-2.5"
-                >
+                <th scope="col" className="sticky top-0 left-0 z-[2] h-[38px] w-9 rounded-l-control bg-wash px-2.5">
                   <input
                     ref={headerCheckbox}
                     type="checkbox"
@@ -343,6 +332,7 @@ export function DataTable<T extends RowData>({
                   column={column}
                   sort={sort}
                   onSortChange={onSortChange}
+                  alwaysSorted={alwaysSorted}
                   stickyLeft={stickyLeft}
                 />
               ))}
@@ -353,84 +343,5 @@ export function DataTable<T extends RowData>({
       </div>
       {pagination ? <PaginationBar pagination={pagination} busy={busy} /> : null}
     </div>
-  );
-}
-
-interface PaginationBarProps {
-  pagination: DataTablePagination;
-  busy: boolean;
-}
-
-function PaginationBar({ pagination, busy }: PaginationBarProps) {
-  const { t } = useTranslation("components");
-  const { from, to, total, page, pageSize, onFirst } = pagination;
-  const range = `${String(from)}–${String(to)}${total === undefined ? "" : ` / ${String(total)}`}`;
-
-  return (
-    <nav
-      aria-label={t("table.pagination")}
-      className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 text-label font-normal text-foreground-muted"
-    >
-      <span className="inline-flex items-center gap-2">
-        {page === undefined ? null : (
-          <span className="font-medium text-foreground">{t("table.page", { page: page + 1 })}</span>
-        )}
-        <span className="num !text-left">{range}</span>
-        {busy ? (
-          <Loader2
-            role="status"
-            aria-label={t("table.loadingPage")}
-            className="size-3.5 text-foreground-muted motion-safe:animate-spin"
-          />
-        ) : null}
-      </span>
-      <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
-        {pageSize ? (
-          <span className="inline-flex items-center gap-2">
-            <span aria-hidden="true">{t("table.rowsPerPage")}</span>
-            <SelectField
-              label={t("table.pageSize")}
-              value={String(pageSize.value)}
-              options={pageSize.options.map((size) => ({ value: String(size), label: String(size) }))}
-              onChange={(value) => {
-                pageSize.onChange(Number(value));
-              }}
-            />
-          </span>
-        ) : null}
-        <div className="flex items-center gap-1">
-          {onFirst ? (
-            <Button
-              variant="secondary"
-              iconOnly
-              aria-label={t("table.first")}
-              title={t("table.first")}
-              disabled={busy || !pagination.hasPrevious}
-              onClick={onFirst}
-            >
-              <ChevronsLeft aria-hidden="true" className="size-4" />
-            </Button>
-          ) : null}
-          <Button
-            variant="secondary"
-            className="pr-3 pl-2"
-            disabled={busy || !pagination.hasPrevious}
-            onClick={pagination.onPrevious}
-          >
-            <ChevronLeft aria-hidden="true" className="size-4" />
-            {t("table.previous")}
-          </Button>
-          <Button
-            variant="secondary"
-            className="pr-2 pl-3"
-            disabled={busy || !pagination.hasNext}
-            onClick={pagination.onNext}
-          >
-            {t("table.next")}
-            <ChevronRight aria-hidden="true" className="size-4" />
-          </Button>
-        </div>
-      </div>
-    </nav>
   );
 }

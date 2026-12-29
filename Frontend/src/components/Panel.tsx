@@ -18,18 +18,14 @@ export function Panel({ id, title, headingLevel = 2, actions, children, bodyClas
   const Heading = `h${String(headingLevel)}` as "h2" | "h3" | "h4";
   const titleId = useId();
   return (
-    <section
-      id={id}
-      aria-labelledby={titleId}
-      className={cn("min-w-0 rounded-panel border border-border bg-surface", className)}
-    >
-      <header className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
+    <section id={id} aria-labelledby={titleId} className={cn("min-w-0", className)}>
+      <header className="mb-3 flex min-h-control flex-wrap items-center gap-x-3 gap-y-2">
         <Heading id={titleId} className="text-section">
           {title}
         </Heading>
         {actions ? <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div> : null}
       </header>
-      <div className={cn("p-4", bodyClassName)}>{children}</div>
+      <div className={bodyClassName}>{children}</div>
     </section>
   );
 }

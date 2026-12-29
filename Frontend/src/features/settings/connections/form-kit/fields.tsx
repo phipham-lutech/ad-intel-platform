@@ -6,8 +6,8 @@ import { cn } from "../../../../components/cn";
 import type { HTMLInputTypeAttribute, ReactNode } from "react";
 
 const CONTROL =
-  "w-full rounded-control border bg-surface px-2.5 text-table font-normal text-foreground placeholder:text-foreground-subtle " +
-  "hover:border-foreground-subtle disabled:cursor-not-allowed disabled:bg-surface-muted disabled:opacity-60";
+  "w-full rounded-control border bg-surface px-3 text-table font-normal text-foreground placeholder:text-foreground-subtle " +
+  "hover:border-border-hover disabled:cursor-not-allowed disabled:bg-surface-muted disabled:opacity-60";
 
 const borderFor = (error: string | undefined): string => (error ? "border-destructive" : "border-border-strong");
 
@@ -30,7 +30,7 @@ function FieldShell({ label, hint, error, className, children }: FieldShellProps
       </label>
       {children({ id, describedBy: note ? noteId : undefined, invalid: error ? true : undefined })}
       {note ? (
-        <p id={noteId} className={cn("text-caption", error ? "text-destructive" : "text-foreground-muted")}>
+        <p id={noteId} className={cn("text-label font-normal", error ? "text-destructive" : "text-foreground-muted")}>
           {note}
         </p>
       ) : null}
@@ -102,7 +102,7 @@ export function TextField({
             onChange={(event) => {
               onChange(event.target.value);
             }}
-            className={cn(CONTROL, borderFor(error), "h-8", mono && "font-mono")}
+            className={cn(CONTROL, borderFor(error), "h-control", mono && "font-mono")}
           />
         )
       }
@@ -130,7 +130,7 @@ export function FormSelect({ label, value, options, onChange, error, hint, disab
   return (
     <FieldShell label={label} hint={hint} error={error} className={className}>
       {({ id, describedBy, invalid }) => (
-        <span className="relative inline-flex min-w-0">
+        <span className="relative flex min-w-0">
           <select
             id={id}
             value={value}
@@ -140,7 +140,7 @@ export function FormSelect({ label, value, options, onChange, error, hint, disab
             onChange={(event) => {
               onChange(event.target.value);
             }}
-            className={cn(CONTROL, borderFor(error), "h-8 cursor-pointer appearance-none truncate pr-7")}
+            className={cn(CONTROL, borderFor(error), "h-control cursor-pointer appearance-none truncate pr-8")}
           >
             {options.map((option) => (
               <option key={option.value} value={option.value}>
@@ -150,7 +150,7 @@ export function FormSelect({ label, value, options, onChange, error, hint, disab
           </select>
           <ChevronDown
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 right-2 size-3 -translate-y-1/2 text-foreground-muted"
+            className="pointer-events-none absolute top-1/2 right-3 size-3.5 -translate-y-1/2 text-foreground-muted"
           />
         </span>
       )}

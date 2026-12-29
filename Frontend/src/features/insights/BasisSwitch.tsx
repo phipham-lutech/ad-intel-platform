@@ -20,7 +20,7 @@ export function BasisSwitch({ value, onChange }: BasisSwitchProps) {
     <div
       role="group"
       aria-label={t("lift.basis.label")}
-      className="inline-flex h-8 rounded-control border border-border-strong bg-surface p-0.5"
+      className="inline-flex h-control rounded-control border border-border-strong bg-surface p-0.5"
     >
       {LIFT_BASES.map((basis) => {
         const active = basis === value;

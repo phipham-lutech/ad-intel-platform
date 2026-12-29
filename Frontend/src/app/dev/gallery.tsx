@@ -12,18 +12,14 @@ interface GallerySectionProps {
 export function GallerySectionFrame({ id, title, note, children }: GallerySectionProps) {
   const titleId = useId();
   return (
-    <section
-      id={id}
-      aria-labelledby={titleId}
-      className="min-w-0 scroll-mt-20 rounded-panel border border-border bg-surface"
-    >
-      <header className="border-b border-border px-4 py-3">
+    <section id={id} aria-labelledby={titleId} className="min-w-0 scroll-mt-24 border-t border-border pt-6">
+      <header className="mb-4">
         <h2 id={titleId} className="text-section">
           {title}
         </h2>
         {note ? <p className="mt-0.5 text-label font-normal text-foreground-muted">{note}</p> : null}
       </header>
-      <div className="grid gap-5 p-4">{children}</div>
+      <div className="grid gap-6">{children}</div>
     </section>
   );
 }

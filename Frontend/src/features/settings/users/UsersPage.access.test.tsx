@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
-import { ROLE_IDS } from "../access/mocks/seed";
+import { LEADER_USER_ID, ROLE_IDS } from "../access/mocks/seed";
 import { installAccessServer } from "../access/server";
 import { confirmStepUp } from "../access/stepUpFlow.test-support";
 import { renderAccess, signedInAs } from "../access/test-utils";
@@ -36,7 +36,7 @@ describe("UsersPage: creating with a Role and custom permissions", () => {
     await user.selectOptions(role, "viewer");
     await user.click(drawer.getByLabelText("fx.view, không có"));
     await user.click(drawer.getByLabelText("insights.view, theo role"));
-    await user.selectOptions(role, "operator");
+    await user.selectOptions(role, "Operator");
     expect(drawer.getByLabelText("creatives.merge_split, theo role")).toBeInTheDocument();
     expect(drawer.getByLabelText("fx.view, thêm riêng")).toBeInTheDocument();
     expect(drawer.getByLabelText("insights.view, bớt riêng")).toBeInTheDocument();
@@ -45,7 +45,7 @@ describe("UsersPage: creating with a Role and custom permissions", () => {
 
   it("sends the Role together with the custom permissions", async () => {
     const { user, drawer, role } = await openCreate();
-    await user.selectOptions(role, "operator");
+    await user.selectOptions(role, "Operator");
     await user.click(drawer.getByLabelText("fx.view, không có"));
     await user.type(drawer.getByLabelText("Email"), "new@lutech.vn");
     await user.type(drawer.getByLabelText("Tên hiển thị"), "Mới");
@@ -84,10 +84,10 @@ describe("UsersPage: editing", () => {
 
   it("selects and deselects a whole feature, then goes back to the Role defaults", async () => {
     const { user, drawer } = await open("Trần Minh");
-    await user.click(await drawer.findByRole("button", { name: "Chọn tất cả quyền roles" }));
+    await user.click(await drawer.findByRole("button", { name: "Chọn tất cả quyền Roles" }));
     expect(drawer.getAllByRole("button", { name: /^roles\..*, thêm riêng$/ })).toHaveLength(4);
-    expect(drawer.getByRole("button", { name: "Chọn tất cả quyền roles" })).toBeDisabled();
-    await user.click(drawer.getByRole("button", { name: "Bỏ tất cả quyền creatives" }));
+    expect(drawer.getByRole("button", { name: "Chọn tất cả quyền Roles" })).toBeDisabled();
+    await user.click(drawer.getByRole("button", { name: "Bỏ tất cả quyền Creative" }));
     expect(drawer.getAllByRole("button", { name: /^creatives\..*, bớt riêng$/ })).toHaveLength(4);
     await user.click(drawer.getByRole("button", { name: "Về mặc định của role" }));
     expect(drawer.queryByRole("button", { name: /thêm riêng$|bớt riêng$/ })).not.toBeInTheDocument();
@@ -103,15 +103,18 @@ describe("UsersPage: editing", () => {
     expect(await screen.findByText("Đã mở khóa user")).toBeInTheDocument();
   });
 
-  it("grants Super Admin after a confirmation and replaces the matrix with a note", async () => {
+  it("makes a user System Admin through the Role, taking them out of the Team", async () => {
     const { user, drawer } = await open("Trần Minh");
-    await user.click(await drawer.findByRole("button", { name: "Cấp Super Admin" }));
-    const confirm = within(await screen.findByRole("dialog", { name: "Cấp Super Admin cho Trần Minh?" }));
-    await user.click(confirm.getByRole("button", { name: "Cấp Super Admin" }));
+    const role = await drawer.findByRole("combobox", { name: "Role" });
+    await within(role).findByRole("option", { name: "System Admin" });
+    await user.selectOptions(role, "System Admin");
+    expect(drawer.getByText("Khi lưu, user rời nhóm Puzzle.")).toBeInTheDocument();
+    await user.click(drawer.getAllByRole("button", { name: "Lưu" })[0] as HTMLElement);
     await confirmStepUp(user);
-    expect(await drawer.findByText(/Super Admin luôn có mọi quyền/)).toBeInTheDocument();
+    expect(await drawer.findByText(/System Admin luôn có mọi quyền/)).toBeInTheDocument();
     expect(drawer.queryByRole("table")).not.toBeInTheDocument();
-    expect(userNamed("Trần Minh")?.is_super_admin).toBe(true);
+    expect(userNamed("Trần Minh")?.role_ids).toEqual([ROLE_IDS.systemAdmin]);
+    expect(backend.store().teams[0]?.member_ids).toEqual([]);
   });
 
   it("deletes a user after a confirmation and closes the drawer", async () => {
@@ -147,11 +150,37 @@ describe("UsersPage: what a limited admin sees", () => {
     expect(screen.queryByRole("button", { name: "Thêm user" })).not.toBeInTheDocument();
   });
 
-  it("cannot edit a Super Admin", async () => {
+  it("keeps System Admin out of reach of a Branch Admin", async () => {
     backend.server.use(signedInAs({ id: MINH_ID, permissions: ["users.view", "users.update", "users.delete"] }));
-    const { drawer } = await open("Nguyễn Linh");
-    expect(await drawer.findByText("Chỉ Super Admin mới được sửa một Super Admin.")).toBeInTheDocument();
-    expect(drawer.queryByRole("button", { name: /Lưu|Xóa user|Super Admin/ })).not.toBeInTheDocument();
+    const { user, drawer } = await open("Nguyễn Linh");
+    expect(await drawer.findByText("Chỉ System Admin mới được sửa một System Admin.")).toBeInTheDocument();
+    expect(drawer.queryByRole("button", { name: /Lưu|Xóa user/ })).not.toBeInTheDocument();
+    await user.click(drawer.getByRole("button", { name: "Đóng" }));
+    await user.click(await screen.findByRole("row", { name: /Phạm An/ }));
+    const other = within(await screen.findByRole("dialog"));
+    const role = await other.findByRole("combobox", { name: "Role" });
+    expect(within(role).queryByRole("option", { name: "System Admin" })).not.toBeInTheDocument();
+    expect(within(role).getByRole("option", { name: "Branch Admin" })).toBeInTheDocument();
+  });
+
+  it("lets a Leader customise permissions but not create, delete or change the Role", async () => {
+    backend.server.use(
+      signedInAs({
+        id: LEADER_USER_ID,
+        role_level: "leader",
+        permissions: ["users.view", "users.update", "users.create", "users.delete", "insights.review"],
+      }),
+    );
+    const { drawer } = await open("Trần Minh");
+    expect(await drawer.findByText("Chỉ System Admin hoặc Branch Admin đổi được role.")).toBeInTheDocument();
+    expect(drawer.getByRole("combobox", { name: "Role" })).toBeDisabled();
+    expect(drawer.getByLabelText("Tên hiển thị")).toBeEnabled();
+    expect(await drawer.findByRole("button", { name: "insights.review, theo role" })).not.toHaveAttribute(
+      "aria-disabled",
+    );
+    expect(drawer.getByRole("button", { name: "fx.view, không có" })).toHaveAttribute("aria-disabled", "true");
+    expect(drawer.queryByRole("button", { name: "Xóa user" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Thêm user", hidden: true })).not.toBeInTheDocument();
   });
 
   it("locks permissions the admin does not hold, also for select all", async () => {
@@ -168,7 +197,7 @@ describe("UsersPage: what a limited admin sees", () => {
     });
     expect(locked).toHaveAttribute("aria-disabled", "true");
     await user.click(locked);
-    await user.click(drawer.getByRole("button", { name: "Chọn tất cả quyền roles" }));
+    await user.click(drawer.getByRole("button", { name: "Chọn tất cả quyền Roles" }));
     expect(drawer.getByRole("button", { name: "roles.view, thêm riêng" })).toBeInTheDocument();
     expect(drawer.getByRole("button", { name: "roles.delete, không có" })).toBeInTheDocument();
     expect(drawer.getByRole("radio", { name: "Tất cả App" })).toBeDisabled();
