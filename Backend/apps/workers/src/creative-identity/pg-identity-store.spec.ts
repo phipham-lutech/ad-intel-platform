@@ -159,6 +159,27 @@ suite("PgCreativeIdentityStore against Postgres", () => {
     expect(stored.rows[0]?.phash).toBe(ONE_BIT);
   });
 
+  it("joins the same hash before a near one, and the oldest media of several with that hash", async () => {
+    const near = await addMedia("near");
+    await linkByPHash(store, near, "3c3c3c3c3c3c3c3d", 0);
+    const oldest = await addMedia("same-oldest");
+    await linkByPHash(store, oldest, "3c3c3c3c3c3c3c3c", 0);
+    const younger = await addMedia("same-younger", null, "3c3c3c3c3c3c3c3c");
+    const other = await pool.query<{ id: string }>(
+      "INSERT INTO creatives (display_name) VALUES ('other') RETURNING id",
+    );
+    await pool.query("UPDATE platform_media SET creative_id = $1 WHERE id = $2", [other.rows[0]?.id, younger]);
+    const unlinked = await addMedia("same-unlinked", null, "3c3c3c3c3c3c3c3c");
+    await pool.query("UPDATE platform_media SET created_at = '2020-01-01' WHERE id = $1", [unlinked]);
+
+    const added = await addMedia("same-added");
+    expect(await linkByPHash(store, added, "3c3c3c3c3c3c3c3c", 6)).toEqual({
+      status: "linked",
+      creativeId: await creativeOf(oldest),
+      distance: 0,
+    });
+  });
+
   it("does not overwrite a manual link", async () => {
     const anchor = await addMedia("manual-anchor");
     await linkByPHash(store, anchor, "aaaaaaaaaaaaaaaa", 6);
