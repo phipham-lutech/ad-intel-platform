@@ -131,6 +131,44 @@ async fn filters_narrow_the_overview_and_a_pending_install_count_stays_pending()
     db.drop_database().await;
 }
 
+// Only a Cohort row the answer sums may move its "data as of": not a SKAN row, and not one of another Ad Platform.
+#[tokio::test]
+async fn data_as_of_is_the_newest_write_that_feeds_the_answer() {
+    let Some((db, router)) = scenario().await else { return };
+    run(
+        &db.pool,
+        "UPDATE agg_campaign_daily SET updated_at = '2026-12-08T00:00:00Z'",
+    )
+    .await;
+    run(
+        &db.pool,
+        "UPDATE fact_cohort_daily SET observed_at = '2026-12-08T01:00:00Z'",
+    )
+    .await;
+    run(
+        &db.pool,
+        "UPDATE fact_cohort_daily f SET observed_at = '2026-12-08T05:00:00Z' FROM campaigns c \
+         WHERE c.id = f.campaign_id AND c.platform_code = 'tiktok' AND f.install_date = '2026-12-03'",
+    )
+    .await;
+    run(
+        &db.pool,
+        "INSERT INTO fact_cohort_daily (install_date, campaign_id, app_id, os, is_skan, observed_at) \
+         SELECT DISTINCT ON (c.platform_code) '2026-12-03'::date, f.campaign_id, f.app_id, f.os, true, \
+                '2026-12-09T00:00:00Z'::timestamptz \
+         FROM fact_cohort_daily f JOIN campaigns c ON c.id = f.campaign_id ORDER BY c.platform_code, f.campaign_id",
+    )
+    .await;
+
+    let every = call(&router, "overview", overview_query(&[APP_A])).await;
+    assert_eq!(at(&every.body, "/data_as_of"), &json!("2026-12-08T05:00:00.000Z"));
+    let mut meta = overview_query(&[APP_A]);
+    meta["platform_code"] = json!("meta");
+    let meta = call(&router, "overview", meta).await;
+    assert_eq!(at(&meta.body, "/data_as_of"), &json!("2026-12-08T01:00:00.000Z"));
+    db.drop_database().await;
+}
+
 #[tokio::test]
 async fn a_range_without_delivery_is_zero_spend_and_no_metrics() {
     let Some((db, router)) = scenario().await else { return };

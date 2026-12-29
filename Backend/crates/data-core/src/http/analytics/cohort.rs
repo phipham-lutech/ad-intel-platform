@@ -1,4 +1,4 @@
-use chrono::{Days, NaiveDate};
+use chrono::{DateTime, Days, NaiveDate, Utc};
 use contracts::common_v1::CohortAge;
 use rust_decimal::Decimal;
 use sqlx::types::Uuid;
@@ -229,42 +229,47 @@ pub async fn campaign_installs(pool: &PgPool, scope: &Scope, window: Window) -> 
 pub struct DayPlatformCohort {
     pub install_date: NaiveDate,
     pub platform_code: String,
+    // The newest write among the rows of the sum.
+    pub observed_at: DateTime<Utc>,
     #[sqlx(flatten)]
     pub cell: CountedCell,
 }
 
-// Every Cohort row of the range, with the money at the Cohort Age read out of its JSON once: OFFSET 0 keeps Postgres
-// from folding the subquery back into the query around it, which would parse again on every use. The rows are summed
-// per install day and App first: a share holds for a whole day of an App, and joining the few sums to it instead of
-// each row takes half the time. A figure counted_revenue needs and one of the rows lacks leaves the counted revenue
-// Pending, as it does row by row. The amount is rounded once per sum here and once per row in the other statements, a
-// difference below one millionth of a dollar per row.
+// Every Cohort row of the range, summed per install day and App first: a share holds for a whole day of an App, and
+// joining the few sums to it instead of each row takes half the time. The rows are summed straight from the table, with
+// no OFFSET 0 around them as in `campaigns`: Postgres never splits a subquery with an OFFSET between parallel workers,
+// and two workers save more than reading each JSON figure twice costs. A figure counted_revenue needs and one of the
+// rows lacks leaves the counted revenue Pending, as it does row by row. The amount is rounded once per sum here and once
+// per row in the other statements, a difference below one millionth of a dollar per row.
 pub async fn by_day_and_platform(
     connection: &mut PgConnection,
     scope: &Scope,
     window: Window,
     age: CohortAge,
 ) -> Result<Vec<DayPlatformCohort>, ApiError> {
+    let stream = |name: &str| {
+        format!(
+            "count(*) - count(f.{name}_rev ->> $6::text) AS {name}_null, \
+             sum((f.{name}_rev ->> $6::text)::numeric) AS {name}"
+        )
+    };
     let sql = format!(
-        "SELECT f.install_date, f.platform_code, sum(f.cohort_rows)::bigint AS cohort_rows, \
+        "SELECT f.install_date, f.platform_code, max(f.observed_at) AS observed_at, \
+                sum(f.cohort_rows)::bigint AS cohort_rows, \
                 sum(f.installs_null)::bigint AS installs_null, sum(f.installs) AS installs, \
                 sum(f.ad_null + CASE WHEN coalesce(rs.iap_share, 0) = 0 THEN 0 ELSE f.iap_null END \
                               + CASE WHEN coalesce(rs.sub_share, 0) = 0 THEN 0 ELSE f.sub_null END)::bigint \
                   AS counted_null, \
                 sum(counted_revenue(f.ad, f.iap, f.sub, rs.iap_share, rs.sub_share)) AS counted_rev \
-         FROM (SELECT r.install_date, r.app_id, r.platform_code, count(*) AS cohort_rows, \
-                      count(*) FILTER (WHERE r.attributed_installs IS NULL) AS installs_null, \
-                      sum(r.attributed_installs) AS installs, \
-                      count(*) FILTER (WHERE r.ad IS NULL) AS ad_null, sum(r.ad) AS ad, \
-                      count(*) FILTER (WHERE r.iap IS NULL) AS iap_null, sum(r.iap) AS iap, \
-                      count(*) FILTER (WHERE r.sub IS NULL) AS sub_null, sum(r.sub) AS sub \
-               FROM (SELECT f.install_date, f.app_id, c.platform_code, f.attributed_installs, \
-                            (f.ad_rev ->> $6::text)::numeric AS ad, (f.iap_rev ->> $6::text)::numeric AS iap, \
-                            (f.sub_rev ->> $6::text)::numeric AS sub \
-                     FROM fact_cohort_daily f JOIN campaigns c ON c.id = f.campaign_id \
-                     WHERE {COHORT_SCOPE} OFFSET 0) r \
-               GROUP BY r.install_date, r.app_id, r.platform_code) f {COUNTED_SHARES_JOIN} \
-         GROUP BY f.install_date, f.platform_code"
+         FROM (SELECT f.install_date, f.app_id, c.platform_code, max(f.observed_at) AS observed_at, \
+                      count(*) AS cohort_rows, count(*) - count(f.attributed_installs) AS installs_null, \
+                      sum(f.attributed_installs) AS installs, {}, {}, {} \
+               FROM fact_cohort_daily f JOIN campaigns c ON c.id = f.campaign_id WHERE {COHORT_SCOPE} \
+               GROUP BY f.install_date, f.app_id, c.platform_code) f {COUNTED_SHARES_JOIN} \
+         GROUP BY f.install_date, f.platform_code",
+        stream("ad"),
+        stream("iap"),
+        stream("sub"),
     );
     Ok(with_scope(sqlx::query_as(&sql), scope, window)
         .bind(age.as_str())
