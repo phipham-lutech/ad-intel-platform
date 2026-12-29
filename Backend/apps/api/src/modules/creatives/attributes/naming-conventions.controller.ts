@@ -1,4 +1,4 @@
-import { Body, Controller, HttpStatus, Param, Query } from "@nestjs/common";
+import { Body, Controller, HttpStatus, Param, Query, UseInterceptors } from "@nestjs/common";
 
 import { NamingService } from "./naming.service";
 import {
@@ -10,6 +10,7 @@ import {
   NamingPreviewRequest,
 } from "../../../openapi/contract/catalog.contract";
 import { ContractTag, Endpoint } from "../../../openapi/contract/endpoint";
+import { ClearsCreativeReads } from "../../analytics/creative-read.module";
 import { Audit } from "../../iam/audit/audit.context";
 import { RequirePermission } from "../../iam/rbac/access.decorators";
 import { CurrentAccess } from "../../iam/rbac/current-access";
@@ -39,6 +40,7 @@ export class NamingConventionsController {
 
   @RequirePermission("connections.manage")
   @RequireStepUp()
+  @UseInterceptors(ClearsCreativeReads)
   @Endpoint.post("naming-conventions", {
     operationId: "createNamingConvention",
     summary: "Create a new Naming Convention version",

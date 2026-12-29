@@ -1,0 +1,49 @@
+{
+  "valid": {
+    "busy": {
+      "schema_version": 1,
+      "creatives": 6885,
+      "ai_attributed": 412,
+      "multi_campaign": 2523,
+      "latest_delivery_date": "2026-12-13"
+    },
+    "empty": {
+      "schema_version": 1,
+      "creatives": 0,
+      "ai_attributed": 0,
+      "multi_campaign": 0,
+      "latest_delivery_date": null
+    }
+  },
+  "invalid": {
+    "negative_count": {
+      "base": "busy",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/creatives",
+          "value": -1
+        }
+      ]
+    },
+    "count_null": {
+      "base": "busy",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/ai_attributed",
+          "value": null
+        }
+      ]
+    },
+    "missing_latest": {
+      "base": "busy",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/latest_delivery_date"
+        }
+      ]
+    }
+  }
+}

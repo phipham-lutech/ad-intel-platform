@@ -7,6 +7,7 @@ mod writer_support;
 use analytics_support::*;
 use contracts::analytics_campaign_list_v1::AnalyticsCampaignList;
 use contracts::analytics_creative_list_v1::AnalyticsCreativeList;
+use contracts::analytics_creative_summary_v1::AnalyticsCreativeSummary;
 use serde_json::{Value, json};
 
 async fn scenario() -> Option<(TestDb, axum::Router)> {
@@ -538,10 +539,8 @@ async fn a_row_reads_the_same_whichever_sort_and_page_size_found_it() {
     }
 }
 
-#[tokio::test]
-async fn a_creative_counts_each_campaign_that_delivered_it_in_the_range_once() {
-    let Some((db, router)) = scenario().await else { return };
-    // Two more Ads of the Creative: one of C2 with Delivery in the range, one of C3 with Delivery before it only.
+// Two more Ads of the first Creative: one of C2 with Delivery in the range, one of C3 with Delivery before it only.
+async fn seed_more_campaigns_of_a_creative(db: &TestDb) {
     run(
         &db.pool,
         &format!(
@@ -560,6 +559,12 @@ async fn a_creative_counts_each_campaign_that_delivered_it_in_the_range_once() {
         ),
     )
     .await;
+}
+
+#[tokio::test]
+async fn a_creative_counts_each_campaign_that_delivered_it_in_the_range_once() {
+    let Some((db, router)) = scenario().await else { return };
+    seed_more_campaigns_of_a_creative(&db).await;
     let reply = call(
         &router,
         "creative-list",
@@ -569,4 +574,60 @@ async fn a_creative_counts_each_campaign_that_delivered_it_in_the_range_once() {
     let rows = reply.body["rows"].as_array().unwrap();
     let row = rows.iter().find(|row| row["creative_id"] == json!(CR1)).unwrap();
     assert_eq!(row["campaign_count"], json!(2));
+}
+
+#[tokio::test]
+async fn the_creative_summary_counts_every_creative_of_the_filters() {
+    let Some((db, router)) = scenario().await else { return };
+    seed_more_campaigns_of_a_creative(&db).await;
+    // The first Creative has an AI Attribute hidden by a manual one, so only the second counts as AI.
+    run(
+        &db.pool,
+        &format!(
+            "INSERT INTO creative_attributes (creative_id, attribute, source, value, confidence) VALUES \
+               ('{CR2}', 'hook_type', 'ai', 'shock', 0.6), ('{CR2}', 'cta', 'ai', 'install', 0.9); \
+             INSERT INTO agg_creative_daily (reporting_date, creative_id, platform_code, app_id, os, spend_usd, \
+               impressions, link_clicks, all_clicks) \
+             VALUES ('2026-12-02', '{CR1}', 'tiktok', '{APP_A}', 'android', 5, 0, 0, 0)"
+        ),
+    )
+    .await;
+    let summary = |changes: Value| {
+        let mut query = summary_query(&[APP_A]);
+        query
+            .as_object_mut()
+            .unwrap()
+            .extend(changes.as_object().unwrap().clone());
+        let router = &router;
+        async move {
+            let answer: AnalyticsCreativeSummary = call(router, "creative-summary", query).await.contract();
+            (
+                answer.creatives.get(),
+                answer.ai_attributed.get(),
+                answer.multi_campaign.get(),
+                answer.latest_delivery_date.map(|date| date.to_string()),
+            )
+        }
+    };
+    let day = |text: &str| Some(text.to_owned());
+
+    // The first Creative ran on two Ad Platforms and is counted once.
+    assert_eq!(summary(json!({})).await, (3, 1, 1, day("2026-12-07")));
+    assert_eq!(
+        summary(json!({"platform_code": "meta"})).await,
+        (2, 0, 1, day("2026-12-07"))
+    );
+    assert_eq!(
+        summary(json!({"platform_code": "tiktok"})).await,
+        (2, 1, 0, day("2026-12-07"))
+    );
+    assert_eq!(summary(json!({"os": "android"})).await, (3, 1, 1, day("2026-12-07")));
+    assert_eq!(summary(json!({"os": "ios"})).await, (0, 0, 0, None));
+    assert_eq!(summary(json!({"app_ids": [APP_B]})).await, (0, 0, 0, None));
+    // C2 delivered the first Creative on the 2nd and 3rd only.
+    assert_eq!(
+        summary(json!({"range": {"from": "2026-12-04", "to": "2026-12-05"}})).await,
+        (3, 1, 0, day("2026-12-05"))
+    );
+    db.drop_database().await;
 }

@@ -6,12 +6,19 @@ import {
   CampaignNotFoundError,
   CreativeNotFoundError,
 } from "./analytics.errors";
-import { mapCampaignDetail, mapCampaignPage, mapCreativePage, mapOverview } from "./analytics.mapper";
+import {
+  mapCampaignDetail,
+  mapCampaignPage,
+  mapCreativePage,
+  mapCreativeSummary,
+  mapOverview,
+} from "./analytics.mapper";
 import {
   attributePerformanceQuerySchema,
   campaignDetailQuerySchema,
   campaignListQuerySchema,
   creativeListQuerySchema,
+  creativeSummaryQuerySchema,
   DEFAULT_RANGE_DAYS,
   overviewQuerySchema,
   parseCampaignId,
@@ -24,17 +31,29 @@ import {
 import { ANALYTICS_READ_REPOSITORY } from "./analytics.repository";
 import { mapCreativeAnalytics } from "./creative-analytics.mapper";
 import { mapAttributePerformance, mapWinningPattern } from "./creative-intelligence.mapper";
+import { CreativeReadCache } from "./creative-read.cache";
 import { DATA_CORE_ANALYTICS } from "./data-core.client";
 import { mapCountryReport, mapDailyReport } from "./report.mapper";
 
 import type { CampaignListQueryInput, CreativeListQueryInput } from "./analytics.queries";
 import type { AnalyticsReadRepository } from "./analytics.repository";
-import type { AnalyticsCampaignListQuery, AnalyticsCreativeListQuery, Plain } from "./analytics.types";
+import type {
+  AnalyticsCampaignListQuery,
+  AnalyticsCreativeListQuery,
+  AnalyticsCreativeSummaryQuery,
+  Plain,
+} from "./analytics.types";
 import type { CreativeAnalytics } from "./creative-analytics.mapper";
 import type { DataCoreAnalytics } from "./data-core.client";
 import type { CursorPage } from "../../openapi/contract/common.dto";
 import type { AttributePerformance, WinningPattern } from "../../openapi/contract/creative-intelligence.dto";
-import type { CampaignDetail, CampaignRow, CreativeRow, Overview } from "../../openapi/contract/evaluation.dto";
+import type {
+  CampaignDetail,
+  CampaignRow,
+  CreativeRow,
+  CreativeSummary,
+  Overview,
+} from "../../openapi/contract/evaluation.dto";
 import type { CountryReport, DailyReport } from "../../openapi/contract/report.dto";
 import type { AppScope } from "../iam/rbac/app-scope";
 
@@ -67,6 +86,7 @@ export class AnalyticsService {
     @Inject(DATA_CORE_ANALYTICS) private readonly core: DataCoreAnalytics,
     @Inject(ANALYTICS_READ_REPOSITORY) private readonly repository: AnalyticsReadRepository,
     @Inject(ANALYTICS_CLOCK) private readonly now: () => Date,
+    private readonly creativeReads: CreativeReadCache,
   ) {}
 
   // The Apps data-core may read for this request. An App the caller did not ask for, or may not see, is simply absent:
@@ -163,7 +183,7 @@ export class AnalyticsService {
   async listCreatives(scope: AppScope, rawQuery: unknown): Promise<CursorPage<Plain<CreativeRow>>> {
     const query = parseQuery(creativeListQuerySchema, rawQuery);
     const appIds = await this.allowedAppIds(scope, query.app_id);
-    const answer = await this.core.creativeList({
+    const request: AnalyticsCreativeListQuery = {
       app_ids: appIds,
       os: query.os ?? null,
       platform_code: query.platform ?? null,
@@ -178,7 +198,8 @@ export class AnalyticsService {
       sort: { field: CREATIVE_SORT[query.sort], order: query.order },
       cursor: query.cursor ?? null,
       limit: query.limit,
-    });
+    };
+    const answer = await this.creativeReads.load("creative-list", request, () => this.core.creativeList(request));
     this.assertInScope(
       "creative-list",
       appIds,
@@ -186,6 +207,20 @@ export class AnalyticsService {
     );
     const facts = await this.repository.creativeFacts([...new Set(answer.rows.map((row) => row.creative_id))]);
     return mapCreativePage(answer, facts);
+  }
+
+  // Counts every Creative of the filters, which a page of the list cannot.
+  async creativeSummary(scope: AppScope, rawQuery: unknown): Promise<Plain<CreativeSummary>> {
+    const query = parseQuery(creativeSummaryQuerySchema, rawQuery);
+    const request: AnalyticsCreativeSummaryQuery = {
+      app_ids: await this.allowedAppIds(scope, query.app_id),
+      os: query.os ?? null,
+      platform_code: query.platform ?? null,
+      range: { from: query.from, to: query.to },
+    };
+    return mapCreativeSummary(
+      await this.creativeReads.load("creative-summary", request, () => this.core.creativeSummary(request)),
+    );
   }
 
   // The range of a detail read: the one asked for, or DEFAULT_RANGE_DAYS ending today (UTC+7).

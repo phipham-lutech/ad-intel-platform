@@ -30,6 +30,28 @@ describe("creative mock store", () => {
     expect(missing.indexOf(true)).toBeGreaterThanOrEqual(missing.lastIndexOf(false));
   });
 
+  it("summarises every creative with delivery that the filters match", () => {
+    const store = createCreativeStore();
+    const delivered = store
+      .list(query({ platform: "tiktok", limit: "200" }))
+      .items.filter((row) => row.last_delivery_date !== null);
+    expect(store.summary(query({ platform: "tiktok" }))).toEqual({
+      creatives: delivered.length,
+      with_ai_attributes: delivered.filter((row) => row.attributes.some((item) => item.source === "ai")).length,
+      multi_campaign: delivered.filter((row) => row.campaign_count > 1).length,
+      latest_delivery_date: delivered
+        .map((row) => row.last_delivery_date ?? "")
+        .sort()
+        .at(-1),
+    });
+    expect(store.summary(query({ app_id: "no-such-app" }))).toEqual({
+      creatives: 0,
+      with_ai_attributes: 0,
+      multi_campaign: 0,
+      latest_delivery_date: null,
+    });
+  });
+
   it("returns only creatives without trusted attributes for missing_attributes", () => {
     const store = createCreativeStore();
     const rows = store.list(query({ missing_attributes: "true", limit: "100" })).items;

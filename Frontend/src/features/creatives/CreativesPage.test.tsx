@@ -44,12 +44,44 @@ describe("Creatives list", () => {
   });
 
   it("summarises every creative in scope above the table", async () => {
+    server.use(
+      http.get("*/api/v1/creatives/summary", () =>
+        HttpResponse.json({
+          creatives: 6885,
+          with_ai_attributes: 412,
+          multi_campaign: 2523,
+          latest_delivery_date: "2026-12-12",
+        }),
+      ),
+    );
     await mount("/creatives");
     await waitForRows();
-    expect(await screen.findByLabelText("Phạm vi số tổng hợp")).toBeInTheDocument();
-    expect(screen.getByText("có attribute AI")).toBeInTheDocument();
-    expect(screen.getByText("Delivery mới nhất")).toBeInTheDocument();
-    expect(await screen.findByText("Spend", { selector: "span" })).toBeInTheDocument();
+    const figure = async (label: string) => (await screen.findByText(label, { selector: "span" })).parentElement;
+    expect((await screen.findByLabelText("Phạm vi số tổng hợp")).closest(".inline-flex")).toHaveTextContent(
+      "6,885Creative",
+    );
+    expect(await figure("có attribute AI")).toHaveTextContent("412");
+    expect(await figure("chạy ở từ 2 Campaign")).toHaveTextContent("2,523");
+    expect(await figure("Delivery mới nhất")).toHaveTextContent("12/12");
+    expect(await figure("Spend")).toHaveTextContent("$");
+  });
+
+  it("keeps the table when the summary cannot be loaded", async () => {
+    server.use(
+      http.get("*/api/v1/creatives/summary", () =>
+        HttpResponse.json({ code: "ANALYTICS_UNAVAILABLE", params: {} }, { status: 503 }),
+      ),
+    );
+    await mount("/creatives");
+    expect(await waitForRows()).toHaveLength(25);
+    expect(await screen.findByText("Không tải được số tổng hợp", undefined, { timeout: 5000 })).toBeInTheDocument();
+  });
+
+  it("shows a placeholder while the summary loads", async () => {
+    server.use(http.get("*/api/v1/creatives/summary", () => delay("infinite")));
+    await mount("/creatives");
+    await waitForRows();
+    expect(screen.getByTestId("summary-skeleton")).toBeInTheDocument();
   });
 
   it("labels platform-reported installs and CPI as Meta báo and shows the delivery window", async () => {

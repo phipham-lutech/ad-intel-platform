@@ -16,6 +16,8 @@ import {
   AnalyticsCreativeDetailQuery,
   AnalyticsCreativeList,
   AnalyticsCreativeListQuery,
+  AnalyticsCreativeSummary,
+  AnalyticsCreativeSummaryQuery,
   AnalyticsDailyReport,
   AnalyticsDailyReportQuery,
   AnalyticsOverview,
@@ -43,6 +45,7 @@ export interface DataCoreAnalytics {
   // null when data-core has no such Campaign inside the given App Scope.
   campaignDetail(query: AnalyticsCampaignDetailQuery): Promise<AnalyticsCampaignDetail | null>;
   creativeList(query: AnalyticsCreativeListQuery): Promise<AnalyticsCreativeList>;
+  creativeSummary(query: AnalyticsCreativeSummaryQuery): Promise<AnalyticsCreativeSummary>;
   cohortCurve(query: AnalyticsCohortCurveQuery): Promise<AnalyticsCohortCurve>;
   // null when data-core has no such Campaign or Creative inside the given App Scope.
   dailyReport(query: AnalyticsDailyReportQuery): Promise<AnalyticsDailyReport | null>;
@@ -66,6 +69,11 @@ const ENDPOINTS = {
   campaignList: { path: "campaign-list", query: AnalyticsCampaignListQuery, response: AnalyticsCampaignList },
   campaignDetail: { path: "campaign-detail", query: AnalyticsCampaignDetailQuery, response: AnalyticsCampaignDetail },
   creativeList: { path: "creative-list", query: AnalyticsCreativeListQuery, response: AnalyticsCreativeList },
+  creativeSummary: {
+    path: "creative-summary",
+    query: AnalyticsCreativeSummaryQuery,
+    response: AnalyticsCreativeSummary,
+  },
   cohortCurve: { path: "cohort-curve", query: AnalyticsCohortCurveQuery, response: AnalyticsCohortCurve },
   dailyReport: { path: "daily-report", query: AnalyticsDailyReportQuery, response: AnalyticsDailyReport },
   countryReport: { path: "country-report", query: AnalyticsCountryReportQuery, response: AnalyticsCountryReport },
@@ -102,6 +110,10 @@ export class HttpDataCoreAnalytics implements DataCoreAnalytics {
 
   creativeList(query: AnalyticsCreativeListQuery): Promise<AnalyticsCreativeList> {
     return this.callOrFail(ENDPOINTS.creativeList, query);
+  }
+
+  creativeSummary(query: AnalyticsCreativeSummaryQuery): Promise<AnalyticsCreativeSummary> {
+    return this.callOrFail(ENDPOINTS.creativeSummary, query);
   }
 
   cohortCurve(query: AnalyticsCohortCurveQuery): Promise<AnalyticsCohortCurve> {

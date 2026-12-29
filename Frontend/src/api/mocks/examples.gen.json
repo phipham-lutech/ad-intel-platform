@@ -931,6 +931,17 @@
   },
   {
     "method": "get",
+    "path": "/creatives/summary",
+    "status": 200,
+    "body": {
+      "creatives": 6885,
+      "with_ai_attributes": 412,
+      "multi_campaign": 2523,
+      "latest_delivery_date": "2026-12-12"
+    }
+  },
+  {
+    "method": "get",
     "path": "/creatives/{id}",
     "status": 200,
     "body": {

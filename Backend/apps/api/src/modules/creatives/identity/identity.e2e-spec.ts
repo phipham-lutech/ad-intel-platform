@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { createIdentityTestApp } from "./testing/identity-test-app";
+import { CreativeReadCache } from "../../analytics/creative-read.cache";
 
 import type { IdentityTestApp } from "./testing/identity-test-app";
 
@@ -17,6 +18,26 @@ describe("creative identity API", () => {
 
   afterEach(async () => {
     await t.app.close();
+  });
+
+  it("lets the Creative list show a merge and a split at once", async () => {
+    const read = jest.fn(() => Promise.resolve("rows"));
+    const list = () => t.app.get(CreativeReadCache, { strict: false }).load("creative-list", {}, read);
+    const target = t.creatives.addCreative("meta image");
+    const source = t.creatives.addCreative("tiktok image");
+    t.creatives.addMedia(target, { externalRef: "meta-1" });
+    const moved = t.creatives.addMedia(source, { externalRef: "tt-1", platform: "tiktok" });
+    await list();
+    await list();
+    expect(read).toHaveBeenCalledTimes(1);
+    const merge = await t.post("/creatives/merge", operator, { target_id: target, source_ids: [source] });
+    expect(merge.status).toBe(200);
+    await list();
+    expect(read).toHaveBeenCalledTimes(2);
+    const split = await t.post(`/creatives/${target}/split`, operator, { platform_media_ids: [moved] });
+    expect(split.status).toBeLessThan(300);
+    await list();
+    expect(read).toHaveBeenCalledTimes(3);
   });
 
   describe("POST /creatives/merge", () => {

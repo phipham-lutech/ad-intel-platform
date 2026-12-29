@@ -2518,6 +2518,68 @@ paths:
       summary: Merge Creatives into one Creative Identity
       tags:
         - creatives
+  /creatives/summary:
+    get:
+      operationId: getCreativeSummary
+      parameters:
+        - name: from
+          required: true
+          in: query
+          schema:
+            format: date
+            example: 2026-11-13
+            type: string
+        - name: to
+          required: true
+          in: query
+          schema:
+            format: date
+            example: 2026-12-12
+            type: string
+        - name: app_id
+          required: false
+          in: query
+          schema:
+            format: uuid
+            type: string
+        - name: os
+          required: false
+          in: query
+          schema:
+            $ref: "#/components/schemas/Os"
+        - name: platform
+          required: false
+          in: query
+          schema:
+            example: meta
+            type: string
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreativeSummary"
+              example:
+                creatives: 6885
+                with_ai_attributes: 412
+                multi_campaign: 2523
+                latest_delivery_date: 2026-12-12
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Counts over every Creative with Delivery in the range
+      tags:
+        - creatives
   /creatives/{id}:
     get:
       operationId: getCreative
@@ -8034,6 +8096,33 @@ components:
             format: uuid
       required:
         - platform_media_ids
+    CreativeSummary:
+      type: object
+      properties:
+        creatives:
+          type: number
+          example: 6885
+          description: Creatives with Delivery in the range, each counted once over its Ad Platforms and Apps
+        with_ai_attributes:
+          type: number
+          example: 412
+          description: Those with an Attribute whose effective source is AI
+        multi_campaign:
+          type: number
+          example: 2523
+          description: Those delivered by two or more Campaigns in the range, over all Ad Platforms of the filter
+        latest_delivery_date:
+          type:
+            - string
+            - "null"
+          format: date
+          example: 2026-12-12
+          description: Last day in the range with Delivery
+      required:
+        - creatives
+        - with_ai_attributes
+        - multi_campaign
+        - latest_delivery_date
     Credential:
       type: object
       properties:

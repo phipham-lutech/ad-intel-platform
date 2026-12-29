@@ -27,7 +27,7 @@ pub async fn units(pool: &PgPool, scope: &Scope, window: Window, age: CohortAge)
         cells
             .entry((row.creative_id, row.app_id, row.os, row.platform_code))
             .or_default()
-            .merge(&row.cell);
+            .merge(&row.cell.into());
     }
     Ok(rows
         .into_iter()

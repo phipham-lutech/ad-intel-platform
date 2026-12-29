@@ -215,7 +215,7 @@
     "latestDelivery": "Delivery mới nhất",
     "noDelivery": "Chưa có Delivery",
     "unavailable": "Không tải được số tổng hợp",
-    "scope": "Tính trên mọi Creative theo bộ lọc App, OS, Ad Platform và khoảng ngày (tối đa {{limit}}), không theo tab Label và ô tìm kiếm",
+    "scope": "Tính trên mọi Creative theo bộ lọc App, OS, Ad Platform và khoảng ngày, không theo tab Label và ô tìm kiếm",
     "scopeLabel": "Phạm vi số tổng hợp"
   },
   "campaigns": {

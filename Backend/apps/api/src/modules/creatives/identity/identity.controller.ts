@@ -1,10 +1,11 @@
-import { Body, Controller, HttpStatus, Param } from "@nestjs/common";
+import { Body, Controller, HttpStatus, Param, UseInterceptors } from "@nestjs/common";
 
 import { toCreativeDetail } from "./identity.presenter";
 import { CreativeIdentityService } from "./identity.service";
 import { CreativeMergeRequest, CreativeSplitRequest } from "../../../openapi/contract/analytics.contract";
 import { ContractTag, Endpoint } from "../../../openapi/contract/endpoint";
 import { CreativeDetail } from "../../../openapi/contract/evaluation.dto";
+import { ClearsCreativeReads } from "../../analytics/creative-read.module";
 import { Audit } from "../../iam/audit/audit.context";
 import { RequirePermission } from "../../iam/rbac/access.decorators";
 import { CurrentAccess } from "../../iam/rbac/current-access";
@@ -22,6 +23,7 @@ export class CreativeIdentityController {
   constructor(private readonly identity: CreativeIdentityService) {}
 
   @RequirePermission(PERMISSION)
+  @UseInterceptors(ClearsCreativeReads)
   @Endpoint.post("merge", {
     operationId: "mergeCreatives",
     summary: "Merge Creatives into one Creative Identity",
@@ -50,6 +52,7 @@ export class CreativeIdentityController {
   }
 
   @RequirePermission(PERMISSION)
+  @UseInterceptors(ClearsCreativeReads)
   @Endpoint.post(":id/split", {
     operationId: "splitCreative",
     summary: "Move Platform Media to a new Creative",

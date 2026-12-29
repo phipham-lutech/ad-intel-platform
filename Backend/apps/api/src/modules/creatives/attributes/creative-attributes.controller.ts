@@ -1,4 +1,4 @@
-import { Body, Controller, Inject, NotFoundException, Param, Query } from "@nestjs/common";
+import { Body, Controller, Inject, NotFoundException, Param, Query, UseInterceptors } from "@nestjs/common";
 
 import { ATTRIBUTE_CODES } from "./attribute.errors";
 import { AttributesService } from "./attributes.service";
@@ -6,6 +6,7 @@ import { CREATIVE_DETAIL_READER } from "./attributes.types";
 import { CreativeAttributesUpdate } from "../../../openapi/contract/analytics.contract";
 import { ContractTag, Endpoint } from "../../../openapi/contract/endpoint";
 import { CreativeDetail, CreativeDetailQuery } from "../../../openapi/contract/evaluation.dto";
+import { ClearsCreativeReads } from "../../analytics/creative-read.module";
 import { Audit } from "../../iam/audit/audit.context";
 import { RequirePermission } from "../../iam/rbac/access.decorators";
 import { CurrentAccess } from "../../iam/rbac/current-access";
@@ -43,6 +44,7 @@ export class CreativeAttributesController {
   }
 
   @RequirePermission("creatives.edit_attributes")
+  @UseInterceptors(ClearsCreativeReads)
   @Endpoint.put(":id/attributes", {
     operationId: "updateCreativeAttributes",
     summary: "Set manual Creative Attributes",

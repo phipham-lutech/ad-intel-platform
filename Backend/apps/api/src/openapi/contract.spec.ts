@@ -77,6 +77,7 @@ const IMPLEMENTED = new Set([
   "GET /campaigns/{id}/daily",
   "GET /campaigns/{id}/countries",
   "GET /creatives",
+  "GET /creatives/summary",
   "GET /creatives/{id}",
   "GET /creatives/{id}/daily",
   "PUT /creatives/{id}/attributes",

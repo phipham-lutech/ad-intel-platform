@@ -5,6 +5,7 @@ import type {
   AnalyticsCampaignDetail,
   AnalyticsCampaignList,
   AnalyticsCreativeList,
+  AnalyticsCreativeSummary,
   AnalyticsOverview,
   CampaignRow as ContractCampaignRow,
   CreativeRow as ContractCreativeRow,
@@ -17,6 +18,7 @@ import type {
   CampaignRow,
   CohortPoint,
   CreativeRow,
+  CreativeSummary,
   EvaluationSummary,
   GateResult,
   Overview,
@@ -157,6 +159,15 @@ export function mapCreativePage(
   return {
     items: list.rows.map((row) => mapCreativeRow(row, facts.get(row.creative_id))),
     next_cursor: list.next_cursor,
+  };
+}
+
+export function mapCreativeSummary(summary: AnalyticsCreativeSummary): Plain<CreativeSummary> {
+  return {
+    creatives: summary.creatives,
+    with_ai_attributes: summary.ai_attributed,
+    multi_campaign: summary.multi_campaign,
+    latest_delivery_date: summary.latest_delivery_date,
   };
 }
 

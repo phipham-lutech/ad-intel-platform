@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.adintel.internal/schemas/analytics-creative-summary.v1.schema.json",
+  "title": "AnalyticsCreativeSummary",
+  "description": "Counts over every Creative with Delivery in the range. A Creative counts once here, while the Creative list has a row per Evaluation unit (Creative, Ad Platform, App, OS).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "creatives", "ai_attributed", "multi_campaign", "latest_delivery_date"],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "creatives": {
+      "$ref": "common.v1.schema.json#/$defs/Count",
+      "description": "Creatives with Delivery in the range."
+    },
+    "ai_attributed": {
+      "$ref": "common.v1.schema.json#/$defs/Count",
+      "description": "Those with an Attribute whose effective source is AI."
+    },
+    "multi_campaign": {
+      "$ref": "common.v1.schema.json#/$defs/Count",
+      "description": "Those delivered by two or more Campaigns in the range, over all Ad Platforms of the query."
+    },
+    "latest_delivery_date": {
+      "description": "Last Reporting Date in the range with Delivery; null when there is none.",
+      "anyOf": [
+        {
+          "$ref": "common.v1.schema.json#/$defs/CalendarDate"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "AnalyticsCreativeSummaryQuery": {
+      "type": "object",
+      "description": "JSON body of POST /internal/analytics/creative-summary, sent by api after Permission and App Scope checks.",
+      "additionalProperties": false,
+      "required": ["app_ids", "os", "platform_code", "range"],
+      "properties": {
+        "app_ids": {
+          "type": "array",
+          "description": "App Scope resolved by api. Empty means the user may see no App and every count is 0, never all Apps.",
+          "minItems": 0,
+          "maxItems": 1000,
+          "items": {
+            "$ref": "common.v1.schema.json#/$defs/Uuid"
+          }
+        },
+        "os": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Os"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "platform_code": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/PlatformCode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "range": {
+          "$ref": "common.v1.schema.json#/$defs/DateRange"
+        }
+      }
+    }
+  }
+}

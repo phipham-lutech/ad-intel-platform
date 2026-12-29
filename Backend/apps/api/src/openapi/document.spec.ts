@@ -26,6 +26,7 @@ const REQUIRED_OPERATIONS: readonly (readonly [string, string])[] = [
   ["get", "/campaigns"],
   ["get", "/campaigns/{id}"],
   ["get", "/creatives"],
+  ["get", "/creatives/summary"],
   ["get", "/creatives/{id}"],
   ["put", "/creatives/{id}/attributes"],
   ["post", "/creatives/merge"],
