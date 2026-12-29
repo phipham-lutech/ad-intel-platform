@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "2562ce5a-2f2d-5893-880d-67f71bf2bade",
     "name": "Ad Intel - Cost Export",
-    "description": "GET /api/export/cost và /api/export/cost/daily của data-core. Mỗi request tự ký HMAC-SHA256 (x-api-key, x-timestamp, x-signature) bằng pre-request script. Điền api_key và signing_secret của Cost Consumer trong Environment.",
+    "description": "Lấy chi phí quảng cáo của từng app trên Google Ads, Meta Ads và TikTok.\n\n**Bắt đầu**\n\n1. Import file environment đi kèm, rồi chọn environment đó.\n2. Điền `api_key`, `signing_secret` và `package_id`.\n3. Chạy **Kiểm tra kết nối**.\n\nCollection tự ký từng request (tab Pre-request Script của collection), không cần tự tính `X-Signature`.\n\n**Lưu ý**\n\n- Postman gửi request từ máy đang mở nó. IP public của máy đó phải được bên cung cấp đăng ký, nếu không sẽ nhận `IP_NOT_ALLOWED`. Hãy dùng Postman Desktop Agent, không dùng Cloud Agent.\n- Mỗi lần gọi lấy một app. `package_id` là package name (Android) hoặc số App Store (iOS).\n- Không gửi file environment đã điền secret cho người khác.\n- Tổng theo nền tảng và cảnh báo được in ở Console (View > Show Postman Console).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -11,922 +11,139 @@
       "script": {
         "type": "text/javascript",
         "exec": [
-          "// Ký request Cost Export: HMAC-SHA256 của \"GET\\n<path>\\n<query đã sắp xếp>\\n<timestamp>\", gửi dạng hex.",
-          "const secret = pm.variables.get(\"signing_secret\");",
-          "const apiKey = pm.variables.get(\"api_key\");",
-          "if (!secret || !apiKey) {",
-          "  throw new Error(\"Điền api_key và signing_secret trong Environment trước khi gọi.\");",
-          "}",
+          "// Tự ký mọi request: HMAC-SHA256 của \"GET\\n<đường dẫn>\\n<query đã sắp xếp>\\n<timestamp>\", ghi dạng hex.",
+          "const need = (name) => {",
+          "  const value = String(pm.variables.get(name) || \"\").trim();",
+          "  if (!value) throw new Error(`Chưa điền ${name} trong Environment.`);",
+          "  return value;",
+          "};",
+          "const apiKey = need(\"api_key\");",
+          "const secret = need(\"signing_secret\");",
+          "need(\"base_url\");",
+          "need(\"package_id\");",
           "",
-          "// Ngày theo Asia/Ho_Chi_Minh (UTC+7), cùng múi giờ mà API dùng cho mặc định.",
-          "const DAY = 86400000;",
-          "const vn = (offsetDays) => new Date(Date.now() + 7 * 3600000 - offsetDays * DAY).toISOString().slice(0, 10);",
+          "// Ngày theo giờ Việt Nam (UTC+7), cùng múi giờ với API.",
+          "const vn = (daysAgo) => new Date(Date.now() + 7 * 3600000 - daysAgo * 86400000).toISOString().slice(0, 10);",
           "pm.variables.set(\"today\", vn(0));",
           "pm.variables.set(\"yesterday\", vn(1));",
-          "pm.variables.set(\"d2_ago\", vn(2));",
-          "pm.variables.set(\"d7_ago\", vn(7));",
-          "pm.variables.set(\"d30_ago\", vn(30));",
+          "pm.variables.set(\"d29_ago\", vn(29));",
+          "pm.variables.set(\"d120_ago\", vn(120));",
           "",
           "const timestamp = String(Math.floor(Date.now() / 1000));",
           "const path = \"/\" + pm.request.url.path.filter(Boolean).join(\"/\");",
-          "const segments = pm.request.url.query",
+          "const query = pm.request.url.query",
           "  .all()",
           "  .filter((q) => !q.disabled)",
           "  .map((q) => `${q.key}=${pm.variables.replaceIn(q.value || \"\")}`)",
-          "  .sort();",
-          "const canonical = [\"GET\", path, segments.join(\"&\"), timestamp].join(\"\\n\");",
-          "const signature = CryptoJS.HmacSHA256(canonical, secret).toString(CryptoJS.enc.Hex);",
+          "  .sort()",
+          "  .join(\"&\");",
+          "const signature = CryptoJS.HmacSHA256([\"GET\", path, query, timestamp].join(\"\\n\"), secret).toString(CryptoJS.enc.Hex);",
           "",
-          "pm.request.headers.upsert({ key: \"x-api-key\", value: apiKey });",
-          "pm.request.headers.upsert({ key: \"x-timestamp\", value: timestamp });",
-          "pm.request.headers.upsert({ key: \"x-signature\", value: signature });",
-          ""
+          "pm.request.headers.upsert({ key: \"X-Api-Key\", value: apiKey });",
+          "pm.request.headers.upsert({ key: \"X-Timestamp\", value: timestamp });",
+          "pm.request.headers.upsert({ key: \"X-Signature\", value: signature });"
         ]
       }
     }
   ],
   "item": [
     {
-      "name": "Hôm nay (realtime)",
-      "item": [
+      "id": "31f71e65-60f0-50db-bc6c-c555abb13ddc",
+      "name": "Kiểm tra kết nối",
+      "event": [
         {
-          "name": "Hôm nay - Meta + Google + TikTok",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "",
-                  "const body = pm.response.json();",
-                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
-                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
-                  "});",
-                  "",
-                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
-                  "const rows = [];",
-                  "for (const p of body.by_platform) {",
-                  "  const totals = {};",
-                  "  for (const c of p.campaigns) {",
-                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
-                  "  }",
-                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
-                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
-                  "}",
-                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
-                  ""
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "description": "Cost của ngày hôm nay (giờ Việt Nam), dữ liệu delivery-hot.",
-            "url": {
-              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=meta&platform=google&platform=tiktok&from={{today}}&to={{today}}",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "export",
-                "cost"
-              ],
-              "query": [
-                {
-                  "key": "store_id",
-                  "value": "{{store_id}}"
-                },
-                {
-                  "key": "platform",
-                  "value": "meta"
-                },
-                {
-                  "key": "platform",
-                  "value": "google"
-                },
-                {
-                  "key": "platform",
-                  "value": "tiktok"
-                },
-                {
-                  "key": "from",
-                  "value": "{{today}}"
-                },
-                {
-                  "key": "to",
-                  "value": "{{today}}"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "Hôm nay - Meta",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "",
-                  "const body = pm.response.json();",
-                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
-                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
-                  "});",
-                  "",
-                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
-                  "const rows = [];",
-                  "for (const p of body.by_platform) {",
-                  "  const totals = {};",
-                  "  for (const c of p.campaigns) {",
-                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
-                  "  }",
-                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
-                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
-                  "}",
-                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
-                  ""
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "description": "",
-            "url": {
-              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=meta&from={{today}}&to={{today}}",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "export",
-                "cost"
-              ],
-              "query": [
-                {
-                  "key": "store_id",
-                  "value": "{{store_id}}"
-                },
-                {
-                  "key": "platform",
-                  "value": "meta"
-                },
-                {
-                  "key": "from",
-                  "value": "{{today}}"
-                },
-                {
-                  "key": "to",
-                  "value": "{{today}}"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "Hôm nay - Google",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "",
-                  "const body = pm.response.json();",
-                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
-                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
-                  "});",
-                  "",
-                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
-                  "const rows = [];",
-                  "for (const p of body.by_platform) {",
-                  "  const totals = {};",
-                  "  for (const c of p.campaigns) {",
-                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
-                  "  }",
-                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
-                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
-                  "}",
-                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
-                  ""
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "description": "",
-            "url": {
-              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=google&from={{today}}&to={{today}}",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "export",
-                "cost"
-              ],
-              "query": [
-                {
-                  "key": "store_id",
-                  "value": "{{store_id}}"
-                },
-                {
-                  "key": "platform",
-                  "value": "google"
-                },
-                {
-                  "key": "from",
-                  "value": "{{today}}"
-                },
-                {
-                  "key": "to",
-                  "value": "{{today}}"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "Hôm nay - TikTok",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "",
-                  "const body = pm.response.json();",
-                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
-                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
-                  "});",
-                  "",
-                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
-                  "const rows = [];",
-                  "for (const p of body.by_platform) {",
-                  "  const totals = {};",
-                  "  for (const c of p.campaigns) {",
-                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
-                  "  }",
-                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
-                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
-                  "}",
-                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
-                  ""
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "description": "",
-            "url": {
-              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=tiktok&from={{today}}&to={{today}}",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "export",
-                "cost"
-              ],
-              "query": [
-                {
-                  "key": "store_id",
-                  "value": "{{store_id}}"
-                },
-                {
-                  "key": "platform",
-                  "value": "tiktok"
-                },
-                {
-                  "key": "from",
-                  "value": "{{today}}"
-                },
-                {
-                  "key": "to",
-                  "value": "{{today}}"
-                }
-              ]
-            }
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const HINTS = {",
+              "  UNAUTHENTICATED: \"api_key sai, hoặc server chưa nhận key mới.\",",
+              "  IP_NOT_ALLOWED: \"IP public của máy đang chạy Postman chưa được đăng ký.\",",
+              "  TIMESTAMP_INVALID: \"Đồng hồ máy này lệch quá 5 phút.\",",
+              "  SIGNATURE_INVALID: \"signing_secret sai.\",",
+              "  PACKAGE_ID_FORBIDDEN: \"Không có app này trong hệ thống. Kiểm tra lại package_id.\",",
+              "  PACKAGE_ID_AMBIGUOUS: \"Android và iOS trùng package_id. Bật tham số os trong tab Params.\",",
+              "};",
+              "let body = {};",
+              "try {",
+              "  body = pm.response.json();",
+              "} catch (error) {",
+              "  body = {};",
+              "}",
+              "pm.test(\"HTTP 200\" + (pm.response.code === 200 ? \"\" : ` (${body.code || \"không có JSON\"}: ${HINTS[body.code] || \"xem Body\"})`), () => {",
+              "  pm.response.to.have.status(200);",
+              "});",
+              "",
+              "if (pm.response.code === 200) {",
+              "  pm.test(\"Có đủ status, freshness, warnings, data\", () => {",
+              "    pm.expect(body).to.have.all.keys(\"status\", \"freshness\", \"warnings\", \"data\");",
+              "  });",
+              "  pm.test(\"Mỗi dòng đủ 8 trường, ad_spend là chuỗi số\", () => {",
+              "    for (const row of body.data) {",
+              "      pm.expect(row).to.have.all.keys(",
+              "        \"package_id\", \"os\", \"package_name\", \"bundle_id\", \"network\", \"date\", \"ad_spend\", \"currency\",",
+              "      );",
+              "      pm.expect(row.ad_spend).to.match(/^-?\\d+(\\.\\d+)?$/);",
+              "    }",
+              "  });",
+              "",
+              "  const totals = {};",
+              "  for (const row of body.data) {",
+              "    const key = `${row.network} ${row.currency}`;",
+              "    totals[key] = (totals[key] || 0) + Number(row.ad_spend);",
+              "  }",
+              "  console.log(`status=${body.status}, ${body.data.length} dòng`, totals);",
+              "  for (const w of body.warnings) console.warn(`${w.code} ${w.network} ${w.from} -> ${w.to}: ${w.message}`);",
+              "}"
+            ]
           }
         }
-      ]
-    },
-    {
-      "name": "Hôm qua",
-      "item": [
-        {
-          "name": "Hôm qua - Meta + Google + TikTok",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "",
-                  "const body = pm.response.json();",
-                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
-                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
-                  "});",
-                  "",
-                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
-                  "const rows = [];",
-                  "for (const p of body.by_platform) {",
-                  "  const totals = {};",
-                  "  for (const c of p.campaigns) {",
-                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
-                  "  }",
-                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
-                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
-                  "}",
-                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
-                  ""
-                ]
-              }
-            }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&from={{yesterday}}&to={{yesterday}}",
+          "host": [
+            "{{base_url}}"
           ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "description": "Cost của ngày hôm qua.",
-            "url": {
-              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=meta&platform=google&platform=tiktok&from={{yesterday}}&to={{yesterday}}",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "export",
-                "cost"
-              ],
-              "query": [
-                {
-                  "key": "store_id",
-                  "value": "{{store_id}}"
-                },
-                {
-                  "key": "platform",
-                  "value": "meta"
-                },
-                {
-                  "key": "platform",
-                  "value": "google"
-                },
-                {
-                  "key": "platform",
-                  "value": "tiktok"
-                },
-                {
-                  "key": "from",
-                  "value": "{{yesterday}}"
-                },
-                {
-                  "key": "to",
-                  "value": "{{yesterday}}"
-                }
-              ]
+          "path": [
+            "api",
+            "export",
+            "cost",
+            "daily"
+          ],
+          "query": [
+            {
+              "key": "package_id",
+              "value": "{{package_id}}"
+            },
+            {
+              "key": "from",
+              "value": "{{yesterday}}"
+            },
+            {
+              "key": "to",
+              "value": "{{yesterday}}"
+            },
+            {
+              "key": "os",
+              "value": "android",
+              "disabled": true,
+              "description": "Bật khi app Android và iOS trùng package_id: android hoặc ios"
             }
-          }
+          ]
         },
+        "description": "Lấy chi phí hôm qua của một app. Nếu lỗi, tab Test Results ghi nguyên nhân thường gặp."
+      },
+      "response": [
         {
-          "name": "Hôm qua - Meta",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "",
-                  "const body = pm.response.json();",
-                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
-                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
-                  "});",
-                  "",
-                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
-                  "const rows = [];",
-                  "for (const p of body.by_platform) {",
-                  "  const totals = {};",
-                  "  for (const c of p.campaigns) {",
-                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
-                  "  }",
-                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
-                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
-                  "}",
-                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
-                  ""
-                ]
-              }
-            }
-          ],
-          "request": {
+          "name": "200 Thành công",
+          "originalRequest": {
             "method": "GET",
             "header": [],
-            "description": "",
             "url": {
-              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=meta&from={{yesterday}}&to={{yesterday}}",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "export",
-                "cost"
-              ],
-              "query": [
-                {
-                  "key": "store_id",
-                  "value": "{{store_id}}"
-                },
-                {
-                  "key": "platform",
-                  "value": "meta"
-                },
-                {
-                  "key": "from",
-                  "value": "{{yesterday}}"
-                },
-                {
-                  "key": "to",
-                  "value": "{{yesterday}}"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "Hôm qua - Google",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "",
-                  "const body = pm.response.json();",
-                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
-                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
-                  "});",
-                  "",
-                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
-                  "const rows = [];",
-                  "for (const p of body.by_platform) {",
-                  "  const totals = {};",
-                  "  for (const c of p.campaigns) {",
-                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
-                  "  }",
-                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
-                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
-                  "}",
-                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
-                  ""
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "description": "",
-            "url": {
-              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=google&from={{yesterday}}&to={{yesterday}}",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "export",
-                "cost"
-              ],
-              "query": [
-                {
-                  "key": "store_id",
-                  "value": "{{store_id}}"
-                },
-                {
-                  "key": "platform",
-                  "value": "google"
-                },
-                {
-                  "key": "from",
-                  "value": "{{yesterday}}"
-                },
-                {
-                  "key": "to",
-                  "value": "{{yesterday}}"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "Hôm qua - TikTok",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "",
-                  "const body = pm.response.json();",
-                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
-                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
-                  "});",
-                  "",
-                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
-                  "const rows = [];",
-                  "for (const p of body.by_platform) {",
-                  "  const totals = {};",
-                  "  for (const c of p.campaigns) {",
-                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
-                  "  }",
-                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
-                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
-                  "}",
-                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
-                  ""
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "description": "",
-            "url": {
-              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=tiktok&from={{yesterday}}&to={{yesterday}}",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "export",
-                "cost"
-              ],
-              "query": [
-                {
-                  "key": "store_id",
-                  "value": "{{store_id}}"
-                },
-                {
-                  "key": "platform",
-                  "value": "tiktok"
-                },
-                {
-                  "key": "from",
-                  "value": "{{yesterday}}"
-                },
-                {
-                  "key": "to",
-                  "value": "{{yesterday}}"
-                }
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "Khoảng ngày (tổng hợp)",
-      "item": [
-        {
-          "name": "7 ngày gần nhất (T-7 đến hôm nay)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "",
-                  "const body = pm.response.json();",
-                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
-                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
-                  "});",
-                  "",
-                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
-                  "const rows = [];",
-                  "for (const p of body.by_platform) {",
-                  "  const totals = {};",
-                  "  for (const c of p.campaigns) {",
-                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
-                  "  }",
-                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
-                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
-                  "}",
-                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
-                  ""
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "description": "Khoảng T-7..T-0, đúng cửa sổ delivery-hot.",
-            "url": {
-              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=meta&platform=google&platform=tiktok&from={{d7_ago}}&to={{today}}",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "export",
-                "cost"
-              ],
-              "query": [
-                {
-                  "key": "store_id",
-                  "value": "{{store_id}}"
-                },
-                {
-                  "key": "platform",
-                  "value": "meta"
-                },
-                {
-                  "key": "platform",
-                  "value": "google"
-                },
-                {
-                  "key": "platform",
-                  "value": "tiktok"
-                },
-                {
-                  "key": "from",
-                  "value": "{{d7_ago}}"
-                },
-                {
-                  "key": "to",
-                  "value": "{{today}}"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "30 ngày gần nhất",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "",
-                  "const body = pm.response.json();",
-                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
-                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
-                  "});",
-                  "",
-                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
-                  "const rows = [];",
-                  "for (const p of body.by_platform) {",
-                  "  const totals = {};",
-                  "  for (const c of p.campaigns) {",
-                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
-                  "  }",
-                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
-                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
-                  "}",
-                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
-                  ""
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "description": "Tối đa 92 ngày một lần gọi.",
-            "url": {
-              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=meta&platform=google&platform=tiktok&from={{d30_ago}}&to={{today}}",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "export",
-                "cost"
-              ],
-              "query": [
-                {
-                  "key": "store_id",
-                  "value": "{{store_id}}"
-                },
-                {
-                  "key": "platform",
-                  "value": "meta"
-                },
-                {
-                  "key": "platform",
-                  "value": "google"
-                },
-                {
-                  "key": "platform",
-                  "value": "tiktok"
-                },
-                {
-                  "key": "from",
-                  "value": "{{d30_ago}}"
-                },
-                {
-                  "key": "to",
-                  "value": "{{today}}"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "Khoảng tuỳ chọn (sửa from / to)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "",
-                  "const body = pm.response.json();",
-                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
-                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
-                  "});",
-                  "",
-                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
-                  "const rows = [];",
-                  "for (const p of body.by_platform) {",
-                  "  const totals = {};",
-                  "  for (const c of p.campaigns) {",
-                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
-                  "  }",
-                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
-                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
-                  "}",
-                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
-                  ""
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "description": "Điền from_date và to_date (YYYY-MM-DD) trong Environment.",
-            "url": {
-              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=meta&platform=google&platform=tiktok&from={{from_date}}&to={{to_date}}",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "export",
-                "cost"
-              ],
-              "query": [
-                {
-                  "key": "store_id",
-                  "value": "{{store_id}}"
-                },
-                {
-                  "key": "platform",
-                  "value": "meta"
-                },
-                {
-                  "key": "platform",
-                  "value": "google"
-                },
-                {
-                  "key": "platform",
-                  "value": "tiktok"
-                },
-                {
-                  "key": "from",
-                  "value": "{{from_date}}"
-                },
-                {
-                  "key": "to",
-                  "value": "{{to_date}}"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "Mặc định không from/to (3 tháng đến hôm nay)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "",
-                  "const body = pm.response.json();",
-                  "pm.test(\"Có đủ nền tảng đã hỏi\", () => {",
-                  "  pm.expect(body.by_platform.map((p) => p.platform).sort()).to.eql(body.platform_filter);",
-                  "});",
-                  "",
-                  "// In tổng cost theo nền tảng và tiền tệ để đối chiếu với số lấy thẳng từ nền tảng / Adjust.",
-                  "const rows = [];",
-                  "for (const p of body.by_platform) {",
-                  "  const totals = {};",
-                  "  for (const c of p.campaigns) {",
-                  "    totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
-                  "  }",
-                  "  rows.push(`${p.platform}: ${p.campaigns.length} campaign, ` +",
-                  "    (Object.entries(totals).map(([cur, v]) => `${v.toFixed(4)} ${cur}`).join(\" | \") || \"0\"));",
-                  "}",
-                  "console.log(`[${body.from} -> ${body.to}] store ${body.store_id} (data_as_of ${body.data_as_of})\\n` + rows.join(\"\\n\"));",
-                  ""
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "description": "Không truyền from/to: API tự lấy 3 tháng tính đến hôm nay.",
-            "url": {
-              "raw": "{{base_url}}/api/export/cost?store_id={{store_id}}&platform=meta&platform=google&platform=tiktok",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "export",
-                "cost"
-              ],
-              "query": [
-                {
-                  "key": "store_id",
-                  "value": "{{store_id}}"
-                },
-                {
-                  "key": "platform",
-                  "value": "meta"
-                },
-                {
-                  "key": "platform",
-                  "value": "google"
-                },
-                {
-                  "key": "platform",
-                  "value": "tiktok"
-                }
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "Theo ngày (package_id)",
-      "item": [
-        {
-          "name": "Theo ngày - mọi network",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "",
-                  "const body = pm.response.json();",
-                  "pm.test(\"Đủ trạng thái, độ tươi, cảnh báo và dữ liệu\", () => {",
-                  "  pm.expect(body).to.have.all.keys(\"status\", \"freshness\", \"warnings\", \"data\");",
-                  "});",
-                  "for (const w of body.warnings) console.warn(`${w.code} ${w.network} ${w.from} -> ${w.to}: ${w.message}`);",
-                  "pm.test(\"Mỗi dòng đủ 8 trường\", () => {",
-                  "  for (const row of body.data) {",
-                  "    pm.expect(row).to.have.all.keys(\"package_id\", \"os\", \"package_name\", \"bundle_id\", \"network\", \"date\", \"ad_spend\", \"currency\");",
-                  "  }",
-                  "});",
-                  ""
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "description": "store_id trong Environment có thể là package Android, bundle ID iOS hoặc số App Store. Điền from_date và to_date (YYYY-MM-DD).",
-            "url": {
-              "raw": "{{base_url}}/api/export/cost/daily?package_id={{store_id}}&from={{from_date}}&to={{to_date}}",
+              "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&from={{yesterday}}&to={{yesterday}}",
               "host": [
                 "{{base_url}}"
               ],
@@ -939,51 +156,45 @@
               "query": [
                 {
                   "key": "package_id",
-                  "value": "{{store_id}}"
+                  "value": "{{package_id}}"
                 },
                 {
                   "key": "from",
-                  "value": "{{from_date}}"
+                  "value": "{{yesterday}}"
                 },
                 {
                   "key": "to",
-                  "value": "{{to_date}}"
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "os",
+                  "value": "android",
+                  "disabled": true,
+                  "description": "Bật khi app Android và iOS trùng package_id: android hoặc ios"
                 }
               ]
-            }
-          }
-        },
-        {
-          "name": "Theo ngày - một network",
-          "event": [
+            },
+            "description": "Lấy chi phí hôm qua của một app. Nếu lỗi, tab Test Results ghi nguyên nhân thường gặp."
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
             {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "",
-                  "const body = pm.response.json();",
-                  "pm.test(\"Đủ trạng thái, độ tươi, cảnh báo và dữ liệu\", () => {",
-                  "  pm.expect(body).to.have.all.keys(\"status\", \"freshness\", \"warnings\", \"data\");",
-                  "});",
-                  "for (const w of body.warnings) console.warn(`${w.code} ${w.network} ${w.from} -> ${w.to}: ${w.message}`);",
-                  "pm.test(\"Mỗi dòng đủ 8 trường\", () => {",
-                  "  for (const row of body.data) {",
-                  "    pm.expect(row).to.have.all.keys(\"package_id\", \"os\", \"package_name\", \"bundle_id\", \"network\", \"date\", \"ad_spend\", \"currency\");",
-                  "  }",
-                  "});",
-                  ""
-                ]
-              }
+              "key": "Content-Type",
+              "value": "application/json"
             }
           ],
-          "request": {
+          "cookie": [],
+          "body": "{\n  \"status\": \"ok\",\n  \"freshness\": [\n    {\n      \"network\": \"google-ads\",\n      \"synced_at\": \"2026-12-07T02:14:10Z\"\n    },\n    {\n      \"network\": \"meta-ads\",\n      \"synced_at\": \"2026-12-07T02:16:40Z\"\n    }\n  ],\n  \"warnings\": [],\n  \"data\": [\n    {\n      \"package_id\": \"com.example.app\",\n      \"os\": \"android\",\n      \"package_name\": \"com.example.app\",\n      \"bundle_id\": null,\n      \"network\": \"google-ads\",\n      \"date\": \"2026-12-05\",\n      \"ad_spend\": \"150000\",\n      \"currency\": \"VND\"\n    },\n    {\n      \"package_id\": \"com.example.app\",\n      \"os\": \"android\",\n      \"package_name\": \"com.example.app\",\n      \"bundle_id\": null,\n      \"network\": \"meta-ads\",\n      \"date\": \"2026-12-05\",\n      \"ad_spend\": \"2.5\",\n      \"currency\": \"USD\"\n    }\n  ]\n}"
+        },
+        {
+          "name": "401 Sai api_key",
+          "originalRequest": {
             "method": "GET",
             "header": [],
-            "description": "network: google-ads, meta-ads hoặc tiktok-bussiness.",
             "url": {
-              "raw": "{{base_url}}/api/export/cost/daily?package_id={{store_id}}&network=meta-ads&from={{from_date}}&to={{to_date}}",
+              "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&from={{yesterday}}&to={{yesterday}}",
               "host": [
                 "{{base_url}}"
               ],
@@ -996,11 +207,820 @@
               "query": [
                 {
                   "key": "package_id",
-                  "value": "{{store_id}}"
+                  "value": "{{package_id}}"
+                },
+                {
+                  "key": "from",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "os",
+                  "value": "android",
+                  "disabled": true,
+                  "description": "Bật khi app Android và iOS trùng package_id: android hoặc ios"
+                }
+              ]
+            },
+            "description": "Lấy chi phí hôm qua của một app. Nếu lỗi, tab Test Results ghi nguyên nhân thường gặp."
+          },
+          "status": "Unauthorized",
+          "code": 401,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"code\": \"UNAUTHENTICATED\"\n}"
+        },
+        {
+          "name": "403 IP chưa đăng ký",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&from={{yesterday}}&to={{yesterday}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost",
+                "daily"
+              ],
+              "query": [
+                {
+                  "key": "package_id",
+                  "value": "{{package_id}}"
+                },
+                {
+                  "key": "from",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "os",
+                  "value": "android",
+                  "disabled": true,
+                  "description": "Bật khi app Android và iOS trùng package_id: android hoặc ios"
+                }
+              ]
+            },
+            "description": "Lấy chi phí hôm qua của một app. Nếu lỗi, tab Test Results ghi nguyên nhân thường gặp."
+          },
+          "status": "Forbidden",
+          "code": 403,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"code\": \"IP_NOT_ALLOWED\"\n}"
+        },
+        {
+          "name": "409 Android và iOS trùng package_id",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&from={{yesterday}}&to={{yesterday}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost",
+                "daily"
+              ],
+              "query": [
+                {
+                  "key": "package_id",
+                  "value": "{{package_id}}"
+                },
+                {
+                  "key": "from",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "os",
+                  "value": "android",
+                  "disabled": true,
+                  "description": "Bật khi app Android và iOS trùng package_id: android hoặc ios"
+                }
+              ]
+            },
+            "description": "Lấy chi phí hôm qua của một app. Nếu lỗi, tab Test Results ghi nguyên nhân thường gặp."
+          },
+          "status": "Conflict",
+          "code": 409,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"code\": \"PACKAGE_ID_AMBIGUOUS\",\n  \"params\": {\n    \"os\": [\n      \"android\",\n      \"ios\"\n    ]\n  }\n}"
+        },
+        {
+          "name": "500 Lỗi phía server",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&from={{yesterday}}&to={{yesterday}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost",
+                "daily"
+              ],
+              "query": [
+                {
+                  "key": "package_id",
+                  "value": "{{package_id}}"
+                },
+                {
+                  "key": "from",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "os",
+                  "value": "android",
+                  "disabled": true,
+                  "description": "Bật khi app Android và iOS trùng package_id: android hoặc ios"
+                }
+              ]
+            },
+            "description": "Lấy chi phí hôm qua của một app. Nếu lỗi, tab Test Results ghi nguyên nhân thường gặp."
+          },
+          "status": "Internal Server Error",
+          "code": 500,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"code\": \"INTERNAL_ERROR\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "Chi phí theo ngày",
+      "description": "`GET /api/export/cost/daily`. Mỗi dòng là một ngày, một nền tảng, một loại tiền. Nên dùng API này để đồng bộ.\n\n`network`: `google-ads`, `meta-ads`, `tiktok-bussiness` (hai chữ \"s\" ở giữa là đúng). Không gửi là lấy tất cả.",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const HINTS = {",
+              "  UNAUTHENTICATED: \"api_key sai, hoặc server chưa nhận key mới.\",",
+              "  IP_NOT_ALLOWED: \"IP public của máy đang chạy Postman chưa được đăng ký.\",",
+              "  TIMESTAMP_INVALID: \"Đồng hồ máy này lệch quá 5 phút.\",",
+              "  SIGNATURE_INVALID: \"signing_secret sai.\",",
+              "  PACKAGE_ID_FORBIDDEN: \"Không có app này trong hệ thống. Kiểm tra lại package_id.\",",
+              "  PACKAGE_ID_AMBIGUOUS: \"Android và iOS trùng package_id. Bật tham số os trong tab Params.\",",
+              "};",
+              "let body = {};",
+              "try {",
+              "  body = pm.response.json();",
+              "} catch (error) {",
+              "  body = {};",
+              "}",
+              "pm.test(\"HTTP 200\" + (pm.response.code === 200 ? \"\" : ` (${body.code || \"không có JSON\"}: ${HINTS[body.code] || \"xem Body\"})`), () => {",
+              "  pm.response.to.have.status(200);",
+              "});",
+              "",
+              "if (pm.response.code === 200) {",
+              "  pm.test(\"Có đủ status, freshness, warnings, data\", () => {",
+              "    pm.expect(body).to.have.all.keys(\"status\", \"freshness\", \"warnings\", \"data\");",
+              "  });",
+              "  pm.test(\"Mỗi dòng đủ 8 trường, ad_spend là chuỗi số\", () => {",
+              "    for (const row of body.data) {",
+              "      pm.expect(row).to.have.all.keys(",
+              "        \"package_id\", \"os\", \"package_name\", \"bundle_id\", \"network\", \"date\", \"ad_spend\", \"currency\",",
+              "      );",
+              "      pm.expect(row.ad_spend).to.match(/^-?\\d+(\\.\\d+)?$/);",
+              "    }",
+              "  });",
+              "",
+              "  const totals = {};",
+              "  for (const row of body.data) {",
+              "    const key = `${row.network} ${row.currency}`;",
+              "    totals[key] = (totals[key] || 0) + Number(row.ad_spend);",
+              "  }",
+              "  console.log(`status=${body.status}, ${body.data.length} dòng`, totals);",
+              "  for (const w of body.warnings) console.warn(`${w.code} ${w.network} ${w.from} -> ${w.to}: ${w.message}`);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "item": [
+        {
+          "id": "a29fb4da-bbbd-5d65-a7d1-255cf9bb88ab",
+          "name": "Theo ngày - Hôm nay",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&from={{today}}&to={{today}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost",
+                "daily"
+              ],
+              "query": [
+                {
+                  "key": "package_id",
+                  "value": "{{package_id}}"
+                },
+                {
+                  "key": "from",
+                  "value": "{{today}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{today}}"
+                },
+                {
+                  "key": "os",
+                  "value": "android",
+                  "disabled": true,
+                  "description": "Bật khi app Android và iOS trùng package_id: android hoặc ios"
+                }
+              ]
+            },
+            "description": "Số hôm nay chưa đủ ngày, thường cập nhật khoảng 15 phút một lần."
+          },
+          "response": [
+            {
+              "name": "200 Có cảnh báo",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&from={{today}}&to={{today}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "export",
+                    "cost",
+                    "daily"
+                  ],
+                  "query": [
+                    {
+                      "key": "package_id",
+                      "value": "{{package_id}}"
+                    },
+                    {
+                      "key": "from",
+                      "value": "{{today}}"
+                    },
+                    {
+                      "key": "to",
+                      "value": "{{today}}"
+                    },
+                    {
+                      "key": "os",
+                      "value": "android",
+                      "disabled": true,
+                      "description": "Bật khi app Android và iOS trùng package_id: android hoặc ios"
+                    }
+                  ]
+                },
+                "description": "Số hôm nay chưa đủ ngày, thường cập nhật khoảng 15 phút một lần."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"status\": \"warning\",\n  \"freshness\": [\n    {\n      \"network\": \"google-ads\",\n      \"synced_at\": \"2026-12-07T02:14:10Z\"\n    },\n    {\n      \"network\": \"meta-ads\",\n      \"synced_at\": \"2026-12-07T02:16:40Z\"\n    }\n  ],\n  \"warnings\": [\n    {\n      \"code\": \"DATA_STALE\",\n      \"network\": \"meta-ads\",\n      \"from\": \"2026-12-07\",\n      \"to\": \"2026-12-07\",\n      \"message\": \"The latest data has not arrived yet, so ad_spend may be too low.\"\n    }\n  ],\n  \"data\": [\n    {\n      \"package_id\": \"com.example.app\",\n      \"os\": \"android\",\n      \"package_name\": \"com.example.app\",\n      \"bundle_id\": null,\n      \"network\": \"google-ads\",\n      \"date\": \"2026-12-05\",\n      \"ad_spend\": \"150000\",\n      \"currency\": \"VND\"\n    },\n    {\n      \"package_id\": \"com.example.app\",\n      \"os\": \"android\",\n      \"package_name\": \"com.example.app\",\n      \"bundle_id\": null,\n      \"network\": \"meta-ads\",\n      \"date\": \"2026-12-05\",\n      \"ad_spend\": \"2.5\",\n      \"currency\": \"USD\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "id": "bb48581b-0a26-59e6-a9c1-475180f7eb69",
+          "name": "Theo ngày - 30 ngày gần nhất",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&from={{d29_ago}}&to={{today}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost",
+                "daily"
+              ],
+              "query": [
+                {
+                  "key": "package_id",
+                  "value": "{{package_id}}"
+                },
+                {
+                  "key": "from",
+                  "value": "{{d29_ago}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{today}}"
+                },
+                {
+                  "key": "os",
+                  "value": "android",
+                  "disabled": true,
+                  "description": "Bật khi app Android và iOS trùng package_id: android hoặc ios"
+                }
+              ]
+            },
+            "description": "Khoảng nên lấy lại mỗi ngày, vì nền tảng quảng cáo còn điều chỉnh số cũ."
+          },
+          "response": [
+            {
+              "name": "200 Thành công",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&from={{d29_ago}}&to={{today}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "export",
+                    "cost",
+                    "daily"
+                  ],
+                  "query": [
+                    {
+                      "key": "package_id",
+                      "value": "{{package_id}}"
+                    },
+                    {
+                      "key": "from",
+                      "value": "{{d29_ago}}"
+                    },
+                    {
+                      "key": "to",
+                      "value": "{{today}}"
+                    },
+                    {
+                      "key": "os",
+                      "value": "android",
+                      "disabled": true,
+                      "description": "Bật khi app Android và iOS trùng package_id: android hoặc ios"
+                    }
+                  ]
+                },
+                "description": "Khoảng nên lấy lại mỗi ngày, vì nền tảng quảng cáo còn điều chỉnh số cũ."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"status\": \"ok\",\n  \"freshness\": [\n    {\n      \"network\": \"google-ads\",\n      \"synced_at\": \"2026-12-07T02:14:10Z\"\n    },\n    {\n      \"network\": \"meta-ads\",\n      \"synced_at\": \"2026-12-07T02:16:40Z\"\n    }\n  ],\n  \"warnings\": [],\n  \"data\": [\n    {\n      \"package_id\": \"com.example.app\",\n      \"os\": \"android\",\n      \"package_name\": \"com.example.app\",\n      \"bundle_id\": null,\n      \"network\": \"google-ads\",\n      \"date\": \"2026-12-05\",\n      \"ad_spend\": \"150000\",\n      \"currency\": \"VND\"\n    },\n    {\n      \"package_id\": \"com.example.app\",\n      \"os\": \"android\",\n      \"package_name\": \"com.example.app\",\n      \"bundle_id\": null,\n      \"network\": \"meta-ads\",\n      \"date\": \"2026-12-05\",\n      \"ad_spend\": \"2.5\",\n      \"currency\": \"USD\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "id": "584edbf6-cc14-5142-8238-a37c9524fb0a",
+          "name": "Theo ngày - Khoảng tự chọn",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&from={{from_date}}&to={{to_date}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost",
+                "daily"
+              ],
+              "query": [
+                {
+                  "key": "package_id",
+                  "value": "{{package_id}}"
+                },
+                {
+                  "key": "from",
+                  "value": "{{from_date}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{to_date}}"
+                },
+                {
+                  "key": "os",
+                  "value": "android",
+                  "disabled": true,
+                  "description": "Bật khi app Android và iOS trùng package_id: android hoặc ios"
+                }
+              ]
+            },
+            "description": "Sửa `from_date` và `to_date` trong Environment. Tính cả hai ngày, tối đa 92 ngày."
+          },
+          "response": []
+        },
+        {
+          "id": "326d175b-cc3c-5e5c-81a8-fb47544d0862",
+          "name": "Theo ngày - Một nền tảng",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&network=tiktok-bussiness&from={{d29_ago}}&to={{today}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost",
+                "daily"
+              ],
+              "query": [
+                {
+                  "key": "package_id",
+                  "value": "{{package_id}}"
                 },
                 {
                   "key": "network",
-                  "value": "meta-ads"
+                  "value": "tiktok-bussiness"
+                },
+                {
+                  "key": "from",
+                  "value": "{{d29_ago}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{today}}"
+                },
+                {
+                  "key": "os",
+                  "value": "android",
+                  "disabled": true,
+                  "description": "Bật khi app Android và iOS trùng package_id: android hoặc ios"
+                }
+              ]
+            },
+            "description": "Đổi `network` thành `google-ads`, `meta-ads` hoặc `tiktok-bussiness`."
+          },
+          "response": []
+        },
+        {
+          "id": "7e298378-93a1-5a69-a339-ed4ac00dcdbe",
+          "name": "Theo ngày - Nhiều nền tảng",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&network=google-ads,meta-ads&from={{d29_ago}}&to={{today}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost",
+                "daily"
+              ],
+              "query": [
+                {
+                  "key": "package_id",
+                  "value": "{{package_id}}"
+                },
+                {
+                  "key": "network",
+                  "value": "google-ads,meta-ads"
+                },
+                {
+                  "key": "from",
+                  "value": "{{d29_ago}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{today}}"
+                },
+                {
+                  "key": "os",
+                  "value": "android",
+                  "disabled": true,
+                  "description": "Bật khi app Android và iOS trùng package_id: android hoặc ios"
+                }
+              ]
+            },
+            "description": "Ngăn các giá trị bằng dấu phẩy, không có khoảng trắng."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Chi phí theo campaign",
+      "description": "`GET /api/export/cost`. Tổng chi phí từng campaign trong khoảng ngày.\n\nTên khác với API theo ngày: `store_id` (không nhận bundle ID) và `platform`: `google`, `meta`, `tiktok` (bắt buộc). Mã app sai vẫn trả 200 với kết quả rỗng.",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const HINTS = {",
+              "  UNAUTHENTICATED: \"api_key sai, hoặc server chưa nhận key mới.\",",
+              "  IP_NOT_ALLOWED: \"IP public của máy đang chạy Postman chưa được đăng ký.\",",
+              "  TIMESTAMP_INVALID: \"Đồng hồ máy này lệch quá 5 phút.\",",
+              "  SIGNATURE_INVALID: \"signing_secret sai.\",",
+              "  PACKAGE_ID_FORBIDDEN: \"Không có app này trong hệ thống. Kiểm tra lại package_id.\",",
+              "  PACKAGE_ID_AMBIGUOUS: \"Android và iOS trùng package_id. Bật tham số os trong tab Params.\",",
+              "};",
+              "let body = {};",
+              "try {",
+              "  body = pm.response.json();",
+              "} catch (error) {",
+              "  body = {};",
+              "}",
+              "pm.test(\"HTTP 200\" + (pm.response.code === 200 ? \"\" : ` (${body.code || \"không có JSON\"}: ${HINTS[body.code] || \"xem Body\"})`), () => {",
+              "  pm.response.to.have.status(200);",
+              "});",
+              "",
+              "if (pm.response.code === 200) {",
+              "  pm.test(\"Có đủ các nền tảng đã hỏi\", () => {",
+              "    pm.expect(body.by_platform.map((p) => p.platform)).to.eql(body.platform_filter);",
+              "  });",
+              "  pm.test(\"Mỗi campaign đủ 4 trường, cost có 4 số lẻ\", () => {",
+              "    for (const campaign of body.by_platform.flatMap((p) => p.campaigns)) {",
+              "      pm.expect(campaign).to.have.all.keys(\"campaign_id\", \"name\", \"currency\", \"cost\");",
+              "      pm.expect(campaign.cost).to.match(/^-?\\d+\\.\\d{4}$/);",
+              "    }",
+              "  });",
+              "",
+              "  for (const p of body.by_platform) {",
+              "    const totals = {};",
+              "    for (const c of p.campaigns) totals[c.currency] = (totals[c.currency] || 0) + Number(c.cost);",
+              "    console.log(`${p.platform}: ${p.campaigns.length} campaign`, totals);",
+              "  }",
+              "  console.log(`data_as_of=${body.data_as_of}`);",
+              "  if (!body.data_as_of) console.warn(\"Không có campaign nào. store_id sai cũng cho kết quả rỗng, hãy kiểm tra lại mã app.\");",
+              "}"
+            ]
+          }
+        }
+      ],
+      "item": [
+        {
+          "id": "346bb38a-d498-5ed7-87f8-d90bcbd7237b",
+          "name": "Campaign - Hôm nay",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost?store_id={{package_id}}&platform=google,meta,tiktok&from={{today}}&to={{today}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost"
+              ],
+              "query": [
+                {
+                  "key": "store_id",
+                  "value": "{{package_id}}"
+                },
+                {
+                  "key": "platform",
+                  "value": "google,meta,tiktok"
+                },
+                {
+                  "key": "from",
+                  "value": "{{today}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{today}}"
+                }
+              ]
+            },
+            "description": "Cả ba nền tảng, ngày hôm nay."
+          },
+          "response": []
+        },
+        {
+          "id": "1c6d0097-41c7-5705-a8ae-3f018bf39f21",
+          "name": "Campaign - Hôm qua",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost?store_id={{package_id}}&platform=google,meta,tiktok&from={{yesterday}}&to={{yesterday}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost"
+              ],
+              "query": [
+                {
+                  "key": "store_id",
+                  "value": "{{package_id}}"
+                },
+                {
+                  "key": "platform",
+                  "value": "google,meta,tiktok"
+                },
+                {
+                  "key": "from",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{yesterday}}"
+                }
+              ]
+            },
+            "description": "Cả ba nền tảng, ngày hôm qua."
+          },
+          "response": []
+        },
+        {
+          "id": "57357503-1782-5b68-9889-b2d40192b761",
+          "name": "Campaign - 30 ngày gần nhất",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost?store_id={{package_id}}&platform=google,meta,tiktok&from={{d29_ago}}&to={{today}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost"
+              ],
+              "query": [
+                {
+                  "key": "store_id",
+                  "value": "{{package_id}}"
+                },
+                {
+                  "key": "platform",
+                  "value": "google,meta,tiktok"
+                },
+                {
+                  "key": "from",
+                  "value": "{{d29_ago}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{today}}"
+                }
+              ]
+            },
+            "description": "Tổng 30 ngày của từng campaign."
+          },
+          "response": [
+            {
+              "name": "200 Thành công",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/export/cost?store_id={{package_id}}&platform=google,meta,tiktok&from={{d29_ago}}&to={{today}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "export",
+                    "cost"
+                  ],
+                  "query": [
+                    {
+                      "key": "store_id",
+                      "value": "{{package_id}}"
+                    },
+                    {
+                      "key": "platform",
+                      "value": "google,meta,tiktok"
+                    },
+                    {
+                      "key": "from",
+                      "value": "{{d29_ago}}"
+                    },
+                    {
+                      "key": "to",
+                      "value": "{{today}}"
+                    }
+                  ]
+                },
+                "description": "Tổng 30 ngày của từng campaign."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"store_id\": \"com.example.app\",\n  \"from\": \"2026-12-01\",\n  \"to\": \"2026-12-07\",\n  \"timezone\": \"Asia/Ho_Chi_Minh\",\n  \"platform_filter\": [\n    \"google\",\n    \"meta\"\n  ],\n  \"by_platform\": [\n    {\n      \"platform\": \"google\",\n      \"campaigns\": []\n    },\n    {\n      \"platform\": \"meta\",\n      \"campaigns\": [\n        {\n          \"campaign_id\": \"7d3f2a10-5b1c-4e8e-9a51-0c6f3f1f2b77\",\n          \"name\": \"Example campaign\",\n          \"currency\": \"USD\",\n          \"cost\": \"12.5000\"\n        }\n      ]\n    }\n  ],\n  \"data_as_of\": \"2026-12-07T02:16:40Z\"\n}"
+            }
+          ]
+        },
+        {
+          "id": "9b37cdd1-ea32-56e4-b740-bd29afdb76ca",
+          "name": "Campaign - Khoảng tự chọn",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost?store_id={{package_id}}&platform=google,meta,tiktok&from={{from_date}}&to={{to_date}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost"
+              ],
+              "query": [
+                {
+                  "key": "store_id",
+                  "value": "{{package_id}}"
+                },
+                {
+                  "key": "platform",
+                  "value": "google,meta,tiktok"
                 },
                 {
                   "key": "from",
@@ -1011,8 +1031,1254 @@
                   "value": "{{to_date}}"
                 }
               ]
+            },
+            "description": "Sửa `from_date` và `to_date` trong Environment. Tối đa 92 ngày."
+          },
+          "response": []
+        },
+        {
+          "id": "62d6fce5-1328-51dc-ac11-9ffb3ca27013",
+          "name": "Campaign - Một nền tảng",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost?store_id={{package_id}}&platform=tiktok&from={{d29_ago}}&to={{today}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost"
+              ],
+              "query": [
+                {
+                  "key": "store_id",
+                  "value": "{{package_id}}"
+                },
+                {
+                  "key": "platform",
+                  "value": "tiktok"
+                },
+                {
+                  "key": "from",
+                  "value": "{{d29_ago}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{today}}"
+                }
+              ]
+            },
+            "description": "Đổi `platform` thành `google`, `meta` hoặc `tiktok`."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Các lỗi thường gặp",
+      "description": "Các request cố ý sai để thử phần xử lý lỗi của bạn. Test đạt nghĩa là API trả đúng mã lỗi. Cần kết nối được trước.",
+      "item": [
+        {
+          "id": "19e743b6-6b42-5705-a325-ade277334f54",
+          "name": "Lỗi - Thiếu api key",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"X-Api-Key\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401 UNAUTHENTICATED\", () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"UNAUTHENTICATED\");",
+                  "});"
+                ]
+              }
             }
-          }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&from={{yesterday}}&to={{yesterday}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost",
+                "daily"
+              ],
+              "query": [
+                {
+                  "key": "package_id",
+                  "value": "{{package_id}}"
+                },
+                {
+                  "key": "from",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{yesterday}}"
+                }
+              ]
+            },
+            "description": "Bỏ header `X-Api-Key`."
+          },
+          "response": [
+            {
+              "name": "401 UNAUTHENTICATED",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&from={{yesterday}}&to={{yesterday}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "export",
+                    "cost",
+                    "daily"
+                  ],
+                  "query": [
+                    {
+                      "key": "package_id",
+                      "value": "{{package_id}}"
+                    },
+                    {
+                      "key": "from",
+                      "value": "{{yesterday}}"
+                    },
+                    {
+                      "key": "to",
+                      "value": "{{yesterday}}"
+                    }
+                  ]
+                },
+                "description": "Bỏ header `X-Api-Key`."
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"code\": \"UNAUTHENTICATED\"\n}"
+            }
+          ]
+        },
+        {
+          "id": "bc2379b4-ab0c-5877-af46-fb9eea07f1d9",
+          "name": "Lỗi - Sai api key",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.upsert({ key: \"X-Api-Key\", value: \"ck_wrong\" });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401 UNAUTHENTICATED\", () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"UNAUTHENTICATED\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&from={{yesterday}}&to={{yesterday}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost",
+                "daily"
+              ],
+              "query": [
+                {
+                  "key": "package_id",
+                  "value": "{{package_id}}"
+                },
+                {
+                  "key": "from",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{yesterday}}"
+                }
+              ]
+            },
+            "description": "Key không tồn tại."
+          },
+          "response": [
+            {
+              "name": "401 UNAUTHENTICATED",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&from={{yesterday}}&to={{yesterday}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "export",
+                    "cost",
+                    "daily"
+                  ],
+                  "query": [
+                    {
+                      "key": "package_id",
+                      "value": "{{package_id}}"
+                    },
+                    {
+                      "key": "from",
+                      "value": "{{yesterday}}"
+                    },
+                    {
+                      "key": "to",
+                      "value": "{{yesterday}}"
+                    }
+                  ]
+                },
+                "description": "Key không tồn tại."
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"code\": \"UNAUTHENTICATED\"\n}"
+            }
+          ]
+        },
+        {
+          "id": "9f9b65b9-0ba6-5cee-bd48-8dacc266f29d",
+          "name": "Lỗi - Timestamp quá cũ",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.upsert({ key: \"X-Timestamp\", value: String(Math.floor(Date.now() / 1000) - 600) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401 TIMESTAMP_INVALID\", () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"TIMESTAMP_INVALID\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&from={{yesterday}}&to={{yesterday}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost",
+                "daily"
+              ],
+              "query": [
+                {
+                  "key": "package_id",
+                  "value": "{{package_id}}"
+                },
+                {
+                  "key": "from",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{yesterday}}"
+                }
+              ]
+            },
+            "description": "`X-Timestamp` cách hiện tại 10 phút."
+          },
+          "response": [
+            {
+              "name": "401 TIMESTAMP_INVALID",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&from={{yesterday}}&to={{yesterday}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "export",
+                    "cost",
+                    "daily"
+                  ],
+                  "query": [
+                    {
+                      "key": "package_id",
+                      "value": "{{package_id}}"
+                    },
+                    {
+                      "key": "from",
+                      "value": "{{yesterday}}"
+                    },
+                    {
+                      "key": "to",
+                      "value": "{{yesterday}}"
+                    }
+                  ]
+                },
+                "description": "`X-Timestamp` cách hiện tại 10 phút."
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"code\": \"TIMESTAMP_INVALID\"\n}"
+            }
+          ]
+        },
+        {
+          "id": "bfdee9d4-3a07-5e67-91f2-ab6e446c0b8b",
+          "name": "Lỗi - Sai chữ ký",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.upsert({ key: \"X-Signature\", value: \"0\".repeat(64) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401 SIGNATURE_INVALID\", () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"SIGNATURE_INVALID\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&from={{yesterday}}&to={{yesterday}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost",
+                "daily"
+              ],
+              "query": [
+                {
+                  "key": "package_id",
+                  "value": "{{package_id}}"
+                },
+                {
+                  "key": "from",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{yesterday}}"
+                }
+              ]
+            },
+            "description": "Chữ ký không khớp với request."
+          },
+          "response": [
+            {
+              "name": "401 SIGNATURE_INVALID",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&from={{yesterday}}&to={{yesterday}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "export",
+                    "cost",
+                    "daily"
+                  ],
+                  "query": [
+                    {
+                      "key": "package_id",
+                      "value": "{{package_id}}"
+                    },
+                    {
+                      "key": "from",
+                      "value": "{{yesterday}}"
+                    },
+                    {
+                      "key": "to",
+                      "value": "{{yesterday}}"
+                    }
+                  ]
+                },
+                "description": "Chữ ký không khớp với request."
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"code\": \"SIGNATURE_INVALID\"\n}"
+            }
+          ]
+        },
+        {
+          "id": "a266e1fc-cfc6-516d-9414-b4b4b4c50103",
+          "name": "Lỗi - Thiếu package_id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400 PACKAGE_ID_REQUIRED\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"PACKAGE_ID_REQUIRED\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost/daily?from={{yesterday}}&to={{yesterday}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost",
+                "daily"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{yesterday}}"
+                }
+              ]
+            },
+            "description": "API theo ngày cần `package_id`."
+          },
+          "response": [
+            {
+              "name": "400 PACKAGE_ID_REQUIRED",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/export/cost/daily?from={{yesterday}}&to={{yesterday}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "export",
+                    "cost",
+                    "daily"
+                  ],
+                  "query": [
+                    {
+                      "key": "from",
+                      "value": "{{yesterday}}"
+                    },
+                    {
+                      "key": "to",
+                      "value": "{{yesterday}}"
+                    }
+                  ]
+                },
+                "description": "API theo ngày cần `package_id`."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"code\": \"PACKAGE_ID_REQUIRED\"\n}"
+            }
+          ]
+        },
+        {
+          "id": "8df041b2-8550-5aba-ad21-7f9e5d565a42",
+          "name": "Lỗi - App không tồn tại",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403 PACKAGE_ID_FORBIDDEN\", () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"PACKAGE_ID_FORBIDDEN\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost/daily?package_id=com.example.khong-ton-tai&from={{yesterday}}&to={{yesterday}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost",
+                "daily"
+              ],
+              "query": [
+                {
+                  "key": "package_id",
+                  "value": "com.example.khong-ton-tai"
+                },
+                {
+                  "key": "from",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{yesterday}}"
+                }
+              ]
+            },
+            "description": "`package_id` không có trong hệ thống."
+          },
+          "response": [
+            {
+              "name": "403 PACKAGE_ID_FORBIDDEN",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/export/cost/daily?package_id=com.example.khong-ton-tai&from={{yesterday}}&to={{yesterday}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "export",
+                    "cost",
+                    "daily"
+                  ],
+                  "query": [
+                    {
+                      "key": "package_id",
+                      "value": "com.example.khong-ton-tai"
+                    },
+                    {
+                      "key": "from",
+                      "value": "{{yesterday}}"
+                    },
+                    {
+                      "key": "to",
+                      "value": "{{yesterday}}"
+                    }
+                  ]
+                },
+                "description": "`package_id` không có trong hệ thống."
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"code\": \"PACKAGE_ID_FORBIDDEN\"\n}"
+            }
+          ]
+        },
+        {
+          "id": "98241d65-9b85-5319-a261-0320ec361f18",
+          "name": "Lỗi - Sai network",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400 NETWORK_INVALID\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"NETWORK_INVALID\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&network=facebook&from={{yesterday}}&to={{yesterday}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost",
+                "daily"
+              ],
+              "query": [
+                {
+                  "key": "package_id",
+                  "value": "{{package_id}}"
+                },
+                {
+                  "key": "network",
+                  "value": "facebook"
+                },
+                {
+                  "key": "from",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{yesterday}}"
+                }
+              ]
+            },
+            "description": "`network` không thuộc danh sách."
+          },
+          "response": [
+            {
+              "name": "400 NETWORK_INVALID",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&network=facebook&from={{yesterday}}&to={{yesterday}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "export",
+                    "cost",
+                    "daily"
+                  ],
+                  "query": [
+                    {
+                      "key": "package_id",
+                      "value": "{{package_id}}"
+                    },
+                    {
+                      "key": "network",
+                      "value": "facebook"
+                    },
+                    {
+                      "key": "from",
+                      "value": "{{yesterday}}"
+                    },
+                    {
+                      "key": "to",
+                      "value": "{{yesterday}}"
+                    }
+                  ]
+                },
+                "description": "`network` không thuộc danh sách."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"code\": \"NETWORK_INVALID\",\n  \"params\": {\n    \"value\": \"facebook\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "id": "0af90a4d-596a-5cc3-8771-e20fb2e65b19",
+          "name": "Lỗi - Sai os",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400 OS_INVALID\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"OS_INVALID\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&os=windows&from={{yesterday}}&to={{yesterday}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost",
+                "daily"
+              ],
+              "query": [
+                {
+                  "key": "package_id",
+                  "value": "{{package_id}}"
+                },
+                {
+                  "key": "os",
+                  "value": "windows"
+                },
+                {
+                  "key": "from",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{yesterday}}"
+                }
+              ]
+            },
+            "description": "`os` chỉ nhận `android` hoặc `ios`."
+          },
+          "response": [
+            {
+              "name": "400 OS_INVALID",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&os=windows&from={{yesterday}}&to={{yesterday}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "export",
+                    "cost",
+                    "daily"
+                  ],
+                  "query": [
+                    {
+                      "key": "package_id",
+                      "value": "{{package_id}}"
+                    },
+                    {
+                      "key": "os",
+                      "value": "windows"
+                    },
+                    {
+                      "key": "from",
+                      "value": "{{yesterday}}"
+                    },
+                    {
+                      "key": "to",
+                      "value": "{{yesterday}}"
+                    }
+                  ]
+                },
+                "description": "`os` chỉ nhận `android` hoặc `ios`."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"code\": \"OS_INVALID\",\n  \"params\": {\n    \"value\": \"windows\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "id": "948085c3-3a60-5fd5-bcce-16308b2cf94e",
+          "name": "Lỗi - Quá 92 ngày",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400 EXPORT_RANGE_INVALID\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"EXPORT_RANGE_INVALID\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&from={{d120_ago}}&to={{today}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost",
+                "daily"
+              ],
+              "query": [
+                {
+                  "key": "package_id",
+                  "value": "{{package_id}}"
+                },
+                {
+                  "key": "from",
+                  "value": "{{d120_ago}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{today}}"
+                }
+              ]
+            },
+            "description": "Khoảng ngày dài hơn 92 ngày."
+          },
+          "response": [
+            {
+              "name": "400 EXPORT_RANGE_INVALID",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/export/cost/daily?package_id={{package_id}}&from={{d120_ago}}&to={{today}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "export",
+                    "cost",
+                    "daily"
+                  ],
+                  "query": [
+                    {
+                      "key": "package_id",
+                      "value": "{{package_id}}"
+                    },
+                    {
+                      "key": "from",
+                      "value": "{{d120_ago}}"
+                    },
+                    {
+                      "key": "to",
+                      "value": "{{today}}"
+                    }
+                  ]
+                },
+                "description": "Khoảng ngày dài hơn 92 ngày."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"code\": \"EXPORT_RANGE_INVALID\",\n  \"params\": {\n    \"from\": \"2026-08-09\",\n    \"to\": \"2026-12-07\",\n    \"max_days\": 92\n  }\n}"
+            }
+          ]
+        },
+        {
+          "id": "0c3260ff-9735-5c5c-ab50-5e81727d3e04",
+          "name": "Lỗi - Thiếu store_id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400 STORE_ID_REQUIRED\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"STORE_ID_REQUIRED\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost?platform=meta&from={{yesterday}}&to={{yesterday}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost"
+              ],
+              "query": [
+                {
+                  "key": "platform",
+                  "value": "meta"
+                },
+                {
+                  "key": "from",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{yesterday}}"
+                }
+              ]
+            },
+            "description": "API theo campaign cần `store_id`."
+          },
+          "response": [
+            {
+              "name": "400 STORE_ID_REQUIRED",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/export/cost?platform=meta&from={{yesterday}}&to={{yesterday}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "export",
+                    "cost"
+                  ],
+                  "query": [
+                    {
+                      "key": "platform",
+                      "value": "meta"
+                    },
+                    {
+                      "key": "from",
+                      "value": "{{yesterday}}"
+                    },
+                    {
+                      "key": "to",
+                      "value": "{{yesterday}}"
+                    }
+                  ]
+                },
+                "description": "API theo campaign cần `store_id`."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"code\": \"STORE_ID_REQUIRED\"\n}"
+            }
+          ]
+        },
+        {
+          "id": "5de5d218-08b0-555d-adab-cf4252c614e2",
+          "name": "Lỗi - Thiếu platform",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400 PLATFORM_REQUIRED\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"PLATFORM_REQUIRED\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost?store_id={{package_id}}&from={{yesterday}}&to={{yesterday}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost"
+              ],
+              "query": [
+                {
+                  "key": "store_id",
+                  "value": "{{package_id}}"
+                },
+                {
+                  "key": "from",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{yesterday}}"
+                }
+              ]
+            },
+            "description": "API theo campaign cần `platform`."
+          },
+          "response": [
+            {
+              "name": "400 PLATFORM_REQUIRED",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/export/cost?store_id={{package_id}}&from={{yesterday}}&to={{yesterday}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "export",
+                    "cost"
+                  ],
+                  "query": [
+                    {
+                      "key": "store_id",
+                      "value": "{{package_id}}"
+                    },
+                    {
+                      "key": "from",
+                      "value": "{{yesterday}}"
+                    },
+                    {
+                      "key": "to",
+                      "value": "{{yesterday}}"
+                    }
+                  ]
+                },
+                "description": "API theo campaign cần `platform`."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"code\": \"PLATFORM_REQUIRED\"\n}"
+            }
+          ]
+        },
+        {
+          "id": "f576c6bd-8173-5790-a149-bf13f3f88cd9",
+          "name": "Lỗi - Sai platform",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400 PLATFORM_INVALID\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"PLATFORM_INVALID\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/export/cost?store_id={{package_id}}&platform=facebook&from={{yesterday}}&to={{yesterday}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "export",
+                "cost"
+              ],
+              "query": [
+                {
+                  "key": "store_id",
+                  "value": "{{package_id}}"
+                },
+                {
+                  "key": "platform",
+                  "value": "facebook"
+                },
+                {
+                  "key": "from",
+                  "value": "{{yesterday}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{yesterday}}"
+                }
+              ]
+            },
+            "description": "`platform` không thuộc danh sách."
+          },
+          "response": [
+            {
+              "name": "400 PLATFORM_INVALID",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/export/cost?store_id={{package_id}}&platform=facebook&from={{yesterday}}&to={{yesterday}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "export",
+                    "cost"
+                  ],
+                  "query": [
+                    {
+                      "key": "store_id",
+                      "value": "{{package_id}}"
+                    },
+                    {
+                      "key": "platform",
+                      "value": "facebook"
+                    },
+                    {
+                      "key": "from",
+                      "value": "{{yesterday}}"
+                    },
+                    {
+                      "key": "to",
+                      "value": "{{yesterday}}"
+                    }
+                  ]
+                },
+                "description": "`platform` không thuộc danh sách."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"code\": \"PLATFORM_INVALID\",\n  \"params\": {\n    \"value\": \"facebook\"\n  }\n}"
+            }
+          ]
         }
       ]
     }
