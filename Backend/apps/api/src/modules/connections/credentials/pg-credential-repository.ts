@@ -16,11 +16,18 @@ interface CredentialRow {
   created_at: Date;
   label: string | null;
   last_error_code: string | null;
+  last_error_at: string | null;
 }
 
 const COLUMNS =
   "id, platform_code, kind, status, rotated_at, created_at, meta ->> 'label' AS label," +
-  " meta ->> 'last_error_code' AS last_error_code";
+  " meta ->> 'last_error_code' AS last_error_code, meta -> 'last_error' ->> 'at' AS last_error_at";
+
+// The workers write this time as text inside meta; one that is no time is left out instead of failing the list.
+function timeOf(text: string | null): Date | null {
+  const time = text === null ? Number.NaN : Date.parse(text);
+  return Number.isNaN(time) ? null : new Date(time);
+}
 
 function toRecord(row: CredentialRow): CredentialRecord {
   return {
@@ -30,6 +37,7 @@ function toRecord(row: CredentialRow): CredentialRecord {
     label: row.label ?? "",
     status: row.status,
     lastErrorCode: row.last_error_code,
+    lastErrorAt: timeOf(row.last_error_at),
     rotatedAt: row.rotated_at,
     createdAt: row.created_at,
   };
@@ -130,6 +138,13 @@ export class PgCredentialRepository implements CredentialRepository {
       await upsertAccounts(client, row.id, write);
       return toRecord(row);
     });
+  }
+
+  async secretOf(id: string): Promise<string | null> {
+    const found = await this.pool.query<{ secret_enc: string }>("SELECT secret_enc FROM credentials WHERE id = $1", [
+      id,
+    ]);
+    return found.rows[0]?.secret_enc ?? null;
   }
 
   async setStatus(id: string, status: CredentialSwitch): Promise<CredentialRecord | null> {

@@ -282,6 +282,9 @@ export class Credential {
   last_error_code!: string | null;
 
   @dateTimeProperty(undefined, true)
+  last_error_at!: string | null;
+
+  @dateTimeProperty(undefined, true)
   rotated_at!: string | null;
 
   @dateTimeProperty()

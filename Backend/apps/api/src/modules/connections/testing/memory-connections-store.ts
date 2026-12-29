@@ -66,12 +66,13 @@ export class MemoryConnectionsStore {
   readonly credentialRepository: CredentialRepository = {
     list: () => Promise.resolve([...this.credentials.values()].map((stored) => this.publicRecord(stored))),
     find: (id) => Promise.resolve(this.credentials.get(id) ?? null),
+    secretOf: (id) => Promise.resolve(this.credentials.get(id)?.secretEnc ?? null),
     create: (write) => this.createCredential(write),
     replace: (id, write) => this.replaceCredential(id, write),
     setStatus: (id, status) => {
       const current = this.credentials.get(id);
       if (current === undefined) return Promise.resolve(null);
-      const next = { ...current, status, lastErrorCode: status === "active" ? null : current.lastErrorCode };
+      const next = { ...current, status, ...(status === "active" ? { lastErrorCode: null, lastErrorAt: null } : {}) };
       this.credentials.set(id, next);
       return Promise.resolve(this.publicRecord(next));
     },
@@ -104,6 +105,7 @@ export class MemoryConnectionsStore {
       label: stored.label,
       status: stored.status,
       lastErrorCode: stored.lastErrorCode,
+      lastErrorAt: stored.lastErrorAt,
       rotatedAt: stored.rotatedAt,
       createdAt: stored.createdAt,
     };
@@ -157,6 +159,7 @@ export class MemoryConnectionsStore {
       label: write.label,
       status: "active",
       lastErrorCode: null,
+      lastErrorAt: null,
       rotatedAt: null,
       createdAt: write.now,
       secretEnc: write.secretEnc,
@@ -176,6 +179,7 @@ export class MemoryConnectionsStore {
       label: write.label,
       status: "active",
       lastErrorCode: null,
+      lastErrorAt: null,
       rotatedAt: write.now,
       secretEnc: write.secretEnc,
       meta: { ...write.meta },

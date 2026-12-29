@@ -12,7 +12,8 @@ export type AlertKind =
   | "unmapped_campaign"
   | "enrichment_down"
   | "fx_provisional"
-  | "app_mapping_conflict";
+  | "app_mapping_conflict"
+  | "credential_error";
 export type AlertStatus = "open" | "resolved";
 export type AlertCounts = Record<AlertKind, number>;
 
@@ -25,6 +26,7 @@ export const ALERT_KINDS: readonly AlertKind[] = [
   "enrichment_down",
   "fx_provisional",
   "app_mapping_conflict",
+  "credential_error",
 ];
 
 export interface GapRecord {

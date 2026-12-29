@@ -23,6 +23,7 @@ export interface CredentialView {
   label: string;
   status: string;
   last_error_code: string | null;
+  last_error_at: string | null;
   rotated_at: string | null;
   created_at: string;
 }
@@ -36,6 +37,7 @@ export function toCredentialView(record: CredentialRecord): CredentialView {
     label: record.label,
     status: record.status,
     last_error_code: record.lastErrorCode,
+    last_error_at: record.lastErrorAt === null ? null : record.lastErrorAt.toISOString(),
     rotated_at: record.rotatedAt === null ? null : record.rotatedAt.toISOString(),
     created_at: record.createdAt.toISOString(),
   };
@@ -72,12 +74,14 @@ export class CredentialService {
     return toCredentialView(replaced);
   }
 
-  // Off keeps the secret and the Ad Accounts; the workers skip both until it is on again. Turning it on does not call
-  // the platform: a secret that stopped working is marked as an error by the next pull.
+  // Off keeps the secret and the Ad Accounts; the workers skip both until it is on again. Turning it on forgets the
+  // last error, so the stored secret must at least decrypt. It does not call the platform: a secret the platform
+  // refuses is marked as an error by the next pull.
   async update(id: string, body: unknown, audit: AuditRecorder): Promise<CredentialView> {
     const credentialId = parseId(id, "id");
     const { status } = parseBody(credentialUpdateSchema, body);
     const before = await this.credentials.find(credentialId);
+    if (before !== null && status === "active") await this.assertReadable(before);
     const after = before === null ? null : await this.credentials.setStatus(credentialId, status);
     if (before === null || after === null) throw connectionErrors.credentialNotFound();
     const view = toCredentialView(after);
@@ -90,6 +94,17 @@ export class CredentialService {
     const before = await this.credentials.find(credentialId);
     if (before === null || !(await this.credentials.remove(credentialId))) throw connectionErrors.credentialNotFound();
     audit({ permission: PERMISSION, entityId: credentialId, before: toCredentialView(before), after: null });
+  }
+
+  private async assertReadable({ id, provider }: CredentialRecord): Promise<void> {
+    if (this.cipher === null) throw connectionErrors.credentialStoreUnavailable();
+    const secretEnc = await this.credentials.secretOf(id);
+    if (secretEnc === null) throw connectionErrors.credentialNotFound();
+    try {
+      this.cipher.decrypt(secretEnc);
+    } catch {
+      throw connectionErrors.credentialInvalid(provider, "SECRET_UNREADABLE");
+    }
   }
 
   // Validates against the platform first; nothing is encrypted or stored unless the platform accepted the credential.
