@@ -21,6 +21,7 @@ import {
 } from "./delivery";
 import { GoogleCredentialError, GoogleRequestError } from "./errors";
 import { countryConstantsQuery, countryDeliveryQuery } from "./gaql";
+import { confirmRefusal } from "./key-check";
 import { ZoneClock } from "./reporting-window";
 import { searchAll, type GoogleSearchTarget, type SearchHooks } from "./search";
 import { structurePayloads, structureQueries } from "./structure";
@@ -290,7 +291,11 @@ export function createGooglePullHandler(deps: GooglePullerDeps): PullHandler<Goo
         },
         hooks: { signal: context.signal, takeToken: () => context.takeToken(), now },
       };
-      return await run(extras.data.kind, scope, extras.data.hours ?? null);
+      try {
+        return await run(extras.data.kind, scope, extras.data.hours ?? null);
+      } catch (error) {
+        throw await confirmRefusal(error, scope.target);
+      }
     } catch (error) {
       if (error instanceof GooglePlatformError && error.reason === "GOOGLE_RESPONSE_TOO_LARGE") {
         throw new GoogleRequestError("response_too_large", null);

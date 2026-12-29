@@ -90,6 +90,32 @@ const credentialRowSchema = z.object({
 const secretSchema = z.object({ access_token: z.string().min(1), app_secret: z.string().min(1) });
 const metaSchema = z.object({ app_id: z.string().min(1) });
 
+// Whatever is wrong with the stored value, the error says only that it cannot be read: neither the decrypted text nor
+// the zod issue (which may echo a value) is allowed into a message.
+export function openMetaSecret(
+  decrypt: (stored: string) => string,
+  secretEnc: string,
+  meta: Record<string, unknown>,
+): { token: string; appId: string; appSecret: string } {
+  let plain: string;
+  try {
+    plain = decrypt(secretEnc);
+  } catch {
+    throw new CredentialUnreadableError("the stored secret cannot be decrypted");
+  }
+  let secret: z.output<typeof secretSchema>;
+  try {
+    secret = secretSchema.parse(JSON.parse(plain));
+  } catch {
+    throw new CredentialUnreadableError("the stored secret does not hold a token and an app secret");
+  }
+  const appId = metaSchema.safeParse(meta);
+  if (!appId.success) {
+    throw new CredentialUnreadableError("the credential has no Meta app id");
+  }
+  return { token: secret.access_token, appId: appId.data.app_id, appSecret: secret.app_secret };
+}
+
 export class SqlCredentialSource implements MetaCredentialSource {
   constructor(
     private readonly executor: SqlExecutor,
@@ -106,7 +132,7 @@ export class SqlCredentialSource implements MetaCredentialSource {
     if (parsed.status !== "active") {
       return { status: "unusable", reason: parsed.status };
     }
-    return { status: "active", credential: this.open(parsed.secret_enc, parsed.meta) };
+    return { status: "active", credential: openMetaSecret(this.decrypt, parsed.secret_enc, parsed.meta) };
   }
 
   async markFailed(credentialId: string, failure: CredentialFailure): Promise<void> {
@@ -127,28 +153,6 @@ export class SqlCredentialSource implements MetaCredentialSource {
   async markUnreadable(credentialId: string, at: Date, message: string): Promise<void> {
     const lastError = JSON.stringify({ at: at.toISOString(), message });
     await this.executor.query(CREDENTIAL_FAILED_SQL, [credentialId, lastError, SECRET_UNREADABLE]);
-  }
-
-  // Whatever is wrong with the stored value, the error says only that it cannot be read: neither the decrypted text nor
-  // the zod issue (which may echo a value) is allowed into a message.
-  private open(secretEnc: string, meta: Record<string, unknown>): { token: string; appId: string; appSecret: string } {
-    let plain: string;
-    try {
-      plain = this.decrypt(secretEnc);
-    } catch {
-      throw new CredentialUnreadableError("the stored secret cannot be decrypted");
-    }
-    let secret: z.output<typeof secretSchema>;
-    try {
-      secret = secretSchema.parse(JSON.parse(plain));
-    } catch {
-      throw new CredentialUnreadableError("the stored secret does not hold a token and an app secret");
-    }
-    const appId = metaSchema.safeParse(meta);
-    if (!appId.success) {
-      throw new CredentialUnreadableError("the credential has no Meta app id");
-    }
-    return { token: secret.access_token, appId: appId.data.app_id, appSecret: secret.app_secret };
   }
 }
 
