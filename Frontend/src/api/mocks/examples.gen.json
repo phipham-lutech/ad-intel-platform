@@ -522,6 +522,7 @@
       "from": "2026-11-17",
       "to": "2026-12-16",
       "freshness": { "delivery_synced_at": null, "cohort_synced_at": null },
+      "delivery_coverage": { "active_days": 0, "missing_days": ["2026-12-15"], "blocked_by": "untracked" },
       "totals": {
         "impressions": { "value": "1.2345", "pending": false },
         "link_clicks": { "value": "1.2345", "pending": false },

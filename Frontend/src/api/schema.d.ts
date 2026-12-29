@@ -1869,10 +1869,12 @@ export interface components {
       roas_d0: components["schemas"]["RevenueSplit"];
       // @description Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
       roas_dn: components["schemas"]["RevenueSplit"];
-      // @description USD. Pending while a day of the range has not had its by-country delivery pulled, never zero
+      // @description USD over the days delivery_coverage counts as pulled. Pending, never zero, when none is
       spend: components["schemas"]["Metric"];
     };
     CountryReport: {
+      // @description The days Spend, CPM, CTR, CPI and ROAS stand on; Installs and revenue cover the whole range
+      delivery_coverage: components["schemas"]["DeliveryCoverage"];
       freshness: components["schemas"]["DataFreshness"];
       // Format: date
       // @example 2026-11-17
@@ -1907,7 +1909,7 @@ export interface components {
       roas_d0: components["schemas"]["RevenueSplit"];
       // @description Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
       roas_dn: components["schemas"]["RevenueSplit"];
-      // @description USD. Pending while a day of the range has not had its by-country delivery pulled, never zero
+      // @description USD over the days delivery_coverage counts as pulled. Pending, never zero, when none is
       spend: components["schemas"]["Metric"];
     };
     CreativeAd: {
@@ -2385,6 +2387,18 @@ export interface components {
       unmapped_campaign: number;
       // @example 0
       untracked_account: number;
+    };
+    DeliveryCoverage: {
+      // @description Days of the range with Delivery or Cohorts of the Campaign
+      active_days: number;
+      // @description Why no pull will bring the missing days: the Ad Account is not tracked, its credential is not active, or the Ad Platform reports it inactive
+      // @enum {string|null}
+      blocked_by: "untracked" | "credential" | "inactive" | null;
+      // @description The active days whose by-country Delivery has not been pulled, oldest first
+      // @example [
+      //       "2026-12-15"
+      //     ]
+      missing_days: string[];
     };
     ErrorResponse: {
       // @example VALIDATION_FAILED
@@ -5260,6 +5274,13 @@ export interface operations {
           //       "freshness": {
           //         "delivery_synced_at": null,
           //         "cohort_synced_at": null
+          //       },
+          //       "delivery_coverage": {
+          //         "active_days": 0,
+          //         "missing_days": [
+          //           "2026-12-15"
+          //         ],
+          //         "blocked_by": "untracked"
           //       },
           //       "totals": {
           //         "impressions": {

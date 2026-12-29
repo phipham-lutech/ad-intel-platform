@@ -38,7 +38,8 @@ crate::runtime::registry! {
         AnalyticsCohortCurveQuery, CohortPoint, AnalyticsCohortCurve,
     },
     "analytics-country-report.v1" => analytics_country_report_v1 {
-        AnalyticsCountryReportQuery, CountryCode, CountryFigures, CountryRow, AnalyticsCountryReport,
+        AnalyticsCountryReportQuery, CountryCode, CountryFigures, PullBlock, DeliveryCoverage, CountryRow,
+        AnalyticsCountryReport,
     },
     "analytics-creative-detail.v1" => analytics_creative_detail_v1 {
         AnalyticsCreativeDetailQuery, CreativeCampaign, PlatformHookRate, CreativeAd, AnalyticsCreativeDetail,

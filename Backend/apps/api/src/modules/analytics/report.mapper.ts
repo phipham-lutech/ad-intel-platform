@@ -95,6 +95,7 @@ export function mapCountryReport(report: AnalyticsCountryReport): Plain<CountryR
     from: report.range.from,
     to: report.range.to,
     freshness: mapFreshness(report.freshness),
+    delivery_coverage: { ...report.delivery_coverage },
     totals: mapCountryFigures(report.totals),
     rows: report.rows.map((row) => ({ country_code: row.country_code, ...mapCountryFigures(row.figures) })),
   };

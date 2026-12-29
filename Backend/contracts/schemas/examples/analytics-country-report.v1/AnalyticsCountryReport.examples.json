@@ -10,6 +10,7 @@
         "delivery_synced_at": "2026-12-14T02:15:00.000Z",
         "cohort_synced_at": null
       },
+      "delivery_coverage": { "active_days": 7, "missing_days": [], "blocked_by": null },
       "totals": {
         "spend_usd": { "value": "100", "pending": false },
         "impressions": {
@@ -330,6 +331,10 @@
     }
   },
   "invalid": {
+    "unknown_block": {
+      "base": "report",
+      "patch": [{ "op": "replace", "path": "/delivery_coverage/blocked_by", "value": "paused" }]
+    },
     "country_lower_case": {
       "base": "report",
       "patch": [

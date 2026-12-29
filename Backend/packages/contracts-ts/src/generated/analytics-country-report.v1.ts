@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 
-import { pattern } from "../runtime";
+import { int, pattern } from "../runtime";
 import * as analyticsDailyReportV1 from "./analytics-daily-report.v1";
 import * as commonV1 from "./common.v1";
 
@@ -20,7 +20,8 @@ export const CountryCode = pattern("^[A-Z][A-Z]$", 0, null);
 export type CountryCode = z.infer<typeof CountryCode>;
 
 export const CountryFigures = z.strictObject({
-  // USD, never negative. Pending while a day of the range has not had its by-country delivery pulled.
+  // USD, never negative. Covers the days whose by-country delivery has been pulled (delivery_coverage); Pending when
+  // none has.
   spend_usd: analyticsDailyReportV1.Measure,
   impressions: analyticsDailyReportV1.Measure,
   link_clicks: analyticsDailyReportV1.Measure,
@@ -39,6 +40,21 @@ export const CountryFigures = z.strictObject({
 });
 export type CountryFigures = z.infer<typeof CountryFigures>;
 
+// Why no pull will bring the missing days: the Ad Account is not tracked, its credential is not active, or the Ad
+// Platform reports it inactive.
+export const PullBlock = z.enum(["untracked", "credential", "inactive"]);
+export type PullBlock = z.infer<typeof PullBlock>;
+
+// Which days of the range the by-country Spend, and every figure divided by it, stand on.
+export const DeliveryCoverage = z.strictObject({
+  // Days of the range with Delivery or Cohorts of the Campaign.
+  active_days: int(0, 92),
+  // The active days whose by-country delivery has not been pulled, oldest first.
+  missing_days: z.array(commonV1.CalendarDate).max(92),
+  blocked_by: PullBlock.nullable(),
+});
+export type DeliveryCoverage = z.infer<typeof DeliveryCoverage>;
+
 export const CountryRow = z.strictObject({
   country_code: CountryCode,
   figures: CountryFigures,
@@ -50,6 +66,7 @@ export const AnalyticsCountryReport = z.strictObject({
   schema_version: z.literal(1),
   range: commonV1.DateRange,
   freshness: analyticsDailyReportV1.Freshness,
+  delivery_coverage: DeliveryCoverage,
   totals: CountryFigures,
   // Highest Spend first.
   rows: z.array(CountryRow).max(300),
