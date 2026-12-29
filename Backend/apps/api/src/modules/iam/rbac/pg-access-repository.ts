@@ -2,6 +2,7 @@ import type { AccessRecord, AccessRepository } from "./access.repository";
 import type { Pool } from "pg";
 
 interface AccessRow {
+  is_super_admin: boolean;
   all_apps: boolean;
   role_permissions: string[];
   grants: string[];
@@ -11,6 +12,7 @@ interface AccessRow {
 
 const ACCESS_SQL = `
 SELECT
+  u.is_super_admin,
   u.all_apps,
   ARRAY(SELECT permission FROM role_permissions WHERE role_id = u.role_id) AS role_permissions,
   ARRAY(SELECT permission FROM user_permission_overrides WHERE user_id = u.id AND effect = 'grant') AS grants,
@@ -27,6 +29,7 @@ export class PgAccessRepository implements AccessRepository {
     const row = result.rows[0];
     if (!row) return null;
     return {
+      superAdmin: row.is_super_admin,
       rolePermissions: row.role_permissions,
       grants: row.grants,
       revokes: row.revokes,

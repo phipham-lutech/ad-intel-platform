@@ -34,11 +34,19 @@ export const userListQuerySchema = z.object({
 // A user has exactly one role in the database; contract v1 spells it role_ids.
 const singleRole = z.tuple([id]).transform(([roleId]) => roleId);
 
+export const overridesSchema = z
+  .object({
+    grant: z.array(permissionKey).max(PERMISSION_KEYS.length).transform(normalizePermissions),
+    revoke: z.array(permissionKey).max(PERMISSION_KEYS.length).transform(normalizePermissions),
+  })
+  .refine((body) => !body.grant.some((key) => body.revoke.includes(key)), { path: ["revoke"] });
+
 export const userCreateSchema = z.object({
   email: z.string().trim().toLowerCase().max(MAX_EMAIL_LENGTH).pipe(z.email()),
   display_name: name,
   role_ids: singleRole,
   initial_password: z.string().min(MIN_PASSWORD_LENGTH).max(MAX_PASSWORD_LENGTH),
+  overrides: overridesSchema.default({ grant: [], revoke: [] }),
 });
 
 export const userUpdateSchema = z
@@ -46,6 +54,7 @@ export const userUpdateSchema = z
     display_name: name.optional(),
     status: z.enum(["active", "disabled"]).optional(),
     role_ids: singleRole.optional(),
+    is_super_admin: z.boolean().optional(),
   })
   .refine((body) => Object.values(body).some((value) => value !== undefined), { path: ["body"] });
 
@@ -54,13 +63,6 @@ export const roleInputSchema = z.object({
   require_2fa: z.boolean(),
   permissions: z.array(permissionKey).max(PERMISSION_KEYS.length).transform(normalizePermissions),
 });
-
-export const overridesSchema = z
-  .object({
-    grant: z.array(permissionKey).max(PERMISSION_KEYS.length).transform(normalizePermissions),
-    revoke: z.array(permissionKey).max(PERMISSION_KEYS.length).transform(normalizePermissions),
-  })
-  .refine((body) => !body.grant.some((key) => body.revoke.includes(key)), { path: ["revoke"] });
 
 export const appScopeSchema = z.object({
   all: z.boolean(),

@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw";
 
 import { API_BASE_PATH } from "../../../api/client";
-import { SETTINGS_PERMISSIONS } from "../../settings/mocks/seed";
+import { ALL_KEYS, ROLE_IDS, seedRoles } from "../../settings/access/mocks/seed";
 
 import type { Schemas } from "../../../api/client";
 import type { HttpHandler } from "msw";
@@ -16,8 +16,9 @@ const baseUser: Schemas["CurrentUser"] = {
   id: "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b01",
   email: "minh.tran@lutech.vn",
   display_name: "Trần Minh",
+  is_super_admin: false,
   roles: ["analyst"],
-  permissions: ["overview.view", "campaigns.view", "creatives.view", "insights.view", "data-health.view"],
+  permissions: ["overview.view", "campaigns.view", "creatives.view", "insights.view", "data_health.view"],
   app_scope: { all: true, app_ids: [] },
   step_up_expires_at: null,
   two_factor_enabled: false,
@@ -25,9 +26,8 @@ const baseUser: Schemas["CurrentUser"] = {
 };
 
 const OPERATOR_EMAIL_PREFIX = "operator";
-const OPERATOR_PERMISSIONS = [...baseUser.permissions, "campaigns.request_recommendation", "insights.review"];
+const OPERATOR_PERMISSIONS = seedRoles().find((role) => role.id === ROLE_IDS.operator)?.permissions ?? [];
 const ADMIN_EMAIL_PREFIX = "admin";
-const ADMIN_PERMISSIONS = [...OPERATOR_PERMISSIONS, ...SETTINGS_PERMISSIONS];
 
 interface MockState {
   signedIn: boolean;
@@ -79,7 +79,9 @@ const login = async (request: Request): Promise<Response> => {
     user: {
       ...baseUser,
       ...(email.startsWith(OPERATOR_EMAIL_PREFIX) ? { roles: ["operator"], permissions: OPERATOR_PERMISSIONS } : {}),
-      ...(email.startsWith(ADMIN_EMAIL_PREFIX) ? { roles: ["admin"], permissions: ADMIN_PERMISSIONS } : {}),
+      ...(email.startsWith(ADMIN_EMAIL_PREFIX)
+        ? { roles: ["admin"], permissions: ALL_KEYS, is_super_admin: true }
+        : {}),
       email,
       two_factor_enabled: twoFactor,
       two_factor_required: email.startsWith("forced"),

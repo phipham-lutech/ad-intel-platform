@@ -7,7 +7,7 @@ interface Entry {
 }
 
 function copy(snapshot: AccessSnapshot): AccessSnapshot {
-  return { permissions: [...snapshot.permissions], allApps: snapshot.allApps, appIds: [...snapshot.appIds] };
+  return { ...snapshot, permissions: [...snapshot.permissions], appIds: [...snapshot.appIds] };
 }
 
 // Same invalidation semantics as RedisAccessCache: an entry is valid only for the epochs it was loaded under.

@@ -11,5 +11,12 @@ export class StepUpCancelled extends Error {
 
 export const errorCodeOf = (error: unknown): string => (error instanceof ApiError ? error.code : "UNKNOWN_ERROR");
 
+const paramsOf = (error: unknown): Record<string, unknown> => {
+  if (!(error instanceof ApiError)) return {};
+  return Object.fromEntries(
+    Object.entries(error.params).map(([key, value]) => [key, Array.isArray(value) ? value.join(", ") : value]),
+  );
+};
+
 export const errorMessage = (t: TFunction<"settingsAccess">, error: unknown): string =>
-  t(`errors.${errorCodeOf(error)}`, { defaultValue: t("errors.UNKNOWN_ERROR") });
+  t(`errors.${errorCodeOf(error)}`, { ...paramsOf(error), defaultValue: t("errors.UNKNOWN_ERROR") });

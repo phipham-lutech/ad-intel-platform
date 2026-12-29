@@ -650,9 +650,13 @@ Mỗi consumer một cấu hình. Không dùng chung key giữa các consumer, �
   cờ bảo mật.
 - **FR-IAM-04** Permission khai báo trong code dạng `feature.action` (catalog sinh ra API cho UI ma trận). Route không
   có `@RequirePermission` bị chặn; test kiến trúc kiểm tra.
-- **FR-IAM-05** Quyền hiệu lực = Permission của Role ∪ grant − revoke.
+- **FR-IAM-05** Quyền hiệu lực = Permission của Role ∪ grant − revoke. Super Admin có mọi Permission và mọi App.
 - **FR-IAM-06** App Scope: User chỉ thấy dữ liệu của App được gán (hoặc tất cả); áp ở tầng truy vấn, không chỉ ở UI.
 - **FR-IAM-07** Audit log mọi thao tác ghi (ai, gì, khi nào, trước/sau), xem được trong Settings.
+- **FR-IAM-08** Super Admin là cờ trên User; chỉ Super Admin thao tác được lên Super Admin và luôn còn ít nhất một.
+- **FR-IAM-09** Người không phải Super Admin chỉ cấp được Permission và App mà chính họ có.
+- **FR-IAM-10** Xóa User là xóa mềm; Role hệ thống hoặc đang được dùng không xóa được. Chi tiết:
+  [spec RBAC](2026-12-29-rbac-user-permission-management.md).
 
 Catalog Permission ban đầu **[Builder call]**:
 
@@ -662,11 +666,12 @@ Catalog Permission ban đầu **[Builder call]**:
 | campaigns | view, request_recommendation |
 | creatives | view, edit_attributes, merge_split, request_recommendation |
 | insights | view, review |
-| data_health | view, release_hold |
+| data_health | view, release_hold, run_backfill |
 | connections | view, manage |
 | formulas | view, manage |
 | fx | view, override |
-| users | view, manage |
+| users | view, create, update, delete |
+| roles | view, create, update, delete |
 | security | manage |
 | audit | view |
 | export_keys | manage |

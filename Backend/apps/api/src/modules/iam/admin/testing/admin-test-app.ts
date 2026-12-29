@@ -10,6 +10,7 @@ import { STEP_UP_STORE } from "../../step-up/step-up.store";
 import { ADMIN_REPOSITORY } from "../admin.types";
 
 import type { MemoryAuditRepository } from "../../audit/testing/memory-audit-repository";
+import type { MemoryAccessUser } from "../../rbac/testing/memory-access-repository";
 import type { RequestResult, RbacTestApp } from "../../rbac/testing/rbac-test-app";
 import type { StepUpStore } from "../../step-up/step-up.store";
 
@@ -20,7 +21,7 @@ export interface AdminTestApp extends RbacTestApp {
   keys: MemoryApiKeyRepository;
   audit: MemoryAuditRepository;
   // A signed-in user of the given default role, known to both the access and the admin repositories.
-  signIn: (userId: string, roleCode: string, extra?: { grants?: string[]; revokes?: string[] }) => Promise<Headers>;
+  signIn: (userId: string, roleCode: string, extra?: Omit<MemoryAccessUser, "roleCode">) => Promise<Headers>;
   stepUp: (headers: Headers) => Promise<void>;
   send: (
     method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",

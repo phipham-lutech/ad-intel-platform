@@ -8,13 +8,14 @@ import type { Redis } from "ioredis";
 
 export const ACCESS_CACHE_TTL_SECONDS = 15 * 60;
 
-const GLOBAL_EPOCH_KEY = "adintel:access:v1:epoch";
-const userEpochKey = (userId: string): string => `adintel:access:v1:epoch:${userId}`;
-const entryKey = (userId: string): string => `adintel:access:v1:entry:${userId}`;
+const GLOBAL_EPOCH_KEY = "adintel:access:v2:epoch";
+const userEpochKey = (userId: string): string => `adintel:access:v2:epoch:${userId}`;
+const entryKey = (userId: string): string => `adintel:access:v2:entry:${userId}`;
 
 const entrySchema = z.object({
   tag: z.string(),
   snapshot: z.object({
+    superAdmin: z.boolean(),
     permissions: z.array(z.string()),
     allApps: z.boolean(),
     appIds: z.array(z.string()),
@@ -75,8 +76,11 @@ function parseEntry(raw: string | null | undefined): { tag: string; snapshot: Ac
   try {
     const parsed = entrySchema.safeParse(JSON.parse(raw));
     if (!parsed.success) return undefined;
-    const { permissions, allApps, appIds } = parsed.data.snapshot;
-    return { tag: parsed.data.tag, snapshot: { permissions: permissions.filter(isPermissionKey), allApps, appIds } };
+    const { superAdmin, permissions, allApps, appIds } = parsed.data.snapshot;
+    return {
+      tag: parsed.data.tag,
+      snapshot: { superAdmin, permissions: permissions.filter(isPermissionKey), allApps, appIds },
+    };
   } catch {
     return undefined;
   }

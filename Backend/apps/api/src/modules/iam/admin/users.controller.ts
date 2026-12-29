@@ -36,14 +36,18 @@ export class UsersController {
     return this.users.list(query);
   }
 
-  @RequirePermission("users.manage")
+  @RequirePermission("users.create")
   @RequireStepUp()
   @Endpoint.post("users", { operationId: "createUser", summary: "Create a User (step-up)", response: User })
-  create(@Body() body: UserCreate, @Audit() audit: AuditRecorder): Promise<UserBody> {
-    return this.users.create(body, audit);
+  create(
+    @Body() body: UserCreate,
+    @CurrentAccess() access: AccessContext,
+    @Audit() audit: AuditRecorder,
+  ): Promise<UserBody> {
+    return this.users.create(body, access, audit);
   }
 
-  @RequirePermission("users.manage")
+  @RequirePermission("users.update")
   @RequireStepUp()
   @Endpoint.patch("users/:id", {
     operationId: "updateUser",
@@ -57,7 +61,22 @@ export class UsersController {
     @CurrentAccess() access: AccessContext,
     @Audit() audit: AuditRecorder,
   ): Promise<UserBody> {
-    return this.users.update(id, body, access.userId, audit);
+    return this.users.update(id, body, access, audit);
+  }
+
+  @RequirePermission("users.delete")
+  @RequireStepUp()
+  @Endpoint.delete("users/:id", {
+    operationId: "deleteUser",
+    summary: "Delete a User and free the email (step-up)",
+    params: ID_PARAM,
+  })
+  remove(
+    @Param("id") id: string,
+    @CurrentAccess() access: AccessContext,
+    @Audit() audit: AuditRecorder,
+  ): Promise<void> {
+    return this.users.remove(id, access, audit);
   }
 
   @RequirePermission("users.view")
@@ -71,7 +90,7 @@ export class UsersController {
     return this.users.overrides(id);
   }
 
-  @RequirePermission("users.manage")
+  @RequirePermission("users.update")
   @RequireStepUp()
   @Endpoint.put("users/:id/overrides", {
     operationId: "updateUserOverrides",
@@ -85,10 +104,10 @@ export class UsersController {
     @CurrentAccess() access: AccessContext,
     @Audit() audit: AuditRecorder,
   ): Promise<UserOverridesBody> {
-    return this.users.updateOverrides(id, body, access.userId, audit);
+    return this.users.updateOverrides(id, body, access, audit);
   }
 
-  @RequirePermission("users.manage")
+  @RequirePermission("users.update")
   @RequireStepUp()
   @Endpoint.put("users/:id/app-scope", {
     operationId: "updateUserAppScope",
@@ -99,8 +118,9 @@ export class UsersController {
   updateAppScope(
     @Param("id") id: string,
     @Body() body: AppScope,
+    @CurrentAccess() access: AccessContext,
     @Audit() audit: AuditRecorder,
   ): Promise<UserAppScopeBody> {
-    return this.users.updateAppScope(id, body, audit);
+    return this.users.updateAppScope(id, body, access, audit);
   }
 }

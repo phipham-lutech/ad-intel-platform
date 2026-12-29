@@ -9,6 +9,7 @@ export interface CacheHarness {
 
 const snapshot = (permissions: AccessSnapshot["permissions"] = ["overview.view"]): AccessSnapshot => ({
   permissions,
+  superAdmin: false,
   allApps: false,
   appIds: ["11111111-1111-4111-8111-111111111111"],
 });
@@ -64,9 +65,9 @@ export function describeAccessCacheContract(name: string, setup: () => Promise<C
     it("does not keep a snapshot that was loaded while an invalidation happened", async () => {
       const stale = await harness.cache.load("u1", async () => {
         await harness.cache.invalidateUser("u1");
-        return snapshot(["users.manage"]);
+        return snapshot(["users.update"]);
       });
-      expect(stale?.permissions).toEqual(["users.manage"]);
+      expect(stale?.permissions).toEqual(["users.update"]);
       const fresh = await harness.cache.load("u1", () => Promise.resolve(snapshot(["overview.view"])));
       expect(fresh?.permissions).toEqual(["overview.view"]);
     });
@@ -74,7 +75,7 @@ export function describeAccessCacheContract(name: string, setup: () => Promise<C
     it("does not keep a snapshot that was loaded while every user was invalidated", async () => {
       await harness.cache.load("u1", async () => {
         await harness.cache.invalidateAll();
-        return snapshot(["users.manage"]);
+        return snapshot(["users.update"]);
       });
       const fresh = await harness.cache.load("u1", () => Promise.resolve(snapshot(["overview.view"])));
       expect(fresh?.permissions).toEqual(["overview.view"]);
@@ -82,7 +83,7 @@ export function describeAccessCacheContract(name: string, setup: () => Promise<C
 
     it("returns copies, so a caller cannot edit what is cached", async () => {
       const first = await harness.cache.load("u1", () => Promise.resolve(snapshot(["overview.view"])));
-      first?.permissions.push("users.manage");
+      first?.permissions.push("users.update");
       const second = await harness.cache.load("u1", () => Promise.resolve(snapshot(["fx.view"])));
       expect(second?.permissions).toEqual(["overview.view"]);
     });

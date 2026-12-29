@@ -28,7 +28,7 @@ export class AccessService {
     return access === null ? [] : [...access.permissions];
   }
 
-  // Call after a User's role assignment, permission overrides, App Scope or status changes.
+  // Call after a User's role assignment, permission overrides, App Scope, status or Super Admin flag changes.
   invalidateUser(userId: string): Promise<void> {
     return this.cache.invalidateUser(userId);
   }
@@ -42,13 +42,15 @@ export class AccessService {
     const record = await this.repository.loadAccessRecord(userId);
     if (record === null) return null;
     return {
+      superAdmin: record.superAdmin,
       permissions: computeEffectivePermissions({
+        superAdmin: record.superAdmin,
         role: record.rolePermissions,
         grants: record.grants,
         revokes: record.revokes,
       }),
-      allApps: record.allApps,
-      appIds: [...record.appIds].sort(),
+      allApps: record.superAdmin || record.allApps,
+      appIds: record.superAdmin ? [] : [...record.appIds].sort(),
     };
   }
 }

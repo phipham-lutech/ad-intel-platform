@@ -3,6 +3,7 @@ import { DEFAULT_ROLES } from "@adintel/shared";
 import type { AccessRecord, AccessRepository } from "../access.repository";
 
 export interface MemoryAccessUser {
+  superAdmin?: boolean;
   roleCode: string;
   grants?: string[];
   revokes?: string[];
@@ -27,6 +28,7 @@ export class MemoryAccessRepository implements AccessRepository {
     const user = this.users.get(userId);
     if (user === undefined || user.status === "disabled") return Promise.resolve(null);
     return Promise.resolve({
+      superAdmin: user.superAdmin ?? false,
       rolePermissions: [...(this.roles.get(user.roleCode) ?? [])],
       grants: [...(user.grants ?? [])],
       revokes: [...(user.revokes ?? [])],

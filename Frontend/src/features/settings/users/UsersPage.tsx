@@ -2,6 +2,7 @@ import { Plus, Search } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useAccess } from "../../../app/permissions";
 import { Button } from "../../../components/Button";
 import { cn } from "../../../components/cn";
 import { DataTable } from "../../../components/DataTable";
@@ -14,7 +15,7 @@ import { PAGE_SIZE, useRoles, useUsers } from "../access/queries";
 import { useDebounced } from "../access/useDebounced";
 import { useCursorPager } from "../access/usePager";
 
-import { CreateUserDialog } from "./CreateUserDialog";
+import { CreateUserDrawer } from "./CreateUserDrawer";
 import { UserEditor } from "./UserEditor";
 
 import type { Schemas } from "../../../api/client";
@@ -27,6 +28,7 @@ const SEARCH_DELAY_MS = 250;
 
 export function UsersPage() {
   const { t } = useTranslation("settingsAccess");
+  const access = useAccess();
   const [search, setSearch] = useState("");
   const q = useDebounced(search.trim(), SEARCH_DELAY_MS);
   const pager = useCursorPager(q);
@@ -43,10 +45,14 @@ export function UsersPage() {
     {
       id: "user",
       header: t("users.col.user"),
+      grow: true,
       cell: (user) => (
-        <span className="flex flex-col py-1">
-          <span className="font-medium">{user.display_name}</span>
-          <span className="text-caption text-foreground-muted">{user.email}</span>
+        <span className="flex min-w-0 flex-col py-1">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="truncate font-medium">{user.display_name}</span>
+            {user.is_super_admin ? <Badge tone="primary">{t("users.superAdmin")}</Badge> : null}
+          </span>
+          <span className="truncate text-caption text-foreground-muted">{user.email}</span>
         </span>
       ),
     },
@@ -69,7 +75,9 @@ export function UsersPage() {
       id: "scope",
       header: t("users.col.scope"),
       cell: (user) =>
-        user.app_scope.all ? t("users.scopeAll") : t("users.scopeCount", { count: user.app_scope.app_ids.length }),
+        user.is_super_admin || user.app_scope.all
+          ? t("users.scopeAll")
+          : t("users.scopeCount", { count: user.app_scope.app_ids.length }),
     },
     {
       id: "lastLogin",
@@ -105,14 +113,16 @@ export function UsersPage() {
               )}
             />
           </label>
-          <Button
-            onClick={() => {
-              setCreating(true);
-            }}
-          >
-            <Plus aria-hidden="true" className="size-4" />
-            {t("users.add")}
-          </Button>
+          {access.holds("users.create") ? (
+            <Button
+              onClick={() => {
+                setCreating(true);
+              }}
+            >
+              <Plus aria-hidden="true" className="size-4" />
+              {t("users.add")}
+            </Button>
+          ) : null}
         </>
       }
       bodyClassName="p-0"
@@ -146,16 +156,25 @@ export function UsersPage() {
               }
         }
       />
-      <CreateUserDialog open={creating} onOpenChange={setCreating} />
+      <CreateUserDrawer open={creating} onOpenChange={setCreating} />
       <Drawer
         open={selected !== null}
         onOpenChange={(open) => {
           if (!open) setSelected(null);
         }}
         title={selected === null ? "" : t("users.editTitle", { name: selected.display_name })}
-        className="w-[760px]"
+        size="wide"
       >
-        {selected === null ? null : <UserEditor key={selected.id} user={selected} onUserChange={setSelected} />}
+        {selected === null ? null : (
+          <UserEditor
+            key={selected.id}
+            user={selected}
+            onUserChange={setSelected}
+            onDeleted={() => {
+              setSelected(null);
+            }}
+          />
+        )}
       </Drawer>
     </Panel>
   );

@@ -31,12 +31,20 @@ describe("AccessService", () => {
     expect(permissions).toContain("insights.review");
   });
 
-  it("removes a revoke from the role (admin - users.manage)", async () => {
-    repository.addUser("admin", { roleCode: "admin", revokes: ["users.manage"] });
+  it("removes a revoke from the role (admin - users.update)", async () => {
+    repository.addUser("admin", { roleCode: "admin", revokes: ["users.update"] });
     const permissions = await service.effectivePermissions("admin");
-    expect(permissions).not.toContain("users.manage");
+    expect(permissions).not.toContain("users.update");
     expect(permissions).toContain("users.view");
-    expect(permissions).toHaveLength(22);
+    expect(permissions).toHaveLength(28);
+  });
+
+  it("gives a Super Admin every permission and every App, whatever the role and overrides say", async () => {
+    repository.addUser("root", { superAdmin: true, roleCode: "viewer", revokes: ["overview.view"], allApps: false });
+    expect(await service.effectivePermissions("root")).toHaveLength(29);
+    const context = await service.accessFor("root");
+    expect(context?.isSuperAdmin).toBe(true);
+    expect(context?.appScope.isAll).toBe(true);
   });
 
   it("returns nothing for an unknown or disabled user", async () => {

@@ -165,3 +165,43 @@ describe("app router: responsive shell", () => {
     restore();
   });
 });
+
+describe("app router: access by permission", () => {
+  const signedInWith = (...permissions: string[]) => {
+    server.use(
+      http.get(`*${API_BASE_PATH}/auth/me`, () =>
+        HttpResponse.json({
+          csrf_token: "t",
+          user: {
+            id: "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b02",
+            email: "minh.tran@lutech.vn",
+            display_name: "Trần Minh",
+            roles: ["viewer"],
+            permissions,
+            is_super_admin: false,
+            app_scope: { all: true, app_ids: [] },
+            step_up_expires_at: null,
+            two_factor_enabled: false,
+            two_factor_required: false,
+          },
+        }),
+      ),
+    );
+  };
+
+  it("hides the pages the User may not open and explains a direct visit", async () => {
+    signedInWith("campaigns.view");
+    await mount("/settings/users");
+    expect(await screen.findByRole("heading", { name: "Bạn không có quyền xem trang này" })).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Điều hướng chính" });
+    expect(within(nav).getByRole("link", { name: "Chiến dịch" })).toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: "Cài đặt" })).not.toBeInTheDocument();
+  });
+
+  it("lists only the open sections in Settings", async () => {
+    signedInWith("users.view", "audit.view");
+    await mount("/settings/users");
+    expect(await screen.findByRole("link", { name: "Users" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Roles" })).not.toBeInTheDocument();
+  });
+});

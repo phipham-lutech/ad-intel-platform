@@ -4,6 +4,7 @@ import type { AdminTestApp } from "./testing/admin-test-app";
 
 const ADMIN = "00000000-0000-4000-8000-000000000001";
 const VIEWER = "00000000-0000-4000-8000-000000000003";
+const LEAVER = "00000000-0000-4000-8000-000000000005";
 
 type Method = "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -14,8 +15,11 @@ describe("every write route of the admin API asks for step-up", () => {
 
   beforeAll(async () => {
     t = await createAdminTestApp();
-    fresh = await t.signIn(ADMIN, "admin");
+    fresh = await t.signIn(ADMIN, "admin", { allApps: true });
     await t.signIn(VIEWER, "viewer");
+    await t.signIn(LEAVER, "viewer");
+    const spare = await t.admin.createRole({ code: "spare", name: "Spare", require2fa: false, permissions: [] });
+    if (spare === "conflict") throw new Error("role code taken");
     const viewerRole = t.admin.roleByCode("viewer").id;
     const key = await t.keys.insert({ name: "k", prefix: "aik_00000000", keyHash: "h", createdBy: ADMIN });
     routes = [
@@ -36,6 +40,8 @@ describe("every write route of the admin API asks for step-up", () => {
       ],
       ["POST", "/api-keys", { name: "k", scopes: ["export_cost"] }],
       ["DELETE", `/api-keys/${key.id}`, undefined],
+      ["DELETE", `/users/${LEAVER}`, undefined],
+      ["DELETE", `/roles/${spare.id}`, undefined],
     ];
   });
 

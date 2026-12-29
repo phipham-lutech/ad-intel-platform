@@ -31,6 +31,7 @@ function toSession(profile: UserProfile, csrfToken: string, stepUpExpiresAt: Dat
       email: profile.email,
       display_name: profile.displayName,
       roles: [profile.roleCode],
+      is_super_admin: profile.superAdmin,
       permissions: profile.permissions,
       app_scope: { all: profile.allApps, app_ids: profile.appIds },
       two_factor_enabled: profile.totpEnabled,

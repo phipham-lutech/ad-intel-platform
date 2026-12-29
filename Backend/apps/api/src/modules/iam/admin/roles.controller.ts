@@ -18,20 +18,24 @@ import type { AccessContext } from "../rbac/access-context";
 export class RolesController {
   constructor(private readonly roles: RolesService) {}
 
-  @RequirePermission("users.view")
+  @RequirePermission("users.view", "roles.view")
   @Endpoint.get("roles", { operationId: "listRoles", summary: "Roles", response: RoleList })
   list(): Promise<ItemList<RoleBody>> {
     return this.roles.list();
   }
 
-  @RequirePermission("users.manage")
+  @RequirePermission("roles.create")
   @RequireStepUp()
   @Endpoint.post("roles", { operationId: "createRole", summary: "Create a Role (step-up)", response: Role })
-  create(@Body() body: RoleInput, @Audit() audit: AuditRecorder): Promise<RoleBody> {
-    return this.roles.create(body, audit);
+  create(
+    @Body() body: RoleInput,
+    @CurrentAccess() access: AccessContext,
+    @Audit() audit: AuditRecorder,
+  ): Promise<RoleBody> {
+    return this.roles.create(body, access, audit);
   }
 
-  @RequirePermission("users.manage")
+  @RequirePermission("roles.update")
   @RequireStepUp()
   @Endpoint.put("roles/:id", {
     operationId: "updateRole",
@@ -45,6 +49,17 @@ export class RolesController {
     @CurrentAccess() access: AccessContext,
     @Audit() audit: AuditRecorder,
   ): Promise<RoleBody> {
-    return this.roles.update(id, body, access.userId, audit);
+    return this.roles.update(id, body, access, audit);
+  }
+
+  @RequirePermission("roles.delete")
+  @RequireStepUp()
+  @Endpoint.delete("roles/:id", {
+    operationId: "deleteRole",
+    summary: "Delete a Role that no User holds (step-up)",
+    params: { id: { format: "uuid" } },
+  })
+  remove(@Param("id") id: string, @Audit() audit: AuditRecorder): Promise<void> {
+    return this.roles.remove(id, audit);
   }
 }

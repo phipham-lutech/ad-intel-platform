@@ -8,7 +8,7 @@ import { ContractTag, Endpoint } from "../../../openapi/contract/endpoint";
 @ContractTag("access")
 @Controller()
 export class PermissionsController {
-  @RequirePermission("users.view")
+  @RequirePermission("users.view", "roles.view")
   @Endpoint.get("permissions", {
     operationId: "listPermissions",
     summary: "Permission catalog declared in code",

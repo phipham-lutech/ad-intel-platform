@@ -1,3 +1,4 @@
+import { PERMISSION_KEYS } from "@adintel/shared";
 import { Pool } from "pg";
 
 import { PgUserRepository } from "./pg-user-repository";
@@ -47,7 +48,7 @@ suite("PgUserRepository and admin provisioning against Postgres", () => {
     );
     await pool.query("DELETE FROM users WHERE email LIKE $1", [`${PREFIX}%`]);
     await pool.query(
-      "DELETE FROM role_permissions WHERE permission IN ('overview.view', 'users.manage')" +
+      "DELETE FROM role_permissions WHERE permission IN ('overview.view', 'users.update')" +
         " AND role_id IN (SELECT id FROM roles WHERE code = 'admin')",
     );
     await setSetting("max_failed_logins", 5);
@@ -172,16 +173,33 @@ suite("PgUserRepository and admin provisioning against Postgres", () => {
   it("computes permissions as role union grants minus revokes", async () => {
     const role = await pool.query<{ id: string }>("SELECT id FROM roles WHERE code = 'admin'");
     const roleId = role.rows[0]?.id;
+    await pool.query("UPDATE users SET is_super_admin = false WHERE id = $1", [userId]);
     await pool.query(
-      "INSERT INTO role_permissions (role_id, permission) VALUES ($1, 'overview.view'), ($1, 'users.manage')",
+      "INSERT INTO role_permissions (role_id, permission) VALUES ($1, 'overview.view'), ($1, 'users.update')",
       [roleId],
     );
     await pool.query(
       "INSERT INTO user_permission_overrides (user_id, permission, effect)" +
-        " VALUES ($1, 'formulas.manage', 'grant'), ($1, 'users.manage', 'revoke')",
+        " VALUES ($1, 'formulas.manage', 'grant'), ($1, 'users.update', 'revoke')",
       [userId],
     );
-    expect((await repo.loadProfile(userId))?.permissions).toEqual(["formulas.manage", "overview.view"]);
+    expect((await repo.loadProfile(userId))?.permissions).toEqual(["overview.view", "formulas.manage"]);
+  });
+
+  it("gives a Super Admin every permission and every App, whatever the overrides say", async () => {
+    await pool.query("UPDATE users SET is_super_admin = true, all_apps = false WHERE id = $1", [userId]);
+    const profile = await repo.loadProfile(userId);
+    expect(profile).toMatchObject({ superAdmin: true, allApps: true });
+    expect(profile?.permissions).toEqual([...PERMISSION_KEYS]);
+  });
+
+  it("does not find a deleted user by email or id", async () => {
+    await pool.query("UPDATE users SET is_super_admin = false, status = 'disabled', deleted_at = now() WHERE id = $1", [
+      userId,
+    ]);
+    expect(await repo.findCredentialsById(userId)).toBeNull();
+    expect(await repo.loadProfile(userId)).toBeNull();
+    await pool.query("UPDATE users SET status = 'active', deleted_at = NULL WHERE id = $1", [userId]);
   });
 
   it("reads the system-wide 2FA flag and hides disabled users", async () => {

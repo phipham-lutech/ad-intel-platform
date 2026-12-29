@@ -4,6 +4,7 @@ import { AppScope } from "./auth.contract";
 import { CursorQuery, cursorPage, dateTimeProperty, itemList, UUID_EXAMPLE, uuidProperty } from "./common.dto";
 
 const USER_STATUS_VALUES = ["active", "disabled", "locked"] as const;
+const USER_STATUS_INPUT_VALUES = ["active", "disabled"] as const;
 
 export class User {
   @uuidProperty()
@@ -20,6 +21,9 @@ export class User {
 
   @ApiProperty({ type: String, format: "uuid", isArray: true, example: [UUID_EXAMPLE] })
   role_ids!: string[];
+
+  @ApiProperty({ type: Boolean, example: false, description: "Holds every Permission and sees every App" })
+  is_super_admin!: boolean;
 
   @ApiProperty({ type: Boolean, example: true })
   two_factor_enabled!: boolean;
@@ -38,6 +42,14 @@ export class UserListQuery extends CursorQuery {
   q?: string;
 }
 
+export class PermissionOverrides {
+  @ApiProperty({ type: String, isArray: true, example: ["insights.review"] })
+  grant!: string[];
+
+  @ApiProperty({ type: String, isArray: true, example: ["creatives.merge_split"] })
+  revoke!: string[];
+}
+
 export class UserCreate {
   @ApiProperty({ type: String, format: "email", example: "analyst@lutech.vn" })
   email!: string;
@@ -50,17 +62,27 @@ export class UserCreate {
 
   @ApiProperty({ type: String, format: "password", minLength: 12, example: "a temporary password", writeOnly: true })
   initial_password!: string;
+
+  @ApiPropertyOptional({ type: () => PermissionOverrides, description: "Permission Overrides on top of the Role" })
+  overrides?: PermissionOverrides;
 }
 
 export class UserUpdate {
   @ApiPropertyOptional({ type: String, example: "Minh Anh" })
   display_name?: string;
 
-  @ApiPropertyOptional({ enum: USER_STATUS_VALUES, enumName: "UserStatus" })
-  status?: (typeof USER_STATUS_VALUES)[number];
+  @ApiPropertyOptional({
+    enum: USER_STATUS_INPUT_VALUES,
+    enumName: "UserStatusInput",
+    description: "active also clears a temporary login lock",
+  })
+  status?: (typeof USER_STATUS_INPUT_VALUES)[number];
 
   @ApiPropertyOptional({ type: String, format: "uuid", isArray: true })
   role_ids?: string[];
+
+  @ApiPropertyOptional({ type: Boolean, description: "Only a Super Admin may change it" })
+  is_super_admin?: boolean;
 }
 
 export class Role {
@@ -78,6 +100,9 @@ export class Role {
 
   @ApiProperty({ type: Number, example: 4 })
   user_count!: number;
+
+  @ApiProperty({ type: Boolean, example: false, description: "A system Role cannot be deleted" })
+  is_system!: boolean;
 }
 
 export const RoleList = itemList(Role, "RoleList");
@@ -108,14 +133,6 @@ export class PermissionEntry {
 }
 
 export const PermissionList = itemList(PermissionEntry, "PermissionList");
-
-export class PermissionOverrides {
-  @ApiProperty({ type: String, isArray: true, example: ["insights.review"] })
-  grant!: string[];
-
-  @ApiProperty({ type: String, isArray: true, example: ["creatives.merge_split"] })
-  revoke!: string[];
-}
 
 export class UserOverrides extends PermissionOverrides {
   @uuidProperty()
@@ -154,7 +171,7 @@ export class AuditEntry {
   @ApiProperty({ type: String, nullable: true, example: "admin@lutech.vn" })
   actor_email!: string | null;
 
-  @ApiProperty({ type: String, example: "users.manage" })
+  @ApiProperty({ type: String, example: "users.update" })
   permission!: string;
 
   @ApiProperty({ type: String, example: "PUT /api/v1/users/{id}/overrides" })

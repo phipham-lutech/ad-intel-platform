@@ -30,7 +30,14 @@ describe("default roles", () => {
         "creatives.request_recommendation",
       ]),
     );
-    for (const key of ["connections.manage", "formulas.manage", "fx.override", "users.manage", "security.manage"]) {
+    for (const key of [
+      "connections.manage",
+      "formulas.manage",
+      "fx.override",
+      "users.update",
+      "roles.update",
+      "security.manage",
+    ]) {
       expect(operator).not.toContain(key);
     }
   });

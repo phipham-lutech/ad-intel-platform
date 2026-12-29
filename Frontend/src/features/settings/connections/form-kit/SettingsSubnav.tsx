@@ -2,24 +2,14 @@ import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useAccess } from "../../../../app/permissions";
 import { cn } from "../../../../components/cn";
 
-export const SETTINGS_SECTIONS = [
-  { key: "connections", to: "/settings/connections" },
-  { key: "aiModels", to: "/settings/ai-models" },
-  { key: "apps", to: "/settings/apps" },
-  { key: "naming", to: "/settings/naming" },
-  { key: "formula", to: "/settings/formula" },
-  { key: "fx", to: "/settings/fx" },
-  { key: "users", to: "/settings/users" },
-  { key: "roles", to: "/settings/roles" },
-  { key: "security", to: "/settings/security" },
-  { key: "audit", to: "/settings/audit" },
-  { key: "apiKeys", to: "/settings/api-keys" },
-] as const;
+import { SETTINGS_SECTIONS } from "./sections";
 
 export function SettingsSubnav() {
   const { t } = useTranslation("settingsCommon");
+  const access = useAccess();
   const nav = useRef<HTMLElement>(null);
   const pathname = useLocation({ select: (location) => location.pathname });
   // The bar scrolls sideways when it does not fit, so the current section may start out of view. The web font widens
@@ -34,7 +24,7 @@ export function SettingsSubnav() {
   return (
     <nav ref={nav} aria-label={t("navLabel")} className="-mx-1 overflow-x-auto border-b border-border">
       <ul className="flex min-w-max gap-1 px-1">
-        {SETTINGS_SECTIONS.map((section) => (
+        {SETTINGS_SECTIONS.filter((section) => access.holds(section.permission)).map((section) => (
           <li key={section.key}>
             <Link
               to={section.to}

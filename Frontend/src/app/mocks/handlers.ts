@@ -9,8 +9,8 @@ import { creativeHandlers } from "../../features/creatives/mocks/handlers";
 import { createDataHealthHandlers } from "../../features/data-health/mocks";
 import { insightsHandlers } from "../../features/insights/mocks";
 import { createAccessMockHandlers, createAccessStore } from "../../features/settings/access/mocks/handlers";
+import { ALL_KEYS } from "../../features/settings/access/mocks/seed";
 import { createSettingsMock } from "../../features/settings/mocks/handlers";
-import { SETTINGS_PERMISSIONS } from "../../features/settings/mocks/seed";
 
 import { APPS, CAMPAIGNS } from "./fixtures";
 import { buildOverview } from "./overview";
@@ -38,18 +38,8 @@ const SESSION: Schemas["Session"] = {
     email: "minh.tran@lutech.vn",
     display_name: "Trần Minh",
     roles: ["operator"],
-    permissions: [
-      "overview.view",
-      "campaigns.view",
-      "campaigns.request_recommendation",
-      "creatives.view",
-      "creatives.edit_attributes",
-      "creatives.merge_split",
-      "insights.view",
-      "insights.review",
-      "data-health.view",
-      ...SETTINGS_PERMISSIONS,
-    ],
+    is_super_admin: true,
+    permissions: [...ALL_KEYS],
     app_scope: { all: true, app_ids: [] },
     step_up_expires_at: null,
     two_factor_enabled: false,

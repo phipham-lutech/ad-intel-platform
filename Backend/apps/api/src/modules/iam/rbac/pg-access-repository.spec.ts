@@ -67,7 +67,7 @@ suite("PgAccessRepository and App Scope against Postgres", () => {
     await cleanup();
     roleId = await scalar("INSERT INTO roles (code, name) VALUES ($1, 'Repo role') RETURNING id", [ROLE]);
     await pool.query(
-      "INSERT INTO role_permissions (role_id, permission) VALUES ($1, 'overview.view'), ($1, 'users.manage')",
+      "INSERT INTO role_permissions (role_id, permission) VALUES ($1, 'overview.view'), ($1, 'users.update')",
       [roleId],
     );
     bj = await scalar(
@@ -105,15 +105,15 @@ suite("PgAccessRepository and App Scope against Postgres", () => {
       const id = await addUser("parts");
       await pool.query(
         "INSERT INTO user_permission_overrides (user_id, permission, effect)" +
-          " VALUES ($1, 'formulas.manage', 'grant'), ($1, 'users.manage', 'revoke')",
+          " VALUES ($1, 'formulas.manage', 'grant'), ($1, 'users.update', 'revoke')",
         [id],
       );
       await pool.query("INSERT INTO user_app_scope (user_id, app_id) VALUES ($1, $2)", [id, bj]);
       const record = await repo.loadAccessRecord(id);
-      expect(record?.rolePermissions.sort()).toEqual(["overview.view", "users.manage"]);
+      expect(record?.rolePermissions.sort()).toEqual(["overview.view", "users.update"]);
       expect(record).toMatchObject({
         grants: ["formulas.manage"],
-        revokes: ["users.manage"],
+        revokes: ["users.update"],
         allApps: false,
         appIds: [bj],
       });

@@ -19,7 +19,7 @@ describe("audit feature names", () => {
       ["/api/v1/settings/security", "security"],
       ["/api/v1/auth/2fa/verify", "security"],
       ["/api/v1/users/{id}/overrides", "users"],
-      ["/api/v1/roles/{id}", "users"],
+      ["/api/v1/roles/{id}", "roles"],
       ["/api/v1/creatives/merge", "creatives"],
     ];
     for (const [route, feature] of cases) expect(featureOfRoute(route, null)).toBe(feature);

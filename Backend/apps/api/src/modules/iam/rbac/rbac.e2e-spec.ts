@@ -205,17 +205,17 @@ describe("access rules on the real routes", () => {
     expect((await t.request("POST", "/formula-versions", { headers: granted, payload: {} })).status).toBe(400);
   });
 
-  it("blocks an admin whose users.manage was revoked, but keeps the rest of the role", async () => {
-    const admin = await t.addUser("admin", { roleCode: "admin", revokes: ["users.manage"] });
+  it("blocks an admin whose users.create was revoked, but keeps the rest of the role", async () => {
+    const admin = await t.addUser("admin", { roleCode: "admin", revokes: ["users.create"] });
     const blocked = await t.request("POST", "/users", { headers: admin, payload: {} });
     expect(blocked).toEqual({
       status: 403,
-      body: { code: "PERMISSION_DENIED", params: { permissions: ["users.manage"] } },
+      body: { code: "PERMISSION_DENIED", params: { permissions: ["users.create"] } },
     });
     expect((await t.request("GET", "/lift", { headers: admin })).status).toBe(501);
   });
 
-  it("reads a User's overrides with users.view but changes them only with users.manage", async () => {
+  it("reads a User's overrides with users.view but changes them only with users.update", async () => {
     const reader = await t.addUser("reader", { roleCode: "viewer", grants: ["users.view"] });
     const viewer = await t.addUser("viewer", { roleCode: "viewer" });
     expect((await t.request("GET", `/users/${SOME_UUID}/overrides`, { headers: viewer })).status).toBe(403);
@@ -238,9 +238,9 @@ describe("access rules on the real routes", () => {
     expect(result.status).toBe(200);
     const items = (result.body as { items: { key: string; feature: string; action: string; sensitive: boolean }[] })
       .items;
-    expect(items).toHaveLength(23);
+    expect(items).toHaveLength(29);
     expect(items[0]).toEqual({ key: "overview.view", feature: "overview", action: "view", sensitive: false });
-    expect(items.find((item) => item.key === "users.manage")?.sensitive).toBe(true);
+    expect(items.find((item) => item.key === "users.delete")?.sensitive).toBe(true);
     expect((await t.request("GET", "/permissions", { headers: viewer })).status).toBe(403);
   });
 });
