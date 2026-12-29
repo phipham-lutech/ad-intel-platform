@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { EDGE_PADDING, MIN_COLUMN_GAP, planEvenColumns } from "./useEvenColumns";
+import { EDGE_PADDING, growMinimum, MIN_COLUMN_GAP, planEvenColumns } from "./useEvenColumns";
 
 const contentOf = (plan: ReturnType<typeof planEvenColumns>, index: number): number => {
   const inset = plan.insets[index] ?? { left: 0, right: 0 };
@@ -39,5 +39,13 @@ describe("planEvenColumns", () => {
     expect(plan.widths[2]).toBe(0);
     expect(plan.insets[1]?.right).toBe(EDGE_PADDING);
     expect(plan.gap).toBe(300 - 180 - 2 * EDGE_PADDING);
+  });
+});
+
+describe("growMinimum", () => {
+  it("gives a wide table the minimum it asked for and narrows it on small screens, never under 180", () => {
+    expect(growMinimum(260, 1136)).toBe(260);
+    expect(growMinimum(260, 700)).toBe(210);
+    expect(growMinimum(260, 340)).toBe(180);
   });
 });

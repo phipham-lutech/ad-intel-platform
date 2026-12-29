@@ -1,6 +1,6 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { Link } from "@tanstack/react-router";
-import { LogOut, ShieldCheck, UserRound } from "lucide-react";
+import { ChevronsUpDown, LogOut, ShieldCheck, UserRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useMe } from "../../app/api";
@@ -9,6 +9,7 @@ import { useSignOut } from "../auth/api";
 import { TWO_FACTOR_PATH } from "../auth/paths";
 
 import { PROFILE_PATH } from "./paths";
+import { roleName } from "./roleName";
 import { UserAvatar } from "./UserAvatar";
 
 const ITEM_STYLES =
@@ -16,31 +17,38 @@ const ITEM_STYLES =
   "data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[highlighted]:bg-surface-muted " +
   "[&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-foreground-muted";
 
-export function AccountMenu() {
+export function AccountMenu({ collapsed = false }: { collapsed?: boolean | undefined }) {
   const { t } = useTranslation("account");
   const me = useMe();
   const { signOut, pending } = useSignOut();
   const user = me.data;
   if (!user) return null;
-  const role = user.roles[0];
+  const role = user.roles[0] === undefined ? undefined : roleName(user.roles[0]);
 
   return (
     <Menu.Root modal={false}>
       <Menu.Trigger
         aria-label={t("menu.label")}
-        className="ml-1 flex h-9 cursor-pointer items-center gap-2 rounded-full py-1 pr-1 pl-1 hover:bg-surface-muted data-[state=open]:bg-surface-muted"
+        className={cn(
+          "flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-control p-1.5 text-left",
+          "hover:bg-background-hover data-[state=open]:bg-background-hover",
+          collapsed && "justify-center",
+        )}
       >
-        {role ? (
-          <span className="hidden h-7 items-center gap-1.5 rounded-full bg-primary-soft px-2.5 text-label text-primary-soft-fg sm:inline-flex">
-            <ShieldCheck aria-hidden="true" className="size-3.5" />
-            {role}
-          </span>
-        ) : null}
-        <UserAvatar name={user.display_name} email={user.email} avatar={user.avatar} size="sm" />
+        <UserAvatar name={user.display_name} email={user.email} avatar={user.avatar} size="md" />
+        <span className={cn("min-w-0 flex-1", collapsed && "sr-only")}>
+          <span className="block truncate text-body font-semibold">{user.display_name}</span>
+          {role ? <span className="block truncate text-label font-normal text-foreground-muted">{role}</span> : null}
+        </span>
+        <ChevronsUpDown
+          aria-hidden="true"
+          className={cn("size-4 shrink-0 text-foreground-muted", collapsed && "hidden")}
+        />
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content
-          align="end"
+          side="top"
+          align="start"
           sideOffset={8}
           className="z-50 w-72 max-w-[calc(100vw-1rem)] rounded-panel border border-border bg-surface p-1 shadow-menu"
         >

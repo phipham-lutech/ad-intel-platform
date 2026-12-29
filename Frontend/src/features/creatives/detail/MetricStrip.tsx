@@ -18,16 +18,12 @@ interface StripItem {
   value: ReactNode;
 }
 
-const CELL_CLASS = "min-w-0 px-3 py-2 shadow-[1px_0_0_0_var(--border),0_1px_0_0_var(--border)]";
+const CELL_CLASS = "min-w-0 px-4 py-3 shadow-[1px_0_0_0_var(--border),0_1px_0_0_var(--border)]";
 const TAG_CLASS = "inline-flex h-4 items-center rounded-badge bg-neutral-badge px-1 text-caption text-neutral-badge-fg";
 
 function Strip({ items, ariaLabel }: { items: readonly StripItem[]; ariaLabel: string }) {
   return (
-    <div
-      role="group"
-      aria-label={ariaLabel}
-      className="@container overflow-hidden rounded-panel border border-border bg-surface"
-    >
+    <div role="group" aria-label={ariaLabel} className="@container overflow-hidden rounded-panel bg-wash">
       <dl className={cn("grid grid-cols-2 @lg:grid-cols-4", items.length > 8 && "@2xl:grid-cols-5")}>
         {items.map((item) => (
           <div key={item.key} data-testid={`kpi-${item.key}`} className={CELL_CLASS}>
@@ -45,7 +41,7 @@ function Strip({ items, ariaLabel }: { items: readonly StripItem[]; ariaLabel: s
 
 export function MetricStripSkeleton() {
   return (
-    <div aria-hidden="true" className="@container overflow-hidden rounded-panel border border-border bg-surface">
+    <div aria-hidden="true" className="@container overflow-hidden rounded-panel bg-wash">
       <div className="grid grid-cols-2 @lg:grid-cols-4">
         {Array.from({ length: 8 }, (_, index) => (
           <div key={index} className={CELL_CLASS}>

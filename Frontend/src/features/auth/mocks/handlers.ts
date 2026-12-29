@@ -17,7 +17,7 @@ const baseUser: Schemas["CurrentUser"] = {
   email: "minh.tran@lutech.vn",
   display_name: "Trần Minh",
   avatar: null,
-  is_super_admin: false,
+  role_level: "member",
   roles: ["analyst"],
   permissions: ["overview.view", "campaigns.view", "creatives.view", "insights.view", "data_health.view"],
   app_scope: { all: true, app_ids: [] },
@@ -79,9 +79,9 @@ const login = async (request: Request): Promise<Response> => {
     signedIn: true,
     user: {
       ...baseUser,
-      ...(email.startsWith(OPERATOR_EMAIL_PREFIX) ? { roles: ["operator"], permissions: OPERATOR_PERMISSIONS } : {}),
+      ...(email.startsWith(OPERATOR_EMAIL_PREFIX) ? { roles: ["Operator"], permissions: OPERATOR_PERMISSIONS } : {}),
       ...(email.startsWith(ADMIN_EMAIL_PREFIX)
-        ? { roles: ["admin"], permissions: ALL_KEYS, is_super_admin: true }
+        ? { roles: ["System Admin"], permissions: ALL_KEYS, role_level: "system" as const }
         : {}),
       email,
       two_factor_enabled: twoFactor,

@@ -1,4 +1,5 @@
 import { MemoryAdminRepository } from "./memory-admin-repository";
+import { MemoryTeamRepository } from "./memory-team-repository";
 import { API_KEY_REPOSITORY } from "../../api-keys/api-keys.types";
 import { MemoryApiKeyRepository } from "../../api-keys/testing/memory-api-key-repository";
 import { AUDIT_REPOSITORY } from "../../audit/audit.types";
@@ -8,6 +9,7 @@ import { MemoryAccessRepository } from "../../rbac/testing/memory-access-reposit
 import { createRbacTestApp } from "../../rbac/testing/rbac-test-app";
 import { STEP_UP_STORE } from "../../step-up/step-up.store";
 import { ADMIN_REPOSITORY } from "../admin.types";
+import { TEAM_REPOSITORY } from "../teams.types";
 
 import type { MemoryAuditRepository } from "../../audit/testing/memory-audit-repository";
 import type { MemoryAccessUser } from "../../rbac/testing/memory-access-repository";
@@ -20,7 +22,7 @@ export interface AdminTestApp extends RbacTestApp {
   admin: MemoryAdminRepository;
   keys: MemoryApiKeyRepository;
   audit: MemoryAuditRepository;
-  // A signed-in user of the given default role, known to both the access and the admin repositories.
+  // A signed-in user of the given test role, known to both the access and the admin repositories.
   signIn: (userId: string, roleCode: string, extra?: Omit<MemoryAccessUser, "roleCode">) => Promise<Headers>;
   stepUp: (headers: Headers) => Promise<void>;
   send: (
@@ -42,6 +44,7 @@ export async function createAdminTestApp(): Promise<AdminTestApp> {
     repository: access,
     overrides: [
       { token: ADMIN_REPOSITORY, value: admin },
+      { token: TEAM_REPOSITORY, value: new MemoryTeamRepository(admin) },
       { token: API_KEY_REPOSITORY, value: keys },
       { token: AUTH_OPTIONS, value: { cookieSecure: true, scryptParams: FAST_SCRYPT, now: () => new Date() } },
     ],

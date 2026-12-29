@@ -7,7 +7,7 @@ import { ErrorState } from "../../components/ErrorState";
 import { formatPercent } from "../../components/format";
 import { Skeleton } from "../../components/Skeleton";
 
-import { useLiftEvidence } from "./api";
+import { liftScopeOf, useLiftEvidence } from "./api";
 import { attributeLabel, scopeLabel, statementText } from "./labels";
 import { LiftCiBar } from "./LiftCiBar";
 import { ciScaleMax, formatDay, formatLift, insightSubject } from "./model";
@@ -56,11 +56,7 @@ function EvidenceRow({ row, scaleMax }: { row: LiftRow; scaleMax: number }) {
 
 function EvidenceList({ insight }: { insight: Insight }) {
   const { t } = useTranslation("insights");
-  const evidence = useLiftEvidence({
-    appId: insight.scope.app_id,
-    os: insight.scope.os,
-    platform: insight.scope.platform,
-  });
+  const evidence = useLiftEvidence(liftScopeOf(insight));
   if (evidence.isPending) {
     return (
       <div role="status" className="flex flex-col gap-2 p-4">

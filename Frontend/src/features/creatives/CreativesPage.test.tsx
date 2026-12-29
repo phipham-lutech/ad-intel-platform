@@ -39,7 +39,7 @@ describe("Creatives list", () => {
     await mount("/creatives");
     expect(await screen.findByRole("heading", { level: 1, name: "Creative" })).toBeInTheDocument();
     const rows = await waitForRows();
-    expect(rows).toHaveLength(24);
+    expect(rows).toHaveLength(25);
     expect(within(rows[0] as HTMLElement).getAllByText(/^\$/).length).toBeGreaterThan(0);
   });
 
@@ -74,18 +74,17 @@ describe("Creatives list", () => {
     const first = await waitForRows();
     expect(spendOf(first[0] as HTMLElement)).toBeGreaterThan(spendOf(first[1] as HTMLElement));
     await user.click(screen.getByRole("button", { name: "Sắp xếp Spend" }));
-    await user.click(screen.getByRole("button", { name: "Sắp xếp Spend" }));
     await waitFor(() => {
       const rows = rowsOf();
       expect(spendOf(rows[0] as HTMLElement)).toBeLessThan(spendOf(rows[1] as HTMLElement));
     });
   });
 
-  it("filters by Label tab", async () => {
+  it("filters by Label", async () => {
     const user = userEvent.setup();
     await mount("/creatives");
     await waitForRows();
-    await user.click(screen.getByRole("tab", { name: "Winner" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Label" }), "winner");
     await waitFor(() => {
       const rows = rowsOf();
       expect(rows.length).toBeGreaterThan(0);
@@ -114,7 +113,7 @@ describe("Creatives list", () => {
     await user.type(screen.getByRole("combobox", { name: "Giá trị attribute" }), "play_now");
     await waitFor(() => {
       expect(rowsOf().length).toBeGreaterThan(0);
-      expect(rowsOf().length).toBeLessThan(24);
+      expect(rowsOf().length).toBeLessThan(25);
     });
   });
 
@@ -149,9 +148,9 @@ describe("Creatives list", () => {
     const firstName = first[0]?.textContent;
     await user.click(screen.getByRole("button", { name: "Sau" }));
     await waitFor(() => {
-      expect(screen.getByText("25–30")).toBeInTheDocument();
+      expect(screen.getByText("26–30")).toBeInTheDocument();
     });
-    expect(rowsOf()).toHaveLength(6);
+    expect(rowsOf()).toHaveLength(5);
     expect(screen.getByRole("button", { name: "Sau" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Trước" }));
     await waitFor(() => {
@@ -200,7 +199,7 @@ describe("Creatives list", () => {
     await waitForRows();
     await user.type(screen.getByRole("searchbox", { name: "Tìm creative" }), "zzzz-nothing");
     expect(await screen.findByText("Không có creative phù hợp")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Xóa bộ lọc" }));
+    await user.click(screen.getByRole("button", { name: "Xoá bộ lọc" }));
     expect((await waitForRows()).length).toBeGreaterThan(0);
   });
 
@@ -216,28 +215,28 @@ describe("Creatives list", () => {
     expect((await waitForRows()).length).toBeGreaterThan(0);
   });
 
-  it("switches to the grid view and opens a creative from a card", async () => {
+  it("switches to the grid view and opens the details from a card", async () => {
     const user = userEvent.setup();
     const router = await mount("/creatives");
     await waitForRows();
     await user.click(screen.getByRole("button", { name: "Lưới" }));
     const grid = await screen.findByRole("list", { name: "Lưới creative" });
     const cards = within(grid).getAllByRole("listitem");
-    expect(cards).toHaveLength(24);
+    expect(cards).toHaveLength(25);
     await user.click(within(cards[0] as HTMLElement).getByRole("button", { name: /^Mở / }));
-    await waitFor(() => {
-      expect(router.state.location.pathname).toMatch(/^\/creatives\/.+/);
-    });
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/creatives");
+    expect(router.state.location.search).toHaveProperty("creative");
   });
 
-  it("opens the detail page when a row is clicked, keeping the global filters", async () => {
+  it("opens the details over the list when a row is clicked, keeping the filters", async () => {
     const user = userEvent.setup();
     const router = await mount("/creatives?os=android");
     const rows = await waitForRows();
     await user.click(within(rows[0] as HTMLElement).getByText(/^[A-Z]{2}_/));
-    await waitFor(() => {
-      expect(router.state.location.pathname).toMatch(/^\/creatives\/.+/);
-    });
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/creatives");
+    expect(router.state.location.search).toHaveProperty("creative");
     expect(router.state.location.search).toMatchObject({ os: "android" });
   });
 });
@@ -262,7 +261,7 @@ describe("Creatives merge", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
     await user.click(await screen.findByRole("button", { name: "Sau" }));
-    expect(await screen.findByText("25–29")).toBeInTheDocument();
+    expect(await screen.findByText("26–29")).toBeInTheDocument();
   });
 
   it("clears the merge selection when a filter changes", async () => {
@@ -272,7 +271,7 @@ describe("Creatives merge", () => {
     await user.click(within(rows[0] as HTMLElement).getByRole("checkbox"));
     await user.click(within(rows[1] as HTMLElement).getByRole("checkbox"));
     expect(screen.getByRole("button", { name: "Gộp 2 creative" })).toBeEnabled();
-    await user.click(screen.getByRole("tab", { name: "Winner" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Label" }), "winner");
     expect(screen.getByRole("button", { name: "Gộp creative" })).toBeDisabled();
   });
 
@@ -283,10 +282,10 @@ describe("Creatives merge", () => {
     await user.click(within(rows[0] as HTMLElement).getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: "Sau" }));
     await waitFor(() => {
-      expect(screen.getByText("25–30")).toBeInTheDocument();
+      expect(screen.getByText("26–30")).toBeInTheDocument();
     });
     await user.click(screen.getByRole("checkbox", { name: "Chọn tất cả" }));
-    expect(screen.getByRole("button", { name: "Gộp 7 creative" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Gộp 6 creative" })).toBeEnabled();
   });
 
   it("hides selection and merge controls without the merge_split permission", async () => {

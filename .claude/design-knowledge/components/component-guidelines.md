@@ -25,7 +25,7 @@ Document the components that are actually used in the product. Avoid designing a
   - All remaining width is divided into equal gaps between neighbouring columns, with no upper cap. No column (and no
     trailing area after the last column) may absorb the slack on its own.
   - Minimum gap is 24px. When the content no longer fits, the `grow` column (name, max 480px) shrinks to 180px and
-    truncates; beyond that the table scrolls horizontally with the name column pinned.
+    truncates; set `growMinWidth` to keep long names wider, up to 30% of the table. Beyond that the table scrolls horizontally with the name column pinned.
   - Do not give columns fixed widths (`w-[...]`) to "balance" a table; the layout ignores them.
 
 ## Cards and panels
@@ -44,14 +44,14 @@ Chưa có code; danh sách dự kiến cho MVP (đường dẫn source thêm khi
 | Component | Dùng khi | Không dùng khi |
 |---|---|---|
 | AppShell (Sidebar + Header) | Mọi trang sau đăng nhập | Trang login, cài 2FA |
-| FilterBar | Lọc toàn cục App/OS/Platform/ngày, lưu trên URL | Lọc cục bộ của một bảng (dùng toolbar bảng) |
-| KpiStrip | 4–6 số tổng quan đọc nhanh, chung một viền, chia cột bằng divider | Hơn 6 số hoặc số không so sánh được |
+| ListToolbar | Bộ lọc đầy đủ của một màn, ngay trên dữ liệu: tìm, Label, App, OS, Ad Platform, ngày; lưu trên URL | Đầu trang hoặc sidebar; màn mà bộ lọc không có tác dụng |
+| KpiStrip | 4–6 số tổng quan đọc nhanh, chung một dải nền `--wash`; `leadFirst` cho ô chính nền xanh | Hơn 6 số hoặc số không so sánh được |
 | ChartPanel | Một biểu đồ có tiêu đề, legend, trạng thái loading/empty | Trang trí; dữ liệu < 3 điểm (dùng số) |
 | DataTable | Danh sách so sánh nhiều chỉ số, sort/lọc/phân trang | Hiển thị 1–3 giá trị (dùng danh sách đơn) |
 | Tabs | Chia một tập dữ liệu theo Label/trạng thái, có số đếm | Điều hướng giữa trang khác nhau |
-| LabelBadge | Hiện 1 trong 5 Label | Trạng thái khác (dùng StatusDot) |
-| GateChecklist | 5 Gate ✓/✗/– kèm tooltip ngưỡng & giá trị | Ngoài Evaluation |
-| ScoreBar | Score 0–100 dạng số + thanh mảnh | Chỉ số không có thang 0–100 |
+| LabelBadge | Hiện 1 trong 5 Label: chữ cạnh khối màu | Trạng thái khác (dùng StatusDot) |
+| GateChecklist | 5 Gate thành 5 ô ✓/✗/– kèm tooltip ngưỡng & giá trị | Ngoài Evaluation |
+| ScoreBar | Score 0–100 dạng số + 5 bậc khối | Chỉ số không có thang 0–100 |
 | TrustDot | Data Trust: chấm màu + số, tooltip 3 thành phần | — |
 | PendingValue | Hiển thị "—" + tooltip cho giá trị Pending | Giá trị bằng 0 thật (hiện 0) |
 | Drawer | Xem nhanh chi tiết mà không rời bảng | Luồng nhiều bước (dùng trang) |

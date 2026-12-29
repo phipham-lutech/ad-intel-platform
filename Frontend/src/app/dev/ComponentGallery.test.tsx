@@ -33,9 +33,13 @@ describe("ComponentGallery coverage", () => {
     for (const name of [
       "AppShell",
       "FilterBar",
+      "ListToolbar",
       "KpiStrip",
       "ChartPanel",
+      "Panel",
       "DataTable",
+      "PaginationBar",
+      "SelectField",
       "Tabs",
       "LabelBadge",
       "GateChecklist",
@@ -77,6 +81,27 @@ describe("ComponentGallery coverage", () => {
 });
 
 describe("ComponentGallery behaviour", () => {
+  it("counts the active filters of the list toolbar and clears them", async () => {
+    const user = userEvent.setup();
+    mount();
+    const toolbar = screen.getByRole("search", { name: "Bộ lọc danh sách" });
+    expect(within(toolbar).getByRole("button", { name: "Bộ lọc (1)" })).toBeInTheDocument();
+    await user.click(within(toolbar).getByRole("button", { name: "Xoá bộ lọc" }));
+    expect(within(toolbar).getByRole("button", { name: "Bộ lọc" })).toBeInTheDocument();
+    expect(within(toolbar).queryByRole("button", { name: "Xoá bộ lọc" })).not.toBeInTheDocument();
+  });
+
+  it("pages through the pagination bar and restarts when the page size changes", async () => {
+    const user = userEvent.setup();
+    mount();
+    const region = screen.getByRole("region", { name: "PaginationBar" });
+    const bar = within(region).getAllByRole("navigation")[1] as HTMLElement;
+    await user.click(within(bar).getByRole("button", { name: "Sau" }));
+    expect(within(bar).getByText("26–50 / 128")).toBeInTheDocument();
+    await user.selectOptions(within(bar).getByRole("combobox"), "100");
+    expect(within(bar).getByText("1–100 / 128")).toBeInTheDocument();
+  });
+
   it("shows PendingValue as an em dash and a confirmed zero as 0, side by side", () => {
     mount();
     const region = screen.getByRole("region", { name: "PendingValue" });

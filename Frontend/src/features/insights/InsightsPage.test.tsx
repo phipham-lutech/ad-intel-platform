@@ -71,6 +71,23 @@ describe("insight review queue", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the real Lift evidence of each insight beside its statement", async () => {
+    await mount();
+    const list = await within(queuePanel()).findByRole("list", { name: "Danh sách Insight Chờ duyệt" });
+    const bars = await within(list).findAllByRole("img", { name: /^Lift \d+\.\d{2}, khoảng từ/ });
+    expect(bars).toHaveLength(5);
+    expect(within(list).getAllByText(/^Win Rate .+% \(\d+ mẫu\), còn lại .+% \(\d+ mẫu\)$/)).toHaveLength(5);
+  });
+
+  it("keeps the Lift of the statement and draws no bar when the evidence cannot be loaded", async () => {
+    server.use(http.get("*/api/v1/lift", () => HttpResponse.json({ code: "INTERNAL_ERROR" }, { status: 500 })));
+    await mount();
+    const list = await within(queuePanel()).findByRole("list", { name: "Danh sách Insight Chờ duyệt" });
+    expect(within(list).getAllByText(/^\d+\.\d{2}$/)).toHaveLength(5);
+    expect(within(list).queryByRole("img")).not.toBeInTheDocument();
+    expect(within(list).queryByText(/^Win Rate \d/)).not.toBeInTheDocument();
+  });
+
   it("confirms a proposed insight and moves it to the confirmed tab", async () => {
     const user = userEvent.setup();
     await mount();

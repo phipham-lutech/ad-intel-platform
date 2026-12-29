@@ -1,4 +1,4 @@
-import { KeyRound, Loader2, Plus, Power, RefreshCw, Trash2 } from "lucide-react";
+import { KeyRound, Loader2, Plug, Plus, Power, RefreshCw, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -12,7 +12,7 @@ import { useToast } from "../../../components/Toast";
 import { useCredentials, useDeleteCredential, useUpdateCredential } from "./api";
 import { CredentialDrawer } from "./CredentialDrawer";
 import { credentialReason, platformCode } from "./credentialReason";
-import { errorMessage, formatDateTime, isCancelled, StatusPill, tableStatus } from "./form-kit";
+import { errorMessage, formatDateTime, IdentityCell, isCancelled, StatusPill, tableStatus } from "./form-kit";
 
 import type { Schemas } from "../../../api/client";
 import type { DataTableColumn } from "../../../components/DataTable";
@@ -38,11 +38,13 @@ function StatusCell({ row }: { row: Credential }) {
       <span className="inline-flex items-center gap-2">
         <StatusPill tone={STATUS_TONE[row.status]}>{t(`credentials.status.${row.status}`)}</StatusPill>
         {since === null ? null : (
-          <span className="num text-caption text-foreground-muted">{t("credentials.errorSince", { time: since })}</span>
+          <span className="num text-label font-normal text-foreground-muted">
+            {t("credentials.errorSince", { time: since })}
+          </span>
         )}
       </span>
-      {reason === null ? null : <span className="block w-80 text-caption whitespace-normal">{reason}</span>}
-      {code === null ? null : <code className="font-mono text-caption text-foreground-muted">{code}</code>}
+      {reason === null ? null : <span className="block w-80 text-label font-normal whitespace-normal">{reason}</span>}
+      {code === null ? null : <code className="font-mono text-label font-normal text-foreground-muted">{code}</code>}
     </span>
   );
 }
@@ -88,8 +90,12 @@ export function CredentialsPanel({ canManage, stepUp }: CredentialsPanelProps) {
 
   const columns = useMemo<DataTableColumn<Credential>[]>(
     () => [
-      { id: "provider", header: t("credentials.columns.provider"), cell: (row) => t(`providers.${row.provider}`) },
-      { id: "label", header: t("credentials.columns.label"), grow: true, cell: (row) => row.label },
+      {
+        id: "label",
+        header: t("credentials.columns.label"),
+        grow: true,
+        cell: (row) => <IdentityCell icon={Plug} name={row.label} detail={t(`providers.${row.provider}`)} />,
+      },
       {
         id: "status",
         header: t("credentials.columns.status"),
@@ -112,6 +118,7 @@ export function CredentialsPanel({ canManage, stepUp }: CredentialsPanelProps) {
                   return (
                     <Button
                       variant="ghost"
+                      size="sm"
                       iconOnly
                       aria-label={label}
                       title={label}
@@ -158,7 +165,7 @@ export function CredentialsPanel({ canManage, stepUp }: CredentialsPanelProps) {
   return (
     <Panel
       title={t("credentials.title")}
-      bodyClassName="p-0"
+      headingLevel={3}
       actions={
         canManage ? (
           <Button

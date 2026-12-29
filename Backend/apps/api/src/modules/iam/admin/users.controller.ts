@@ -32,8 +32,8 @@ export class UsersController {
 
   @RequirePermission("users.view")
   @Endpoint.get("users", { operationId: "listUsers", summary: "Users", response: UserPage })
-  list(@Query() query: UserListQuery): Promise<CursorPage<UserBody>> {
-    return this.users.list(query);
+  list(@Query() query: UserListQuery, @CurrentAccess() access: AccessContext): Promise<CursorPage<UserBody>> {
+    return this.users.list(query, access);
   }
 
   @RequirePermission("users.create")
@@ -86,8 +86,8 @@ export class UsersController {
     response: UserOverrides,
     params: ID_PARAM,
   })
-  overrides(@Param("id") id: string): Promise<UserOverridesBody> {
-    return this.users.overrides(id);
+  overrides(@Param("id") id: string, @CurrentAccess() access: AccessContext): Promise<UserOverridesBody> {
+    return this.users.overrides(id, access);
   }
 
   @RequirePermission("users.update")

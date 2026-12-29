@@ -323,13 +323,32 @@ _Avoid_: AdMob, AdMob Service
 **User**:
 Người dùng nội bộ đăng nhập vào hệ thống.
 
-**Super Admin**:
-User luôn có mọi Permission và thấy mọi App, bất kể Role, Permission Override và App Scope. Role `Admin` không phải là
-Super Admin.
-_Avoid_: Admin, root
-
 **Role**:
-Tập Permission mặc định gán cho User. Mỗi User có đúng một Role.
+Tập Permission mặc định gán cho User, kèm một Cấp. Mỗi User có đúng một Role.
+
+**Cấp** (Role Level):
+Phạm vi người mà User giữ Role đó quản lý được: mọi User, mọi User trừ System Admin, thành viên Nhóm mình dẫn dắt, hoặc
+không ai.
+_Avoid_: rank, tier
+
+**System Admin**:
+Role luôn có mọi Permission và thấy mọi App, bất kể Permission Override và App Scope.
+_Avoid_: Super Admin, Admin, root
+
+**Branch Admin**:
+Role quản lý mọi User trừ System Admin, không có Data Health, Audit, API key và Bảo mật. "Branch" chỉ là tên Role, không
+phải ranh giới dữ liệu.
+_Avoid_: Admin
+
+**Leader**:
+Role quản lý các Operator trong những Nhóm mình dẫn dắt, chỉ cấp được quyền và App mà chính mình có.
+
+**Operator**:
+Role làm việc hằng ngày với Campaign, Creative và Insight; không quản lý ai.
+
+**Nhóm** (Team):
+Một tập Operator do một hoặc nhiều Leader cùng quản lý. Mỗi Operator thuộc nhiều nhất một Nhóm.
+_Avoid_: group, branch
 
 **Permission**:
 Quyền thực hiện một hành động trên một feature, viết dạng `feature.action`.

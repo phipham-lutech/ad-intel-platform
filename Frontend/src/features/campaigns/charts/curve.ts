@@ -115,3 +115,34 @@ export const gapsOf = (
   });
   return gaps;
 };
+
+// A bar drawn as a stack of blocks of `size` each, with a gap between them; the top block is as
+// tall as the part of a block that is left.
+export const blocksPath = (
+  left: number,
+  width: number,
+  value: number,
+  size: number,
+  y: (value: number) => number,
+  gap = 2,
+): string => {
+  const direction = value < 0 ? -1 : 1;
+  const total = Math.abs(value);
+  const right = left + width;
+  let path = "";
+  for (let from = 0; from < total; from += size) {
+    const near = y(direction * from) - (direction * gap) / 2;
+    const far = y(direction * Math.min(from + size, total)) + (from + size < total ? (direction * gap) / 2 : 0);
+    const [top, bottom] = [Math.min(near, far), Math.max(near, far)];
+    if ((near - far) * direction <= 0) continue;
+    const r = Math.min(2, (bottom - top) / 2, width / 2);
+    path += [
+      `M${fmt(left + r)},${fmt(top)}H${fmt(right - r)}`,
+      `Q${fmt(right)},${fmt(top)},${fmt(right)},${fmt(top + r)}V${fmt(bottom - r)}`,
+      `Q${fmt(right)},${fmt(bottom)},${fmt(right - r)},${fmt(bottom)}H${fmt(left + r)}`,
+      `Q${fmt(left)},${fmt(bottom)},${fmt(left)},${fmt(bottom - r)}V${fmt(top + r)}`,
+      `Q${fmt(left)},${fmt(top)},${fmt(left + r)},${fmt(top)}Z`,
+    ].join("");
+  }
+  return path;
+};

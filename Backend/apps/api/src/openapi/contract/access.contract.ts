@@ -1,10 +1,20 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 
-import { AppScope } from "./auth.contract";
+import { AppScope, roleLevelProperty } from "./auth.contract";
 import { CursorQuery, cursorPage, dateTimeProperty, itemList, UUID_EXAMPLE, uuidProperty } from "./common.dto";
+
+import type { RoleLevel } from "@adintel/shared";
 
 const USER_STATUS_VALUES = ["active", "disabled", "locked"] as const;
 const USER_STATUS_INPUT_VALUES = ["active", "disabled"] as const;
+
+export class TeamRef {
+  @uuidProperty()
+  id!: string;
+
+  @ApiProperty({ type: String, example: "Puzzle" })
+  name!: string;
+}
 
 export class User {
   @uuidProperty()
@@ -22,8 +32,11 @@ export class User {
   @ApiProperty({ type: String, format: "uuid", isArray: true, example: [UUID_EXAMPLE] })
   role_ids!: string[];
 
-  @ApiProperty({ type: Boolean, example: false, description: "Holds every Permission and sees every App" })
-  is_super_admin!: boolean;
+  @roleLevelProperty()
+  role_level!: RoleLevel;
+
+  @ApiProperty({ type: () => TeamRef, isArray: true, description: "Teams that a Leader leads or a member is in" })
+  teams!: TeamRef[];
 
   @ApiProperty({ type: Boolean, example: true })
   two_factor_enabled!: boolean;
@@ -80,9 +93,6 @@ export class UserUpdate {
 
   @ApiPropertyOptional({ type: String, format: "uuid", isArray: true })
   role_ids?: string[];
-
-  @ApiPropertyOptional({ type: Boolean, description: "Only a Super Admin may change it" })
-  is_super_admin?: boolean;
 }
 
 export class Role {
@@ -91,6 +101,9 @@ export class Role {
 
   @ApiProperty({ type: String, example: "analyst" })
   name!: string;
+
+  @roleLevelProperty()
+  level!: RoleLevel;
 
   @ApiProperty({ type: Boolean, example: false })
   require_2fa!: boolean;
@@ -111,11 +124,58 @@ export class RoleInput {
   @ApiProperty({ type: String, example: "analyst" })
   name!: string;
 
+  @roleLevelProperty()
+  level!: RoleLevel;
+
   @ApiProperty({ type: Boolean, example: false })
   require_2fa!: boolean;
 
   @ApiProperty({ type: String, isArray: true, example: ["overview.view", "campaigns.view"] })
   permissions!: string[];
+}
+
+export class TeamPerson {
+  @uuidProperty()
+  id!: string;
+
+  @ApiProperty({ type: String, format: "email", example: "analyst@lutech.vn" })
+  email!: string;
+
+  @ApiProperty({ type: String, example: "Minh Anh" })
+  display_name!: string;
+}
+
+export class Team extends TeamRef {
+  @ApiProperty({ type: () => TeamPerson, isArray: true })
+  leaders!: TeamPerson[];
+
+  @ApiProperty({ type: () => TeamPerson, isArray: true })
+  members!: TeamPerson[];
+}
+
+export const TeamList = itemList(Team, "TeamList");
+
+export class TeamInput {
+  @ApiProperty({ type: String, example: "Puzzle" })
+  name!: string;
+
+  @ApiProperty({
+    type: String,
+    format: "uuid",
+    isArray: true,
+    example: [UUID_EXAMPLE],
+    description: "Users whose Role has the leader level",
+  })
+  leader_ids!: string[];
+
+  @ApiProperty({
+    type: String,
+    format: "uuid",
+    isArray: true,
+    example: [],
+    description: "Users whose Role has the member level and who are in no other Team",
+  })
+  member_ids!: string[];
 }
 
 export class PermissionEntry {

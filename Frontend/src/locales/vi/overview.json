@@ -23,15 +23,15 @@
     "day": "Ngày",
     "immature": "Cohort chưa đủ D7",
     "breakEven": "Break-even",
-    "pending": "Pending"
+    "pending": "Pending",
+    "block": "Mỗi khối là {{size}}"
   },
   "platform": {
-    "title": "Spend theo nền tảng",
     "list": "Spend theo nền tảng quảng cáo"
   },
   "changes": {
     "title": "Đổi Label gần đây",
-    "all": "Tất cả",
+    "all": "Xem Chiến dịch",
     "caption": "Campaign và Creative đổi Label gần đây",
     "name": "Tên",
     "level": "Cấp",
@@ -42,5 +42,8 @@
     "new": "New",
     "emptyTitle": "Chưa có thay đổi Label",
     "emptyHint": "Trong khoảng đã chọn không có Campaign nào đổi Label"
+  },
+  "toolbar": {
+    "group": "Bộ lọc Tổng quan"
   }
 }

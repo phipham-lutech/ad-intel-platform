@@ -32,7 +32,7 @@ function toSession(profile: UserProfile, csrfToken: string, stepUpExpiresAt: Dat
       display_name: profile.displayName,
       avatar: profile.avatar,
       roles: [profile.roleCode],
-      is_super_admin: profile.superAdmin,
+      role_level: profile.roleLevel,
       permissions: profile.permissions,
       app_scope: { all: profile.allApps, app_ids: profile.appIds },
       two_factor_enabled: profile.totpEnabled,

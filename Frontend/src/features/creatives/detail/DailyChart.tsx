@@ -51,7 +51,7 @@ export function DailyChart({ report, crossPlatform, status, onRetry, className }
   ];
   const panes: ChartPane[] = [
     { label: t("columns.ctr"), weight: 2, format: (value) => formatPercent(value, 1) },
-    { label: t("columns.spend"), weight: 2, format: compactUsd },
+    { label: t("columns.spend"), weight: 2, format: compactUsd, blocks: (size) => t("detail.dailyBlock", { size }) },
   ];
   if (showHook) {
     rateSeries.unshift({

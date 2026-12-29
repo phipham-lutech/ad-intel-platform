@@ -11,9 +11,5 @@ export function RouteError({ reset }: ErrorComponentProps) {
   const retry = (): void => {
     void queryClient.invalidateQueries().finally(reset);
   };
-  return (
-    <div className="rounded-panel border border-border bg-surface">
-      <ErrorState onRetry={retry} />
-    </div>
-  );
+  return <ErrorState onRetry={retry} />;
 }

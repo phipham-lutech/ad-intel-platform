@@ -29,8 +29,9 @@ const denied = (...permissions: string[]) => ({
   body: { code: "PERMISSION_NOT_DELEGABLE", params: { permissions } },
 });
 
-// ADR 0018: a Super Admin is limited by nothing but the last-one rule; everybody else hands out only what they hold.
-describe("Super Admin and delegation rules", () => {
+// ADR 0018 and 0019: a System Admin is limited by nothing but the last-one rule; everybody else hands out only what
+// they hold.
+describe("System Admin and delegation rules", () => {
   let t: AdminTestApp;
   let root: Headers;
   let manager: Headers;
@@ -46,10 +47,17 @@ describe("Super Admin and delegation rules", () => {
 
   beforeEach(async () => {
     t = await createAdminTestApp();
-    // A Super Admin with an empty-handed role: the flag alone has to carry every permission.
-    root = await t.signIn(ROOT, "viewer", { superAdmin: true });
-    // Holds user and role management on top of Viewer, and nothing else.
-    manager = await t.signIn(MANAGER, "viewer", { grants: IAM_KEYS, appIds: [APP_ONE] });
+    // The System Admin role stores no permissions: its level alone has to carry every one.
+    root = await t.signIn(ROOT, "system_admin");
+    // Reaches everybody, but holds only what a Viewer has and user and role management.
+    await t.admin.createRole({
+      code: "manager",
+      name: "Manager",
+      level: "branch",
+      require2fa: false,
+      permissions: ["overview.view", "campaigns.view", "creatives.view", "insights.view", ...IAM_KEYS],
+    });
+    manager = await t.signIn(MANAGER, "manager", { appIds: [APP_ONE] });
     await t.signIn(VIEWER, "viewer");
     await t.signIn(ADMIN, "admin");
     t.admin.apps.add(APP_ONE);
@@ -62,12 +70,14 @@ describe("Super Admin and delegation rules", () => {
     await t.app.close();
   });
 
-  describe("Super Admin", () => {
-    it("passes every guard and shows as holding the whole catalog, whatever the role says", async () => {
+  describe("System Admin", () => {
+    it("passes every guard and shows as holding the whole catalog and every App", async () => {
       expect((await t.send("GET", "/users", root)).status).toBe(200);
       expect((await t.send("GET", "/roles", root)).status).toBe(200);
       const own = await t.send("GET", `/users/${ROOT}/overrides`, root);
       expect((own.body as { effective_permissions: string[] }).effective_permissions).toEqual([...PERMISSION_KEYS]);
+      const listed = await t.send("GET", "/users?q=0001", root);
+      expect(listed.body).toMatchObject({ items: [{ id: ROOT, role_level: "system", app_scope: { all: true } }] });
     });
 
     it("keeps every permission after its own overrides revoke some", async () => {
@@ -76,34 +86,61 @@ describe("Super Admin and delegation rules", () => {
       expect((await t.send("GET", "/users", root)).status).toBe(200);
     });
 
-    it("may grant the flag, and only another Super Admin may touch the holder", async () => {
-      const raised = await t.send("PATCH", `/users/${ADMIN}`, root, { is_super_admin: true });
-      expect(raised).toMatchObject({ status: 200, body: { is_super_admin: true } });
+    it("may make another one, whom only a System Admin may then touch", async () => {
+      const raised = await t.send("PATCH", `/users/${ADMIN}`, root, { role_ids: [roleId("system_admin")] });
+      expect(raised).toMatchObject({ status: 200, body: { role_level: "system" } });
       expect(t.audit.entries.at(-1)).toMatchObject({
         permission: "users.update",
-        before: { is_super_admin: false },
-        after: { is_super_admin: true },
+        before: { role_level: "branch" },
+        after: { role_level: "system" },
       });
       const attempts = [
         await t.send("PATCH", `/users/${ADMIN}`, manager, { display_name: "x" }),
         await t.send("PATCH", `/users/${ADMIN}`, manager, { status: "disabled" }),
+        await t.send("PATCH", `/users/${ADMIN}`, manager, { role_ids: [roleId("viewer")] }),
         await t.send("PUT", `/users/${ADMIN}/overrides`, manager, { grant: [], revoke: [] }),
         await t.send("PUT", `/users/${ADMIN}/app-scope`, manager, { all: false, app_ids: [] }),
         await t.send("DELETE", `/users/${ADMIN}`, manager),
       ];
-      for (const attempt of attempts) expect(attempt).toEqual({ status: 403, body: { code: "SUPER_ADMIN_REQUIRED" } });
+      for (const attempt of attempts) expect(attempt).toEqual({ status: 403, body: { code: "SYSTEM_ADMIN_REQUIRED" } });
     });
 
-    it("refuses anybody else who tries to set the flag, on others or on themselves", async () => {
-      for (const id of [VIEWER, MANAGER]) {
-        const result = await t.send("PATCH", `/users/${id}`, manager, { is_super_admin: true });
-        expect(result).toEqual({ status: 403, body: { code: "SUPER_ADMIN_REQUIRED" } });
+    it("is out of reach for a Branch Admin who holds the whole catalog", async () => {
+      const admin = await t.signIn(ADMIN, "admin", { allApps: true });
+      await t.stepUp(admin);
+      const refused = { status: 403, body: { code: "SYSTEM_ADMIN_REQUIRED" } };
+      const role = { role_ids: [roleId("system_admin")] };
+      expect(await t.send("PATCH", `/users/${VIEWER}`, admin, role)).toEqual(refused);
+      expect(await t.send("PATCH", `/users/${ADMIN}`, admin, role)).toEqual(refused);
+      expect(await t.send("POST", "/users", admin, newUser(role))).toEqual(refused);
+      const body = { name: "System Admin", level: "system", require_2fa: true, permissions: PERMISSION_KEYS };
+      expect(await t.send("PUT", `/roles/${roleId("system_admin")}`, admin, body)).toEqual(refused);
+    });
+
+    it("changes nothing of its own role but the 2FA rule", async () => {
+      const path = `/roles/${roleId("system_admin")}`;
+      const body = { name: "System Admin", level: "system", require_2fa: true, permissions: [...PERMISSION_KEYS] };
+      expect(await t.send("PUT", path, root, body)).toMatchObject({
+        status: 200,
+        body: { require_2fa: true, permissions: [...PERMISSION_KEYS] },
+      });
+      for (const change of [{ name: "Root" }, { level: "branch" }, { permissions: ["overview.view"] }]) {
+        expect((await t.send("PUT", path, root, { ...body, ...change })).body).toEqual({ code: "ROLE_IS_SYSTEM" });
       }
+      expect((await t.send("DELETE", path, root)).body).toEqual({ code: "ROLE_IS_SYSTEM" });
     });
 
-    it("cannot drop its own flag, disable or delete itself", async () => {
-      await t.send("PATCH", `/users/${ADMIN}`, root, { is_super_admin: true });
-      expect((await t.send("PATCH", `/users/${ROOT}`, root, { is_super_admin: false })).status).toBe(409);
+    it("is the only role of its level", async () => {
+      const body = { name: "Second", level: "system", require_2fa: false, permissions: [] };
+      const invalid = { status: 400, body: { code: "VALIDATION_FAILED", params: { field: "level" } } };
+      expect(await t.send("POST", "/roles", root, body)).toEqual(invalid);
+      expect(await t.send("PUT", `/roles/${roleId("manager")}`, root, { ...body, name: "Manager" })).toEqual(invalid);
+    });
+
+    it("cannot leave the role, disable or delete itself", async () => {
+      await t.signIn(SECOND_ROOT, "system_admin");
+      const leave = await t.send("PATCH", `/users/${ROOT}`, root, { role_ids: [roleId("admin")] });
+      expect(leave.body).toMatchObject({ code: "SELF_LOCKOUT" });
       expect((await t.send("PATCH", `/users/${ROOT}`, root, { status: "disabled" })).status).toBe(409);
       expect(await t.send("DELETE", `/users/${ROOT}`, root)).toEqual({
         status: 409,
@@ -111,10 +148,11 @@ describe("Super Admin and delegation rules", () => {
       });
     });
 
-    it("may take the flag from another Super Admin, whose role then applies again", async () => {
-      const second = await t.signIn(SECOND_ROOT, "viewer", { superAdmin: true });
+    it("may move another System Admin to a role that then applies", async () => {
+      const second = await t.signIn(SECOND_ROOT, "system_admin");
       expect((await t.send("GET", "/users", second)).status).toBe(200);
-      expect((await t.send("PATCH", `/users/${SECOND_ROOT}`, root, { is_super_admin: false })).status).toBe(200);
+      const moved = await t.send("PATCH", `/users/${SECOND_ROOT}`, root, { role_ids: [roleId("viewer")] });
+      expect(moved.status).toBe(200);
       expect((await t.send("GET", "/users", second)).status).toBe(403);
     });
   });
@@ -135,11 +173,12 @@ describe("Super Admin and delegation rules", () => {
       expect(promote.body).toMatchObject({ code: "PERMISSION_NOT_DELEGABLE" });
       const self = await t.send("PATCH", `/users/${MANAGER}`, manager, { role_ids: [roleId("admin")] });
       expect(self.body).toMatchObject({ code: "PERMISSION_NOT_DELEGABLE" });
-      const role = { name: "Strong", require_2fa: false, permissions: ["security.manage"] };
+      const role = { name: "Strong", level: "member", require_2fa: false, permissions: ["security.manage"] };
       expect(await t.send("POST", "/roles", manager, role)).toEqual(denied("security.manage"));
       expect(
         await t.send("PUT", `/roles/${roleId("viewer")}`, manager, {
           name: "Viewer",
+          level: "member",
           require_2fa: false,
           permissions: ["overview.view", "security.manage"],
         }),
@@ -225,8 +264,8 @@ describe("Super Admin and delegation rules", () => {
     });
 
     it("needs the delete permission itself, not just update", async () => {
-      const editor = await t.signIn("00000000-0000-4000-8000-000000000009", "viewer", {
-        grants: ["users.view", "users.update", "roles.view", "roles.update"],
+      const editor = await t.signIn("00000000-0000-4000-8000-000000000009", "manager", {
+        revokes: ["users.delete", "roles.delete"],
       });
       await t.stepUp(editor);
       for (const [path, permission] of [
@@ -241,11 +280,11 @@ describe("Super Admin and delegation rules", () => {
     });
 
     it("deletes a role nobody holds; refuses a system role and one in use", async () => {
-      expect(await t.send("DELETE", `/roles/${roleId("viewer")}`, root)).toEqual({
+      expect(await t.send("DELETE", `/roles/${roleId("operator")}`, root)).toEqual({
         status: 409,
         body: { code: "ROLE_IS_SYSTEM" },
       });
-      const body = { name: "Temp", require_2fa: false, permissions: ["overview.view"] };
+      const body = { name: "Temp", level: "member", require_2fa: false, permissions: ["overview.view"] };
       const id = ((await t.send("POST", "/roles", root, body)).body as { id: string }).id;
       await t.send("PATCH", `/users/${VIEWER}`, root, { role_ids: [id] });
       expect(await t.send("DELETE", `/roles/${id}`, root)).toEqual({

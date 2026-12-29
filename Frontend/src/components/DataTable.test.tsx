@@ -131,6 +131,21 @@ describe("DataTable sorting", () => {
     expect(onSortChange).toHaveBeenLastCalledWith(null);
   });
 
+  it("flips back to ascending instead of clearing when the list is always sorted", async () => {
+    const user = userEvent.setup();
+    const onSortChange = vi.fn();
+    renderWithI18n(
+      <DataTable
+        {...baseProps}
+        sort={{ columnId: "spend", direction: "desc" }}
+        onSortChange={onSortChange}
+        alwaysSorted
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /Spend/ }));
+    expect(onSortChange).toHaveBeenLastCalledWith({ columnId: "spend", direction: "asc" });
+  });
+
   it("does not render sort buttons for non-sortable columns", () => {
     renderWithI18n(<DataTable {...baseProps} onSortChange={vi.fn()} />);
     expect(screen.queryByRole("button", { name: "Campaign" })).not.toBeInTheDocument();

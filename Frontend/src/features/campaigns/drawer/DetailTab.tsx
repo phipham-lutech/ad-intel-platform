@@ -35,7 +35,7 @@ interface DetailTabProps {
 function TableSkeleton() {
   const { t } = useTranslation("common");
   return (
-    <div role="status" aria-busy="true" data-testid="daily-table-skeleton" className="flex flex-col gap-2 p-4">
+    <div role="status" aria-busy="true" data-testid="daily-table-skeleton" className="flex flex-col gap-2">
       <span className="sr-only">{t("state.loading")}</span>
       {Array.from({ length: 8 }, (_, index) => (
         <Skeleton key={index} className="h-6 w-full" />
@@ -74,7 +74,7 @@ function CampaignPanels({ campaign }: { campaign: Schemas["CampaignDetail"] }) {
   const reading = useMemo(() => readVelocity(campaign.velocity), [campaign.velocity]);
   return (
     <>
-      <div className="grid gap-4 @4xl:grid-cols-2">
+      <div className="grid gap-7 @4xl:grid-cols-2">
         <CohortPanel curve={campaign.cohort_curve} />
         <VelocityPanel
           velocity={campaign.velocity}
@@ -92,7 +92,7 @@ function CampaignPanels({ campaign }: { campaign: Schemas["CampaignDetail"] }) {
           <VelocityReadingView id={readingId} reading={reading} />
         </Panel>
       ) : null}
-      <div className="grid gap-4 @4xl:grid-cols-2">
+      <div className="grid gap-7 @4xl:grid-cols-2">
         <GatesPanel gates={campaign.evaluation?.gates ?? campaign.gates} />
         <ScorePanel evaluation={campaign.evaluation} />
       </div>
@@ -105,7 +105,7 @@ function CampaignPanels({ campaign }: { campaign: Schemas["CampaignDetail"] }) {
 export function DetailTab({ campaign, daily, countries }: DetailTabProps) {
   const { t } = useTranslation("campaigns");
   let panels = (
-    <div className="grid gap-4 @4xl:grid-cols-2">
+    <div className="grid gap-7 @4xl:grid-cols-2">
       <Skeleton className="h-64 rounded-panel" />
       <Skeleton className="h-64 rounded-panel" />
     </div>
@@ -122,7 +122,7 @@ export function DetailTab({ campaign, daily, countries }: DetailTabProps) {
     );
   }
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-7">
       <DailyBlock daily={daily} />
       <CountryTablePanel id={COUNTRY_TABLE_ID} query={countries} />
       {panels}

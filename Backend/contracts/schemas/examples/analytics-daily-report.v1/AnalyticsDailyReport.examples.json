@@ -130,6 +130,30 @@
         },
         "dn_age": null
       },
+      "cohort_ages": [
+        {
+          "age": "d7",
+          "install_days": 1,
+          "earned": {
+            "ad": {
+              "value": "100",
+              "pending": false
+            },
+            "iap": {
+              "value": "0",
+              "pending": false
+            },
+            "sub": {
+              "value": "15",
+              "pending": false
+            },
+            "counted": {
+              "value": "115",
+              "pending": false
+            }
+          }
+        }
+      ],
       "days": [
         {
           "date": "2026-12-01",

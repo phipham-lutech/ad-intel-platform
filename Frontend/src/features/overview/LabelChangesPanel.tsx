@@ -31,7 +31,7 @@ export function LabelChangesPanel({ changes, status, onRetry }: LabelChangesPane
     {
       id: "name",
       header: t("changes.name"),
-      className: "max-w-[140px] sm:max-w-[420px]",
+      grow: true,
       cell: (row) => (
         <div className="min-w-0">
           {row.level === "campaign" ? (
@@ -62,11 +62,11 @@ export function LabelChangesPanel({ changes, status, onRetry }: LabelChangesPane
       id: "change",
       header: t("changes.change"),
       cell: (row) => (
-        <span className="inline-grid grid-cols-[7.5rem_auto_auto] items-center gap-2">
+        <span className="inline-grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1 py-2 sm:flex sm:py-0">
           {row.from_label === null ? (
-            <span className={NEW_BADGE}>{t("changes.new")}</span>
+            <span className={cn(NEW_BADGE, "col-span-2")}>{t("changes.new")}</span>
           ) : (
-            <LabelBadge label={row.from_label} className="opacity-75" />
+            <LabelBadge label={row.from_label} className="col-span-2 opacity-75" />
           )}
           <ArrowRight aria-hidden="true" className="size-3 text-foreground-subtle" />
           <LabelBadge label={row.to_label} />
@@ -87,7 +87,7 @@ export function LabelChangesPanel({ changes, status, onRetry }: LabelChangesPane
       title={t("changes.title")}
       bodyClassName="p-0"
       actions={
-        <Link to="/campaigns" className="text-label font-medium text-primary hover:underline">
+        <Link to="/campaigns" className="text-table font-medium text-primary hover:underline">
           {t("changes.all")}
         </Link>
       }

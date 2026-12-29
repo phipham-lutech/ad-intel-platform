@@ -1,7 +1,7 @@
 # Super Admin là cờ trên User, và quyền IAM tách theo CRUD
 
-Trạng thái: Accepted (2026-12-29). Bổ sung ADR 0009; chi tiết ở
-[spec RBAC](../specs/2026-12-29-rbac-user-permission-management.md).
+Trạng thái: Accepted (2026-12-29); phần cờ Super Admin được thay bởi [ADR 0019](0019-role-levels-and-teams.md). Bổ
+sung ADR 0009; chi tiết ở [spec RBAC](../specs/2026-12-29-rbac-user-permission-management.md).
 
 Role `admin` trước đây là một tập Permission chép vào DB, nên thiếu quyền mỗi khi catalog thêm key (đã phải vá bằng
 migration cho `data_health.run_backfill`), và ai có `users.manage` cũng tự nâng quyền được cho mình hoặc người khác. Từ

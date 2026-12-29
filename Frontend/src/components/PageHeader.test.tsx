@@ -13,8 +13,7 @@ describe("PageHeader", () => {
   it("renders meta items separated visually but not announced as separators", () => {
     renderWithI18n(<PageHeader title="Tổng quan" meta={["13/11 – 12/12/2026", "UTC+7", "USD"]} />);
     expect(screen.getByText("UTC+7")).toBeInTheDocument();
-    expect(screen.getAllByText("·")).toHaveLength(2);
-    for (const dot of screen.getAllByText("·")) expect(dot).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByText("USD").parentElement).toHaveTextContent(/^13\/11 – 12\/12\/2026UTC\+7USD$/);
   });
 
   it("renders a breadcrumb trail above the title", () => {

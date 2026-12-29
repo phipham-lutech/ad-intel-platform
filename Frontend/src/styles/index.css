@@ -3,11 +3,15 @@
 
 @theme inline {
   --color-background: var(--background);
+  --color-background-hover: var(--background-hover);
   --color-surface: var(--surface);
+  --color-wash: var(--wash);
   --color-surface-muted: var(--surface-muted);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
+  --color-border-hover: var(--border-hover);
   --color-foreground: var(--foreground);
+  --color-foreground-nav: var(--foreground-nav);
   --color-foreground-muted: var(--foreground-muted);
   --color-foreground-subtle: var(--foreground-subtle);
   --color-primary: var(--primary);
@@ -21,14 +25,19 @@
   --color-logo-mid: var(--logo-mid);
   --color-logo-deep: var(--logo-deep);
   --color-brand-deep: var(--brand-deep);
-  --color-menu-violet: var(--menu-violet);
-  --color-menu-sky: var(--menu-sky);
-  --color-menu-pink: var(--menu-pink);
-  --color-menu-emerald: var(--menu-emerald);
-  --color-menu-amber: var(--menu-amber);
-  --color-menu-slate: var(--menu-slate);
   --color-on-brand-accent-hover: var(--on-brand-accent-hover);
   --color-on-brand-danger: var(--on-brand-danger);
+  --color-sun: var(--sun);
+  --color-coral: var(--coral);
+  --color-mint: var(--mint);
+  --color-pink: var(--pink);
+  --color-tint-sky: var(--tint-sky);
+  --color-tint-mint: var(--tint-mint);
+  --color-tint-sun: var(--tint-sun);
+  --color-tint-lilac: var(--tint-lilac);
+  --color-tint-pink: var(--tint-pink);
+  --color-mark-off: var(--mark-off);
+  --color-mark-idle: var(--mark-idle);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
@@ -45,9 +54,14 @@
   --font-sans: var(--font-ui);
   --font-mono: var(--font-code);
 
+  --radius-sheet: var(--radius-sheet);
   --radius-panel: var(--radius-panel);
   --radius-control: var(--radius-control);
   --radius-badge: var(--radius-badge);
+  --radius-block: var(--radius-block);
+
+  --spacing-control: var(--control-height);
+  --spacing-table-row: var(--table-row-height);
 
   --shadow-menu: var(--shadow-menu);
   --shadow-dialog: var(--shadow-dialog);
@@ -104,15 +118,15 @@
 }
 
 @theme {
-  --text-page: 20px;
-  --text-page--line-height: 28px;
-  --text-page--font-weight: 600;
-  --text-section: 15px;
-  --text-section--line-height: 22px;
-  --text-section--font-weight: 600;
+  --text-page: 24px;
+  --text-page--line-height: 32px;
+  --text-page--font-weight: 700;
+  --text-section: 16px;
+  --text-section--line-height: 24px;
+  --text-section--font-weight: 700;
   --text-kpi: 24px;
   --text-kpi--line-height: 32px;
-  --text-kpi--font-weight: 600;
+  --text-kpi--font-weight: 700;
   --text-body: 14px;
   --text-body--line-height: 20px;
   --text-body--font-weight: 400;

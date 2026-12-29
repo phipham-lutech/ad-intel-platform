@@ -2,6 +2,7 @@ import { createContext, useContext } from "react";
 import { useTranslation } from "react-i18next";
 
 import { SelectField } from "../../../components/SelectField";
+import { formatDateTime } from "../connections/form-kit";
 
 import { EFFORTS, PROVIDERS, usesAnthropic, withFallbackProvider, withProvider } from "./draft";
 import { BudgetField, FieldNote, ModelPicker } from "./RouteControls";
@@ -51,27 +52,35 @@ function BuiltIn() {
   return <span className="text-foreground-muted">{t("table.builtIn")}</span>;
 }
 
-export function PurposeCell({ purpose }: { purpose: Purpose }) {
+interface PurposeCellProps {
+  purpose: Purpose;
+  updatedAt: string | null;
+}
+
+export function PurposeCell({ purpose, updatedAt }: PurposeCellProps) {
   const { t } = useTranslation("settingsAi");
   const hint = t(`purposes.${purpose}.hint`);
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
-      <span className="truncate font-medium text-foreground">{t(`purposes.${purpose}.name`)}</span>
-      <span className="truncate text-caption text-foreground-muted" title={hint}>
+      <span className="truncate font-semibold text-foreground">{t(`purposes.${purpose}.name`)}</span>
+      <span className="truncate text-label font-normal text-foreground-muted" title={hint}>
         {hint}
+      </span>
+      <span className="truncate text-label font-normal text-foreground-muted">
+        {updatedAt === null ? t("table.never") : t("table.updatedAt", { time: formatDateTime(updatedAt) })}
       </span>
     </div>
   );
 }
 
-export function ProviderCell({ purpose }: { purpose: Purpose }) {
+function ProviderField({ purpose }: { purpose: Purpose }) {
   const { t } = useTranslation("settingsAi");
   const { drafts, models, disabled, update } = useRouteTable();
   const options = useProviderOptions();
   const draft = drafts?.[purpose];
   if (!draft) return null;
   return (
-    <div className="flex w-40 flex-col gap-1 whitespace-normal">
+    <div className="flex w-44 flex-col gap-1 whitespace-normal">
       <SelectField
         label={t("table.providerFor", { purpose: t(`purposes.${purpose}.name`) })}
         value={draft.provider}
@@ -87,12 +96,12 @@ export function ProviderCell({ purpose }: { purpose: Purpose }) {
   );
 }
 
-export function ModelCell({ purpose }: { purpose: Purpose }) {
+function ModelField({ purpose }: { purpose: Purpose }) {
   const { t } = useTranslation("settingsAi");
   const { drafts, errors, models, disabled, update } = useRouteTable();
   const draft = drafts?.[purpose];
   if (!draft) return null;
-  if (draft.provider === "") return <BuiltIn />;
+  if (draft.provider === "") return null;
   const name = t(`purposes.${purpose}.name`);
   return (
     <ModelPicker
@@ -108,6 +117,16 @@ export function ModelCell({ purpose }: { purpose: Purpose }) {
         update(purpose, { ...draft, model, modelCustom: custom });
       }}
     />
+  );
+}
+
+// Provider above model, the same order as the fallback next to it.
+export function RouteCell({ purpose }: { purpose: Purpose }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <ProviderField purpose={purpose} />
+      <ModelField purpose={purpose} />
+    </div>
   );
 }
 
@@ -146,7 +165,7 @@ export function FallbackCell({ purpose }: { purpose: Purpose }) {
   if (draft.provider === "") return <BuiltIn />;
   const name = t(`purposes.${purpose}.name`);
   return (
-    <div className="flex w-40 flex-col gap-1 whitespace-normal">
+    <div className="flex w-44 flex-col gap-1 whitespace-normal">
       <SelectField
         label={t("table.fallbackProviderFor", { purpose: name })}
         value={draft.fallbackProvider}

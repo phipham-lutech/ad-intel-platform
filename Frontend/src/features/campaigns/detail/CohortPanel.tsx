@@ -27,6 +27,7 @@ export function CohortPanel({ curve }: { curve: readonly Schemas["CohortPoint"][
         categories={curve.map((point) => point.age.toUpperCase())}
         panes={[
           {
+            label: t("detail.cohortRoas"),
             format: (value) => formatPercent(value, 0),
             references: [{ value: 1, label: t("detail.cohortBreakEven") }],
           },

@@ -28,7 +28,7 @@ const COLUMNS: DataTableColumn<CampaignRow>[] = [
     id: "name",
     header: "Campaign",
     sticky: true,
-    className: "max-w-[260px]",
+    grow: true,
     cell: (row) => (
       <div className="min-w-0">
         <div className="truncate font-medium" title={row.name}>
@@ -117,7 +117,7 @@ function LiveCampaignTable() {
   const rows = data?.items ?? [];
 
   return (
-    <div className="rounded-panel border border-border">
+    <div className="flex flex-col gap-3">
       <Tabs
         items={tabs}
         value={tab}
@@ -177,35 +177,29 @@ export function DataTableSection() {
         <LiveCampaignTable />
       </State>
       <State label="Loading">
-        <div className="rounded-panel border border-border">
-          <DataTable
-            caption="Campaigns loading"
-            columns={COLUMNS}
-            rows={[]}
-            getRowId={(row) => row.id}
-            status="loading"
-            skeletonRows={3}
-          />
-        </div>
+        <DataTable
+          caption="Campaigns loading"
+          columns={COLUMNS}
+          rows={[]}
+          getRowId={(row) => row.id}
+          status="loading"
+          skeletonRows={3}
+        />
       </State>
       <State label="Empty">
-        <div className="rounded-panel border border-border">
-          <DataTable caption="Campaigns empty" columns={COLUMNS} rows={[]} getRowId={(row) => row.id} />
-        </div>
+        <DataTable caption="Campaigns empty" columns={COLUMNS} rows={[]} getRowId={(row) => row.id} />
       </State>
       <State label="Error">
-        <div className="rounded-panel border border-border">
-          <DataTable
-            caption="Campaigns error"
-            columns={COLUMNS}
-            rows={[]}
-            getRowId={(row) => row.id}
-            status="error"
-            onRetry={() => {
-              toast({ message: "Đang thử lại", kind: "info" });
-            }}
-          />
-        </div>
+        <DataTable
+          caption="Campaigns error"
+          columns={COLUMNS}
+          rows={[]}
+          getRowId={(row) => row.id}
+          status="error"
+          onRetry={() => {
+            toast({ message: "Đang thử lại", kind: "info" });
+          }}
+        />
       </State>
     </GallerySectionFrame>
   );

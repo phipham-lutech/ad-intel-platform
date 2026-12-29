@@ -2,11 +2,8 @@
   "page": {
     "title": "Creative"
   },
-  "tabs": {
-    "aria": "Lọc theo Label",
-    "all": "Tất cả"
-  },
   "toolbar": {
+    "group": "Bộ lọc Creative",
     "search": "Tìm creative",
     "searchPlaceholder": "Tìm theo tên",
     "attribute": "Attribute",
@@ -50,7 +47,6 @@
     "gridLabel": "Lưới creative",
     "empty": "Không có creative phù hợp",
     "emptyHint": "Thử bỏ bớt bộ lọc hoặc mở rộng khoảng ngày",
-    "clearFilters": "Xóa bộ lọc",
     "noLabel": "Chưa đánh giá",
     "noAttributes": "Chưa có attribute tin cậy",
     "moreAttributes": "+{{count}}",
@@ -78,6 +74,7 @@
     "openPreview": "Xem preview quảng cáo",
     "openPreviewAria": "Xem preview quảng cáo (mở tab mới)",
     "dailyTitle": "Theo ngày",
+    "dailyBlock": "Mỗi khối là {{size}}",
     "dailyAria": "Spend, Hook Rate và CTR theo ngày",
     "day": "Ngày",
     "noDelivery": "Không có Delivery trong khoảng ngày này",
@@ -85,7 +82,10 @@
     "noPreviewPage": "Ad Platform chưa trả trang preview cho Creative này",
     "mediaColumn": "Media của Creative",
     "ran": "Chạy {{window}}",
-    "synced": "Đồng bộ {{time}}"
+    "synced": "Đồng bộ {{time}}",
+    "loadingTitle": "Creative",
+    "openFull": "Mở trang đầy đủ",
+    "range": "Khoảng ngày {{range}}"
   },
   "attributes": {
     "title": "Attribute",
@@ -165,6 +165,8 @@
     },
     "linkConfidence": "Độ khớp {{value}}",
     "empty": "Chưa có Platform Media",
+    "more": "+{{count}} media khác",
+    "less": "Thu gọn",
     "linkSourceHeader": "Nguồn gộp",
     "ref": "Media ID"
   },

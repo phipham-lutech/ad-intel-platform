@@ -13,9 +13,17 @@ import type { ReactNode } from "react";
 
 const METER_MAX = 1.5;
 
+const TINTS = {
+  sky: "from-tint-sky",
+  mint: "from-tint-mint",
+  sun: "from-tint-sun",
+  lilac: "from-tint-lilac",
+  pink: "from-tint-pink",
+} as const;
+
 function Heading({ label, tip }: { label: string; tip?: string | undefined }) {
   return (
-    <p className="flex items-center gap-1 text-label text-foreground-muted">
+    <p className="flex items-center gap-1 text-table text-foreground-muted">
       {label}
       {tip ? (
         <Tooltip content={tip}>
@@ -41,7 +49,7 @@ function Streams({
 }) {
   const { t } = useTranslation("campaigns");
   return (
-    <dl className="mt-2 grid grid-cols-3 gap-x-1 border-t border-border pt-2 @3xl:gap-x-2">
+    <dl className="mt-2 grid grid-cols-3 gap-x-1 border-t border-foreground/10 pt-2 @3xl:gap-x-2">
       {STREAMS.map((stream) => (
         <div key={stream} className="min-w-0">
           <dt className="text-caption text-foreground-muted">{t(`drawer.kpi.${stream}`)}</dt>
@@ -50,10 +58,10 @@ function Streams({
               <MetricCell metric={split[stream]} format={format} reason={reason} />
             ) : (
               <>
-                <span className="hidden @3xl:inline">
+                <span className="hidden @5xl:inline">
                   <MetricCell metric={split[stream]} format={format} reason={reason} />
                 </span>
-                <span className="@3xl:hidden">
+                <span className="@5xl:hidden">
                   <MetricCell metric={split[stream]} format={narrowFormat} reason={reason} />
                 </span>
               </>
@@ -76,7 +84,7 @@ function BreakEvenMeter({ metric }: { metric: Schemas["Metric"] }) {
   const width = Math.min(Math.max(value, 0), METER_MAX) / METER_MAX;
   return (
     <div className="mt-1.5" title={t("drawer.kpi.breakEven")}>
-      <div aria-hidden="true" className="relative h-1.5 rounded-full bg-surface-muted">
+      <div aria-hidden="true" className="relative h-1.5 rounded-full bg-mark-off">
         <span
           className={cn("absolute inset-y-0 left-0 rounded-full", value >= 1 ? "bg-success" : "bg-primary")}
           style={{ width: `${String(width * 100)}%` }}
@@ -96,12 +104,20 @@ interface CellProps {
   tip?: string | undefined;
   value: ReactNode;
   children?: ReactNode;
+  tint: keyof typeof TINTS;
   className?: string | undefined;
 }
 
-function Cell({ id, label, tip, value, children, className }: CellProps) {
+function Cell({ id, label, tip, value, children, tint, className }: CellProps) {
   return (
-    <div data-testid={`kpi-${id}`} className={cn("min-w-0 px-4 py-3", className)}>
+    <div
+      data-testid={`kpi-${id}`}
+      className={cn(
+        "min-w-0 rounded-panel border border-border bg-linear-160 to-surface to-70% px-4 py-4",
+        TINTS[tint],
+        className,
+      )}
+    >
       <Heading label={label} tip={tip} />
       <p className="num mt-1 !text-left text-kpi">{value}</p>
       {children}
@@ -115,14 +131,19 @@ export function PrimaryKpis({ figures, days }: { figures: DailyFigures; days: nu
   const compact = (value: string): string => tightUsd(Number(value));
   const revenue = (metric: Schemas["Metric"]) => <MetricCell metric={metric} format={usd} reason={reason} />;
   const roas = (metric: Schemas["Metric"]) => <MetricCell metric={metric} format={percent} reason={reason} />;
-  const divider = "border-t border-border @3xl:border-t-0 @3xl:border-l";
   return (
     <section
       aria-label={t("drawer.kpi.group")}
-      className="grid grid-cols-2 rounded-panel border border-border bg-surface @3xl:grid-cols-[minmax(0,0.9fr)_repeat(4,minmax(0,1fr))]"
+      className="grid grid-cols-2 gap-3 @3xl:grid-cols-[minmax(0,0.8fr)_repeat(4,minmax(0,1fr))]"
     >
-      <Cell id="spend" label={t("drawer.kpi.spend")} value={usd(figures.spend)} className="col-span-2 @3xl:col-span-1">
-        <p className="mt-2 border-t border-border pt-2 text-caption text-foreground-muted">
+      <Cell
+        id="spend"
+        label={t("drawer.kpi.spend")}
+        value={usd(figures.spend)}
+        tint="sky"
+        className="col-span-2 @3xl:col-span-1"
+      >
+        <p className="mt-2 text-label font-normal text-foreground-muted">
           {t("drawer.kpi.spendDays", { count: days })}
         </p>
       </Cell>
@@ -131,17 +152,12 @@ export function PrimaryKpis({ figures, days }: { figures: DailyFigures; days: nu
         label={t("drawer.kpi.revenueD0")}
         tip={t("drawer.kpi.d0Tip")}
         value={revenue(figures.revenue_d0.counted)}
-        className={divider}
+        tint="mint"
       >
         <Spacer />
         <Streams split={figures.revenue_d0} format={usd} narrowFormat={compact} reason={reason} />
       </Cell>
-      <Cell
-        id="roas-d0"
-        label={t("drawer.kpi.roasD0")}
-        value={roas(figures.roas_d0.counted)}
-        className="border-t border-l border-border @3xl:border-t-0"
-      >
+      <Cell id="roas-d0" label={t("drawer.kpi.roasD0")} value={roas(figures.roas_d0.counted)} tint="sun">
         <BreakEvenMeter metric={figures.roas_d0.counted} />
         <Streams split={figures.roas_d0} format={percent} reason={reason} />
       </Cell>
@@ -150,17 +166,12 @@ export function PrimaryKpis({ figures, days }: { figures: DailyFigures; days: nu
         label={t("drawer.kpi.revenueDn")}
         tip={t("drawer.kpi.dnTip")}
         value={revenue(figures.revenue_dn.counted)}
-        className={cn(divider, "@3xl:border-l-border-strong")}
+        tint="lilac"
       >
         <Spacer />
         <Streams split={figures.revenue_dn} format={usd} narrowFormat={compact} reason={reason} />
       </Cell>
-      <Cell
-        id="roas-dn"
-        label={t("drawer.kpi.roasDn")}
-        value={roas(figures.roas_dn.counted)}
-        className="border-t border-l border-border @3xl:border-t-0"
-      >
+      <Cell id="roas-dn" label={t("drawer.kpi.roasDn")} value={roas(figures.roas_dn.counted)} tint="pink">
         <BreakEvenMeter metric={figures.roas_dn.counted} />
         <Streams split={figures.roas_dn} format={percent} reason={reason} />
       </Cell>

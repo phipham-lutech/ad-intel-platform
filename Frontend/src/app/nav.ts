@@ -2,7 +2,6 @@ import { Activity, ChartLine, Image, LayoutDashboard, Lightbulb, Settings } from
 
 import { SETTINGS_SECTIONS } from "../features/settings/connections/form-kit/sections";
 
-import type { MenuTone } from "../components/activeNav";
 import type { PermissionKey } from "./permissions";
 import type { LucideIcon } from "lucide-react";
 
@@ -12,7 +11,6 @@ export interface NavDefinition {
   key: string;
   to: AppPath;
   icon: LucideIcon;
-  tone: MenuTone;
   labelKey: string;
   // Any one of these opens the page.
   permissions: readonly PermissionKey[];
@@ -35,7 +33,6 @@ export const NAV_GROUPS: readonly NavGroupDefinition[] = [
         key: "overview",
         to: "/",
         icon: LayoutDashboard,
-        tone: "violet",
         labelKey: "nav.overview",
         permissions: ["overview.view"],
       },
@@ -43,7 +40,6 @@ export const NAV_GROUPS: readonly NavGroupDefinition[] = [
         key: "campaigns",
         to: "/campaigns",
         icon: ChartLine,
-        tone: "sky",
         labelKey: "nav.campaigns",
         permissions: ["campaigns.view"],
       },
@@ -51,7 +47,6 @@ export const NAV_GROUPS: readonly NavGroupDefinition[] = [
         key: "creatives",
         to: "/creatives",
         icon: Image,
-        tone: "pink",
         labelKey: "nav.creatives",
         permissions: ["creatives.view"],
       },
@@ -59,7 +54,6 @@ export const NAV_GROUPS: readonly NavGroupDefinition[] = [
         key: "insights",
         to: "/insights",
         icon: Lightbulb,
-        tone: "amber",
         labelKey: "nav.insights",
         permissions: ["insights.view"],
       },
@@ -73,7 +67,6 @@ export const NAV_GROUPS: readonly NavGroupDefinition[] = [
         key: "health",
         to: "/health",
         icon: Activity,
-        tone: "emerald",
         labelKey: "nav.dataHealth",
         permissions: ["data_health.view"],
       },
@@ -87,7 +80,6 @@ export const NAV_GROUPS: readonly NavGroupDefinition[] = [
         key: "settings",
         to: "/settings",
         icon: Settings,
-        tone: "slate",
         labelKey: "nav.settings",
         permissions: SETTINGS_PERMISSIONS,
       },

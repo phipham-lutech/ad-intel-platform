@@ -19,32 +19,31 @@ interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "id
   icon?: LucideIcon | undefined;
 }
 
+// `inverse` is for the navy panel of the login page.
 const TONE_STYLES: Record<
   FieldTone,
   { label: string; input: string; border: string; invalid: string; icon: string; reveal: string; error: string }
 > = {
   default: {
-    label: "text-label text-foreground",
-    input:
-      "h-9 rounded-control bg-surface px-2.5 text-body text-foreground placeholder:text-foreground-subtle " +
-      "hover:border-foreground-subtle disabled:bg-surface-muted",
-    border: "border-border-strong",
+    label: "text-table font-semibold",
+    input: "h-control rounded-control bg-surface px-3 placeholder:text-foreground-subtle disabled:bg-surface-muted",
+    border: "border-border-strong hover:border-border-hover",
     invalid: "border-destructive",
-    icon: "left-2.5 text-foreground-subtle",
-    reveal: "right-1 size-7 rounded-control text-foreground-muted hover:bg-surface-muted hover:text-foreground",
-    error: "text-label text-destructive",
+    icon: "left-3 text-foreground-subtle",
+    reveal: "rounded-badge text-foreground-muted hover:bg-surface-muted hover:text-foreground",
+    error: "text-destructive",
   },
   inverse: {
     label: "text-label font-semibold text-white/90",
     input:
-      "h-11 rounded-panel bg-white/[0.07] px-3.5 text-body text-white placeholder:text-white/40 " +
+      "h-11 rounded-[12px] bg-white/[0.07] px-3.5 text-white placeholder:text-white/40 " +
       "hover:border-white/30 focus:border-accent-light focus:bg-white/10 focus:outline-none " +
       "focus:ring-2 focus:ring-accent-light/30",
     border: "border-white/15",
     invalid: "border-on-brand-danger",
     icon: "left-3.5 text-white/45",
-    reveal: "right-1.5 size-8 rounded-control text-white/55 hover:bg-white/10 hover:text-white",
-    error: "text-label text-on-brand-danger",
+    reveal: "rounded-control text-white/55 hover:bg-white/10 hover:text-white",
+    error: "text-on-brand-danger",
   },
 };
 
@@ -66,7 +65,7 @@ export function TextField({
   const resolvedType = revealable && revealed ? "text" : type;
   const styles = TONE_STYLES[tone];
   return (
-    <div className={cn("flex flex-col", tone === "inverse" ? "gap-1.5" : "gap-1")}>
+    <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className={styles.label}>
         {label}
       </label>
@@ -85,12 +84,12 @@ export function TextField({
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
           className={cn(
-            "w-full border disabled:cursor-not-allowed disabled:opacity-60",
+            "w-full border text-body disabled:cursor-not-allowed disabled:opacity-60",
             styles.input,
             error ? styles.invalid : styles.border,
             mono && "font-mono tracking-widest tabular-nums",
-            Icon && (tone === "inverse" ? "pl-10" : "pl-8"),
-            revealable && (tone === "inverse" ? "pr-11" : "pr-9"),
+            Icon && "pl-10",
+            revealable && "pr-11",
           )}
         />
         {revealable ? (
@@ -102,7 +101,7 @@ export function TextField({
               setRevealed((current) => !current);
             }}
             className={cn(
-              "absolute top-1/2 flex -translate-y-1/2 cursor-pointer items-center justify-center",
+              "absolute top-1/2 right-1.5 flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center",
               styles.reveal,
             )}
           >
@@ -115,7 +114,7 @@ export function TextField({
         ) : null}
       </div>
       {error ? (
-        <p id={errorId} className={styles.error}>
+        <p id={errorId} className={cn("text-label font-normal", styles.error)}>
           {error}
         </p>
       ) : null}

@@ -18,6 +18,7 @@ const SPEC_SECTION_11: Record<string, string[]> = {
   fx: ["view", "override"],
   users: ["view", "create", "update", "delete"],
   roles: ["view", "create", "update", "delete"],
+  teams: ["view", "manage"],
   security: ["manage"],
   audit: ["view"],
   export_keys: ["manage"],
@@ -38,7 +39,7 @@ describe("permission catalog", () => {
     );
     expect([...PERMISSION_KEYS]).toEqual(expected);
     expect(new Set(PERMISSION_KEYS).size).toBe(PERMISSION_KEYS.length);
-    expect(PERMISSION_KEYS).toHaveLength(29);
+    expect(PERMISSION_KEYS).toHaveLength(31);
   });
 
   it("only produces keys the database permission constraint accepts", () => {
@@ -66,6 +67,7 @@ describe("permission catalog", () => {
       "roles.delete",
       "roles.update",
       "security.manage",
+      "teams.manage",
       "users.create",
       "users.delete",
       "users.update",

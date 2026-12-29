@@ -18,11 +18,24 @@ describe("every write route of the admin API asks for step-up", () => {
     fresh = await t.signIn(ADMIN, "admin", { allApps: true });
     await t.signIn(VIEWER, "viewer");
     await t.signIn(LEAVER, "viewer");
-    const spare = await t.admin.createRole({ code: "spare", name: "Spare", require2fa: false, permissions: [] });
+    const spare = await t.admin.createRole({
+      code: "spare",
+      name: "Spare",
+      level: "member",
+      require2fa: false,
+      permissions: [],
+    });
     if (spare === "conflict") throw new Error("role code taken");
     const viewerRole = t.admin.roleByCode("viewer").id;
     const key = await t.keys.insert({ name: "k", prefix: "aik_00000000", keyHash: "h", createdBy: ADMIN });
+    const team = "00000000-0000-4000-8000-0000000000b1";
+    const oldTeam = "00000000-0000-4000-8000-0000000000b2";
+    t.admin.teams.set(team, { name: "Puzzle", leaderIds: [], memberIds: [] });
+    t.admin.teams.set(oldTeam, { name: "Old", leaderIds: [], memberIds: [] });
     routes = [
+      ["POST", "/teams", { name: "Casual", leader_ids: [], member_ids: [] }],
+      ["PUT", `/teams/${team}`, { name: "Puzzle 2", leader_ids: [], member_ids: [] }],
+      ["DELETE", `/teams/${oldTeam}`, undefined],
       [
         "POST",
         "/users",
@@ -31,8 +44,8 @@ describe("every write route of the admin API asks for step-up", () => {
       ["PATCH", `/users/${VIEWER}`, { display_name: "Renamed" }],
       ["PUT", `/users/${VIEWER}/overrides`, { grant: [], revoke: [] }],
       ["PUT", `/users/${VIEWER}/app-scope`, { all: true, app_ids: [] }],
-      ["POST", "/roles", { name: "New", require_2fa: false, permissions: [] }],
-      ["PUT", `/roles/${viewerRole}`, { name: "Viewer", require_2fa: false, permissions: [] }],
+      ["POST", "/roles", { name: "New", level: "member", require_2fa: false, permissions: [] }],
+      ["PUT", `/roles/${viewerRole}`, { name: "Viewer", level: "member", require_2fa: false, permissions: [] }],
       [
         "PUT",
         "/settings/security",

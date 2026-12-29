@@ -3,7 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use axum::Json;
 use axum::extract::State;
 use chrono::NaiveDate;
-use contracts::analytics_daily_report_v1::{AnalyticsDailyReport, AnalyticsDailyReportQuery, DailyRow};
+use contracts::analytics_daily_report_v1::{
+    AnalyticsDailyReport, AnalyticsDailyReportQuery, CohortAgeRevenue, DailyRow,
+};
 use contracts::common_v1::Level;
 
 use super::super::AnalyticsState;
@@ -12,8 +14,8 @@ use super::super::error::ApiError;
 use super::super::input::{Body, Scope, Window, parse_uuid};
 use super::super::output;
 use super::super::overview::schema_version;
-use super::cohort::{self, CohortSource, InstallDay};
-use super::figures::Tally;
+use super::cohort::{self, AgeCells, CohortSource, InstallDay};
+use super::figures::{Tally, revenue_split};
 use super::freshness::{HOURLY, freshness};
 use super::platforms::ByPlatform;
 use super::subject;
@@ -54,22 +56,35 @@ pub async fn handle(
             }
         })
     };
-    let (delivered, install_days, freshness) = tokio::try_join!(
+    let (delivered, age_cells, freshness) = tokio::try_join!(
         delivered,
-        cohort::install_days(pool, source, &scope.app_ids, window, today),
+        cohort::age_cells(pool, source, &scope.app_ids, window),
         freshness(pool, HOURLY, &head.ad_accounts, &head.app_ids, window),
     )?;
 
-    let installs: BTreeMap<NaiveDate, InstallDay> = install_days
-        .into_iter()
-        .map(|((_, day), cohort)| (day, cohort))
+    let age_cells: BTreeMap<NaiveDate, AgeCells> =
+        age_cells.into_iter().map(|((_, day), cells)| (day, cells)).collect();
+    let installs: BTreeMap<NaiveDate, InstallDay> = age_cells
+        .iter()
+        .map(|(day, cells)| (*day, cohort::install_day(cells, *day, today)))
         .collect();
+    let cohort_ages = cohort::revenue_by_age(&age_cells, today)
+        .into_iter()
+        .map(|found| {
+            Ok(CohortAgeRevenue {
+                age: found.age,
+                install_days: found.install_days.try_into().map_err(ApiError::contract)?,
+                earned: revenue_split(found.streams)?,
+            })
+        })
+        .collect::<Result<Vec<_>, ApiError>>()?;
     let report = build(&delivered, &installs, head.video)?;
     Ok(Json(AnalyticsDailyReport {
         schema_version: schema_version()?,
         range: query.range,
         freshness,
         totals: report.0,
+        cohort_ages: output::list(cohort_ages)?,
         days: output::list(report.1)?,
     }))
 }

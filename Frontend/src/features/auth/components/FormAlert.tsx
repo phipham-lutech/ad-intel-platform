@@ -5,7 +5,7 @@ import { cn } from "../../../components/cn";
 import type { FieldTone } from "./TextField";
 
 const TONE_STYLES: Record<FieldTone, string> = {
-  default: "rounded-control border-destructive/30 bg-destructive-soft text-destructive",
+  default: "rounded-control border-transparent bg-destructive-soft text-destructive",
   inverse: "rounded-panel border-on-brand-danger/50 bg-on-brand-danger/20 text-white",
 };
 

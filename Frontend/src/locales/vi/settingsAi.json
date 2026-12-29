@@ -1,18 +1,17 @@
 {
   "title": "Mô hình AI",
-  "intro": "Chọn provider, model, effort và fallback cho từng việc AI làm. Key của provider nằm ở mục Kết nối; thay đổi ở đây áp dụng cho API và workers trong khoảng 1 phút, không cần khởi động lại.",
+  "intro": "Key của provider nằm ở mục Kết nối; thay đổi ở đây áp dụng cho API và workers trong khoảng 1 phút, không cần khởi động lại.",
   "table": {
     "title": "Model theo từng việc",
     "caption": "Model theo từng việc AI",
     "columns": {
       "purpose": "Việc",
-      "provider": "Provider",
-      "model": "Model",
+      "route": "Provider và model",
       "effort": "Effort",
       "fallback": "Fallback",
-      "budget": "Ngân sách",
-      "updated": "Cập nhật"
+      "budget": "Ngân sách"
     },
+    "updatedAt": "Cập nhật {{time}}",
     "effortTip": "output_config.effort của Claude: thấp thì nhanh và rẻ, cao thì suy luận kỹ hơn và tốn token hơn",
     "budgetTip": "Số USD tối đa việc này được chi trong một ngày. Chạm mức này thì các lượt gọi AI của việc đó dừng tới ngày hôm sau; để trống thì việc đó không được gọi AI.",
     "budgetFor": "Ngân sách ngày (USD) cho {{purpose}}",

@@ -6,15 +6,20 @@ import { ChartPanel } from "../../../components/ChartPanel";
 import { FilterBar } from "../../../components/FilterBar";
 import { DEFAULT_FILTERS } from "../../../components/filters";
 import { KpiStrip } from "../../../components/KpiStrip";
+import { ListToolbar } from "../../../components/ListToolbar";
+import { PaginationBar } from "../../../components/PaginationBar";
+import { Panel } from "../../../components/Panel";
+import { SelectField } from "../../../components/SelectField";
 import { Tabs } from "../../../components/Tabs";
 import { useToast } from "../../../components/Toast";
 import { useMediaQuery } from "../../../components/useMediaQuery";
 import { useApps, useOverview } from "../../api";
-import { GallerySectionFrame, State } from "../gallery";
+import { GallerySectionFrame, Row, State } from "../gallery";
 import { MiniChart } from "../MiniChart";
 
 import type { FilterState } from "../../../components/filters";
 import type { KpiItem } from "../../../components/KpiStrip";
+import type { Label } from "../../../components/LabelBadge";
 import type { ReactNode } from "react";
 
 const READY_KPIS: KpiItem[] = [
@@ -98,7 +103,7 @@ export function AppShellSection() {
       note="This page is rendered inside the shell. Resize the window to see each state."
     >
       <Described label="Expanded">
-        Floating sidebar 248px with grouped, tone-coloured items at 1280px and wider.
+        Sidebar 248px on the page background, content on one white sheet, at 1280px and wider.
         <ActiveBadge active={wide} />
       </Described>
       <Described label="Collapsed (manual)">
@@ -124,7 +129,7 @@ export function FilterBarSection() {
     <GallerySectionFrame
       id="filterbar"
       title="FilterBar"
-      note="Global filters live in the URL; this demo keeps local state."
+      note="Used inside ListToolbar. Pages keep the values in the URL; this demo keeps local state."
     >
       <State label="Default">
         <FilterBar value={value} onChange={setValue} apps={options} />
@@ -132,6 +137,146 @@ export function FilterBarSection() {
       <State label="Disabled">
         <FilterBar value={value} onChange={setValue} apps={options} disabled />
       </State>
+    </GallerySectionFrame>
+  );
+}
+
+export function ListToolbarSection() {
+  const apps = useApps();
+  const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
+  const [label, setLabel] = useState<Label | "all">("winner");
+  const [search, setSearch] = useState("");
+  const [view, setView] = useState("table");
+  const options = apps.data ?? [];
+  const clear = (): void => {
+    setFilters(DEFAULT_FILTERS);
+    setLabel("all");
+    setSearch("");
+  };
+  return (
+    <GallerySectionFrame
+      id="listtoolbar"
+      title="ListToolbar"
+      note="Every criterion of a list, on the list's own page. Below 1024px the fields collapse behind one button."
+    >
+      <State label="Shared filters only">
+        <ListToolbar
+          ariaLabel="Bộ lọc dùng chung"
+          filters={filters}
+          onFiltersChange={setFilters}
+          apps={options}
+          onClear={clear}
+        />
+      </State>
+      <State label="Search, label, active count and view switch">
+        <ListToolbar
+          ariaLabel="Bộ lọc danh sách"
+          filters={filters}
+          onFiltersChange={setFilters}
+          apps={options}
+          search={{ label: "Tìm campaign", placeholder: "Tìm theo tên", value: search, onChange: setSearch }}
+          label={{ value: label, onChange: setLabel }}
+          trailing={
+            <SelectField
+              label="Kiểu xem"
+              value={view}
+              options={[
+                { value: "table", label: "Bảng" },
+                { value: "grid", label: "Lưới" },
+              ]}
+              onChange={setView}
+            />
+          }
+          onClear={clear}
+        />
+      </State>
+    </GallerySectionFrame>
+  );
+}
+
+const PAGE_SIZES = [25, 50, 100] as const;
+const TOTAL_ROWS = 128;
+
+export function PaginationBarSection() {
+  const [page, setPage] = useState(0);
+  const [size, setSize] = useState<number>(PAGE_SIZES[0]);
+  const to = Math.min((page + 1) * size, TOTAL_ROWS);
+  const paging = {
+    from: page * size + 1,
+    to,
+    hasPrevious: page > 0,
+    hasNext: to < TOTAL_ROWS,
+    onPrevious: () => {
+      setPage(page - 1);
+    },
+    onNext: () => {
+      setPage(page + 1);
+    },
+  };
+  return (
+    <GallerySectionFrame id="paginationbar" title="PaginationBar">
+      <State label="Range only">
+        <PaginationBar busy={false} pagination={paging} />
+      </State>
+      <State label="Page, total and page size">
+        <PaginationBar
+          busy={false}
+          pagination={{
+            ...paging,
+            page,
+            total: TOTAL_ROWS,
+            onFirst: () => {
+              setPage(0);
+            },
+            pageSize: {
+              value: size,
+              options: PAGE_SIZES,
+              onChange: (next) => {
+                setSize(next);
+                setPage(0);
+              },
+            },
+          }}
+        />
+      </State>
+      <State label="Busy">
+        <PaginationBar busy pagination={{ ...paging, page, total: TOTAL_ROWS }} />
+      </State>
+    </GallerySectionFrame>
+  );
+}
+
+export function PanelSection() {
+  return (
+    <GallerySectionFrame id="panel" title="Panel" note="A titled block on the page surface, without a card around it.">
+      <State label="With actions">
+        <Panel title="Ad Account" headingLevel={4} actions={<Button size="sm">Kết nối</Button>}>
+          <p className="text-table text-foreground-muted">Nội dung nằm thẳng trên nền trang.</p>
+        </Panel>
+      </State>
+    </GallerySectionFrame>
+  );
+}
+
+export function SelectFieldSection() {
+  const [value, setValue] = useState("all");
+  const options = [
+    { value: "all", label: "Mọi nền tảng" },
+    { value: "meta", label: "Meta" },
+  ];
+  return (
+    <GallerySectionFrame id="selectfield" title="SelectField">
+      <Row>
+        <State label="Default">
+          <SelectField label="Nền tảng" value={value} options={options} onChange={setValue} />
+        </State>
+        <State label="Active">
+          <SelectField label="Nền tảng đang lọc" value={value} options={options} onChange={setValue} active />
+        </State>
+        <State label="Disabled">
+          <SelectField label="Nền tảng đã khóa" value={value} options={options} onChange={setValue} disabled />
+        </State>
+      </Row>
     </GallerySectionFrame>
   );
 }
@@ -224,35 +369,31 @@ export function TabsSection() {
   return (
     <GallerySectionFrame id="tabs" title="Tabs">
       <State label="With counts and toolbar">
-        <div className="rounded-panel border border-border">
-          <Tabs
-            items={TAB_ITEMS}
-            value={value}
-            onValueChange={setValue}
-            ariaLabel="Label"
-            trailing={
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  toast({ message: "Đã xếp hàng export", kind: "info" });
-                }}
-              >
-                <Download aria-hidden="true" className="size-4" />
-                Export
-              </Button>
-            }
-          />
-        </div>
+        <Tabs
+          items={TAB_ITEMS}
+          value={value}
+          onValueChange={setValue}
+          ariaLabel="Label"
+          trailing={
+            <Button
+              variant="secondary"
+              onClick={() => {
+                toast({ message: "Đã xếp hàng export", kind: "info" });
+              }}
+            >
+              <Download aria-hidden="true" className="size-4" />
+              Export
+            </Button>
+          }
+        />
       </State>
       <State label="Disabled tab">
-        <div className="rounded-panel border border-border">
-          <Tabs
-            items={[...TAB_ITEMS.slice(0, 2), { value: "none", label: "Chưa có Attribute", disabled: true }]}
-            value={other}
-            onValueChange={setOther}
-            ariaLabel="Attribute"
-          />
-        </div>
+        <Tabs
+          items={[...TAB_ITEMS.slice(0, 2), { value: "none", label: "Chưa có Attribute", disabled: true }]}
+          value={other}
+          onValueChange={setOther}
+          ariaLabel="Attribute"
+        />
       </State>
     </GallerySectionFrame>
   );

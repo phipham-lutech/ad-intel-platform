@@ -10,18 +10,18 @@ import type { Label } from "./LabelBadge";
 const display = (label: Label): string => `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
 
 const cases: [Label, string][] = [
-  ["winner", "bg-success-soft text-success"],
-  ["candidate", "bg-primary-soft text-primary-soft-fg"],
-  ["learning", "bg-neutral-badge text-neutral-badge-fg"],
-  ["fatigued", "bg-warning-soft text-warning"],
-  ["underperform", "bg-destructive-soft text-destructive"],
+  ["winner", "bg-mint"],
+  ["candidate", "bg-logo-mid"],
+  ["learning", "bg-mark-idle"],
+  ["fatigued", "bg-sun"],
+  ["underperform", "bg-coral"],
 ];
 
 describe("LabelBadge", () => {
-  it.each(cases)("renders %s as text with its semantic colors", (label, classes) => {
+  it.each(cases)("renders %s as text beside a block of its color", (label, color) => {
     renderWithI18n(<LabelBadge label={label} />);
-    const badge = screen.getByText(display(label));
-    for (const cls of classes.split(" ")) expect(badge).toHaveClass(cls);
+    const block = screen.getByText(display(label)).querySelector("[aria-hidden]");
+    expect(block).toHaveClass(color);
   });
 
   it("never relies on color alone: every label has visible text", () => {

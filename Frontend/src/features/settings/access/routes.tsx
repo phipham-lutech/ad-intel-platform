@@ -11,6 +11,11 @@ export const createAccessRoutes = <TParent extends AnyRoute>(parent: TParent) =>
     path: "/settings/users",
     component: lazyRouteComponent(() => import("../users/UsersPage"), "UsersPage"),
   });
+  const teams = createRoute({
+    getParentRoute: () => shell,
+    path: "/settings/teams",
+    component: lazyRouteComponent(() => import("../teams/TeamsPage"), "TeamsPage"),
+  });
   const roles = createRoute({
     getParentRoute: () => shell,
     path: "/settings/roles",
@@ -26,5 +31,5 @@ export const createAccessRoutes = <TParent extends AnyRoute>(parent: TParent) =>
     path: "/settings/audit",
     component: lazyRouteComponent(() => import("../audit/AuditPage"), "AuditPage"),
   });
-  return shell.addChildren([users, roles, security, audit]);
+  return shell.addChildren([users, teams, roles, security, audit]);
 };

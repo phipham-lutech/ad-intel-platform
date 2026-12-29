@@ -55,6 +55,17 @@ crate::runtime::object_only!(RevenueSplit);
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self", deny_unknown_fields)]
+pub struct CohortAgeRevenue {
+    pub age: common_v1::CohortAge,
+    /// Install days of the range that have reached the age with complete revenue; earned sums these days only.
+    pub install_days: Int<1, 92>,
+    pub earned: RevenueSplit,
+}
+
+crate::runtime::object_only!(CohortAgeRevenue);
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct DailyFigures {
     pub spend_usd: common_v1::Money,
     pub impressions: Measure,
@@ -102,6 +113,9 @@ pub struct AnalyticsDailyReport {
     pub range: common_v1::DateRange,
     pub freshness: Freshness,
     pub totals: DailyFigures,
+    /// Counted Cohort revenue of the range at each Cohort Age, youngest first; an age no install day has reached with
+    /// complete revenue is left out.
+    pub cohort_ages: List<CohortAgeRevenue, 0, 6>,
     /// Every day with Delivery in the range, oldest first.
     pub days: List<DailyRow, 0, 92>,
 }

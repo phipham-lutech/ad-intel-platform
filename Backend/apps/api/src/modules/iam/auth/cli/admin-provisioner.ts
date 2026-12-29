@@ -37,12 +37,13 @@ export async function createAdminUser(
   try {
     await client.query("BEGIN");
     await client.query(
-      `INSERT INTO roles (code, name, description, is_system)
-       VALUES ('admin', 'Admin', 'Full administration', true) ON CONFLICT (code) DO NOTHING`,
+      `INSERT INTO roles (code, name, description, is_system, level)
+       VALUES ('system_admin', 'System Admin', 'Manages and sees everything', true, 'system')
+       ON CONFLICT (code) DO NOTHING`,
     );
     const inserted = await client.query<{ id: string }>(
-      `INSERT INTO users (email, display_name, password_hash, role_id, all_apps, is_super_admin, password_changed_at)
-       SELECT $1, $2, $3, id, true, true, now() FROM roles WHERE code = 'admin'
+      `INSERT INTO users (email, display_name, password_hash, role_id, all_apps, password_changed_at)
+       SELECT $1, $2, $3, id, true, now() FROM roles WHERE code = 'system_admin'
        ON CONFLICT (email) WHERE deleted_at IS NULL DO NOTHING RETURNING id`,
       [input.email, input.displayName, passwordHash],
     );

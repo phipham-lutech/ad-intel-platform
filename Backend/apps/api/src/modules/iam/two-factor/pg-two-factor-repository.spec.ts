@@ -42,7 +42,7 @@ suite("PgTwoFactorRepository against Postgres", () => {
 
   afterAll(async () => {
     await setRequireAll(false);
-    await pool.query("UPDATE roles SET require_2fa = false WHERE code = 'admin'");
+    await pool.query("UPDATE roles SET require_2fa = false WHERE code = 'system_admin'");
     await pool.query("DELETE FROM users WHERE email = $1", [EMAIL]);
     await pool.end();
     await dbLock.release();
@@ -54,7 +54,7 @@ suite("PgTwoFactorRepository against Postgres", () => {
       [userId],
     );
     await setRequireAll(false);
-    await pool.query("UPDATE roles SET require_2fa = false WHERE code = 'admin'");
+    await pool.query("UPDATE roles SET require_2fa = false WHERE code = 'system_admin'");
   });
 
   it("reports whether 2FA is enabled and whether the role or the system requires it", async () => {
@@ -62,7 +62,7 @@ suite("PgTwoFactorRepository against Postgres", () => {
     await setRequireAll(true);
     expect(await repo.getStatus(userId)).toEqual({ enabled: false, required: true });
     await setRequireAll(false);
-    await pool.query("UPDATE roles SET require_2fa = true WHERE code = 'admin'");
+    await pool.query("UPDATE roles SET require_2fa = true WHERE code = 'system_admin'");
     expect(await repo.getStatus(userId)).toEqual({ enabled: false, required: true });
     expect(await repo.getStatus("00000000-0000-4000-8000-000000000000")).toBeNull();
   });

@@ -7,6 +7,9 @@ import { diffRecords } from "./diff";
 
 import type { Schemas } from "../../../api/client";
 
+const HEADER =
+  "h-[38px] bg-wash px-2.5 text-left text-label font-semibold text-foreground-muted first:rounded-l-control last:rounded-r-control";
+
 export function AuditDetail({ entry }: { entry: Schemas["AuditEntry"] }) {
   const { t } = useTranslation("settingsAccess");
   const rows = diffRecords(entry.before, entry.after);
@@ -32,13 +35,13 @@ export function AuditDetail({ entry }: { entry: Schemas["AuditEntry"] }) {
           <table className="w-full border-separate border-spacing-0 text-table">
             <thead>
               <tr>
-                <th scope="col" className="h-8 bg-surface-muted px-2.5 text-left text-label text-foreground-muted">
+                <th scope="col" className={HEADER}>
                   {t("audit.diffKey")}
                 </th>
-                <th scope="col" className="h-8 bg-surface-muted px-2.5 text-left text-label text-foreground-muted">
+                <th scope="col" className={HEADER}>
                   {t("audit.before")}
                 </th>
-                <th scope="col" className="h-8 bg-surface-muted px-2.5 text-left text-label text-foreground-muted">
+                <th scope="col" className={HEADER}>
                   {t("audit.after")}
                 </th>
               </tr>

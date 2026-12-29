@@ -10,10 +10,10 @@ import { Skeleton } from "../../components/Skeleton";
 import { TabPanel, Tabs } from "../../components/Tabs";
 import { useToast } from "../../components/Toast";
 
-import { useInsights, useReviewInsight } from "./api";
+import { useInsights, useInsightsEvidence, useReviewInsight } from "./api";
 import { InsightDrawer } from "./InsightDrawer";
 import { InsightRow } from "./InsightRow";
-import { byStatus, countByStatus, INSIGHT_STATUSES, matchesFilters } from "./model";
+import { byStatus, ciScaleMax, countByStatus, INSIGHT_STATUSES, matchesFilters } from "./model";
 
 import type { FilterState } from "../../components/filters";
 import type { TabItem } from "../../components/Tabs";
@@ -26,12 +26,12 @@ const toStatus = (value: string): InsightStatus => INSIGHT_STATUSES.find((status
 function QueueSkeleton() {
   const { t: tc } = useTranslation("common");
   return (
-    <div role="status" className="flex flex-col gap-3 p-4">
+    <div role="status" className="divide-y divide-border">
       <span className="sr-only">{tc("state.loading")}</span>
       {[0, 1, 2].map((index) => (
-        <div key={index} className="flex flex-col gap-2">
-          <Skeleton className="h-4 w-3/4" />
-          <Skeleton className="h-3.5 w-1/3" />
+        <div key={index} className="flex flex-col gap-2.5 px-3 py-5">
+          <Skeleton className="h-5 w-3/5" />
+          <Skeleton className="h-4 w-1/3" />
         </div>
       ))}
     </div>
@@ -58,6 +58,8 @@ export function InsightQueue({ filters }: { filters: FilterState }) {
   );
   const counts = countByStatus(scoped);
   const visible = byStatus(scoped, status);
+  const evidence = useInsightsEvidence(visible);
+  const scaleMax = ciScaleMax([...evidence.rows.values()]);
   const opened = scoped.find((insight) => insight.id === openId) ?? null;
 
   const tabs: TabItem[] = INSIGHT_STATUSES.map((value) => ({
@@ -97,11 +99,14 @@ export function InsightQueue({ filters }: { filters: FilterState }) {
     body = <EmptyState title={t(`queue.empty.${status}`)} description={t("queue.empty.hint")} />;
   } else {
     body = (
-      <ul aria-label={t("queue.listLabel", { status: t(`queue.status.${status}`) })}>
+      <ul aria-label={t("queue.listLabel", { status: t(`queue.status.${status}`) })} className="divide-y divide-border">
         {visible.map((insight) => (
           <InsightRow
             key={insight.id}
             insight={insight}
+            evidence={evidence.rows.get(insight.id) ?? null}
+            evidenceLoading={evidence.isPending}
+            scaleMax={scaleMax}
             appNames={appNames}
             canReview={canReview}
             pending={pendingId === insight.id}
@@ -119,10 +124,8 @@ export function InsightQueue({ filters }: { filters: FilterState }) {
   }
 
   return (
-    <Panel id="insight-queue" title={t("queue.title")} bodyClassName="p-0">
-      <p className="border-b border-border px-4 py-2.5 text-label font-normal text-foreground-muted">
-        {t("queue.description")}
-      </p>
+    <Panel id="insight-queue" title={t("queue.title")}>
+      <p className="mb-3 text-label font-normal text-foreground-muted">{t("queue.description")}</p>
       <Tabs
         items={tabs}
         value={status}

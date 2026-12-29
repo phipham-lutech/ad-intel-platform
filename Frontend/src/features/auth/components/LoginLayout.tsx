@@ -16,7 +16,7 @@ interface LoginLayoutProps {
 export function LoginLayout({ title, subtitle, children }: LoginLayoutProps) {
   const { t } = useTranslation("auth");
   return (
-    <div className="relative min-h-screen w-full overflow-hidden bg-background">
+    <div className="relative min-h-screen w-full overflow-hidden bg-wash">
       <div aria-hidden="true" className="login-panel absolute inset-0 z-10 lg:left-auto lg:w-[56%]" />
 
       <div className="relative grid min-h-screen lg:grid-cols-[minmax(0,1fr)_42%]">

@@ -12,12 +12,12 @@ import type { ReactNode } from "react";
 export function LoadingBlock({ rows = 4 }: { rows?: number }) {
   const { t } = useTranslation("common");
   return (
-    <div className="flex flex-col gap-2 p-4" aria-busy="true">
+    <div className="flex flex-col gap-2" aria-busy="true">
       <span role="status" className="sr-only">
         {t("state.loading")}
       </span>
       {Array.from({ length: rows }, (_, index) => (
-        <Skeleton key={index} className="h-8 w-full" />
+        <Skeleton key={index} className="h-control w-full" />
       ))}
     </div>
   );

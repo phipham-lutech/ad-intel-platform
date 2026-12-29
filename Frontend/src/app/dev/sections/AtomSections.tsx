@@ -41,6 +41,11 @@ export function ButtonSection() {
         <State label="Loading">
           <Button loading>Đang lưu</Button>
         </State>
+        <State label="Small">
+          <Button size="sm" variant="secondary">
+            Sửa
+          </Button>
+        </State>
         <State label="Icon only">
           <Button variant="ghost" iconOnly aria-label="Export CSV">
             <Download aria-hidden="true" className="size-4" />

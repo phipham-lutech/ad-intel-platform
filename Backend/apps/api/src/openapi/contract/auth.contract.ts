@@ -1,6 +1,20 @@
+import { ROLE_LEVELS } from "@adintel/shared";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 
 import { dateTimeProperty, UUID_EXAMPLE, uuidProperty } from "./common.dto";
+
+import type { RoleLevel } from "@adintel/shared";
+
+export function roleLevelProperty(): PropertyDecorator {
+  return ApiProperty({
+    enum: ROLE_LEVELS,
+    enumName: "RoleLevel",
+    example: "member",
+    description:
+      "Whom holders manage. system: everybody, with every Permission and App. branch: everybody but system. " +
+      "leader: members of the Teams they lead. member: nobody.",
+  });
+}
 
 const avatarProperty = (): PropertyDecorator =>
   ApiProperty({
@@ -34,8 +48,8 @@ export class CurrentUser {
   @ApiProperty({ type: String, isArray: true, example: ["analyst"] })
   roles!: string[];
 
-  @ApiProperty({ type: Boolean, example: false, description: "Holds every Permission and sees every App" })
-  is_super_admin!: boolean;
+  @roleLevelProperty()
+  role_level!: RoleLevel;
 
   @ApiProperty({ type: String, isArray: true, example: ["overview.view", "campaigns.view", "creatives.view"] })
   permissions!: string[];

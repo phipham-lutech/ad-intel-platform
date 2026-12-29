@@ -18,8 +18,8 @@ describe("SecurityPage", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Đang tải");
     expect(await screen.findByLabelText("Session idle (phút)")).toHaveValue("720");
     expect(screen.getByLabelText("Số lần sai tối đa")).toHaveValue("5");
-    expect(screen.getByRole("checkbox", { name: "Bắt buộc 2FA cho mọi user" })).not.toBeChecked();
-    expect(await screen.findByText("admin")).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Bắt buộc 2FA cho mọi user" })).not.toBeChecked();
+    expect(await screen.findByText("System Admin")).toBeInTheDocument();
   });
 
   it("keeps save disabled until something changes, and blocks invalid numbers", async () => {
@@ -37,7 +37,7 @@ describe("SecurityPage", () => {
   it("saves the 2FA flag and lockout values after step-up", async () => {
     const user = userEvent.setup();
     renderAccess(<SecurityPage />);
-    await user.click(await screen.findByRole("checkbox", { name: "Bắt buộc 2FA cho mọi user" }));
+    await user.click(await screen.findByRole("switch", { name: "Bắt buộc 2FA cho mọi user" }));
     const attempts = screen.getByLabelText("Số lần sai tối đa");
     await user.clear(attempts);
     await user.type(attempts, "3");
@@ -93,6 +93,6 @@ describe("SecurityPage", () => {
     expect(screen.queryByText("Không có")).not.toBeInTheDocument();
     fail = false;
     await user.click(screen.getByRole("button", { name: "Thử lại" }));
-    expect(await screen.findByText("admin")).toBeInTheDocument();
+    expect(await screen.findByText("System Admin")).toBeInTheDocument();
   });
 });

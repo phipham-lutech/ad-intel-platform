@@ -526,7 +526,11 @@ export class CreativeDetail extends CreativeRow {
   })
   hook_rate_by_platform?: PlatformHookRate[];
 
-  @ApiProperty({ type: () => PlatformMedia, isArray: true })
+  @ApiProperty({
+    type: () => PlatformMedia,
+    isArray: true,
+    description: "Newest first, by the time the system first saw the media",
+  })
   platform_media!: PlatformMedia[];
 
   @ApiProperty({ type: () => EvaluationSummary, isArray: true, description: "One per Ad Platform and OS" })

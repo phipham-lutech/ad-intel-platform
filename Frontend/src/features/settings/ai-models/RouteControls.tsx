@@ -10,15 +10,15 @@ import type { LlmProvider, ModelOption, RouteErrorCode } from "./draft";
 const CUSTOM = "__custom__";
 
 const INPUT =
-  "h-8 w-full min-w-0 rounded-control border bg-surface px-2.5 font-mono text-caption text-foreground " +
-  "placeholder:text-foreground-subtle hover:border-foreground-subtle disabled:cursor-not-allowed " +
+  "h-control w-full min-w-0 rounded-control border bg-surface px-3 font-mono text-table text-foreground " +
+  "placeholder:text-foreground-subtle hover:border-border-hover disabled:cursor-not-allowed " +
   "disabled:bg-surface-muted disabled:opacity-60";
 
 export function FieldNote({ tone, children }: { tone: "muted" | "warning" | "error"; children: string }) {
   return (
     <p
       className={cn(
-        "text-caption",
+        "text-label font-normal",
         tone === "muted" && "text-foreground-muted",
         tone === "warning" && "text-warning",
         tone === "error" && "text-destructive",
@@ -110,11 +110,11 @@ export function BudgetField({ label, value, disabled, error, onChange }: BudgetF
   const { t } = useTranslation("settingsAi");
   const unset = value.trim() === "";
   return (
-    <div className="flex w-20 flex-col gap-1 whitespace-normal">
+    <div className="flex w-28 flex-col gap-1 whitespace-normal">
       <div className="relative">
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-caption text-foreground-muted"
+          className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-caption text-foreground-muted"
         >
           $
         </span>
@@ -127,7 +127,7 @@ export function BudgetField({ label, value, disabled, error, onChange }: BudgetF
           spellCheck={false}
           placeholder="0"
           aria-invalid={error ? true : undefined}
-          className={cn(INPUT, "num pl-6 text-right", error ? "border-destructive" : "border-border-strong")}
+          className={cn(INPUT, "num pl-7 text-right", error ? "border-destructive" : "border-border-strong")}
           onChange={(event) => {
             onChange(event.target.value);
           }}

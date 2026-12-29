@@ -50,3 +50,14 @@ export const pendingRanges = (values: readonly (number | null)[]): { from: numbe
   });
   return ranges;
 };
+
+const MIN_BLOCK_HEIGHT = 9;
+const BLOCKS_PER_TICK = [10, 5, 4, 2];
+
+// The value of one block of a stacked bar: the finest round part of an axis step that is still tall enough to see.
+export const blockSize = (domain: AxisDomain, height: number): number => {
+  const step = (domain.ticks[1] ?? domain.max) - (domain.ticks[0] ?? domain.min);
+  const stepHeight = (step / (domain.max - domain.min || 1)) * height;
+  const parts = BLOCKS_PER_TICK.find((count) => stepHeight / count >= MIN_BLOCK_HEIGHT) ?? 1;
+  return step / parts;
+};

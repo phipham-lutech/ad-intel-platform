@@ -97,7 +97,8 @@ export class PgCreativeDetailReader implements CreativeDetailReader {
       platform_only: true,
       attributes: attributes.rows.map(toDetailAttribute),
       preview_url: preview.rows[0]?.preview_url ?? null,
-      platform_media: media.rows.map((row) => ({
+      // Newest first for the reader; `first` and the platforms above keep the oldest first, as the Creative list does.
+      platform_media: media.rows.toReversed().map((row) => ({
         id: row.id,
         platform: row.platform_code,
         ad_account_id: row.ad_account_id,

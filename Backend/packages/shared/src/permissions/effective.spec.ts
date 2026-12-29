@@ -41,9 +41,16 @@ describe("computeEffectivePermissions", () => {
     ).toEqual(["overview.view", "fx.view", "audit.view"]);
   });
 
-  it("gives a Super Admin the whole catalog, whatever the role and overrides say", () => {
+  it("gives the system level the whole catalog, whatever the role and overrides say", () => {
     expect(
-      computeEffectivePermissions({ superAdmin: true, role: [], grants: [], revokes: ["users.view", "fx.override"] }),
+      computeEffectivePermissions({ level: "system", role: [], grants: [], revokes: ["users.view", "fx.override"] }),
     ).toEqual([...PERMISSION_KEYS]);
+  });
+  it("treats every other level by its role and overrides alone", () => {
+    for (const level of ["branch", "leader", "member"] as const) {
+      expect(computeEffectivePermissions({ level, role: ["overview.view"], grants: [], revokes: [] })).toEqual([
+        "overview.view",
+      ]);
+    }
   });
 });

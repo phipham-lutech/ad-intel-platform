@@ -15,10 +15,14 @@ import { resetDataHealthMocks } from "./mocks";
 import type { Schemas } from "../../api/client";
 
 const server = setupServer(...handlers);
+const scrollIntoView = vi.fn();
 beforeAll(() => {
+  // jsdom has no layout, so it has no scrollIntoView either.
+  Element.prototype.scrollIntoView = scrollIntoView;
   server.listen({ onUnhandledFrame: "error" });
 });
 afterEach(() => {
+  scrollIntoView.mockClear();
   server.resetHandlers();
   resetDataHealthMocks();
 });
@@ -64,8 +68,13 @@ const waitForRows = async () => {
 };
 
 const stripCell = (kind: string) => screen.getByTestId(`health-${kind}`);
+const issueList = () => screen.getByRole("list", { name: "Cần xử lý" });
+const okList = () => screen.getByRole("list", { name: "Đang ổn" });
+const expectOk = (kind: string) => {
+  expect(okList()).toContainElement(stripCell(kind));
+};
 
-describe("status strip", () => {
+describe("health signals", () => {
   it("shows the suspect hour count and the last reconciliation time", async () => {
     await mount();
     await waitFor(() => {
@@ -107,15 +116,34 @@ describe("status strip", () => {
     expect(within(stripCell("orphan_campaign")).getByText("2")).toBeInTheDocument();
     expect(within(stripCell("untracked_account")).getByText("1")).toBeInTheDocument();
     expect(within(stripCell("fx_provisional")).getByText("1")).toBeInTheDocument();
-    expect(within(stripCell("enrichment_down")).getByText("OK")).toBeInTheDocument();
+    expectOk("enrichment_down");
   });
 
-  it("marks signals that need attention with text, not only colour", async () => {
+  it("splits the signals into a list to handle and a list that is fine, not only by colour", async () => {
     await mount();
     await waitFor(() => {
-      expect(within(stripCell("gap")).getByText("Cần xử lý")).toBeInTheDocument();
+      expect(issueList()).toContainElement(stripCell("gap"));
     });
-    expect(within(stripCell("enrichment_down")).getByText("Ổn")).toBeInTheDocument();
+    expect(within(stripCell("gap")).getByText(/Giờ thiếu cost/)).toBeInTheDocument();
+    expectOk("enrichment_down");
+    expect(issueList()).not.toContainElement(stripCell("enrichment_down"));
+  });
+
+  it("links a broken credential to the connections screen from its row", async () => {
+    await mount();
+    const row = await screen.findByTestId("health-credential_error");
+    expect(within(row).getByRole("link", { name: "Mở Kết nối" })).toHaveAttribute("href", "/settings/connections");
+  });
+
+  it("explains the signals that only show when they are open", async () => {
+    server.use(summaryOf({ unmapped_campaign: 4, app_mapping_conflict: 2 }));
+    await mount();
+    const unmapped = await screen.findByTestId("health-unmapped_campaign");
+    expect(issueList()).toContainElement(unmapped);
+    expect(within(unmapped).getByText("4")).toBeInTheDocument();
+    expect(within(unmapped).getByText(/chưa gắn App/)).toBeInTheDocument();
+    expect(within(stripCell("app_mapping_conflict")).getByText("2")).toBeInTheDocument();
+    expect(screen.getByText("6 cảnh báo")).toBeInTheDocument();
   });
 
   it("filters the alert table when a signal is selected and clears it when pressed again", async () => {
@@ -125,11 +153,13 @@ describe("status strip", () => {
     const orphan = within(stripCell("orphan_campaign")).getByRole("button");
     await user.click(orphan);
     expect(orphan).toHaveAttribute("aria-pressed", "true");
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
     const rows = within(alertsTable()).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(2);
     for (const row of rows) expect(within(row).getByText("Orphan Campaign")).toBeInTheDocument();
     await user.click(orphan);
     expect(orphan).toHaveAttribute("aria-pressed", "false");
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
     expect(within(alertsTable()).getAllByRole("row").length).toBeGreaterThan(3);
   });
 
@@ -266,7 +296,9 @@ describe("alert table", () => {
     );
     await mount();
     expect(await screen.findByText("Không có cảnh báo")).toBeInTheDocument();
-    expect(within(stripCell("gap")).getByText("Ổn")).toBeInTheDocument();
+    expect(screen.getByText("Không có mục nào cần xử lý")).toBeInTheDocument();
+    expect(within(okList()).getAllByRole("listitem")).toHaveLength(9);
+    expectOk("gap");
   });
 
   it("shows an error state per panel and recovers on retry", async () => {
@@ -297,7 +329,7 @@ describe("alert table", () => {
     failing = false;
     await user.click(within(alerts[0] as HTMLElement).getByRole("button", { name: "Thử lại" }));
     await waitFor(() => {
-      expect(within(stripCell("gap")).getByText("0")).toBeInTheDocument();
+      expectOk("gap");
     });
   });
 });
@@ -712,7 +744,7 @@ describe("paging", () => {
     ).toBeInTheDocument();
     expect(calls).toBe(MAX_PAGES);
     expect(within(stripCell("gap")).getByText("500")).toBeInTheDocument();
-    expect(within(stripCell("fx_provisional")).getByText("0")).toBeInTheDocument();
+    expectOk("fx_provisional");
     expect(screen.getByRole("tab", { name: /Tất cả/ })).toHaveTextContent("507");
     expect(screen.getByRole("tab", { name: /Gap/ })).toHaveTextContent("500");
     await user.click(screen.getByRole("tab", { name: /Untracked/ }));
@@ -726,7 +758,22 @@ describe("alerts without a platform filter", () => {
     await waitFor(() => {
       expect(within(stripCell("orphan_campaign")).getByText("2")).toBeInTheDocument();
     });
-    expect(within(stripCell("untracked_account")).getByText("0")).toBeInTheDocument();
+    expectOk("untracked_account");
+    expect(screen.getByText(/không lọc theo Ad Platform/)).toBeInTheDocument();
+  });
+
+  it("chooses the Ad Platform on the page and keeps it in the URL", async () => {
+    const user = userEvent.setup();
+    const router = await mount();
+    await waitForRows();
+    const picker = screen.getByRole("combobox", { name: /Ad Platform|Nền tảng/ });
+    await user.selectOptions(picker, "meta");
+    await waitFor(() => {
+      expect(router.state.location.search).toMatchObject({ platform: "meta" });
+    });
+    await waitFor(() => {
+      expect(within(stripCell("gap")).getByText("3")).toBeInTheDocument();
+    });
     expect(screen.getByText(/không lọc theo Ad Platform/)).toBeInTheDocument();
   });
 

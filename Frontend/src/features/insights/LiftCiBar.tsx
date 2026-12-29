@@ -9,18 +9,26 @@ import type { CiVerdict, LiftRow } from "./model";
 interface LiftCiBarProps {
   row: Pick<LiftRow, "lift" | "ci_low" | "ci_high">;
   scaleMax: number;
+  // Writes "1x" under the baseline mark, for a bar that stands on its own outside a table.
+  labelled?: boolean | undefined;
   className?: string | undefined;
 }
 
-const BAR_STYLES: Record<CiVerdict, string> = {
-  above: "bg-success",
+const RANGE_STYLES: Record<CiVerdict, string> = {
+  above: "bg-primary/30",
+  below: "bg-destructive/30",
+  overlap: "bg-foreground-subtle/40",
+};
+
+const POINT_STYLES: Record<CiVerdict, string> = {
+  above: "bg-primary",
   below: "bg-destructive",
-  overlap: "bg-foreground-subtle",
+  overlap: "bg-foreground-muted",
 };
 
 const percentOf = (value: number, max: number): number => Math.min(Math.max((value / max) * 100, 0), 100);
 
-export function LiftCiBar({ row, scaleMax, className }: LiftCiBarProps) {
+export function LiftCiBar({ row, scaleMax, labelled = false, className }: LiftCiBarProps) {
   const { t } = useTranslation("insights");
   const verdict = ciVerdict(row);
   const low = percentOf(parseDecimal(row.ci_low), scaleMax);
@@ -38,24 +46,36 @@ export function LiftCiBar({ row, scaleMax, className }: LiftCiBarProps) {
       role="img"
       aria-label={label}
       data-verdict={verdict}
-      className={cn("relative inline-block h-4 w-32 shrink-0 align-middle", className)}
+      className={cn("relative inline-block h-4 w-32 shrink-0 align-middle", labelled && "mb-5 h-5", className)}
     >
-      <span aria-hidden="true" className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-border-strong" />
       <span
         aria-hidden="true"
-        className={cn("absolute top-1/2 h-1.5 -translate-y-1/2 rounded-badge opacity-35", BAR_STYLES[verdict])}
+        className="absolute inset-x-0 top-1/2 h-2 -translate-y-1/2 rounded-block bg-surface-muted"
+      />
+      <span
+        aria-hidden="true"
+        className={cn("absolute top-1/2 h-2 -translate-y-1/2 rounded-block", RANGE_STYLES[verdict])}
         style={{ left: `${String(low)}%`, width: `${String(Math.max(high - low, 1))}%` }}
       />
       <span
         aria-hidden="true"
-        className="absolute inset-y-0 w-px bg-foreground"
+        className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-foreground-muted"
         style={{ left: `${String(baseline)}%` }}
       />
+      {labelled ? (
+        <span
+          aria-hidden="true"
+          className="absolute top-full -translate-x-1/2 text-caption text-foreground-muted"
+          style={{ left: `${String(baseline)}%` }}
+        >
+          {t("lift.baseline")}
+        </span>
+      ) : null}
       <span
         aria-hidden="true"
         className={cn(
-          "absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-surface",
-          BAR_STYLES[verdict],
+          "absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-badge border-2 border-surface",
+          POINT_STYLES[verdict],
         )}
         style={{ left: `${String(point)}%` }}
       />

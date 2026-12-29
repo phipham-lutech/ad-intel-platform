@@ -1,9 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { getClient, unwrap } from "../../app/api";
 import { DEFAULT_FILTERS } from "../../components/filters";
 
-import { LIFT_BASES } from "./model";
+import { evidenceOf, LIFT_BASES } from "./model";
 
 import type { Schemas } from "../../api/client";
 import type { ApiError } from "../../app/api";
@@ -90,17 +90,42 @@ export const useLift = (filters: FilterState, options: LiftQueryOptions = {}): U
     queryFn: () => fetchLift(buildLiftQuery(filters, options)),
   });
 
-export const useLiftEvidence = (scope: LiftScope | null): UseQueryResult<LiftRow[], ApiError> =>
-  useQuery<LiftRow[], ApiError>({
+export const liftScopeOf = (insight: Insight): LiftScope => ({
+  appId: insight.scope.app_id,
+  os: insight.scope.os,
+  platform: insight.scope.platform,
+});
+
+const liftEvidenceOptions = (scope: LiftScope) =>
+  queryOptions<LiftRow[], ApiError>({
     queryKey: ["lift", "evidence", scope],
     queryFn: async () => {
-      const target = scope ?? { appId: null, os: null, platform: null };
       // The contract defaults /lift to basis=mmp, so evidence needs every basis to find platform-only rows.
-      const pages = await Promise.all(LIFT_BASES.map((basis) => fetchLift(buildScopeLiftQuery(target, basis))));
+      const pages = await Promise.all(LIFT_BASES.map((basis) => fetchLift(buildScopeLiftQuery(scope, basis))));
       return pages.flat();
     },
-    enabled: scope !== null,
   });
+
+export const useLiftEvidence = (scope: LiftScope): UseQueryResult<LiftRow[], ApiError> =>
+  useQuery(liftEvidenceOptions(scope));
+
+export interface InsightEvidence {
+  isPending: boolean;
+  rows: ReadonlyMap<string, LiftRow>;
+}
+
+// Insights of one scope share one evidence request, so a queue of many rows stays at a few requests.
+export const useInsightsEvidence = (insights: readonly Insight[]): InsightEvidence => {
+  const scopes = new Map(insights.map((insight) => [JSON.stringify(liftScopeOf(insight)), liftScopeOf(insight)]));
+  const results = useQueries({ queries: [...scopes.values()].map(liftEvidenceOptions) });
+  const loaded = results.flatMap((result) => result.data ?? []);
+  const rows = new Map<string, LiftRow>();
+  for (const insight of insights) {
+    const row = evidenceOf(insight, loaded);
+    if (row !== null) rows.set(insight.id, row);
+  }
+  return { isPending: results.some((result) => result.isPending), rows };
+};
 
 export interface ReviewVariables {
   id: string;

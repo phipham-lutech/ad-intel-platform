@@ -15,6 +15,10 @@ import {
   ChartPanelSection,
   FilterBarSection,
   KpiStripSection,
+  ListToolbarSection,
+  PaginationBarSection,
+  PanelSection,
+  SelectFieldSection,
   TabsSection,
 } from "./sections/LayoutSections";
 import { DialogSection, DrawerSection, ToastSection } from "./sections/OverlaySections";
@@ -33,10 +37,14 @@ export function ComponentGallery() {
       </nav>
       <AppShellSection />
       <FilterBarSection />
+      <ListToolbarSection />
       <KpiStripSection />
       <ChartPanelSection />
+      <PanelSection />
       <TabsSection />
       <DataTableSection />
+      <PaginationBarSection />
+      <SelectFieldSection />
       <LabelBadgeSection />
       <GateChecklistSection />
       <ScoreBarSection />

@@ -43,10 +43,10 @@ interface WatermarkHeatmapProps {
 function Legend() {
   const { t } = useTranslation("data-health");
   return (
-    <ul aria-label={t("heatmap.legendLabel")} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <ul aria-label={t("heatmap.legendLabel")} className="flex flex-wrap items-center gap-x-4 gap-y-1">
       {LEGEND.map((item) => (
         <li key={item} className="flex items-center gap-1.5 text-label font-normal text-foreground-muted">
-          <span aria-hidden="true" className={cn("size-2.5 rounded-badge border", CELL_STYLES[item])} />
+          <span aria-hidden="true" className={cn("size-3.5 rounded-block border", CELL_STYLES[item])} />
           {t(statusKey(item))}
         </li>
       ))}
@@ -84,7 +84,7 @@ function HeatmapCell({ slot, status, account, selection }: HeatmapCellProps) {
   const { t } = useTranslation("data-health");
   const key = hourKey(account.id, slot.date, slot.hour);
   const text = t("heatmap.cell", { date: formatSlotDate(slot.date), hour: slot.hour, status: t(statusKey(status)) });
-  const style = cn("block h-5 rounded-[2px] border", CELL_STYLES[status]);
+  const style = cn("block h-6.5 w-full rounded-block border", CELL_STYLES[status]);
   if (selection.sent.has(key)) {
     const sentText = t("hourSync.sentCell", { cell: text });
     return (
@@ -167,7 +167,7 @@ function HeatmapBody({ heatmap, selection }: { heatmap: Heatmap; selection: Hour
               <span className="sr-only">{t("heatmap.account")}</span>
             </th>
             <th scope="col" className="pb-1.5">
-              <div aria-hidden="true" className="grid gap-[2px]" style={{ gridTemplateColumns: columns }}>
+              <div aria-hidden="true" className="grid gap-[3px]" style={{ gridTemplateColumns: columns }}>
                 {heatmap.slots.map((slot, index) => (
                   <span
                     key={`${slot.date}-${String(slot.hour)}`}
@@ -206,7 +206,7 @@ function HeatmapBody({ heatmap, selection }: { heatmap: Heatmap; selection: Hour
                 </span>
               </th>
               <td className="py-[3px]">
-                <div className="grid gap-[2px]" style={{ gridTemplateColumns: columns }}>
+                <div className="grid gap-[3px]" style={{ gridTemplateColumns: columns }}>
                   {heatmap.slots.map((slot, index) => (
                     <HeatmapCell
                       key={`${slot.date}-${String(slot.hour)}`}
@@ -239,7 +239,7 @@ export function WatermarkHeatmap({ heatmap, status, onRetry, waitsOf }: Watermar
     body = (
       <div aria-busy="true" className="space-y-2">
         {Array.from({ length: 4 }, (_, index) => (
-          <Skeleton key={index} className="h-5 w-full" />
+          <Skeleton key={index} className="h-6.5 w-full" />
         ))}
       </div>
     );
@@ -255,7 +255,7 @@ export function WatermarkHeatmap({ heatmap, status, onRetry, waitsOf }: Watermar
       );
   }
   return (
-    <Panel title={t("heatmap.title")} actions={<Legend />} bodyClassName="px-4 py-3">
+    <Panel title={t("heatmap.title")} actions={<Legend />}>
       {body}
       {status === "ready" && heatmap !== null && heatmap.structureWaiting > 0 ? (
         <p className="mt-3 text-caption text-foreground-muted">

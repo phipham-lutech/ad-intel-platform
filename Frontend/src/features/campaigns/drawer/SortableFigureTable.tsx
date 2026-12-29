@@ -55,7 +55,7 @@ const DEFAULT_SORT: TableSort = { columnId: "spend", direction: "desc" };
 const SORT_ICON = { none: ArrowUpDown, asc: ArrowUp, desc: ArrowDown } as const;
 const ARIA_SORT = { none: "none", asc: "ascending", desc: "descending" } as const;
 const CELL = "h-9 border-b border-border px-2.5 text-table whitespace-nowrap";
-const HEAD = "border-b border-border bg-surface-muted px-2.5 text-label whitespace-nowrap";
+const HEAD = "border-b border-border bg-wash px-2.5 text-label whitespace-nowrap";
 
 interface SortHeaderProps {
   label: string;
@@ -238,11 +238,7 @@ export function FigureTable<T>({ caption, first, totalLabel, groups, total, rows
                   >
                     <th
                       scope="row"
-                      className={cn(
-                        CELL,
-                        "pl-3 text-left font-medium group-hover:bg-background",
-                        open && "bg-background",
-                      )}
+                      className={cn(CELL, "pl-3 text-left font-medium group-hover:bg-wash", open && "bg-wash")}
                     >
                       <span className="flex min-w-0 items-center gap-1">
                         <button
@@ -271,7 +267,7 @@ export function FigureTable<T>({ caption, first, totalLabel, groups, total, rows
                         {first.cell(row)}
                       </span>
                     </th>
-                    {cells(row, cn("group-hover:bg-background", open && "bg-background"))}
+                    {cells(row, cn("group-hover:bg-wash", open && "bg-wash"))}
                   </tr>
                   {open ? <SplitRows id={detailId} row={row} columns={splitColumns} /> : null}
                 </Fragment>

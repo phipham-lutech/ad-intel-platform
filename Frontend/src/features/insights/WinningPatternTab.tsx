@@ -34,7 +34,7 @@ const parseMinSpend = (raw: string): number | null => {
 function Section({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
   return (
     <section className={cn("flex min-w-0 flex-col gap-3", className)}>
-      <h3 className="text-label font-semibold">{title}</h3>
+      <h3 className="text-body font-semibold">{title}</h3>
       {children}
     </section>
   );
@@ -42,9 +42,9 @@ function Section({ title, children, className }: { title: string; children: Reac
 
 function PatternSkeleton() {
   return (
-    <div role="status" aria-busy="true" className="flex flex-col gap-3 p-4">
+    <div role="status" aria-busy="true" className="flex flex-col gap-3">
       {Array.from({ length: 6 }, (_, index) => (
-        <Skeleton key={index} className="h-8 w-full" />
+        <Skeleton key={index} className="h-control w-full" />
       ))}
     </div>
   );
@@ -59,9 +59,9 @@ function PatternBody({ pattern }: { pattern: WinningPattern }) {
     rows.find((row) => row.attribute === picked) ?? rows.find((row) => row.typical !== null) ?? rows[0] ?? null;
 
   return (
-    <div className="flex flex-col gap-6 p-4">
-      <div className="grid gap-4 @5xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <div className="min-w-0 self-start overflow-hidden rounded-control border border-border">
+    <div className="flex flex-col gap-7">
+      <div className="grid gap-x-9 gap-y-6 @5xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="min-w-0 self-start">
           <PatternTable pattern={pattern} selected={selected?.attribute ?? null} onSelect={setPicked} />
         </div>
         <Section
@@ -72,7 +72,7 @@ function PatternBody({ pattern }: { pattern: WinningPattern }) {
                   attribute: tc(`attributes.names.${selected.attribute}`, { defaultValue: selected.attribute }),
                 })
           }
-          className="@container self-start rounded-control border border-border p-4"
+          className="@container self-start"
         >
           {selected === null ? null : <ValueDetail entry={selected} />}
         </Section>
@@ -177,8 +177,8 @@ export function WinningPatternTab({ filters }: { filters: FilterState }) {
   }
 
   return (
-    <Panel id="winning-pattern" title={t("pattern.title")} bodyClassName="p-0 @container">
-      <div className="flex flex-col gap-3 border-b border-border px-4 py-3">
+    <Panel id="winning-pattern" title={t("pattern.title")} bodyClassName="@container">
+      <div className="mb-4 flex flex-col gap-3">
         <p className="text-label font-normal text-foreground-muted">{t("pattern.note")}</p>
         {appId === null ? null : (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -206,7 +206,7 @@ export function WinningPatternTab({ filters }: { filters: FilterState }) {
                   onKeyDown={(event) => {
                     if (event.key === "Enter") commitMinSpend();
                   }}
-                  className="num h-8 w-24 rounded-control border border-border-strong bg-surface pr-2 pl-5 text-table text-foreground hover:border-foreground-subtle"
+                  className="num h-control w-24 rounded-control border border-border-strong bg-surface pr-2 pl-5 text-table text-foreground hover:border-border-hover"
                 />
               </span>
             </label>

@@ -14,7 +14,8 @@ import { ScoreBar } from "../../components/ScoreBar";
 import { MetricCell, PlatformTag, toDisplayGates, useOsName } from "./display";
 
 import type { Schemas } from "../../api/client";
-import type { DataTableColumn, DataTablePagination, DataTableSort } from "../../components/DataTable";
+import type { DataTableColumn, DataTableSort } from "../../components/DataTable";
+import type { DataTablePagination } from "../../components/PaginationBar";
 import type { ListSort } from "./useCampaignList";
 import type { MouseEvent } from "react";
 
@@ -142,7 +143,6 @@ export function CampaignTable({
         <ScoreBar
           score={toScore(row.opportunity)}
           label={t("table.opportunityLabel")}
-          fillClassName="bg-accent"
           pendingReason={t("table.pendingOpportunity")}
         />
       ),
@@ -188,6 +188,7 @@ export function CampaignTable({
         if (next === null || !isSortKey(next.columnId)) return;
         onSortChange({ key: next.columnId, order: next.direction });
       }}
+      alwaysSorted
       onRowClick={onOpen}
       busy={busy}
       pagination={pagination}

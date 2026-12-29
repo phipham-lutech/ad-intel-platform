@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ShieldCheck, ShieldOff, UserRound } from "lucide-react";
+import { ShieldCheck, ShieldOff } from "lucide-react";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -13,6 +13,7 @@ import { TWO_FACTOR_PATH } from "../auth/paths";
 import { AvatarPickerPanel } from "./AvatarPickerPanel";
 import { ChangePasswordPanel } from "./ChangePasswordPanel";
 import { ProfileCard } from "./ProfileCard";
+import { roleName } from "./roleName";
 import { UserAvatar } from "./UserAvatar";
 
 import type { Schemas } from "../../api/client";
@@ -38,7 +39,7 @@ function Identity({ user }: { user: Schemas["CurrentUser"] }) {
             <p className="max-w-full truncate text-page">{user.display_name}</p>
             {user.roles.map((role) => (
               <span key={role} className="rounded-badge bg-primary-soft px-1.5 py-0.5 text-label text-primary-soft-fg">
-                {role}
+                {roleName(role)}
               </span>
             ))}
           </div>
@@ -93,7 +94,7 @@ function TwoFactorRow({ user }: { user: Schemas["CurrentUser"] }) {
       </div>
       <Link
         to={TWO_FACTOR_PATH}
-        className="inline-flex h-8 shrink-0 items-center justify-center rounded-control border border-border-strong bg-surface px-3 text-table font-medium hover:bg-surface-muted"
+        className="inline-flex h-control shrink-0 items-center justify-center rounded-control border border-border-strong bg-surface px-3.5 text-table font-semibold hover:border-border-hover hover:bg-wash"
       >
         {enabled ? t("twoFactor.manage") : t("twoFactor.enable")}
       </Link>
@@ -108,7 +109,7 @@ export function ProfilePage() {
 
   return (
     <>
-      <PageHeader title={t("title")} identity={{ icon: UserRound, tone: "violet", context: t("context") }} />
+      <PageHeader title={t("title")} meta={[t("context")]} />
       {user ? (
         <div className="grid gap-4 lg:grid-cols-2">
           <ProfileCard title={t("summary.title")}>

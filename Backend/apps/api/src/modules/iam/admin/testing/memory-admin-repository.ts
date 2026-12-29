@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 
-import { DEFAULT_ROLES } from "@adintel/shared";
+import { TEST_ROLES } from "../../rbac/testing/test-roles";
 
 import type { MemoryAccessRepository, MemoryAccessUser } from "../../rbac/testing/memory-access-repository";
 import type {
   AdminRepository,
   Conflict,
-  LastSuperAdmin,
+  LastSystemAdmin,
   NewRole,
   NewUser,
   PermissionOverrides,
@@ -16,9 +16,12 @@ import type {
   SecuritySettingsRecord,
   UserListFilter,
   UserPatch,
+  UserReach,
   UserRecord,
   UserStatus,
 } from "../admin.types";
+import type { TeamInputRecord } from "../teams.types";
+import type { RoleLevel } from "@adintel/shared";
 
 interface MemoryRole {
   id: string;
@@ -26,6 +29,7 @@ interface MemoryRole {
   name: string;
   require2fa: boolean;
   isSystem: boolean;
+  level: RoleLevel;
 }
 
 interface MemoryUserMeta {
@@ -43,6 +47,7 @@ interface MemoryUserMeta {
 export class MemoryAdminRepository implements AdminRepository {
   readonly roles = new Map<string, MemoryRole>();
   readonly users = new Map<string, MemoryUserMeta>();
+  readonly teams = new Map<string, TeamInputRecord>();
   readonly apps = new Set<string>();
   readonly overrideAuthors = new Map<string, string>();
   settings: SecuritySettingsRecord = {
@@ -53,9 +58,9 @@ export class MemoryAdminRepository implements AdminRepository {
   };
 
   constructor(private readonly access: MemoryAccessRepository) {
-    for (const role of DEFAULT_ROLES) {
+    for (const role of TEST_ROLES) {
       const id = randomUUID();
-      this.roles.set(id, { id, code: role.code, name: role.name, require2fa: false, isSystem: true });
+      this.roles.set(id, { ...role, id, require2fa: false });
     }
   }
 
@@ -90,13 +95,14 @@ export class MemoryAdminRepository implements AdminRepository {
           user.email.toLowerCase().includes(search) ||
           user.displayName.toLowerCase().includes(search),
       )
+      .filter((user) => this.reaches(filter, user.id))
       .filter((user) => filter.afterEmail === undefined || user.email > filter.afterEmail)
       .sort((a, b) => (a.email < b.email ? -1 : 1));
     return Promise.resolve(rows.slice(0, filter.limit));
   }
 
-  findUser(userId: string): Promise<UserRecord | null> {
-    return Promise.resolve(this.record(userId));
+  findUser(userId: string, reach: UserReach = {}): Promise<UserRecord | null> {
+    return Promise.resolve(this.reaches(reach, userId) ? this.record(userId) : null);
   }
 
   createUser(user: NewUser, actorId: string): Promise<UserRecord | Conflict> {
@@ -116,31 +122,36 @@ export class MemoryAdminRepository implements AdminRepository {
     return Promise.resolve(this.requireRecord(id));
   }
 
-  updateUser(userId: string, patch: UserPatch): Promise<UserRecord | LastSuperAdmin | null> {
+  updateUser(userId: string, patch: UserPatch): Promise<UserRecord | LastSystemAdmin | null> {
     const meta = this.users.get(userId);
     if (meta === undefined) return Promise.resolve(null);
-    if ((patch.superAdmin === false || patch.status === "disabled") && this.isLastSuperAdmin(userId)) {
-      return Promise.resolve("last_super_admin");
+    const leaves =
+      patch.status === "disabled" || (patch.roleId !== undefined && this.requireRole(patch.roleId).level !== "system");
+    if (leaves && this.isLastSystemAdmin(userId)) {
+      return Promise.resolve("last_system_admin");
     }
     if (patch.displayName !== undefined) meta.displayName = patch.displayName;
     if (patch.status !== undefined) {
       meta.status = patch.status;
       if (patch.status === "active") meta.lockedUntil = null;
     }
-    if (patch.roleId !== undefined) meta.roleId = patch.roleId;
+    if (patch.roleId !== undefined) {
+      meta.roleId = patch.roleId;
+      this.leaveUnfitTeams(userId, this.requireRole(patch.roleId).level);
+    }
     this.access.users.set(userId, {
       ...this.accessUser(userId),
       roleCode: this.requireRole(meta.roleId).code,
       status: meta.status,
-      ...(patch.superAdmin === undefined ? {} : { superAdmin: patch.superAdmin }),
     });
     return Promise.resolve(this.requireRecord(userId));
   }
 
-  deleteUser(userId: string): Promise<"deleted" | LastSuperAdmin | null> {
+  deleteUser(userId: string): Promise<"deleted" | LastSystemAdmin | null> {
     if (!this.users.has(userId)) return Promise.resolve(null);
-    if (this.isLastSuperAdmin(userId)) return Promise.resolve("last_super_admin");
+    if (this.isLastSystemAdmin(userId)) return Promise.resolve("last_system_admin");
     this.users.delete(userId);
+    this.leaveUnfitTeams(userId, null);
     this.access.users.delete(userId);
     return Promise.resolve("deleted");
   }
@@ -157,16 +168,28 @@ export class MemoryAdminRepository implements AdminRepository {
   createRole(role: NewRole): Promise<RoleRecord | Conflict> {
     if (this.nameOrCodeTaken(role.name, role.code, null)) return Promise.resolve("conflict");
     const id = randomUUID();
-    const created = { id, code: role.code, name: role.name, require2fa: role.require2fa, isSystem: false };
+    const created = {
+      id,
+      code: role.code,
+      name: role.name,
+      require2fa: role.require2fa,
+      isSystem: false,
+      level: role.level,
+    };
     this.roles.set(id, created);
     this.access.roles.set(role.code, [...role.permissions]);
+    this.access.levels.set(role.code, role.level);
     return Promise.resolve(this.roleRecord(created));
   }
 
-  updateRole(roleId: string, patch: RolePatch): Promise<RoleRecord | Conflict | null> {
+  updateRole(roleId: string, patch: RolePatch): Promise<RoleRecord | Conflict | RoleInUse | null> {
     const role = this.roles.get(roleId);
     if (role === undefined) return Promise.resolve(null);
+    const inUseBy = this.roleRecord(role).userCount;
+    if (patch.level !== role.level && inUseBy > 0) return Promise.resolve({ inUseBy });
     if (this.nameOrCodeTaken(patch.name, null, roleId)) return Promise.resolve("conflict");
+    role.level = patch.level;
+    this.access.levels.set(role.code, patch.level);
     role.name = patch.name;
     role.require2fa = patch.require2fa;
     this.access.roles.set(role.code, [...patch.permissions]);
@@ -216,11 +239,24 @@ export class MemoryAdminRepository implements AdminRepository {
     return Promise.resolve();
   }
 
-  private isLastSuperAdmin(userId: string): boolean {
+  private isLastSystemAdmin(userId: string): boolean {
     const active = [...this.users.keys()].filter(
-      (id) => this.users.get(id)?.status === "active" && this.access.users.get(id)?.superAdmin === true,
+      (id) => this.users.get(id)?.status === "active" && this.record(id)?.level === "system",
     );
     return active.length === 1 && active[0] === userId;
+  }
+
+  private reaches(reach: UserReach, userId: string): boolean {
+    const { ledBy } = reach;
+    if (ledBy === undefined) return true;
+    return [...this.teams.values()].some((team) => team.leaderIds.includes(ledBy) && team.memberIds.includes(userId));
+  }
+
+  private leaveUnfitTeams(userId: string, level: RoleLevel | null): void {
+    for (const team of this.teams.values()) {
+      if (level !== "leader") team.leaderIds = team.leaderIds.filter((id) => id !== userId);
+      if (level !== "member") team.memberIds = team.memberIds.filter((id) => id !== userId);
+    }
   }
 
   private accessUser(userId: string): MemoryAccessUser {
@@ -266,13 +302,16 @@ export class MemoryAdminRepository implements AdminRepository {
       displayName: meta.displayName,
       status: meta.status,
       lockedUntil: meta.lockedUntil,
-      superAdmin: access?.superAdmin ?? false,
       roleId: meta.roleId,
+      level: this.requireRole(meta.roleId).level,
       rolePermissions: [...(this.access.roles.get(this.requireRole(meta.roleId).code) ?? [])],
       twoFactorEnabled: false,
       allApps: access?.allApps ?? false,
       appIds: [...(access?.appIds ?? [])],
       lastLoginAt: meta.lastLoginAt,
+      teams: [...this.teams.entries()]
+        .filter(([, team]) => team.leaderIds.includes(userId) || team.memberIds.includes(userId))
+        .map(([id, team]) => ({ id, name: team.name })),
     };
   }
 }

@@ -32,8 +32,8 @@ const PANEL_WIDTH = 320;
 const VIEWPORT_GUTTER = 16;
 
 const DATE_INPUT = cn(
-  "h-8 w-full min-w-0 rounded-control border border-border-strong bg-surface px-2 text-table text-foreground",
-  "hover:border-foreground-subtle aria-[invalid=true]:border-destructive",
+  "h-control w-full min-w-0 rounded-control border border-border-strong bg-surface px-2 text-table text-foreground",
+  "hover:border-border-hover aria-[invalid=true]:border-destructive",
 );
 
 export function DateRangeField({ range, window, onChange, active, disabled, now, className }: DateRangeFieldProps) {
@@ -108,9 +108,9 @@ export function DateRangeField({ range, window, onChange, active, disabled, now,
           else show();
         }}
         className={cn(
-          "inline-flex h-8 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-control border",
-          "border-border-strong bg-surface pr-2 pl-2.5 text-table font-medium text-foreground hover:border-foreground-subtle",
-          "disabled:cursor-not-allowed disabled:bg-surface-muted disabled:opacity-60",
+          "inline-flex h-control w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-control border",
+          "border-border-strong bg-surface pr-2.5 pl-3 text-table font-medium text-foreground hover:border-border-hover",
+          "disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-muted disabled:text-foreground-subtle",
           active && "border-primary/50 bg-primary-soft text-primary-soft-fg hover:border-primary",
         )}
       >
@@ -123,7 +123,7 @@ export function DateRangeField({ range, window, onChange, active, disabled, now,
             <span className="num hidden !text-left font-normal opacity-70 lg:inline">{caption}</span>
           </>
         )}
-        <ChevronDown aria-hidden="true" className="ml-auto size-3 shrink-0 opacity-70" />
+        <ChevronDown aria-hidden="true" className="ml-auto size-3.5 shrink-0 opacity-70" />
       </button>
       {open ? (
         <div
@@ -150,7 +150,7 @@ export function DateRangeField({ range, window, onChange, active, disabled, now,
                 }}
                 className={cn(
                   "h-8 cursor-pointer rounded-control border border-border text-table font-medium text-foreground",
-                  "hover:border-foreground-subtle hover:bg-surface-muted",
+                  "hover:border-border-hover hover:bg-surface-muted",
                   range === preset && "border-primary/50 bg-primary-soft text-primary-soft-fg hover:bg-primary-soft",
                 )}
               >

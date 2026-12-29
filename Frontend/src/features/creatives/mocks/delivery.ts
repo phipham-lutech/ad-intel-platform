@@ -133,6 +133,17 @@ export const totalsFor = (profile: DeliveryProfile, window?: DateWindow): DailyF
   return figuresOf(window === undefined ? rows : rows.filter(within(window)), profile);
 };
 
+const cohortAges = (rows: readonly DayAmounts[], profile: DeliveryProfile): DailyReport["cohort_ages"] => {
+  if (!profile.hasCohort || rows.length === 0) return [];
+  const ad = sum(rows, "revenueAd");
+  const iap = sum(rows, "revenueIap");
+  return [
+    { age: "d0", install_days: rows.length, revenue: split(ad * 0.42, iap) },
+    { age: "d3", install_days: rows.length, revenue: split(ad * 0.8, iap) },
+    { age: "d7", install_days: rows.length, revenue: split(ad, iap) },
+  ];
+};
+
 export const reportFor = (profile: DeliveryProfile, window: DateWindow): DailyReport => {
   const rows = amountsOf(profile).filter(within(window));
   const days: DailyRow[] = rows.map((row) => ({
@@ -145,6 +156,7 @@ export const reportFor = (profile: DeliveryProfile, window: DateWindow): DailyRe
     to: window.to,
     freshness: { delivery_synced_at: profile.syncedAt, cohort_synced_at: profile.hasCohort ? profile.syncedAt : null },
     totals: figuresOf(rows, profile),
+    cohort_ages: cohortAges(rows, profile),
     days,
   };
 };

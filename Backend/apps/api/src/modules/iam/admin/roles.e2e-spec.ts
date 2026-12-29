@@ -1,3 +1,5 @@
+import { PERMISSION_KEYS } from "@adintel/shared";
+
 import { createAdminTestApp } from "./testing/admin-test-app";
 
 import type { AdminTestApp } from "./testing/admin-test-app";
@@ -9,6 +11,7 @@ const MISSING = "00000000-0000-4000-8000-0000000000ff";
 interface RoleBody {
   id: string;
   name: string;
+  level: string;
   require_2fa: boolean;
   permissions: string[];
   user_count: number;
@@ -35,11 +38,15 @@ describe("roles API", () => {
     expect(result.status).toBe(200);
     const roles = (result.body as { items: RoleBody[] }).items;
     expect(roles.map((role) => [role.name, role.user_count])).toEqual([
-      ["Viewer", 1],
+      ["System Admin", 0],
+      ["Branch Admin", 0],
+      ["Leader", 0],
       ["Operator", 0],
       ["Admin", 1],
+      ["Viewer", 1],
     ]);
-    expect(roles[0]?.permissions).toEqual(["overview.view", "campaigns.view", "creatives.view", "insights.view"]);
+    expect(roles[0]?.permissions).toEqual([...PERMISSION_KEYS]);
+    expect(roles[5]?.permissions).toEqual(["overview.view", "campaigns.view", "creatives.view", "insights.view"]);
     expect(roles.every((role) => !role.require_2fa)).toBe(true);
   });
 
@@ -50,12 +57,14 @@ describe("roles API", () => {
   it("creates a role with require_2fa and permissions in catalog order", async () => {
     const result = await t.send("POST", "/roles", admin, {
       name: "Analyst",
+      level: "member",
       require_2fa: true,
       permissions: ["insights.view", "overview.view", "insights.view"],
     });
     expect(result.status).toBe(201);
     expect(result.body).toMatchObject({
       name: "Analyst",
+      level: "member",
       require_2fa: true,
       permissions: ["overview.view", "insights.view"],
       user_count: 0,
@@ -65,23 +74,37 @@ describe("roles API", () => {
       entityType: "roles",
       permission: "roles.create",
       before: null,
-      after: { name: "Analyst", require_2fa: true, permissions: ["overview.view", "insights.view"] },
+      after: { name: "Analyst", level: "member", require_2fa: true, permissions: ["overview.view", "insights.view"] },
     });
   });
 
   it("derives an ASCII role code from a Vietnamese name and refuses a name already in use", async () => {
-    await t.send("POST", "/roles", admin, { name: "Quản lý Đối tác", require_2fa: false, permissions: [] });
+    await t.send("POST", "/roles", admin, {
+      name: "Quản lý Đối tác",
+      level: "member",
+      require_2fa: false,
+      permissions: [],
+    });
     expect(t.admin.roleByCode("quan_ly_doi_tac").name).toBe("Quản lý Đối tác");
     for (const name of ["quản lý đối tác", "Quan ly doi tac", "viewer"]) {
-      const result = await t.send("POST", "/roles", admin, { name, require_2fa: false, permissions: [] });
+      const result = await t.send("POST", "/roles", admin, {
+        name,
+        level: "member",
+        require_2fa: false,
+        permissions: [],
+      });
       expect(result).toEqual({ status: 409, body: { code: "ROLE_NAME_TAKEN", params: { field: "name" } } });
     }
   });
 
   it.each([
-    ["a permission outside the catalog", { name: "X", require_2fa: false, permissions: ["a.b"] }, "permissions.0"],
-    ["a blank name", { name: "  ", require_2fa: false, permissions: [] }, "name"],
-    ["a missing require_2fa", { name: "X", permissions: [] }, "require_2fa"],
+    [
+      "a permission outside the catalog",
+      { name: "X", level: "member", require_2fa: false, permissions: ["a.b"] },
+      "permissions.0",
+    ],
+    ["a blank name", { name: "  ", level: "member", require_2fa: false, permissions: [] }, "name"],
+    ["a missing require_2fa", { name: "X", level: "member", permissions: [] }, "require_2fa"],
   ])("rejects %s with 400 VALIDATION_FAILED", async (_label, payload, field) => {
     const result = await t.send("POST", "/roles", admin, payload);
     expect(result).toEqual({ status: 400, body: { code: "VALIDATION_FAILED", params: { field } } });
@@ -92,6 +115,7 @@ describe("roles API", () => {
     const viewerRole = t.admin.roleByCode("viewer").id;
     const result = await t.send("PUT", `/roles/${viewerRole}`, admin, {
       name: "Viewer",
+      level: "member",
       require_2fa: true,
       permissions: ["overview.view", "users.view"],
     });
@@ -114,6 +138,7 @@ describe("roles API", () => {
     const adminRole = t.admin.roleByCode("admin").id;
     const result = await t.send("PUT", `/roles/${adminRole}`, admin, {
       name: "Admin",
+      level: "branch",
       require_2fa: false,
       permissions: ["overview.view", "users.view"],
     });
@@ -126,6 +151,7 @@ describe("roles API", () => {
     const adminRole = t.admin.roleByCode("admin").id;
     const keeps = await t.send("PUT", `/roles/${adminRole}`, admin, {
       name: "Admin",
+      level: "branch",
       require_2fa: true,
       permissions: ["users.view", "users.update", "roles.update"],
     });
@@ -133,6 +159,7 @@ describe("roles API", () => {
     await t.send("PUT", `/users/${ADMIN}/overrides`, admin, { grant: ["users.update", "roles.update"], revoke: [] });
     const withOverride = await t.send("PUT", `/roles/${adminRole}`, admin, {
       name: "Admin",
+      level: "branch",
       require_2fa: true,
       permissions: ["users.view"],
     });
@@ -140,7 +167,7 @@ describe("roles API", () => {
   });
 
   it("answers 404 ROLE_NOT_FOUND, 400 for a malformed id and 409 when renaming onto another role", async () => {
-    const payload = { name: "Viewer", require_2fa: false, permissions: [] };
+    const payload = { name: "Viewer", level: "member", require_2fa: false, permissions: [] };
     expect(await t.send("PUT", `/roles/${MISSING}`, admin, payload)).toEqual({
       status: 404,
       body: { code: "ROLE_NOT_FOUND" },

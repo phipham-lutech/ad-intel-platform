@@ -96,13 +96,24 @@ describe("OverviewPage", () => {
     expect(within(table).getAllByText("Pending").length).toBe(5);
   });
 
-  it("lists Spend by platform sorted by size with shares", async () => {
+  it("shows the Spend of each ad platform under the KPIs, highest first, without a heading of its own", async () => {
     await mountApp("/");
     const list = await screen.findByRole("list", { name: "Spend theo nền tảng quảng cáo" });
     const rows = within(list).getAllByRole("listitem");
     expect(rows).toHaveLength(3);
     expect(rows[0]).toHaveTextContent("Meta");
     expect(rows[0]).toHaveTextContent("46.0%");
+    expect(screen.getAllByTestId("platform-block")).toHaveLength(50);
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+    expect(titles).toEqual(["Spend & ROAS D7", "Đổi Label gần đây"]);
+  });
+
+  it("lists the label changes as a table with a column for each fact", async () => {
+    await mountApp("/");
+    const table = await screen.findByRole("table", { name: "Campaign và Creative đổi Label gần đây" });
+    await within(table).findByRole("link", { name: "SM_AND_T1_tCPI_Satisfying_v3_2026-12-01" });
+    const headers = within(table).getAllByRole("columnheader");
+    expect(headers.map((header) => header.textContent)).toEqual(["Tên", "Cấp", "Label", "Ngày"]);
   });
 
   it("links recent campaign label changes to the campaign detail page", async () => {
@@ -164,6 +175,6 @@ describe("OverviewPage", () => {
     );
     await mountApp("/");
     expect(await screen.findByText("Chưa có thay đổi Label")).toBeInTheDocument();
-    expect(screen.getAllByText("Chưa có dữ liệu").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("Chưa có dữ liệu")).toBeInTheDocument();
   });
 });

@@ -5,7 +5,7 @@
   "description": "Figures of one Campaign or Creative per day of a range, with Cohort revenue at d0 and at the oldest age each install day has reached (Dn), split by stream.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "range", "freshness", "totals", "days"],
+  "required": ["schema_version", "range", "freshness", "totals", "cohort_ages", "days"],
   "properties": {
     "schema_version": {
       "const": 1
@@ -18,6 +18,15 @@
     },
     "totals": {
       "$ref": "#/$defs/DailyFigures"
+    },
+    "cohort_ages": {
+      "type": "array",
+      "description": "Counted Cohort revenue of the range at each Cohort Age, youngest first; an age no install day has reached with complete revenue is left out.",
+      "minItems": 0,
+      "maxItems": 6,
+      "items": {
+        "$ref": "#/$defs/CohortAgeRevenue"
+      }
     },
     "days": {
       "type": "array",
@@ -123,6 +132,25 @@
         },
         "counted": {
           "$ref": "#/$defs/Measure"
+        }
+      }
+    },
+    "CohortAgeRevenue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["age", "install_days", "earned"],
+      "properties": {
+        "age": {
+          "$ref": "common.v1.schema.json#/$defs/CohortAge"
+        },
+        "install_days": {
+          "type": "integer",
+          "description": "Install days of the range that have reached the age with complete revenue; earned sums these days only.",
+          "minimum": 1,
+          "maximum": 92
+        },
+        "earned": {
+          "$ref": "#/$defs/RevenueSplit"
         }
       }
     },

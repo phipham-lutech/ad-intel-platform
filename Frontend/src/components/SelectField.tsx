@@ -28,9 +28,9 @@ export function SelectField({ label, value, options, onChange, disabled, active,
           onChange(event.target.value);
         }}
         className={cn(
-          "h-8 w-full min-w-0 cursor-pointer appearance-none truncate rounded-control border border-border-strong bg-surface",
-          "pr-7 pl-2.5 text-table font-medium text-foreground hover:border-foreground-subtle",
-          "disabled:cursor-not-allowed disabled:bg-surface-muted disabled:opacity-60",
+          "h-control w-full min-w-0 cursor-pointer appearance-none truncate rounded-control border border-border-strong bg-surface",
+          "pr-8 pl-3 text-table font-medium text-foreground hover:border-border-hover",
+          "disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-muted disabled:text-foreground-subtle",
           active && "border-primary/50 bg-primary-soft text-primary-soft-fg hover:border-primary",
         )}
       >
@@ -42,7 +42,7 @@ export function SelectField({ label, value, options, onChange, disabled, active,
       </select>
       <ChevronDown
         aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 right-2 size-3 -translate-y-1/2 text-foreground-muted"
+        className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-foreground-muted"
       />
     </span>
   );

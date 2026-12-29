@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 
+import { int } from "../runtime";
 import * as commonV1 from "./common.v1";
 
 // JSON body of POST /internal/analytics/daily-report, sent by api after Permission and App Scope checks.
@@ -35,6 +36,14 @@ export const RevenueSplit = z.strictObject({
   counted: Measure,
 });
 export type RevenueSplit = z.infer<typeof RevenueSplit>;
+
+export const CohortAgeRevenue = z.strictObject({
+  age: commonV1.CohortAge,
+  // Install days of the range that have reached the age with complete revenue; earned sums these days only.
+  install_days: int(1, 92),
+  earned: RevenueSplit,
+});
+export type CohortAgeRevenue = z.infer<typeof CohortAgeRevenue>;
 
 export const DailyFigures = z.strictObject({
   spend_usd: commonV1.Money,
@@ -76,6 +85,9 @@ export const AnalyticsDailyReport = z.strictObject({
   range: commonV1.DateRange,
   freshness: Freshness,
   totals: DailyFigures,
+  // Counted Cohort revenue of the range at each Cohort Age, youngest first; an age no install day has reached with
+  // complete revenue is left out.
+  cohort_ages: z.array(CohortAgeRevenue).max(6),
   // Every day with Delivery in the range, oldest first.
   days: z.array(DailyRow).max(92),
 });

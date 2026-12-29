@@ -1,4 +1,5 @@
 import * as TabsPrimitive from "@radix-ui/react-tabs";
+import { useEffect, useRef } from "react";
 
 import { cn } from "./cn";
 import { formatInteger } from "./format";
@@ -33,17 +34,36 @@ export function Tabs({
   className,
   barClassName,
 }: TabsProps) {
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // On a narrow screen the selected tab can sit outside the scroller, for example when a link opens the last one.
+  // Only the list scrolls: scrollIntoView would move the page as well.
+  useEffect(() => {
+    const list = listRef.current;
+    const active = list?.querySelector<HTMLElement>('[data-state="active"]');
+    if (!list || !active) return;
+    const frame = list.getBoundingClientRect();
+    const tab = active.getBoundingClientRect();
+    if (tab.left < frame.left) list.scrollLeft -= frame.left - tab.left;
+    else if (tab.right > frame.right) list.scrollLeft += tab.right - frame.right;
+  }, [value]);
+
   return (
     <TabsPrimitive.Root value={value} onValueChange={onValueChange} className={className}>
-      <div className={cn("flex min-h-12 flex-wrap items-center gap-2 border-b border-border px-4", barClassName)}>
-        <TabsPrimitive.List aria-label={ariaLabel} className="flex max-w-full gap-1 self-stretch overflow-x-auto">
+      <div className={cn("flex min-h-12 flex-wrap items-center gap-2 border-b border-border", barClassName)}>
+        <TabsPrimitive.List
+          ref={listRef}
+          aria-label={ariaLabel}
+          className="flex max-w-full gap-1 self-stretch overflow-x-auto [scrollbar-width:none]"
+        >
           {items.map((item) => (
             <TabsPrimitive.Trigger
               key={item.value}
               value={item.value}
               disabled={item.disabled}
               className={cn(
-                "inline-flex shrink-0 cursor-pointer items-center gap-1.5 border-b-2 border-transparent px-2.5 text-table font-medium whitespace-nowrap",
+                "inline-flex shrink-0 cursor-pointer items-center gap-1.5 border-b-[3px] border-transparent px-3 text-table font-semibold whitespace-nowrap",
+                "focus-visible:rounded-badge focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary",
                 "text-foreground-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50",
                 "data-[state=active]:border-primary data-[state=active]:text-primary",
               )}

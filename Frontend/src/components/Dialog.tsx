@@ -24,17 +24,17 @@ export function Dialog({ open, onOpenChange, title, description, footer, childre
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-[90] bg-foreground/30" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-[90] bg-foreground/38" />
         <DialogPrimitive.Content
           {...(description ? {} : { "aria-describedby": undefined })}
           {...returnFocus}
           className={cn(
-            "fixed top-1/2 left-1/2 z-[91] flex w-[380px] max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-3.5 rounded-panel bg-surface p-5 shadow-dialog",
+            "fixed top-1/2 left-1/2 z-[91] flex w-[420px] max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-sheet bg-surface p-6 shadow-dialog",
             className,
           )}
         >
           <div className="flex items-start gap-2">
-            <DialogPrimitive.Title className="text-section">{title}</DialogPrimitive.Title>
+            <DialogPrimitive.Title className="text-[18px] leading-6 font-bold">{title}</DialogPrimitive.Title>
             <DialogPrimitive.Close asChild>
               <Button variant="ghost" iconOnly aria-label={t("overlay.close")} className="-mt-1 -mr-2 ml-auto">
                 <X aria-hidden="true" className="size-4" />

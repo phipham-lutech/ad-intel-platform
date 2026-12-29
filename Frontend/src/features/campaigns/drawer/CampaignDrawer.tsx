@@ -4,12 +4,12 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ApiError } from "../../../app/api";
+import { useUrlFilters } from "../../../app/urlFilters";
 import { Drawer } from "../../../components/Drawer";
 import { EmptyState } from "../../../components/EmptyState";
 import { filterWindow } from "../../../components/filters";
 import { TabPanel, Tabs } from "../../../components/Tabs";
 import { useCampaign, useCampaignCountries, useCampaignDaily } from "../api";
-import { useGlobalFilters } from "../useGlobalFilters";
 
 import { COUNTRY_TABLE_ID, DetailTab } from "./DetailTab";
 import { DrawerSubheader } from "./DrawerSubheader";
@@ -32,7 +32,7 @@ interface CampaignDrawerProps {
 
 export function CampaignDrawer({ campaignId, open, onClose }: CampaignDrawerProps) {
   const { t } = useTranslation("campaigns");
-  const filters = useGlobalFilters();
+  const { filters } = useUrlFilters();
   const range = useMemo(() => filterWindow(filters), [filters]);
   const campaign = useCampaign(campaignId, range);
   const daily = useCampaignDaily(campaignId, range);
@@ -77,7 +77,6 @@ export function CampaignDrawer({ campaignId, open, onClose }: CampaignDrawerProp
       size="wide"
       flush
       focusContentOnOpen
-      bodyClassName="bg-background"
       actions={notFound ? undefined : fullPage}
       subheader={
         notFound ? undefined : (
@@ -105,9 +104,9 @@ export function CampaignDrawer({ campaignId, open, onClose }: CampaignDrawerProp
             if (isDrawerTab(value)) setTab(value);
           }}
           className="@container"
-          barClassName="sticky top-0 z-[4] bg-surface"
+          barClassName="sticky top-0 z-[4] bg-surface px-6 max-sm:px-4"
         >
-          <TabPanel value="overview" className="p-4 outline-none">
+          <TabPanel value="overview" className="px-6 py-5 outline-none max-sm:px-4">
             <OverviewTab
               campaign={campaign}
               daily={daily}
@@ -115,7 +114,7 @@ export function CampaignDrawer({ campaignId, open, onClose }: CampaignDrawerProp
               onShowAllCountries={showAllCountries}
             />
           </TabPanel>
-          <TabPanel value="detail" className="p-4 outline-none">
+          <TabPanel value="detail" className="px-6 py-5 outline-none max-sm:px-4">
             <DetailTab campaign={campaign} daily={daily} countries={countries} />
           </TabPanel>
         </Tabs>

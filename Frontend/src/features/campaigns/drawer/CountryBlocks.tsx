@@ -37,7 +37,7 @@ function CountryState({ query, rows }: { query: CountryQuery; rows: number }) {
     );
   }
   return (
-    <div role="status" aria-busy="true" className="flex flex-col gap-2 p-4">
+    <div role="status" aria-busy="true" className="flex flex-col gap-2">
       <span className="sr-only">{t("drawer.country.loading")}</span>
       {Array.from({ length: rows }, (_, index) => (
         <Skeleton key={index} className="h-6 w-full" />
@@ -59,7 +59,7 @@ function SpendPendingNote({ report }: { report: CountryReport }) {
   const { t } = useTranslation("campaigns");
   if (!report.totals.spend.pending) return null;
   return (
-    <p role="note" className="border-b border-border bg-surface-muted px-3 py-2 text-table text-foreground-muted">
+    <p role="note" className="mb-3 rounded-control bg-wash px-3 py-2 text-table text-foreground-muted">
       {t("drawer.country.spendPendingNote")}
     </p>
   );
@@ -74,7 +74,8 @@ function TopTable({ report }: { report: CountryReport }) {
   const spends = ranked.map((row) => numberOf(row.spend));
   const shares = (spends.every((spend) => spend !== null) ? sharesOf(spends) : null) ?? [];
   const top = ranked.slice(0, TOP_COUNT);
-  const head = "h-8 border-b border-border px-3 text-label font-normal whitespace-nowrap text-foreground-muted";
+  const head =
+    "h-control bg-wash px-3 text-label font-semibold whitespace-nowrap text-foreground-muted first:rounded-l-control last:rounded-r-control";
   const cell = "h-10 border-b border-border px-3 text-table whitespace-nowrap";
   return (
     <div className="overflow-x-auto">

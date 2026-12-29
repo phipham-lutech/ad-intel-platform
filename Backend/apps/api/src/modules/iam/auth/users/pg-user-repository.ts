@@ -1,6 +1,7 @@
 import { computeEffectivePermissions } from "@adintel/shared";
 
 import type { FailedLoginResult, LockState, UserCredentials, UserProfile, UserRepository } from "./user-repository";
+import type { RoleLevel } from "@adintel/shared";
 import type { Pool } from "pg";
 
 interface CredentialsRow {
@@ -17,7 +18,7 @@ interface ProfileRow {
   display_name: string;
   avatar: string | null;
   role_code: string;
-  is_super_admin: boolean;
+  role_level: RoleLevel;
   role_permissions: string[];
   grants: string[];
   revokes: string[];
@@ -105,7 +106,7 @@ RETURNING u.locked_until`;
 
 const PROFILE_SQL = `
 SELECT
-  u.id, u.email, u.display_name, u.avatar, r.code AS role_code, u.is_super_admin, u.all_apps, u.totp_enabled_at,
+  u.id, u.email, u.display_name, u.avatar, r.code AS role_code, r.level AS role_level, u.all_apps, u.totp_enabled_at,
   (
     r.require_2fa
     OR COALESCE((SELECT (value)::text = 'true' FROM security_settings WHERE key = 'require_2fa_all'), false)
@@ -195,21 +196,22 @@ export class PgUserRepository implements UserRepository {
     const result = await this.pool.query<ProfileRow>(PROFILE_SQL, [userId]);
     const row = result.rows[0];
     if (!row) return null;
+    const system = row.role_level === "system";
     return {
       id: row.id,
       email: row.email,
       displayName: row.display_name,
       avatar: row.avatar,
       roleCode: row.role_code,
-      superAdmin: row.is_super_admin,
+      roleLevel: row.role_level,
       permissions: computeEffectivePermissions({
-        superAdmin: row.is_super_admin,
+        level: row.role_level,
         role: row.role_permissions,
         grants: row.grants,
         revokes: row.revokes,
       }),
-      allApps: row.is_super_admin || row.all_apps,
-      appIds: row.is_super_admin ? [] : row.app_ids,
+      allApps: system || row.all_apps,
+      appIds: system ? [] : row.app_ids,
       totpEnabled: row.totp_enabled_at !== null,
       twoFactorRequired: row.two_factor_required,
     };

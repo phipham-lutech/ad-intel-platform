@@ -544,7 +544,13 @@ describe("dashboard API reads through data-core", () => {
           range: { from: "2026-11-13", to: "2026-12-12" },
         },
       });
-      const body = response.body as { from: string; freshness: unknown; totals: unknown; days: unknown[] };
+      const body = response.body as {
+        from: string;
+        freshness: unknown;
+        totals: unknown;
+        days: unknown[];
+        cohort_ages: unknown[];
+      };
       const day = firstOf(dailyExample.days);
       expect(body.from).toBe(dailyExample.range.from);
       expect(body.freshness).toEqual(dailyExample.freshness);
@@ -557,6 +563,10 @@ describe("dashboard API reads through data-core", () => {
         dn_age: day.figures.dn_age,
       });
       expect(body.totals).toMatchObject({ revenue_d0: dailyExample.totals.earned_d0, dn_age: null });
+      const reached = firstOf(dailyExample.cohort_ages);
+      expect(body.cohort_ages).toEqual([
+        { age: reached.age, install_days: reached.install_days, revenue: reached.earned },
+      ]);
       expect(JSON.stringify(response.body)).not.toContain("earned_");
     });
 

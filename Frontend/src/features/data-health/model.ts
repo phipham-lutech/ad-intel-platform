@@ -23,15 +23,8 @@ export const KIND_ORDER: readonly AlertKind[] = [
   "enrichment_down",
 ];
 
-export const STRIP_KINDS: readonly AlertKind[] = [
-  "credential_error",
-  "gap",
-  "anomaly",
-  "orphan_campaign",
-  "untracked_account",
-  "fx_provisional",
-  "enrichment_down",
-];
+// These stop data from coming in; the others leave numbers that need a look.
+export const CRITICAL_KINDS: ReadonlySet<AlertKind> = new Set(["credential_error", "anomaly"]);
 
 export const KIND_ACTIONS: Record<AlertKind, "release" | "autoRetry" | "resolve" | "openConnections"> = {
   credential_error: "openConnections",

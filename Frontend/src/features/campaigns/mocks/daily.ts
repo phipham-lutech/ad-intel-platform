@@ -45,6 +45,7 @@ const toDay = (iso: string): number => Date.parse(`${iso}T00:00:00Z`);
 const isoOf = (day: number): string => new Date(day).toISOString().slice(0, 10);
 
 interface Amounts {
+  elapsed: number;
   spend: number;
   impressions: number;
   clicks: number;
@@ -117,6 +118,7 @@ const total = (days: readonly Amounts[]): Amounts => {
   const settled = days.filter((day) => day.d0 !== null && !day.subPending);
   const installs = days.filter((day) => day.installs !== null);
   return {
+    elapsed: 0,
     spend: sum((day) => day.spend),
     impressions: sum((day) => day.impressions),
     clicks: sum((day) => day.clicks),
@@ -138,6 +140,20 @@ const settledSpendRatio = (days: readonly Amounts[], totals: Amounts): DailyFigu
   const dn = split(totals.dn, settledSpend, false);
   return { ...figures, roas_d0: d0.roas, roas_dn: dn.roas };
 };
+
+const cohortAges = (days: readonly Amounts[]): DailyReport["cohort_ages"] =>
+  AGES.flatMap(([age, minDays, factor]) => {
+    const reached = days.filter((day) => day.d0 !== null && !day.subPending && day.elapsed >= minDays);
+    if (reached.length === 0) return [];
+    const [ad, iap, sub] = sumTriple(reached.map((day) => day.d0 ?? [0, 0, 0]));
+    return [
+      {
+        age,
+        install_days: reached.length,
+        revenue: split([ad * factor, iap * factor, sub * factor], 0, false).revenue,
+      },
+    ];
+  });
 
 export const buildDailyReport = (row: Row, from?: string | null, to?: string | null, now = new Date()): DailyReport => {
   const window = from && to ? { from, to } : resolveRange("30d", now);
@@ -170,6 +186,7 @@ export const buildDailyReport = (row: Row, from?: string | null, to?: string | n
       amount * mix[2],
     ];
     days.push({
+      elapsed,
       spend,
       impressions,
       clicks,
@@ -197,6 +214,7 @@ export const buildDailyReport = (row: Row, from?: string | null, to?: string | n
       cohort_synced_at: roasD7 === null ? null : "2026-12-16T02:00:00Z",
     },
     totals: settledSpendRatio(days, totals),
+    cohort_ages: cohortAges(days),
     days: rows,
   };
 };

@@ -54,8 +54,9 @@ export function NamingPage() {
       {
         id: "fields",
         header: t("versions.columns.fields"),
+        grow: true,
         cell: (row) => (
-          <span className="font-mono text-caption">
+          <span className="font-mono text-label">
             {[...row.fields]
               .sort((a, b) => a.position - b.position)
               .map((field) => field.attribute)
@@ -82,13 +83,13 @@ export function NamingPage() {
     body = <Skeleton className="h-40 w-full" />;
   } else if (accounts.isError) {
     body = (
-      <Panel title={t("account.label")}>
+      <Panel headingLevel={3} title={t("account.label")}>
         <ErrorState onRetry={() => void accounts.refetch()} />
       </Panel>
     );
   } else if (accountId === null) {
     body = (
-      <Panel title={t("account.label")}>
+      <Panel headingLevel={3} title={t("account.label")}>
         <EmptyState title={t("account.none")} description={t("account.noneHint")} />
       </Panel>
     );
@@ -97,7 +98,7 @@ export function NamingPage() {
       <>
         <Panel
           title={t("versions.title")}
-          bodyClassName="p-0"
+          headingLevel={3}
           actions={
             <>
               <SelectField
@@ -149,9 +150,7 @@ export function NamingPage() {
               />
             }
           />
-          <p className="border-t border-border px-4 py-2.5 text-label font-normal text-foreground-muted">
-            {t("versions.immutable")}
-          </p>
+          <p className="pt-3 text-label font-normal text-foreground-muted">{t("versions.immutable")}</p>
         </Panel>
         {rows.length > 0 ? (
           <NamingPreviewPanel versions={rows} selectedId={selectedPreview} onSelect={setPreviewId} />
@@ -161,7 +160,7 @@ export function NamingPage() {
   }
 
   return (
-    <SettingsFrame title={t("title")} readOnlyNote={readOnly}>
+    <SettingsFrame section="naming" readOnlyNote={readOnly}>
       {body}
       {drawerBase && accountId !== null ? (
         <NamingDrawer

@@ -34,13 +34,14 @@ export function DeliveryStrip({ figures }: { figures: DailyFigures }) {
     },
   ];
   return (
-    <dl
-      aria-label={t("drawer.delivery.group")}
-      className="grid grid-cols-3 gap-y-3 rounded-panel border border-border bg-surface px-4 py-2.5 @2xl:grid-cols-6"
-    >
+    <dl aria-label={t("drawer.delivery.group")} className="grid grid-cols-2 gap-3 @md:grid-cols-3 @3xl:grid-cols-6">
       {items.map((item) => (
-        <div key={item.key} data-testid={`delivery-${item.key}`} className="min-w-0">
-          <dt className="flex items-center gap-1 text-caption text-foreground-muted">
+        <div
+          key={item.key}
+          data-testid={`delivery-${item.key}`}
+          className="min-w-0 rounded-panel border border-border bg-wash px-4 py-3"
+        >
+          <dt className="flex items-center gap-1 text-table text-foreground-muted">
             {t(`drawer.delivery.${item.key}`)}
             {item.tip ? (
               <Tooltip content={item.tip}>
@@ -50,7 +51,7 @@ export function DeliveryStrip({ figures }: { figures: DailyFigures }) {
               </Tooltip>
             ) : null}
           </dt>
-          <dd className="num !text-left text-body">
+          <dd className="num mt-0.5 !text-left text-section">
             <MetricCell metric={item.metric} format={item.format} reason={item.reason} />
           </dd>
         </div>

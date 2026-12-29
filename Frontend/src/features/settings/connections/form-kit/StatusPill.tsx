@@ -21,7 +21,7 @@ export function StatusPill({ tone, children, className }: StatusPillProps) {
     <span
       data-tone={tone}
       className={cn(
-        "inline-flex h-[22px] items-center rounded-badge px-2 text-label whitespace-nowrap",
+        "inline-flex h-6 items-center rounded-badge px-2 text-label whitespace-nowrap",
         TONE_STYLES[tone],
         className,
       )}

@@ -59,7 +59,11 @@ export class RolesController {
     summary: "Delete a Role that no User holds (step-up)",
     params: { id: { format: "uuid" } },
   })
-  remove(@Param("id") id: string, @Audit() audit: AuditRecorder): Promise<void> {
-    return this.roles.remove(id, audit);
+  remove(
+    @Param("id") id: string,
+    @CurrentAccess() access: AccessContext,
+    @Audit() audit: AuditRecorder,
+  ): Promise<void> {
+    return this.roles.remove(id, access, audit);
   }
 }

@@ -110,7 +110,7 @@ export class MemoryUserRepository implements UserRepository {
       displayName: user.displayName,
       avatar: user.avatar,
       roleCode: user.roleCode,
-      superAdmin: false,
+      roleLevel: "member",
       permissions: user.permissions,
       allApps: true,
       appIds: [],

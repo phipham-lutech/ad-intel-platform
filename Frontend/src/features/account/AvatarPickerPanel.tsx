@@ -10,7 +10,7 @@ import { translateError } from "../auth/errors";
 
 import { AVATAR_THEMES, avatarIdsOf, avatarUrl, themeOf } from "./avatars";
 import { ProfileBlock } from "./ProfileCard";
-import { initialsOf } from "./UserAvatar";
+import { UserAvatar } from "./UserAvatar";
 
 import type { Schemas } from "../../api/client";
 import type { AvatarTheme } from "./avatars";
@@ -82,12 +82,7 @@ export function AvatarPickerPanel({ user }: { user: Schemas["CurrentUser"] }) {
       <div className="flex items-center gap-3 pb-2">
         <div className="w-14 shrink-0">
           <Choice label={t("avatar.useInitials")} selected={usesInitials} {...choiceFor(null)}>
-            <span
-              aria-hidden="true"
-              className="flex size-full items-center justify-center rounded-full bg-primary-soft text-body font-semibold text-primary-soft-fg"
-            >
-              {initialsOf(user.display_name, user.email)}
-            </span>
+            <UserAvatar name={user.display_name} email={user.email} size="md" />
           </Choice>
         </div>
         <div className="min-w-0">

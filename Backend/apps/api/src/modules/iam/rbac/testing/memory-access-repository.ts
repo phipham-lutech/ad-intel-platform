@@ -1,9 +1,9 @@
-import { DEFAULT_ROLES } from "@adintel/shared";
+import { TEST_ROLES } from "./test-roles";
 
 import type { AccessRecord, AccessRepository } from "../access.repository";
+import type { RoleLevel } from "@adintel/shared";
 
 export interface MemoryAccessUser {
-  superAdmin?: boolean;
   roleCode: string;
   grants?: string[];
   revokes?: string[];
@@ -15,7 +15,8 @@ export interface MemoryAccessUser {
 }
 
 export class MemoryAccessRepository implements AccessRepository {
-  readonly roles = new Map<string, string[]>(DEFAULT_ROLES.map((role) => [role.code, [...role.permissions]]));
+  readonly roles = new Map<string, string[]>(TEST_ROLES.map((role) => [role.code, [...role.permissions]]));
+  readonly levels = new Map<string, RoleLevel>(TEST_ROLES.map((role) => [role.code, role.level]));
   readonly users = new Map<string, MemoryAccessUser>();
   loads = 0;
 
@@ -28,7 +29,7 @@ export class MemoryAccessRepository implements AccessRepository {
     const user = this.users.get(userId);
     if (user === undefined || user.status === "disabled") return Promise.resolve(null);
     return Promise.resolve({
-      superAdmin: user.superAdmin ?? false,
+      level: this.levels.get(user.roleCode) ?? "member",
       rolePermissions: [...(this.roles.get(user.roleCode) ?? [])],
       grants: [...(user.grants ?? [])],
       revokes: [...(user.revokes ?? [])],

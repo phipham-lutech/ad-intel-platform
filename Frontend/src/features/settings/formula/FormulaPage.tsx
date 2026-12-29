@@ -81,11 +81,14 @@ export function FormulaPage() {
       {
         id: "scope",
         header: t("versions.columns.scope"),
+        grow: true,
         cell: (row) => (
-          <span className="flex flex-col items-start gap-0.5">
-            <span className="font-medium">{scopeLabel(row)}</span>
+          <span className="flex min-w-0 flex-col items-start gap-0.5 py-2">
+            <span title={scopeLabel(row)} className="max-w-full truncate font-semibold">
+              {scopeLabel(row)}
+            </span>
             {row.created_by === null ? (
-              <span className="text-caption text-foreground-muted">{t("versions.systemPreset")}</span>
+              <span className="text-label font-normal text-foreground-muted">{t("versions.systemPreset")}</span>
             ) : null}
           </span>
         ),
@@ -94,9 +97,9 @@ export function FormulaPage() {
         id: "status",
         header: t("versions.columns.status"),
         cell: (row) => (
-          <span className="flex flex-col items-start gap-0.5">
+          <span className="flex flex-col items-start gap-1 py-2">
             <StatusPill tone={STATUS_TONE[row.status]}>{t(`versions.status.${row.status}`)}</StatusPill>
-            <span className="text-caption text-foreground-muted">
+            <span className="text-label font-normal text-foreground-muted">
               {formatDateTime(row.activated_at) ?? t("versions.notActivated")}
             </span>
           </span>
@@ -108,7 +111,7 @@ export function FormulaPage() {
         cell: (row) => {
           const entries = Object.entries(row.weights).map(([key, value]) => `${key} ${value}`);
           return (
-            <span className="flex flex-col font-mono text-caption leading-snug">
+            <span className="flex flex-col text-label font-normal tabular-nums">
               <span>{entries.slice(0, 3).join(" · ")}</span>
               <span>{entries.slice(3).join(" · ")}</span>
             </span>
@@ -118,12 +121,15 @@ export function FormulaPage() {
       {
         id: "gates",
         header: t("versions.columns.gates"),
-        cell: (row) =>
-          t("versions.gatesSummary", {
-            days: row.thresholds.winner_min_days_android,
-            spend: row.thresholds.winner_min_spend_usd,
-            installs: row.thresholds.winner_min_installs,
-          }),
+        cell: (row) => (
+          <span className="block w-28 whitespace-normal tabular-nums">
+            {t("versions.gatesSummary", {
+              days: row.thresholds.winner_min_days_android,
+              spend: row.thresholds.winner_min_spend_usd,
+              installs: row.thresholds.winner_min_installs,
+            })}
+          </span>
+        ),
       },
       ...(allowed
         ? [
@@ -136,6 +142,7 @@ export function FormulaPage() {
                   {row.status === "draft" ? (
                     <Button
                       variant="secondary"
+                      size="sm"
                       aria-label={t("versions.activateFor", { scope: scopeLabel(row) })}
                       onClick={() => {
                         setToActivate(row);
@@ -146,6 +153,7 @@ export function FormulaPage() {
                   ) : null}
                   <Button
                     variant="ghost"
+                    size="sm"
                     aria-label={t("versions.duplicateFor", { scope: scopeLabel(row) })}
                     onClick={() => {
                       setDrawer({ base: row });
@@ -178,10 +186,10 @@ export function FormulaPage() {
   };
 
   return (
-    <SettingsFrame title={t("title")} readOnlyNote={readOnly}>
+    <SettingsFrame section="formula" readOnlyNote={readOnly}>
       <Panel
         title={t("versions.title")}
-        bodyClassName="p-0"
+        headingLevel={3}
         actions={
           allowed ? (
             <Button
@@ -205,9 +213,7 @@ export function FormulaPage() {
           onRetry={() => void versions.refetch()}
           emptyState={<EmptyState title={t("versions.empty")} description={t("versions.emptyHint")} />}
         />
-        <p className="border-t border-border px-4 py-2.5 text-label font-normal text-foreground-muted">
-          {t("versions.immutable")}
-        </p>
+        <p className="pt-3 text-label font-normal text-foreground-muted">{t("versions.immutable")}</p>
       </Panel>
       {drawer ? (
         <FormulaDrawer

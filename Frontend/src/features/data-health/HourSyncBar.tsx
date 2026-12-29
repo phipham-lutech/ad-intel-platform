@@ -51,7 +51,7 @@ export function HourSyncBar({ selection, waitsOf }: HourSyncBarProps) {
   if (count > 0) status = t("hourSync.picked", { count });
 
   return (
-    <div className="sticky bottom-0 z-[2] -mx-4 mt-3 -mb-3 flex flex-wrap items-center gap-2 rounded-b-panel border-t border-border bg-surface px-4 py-2">
+    <div className="sticky bottom-0 z-[2] mt-3 flex flex-wrap items-center gap-2 border-t border-border bg-surface py-2.5">
       <p role="status" className="mr-auto text-table text-foreground-muted">
         {status}
       </p>

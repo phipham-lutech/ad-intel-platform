@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { cn } from "../../components/cn";
 import { DataTable } from "../../components/DataTable";
 import { EmptyState } from "../../components/EmptyState";
+import { ErrorState } from "../../components/ErrorState";
 import { Panel } from "../../components/Panel";
 
 import {
@@ -53,11 +54,11 @@ function Summary({ rows }: { rows: readonly FreshnessRow[] }) {
     },
   ];
   return (
-    <dl className="grid gap-x-6 gap-y-2 text-table sm:grid-cols-2">
+    <dl className="flex flex-wrap gap-x-5 gap-y-2 text-table">
       {items.map((item) => (
-        <div key={item.label} className="min-w-0">
-          <dt className="text-label font-normal text-foreground-muted">{item.label}</dt>
-          <dd className="tabular-nums truncate font-medium" title={item.value}>
+        <div key={item.label} className="flex min-w-0 items-baseline gap-2">
+          <dt className="text-foreground-muted">{item.label}</dt>
+          <dd className="truncate font-semibold tabular-nums" title={item.value}>
             {item.value}
           </dd>
         </div>
@@ -155,10 +156,7 @@ export function FreshnessPanel({ rows, status, onRetry }: FreshnessPanelProps) {
   if (status === "error") {
     return (
       <Panel title={title}>
-        <p className="text-table text-destructive">{t("errorTitle")}</p>
-        <button type="button" onClick={onRetry} className="mt-2 text-table underline">
-          {t("freshness.retry")}
-        </button>
+        <ErrorState title={t("errorTitle")} onRetry={onRetry} />
       </Panel>
     );
   }
@@ -172,13 +170,13 @@ export function FreshnessPanel({ rows, status, onRetry }: FreshnessPanelProps) {
   }
 
   return (
-    <Panel title={title} bodyClassName="flex flex-col gap-4 p-0">
+    <Panel title={title} bodyClassName="flex flex-col gap-4">
       {rows === null ? (
-        <div className="px-4 pt-4 text-table text-foreground-muted">{t("freshness.loading")}</div>
+        <p role="status" className="text-table text-foreground-muted">
+          {t("freshness.loading")}
+        </p>
       ) : (
-        <div className="px-4 pt-4">
-          <Summary rows={rows} />
-        </div>
+        <Summary rows={rows} />
       )}
       <DataTable
         caption={t("freshness.caption")}

@@ -21,15 +21,10 @@ export function Brand({ markOnly = false, inverted = false, className }: BrandPr
         <BrandMark size={30} />
       )}
       <span className={cn("flex min-w-0 flex-col leading-none", markOnly && "sr-only")}>
-        <span className={cn("truncate text-[17px] font-extrabold tracking-tight", inverted && "text-white")}>
+        <span className={cn("truncate text-[17px] leading-5 font-extrabold tracking-tight", inverted && "text-white")}>
           {t("brand.company")}
         </span>
-        <span
-          className={cn(
-            "mt-1 truncate text-caption font-semibold tracking-wide uppercase",
-            inverted ? "text-white/70" : "text-foreground-muted",
-          )}
-        >
+        <span className={cn("truncate text-label font-normal", inverted ? "text-white/80" : "text-foreground-muted")}>
           {t("brand.product")}
         </span>
       </span>

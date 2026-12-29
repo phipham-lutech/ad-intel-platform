@@ -9,6 +9,7 @@ export const PERMISSION_CATALOG = {
   fx: ["view", "override"],
   users: ["view", "create", "update", "delete"],
   roles: ["view", "create", "update", "delete"],
+  teams: ["view", "manage"],
   security: ["manage"],
   audit: ["view"],
   export_keys: ["manage"],
@@ -38,6 +39,7 @@ export const SENSITIVE_PERMISSIONS: ReadonlySet<PermissionKey> = new Set<Permiss
   "roles.create",
   "roles.update",
   "roles.delete",
+  "teams.manage",
   "security.manage",
   "export_keys.manage",
 ]);

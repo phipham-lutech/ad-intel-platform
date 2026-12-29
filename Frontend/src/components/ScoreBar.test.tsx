@@ -15,9 +15,14 @@ describe("ScoreBar", () => {
     expect(meter).toHaveAttribute("aria-valuemax", "100");
   });
 
-  it("fills the bar proportionally", () => {
-    renderWithI18n(<ScoreBar score={37} />);
-    expect(screen.getByTestId("score-fill")).toHaveStyle({ width: "37%" });
+  it.each([
+    [0, 0],
+    [20, 1],
+    [37, 2],
+    [100, 5],
+  ])("fills one step for every 20 points started: %i", (score, steps) => {
+    renderWithI18n(<ScoreBar score={score} />);
+    expect(screen.getByRole("meter").querySelectorAll('[data-step="on"]')).toHaveLength(steps);
   });
 
   it("clamps out-of-range scores", () => {

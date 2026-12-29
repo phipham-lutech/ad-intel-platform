@@ -81,7 +81,7 @@ function CreateUserForm({ roles, catalog, onClose }: FormProps) {
       onSubmit={(event) => {
         void submit(event);
       }}
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-7"
     >
       <Panel title={t("users.create.account")} headingLevel={3}>
         <div className="grid items-start gap-3.5 md:grid-cols-2">

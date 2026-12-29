@@ -39,7 +39,7 @@ export function CreativeName({ row }: { row: CreativeRow }) {
     <div className="flex min-w-0 items-center gap-2.5">
       <CreativeThumb src={row.thumbnail_url} size="row" />
       <div className="min-w-0">
-        <div className="max-w-[220px] truncate font-medium" title={row.display_name}>
+        <div className="truncate font-medium" title={row.display_name}>
           {row.display_name}
         </div>
         <div className="text-caption text-foreground-muted">{t(`kind.${row.kind}`)}</div>
@@ -50,7 +50,7 @@ export function CreativeName({ row }: { row: CreativeRow }) {
 
 export function PlatformList({ platforms }: { platforms: readonly string[] }) {
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
       {platforms.map((platform) => (
         <PlatformTag key={platform} platform={platform} />
       ))}
@@ -83,6 +83,8 @@ export const useCreativeColumns = (showHookRate: boolean): DataTableColumn<Creat
       id: "creative",
       header: t("columns.creative"),
       sticky: true,
+      grow: true,
+      growMinWidth: 260,
       sortable: true,
       cell: (row) => <CreativeName row={row} />,
     },

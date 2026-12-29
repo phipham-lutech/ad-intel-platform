@@ -13,14 +13,14 @@ const groups: NavGroup[] = [
     key: "analyze",
     label: "Phân tích",
     items: [
-      { key: "overview", label: "Tổng quan", to: "/", icon: LayoutDashboard, tone: "violet" },
-      { key: "health", label: "Sức khỏe dữ liệu", to: "/health", icon: Activity, tone: "emerald", badge: 6 },
+      { key: "overview", label: "Tổng quan", to: "/", icon: LayoutDashboard },
+      { key: "health", label: "Sức khỏe dữ liệu", to: "/health", icon: Activity, badge: 6 },
     ],
   },
   {
     key: "system",
     label: "Hệ thống",
-    items: [{ key: "settings", label: "Cài đặt", to: "/settings", icon: Settings, tone: "slate" }],
+    items: [{ key: "settings", label: "Cài đặt", to: "/settings", icon: Settings }],
   },
 ];
 
@@ -29,9 +29,7 @@ const renderShell = (props: Partial<React.ComponentProps<typeof AppShell>> = {})
     <AppShell
       navGroups={groups}
       activeKey="overview"
-      filters={<div data-testid="filters">filters</div>}
-      headerRight={<span data-testid="header-right">right</span>}
-      account={<span data-testid="account">account</span>}
+      footer={(collapsed) => <span data-testid="account">{collapsed ? "short" : "full"}</span>}
       {...props}
     >
       <h1>Trang</h1>
@@ -45,12 +43,13 @@ afterEach(() => {
 });
 
 describe("AppShell landmarks", () => {
-  it("renders navigation, banner and main landmarks around the page", () => {
+  it("puts the account in the sidebar and leaves wide screens without a header bar", () => {
+    restoreViewport = mockViewport(1440);
     renderShell();
     expect(screen.getAllByRole("navigation", { name: "Điều hướng chính" }).length).toBeGreaterThan(0);
-    expect(screen.getByRole("banner")).toContainElement(screen.getByTestId("filters"));
-    expect(screen.getByRole("banner")).toContainElement(screen.getByTestId("header-right"));
-    expect(screen.getByRole("banner")).toContainElement(screen.getByTestId("account"));
+    expect(screen.getByTestId("sidebar")).toContainElement(screen.getByTestId("account"));
+    expect(screen.getByTestId("account")).toHaveTextContent("full");
+    expect(screen.queryByRole("banner")).not.toBeInTheDocument();
     expect(screen.getByRole("main")).toContainElement(screen.getByRole("heading", { name: "Trang" }));
   });
 

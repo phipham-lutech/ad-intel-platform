@@ -2,48 +2,59 @@ import { PERMISSION_KEYS } from "./catalog";
 import { DEFAULT_ROLES, defaultRolePermissions } from "./default-roles";
 
 describe("default roles", () => {
-  it("defines viewer, operator and admin", () => {
-    expect(DEFAULT_ROLES.map((role) => role.code)).toEqual(["viewer", "operator", "admin"]);
-  });
-
-  it("gives viewer read access to dashboard, Campaign, Creative and Insight only", () => {
-    expect(defaultRolePermissions("viewer")).toEqual([
-      "overview.view",
-      "campaigns.view",
-      "creatives.view",
-      "insights.view",
+  it("defines the four Roles with their level", () => {
+    expect(DEFAULT_ROLES.map((role) => [role.code, role.level])).toEqual([
+      ["system_admin", "system"],
+      ["branch_admin", "branch"],
+      ["leader", "leader"],
+      ["operator", "member"],
     ]);
   });
 
-  it("gives operator the viewer set plus the operator actions of spec section 5", () => {
-    const operator = defaultRolePermissions("operator");
-    for (const key of defaultRolePermissions("viewer")) expect(operator).toContain(key);
-    expect(operator).toEqual(
-      expect.arrayContaining([
-        "insights.review",
-        "creatives.merge_split",
-        "creatives.edit_attributes",
-        "data_health.view",
-        "data_health.release_hold",
-        "data_health.run_backfill",
-        "campaigns.request_recommendation",
-        "creatives.request_recommendation",
-      ]),
-    );
-    for (const key of [
-      "connections.manage",
-      "formulas.manage",
-      "fx.override",
-      "users.update",
-      "roles.update",
-      "security.manage",
-    ]) {
-      expect(operator).not.toContain(key);
-    }
+  it("stores no permissions for System Admin, whose level gives the whole catalog", () => {
+    expect(defaultRolePermissions("system_admin")).toEqual([]);
   });
 
-  it("gives admin every permission of the catalog", () => {
-    expect(defaultRolePermissions("admin")).toEqual([...PERMISSION_KEYS]);
+  it("gives Branch Admin everything except Data Health, audit, API keys and security", () => {
+    const branch = defaultRolePermissions("branch_admin");
+    expect(PERMISSION_KEYS.filter((key) => !branch.includes(key))).toEqual([
+      "data_health.view",
+      "data_health.release_hold",
+      "data_health.run_backfill",
+      "security.manage",
+      "audit.view",
+      "export_keys.manage",
+    ]);
+  });
+
+  it("gives Leader the Operator set plus what managing a Team needs", () => {
+    const operator = defaultRolePermissions("operator");
+    expect(defaultRolePermissions("leader").filter((key) => !operator.includes(key))).toEqual([
+      "users.view",
+      "users.update",
+      "teams.view",
+    ]);
+  });
+
+  it("gives Operator the daily work and nothing administrative", () => {
+    expect(defaultRolePermissions("operator")).toEqual([
+      "overview.view",
+      "campaigns.view",
+      "campaigns.request_recommendation",
+      "creatives.view",
+      "creatives.edit_attributes",
+      "creatives.merge_split",
+      "creatives.request_recommendation",
+      "insights.view",
+      "insights.review",
+    ]);
+  });
+
+  // A Role can only be assigned by someone who holds everything in it.
+  it("lets each level delegate the Roles below it", () => {
+    const [, branch, leader, operator] = DEFAULT_ROLES.map((role) => role.permissions);
+    expect(branch).toEqual(expect.arrayContaining([...(leader ?? [])]));
+    expect(leader).toEqual(expect.arrayContaining([...(operator ?? [])]));
   });
 
   it("lists permissions in catalog order without duplicates", () => {

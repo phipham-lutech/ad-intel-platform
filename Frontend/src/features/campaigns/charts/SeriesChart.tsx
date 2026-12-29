@@ -2,8 +2,8 @@ import { useId, useState } from "react";
 
 import { annotationsOf } from "./annotations";
 import { ChartTooltip } from "./ChartTooltip";
-import { areaPath, barPath, gapsOf, runsOf, smoothPath } from "./curve";
-import { niceDomain } from "./scale";
+import { areaPath, barPath, blocksPath, gapsOf, runsOf, smoothPath } from "./curve";
+import { blockSize, niceDomain } from "./scale";
 import { useElementWidth } from "./useElementWidth";
 
 import type { TooltipRow } from "./ChartTooltip";
@@ -37,6 +37,9 @@ export interface ChartPane {
   format: (value: number) => string;
   label?: string | undefined;
   weight?: number | undefined;
+  // Draws the bars of the pane as stacks of equal blocks; gives the text that says what one block is worth.
+  blocks?: ((size: string) => string) | undefined;
+  // Named on the title line of the pane, clear of the data, so a pane with references needs a label.
   references?: readonly ChartReference[] | undefined;
 }
 
@@ -49,6 +52,7 @@ interface SeriesChartProps {
   pendingText: string;
   height?: number | undefined;
   shades?: readonly ChartShade[] | undefined;
+  shadeLabel?: string | undefined;
   extraTooltipRows?: ((index: number) => readonly TooltipRow[]) | undefined;
 }
 
@@ -58,16 +62,18 @@ interface PaneLayout {
   height: number;
   domain: AxisDomain;
   y: (value: number) => number;
+  block: number | null;
 }
 
 const FALLBACK_WIDTH = 640;
 const PAD = { left: 52, right: 16, top: 14, labelledTop: 26, bottom: 24 };
-const PANE_GAP = 30;
+const PANE_GAP = 38;
 const MAX_BAR_WIDTH = 20;
 const BAR_RADIUS = 3;
 const DOT_MIN_BAND = 14;
 const LABEL_SLOT = 44;
 const EDGE = 28;
+const SHADE_LABEL_WIDTH = 72;
 
 const TICK = { fontSize: 11, fill: "var(--foreground-muted)" } as const;
 const VALUE_TEXT = {
@@ -107,6 +113,7 @@ const layoutPanes = (panes: readonly ChartPane[], series: readonly ChartSeries[]
       height: paneHeight,
       domain,
       y: (value) => paneTop + paneHeight * (1 - (value - domain.min) / span),
+      block: config.blocks === undefined ? null : blockSize(domain, paneHeight),
     };
   });
 };
@@ -131,6 +138,7 @@ export function SeriesChart({
   pendingText,
   height = 260,
   shades = [],
+  shadeLabel,
   extraTooltipRows,
 }: SeriesChartProps) {
   const [ref, measured] = useElementWidth();
@@ -214,17 +222,25 @@ export function SeriesChart({
             y={plotTop}
             width={(shade.to - shade.from + 1) * band}
             height={plotBottom - plotTop}
+            rx={8}
             fill="var(--surface-muted)"
-            stroke="var(--foreground-subtle)"
-            strokeDasharray="4 3"
-            strokeWidth={1}
           />
         ))}
         {layouts.map((pane, paneIndex) => (
           <g key={`axis-${String(paneIndex)}`}>
             {pane.config.label === undefined ? null : (
-              <text x={PAD.left} y={pane.top - 10} fontSize={11} fontWeight={600} fill="var(--foreground)">
+              <text x={0} y={pane.top - 11} fontSize={12} fontWeight={600} fill="var(--foreground)">
                 {pane.config.label}
+                {pane.block === null || pane.config.blocks === undefined ? null : (
+                  <tspan dx={8} fontWeight={400} fill="var(--foreground-muted)">
+                    {pane.config.blocks(pane.config.format(pane.block))}
+                  </tspan>
+                )}
+                {(pane.config.references ?? []).map((reference) => (
+                  <tspan key={reference.label} dx={8} fontWeight={400} fill="var(--foreground-muted)">
+                    {`${reference.label} ${pane.config.format(reference.value)}`}
+                  </tspan>
+                ))}
               </text>
             )}
             {pane.domain.ticks.map((tick) => (
@@ -260,11 +276,16 @@ export function SeriesChart({
                 if (value === null) return null;
                 const offset = (seriesIndex - (bars.length - 1) / 2) * barWidth;
                 const negative = value < 0 && item.negativeColor !== undefined;
+                const left = x(index) + offset - barWidth / 2;
+                const d =
+                  pane.block === null
+                    ? barPath(left, barWidth, pane.y(value), zero, BAR_RADIUS)
+                    : blocksPath(left, barWidth, value, pane.block, pane.y);
                 return (
                   <path
                     key={categories[index] ?? index}
                     data-testid={`bar-${item.key}`}
-                    d={barPath(x(index) + offset - barWidth / 2, barWidth, pane.y(value), zero, BAR_RADIUS)}
+                    d={d}
                     fill={negative ? item.negativeColor : item.color}
                     opacity={active === null || active === index ? 1 : 0.45}
                     className="motion-safe:transition-opacity"
@@ -278,30 +299,34 @@ export function SeriesChart({
           (pane.config.references ?? []).map((reference) => {
             const y = pane.y(reference.value);
             return (
-              <g key={`ref-${String(paneIndex)}-${reference.label}`}>
-                <line
-                  x1={PAD.left}
-                  x2={plotRight}
-                  y1={y}
-                  y2={y}
-                  stroke="var(--foreground-muted)"
-                  strokeDasharray="6 4"
-                  strokeWidth={1.5}
-                />
-                <text
-                  x={plotRight - 6}
-                  y={y - 6}
-                  textAnchor="end"
-                  {...VALUE_TEXT}
-                  fontWeight={500}
-                  fill="var(--foreground-muted)"
-                >
-                  {`${reference.label} ${pane.config.format(reference.value)}`}
-                </text>
-              </g>
+              <line
+                key={`ref-${String(paneIndex)}-${reference.label}`}
+                x1={PAD.left}
+                x2={plotRight}
+                y1={y}
+                y2={y}
+                stroke="var(--foreground-muted)"
+                strokeDasharray="6 4"
+                strokeWidth={1.5}
+              />
             );
           }),
         )}
+        {shadeLabel === undefined
+          ? null
+          : shades
+              .filter((shade) => (shade.to - shade.from + 1) * band >= SHADE_LABEL_WIDTH)
+              .map((shade) => (
+                <text
+                  key={`shade-label-${String(shade.from)}`}
+                  x={PAD.left + ((shade.from + shade.to + 1) / 2) * band}
+                  y={plotTop + (layouts[0]?.height ?? 0) / 2}
+                  textAnchor="middle"
+                  {...TICK}
+                >
+                  {shadeLabel}
+                </text>
+              ))}
         {active === null ? null : (
           <line x1={x(active)} x2={x(active)} y1={plotTop} y2={plotBottom} stroke="var(--foreground-subtle)" />
         )}

@@ -19,8 +19,9 @@ export async function seedDefaultRoles(db: Queryable): Promise<boolean> {
   if (marker.rows.length > 0) return false;
   for (const role of DEFAULT_ROLES) {
     await db.query(
-      `INSERT INTO roles (code, name, description, is_system) VALUES ($1, $2, $3, true) ON CONFLICT (code) DO NOTHING`,
-      [role.code, role.name, role.description],
+      `INSERT INTO roles (code, name, description, is_system, level) VALUES ($1, $2, $3, true, $4)
+       ON CONFLICT (code) DO NOTHING`,
+      [role.code, role.name, role.description, role.level],
     );
     await db.query(
       `INSERT INTO role_permissions (role_id, permission)
@@ -51,8 +52,8 @@ export async function ensureDefaultRoles(pool: Pool): Promise<boolean> {
   }
 }
 
-// The first admin is created by the provisioning CLI with an empty admin role. This gives viewer, operator and admin
-// their permissions the first time the API starts, so that admin is not locked out by deny-by-default.
+// The provisioning CLI creates only System Admin, for the first User. This adds the other default Roles and their
+// permissions the first time the API starts.
 @Injectable()
 export class DefaultRolesSeeder implements OnModuleInit {
   private readonly logger = new Logger(DefaultRolesSeeder.name);
@@ -60,6 +61,7 @@ export class DefaultRolesSeeder implements OnModuleInit {
   constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
 
   async onModuleInit(): Promise<void> {
-    if (await ensureDefaultRoles(this.pool)) this.logger.log("seeded the default roles viewer, operator and admin");
+    if (await ensureDefaultRoles(this.pool))
+      this.logger.log(`seeded the default roles ${DEFAULT_ROLES.map((role) => role.name).join(", ")}`);
   }
 }

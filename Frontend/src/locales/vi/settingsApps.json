@@ -13,11 +13,11 @@
       "adAccounts": "Ad account",
       "campaigns": "Campaign",
       "monetization": "Monetization",
-      "cohortAge": "Cohort chính",
       "adjust": "Adjust app token",
       "status": "Trạng thái",
       "actions": "Thao tác"
     },
+    "cohortAge": "Cohort chính {{age}}",
     "noToken": "Chưa khớp",
     "noTokenHint": "Hệ thống tự khớp mỗi giờ theo Store ID và OS từ danh sách app trên Adjust. Chưa khớp nghĩa là Adjust chưa có app này, hoặc có nhiều app cùng Store ID.",
     "autoToken": "Tự khớp",
@@ -63,7 +63,6 @@
     "monetizationUnsetHint": "App này được tự thêm từ Campaign. Chọn Monetization đúng để bắt đầu Evaluation."
   },
   "adjust": {
-    "title": "Adjust app token",
     "dialogTitle": "Adjust app token của {{name}}",
     "dialogDescription": "Token được tự khớp theo Store ID và OS từ Adjust. Chỉ đặt tay khi App không khớp hoặc khớp sai; token đặt tay không bị ghi đè.",
     "token": "Adjust app token",

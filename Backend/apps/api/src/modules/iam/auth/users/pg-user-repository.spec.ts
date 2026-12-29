@@ -12,6 +12,7 @@ const suite = url ? describe : describe.skip;
 if (!url) console.warn("TEST_DATABASE_URL not set: PgUserRepository integration tests are skipped");
 
 const PREFIX = "iam001-repo-";
+const ROLE = "iam001_repo_role";
 const T0 = new Date("2026-12-14T08:00:00.000Z");
 const minutes = (count: number): Date => new Date(T0.getTime() + count * 60_000);
 
@@ -47,10 +48,7 @@ suite("PgUserRepository and admin provisioning against Postgres", () => {
       [`${PREFIX}%`],
     );
     await pool.query("DELETE FROM users WHERE email LIKE $1", [`${PREFIX}%`]);
-    await pool.query(
-      "DELETE FROM role_permissions WHERE permission IN ('overview.view', 'users.update')" +
-        " AND role_id IN (SELECT id FROM roles WHERE code = 'admin')",
-    );
+    await pool.query("DELETE FROM roles WHERE code = $1", [ROLE]);
     await setSetting("max_failed_logins", 5);
     await setSetting("lockout_minutes", 15);
   }
@@ -73,13 +71,14 @@ suite("PgUserRepository and admin provisioning against Postgres", () => {
     await setSetting("lockout_minutes", 15);
   });
 
-  it("creates the first admin with a lower-cased email, scrypt hash and the admin role", async () => {
+  it("creates the first admin with a lower-cased email, scrypt hash and the System Admin role", async () => {
     const credentials = await repo.findCredentialsByEmail(`${PREFIX}admin@lutech.vn`);
     expect(credentials).toMatchObject({ id: userId, status: "active", lockedUntil: null, totpEnabled: false });
     expect(credentials?.passwordHash).toMatch(/^scrypt\$1024\$8\$1\$/);
     const profile = await repo.loadProfile(userId);
     expect(profile).toMatchObject({
-      roleCode: "admin",
+      roleCode: "system_admin",
+      roleLevel: "system",
       allApps: true,
       displayName: "Repo Admin",
       twoFactorRequired: false,
@@ -179,9 +178,13 @@ suite("PgUserRepository and admin provisioning against Postgres", () => {
   });
 
   it("computes permissions as role union grants minus revokes", async () => {
-    const role = await pool.query<{ id: string }>("SELECT id FROM roles WHERE code = 'admin'");
+    const role = await pool.query<{ id: string }>(
+      "INSERT INTO roles (code, name, level) VALUES ($1, 'Repo role', 'branch') RETURNING id",
+      [ROLE],
+    );
     const roleId = role.rows[0]?.id;
-    await pool.query("UPDATE users SET is_super_admin = false WHERE id = $1", [userId]);
+    const before = await pool.query<{ role_id: string }>("SELECT role_id FROM users WHERE id = $1", [userId]);
+    await pool.query("UPDATE users SET role_id = $2 WHERE id = $1", [userId, roleId]);
     await pool.query(
       "INSERT INTO role_permissions (role_id, permission) VALUES ($1, 'overview.view'), ($1, 'users.update')",
       [roleId],
@@ -191,20 +194,22 @@ suite("PgUserRepository and admin provisioning against Postgres", () => {
         " VALUES ($1, 'formulas.manage', 'grant'), ($1, 'users.update', 'revoke')",
       [userId],
     );
-    expect((await repo.loadProfile(userId))?.permissions).toEqual(["overview.view", "formulas.manage"]);
+    expect(await repo.loadProfile(userId)).toMatchObject({
+      roleLevel: "branch",
+      permissions: ["overview.view", "formulas.manage"],
+    });
+    await pool.query("UPDATE users SET role_id = $2 WHERE id = $1", [userId, before.rows[0]?.role_id]);
   });
 
-  it("gives a Super Admin every permission and every App, whatever the overrides say", async () => {
-    await pool.query("UPDATE users SET is_super_admin = true, all_apps = false WHERE id = $1", [userId]);
+  it("gives a System Admin every permission and every App, whatever the overrides say", async () => {
+    await pool.query("UPDATE users SET all_apps = false WHERE id = $1", [userId]);
     const profile = await repo.loadProfile(userId);
-    expect(profile).toMatchObject({ superAdmin: true, allApps: true });
+    expect(profile).toMatchObject({ roleLevel: "system", allApps: true });
     expect(profile?.permissions).toEqual([...PERMISSION_KEYS]);
   });
 
   it("does not find a deleted user by email or id", async () => {
-    await pool.query("UPDATE users SET is_super_admin = false, status = 'disabled', deleted_at = now() WHERE id = $1", [
-      userId,
-    ]);
+    await pool.query("UPDATE users SET status = 'disabled', deleted_at = now() WHERE id = $1", [userId]);
     expect(await repo.findCredentialsById(userId)).toBeNull();
     expect(await repo.loadProfile(userId)).toBeNull();
     await pool.query("UPDATE users SET status = 'active', deleted_at = NULL WHERE id = $1", [userId]);

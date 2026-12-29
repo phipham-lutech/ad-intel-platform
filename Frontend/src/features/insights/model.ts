@@ -100,6 +100,16 @@ export const insightSubject = (insight: Insight): InsightSubject | null => {
   return { attribute, value, lift: readText(insight.params["lift"]) ?? "" };
 };
 
+// The row that carries the statement's own attribute and value; any other evidence row would show a different Lift.
+export const evidenceOf = (insight: Insight, rows: readonly LiftRow[]): LiftRow | null => {
+  const subject = insightSubject(insight);
+  if (subject === null) return null;
+  const wanted = new Set(insight.evidence_lift_ids);
+  return (
+    rows.find((row) => wanted.has(row.id) && row.attribute === subject.attribute && row.value === subject.value) ?? null
+  );
+};
+
 const sortValue = (row: LiftRow, key: LiftSortKey): string | number => {
   switch (key) {
     case "attribute":

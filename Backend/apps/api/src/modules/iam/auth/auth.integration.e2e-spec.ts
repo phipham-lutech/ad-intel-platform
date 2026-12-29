@@ -83,7 +83,7 @@ suite("auth against real Postgres and Redis", () => {
 
     const me = await send("GET", "/auth/me", { cookie: cookieHeader });
     expect(me.statusCode).toBe(200);
-    expect(me.json()).toMatchObject({ user: { email: EMAIL, roles: ["admin"] }, csrf_token: csrf });
+    expect(me.json()).toMatchObject({ user: { email: EMAIL, roles: ["system_admin"] }, csrf_token: csrf });
 
     expect((await send("POST", "/auth/logout", { cookie: cookieHeader })).statusCode).toBe(403);
     expect((await send("POST", "/auth/logout", { cookie: cookieHeader, "x-csrf-token": csrf })).statusCode).toBe(204);

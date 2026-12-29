@@ -13,7 +13,7 @@ import { useToast } from "../../../components/Toast";
 import { useDebounced } from "../access/useDebounced";
 
 import { useAdAccounts, useTrackAdAccount, useTrackAllAdAccounts } from "./api";
-import { formatDateTime, StatusPill, tableStatus } from "./form-kit";
+import { formatDateTime, StatusPill, Switch, tableStatus } from "./form-kit";
 
 import type { Schemas } from "../../../api/client";
 import type { DataTableColumn } from "../../../components/DataTable";
@@ -60,14 +60,11 @@ function TrackSwitch({ row, canManage }: { row: Schemas["AdAccount"]; canManage:
   const { toast } = useToast();
   const track = useTrackAdAccount();
   return (
-    <input
-      type="checkbox"
-      role="switch"
-      aria-label={t("adAccounts.toggle", { name: row.name })}
+    <Switch
+      label={t("adAccounts.toggle", { name: row.name })}
       checked={row.is_tracked}
       disabled={!canManage || track.isPending}
-      onChange={(event) => {
-        const isTracked = event.target.checked;
+      onChange={(isTracked) => {
         // Not mutate's callbacks: under a tracked filter the refetch drops this row, and they die with it.
         void track.mutateAsync({ id: row.id, isTracked }).then(
           () => {
@@ -78,7 +75,6 @@ function TrackSwitch({ row, canManage }: { row: Schemas["AdAccount"]; canManage:
           },
         );
       }}
-      className="size-[15px] cursor-pointer accent-primary disabled:cursor-not-allowed"
     />
   );
 }
@@ -109,10 +105,13 @@ export function AdAccountsPanel({ canManage }: { canManage: boolean }) {
       {
         id: "name",
         header: t("adAccounts.columns.name"),
+        grow: true,
         cell: (row) => (
-          <span className="flex flex-col leading-tight">
-            <span className="font-medium">{row.name}</span>
-            <span className="font-mono text-caption text-foreground-muted">{row.external_id}</span>
+          <span className="flex min-w-0 flex-col">
+            <span title={row.name} className="truncate font-semibold">
+              {row.name}
+            </span>
+            <span className="truncate font-mono text-label font-normal text-foreground-muted">{row.external_id}</span>
           </span>
         ),
       },
@@ -175,19 +174,19 @@ export function AdAccountsPanel({ canManage }: { canManage: boolean }) {
   return (
     <Panel
       title={t("adAccounts.title")}
-      bodyClassName="p-0"
+      headingLevel={3}
       actions={
         <span aria-live="polite" className="text-label font-normal text-foreground-muted">
           {query.isSuccess ? t("adAccounts.count", { count: total }) : null}
         </span>
       }
     >
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2.5">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
         <label className="relative block min-w-0 max-lg:flex-1 lg:w-80">
           <span className="sr-only">{t("adAccounts.search")}</span>
           <Search
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-foreground-subtle"
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-foreground-subtle"
           />
           <input
             type="search"
@@ -198,8 +197,8 @@ export function AdAccountsPanel({ canManage }: { canManage: boolean }) {
               setSearch(event.target.value);
             }}
             className={cn(
-              "h-8 w-full rounded-control border border-border-strong bg-surface pr-2.5 pl-8 text-table",
-              "placeholder:text-foreground-subtle hover:border-foreground-subtle",
+              "h-control w-full rounded-control border border-border-strong bg-surface pr-3 pl-9 text-table",
+              "placeholder:text-foreground-subtle hover:border-border-hover",
               q !== "" && "border-primary/50 bg-primary-soft",
             )}
           />
@@ -259,7 +258,7 @@ export function AdAccountsPanel({ canManage }: { canManage: boolean }) {
           )
         }
       />
-      <div className="flex items-center gap-2 border-t border-border px-4 py-2.5">
+      <div className="flex flex-wrap items-center gap-2 pt-3">
         <p className="text-label font-normal text-foreground-muted">{t("adAccounts.mappingNote")}</p>
         {query.hasNextPage ? (
           <Button

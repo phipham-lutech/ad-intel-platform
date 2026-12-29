@@ -7,7 +7,7 @@ test("saving role permissions asks for Step-up, then saves", async ({ page }) =>
 
   await signInAsAdmin(page);
   await openSettings(page, "Roles");
-  const roles = page.getByRole("table", { name: "Danh sách role" });
+  const roles = page.getByRole("table", { name: "Role tùy chỉnh" });
   await roles.getByRole("row", { name: /viewer/ }).click();
 
   const editor = page.getByRole("dialog", { name: "viewer" });

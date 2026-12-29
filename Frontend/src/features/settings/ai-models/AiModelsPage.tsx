@@ -7,19 +7,11 @@ import { EmptyState } from "../../../components/EmptyState";
 import { Panel } from "../../../components/Panel";
 import { useToast } from "../../../components/Toast";
 import { useCredentials, useLlmKeys } from "../connections/api";
-import { errorMessage, formatDateTime, SettingsFrame, tableStatus, useCan } from "../connections/form-kit";
+import { errorMessage, SettingsFrame, tableStatus, useCan } from "../connections/form-kit";
 
 import { useAiPurposeSettings, useSaveAiPurposeSettings } from "./api";
 import { changedItems, draftsOf, PURPOSES, serverRouteError, validateRoute } from "./draft";
-import {
-  BudgetCell,
-  EffortCell,
-  FallbackCell,
-  ModelCell,
-  ProviderCell,
-  PurposeCell,
-  RouteTableContext,
-} from "./RouteCells";
+import { BudgetCell, EffortCell, FallbackCell, RouteCell, PurposeCell, RouteTableContext } from "./RouteCells";
 
 import type { DataTableColumn } from "../../../components/DataTable";
 import type { Drafts, Purpose, PurposeItem, RouteDraft, RouteErrors } from "./draft";
@@ -95,19 +87,13 @@ export function AiModelsPage() {
         className: ROW_PAD,
         header: t("table.columns.purpose"),
         grow: true,
-        cell: (row) => <PurposeCell purpose={row.purpose} />,
+        cell: (row) => <PurposeCell purpose={row.purpose} updatedAt={row.updatedAt} />,
       },
       {
-        id: "provider",
+        id: "route",
         className: ROW_PAD,
-        header: t("table.columns.provider"),
-        cell: (row) => <ProviderCell purpose={row.purpose} />,
-      },
-      {
-        id: "model",
-        className: ROW_PAD,
-        header: t("table.columns.model"),
-        cell: (row) => <ModelCell purpose={row.purpose} />,
+        header: t("table.columns.route"),
+        cell: (row) => <RouteCell purpose={row.purpose} />,
       },
       {
         id: "effort",
@@ -128,14 +114,6 @@ export function AiModelsPage() {
         header: t("table.columns.budget"),
         headerTip: t("table.budgetTip"),
         cell: (row) => <BudgetCell purpose={row.purpose} />,
-      },
-      {
-        id: "updated",
-        className: ROW_PAD,
-        header: t("table.columns.updated"),
-        cell: (row) => (
-          <span className="num text-foreground-muted">{formatDateTime(row.updatedAt) ?? t("table.never")}</span>
-        ),
       },
     ],
     [t],
@@ -175,11 +153,11 @@ export function AiModelsPage() {
   };
 
   return (
-    <SettingsFrame title={t("title")} readOnlyNote={readOnly}>
-      <p className="max-w-3xl text-table text-foreground-muted">{t("intro")}</p>
+    <SettingsFrame section="aiModels" readOnlyNote={readOnly}>
+      <p className="max-w-[90ch] text-table text-foreground-muted">{t("intro")}</p>
       <Panel
         title={t("table.title")}
-        bodyClassName="p-0"
+        headingLevel={3}
         actions={
           allowed ? (
             <>
@@ -199,10 +177,7 @@ export function AiModelsPage() {
         }
       >
         {submitError ? (
-          <div
-            role="alert"
-            className="border-b border-border bg-destructive-soft px-4 py-2 text-table text-destructive"
-          >
+          <div role="alert" className="mb-3 rounded-control bg-destructive-soft px-4 py-3 text-table text-destructive">
             {errorMessage(tc, submitError)}
           </div>
         ) : null}
@@ -218,7 +193,7 @@ export function AiModelsPage() {
             emptyState={<EmptyState title={t("table.empty")} description={t("table.emptyHint")} />}
           />
         </RouteTableContext>
-        <ul className="flex flex-col gap-1 border-t border-border px-4 py-3 text-caption text-foreground-muted">
+        <ul className="flex max-w-[90ch] flex-col gap-1.5 pt-4 text-label font-normal text-foreground-muted">
           <li>{t("notes.apply")}</li>
           <li>{t("notes.fixed")}</li>
           <li>{t("notes.effort")}</li>
