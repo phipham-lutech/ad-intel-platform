@@ -2029,6 +2029,9 @@ export interface components {
       kind: string;
       // @example Meta system user
       label: string;
+      // Format: date-time
+      // @example null
+      last_error_at: string | null;
       // @description Platform error code when status=error
       // @example null
       last_error_code: string | null;
@@ -2212,7 +2215,8 @@ export interface components {
       | "unmapped_campaign"
       | "enrichment_down"
       | "fx_provisional"
-      | "app_mapping_conflict";
+      | "app_mapping_conflict"
+      | "credential_error";
     DataHealthAlertPage: {
       items: components["schemas"]["DataHealthAlert"][];
       // @example null
@@ -2228,6 +2232,8 @@ export interface components {
       anomaly: number;
       // @example 0
       app_mapping_conflict: number;
+      // @example 0
+      credential_error: number;
       // @example 0
       enrichment_down: number;
       // @example 0
@@ -7427,6 +7433,7 @@ export interface operations {
           //           "label": "Meta system user",
           //           "status": "active",
           //           "last_error_code": null,
+          //           "last_error_at": null,
           //           "rotated_at": null,
           //           "created_at": "2026-12-13T09:15:00+07:00"
           //         }
@@ -7478,6 +7485,7 @@ export interface operations {
           //       "label": "Meta system user",
           //       "status": "active",
           //       "last_error_code": null,
+          //       "last_error_at": null,
           //       "rotated_at": null,
           //       "created_at": "2026-12-13T09:15:00+07:00"
           //     }
@@ -7529,6 +7537,7 @@ export interface operations {
           //       "label": "Meta system user",
           //       "status": "active",
           //       "last_error_code": null,
+          //       "last_error_at": null,
           //       "rotated_at": null,
           //       "created_at": "2026-12-13T09:15:00+07:00"
           //     }
@@ -7615,6 +7624,7 @@ export interface operations {
           //       "label": "Meta system user",
           //       "status": "active",
           //       "last_error_code": null,
+          //       "last_error_at": null,
           //       "rotated_at": null,
           //       "created_at": "2026-12-13T09:15:00+07:00"
           //     }
@@ -8023,7 +8033,8 @@ export interface operations {
           //         "unmapped_campaign": 581,
           //         "enrichment_down": 0,
           //         "fx_provisional": 0,
-          //         "app_mapping_conflict": 0
+          //         "app_mapping_conflict": 0,
+          //         "credential_error": 0
           //       }
           //     }
           "application/json": components["schemas"]["DataHealthSummary"];
