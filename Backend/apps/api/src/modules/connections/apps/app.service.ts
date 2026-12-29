@@ -3,10 +3,10 @@ import { z } from "zod";
 
 import { APP_REPOSITORY } from "./app.repository";
 import { COHORT_AGE_VALUES, OS_VALUES } from "../../../openapi/contract/common.dto";
-import { authErrors } from "../../iam/auth/auth.errors";
 import { parseBody } from "../../iam/auth/auth.schemas";
 import { connectionErrors } from "../connections.errors";
-import { parseId } from "../connections.schemas";
+import { pageQuerySchema, parseId } from "../connections.schemas";
+import { decodeOffset, encodeOffset } from "../offset-cursor";
 
 import type { AppRecord, AppRepository, AppWrite, AppWriteResult } from "./app.repository";
 import type { AppScope } from "../../iam/rbac/app-scope";
@@ -33,16 +33,8 @@ export interface AppAdAccountView {
   campaign_count: number;
 }
 
-const MAX_LIMIT = 200;
-const DEFAULT_LIMIT = 50;
-
 // The Store ID: a Google Play package (com.lutech.game) or an App Store number (6450000001).
 const STORE_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
-
-const appListSchema = z.object({
-  cursor: z.string().min(1).max(256).optional(),
-  limit: z.coerce.number().int().min(1).max(MAX_LIMIT).default(DEFAULT_LIMIT),
-});
 
 const appInputSchema = z.object({
   store_id: z.string().trim().min(1).max(255).regex(STORE_ID_PATTERN),
@@ -74,20 +66,6 @@ function toView(record: AppRecord): AppView {
   };
 }
 
-function encodeCursor(offset: number): string {
-  return Buffer.from(String(offset), "utf8").toString("base64url");
-}
-
-// The cursor only carries an offset: a company has tens of Apps, not enough to need a keyset.
-function offsetOf(cursor: string | undefined): number {
-  if (cursor === undefined) return 0;
-  const decoded = Number(Buffer.from(cursor, "base64url").toString("utf8"));
-  if (!Number.isInteger(decoded) || decoded < 0 || encodeCursor(decoded) !== cursor) {
-    throw authErrors.validation("cursor");
-  }
-  return decoded;
-}
-
 function parseWrite(body: unknown): AppWrite {
   const input = parseBody(appInputSchema, body);
   return {
@@ -110,12 +88,12 @@ export class AppService {
   constructor(@Inject(APP_REPOSITORY) private readonly apps: AppRepository) {}
 
   async list(rawQuery: unknown, scope: AppScope): Promise<{ items: AppView[]; next_cursor: string | null }> {
-    const query = parseBody(appListSchema, rawQuery);
-    const offset = offsetOf(query.cursor);
+    const query = parseBody(pageQuerySchema, rawQuery);
+    const offset = decodeOffset(query.cursor);
     const rows = await this.apps.list(scope, offset, query.limit + 1);
     return {
       items: rows.slice(0, query.limit).map(toView),
-      next_cursor: rows.length > query.limit ? encodeCursor(offset + query.limit) : null,
+      next_cursor: rows.length > query.limit ? encodeOffset(offset + query.limit) : null,
     };
   }
 

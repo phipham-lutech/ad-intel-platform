@@ -2197,6 +2197,23 @@
   { "method": "delete", "path": "/teams/{id}", "status": 204, "body": null },
   {
     "method": "get",
+    "path": "/unmapped-campaigns",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "platform": "meta",
+          "name": "BS_AND_VN_AEO_1212",
+          "ad_account_name": "LT Games VN 01"
+        }
+      ],
+      "next_cursor": null,
+      "total": 42
+    }
+  },
+  {
+    "method": "get",
     "path": "/users",
     "status": 200,
     "body": {

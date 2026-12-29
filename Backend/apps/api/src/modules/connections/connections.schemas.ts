@@ -99,9 +99,12 @@ const DEFAULT_LIMIT = 50;
 
 const booleanQuery = z.enum(["true", "false"]).transform((value) => value === "true");
 
-export const adAccountListSchema = z.object({
+export const pageQuerySchema = z.object({
   cursor: z.string().min(1).max(256).optional(),
   limit: z.coerce.number().int().min(1).max(MAX_LIMIT).default(DEFAULT_LIMIT),
+});
+
+export const adAccountListSchema = pageQuerySchema.extend({
   platform: platformCode.optional(),
   is_tracked: booleanQuery.optional(),
   q: searchText.optional(),

@@ -14,7 +14,7 @@ import { useAllApps, useAssignCampaignApp, useUnmappedCampaigns } from "./api";
 import type { Schemas } from "../../../api/client";
 import type { DataTableColumn } from "../../../components/DataTable";
 
-function AssignCell({ row }: { row: Schemas["CampaignRow"] }) {
+function AssignCell({ row }: { row: Schemas["UnmappedCampaign"] }) {
   const { t } = useTranslation("settingsApps");
   const { t: tc } = useTranslation("settingsCommon");
   const { toast } = useToast();
@@ -66,8 +66,10 @@ export function UnmappedCampaignsPanel({ canManage }: { canManage: boolean }) {
   const { t } = useTranslation("settingsApps");
   const { t: tc } = useTranslation("settingsCommon");
   const campaigns = useUnmappedCampaigns();
+  const rows = useMemo(() => campaigns.data?.pages.flatMap((page) => page.items) ?? [], [campaigns.data]);
+  const total = campaigns.data?.pages[0]?.total ?? 0;
 
-  const columns = useMemo<DataTableColumn<Schemas["CampaignRow"]>[]>(
+  const columns = useMemo<DataTableColumn<Schemas["UnmappedCampaign"]>[]>(
     () => [
       {
         id: "name",
@@ -80,36 +82,59 @@ export function UnmappedCampaignsPanel({ canManage }: { canManage: boolean }) {
         ),
       },
       { id: "platform", header: t("unmapped.columns.platform"), cell: (row) => row.platform },
-      { id: "os", header: t("unmapped.columns.os"), cell: (row) => tc(`os.${row.os}`) },
+      {
+        id: "adAccount",
+        header: t("unmapped.columns.adAccount"),
+        cell: (row) => (
+          <span className="block max-w-60 truncate" title={row.ad_account_name}>
+            {row.ad_account_name}
+          </span>
+        ),
+      },
       ...(canManage
         ? [
             {
               id: "assign",
               header: t("unmapped.columns.assign"),
-              cell: (row: Schemas["CampaignRow"]) => <AssignCell row={row} />,
+              cell: (row: Schemas["UnmappedCampaign"]) => <AssignCell row={row} />,
             },
           ]
         : []),
     ],
-    [t, tc, canManage],
+    [t, canManage],
   );
 
   return (
     <Panel
       title={t("unmapped.title")}
       headingLevel={3}
-      actions={<span className="text-label font-normal text-foreground-muted">{t("unmapped.scopeNote")}</span>}
+      actions={
+        <span aria-live="polite" className="text-label font-normal text-foreground-muted">
+          {campaigns.isSuccess && total > 0 ? t("unmapped.count", { count: total }) : t("unmapped.scopeNote")}
+        </span>
+      }
     >
       <DataTable
         caption={t("unmapped.caption")}
         columns={columns}
-        rows={campaigns.data ?? []}
+        rows={rows}
         getRowId={(row) => row.id}
         rowLabel={(row) => row.name}
         status={tableStatus(campaigns)}
         onRetry={() => void campaigns.refetch()}
         emptyState={<EmptyState title={t("unmapped.empty")} description={t("unmapped.emptyHint")} />}
       />
+      {campaigns.hasNextPage ? (
+        <div className="flex justify-end pt-3">
+          <Button
+            variant="secondary"
+            loading={campaigns.isFetchingNextPage}
+            onClick={() => void campaigns.fetchNextPage()}
+          >
+            {tc("actions.loadMore")}
+          </Button>
+        </div>
+      ) : null}
     </Panel>
   );
 }

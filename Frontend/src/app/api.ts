@@ -86,10 +86,25 @@ export const useMe = (): UseQueryResult<Schemas["CurrentUser"], ApiError> =>
     retryOnMount: false,
   });
 
+const APP_PAGE_LIMIT = 200;
+
+// Every App in the App Scope, not only the first page: an App missing here cannot be picked in a filter.
+export const fetchApps = async (): Promise<Schemas["App"][]> => {
+  const items: Schemas["App"][] = [];
+  let cursor: string | undefined;
+  do {
+    const query = { limit: APP_PAGE_LIMIT, ...(cursor === undefined ? {} : { cursor }) };
+    const page = unwrap(await getClient().GET("/apps", { params: { query } }));
+    items.push(...page.items);
+    cursor = page.next_cursor ?? undefined;
+  } while (cursor !== undefined);
+  return items;
+};
+
 export const useApps = (): UseQueryResult<Schemas["App"][], ApiError> =>
   useQuery<Schemas["App"][], ApiError>({
     queryKey: ["apps"],
-    queryFn: async () => unwrap(await getClient().GET("/apps", { params: { query: { limit: 200 } } })).items,
+    queryFn: fetchApps,
     staleTime: 5 * 60_000,
   });
 

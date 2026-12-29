@@ -48,6 +48,10 @@ suite("connections against real Postgres and Redis", () => {
 
   async function cleanup(): Promise<void> {
     await pool.query("DELETE FROM data_health_alerts WHERE ref::text LIKE $1", [`%${TAG}%`]);
+    await pool.query(
+      "DELETE FROM agg_campaign_daily WHERE campaign_id IN (SELECT id FROM campaigns WHERE external_id LIKE $1)",
+      [`${TAG}%`],
+    );
     await pool.query("DELETE FROM campaigns WHERE external_id LIKE $1", [`${TAG}%`]);
     await pool.query("DELETE FROM ad_accounts WHERE external_id LIKE $1", [`${TAG}%`]);
     await pool.query("DELETE FROM credentials WHERE meta ->> 'label' LIKE $1", [`${TAG}%`]);
@@ -100,6 +104,31 @@ suite("connections against real Postgres and Redis", () => {
     redis.disconnect();
     await pool.end();
     await lock.release();
+  });
+
+  it("lists the Campaigns without an App by their Spend of the last days, page by page", async () => {
+    const spend = async (campaignId: string, daysAgo: number, usd: number): Promise<void> => {
+      await pool.query(
+        `INSERT INTO agg_campaign_daily (reporting_date, campaign_id, platform_code, spend_usd)
+         VALUES ((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - $2::int, $1, 'meta', $3)`,
+        [campaignId, daysAgo, usd],
+      );
+    };
+    const small = await addCampaign(null, "platform");
+    const large = await addCampaign(null, "platform");
+    const old = await addCampaign(null, "platform");
+    const mapped = await addCampaign(await addApp("Mapped"), "platform");
+    await addCampaign(null, "platform");
+    await spend(small, 1, 5);
+    await spend(large, 1, 4);
+    await spend(large, 2, 4);
+    await spend(old, 90, 900);
+    await spend(mapped, 1, 900);
+
+    const first = await mappings().listUnmappedCampaigns(90, 0, 1);
+    const second = await mappings().listUnmappedCampaigns(90, 1, 1);
+    expect(first).toEqual({ rows: [{ id: large, platform: "meta", name: "c", adAccountName: "x" }], total: 2 });
+    expect(second.rows.map((row) => row.id)).toEqual([small]);
   });
 
   it("stores the secret encrypted and keeps Ad Accounts, ids and tracking on replace", async () => {

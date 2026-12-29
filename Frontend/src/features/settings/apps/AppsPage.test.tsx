@@ -296,8 +296,40 @@ describe("settings apps and mapping", () => {
     expect(within(drawer).getByRole("button", { name: "Lưu cấu hình" })).toBeDisabled();
   });
 
+  it("loads the unmapped campaigns page by page and says how many there are", async () => {
+    const user = userEvent.setup();
+    const row = (index: number) => ({
+      id: `5d9e0a31-7b2c-4e8f-a1c4-9f3b6d2e41${String(index).padStart(2, "0")}`,
+      name: `UNMAPPED_${String(index)}`,
+      platform: "tiktok",
+      ad_account_name: "TikTok TH 01",
+    });
+    const cursors: (string | null)[] = [];
+    harness.server.use(
+      http.get("*/api/v1/unmapped-campaigns", ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get("cursor");
+        cursors.push(cursor);
+        return HttpResponse.json({
+          items: [row(cursor === null ? 1 : 2)],
+          next_cursor: cursor ? null : "p2",
+          total: 2,
+        });
+      }),
+    );
+    await mountSettings("/settings/apps");
+    expect(await screen.findByText("UNMAPPED_1")).toBeInTheDocument();
+    expect(screen.getByText(/^2 Campaign trong 90 ngày/)).toBeInTheDocument();
+    expect(cursors).toEqual([null]);
+    await user.click(screen.getByRole("button", { name: "Tải thêm" }));
+    expect(await screen.findByText("UNMAPPED_2")).toBeInTheDocument();
+    expect(screen.getByText("UNMAPPED_1")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tải thêm" })).not.toBeInTheDocument();
+  });
+
   it("shows an empty state when every campaign has an App", async () => {
-    harness.server.use(http.get("*/api/v1/campaigns", () => HttpResponse.json({ items: [], next_cursor: null })));
+    harness.server.use(
+      http.get("*/api/v1/unmapped-campaigns", () => HttpResponse.json({ items: [], next_cursor: null, total: 0 })),
+    );
     await mountSettings("/settings/apps");
     expect(await screen.findByText("Mọi Campaign đã có App")).toBeInTheDocument();
   });

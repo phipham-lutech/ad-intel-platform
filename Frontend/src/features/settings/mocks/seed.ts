@@ -374,27 +374,16 @@ export const seedFxRates = (now: Date = new Date()): Schemas["FxRate"][] => {
   return rates;
 };
 
-export const SEED_UNMAPPED = (): Schemas["CampaignRow"][] => {
-  const empty: Schemas["Metric"] = { pending: true, value: null };
-  const seeds: [string, string, Schemas["Os"]][] = [
-    ["BS_AND_VN_AEO_1212", "meta", "android"],
-    ["BJ_IOS_SEA_VO_1130", "google", "ios"],
-    ["FP_AND_TH_INSTALL_1201", "tiktok", "android"],
+export const SEED_UNMAPPED = (): Schemas["UnmappedCampaign"][] => {
+  const seeds: [string, string, string][] = [
+    ["BS_AND_VN_AEO_1212", "meta", "Meta VN 01"],
+    ["BJ_IOS_SEA_VO_1130", "google", "Google SEA 02"],
+    ["FP_AND_TH_INSTALL_1201", "tiktok", "TikTok TH 01"],
   ];
-  return seeds.map(([name, platform, os], index) => ({
+  return seeds.map(([name, platform, account], index) => ({
     id: id(`400${String(index)}`),
     name,
     platform,
-    os,
-    app_id: null,
-    app_name: null,
-    cpi: empty,
-    roas_d7: empty,
-    gates: [],
-    label: null,
-    opportunity: null,
-    platform_only: false,
-    score: null,
-    spend: "0.0000",
+    ad_account_name: account,
   }));
 };

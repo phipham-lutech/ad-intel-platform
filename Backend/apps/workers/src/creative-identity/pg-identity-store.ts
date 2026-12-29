@@ -11,7 +11,8 @@ import type { Pool, PoolClient } from "pg";
 // Held for the length of every link decision so concurrent workers see each other's new Creatives.
 export const IDENTITY_LOCK_KEY = 7_210_001;
 
-const PHASH_SHAPE = "^[0-9a-f]{16}$";
+// The condition of platform_media_linked_phash_idx, word for word: only then does Postgres use that index.
+const LINKED_HASH_SQL = "creative_id IS NOT NULL AND phash ~ '^[0-9a-f]{16}$'";
 
 // The oldest Ad that shows the media and has a name of its own (data-core stores the Ad id as the name of an unnamed
 // Ad); Ad ids are numeric, so the shorter id is the older one. The media id is the name when no Ad has one.
@@ -72,25 +73,28 @@ class PgIdentityTransaction implements IdentityTransaction {
   }
 
   async findNearest(phash: string, maxDistance: number, excludeMediaId: string): Promise<NearestMedia | null> {
+    // More than half of the media share their hash with another one, and the index finds that one at once. Only the
+    // others are compared with every hash.
+    const same = await this.client.query<NearestRow>(
+      `SELECT id, creative_id, 0 AS distance FROM platform_media
+        WHERE phash = $1 AND id <> $2 AND ${LINKED_HASH_SQL}
+        ORDER BY created_at, id LIMIT 1`,
+      [phash, excludeMediaId],
+    );
+    const row = same.rows[0] ?? (await this.scanNearest(phash, maxDistance, excludeMediaId));
+    return row ? { mediaId: row.id, creativeId: row.creative_id, distance: Number(row.distance) } : null;
+  }
+
+  private async scanNearest(phash: string, maxDistance: number, excludeMediaId: string) {
     const result = await this.client.query<NearestRow>(
-      `WITH hashed AS MATERIALIZED (
-         SELECT id, creative_id, created_at, phash
-           FROM platform_media
-          WHERE creative_id IS NOT NULL AND id <> $3 AND phash ~ '${PHASH_SHAPE}'
-       ),
-       ranked AS (
-         SELECT id, creative_id, created_at,
-                bit_count(('x' || phash)::bit(64) # ('x' || $1::text)::bit(64)) AS distance
-           FROM hashed
-       )
-       SELECT id, creative_id, distance FROM ranked
-        WHERE distance <= $2
-        ORDER BY distance, created_at, id
-        LIMIT 1`,
+      `SELECT id, creative_id, bit_count(('x' || phash)::bit(64) # ('x' || $1::text)::bit(64)) AS distance
+         FROM platform_media
+        WHERE ${LINKED_HASH_SQL} AND id <> $3
+          AND bit_count(('x' || phash)::bit(64) # ('x' || $1::text)::bit(64)) <= $2
+        ORDER BY distance, created_at, id LIMIT 1`,
       [phash, maxDistance, excludeMediaId],
     );
-    const row = result.rows[0];
-    return row ? { mediaId: row.id, creativeId: row.creative_id, distance: Number(row.distance) } : null;
+    return result.rows[0];
   }
 
   async createCreative(displayName: string): Promise<string> {
