@@ -15,20 +15,32 @@ SELECT id, secret_enc
  ORDER BY COALESCE(rotated_at, created_at) DESC
  LIMIT 1`;
 
-// The status guard keeps an admin's disabled credential disabled and makes the update safe to repeat. The connections
-// screen reads last_error_code.
+// The status guard keeps an admin's disabled credential disabled and makes the update safe to repeat; the secret guard
+// keeps a pull that started with the old token from stopping one entered since. The connections screen reads
+// last_error_code.
 const REJECTED_SQL = `
 UPDATE credentials
    SET status = 'error',
        meta = meta || jsonb_build_object('last_error', $2::jsonb, 'last_error_code', $3::text)
- WHERE id = $1 AND platform_code = 'adjust' AND status = 'active'`;
+ WHERE id = $1 AND platform_code = 'adjust' AND status = 'active' AND secret_enc = $4`;
 
 const secretSchema = z.object({ api_token: z.string().min(1) });
 
+// The Adjust API token inside a stored secret, or null when it cannot be read; neither the text nor a parse issue
+// leaves this function.
+export function openAdjustToken(decrypt: (stored: string) => string, secretEnc: string): string | null {
+  try {
+    const parsed = secretSchema.safeParse(JSON.parse(decrypt(secretEnc)));
+    return parsed.success ? parsed.data.api_token : null;
+  } catch {
+    return null;
+  }
+}
+
 // The Adjust API token the api stored for FR-CON-02, encrypted as {"api_token": ...}. A secret that cannot be read
-// counts as no credential, so the ticks skip instead of failing; neither the text nor a parse issue is logged.
+// counts as no credential, so the ticks skip instead of failing, and the credential is marked so Settings says why.
 export class PgAdjustCredentialStore implements AdjustCredentialStore {
-  private servedId: string | null = null;
+  private served: CredentialRow | null = null;
 
   constructor(
     private readonly pool: Pick<Pool, "query">,
@@ -42,28 +54,23 @@ export class PgAdjustCredentialStore implements AdjustCredentialStore {
     if (row === undefined) {
       return null;
     }
-    const token = this.open(row.secret_enc);
+    const token = openAdjustToken(this.decrypt, row.secret_enc);
     if (token === null) {
+      await this.mark(row, "SECRET_UNREADABLE");
       return null;
     }
-    this.servedId = row.id;
+    this.served = row;
     return token;
   }
 
   async markRejected(reason: string): Promise<void> {
-    if (this.servedId === null) {
-      return;
+    if (this.served !== null) {
+      await this.mark(this.served, reason);
     }
-    const lastError = { at: this.now().toISOString(), code: reason };
-    await this.pool.query(REJECTED_SQL, [this.servedId, JSON.stringify(lastError), reason]);
   }
 
-  private open(secretEnc: string): string | null {
-    try {
-      const parsed = secretSchema.safeParse(JSON.parse(this.decrypt(secretEnc)));
-      return parsed.success ? parsed.data.api_token : null;
-    } catch {
-      return null;
-    }
+  private async mark(credential: CredentialRow, reason: string): Promise<void> {
+    const lastError = { at: this.now().toISOString(), code: reason };
+    await this.pool.query(REJECTED_SQL, [credential.id, JSON.stringify(lastError), reason, credential.secret_enc]);
   }
 }

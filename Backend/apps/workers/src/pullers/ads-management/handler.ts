@@ -86,6 +86,7 @@ export function buildEnrichmentSyncTick(wiring: EnrichmentSyncWiring): Enrichmen
       announcedOff = false;
       return {
         ...stores,
+        connection: wiring.settings,
         source: new AdsManagementClient(settings, wiring.fetchImpl, (message) => {
           logger.warn(message);
         }),

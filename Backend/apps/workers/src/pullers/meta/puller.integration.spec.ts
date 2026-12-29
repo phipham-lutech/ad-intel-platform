@@ -61,7 +61,9 @@ function start(edges: Record<string, EdgeReply>, options: { realR2?: boolean } =
   });
   const graph = fakeGraph(edges);
   const credentials = new MemoryCredentialSource(
-    new Map<string, MetaCredentialLookup>([["cred-it", { status: "active", credential: CREDENTIAL }]]),
+    new Map<string, MetaCredentialLookup>([
+      ["cred-it", { status: "active", credential: CREDENTIAL, secretEnc: "enc" }],
+    ]),
   );
   const watermarks = new MemoryWatermarkStore();
   const handler = createMetaPullHandler({

@@ -225,6 +225,7 @@ describe("createScheduler queue handlers", () => {
       "mmp-today",
       "mmp-hot",
       "enrichment-sync",
+      "credential-check",
       "ai-attributes",
       "video-facts",
       "ai-insights",

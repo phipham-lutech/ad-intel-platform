@@ -15,12 +15,15 @@ export interface MetaAccountDirectory {
 }
 
 export type MetaCredentialLookup =
-  { status: "active"; credential: MetaCredential } | { status: "unusable"; reason: "error" | "disabled" | "missing" };
+  | { status: "active"; credential: MetaCredential; secretEnc: string }
+  | { status: "unusable"; reason: "error" | "disabled" | "missing" };
 
 export interface CredentialFailure {
   at: Date;
   ref: MetaErrorRef;
   message: string;
+  // The stored (still encrypted) secret Meta refused.
+  secretEnc: string;
 }
 
 export class CredentialUnreadableError extends Error {

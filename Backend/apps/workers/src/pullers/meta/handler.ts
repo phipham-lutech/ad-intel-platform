@@ -20,6 +20,7 @@ import type {
   FxRateLookup,
   MetaAccountDirectory,
   MetaAdAccount,
+  MetaCredentialLookup,
   MetaCredentialSource,
   UnlistedCampaignSource,
   WatermarkStore,
@@ -38,6 +39,8 @@ export interface MetaPullDeps {
   now?: () => Date;
   logger?: ClientLogger;
 }
+
+type ActiveCredential = Extract<MetaCredentialLookup, { status: "active" }>;
 
 export type SkipReason = "untracked" | "not_started" | "no_credential" | "credential_unusable";
 
@@ -120,13 +123,13 @@ export function createMetaPullHandler(deps: MetaPullDeps): PullHandler<MetaPullO
   const now = deps.now ?? ((): Date => new Date());
   const logger = deps.logger ?? silentLogger;
 
-  async function loadCredential(account: MetaAdAccount): Promise<MetaCredential | SkipReason> {
+  async function loadCredential(account: MetaAdAccount): Promise<ActiveCredential | SkipReason> {
     if (account.credentialId === null) {
       return "no_credential";
     }
     try {
       const lookup = await deps.credentials.load(account.credentialId);
-      return lookup.status === "active" ? lookup.credential : "credential_unusable";
+      return lookup.status === "active" ? lookup : "credential_unusable";
     } catch (error) {
       if (error instanceof CredentialUnreadableError) {
         // Only a new secret helps, so the credential is stopped and Settings shows why, instead of every pull failing.
@@ -163,9 +166,9 @@ export function createMetaPullHandler(deps: MetaPullDeps): PullHandler<MetaPullO
       hourlyUnavailable: pull.hourlyUnavailable,
     });
 
-    const credential = await loadCredential(account);
-    if (typeof credential === "string") {
-      return { status: "skipped", reason: credential };
+    const loaded = await loadCredential(account);
+    if (typeof loaded === "string") {
+      return { status: "skipped", reason: loaded };
     }
 
     const limited: GraphGetter = {
@@ -177,11 +180,15 @@ export function createMetaPullHandler(deps: MetaPullDeps): PullHandler<MetaPullO
 
     let fetched: { rows: number; payload: unknown };
     try {
-      fetched = await pull.fetch(limited, credential);
+      fetched = await pull.fetch(limited, loaded.credential);
     } catch (error) {
       const failure = classifyFailure(error);
       if (failure.action === "credential" && account.credentialId !== null) {
-        await deps.credentials.markFailed(account.credentialId, { at: now(), ...failure.rejection });
+        await deps.credentials.markFailed(account.credentialId, {
+          at: now(),
+          secretEnc: loaded.secretEnc,
+          ...failure.rejection,
+        });
         logger.warn(`meta credential ${account.credentialId} marked as failed, stopping ${account.externalId}`);
         throw new UnrecoverableError(
           `Meta rejected the credential of ${account.externalId}: ${failure.rejection.message}`,

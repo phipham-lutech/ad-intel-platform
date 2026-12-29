@@ -514,7 +514,7 @@ Tên cột chi tiết để task migration quyết; dưới đây là khóa và 
 - `spend_revisions(reporting_date, ad_account_id, old_spend_usd, new_spend_usd, detected_at)` — nguồn của Revision
   Stability.
 - `data_health_alerts(id, kind[gap|anomaly|orphan_campaign|untracked_account|unmapped_campaign|enrichment_down|
-  fx_provisional], ref,
+  fx_provisional|credential_error], ref,
   status, created_at)`.
 
 **Truy cập**: mục 11.
@@ -731,7 +731,7 @@ tablet (1024); mobile chỉ cần xem Overview.
 |---|---|
 | Ad Platform 429/quota | Delay job theo header/quota, không retry dồn |
 | Ad Platform 5xx/timeout | Retry ≤ 5, backoff mũ + jitter → DLQ → Gap detector chạy bù |
-| Token hết hạn/thu hồi | Đánh dấu credential lỗi, alert admin, dừng job của Ad Account đó |
+| Token hết hạn/thu hồi, secret không giải mã được | Đánh dấu credential lỗi, alert `credential_error`, dừng job của Ad Account đó |
 | FX lỗi | Provisional FX, tính lại khi có |
 | data-core chậm/dừng | Stream giữ message (consumer group, XPENDING claim lại); workers không chờ |
 | Adjust trễ | Giá trị Pending, Gate G4 trượt, Label không lên winner |

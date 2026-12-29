@@ -4,6 +4,7 @@ import { Pool } from "pg";
 
 import { APP_BUNDLE_IDS_JOB, liveAppBundleIdsDeps, runAppBundleIds } from "./app-bundle-ids";
 import { CREATIVE_IDENTITY_JOB, createCreativeIdentityHandler, liveCreativeIdentityDeps } from "./creative-identity";
+import { CREDENTIAL_CHECK_QUEUE, liveCredentialCheckTick } from "./credential-check";
 import { createEnrichmentApplyHandler, ENRICHMENT_APPLY_JOB, liveEnrichmentApplyDeps } from "./enrichment-apply";
 import { AI_ATTRIBUTES_QUEUE, liveAiAttributesTick } from "./jobs/ai-attributes";
 import {
@@ -139,6 +140,12 @@ export function startAiAttributes(runtime: Pick<WorkerRuntime, "startQueueWorker
 // share a worker with the enrichment sync. Without an LLM key it idles and picks one up on the next tick.
 export function startVideoFacts(runtime: Pick<WorkerRuntime, "startQueueWorker">, tick: Processor): Worker {
   return runtime.startQueueWorker(VIDEO_FACTS_QUEUE, { tick });
+}
+
+// Checks on its own queue (every 5 minutes) that the workers can read every stored secret, and keeps the
+// credential_error alerts in step with the credentials.
+export function startCredentialCheck(runtime: Pick<WorkerRuntime, "startQueueWorker">, tick: Processor): Worker {
+  return runtime.startQueueWorker(CREDENTIAL_CHECK_QUEUE, { tick });
 }
 
 // Runs the ai-insights jobs. The queue has no clock: the evaluation listener adds a job when the daily Evaluation is
@@ -377,6 +384,20 @@ export function createIngestionHost(observability: WorkersObservability, source:
       );
       workers.push(startInsights());
       workers.push(startEnrichmentQueue(pool));
+      const credentialLogger = observability.logger.child({ component: CREDENTIAL_CHECK_QUEUE });
+      workers.push(
+        startCredentialCheck(
+          runtime,
+          liveCredentialCheckTick(pool, decrypt, {
+            info: (message) => {
+              credentialLogger.info(message);
+            },
+            warn: (message) => {
+              credentialLogger.warn(message);
+            },
+          }),
+        ),
+      );
       await syncServedSchedulers(runtime, workers);
       await requestFxAtStart(runtime, warnFx);
       observability.logger.info({ queues: workers.map((worker) => worker.name) }, "ingestion pipeline started");

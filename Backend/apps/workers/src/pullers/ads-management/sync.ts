@@ -2,12 +2,15 @@ import { AdsManagementError } from "./client";
 
 import type { EnrichmentCreative, EnrichmentSource } from "./client";
 import type { EnrichmentAlerts, EnrichmentCursorStore, EnrichmentStagingStore, SyncLogger } from "./ports";
+import type { AdsManagementSettingsSource } from "./settings-source";
 
 export interface EnrichmentSyncDeps {
   source: EnrichmentSource;
   staging: EnrichmentStagingStore;
   cursors: EnrichmentCursorStore;
   alerts: EnrichmentAlerts;
+  // Keeps the status of the Settings credential in step with what Ads Management says about it.
+  connection?: Pick<AdsManagementSettingsSource, "rejected" | "accepted">;
   logger: SyncLogger;
   pageSize: number;
   maxPagesPerRun: number;
@@ -39,11 +42,11 @@ function failureText(error: unknown): string {
   return `local store error: ${error instanceof Error ? error.name : "unknown error"}`;
 }
 
-async function settleAlert(action: () => Promise<void>, logger: SyncLogger, what: "raise" | "resolve"): Promise<void> {
+async function settle(action: () => Promise<void>, logger: SyncLogger, what: string): Promise<void> {
   try {
     await action();
   } catch {
-    logger.warn(`enrichment-sync: could not ${what} the enrichment_down alert`);
+    logger.warn(`enrichment-sync: could not ${what}`);
   }
 }
 
@@ -85,7 +88,8 @@ export async function runEnrichmentSync(
       }
       cursor = page.next_cursor;
     }
-    await settleAlert(() => deps.alerts.resolve(), deps.logger, "resolve");
+    await settle(() => deps.alerts.resolve(), deps.logger, "resolve the enrichment_down alert");
+    await settle(async () => deps.connection?.accepted(), deps.logger, "clear the credential error");
     deps.logger.info(
       `enrichment-sync: ${String(items)} items in ${String(pages)} pages, ${String(changed)} changed` +
         (complete ? "" : ", page budget reached, continuing next run"),
@@ -97,7 +101,10 @@ export async function runEnrichmentSync(
     }
     deps.logger.warn(`enrichment-sync failed: ${failureText(error)}`);
     if (error instanceof AdsManagementError) {
-      await settleAlert(() => deps.alerts.raise(), deps.logger, "raise");
+      await settle(() => deps.alerts.raise(), deps.logger, "raise the enrichment_down alert");
+      if (error.code === "UNAUTHORIZED") {
+        await settle(async () => deps.connection?.rejected("UNAUTHORIZED"), deps.logger, "mark the credential");
+      }
     }
     return { status: "failed", code: failureCode(error), pages, items };
   }

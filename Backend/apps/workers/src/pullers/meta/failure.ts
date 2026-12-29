@@ -30,6 +30,15 @@ export type FailureAction =
 // UNVERIFIED(SPK-003): that 200 and 294 never mean a token problem on the insights and structure edges
 const TOKEN_ERROR_CODES: ReadonlySet<number> = new Set([102, 190]);
 
+// A wrong app secret comes back as code 100, the code of every invalid parameter; only the text tells it apart
+// ("Invalid appsecret_proof provided in the API argument"). It fails every call of the credential the same way.
+const APP_SECRET_MESSAGE = /appsecret_proof/i;
+
+function refusesCredential(error: GraphApiError): boolean {
+  if (error.kind === "AUTH") return TOKEN_ERROR_CODES.has(error.metaCode ?? -1);
+  return error.metaCode === 100 && APP_SECRET_MESSAGE.test(error.metaMessage ?? "");
+}
+
 export function classifyFailure(error: unknown): FailureAction {
   if (error instanceof MetaQuotaError) {
     return {
@@ -39,7 +48,7 @@ export function classifyFailure(error: unknown): FailureAction {
   }
   if (error instanceof GraphApiError) {
     const ref = metaErrorRefOf(error);
-    if (error.kind === "AUTH" && ref !== null && TOKEN_ERROR_CODES.has(error.metaCode ?? -1)) {
+    if (ref !== null && refusesCredential(error)) {
       return { action: "credential", rejection: { ref, message: error.metaMessage ?? error.message } };
     }
     if (error.kind === "AUTH") {

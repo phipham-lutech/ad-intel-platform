@@ -66,6 +66,7 @@ suite("meta puller SQL adapters on a real Postgres (needs META_PULL_TEST_DATABAS
     expect(await credentials.load(credentialId)).toEqual({
       status: "active",
       credential: { token: "tok_it", appId: "9900000099", appSecret: "secret_it" },
+      secretEnc: expect.stringMatching(/^v1:/) as string,
     });
     expect(await new SqlAccountDirectory(pool).find("act_does_not_exist")).toBeNull();
   });
@@ -146,11 +147,15 @@ suite("meta puller SQL adapters on a real Postgres (needs META_PULL_TEST_DATABAS
 
   it("marks an active credential as error once, keeps the Meta error reference and stops loading it", async () => {
     const credentials = new SqlCredentialSource(pool, (stored) => cipher.decrypt(stored));
+    const lookup = await credentials.load(credentialId);
     const failure = {
       at: new Date("2026-12-13T05:00:00.000Z"),
       message: "Error validating access token",
+      secretEnc: lookup.status === "active" ? lookup.secretEnc : "",
       ref: { code: 190, subcode: 463, fbtraceId: randomUUID().slice(0, 8), httpStatus: 400, kind: "AUTH" as const },
     };
+    await credentials.markFailed(credentialId, { ...failure, secretEnc: "v1:replaced-meanwhile" });
+    expect(await credentials.load(credentialId)).toMatchObject({ status: "active" });
     await credentials.markFailed(credentialId, failure);
     await credentials.markFailed(credentialId, { ...failure, message: "second report must not overwrite the first" });
     const row = await pool.query("SELECT status, meta FROM credentials WHERE id = $1", [credentialId]);
