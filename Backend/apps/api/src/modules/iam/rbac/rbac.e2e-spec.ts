@@ -238,7 +238,7 @@ describe("access rules on the real routes", () => {
     expect(result.status).toBe(200);
     const items = (result.body as { items: { key: string; feature: string; action: string; sensitive: boolean }[] })
       .items;
-    expect(items).toHaveLength(29);
+    expect(items).toHaveLength(31);
     expect(items[0]).toEqual({ key: "overview.view", feature: "overview", action: "view", sensitive: false });
     expect(items.find((item) => item.key === "users.delete")?.sensitive).toBe(true);
     expect((await t.request("GET", "/permissions", { headers: viewer })).status).toBe(403);

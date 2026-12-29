@@ -51,36 +51,38 @@ suite("seedDefaultRoles against Postgres (every test rolls back)", () => {
     client.release();
   });
 
-  it("gives viewer, operator and admin the permissions defined in code", async () => {
+  it("gives every default role the level and the permissions defined in code", async () => {
     expect(await seedDefaultRoles(client)).toBe(true);
     for (const role of DEFAULT_ROLES) expect(await permissionsOf(role.code)).toEqual([...role.permissions].sort());
-    const roles = await client.query<{ code: string; is_system: boolean }>(
-      "SELECT code, is_system FROM roles WHERE code = ANY($1) ORDER BY code",
+    const roles = await client.query<{ code: string; is_system: boolean; level: string }>(
+      "SELECT code, is_system, level FROM roles WHERE code = ANY($1) ORDER BY code",
       [CODES],
     );
     expect(roles.rows).toEqual([
-      { code: "admin", is_system: true },
-      { code: "operator", is_system: true },
-      { code: "viewer", is_system: true },
+      { code: "branch_admin", is_system: true, level: "branch" },
+      { code: "leader", is_system: true, level: "leader" },
+      { code: "operator", is_system: true, level: "member" },
+      { code: "system_admin", is_system: true, level: "system" },
     ]);
   });
 
-  it("fills an admin role that the provisioning CLI created empty", async () => {
+  it("seeds the other roles next to a System Admin role that the provisioning CLI created", async () => {
     await client.query(
-      "INSERT INTO roles (code, name, is_system) VALUES ('admin', 'Admin', true) ON CONFLICT (code) DO NOTHING",
+      `INSERT INTO roles (code, name, is_system, level) VALUES ('system_admin', 'System Admin', true, 'system')
+       ON CONFLICT (code) DO NOTHING`,
     );
-    expect(await permissionsOf("admin")).toEqual([]);
     await seedDefaultRoles(client);
-    expect(await permissionsOf("admin")).toHaveLength(29);
+    expect(await permissionsOf("system_admin")).toEqual([]);
+    expect(await permissionsOf("branch_admin")).not.toHaveLength(0);
   });
 
   it("does not touch a role that already has permissions", async () => {
-    await client.query("INSERT INTO roles (code, name) VALUES ('viewer', 'Viewer') ON CONFLICT (code) DO NOTHING");
+    await client.query("INSERT INTO roles (code, name) VALUES ('operator', 'Operator') ON CONFLICT (code) DO NOTHING");
     await client.query(
-      "INSERT INTO role_permissions (role_id, permission) SELECT id, 'audit.view' FROM roles WHERE code = 'viewer'",
+      "INSERT INTO role_permissions (role_id, permission) SELECT id, 'audit.view' FROM roles WHERE code = 'operator'",
     );
     await seedDefaultRoles(client);
-    expect(await permissionsOf("viewer")).toEqual(["audit.view"]);
+    expect(await permissionsOf("operator")).toEqual(["audit.view"]);
   });
 
   it("runs once: after the marker is set a later start changes nothing", async () => {
@@ -100,7 +102,7 @@ suite("seedDefaultRoles against Postgres (every test rolls back)", () => {
     };
     const nested = { connect: () => Promise.resolve({ query, release: () => undefined }) } as unknown as Pool;
     expect(await ensureDefaultRoles(nested)).toBe(true);
-    expect(await permissionsOf("viewer")).toHaveLength(4);
+    expect(await permissionsOf("operator")).toHaveLength(9);
     expect(await ensureDefaultRoles(nested)).toBe(false);
   });
 });

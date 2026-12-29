@@ -1,9 +1,9 @@
 import { AppScope } from "./app-scope";
 
-import type { PermissionKey } from "@adintel/shared";
+import type { PermissionKey, RoleLevel } from "@adintel/shared";
 
 export interface AccessSnapshot {
-  superAdmin: boolean;
+  level: RoleLevel;
   permissions: PermissionKey[];
   allApps: boolean;
   appIds: string[];
@@ -15,7 +15,7 @@ export class AccessContext {
     readonly userId: string,
     private readonly granted: ReadonlySet<PermissionKey>,
     readonly appScope: AppScope,
-    readonly isSuperAdmin: boolean,
+    readonly level: RoleLevel,
   ) {}
 
   static fromSnapshot(userId: string, snapshot: AccessSnapshot): AccessContext {
@@ -23,8 +23,17 @@ export class AccessContext {
       userId,
       new Set(snapshot.permissions),
       AppScope.fromAssignment(snapshot.allApps, snapshot.appIds),
-      snapshot.superAdmin,
+      snapshot.level,
     );
+  }
+
+  get isSystemAdmin(): boolean {
+    return this.level === "system";
+  }
+
+  // Reaches Users outside a Team, and may write Roles and Teams.
+  get isAdmin(): boolean {
+    return this.level === "system" || this.level === "branch";
   }
 
   get permissions(): readonly PermissionKey[] {

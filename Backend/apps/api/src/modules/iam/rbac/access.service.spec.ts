@@ -1,3 +1,5 @@
+import { PERMISSION_KEYS } from "@adintel/shared";
+
 import { AccessService } from "./access.service";
 import { MemoryAccessCache } from "./testing/memory-access-cache";
 import { MemoryAccessRepository } from "./testing/memory-access-repository";
@@ -36,14 +38,14 @@ describe("AccessService", () => {
     const permissions = await service.effectivePermissions("admin");
     expect(permissions).not.toContain("users.update");
     expect(permissions).toContain("users.view");
-    expect(permissions).toHaveLength(28);
+    expect(permissions).toHaveLength(PERMISSION_KEYS.length - 1);
   });
 
-  it("gives a Super Admin every permission and every App, whatever the role and overrides say", async () => {
-    repository.addUser("root", { superAdmin: true, roleCode: "viewer", revokes: ["overview.view"], allApps: false });
-    expect(await service.effectivePermissions("root")).toHaveLength(29);
+  it("gives a System Admin every permission and every App, whatever the overrides say", async () => {
+    repository.addUser("root", { roleCode: "system_admin", revokes: ["overview.view"], allApps: false });
+    expect(await service.effectivePermissions("root")).toEqual([...PERMISSION_KEYS]);
     const context = await service.accessFor("root");
-    expect(context?.isSuperAdmin).toBe(true);
+    expect(context?.isSystemAdmin).toBe(true);
     expect(context?.appScope.isAll).toBe(true);
   });
 

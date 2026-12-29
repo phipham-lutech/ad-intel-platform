@@ -1,3 +1,5 @@
+import type { RoleLevel } from "@adintel/shared";
+
 export const USER_REPOSITORY = Symbol("USER_REPOSITORY");
 
 export interface UserCredentials {
@@ -13,7 +15,7 @@ export interface UserProfile {
   email: string;
   displayName: string;
   roleCode: string;
-  superAdmin: boolean;
+  roleLevel: RoleLevel;
   permissions: string[];
   allApps: boolean;
   appIds: string[];

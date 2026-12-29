@@ -20,7 +20,11 @@ describe("data health API", () => {
   beforeEach(async () => {
     t = await createOperationsTestApp();
     admin = await t.addUser("admin", { roleCode: "admin", allApps: true });
-    operator = await t.addUser("operator", { roleCode: "operator", allApps: true });
+    operator = await t.addUser("operator", {
+      roleCode: "operator",
+      grants: ["data_health.view", "data_health.release_hold", "data_health.run_backfill"],
+      allApps: true,
+    });
   });
 
   afterEach(async () => {

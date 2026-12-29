@@ -1,4 +1,3 @@
-import { DEFAULT_ROLES, PERMISSION_KEYS } from "@adintel/shared";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { Test } from "@nestjs/testing";
 import { Redis } from "ioredis";
@@ -6,6 +5,7 @@ import { Pool } from "pg";
 
 import { AccessService } from "./access.service";
 import { DefaultRolesSeeder } from "./default-roles.seeder";
+import { TEST_ROLES } from "./testing/test-roles";
 import { AppModule } from "../../../app.module";
 import { API_PREFIX, configureApiPrefix } from "../../../openapi/api-prefix";
 import { hashPassword } from "../auth/password";
@@ -40,14 +40,17 @@ suite("rbac against real Postgres and Redis", () => {
     return row.id;
   }
 
-  async function addRole(code: string, permissions: readonly string[]): Promise<void> {
-    const id = await scalar("INSERT INTO roles (code, name) VALUES ($1, $1) RETURNING id", [
+  async function addRole(code: string): Promise<void> {
+    const role = TEST_ROLES.find((candidate) => candidate.code === code);
+    if (!role) throw new Error(`no role ${code}`);
+    const id = await scalar("INSERT INTO roles (code, name, level) VALUES ($1, $1, $2) RETURNING id", [
       `${PREFIX.replaceAll("-", "_")}${code}`,
+      role.level,
     ]);
     roleIds.set(code, id);
     await pool.query("INSERT INTO role_permissions (role_id, permission) SELECT $1, unnest($2::text[])", [
       id,
-      [...permissions],
+      [...role.permissions],
     ]);
   }
 
@@ -104,9 +107,8 @@ suite("rbac against real Postgres and Redis", () => {
     pool = new Pool({ connectionString: databaseUrl });
     redis = new Redis(redisUrl ?? "");
     await cleanup();
-    const viewer = DEFAULT_ROLES.find((role) => role.code === "viewer");
-    await addRole("viewer", viewer?.permissions ?? []);
-    await addRole("admin", PERMISSION_KEYS);
+    await addRole("viewer");
+    await addRole("admin");
     await addUser("viewer", "viewer");
     await addUser("admin", "admin");
 
@@ -148,7 +150,7 @@ suite("rbac against real Postgres and Redis", () => {
     const headers = await login("viewer");
     const userId = userIds.get("viewer") ?? "";
     await call("GET", "/overview", headers);
-    expect(await redis.exists(`adintel:access:v2:entry:${userId}`)).toBe(1);
+    expect(await redis.exists(`adintel:access:v3:entry:${userId}`)).toBe(1);
 
     await pool.query(
       "INSERT INTO user_permission_overrides (user_id, permission, effect) VALUES ($1, 'formulas.manage', 'grant')",

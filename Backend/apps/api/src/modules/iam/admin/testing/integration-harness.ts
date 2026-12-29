@@ -1,4 +1,3 @@
-import { DEFAULT_ROLES } from "@adintel/shared";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { Test } from "@nestjs/testing";
 import { Redis } from "ioredis";
@@ -12,6 +11,7 @@ import { hashPassword } from "../../auth/password";
 import { acquireDatabaseTestLock } from "../../auth/testing/database-test-lock";
 import { cookieValue, FAST_SCRYPT } from "../../auth/testing/test-app";
 import { DefaultRolesSeeder } from "../../rbac/default-roles.seeder";
+import { TEST_ROLES } from "../../rbac/testing/test-roles";
 
 import type { DatabaseTestLock } from "../../auth/testing/database-test-lock";
 
@@ -46,7 +46,7 @@ export interface IntegrationHarness {
 }
 
 // Real Postgres and Redis, the whole AppModule. Roles, users and keys created here carry the prefix so cleanup never
-// touches other rows. It creates its own copies of the default roles.
+// touches other rows. It creates its own copies of the test roles.
 export async function createIntegrationHarness(prefix: string): Promise<IntegrationHarness | null> {
   const databaseUrl = process.env.TEST_DATABASE_URL;
   const redisUrl = process.env.TEST_REDIS_URL;
@@ -81,15 +81,18 @@ export async function createIntegrationHarness(prefix: string): Promise<Integrat
           OR created_by IN (SELECT id FROM users WHERE email LIKE $1)`,
       [`${prefix}%`],
     );
+    await pool.query("DELETE FROM teams WHERE name LIKE $1", [`${prefix}%`]);
     await pool.query("DELETE FROM users WHERE email LIKE $1", [`${prefix}%`]);
     await pool.query("DELETE FROM roles WHERE code LIKE $1", [`${codePrefix}%`]);
   }
 
   await cleanup();
-  for (const role of DEFAULT_ROLES) {
-    const id = await scalar("INSERT INTO roles (code, name, is_system) VALUES ($1, $2, true) RETURNING id", [
+  for (const role of TEST_ROLES) {
+    const id = await scalar("INSERT INTO roles (code, name, is_system, level) VALUES ($1, $2, $3, $4) RETURNING id", [
       `${codePrefix}${role.code}`,
       `${prefix}${role.name}`,
+      role.isSystem,
+      role.level,
     ]);
     roleIds.set(role.code, id);
     await pool.query("INSERT INTO role_permissions (role_id, permission) SELECT $1, unnest($2::text[])", [

@@ -1,3 +1,5 @@
+import { PERMISSION_KEYS } from "@adintel/shared";
+
 import { createIntegrationHarness } from "./testing/integration-harness";
 import { DATABASE_HOOK_TIMEOUT_MS } from "../auth/testing/database-test-lock";
 
@@ -142,6 +144,7 @@ suite("admin API against real Postgres and Redis", () => {
     it("creates and updates a role with permissions and require_2fa, and counts its users", async () => {
       const created = await h.call("POST", "/roles", admin, {
         name: `${PREFIX}Analyst`,
+        level: "member",
         require_2fa: true,
         permissions: ["insights.view", "overview.view"],
       });
@@ -156,14 +159,21 @@ suite("admin API against real Postgres and Redis", () => {
       ).rows[0];
       expect(row).toEqual({ code: "iam005_int_analyst", require_2fa: true, is_system: false });
       expect(
-        (await h.call("POST", "/roles", admin, { name: `${PREFIX}analyst`, require_2fa: false, permissions: [] }))
-          .status,
+        (
+          await h.call("POST", "/roles", admin, {
+            name: `${PREFIX}analyst`,
+            level: "member",
+            require_2fa: false,
+            permissions: [],
+          })
+        ).status,
       ).toBe(409);
 
       const moved = await h.call("PATCH", `/users/${viewerId}`, admin, { role_ids: [role.id] });
       expect(moved.status).toBe(200);
       const updated = await h.call("PUT", `/roles/${role.id}`, admin, {
         name: `${PREFIX}Analyst`,
+        level: "member",
         require_2fa: false,
         permissions: ["overview.view"],
       });
@@ -174,12 +184,13 @@ suite("admin API against real Postgres and Redis", () => {
     it("refuses removing roles.update from the caller's own role", async () => {
       const result = await h.call("PUT", `/roles/${h.roleId("admin")}`, admin, {
         name: `${PREFIX}Admin`,
+        level: "branch",
         require_2fa: false,
         permissions: ["overview.view"],
       });
       expect(result.status).toBe(409);
       const count = await h.pool.query("SELECT 1 FROM role_permissions WHERE role_id = $1", [h.roleId("admin")]);
-      expect(count.rowCount).toBe(29);
+      expect(count.rowCount).toBe(PERMISSION_KEYS.length);
     });
 
     it("creates a user with overrides, deletes them softly and lets the email be used again", async () => {
@@ -210,7 +221,7 @@ suite("admin API against real Postgres and Redis", () => {
     });
 
     it("deletes a role only once nobody holds it", async () => {
-      const role = { name: `${PREFIX}Temp`, require_2fa: false, permissions: ["overview.view"] };
+      const role = { name: `${PREFIX}Temp`, level: "member", require_2fa: false, permissions: ["overview.view"] };
       const id = ((await h.call("POST", "/roles", admin, role)).body as { id: string }).id;
       await h.call("PATCH", `/users/${viewerId}`, admin, { role_ids: [id] });
       expect((await h.call("DELETE", `/roles/${id}`, admin)).body).toEqual({
@@ -222,28 +233,101 @@ suite("admin API against real Postgres and Redis", () => {
       expect((await h.pool.query("SELECT 1 FROM roles WHERE id = $1", [id])).rowCount).toBe(0);
     });
 
-    it("never lets two Super Admins remove each other at the same moment", async () => {
-      const ids = [await h.addUser("root-a", "viewer"), await h.addUser("root-b", "viewer")] as const;
+    it("never lets two System Admins remove each other at the same moment", async () => {
       const others = await h.pool.query<{ id: string }>(
-        "UPDATE users SET is_super_admin = false WHERE is_super_admin RETURNING id",
+        `UPDATE users SET status = 'disabled'
+         WHERE status = 'active' AND role_id IN (SELECT id FROM roles WHERE level = 'system') RETURNING id`,
       );
       try {
-        await h.pool.query("UPDATE users SET is_super_admin = true WHERE id = ANY($1::uuid[])", [ids]);
+        const ids = [await h.addUser("root-a", "system_admin"), await h.addUser("root-b", "system_admin")] as const;
         const [a, b] = [await h.login("root-a"), await h.login("root-b")];
         await h.stepUp(a);
         await h.stepUp(b);
         const results = await Promise.all([
-          h.call("PATCH", `/users/${ids[1]}`, a, { is_super_admin: false }),
-          h.call("PATCH", `/users/${ids[0]}`, b, { is_super_admin: false }),
+          h.call("PATCH", `/users/${ids[1]}`, a, { role_ids: [h.roleId("admin")] }),
+          h.call("PATCH", `/users/${ids[0]}`, b, { role_ids: [h.roleId("admin")] }),
         ]);
         expect(results.filter((result) => result.status === 200)).toHaveLength(1);
-        const left = await h.pool.query("SELECT 1 FROM users WHERE is_super_admin AND status = 'active'");
+        const left = await h.pool.query(
+          "SELECT 1 FROM users u JOIN roles r ON r.id = u.role_id WHERE r.level = 'system' AND u.status = 'active'",
+        );
         expect(left.rowCount).toBe(1);
       } finally {
-        await h.pool.query("UPDATE users SET is_super_admin = true WHERE id = ANY($1::uuid[])", [
+        await h.pool.query("UPDATE users SET status = 'active' WHERE id = ANY($1::uuid[])", [
           others.rows.map((row) => row.id),
         ]);
       }
+    });
+
+    it("limits a Leader to the members of their Teams, and keeps Teams in step with Role changes", async () => {
+      const leaderId = await h.addUser("leader", "leader");
+      const memberId = await h.addUser("member", "operator");
+      const spareId = await h.addUser("spare", "operator");
+      const leader = await h.login("leader");
+      const input = { name: `${PREFIX}Puzzle`, leader_ids: [leaderId], member_ids: [memberId] };
+      const created = await h.call("POST", "/teams", admin, input);
+      expect(created).toMatchObject({
+        status: 201,
+        body: { name: input.name, leaders: [{ id: leaderId }], members: [{ id: memberId, display_name: "member" }] },
+      });
+      const teamId = (created.body as { id: string }).id;
+
+      const seen = (await h.call("GET", "/users", leader)).body as { items: unknown[] };
+      expect(seen.items).toMatchObject([
+        { id: memberId, role_level: "member", teams: [{ id: teamId, name: input.name }] },
+      ]);
+      expect((await h.call("GET", `/users/${memberId}/overrides`, leader)).status).toBe(200);
+      expect((await h.call("GET", `/users/${spareId}/overrides`, leader)).status).toBe(404);
+      expect((await h.call("GET", "/teams", leader)).body).toEqual({ items: [created.body] });
+
+      const second = { name: `${PREFIX}Casual`, leader_ids: [], member_ids: [spareId, memberId] };
+      expect((await h.call("POST", "/teams", admin, second)).body).toEqual({
+        code: "TEAM_MEMBER_TAKEN",
+        params: { user_ids: [memberId] },
+      });
+      const sameName = { ...second, name: input.name.toUpperCase(), member_ids: [spareId] };
+      expect((await h.call("POST", "/teams", admin, sameName)).body).toMatchObject({ code: "TEAM_NAME_TAKEN" });
+      expect((await h.call("POST", "/teams", admin, { ...second, member_ids: [leaderId] })).body).toEqual({
+        code: "VALIDATION_FAILED",
+        params: { field: "member_ids" },
+      });
+      const both = [
+        { ...second, member_ids: [spareId] },
+        { ...second, name: `${PREFIX}Idle`, member_ids: [spareId] },
+      ];
+      const raced = await Promise.all(both.map((body) => h.call("POST", "/teams", admin, body)));
+      expect(raced.map((result) => result.status).sort()).toEqual([201, 409]);
+
+      await h.call("PATCH", `/users/${memberId}`, admin, { role_ids: [h.roleId("leader")] });
+      expect((await h.call("GET", "/users", leader)).body).toMatchObject({ items: [] });
+      const renamed = { name: `${PREFIX}Puzzle 2`, leader_ids: [leaderId, memberId], member_ids: [] };
+      expect((await h.call("PUT", `/teams/${teamId}`, admin, renamed)).body).toMatchObject({
+        name: renamed.name,
+        leaders: [{ id: leaderId }, { id: memberId }],
+        members: [],
+      });
+      const level = { name: `${PREFIX}Leader`, level: "member", require_2fa: false, permissions: ["overview.view"] };
+      expect((await h.call("PUT", `/roles/${h.roleId("leader")}`, admin, level)).body).toEqual({
+        code: "ROLE_IS_SYSTEM",
+      });
+      await h.call("DELETE", `/users/${memberId}`, admin);
+      expect((await h.call("GET", "/teams", leader)).body).toMatchObject({ items: [{ leaders: [{ id: leaderId }] }] });
+      expect((await h.call("DELETE", `/teams/${teamId}`, admin)).status).toBe(204);
+      expect((await h.call("DELETE", `/teams/${teamId}`, admin)).status).toBe(404);
+    });
+
+    it("changes the level of a Role only while nobody holds it", async () => {
+      const role = { name: `${PREFIX}Level`, level: "member", require_2fa: false, permissions: ["overview.view"] };
+      const id = ((await h.call("POST", "/roles", admin, role)).body as { id: string }).id;
+      expect((await h.call("PUT", `/roles/${id}`, admin, { ...role, level: "leader" })).body).toMatchObject({
+        level: "leader",
+      });
+      await h.call("PATCH", `/users/${viewerId}`, admin, { role_ids: [id] });
+      expect((await h.call("PUT", `/roles/${id}`, admin, role)).body).toEqual({
+        code: "ROLE_IN_USE",
+        params: { user_count: 1 },
+      });
+      await h.call("PATCH", `/users/${viewerId}`, admin, { role_ids: [h.roleId("viewer")] });
     });
 
     it("assigns an App Scope and rejects an App that does not exist", async () => {

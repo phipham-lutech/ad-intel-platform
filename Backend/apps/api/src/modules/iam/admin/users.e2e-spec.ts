@@ -158,11 +158,19 @@ describe("users, overrides and App Scope API", () => {
       expect(disable.status).toBe(409);
     });
 
-    it("allows the role change when an override keeps users.update", async () => {
+    it("allows a role of the same level when an override keeps users.update, never a lower level", async () => {
       await t.send("PUT", `/users/${ADMIN}/overrides`, admin, { grant: ["users.update", "users.view"], revoke: [] });
-      const viewerRole = t.admin.roleByCode("viewer").id;
-      const demote = await t.send("PATCH", `/users/${ADMIN}`, admin, { role_ids: [viewerRole] });
-      expect(demote.status).toBe(200);
+      const lower = await t.send("PATCH", `/users/${ADMIN}`, admin, { role_ids: [t.admin.roleByCode("viewer").id] });
+      expect(lower.body).toMatchObject({ code: "SELF_LOCKOUT" });
+      const role = await t.admin.createRole({
+        code: "branch_reader",
+        name: "Branch reader",
+        level: "branch",
+        require2fa: false,
+        permissions: ["overview.view"],
+      });
+      if (role === "conflict") throw new Error("role code taken");
+      expect((await t.send("PATCH", `/users/${ADMIN}`, admin, { role_ids: [role.id] })).status).toBe(200);
     });
   });
 

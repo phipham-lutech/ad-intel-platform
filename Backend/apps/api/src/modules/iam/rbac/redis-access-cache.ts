@@ -1,4 +1,4 @@
-import { isPermissionKey } from "@adintel/shared";
+import { isPermissionKey, ROLE_LEVELS } from "@adintel/shared";
 import { Logger } from "@nestjs/common";
 import { z } from "zod";
 
@@ -8,14 +8,14 @@ import type { Redis } from "ioredis";
 
 export const ACCESS_CACHE_TTL_SECONDS = 15 * 60;
 
-const GLOBAL_EPOCH_KEY = "adintel:access:v2:epoch";
-const userEpochKey = (userId: string): string => `adintel:access:v2:epoch:${userId}`;
-const entryKey = (userId: string): string => `adintel:access:v2:entry:${userId}`;
+const GLOBAL_EPOCH_KEY = "adintel:access:v3:epoch";
+const userEpochKey = (userId: string): string => `adintel:access:v3:epoch:${userId}`;
+const entryKey = (userId: string): string => `adintel:access:v3:entry:${userId}`;
 
 const entrySchema = z.object({
   tag: z.string(),
   snapshot: z.object({
-    superAdmin: z.boolean(),
+    level: z.enum(ROLE_LEVELS),
     permissions: z.array(z.string()),
     allApps: z.boolean(),
     appIds: z.array(z.string()),
@@ -76,10 +76,10 @@ function parseEntry(raw: string | null | undefined): { tag: string; snapshot: Ac
   try {
     const parsed = entrySchema.safeParse(JSON.parse(raw));
     if (!parsed.success) return undefined;
-    const { superAdmin, permissions, allApps, appIds } = parsed.data.snapshot;
+    const { level, permissions, allApps, appIds } = parsed.data.snapshot;
     return {
       tag: parsed.data.tag,
-      snapshot: { superAdmin, permissions: permissions.filter(isPermissionKey), allApps, appIds },
+      snapshot: { level, permissions: permissions.filter(isPermissionKey), allApps, appIds },
     };
   } catch {
     return undefined;

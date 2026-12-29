@@ -1009,7 +1009,7 @@ paths:
                   display_name: Minh Anh
                   roles:
                     - analyst
-                  is_super_admin: false
+                  role_level: member
                   permissions:
                     - overview.view
                     - campaigns.view
@@ -1077,7 +1077,7 @@ paths:
                   display_name: Minh Anh
                   roles:
                     - analyst
-                  is_super_admin: false
+                  role_level: member
                   permissions:
                     - overview.view
                     - campaigns.view
@@ -1822,6 +1822,22 @@ paths:
                     value: "1.2345"
                     pending: false
                   dn_age: d7
+                cohort_ages:
+                  - age: d3
+                    install_days: 11
+                    revenue:
+                      ad:
+                        value: "1.2345"
+                        pending: false
+                      iap:
+                        value: "1.2345"
+                        pending: false
+                      sub:
+                        value: "1.2345"
+                        pending: false
+                      counted:
+                        value: "1.2345"
+                        pending: false
                 days:
                   - impressions:
                       value: "1.2345"
@@ -3125,6 +3141,22 @@ paths:
                     value: "1.2345"
                     pending: false
                   dn_age: d7
+                cohort_ages:
+                  - age: d3
+                    install_days: 11
+                    revenue:
+                      ad:
+                        value: "1.2345"
+                        pending: false
+                      iap:
+                        value: "1.2345"
+                        pending: false
+                      sub:
+                        value: "1.2345"
+                        pending: false
+                      counted:
+                        value: "1.2345"
+                        pending: false
                 days:
                   - impressions:
                       value: "1.2345"
@@ -5293,6 +5325,7 @@ paths:
                 items:
                   - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                     name: analyst
+                    level: member
                     require_2fa: false
                     permissions:
                       - overview.view
@@ -5333,6 +5366,7 @@ paths:
               example:
                 id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                 name: analyst
+                level: member
                 require_2fa: false
                 permissions:
                   - overview.view
@@ -5381,6 +5415,7 @@ paths:
               example:
                 id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                 name: analyst
+                level: member
                 require_2fa: false
                 permissions:
                   - overview.view
@@ -5499,6 +5534,165 @@ paths:
       summary: Update security settings (step-up)
       tags:
         - access
+  /teams:
+    get:
+      operationId: listTeams
+      parameters: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamList"
+              example:
+                items:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    name: Puzzle
+                    leaders:
+                      - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                        email: analyst@lutech.vn
+                        display_name: Minh Anh
+                    members:
+                      - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                        email: analyst@lutech.vn
+                        display_name: Minh Anh
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Teams; a Leader gets only the ones they lead
+      tags:
+        - access
+    post:
+      operationId: createTeam
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamInput"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Team"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                name: Puzzle
+                leaders:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    email: analyst@lutech.vn
+                    display_name: Minh Anh
+                members:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    email: analyst@lutech.vn
+                    display_name: Minh Anh
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Create a Team (step-up)
+      tags:
+        - access
+  /teams/{id}:
+    put:
+      operationId: updateTeam
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamInput"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Team"
+              example:
+                id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                name: Puzzle
+                leaders:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    email: analyst@lutech.vn
+                    display_name: Minh Anh
+                members:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    email: analyst@lutech.vn
+                    display_name: Minh Anh
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Replace the name, Leaders and members of a Team (step-up)
+      tags:
+        - access
+    delete:
+      operationId: deleteTeam
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: No content
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Delete a Team and keep its Users (step-up)
+      tags:
+        - access
   /users:
     get:
       operationId: listUsers
@@ -5538,7 +5732,10 @@ paths:
                     status: active
                     role_ids:
                       - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
-                    is_super_admin: false
+                    role_level: member
+                    teams:
+                      - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                        name: Puzzle
                     two_factor_enabled: true
                     app_scope:
                       all: false
@@ -5584,7 +5781,10 @@ paths:
                 status: active
                 role_ids:
                   - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
-                is_super_admin: false
+                role_level: member
+                teams:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    name: Puzzle
                 two_factor_enabled: true
                 app_scope:
                   all: false
@@ -5637,7 +5837,10 @@ paths:
                 status: active
                 role_ids:
                   - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
-                is_super_admin: false
+                role_level: member
+                teams:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    name: Puzzle
                 two_factor_enabled: true
                 app_scope:
                   all: false
@@ -7109,6 +7312,26 @@ components:
         - d7
         - d14
         - d30
+    CohortAgeRevenue:
+      type: object
+      properties:
+        age:
+          example: d3
+          allOf:
+            - $ref: "#/components/schemas/CohortAge"
+        install_days:
+          type: integer
+          minimum: 1
+          example: 11
+          description: Install days of the range that have reached the age with complete revenue; revenue sums these only
+        revenue:
+          description: USD; ad + iap + sub = counted (ADR 0012)
+          allOf:
+            - $ref: "#/components/schemas/RevenueSplit"
+      required:
+        - age
+        - install_days
+        - revenue
     CohortPoint:
       type: object
       properties:
@@ -7496,6 +7719,7 @@ components:
           items:
             $ref: "#/components/schemas/PlatformHookRate"
         platform_media:
+          description: Newest first, by the time the system first saw the media
           type: array
           items:
             $ref: "#/components/schemas/PlatformMedia"
@@ -7921,10 +8145,11 @@ components:
           type: array
           items:
             type: string
-        is_super_admin:
-          type: boolean
-          example: false
-          description: Holds every Permission and sees every App
+        role_level:
+          example: member
+          description: "Whom holders manage. system: everybody, with every Permission and App. branch: everybody but system. leader: members of the Teams they lead. member: nobody."
+          allOf:
+            - $ref: "#/components/schemas/RoleLevel"
         permissions:
           example:
             - overview.view
@@ -7953,7 +8178,7 @@ components:
         - email
         - display_name
         - roles
-        - is_super_admin
+        - role_level
         - permissions
         - app_scope
         - two_factor_enabled
@@ -8053,6 +8278,11 @@ components:
           $ref: "#/components/schemas/DataFreshness"
         totals:
           $ref: "#/components/schemas/DailyFigures"
+        cohort_ages:
+          description: Revenue of the range at each Cohort Age, youngest first; an age no install day has reached is absent
+          type: array
+          items:
+            $ref: "#/components/schemas/CohortAgeRevenue"
         days:
           description: Every day with Delivery in the range, oldest first
           type: array
@@ -8063,6 +8293,7 @@ components:
         - to
         - freshness
         - totals
+        - cohort_ages
         - days
     DailyRow:
       type: object
@@ -10076,6 +10307,11 @@ components:
         name:
           type: string
           example: analyst
+        level:
+          example: member
+          description: "Whom holders manage. system: everybody, with every Permission and App. branch: everybody but system. leader: members of the Teams they lead. member: nobody."
+          allOf:
+            - $ref: "#/components/schemas/RoleLevel"
         require_2fa:
           type: boolean
           example: false
@@ -10096,6 +10332,7 @@ components:
       required:
         - id
         - name
+        - level
         - require_2fa
         - permissions
         - user_count
@@ -10106,6 +10343,11 @@ components:
         name:
           type: string
           example: analyst
+        level:
+          example: member
+          description: "Whom holders manage. system: everybody, with every Permission and App. branch: everybody but system. leader: members of the Teams they lead. member: nobody."
+          allOf:
+            - $ref: "#/components/schemas/RoleLevel"
         require_2fa:
           type: boolean
           example: false
@@ -10118,8 +10360,17 @@ components:
             type: string
       required:
         - name
+        - level
         - require_2fa
         - permissions
+    RoleLevel:
+      type: string
+      enum:
+        - system
+        - branch
+        - leader
+        - member
+      description: "Whom holders manage. system: everybody, with every Permission and App. branch: everybody but system. leader: members of the Teams they lead. member: nobody."
     RoleList:
       type: object
       properties:
@@ -10237,6 +10488,94 @@ components:
         - stream
         - effective_from
         - rate
+    Team:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        name:
+          type: string
+          example: Puzzle
+        leaders:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamPerson"
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamPerson"
+      required:
+        - id
+        - name
+        - leaders
+        - members
+    TeamInput:
+      type: object
+      properties:
+        name:
+          type: string
+          example: Puzzle
+        leader_ids:
+          example:
+            - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+          description: Users whose Role has the leader level
+          type: array
+          items:
+            type: string
+            format: uuid
+        member_ids:
+          example: []
+          description: Users whose Role has the member level and who are in no other Team
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+        - name
+        - leader_ids
+        - member_ids
+    TeamList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Team"
+      required:
+        - items
+    TeamPerson:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        email:
+          type: string
+          format: email
+          example: analyst@lutech.vn
+        display_name:
+          type: string
+          example: Minh Anh
+      required:
+        - id
+        - email
+        - display_name
+    TeamRef:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        name:
+          type: string
+          example: Puzzle
+      required:
+        - id
+        - name
     TopCreative:
       type: object
       properties:
@@ -10316,10 +10655,16 @@ components:
           items:
             type: string
             format: uuid
-        is_super_admin:
-          type: boolean
-          example: false
-          description: Holds every Permission and sees every App
+        role_level:
+          example: member
+          description: "Whom holders manage. system: everybody, with every Permission and App. branch: everybody but system. leader: members of the Teams they lead. member: nobody."
+          allOf:
+            - $ref: "#/components/schemas/RoleLevel"
+        teams:
+          description: Teams that a Leader leads or a member is in
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamRef"
         two_factor_enabled:
           type: boolean
           example: true
@@ -10337,7 +10682,8 @@ components:
         - display_name
         - status
         - role_ids
-        - is_super_admin
+        - role_level
+        - teams
         - two_factor_enabled
         - app_scope
         - last_login_at
@@ -10468,9 +10814,6 @@ components:
           items:
             type: string
             format: uuid
-        is_super_admin:
-          type: boolean
-          description: Only a Super Admin may change it
     VelocityMetric:
       type: string
       enum:

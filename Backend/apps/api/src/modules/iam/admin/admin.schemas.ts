@@ -1,4 +1,4 @@
-import { isPermissionKey, PERMISSION_KEYS } from "@adintel/shared";
+import { isPermissionKey, PERMISSION_KEYS, ROLE_LEVELS } from "@adintel/shared";
 import { z } from "zod";
 
 import { authErrors } from "../auth/auth.errors";
@@ -54,23 +54,24 @@ export const userUpdateSchema = z
     display_name: name.optional(),
     status: z.enum(["active", "disabled"]).optional(),
     role_ids: singleRole.optional(),
-    is_super_admin: z.boolean().optional(),
   })
   .refine((body) => Object.values(body).some((value) => value !== undefined), { path: ["body"] });
 
 export const roleInputSchema = z.object({
   name,
+  level: z.enum(ROLE_LEVELS),
   require_2fa: z.boolean(),
   permissions: z.array(permissionKey).max(PERMISSION_KEYS.length).transform(normalizePermissions),
 });
 
-export const appScopeSchema = z.object({
-  all: z.boolean(),
-  app_ids: z
-    .array(id)
-    .max(1000)
-    .transform((ids) => [...new Set(ids)].sort()),
-});
+const idSet = z
+  .array(id)
+  .max(1000)
+  .transform((ids) => [...new Set(ids.map((value) => value.toLowerCase()))].sort());
+
+export const appScopeSchema = z.object({ all: z.boolean(), app_ids: idSet });
+
+export const teamInputSchema = z.object({ name, leader_ids: idSet, member_ids: idSet });
 
 export const securitySettingsSchema = z.object({
   require_2fa_all: z.boolean(),

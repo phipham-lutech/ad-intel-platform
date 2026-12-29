@@ -25,6 +25,7 @@ const ROUTE_FEATURES: Readonly<Record<string, string>> = {
   insights: "insights",
   overview: "overview",
   roles: "roles",
+  teams: "teams",
   users: "users",
   permissions: "users",
   audit: "audit",

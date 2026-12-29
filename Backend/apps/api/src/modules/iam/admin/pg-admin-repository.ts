@@ -1,7 +1,9 @@
+import { ROLE_LEVELS } from "@adintel/shared";
+
 import type {
   AdminRepository,
   Conflict,
-  LastSuperAdmin,
+  LastSystemAdmin,
   NewRole,
   NewUser,
   PermissionOverrides,
@@ -11,23 +13,38 @@ import type {
   SecuritySettingsRecord,
   UserListFilter,
   UserPatch,
+  UserReach,
   UserRecord,
   UserStatus,
 } from "./admin.types";
+import type { RoleLevel } from "@adintel/shared";
 import type { Pool, PoolClient, QueryResultRow } from "pg";
 
 const USER_SELECT = `
-  SELECT u.id::text AS id, u.email, u.display_name, u.status, u.locked_until, u.is_super_admin,
-         u.role_id::text AS role_id,
+  SELECT u.id::text AS id, u.email, u.display_name, u.status, u.locked_until,
+         u.role_id::text AS role_id, r.level,
          ARRAY(SELECT rp.permission FROM role_permissions rp WHERE rp.role_id = u.role_id ORDER BY rp.permission)
            AS role_permissions,
          u.totp_enabled_at IS NOT NULL AS two_factor_enabled, u.all_apps,
          ARRAY(SELECT s.app_id::text FROM user_app_scope s WHERE s.user_id = u.id ORDER BY s.app_id) AS app_ids,
-         u.last_login_at
-  FROM users u`;
+         u.last_login_at,
+         ARRAY(
+           SELECT json_build_object('id', t.id, 'name', t.name) FROM teams t
+           WHERE t.id IN (
+             SELECT l.team_id FROM team_leaders l WHERE l.user_id = u.id
+             UNION SELECT m.team_id FROM team_members m WHERE m.user_id = u.id
+           )
+           ORDER BY lower(t.name)
+         ) AS teams
+  FROM users u
+  LEFT JOIN roles r ON r.id = u.role_id`;
+
+const LED_BY = `EXISTS (
+  SELECT 1 FROM team_members m JOIN team_leaders l ON l.team_id = m.team_id
+  WHERE m.user_id = u.id AND l.user_id = `;
 
 const ROLE_SELECT = `
-  SELECT r.id::text AS id, r.code, r.name, r.require_2fa, r.is_system,
+  SELECT r.id::text AS id, r.code, r.name, r.require_2fa, r.is_system, r.level,
          ARRAY(SELECT rp.permission FROM role_permissions rp WHERE rp.role_id = r.id ORDER BY rp.permission)
            AS permissions,
          (SELECT count(*)::int FROM users u WHERE u.role_id = r.id) AS user_count
@@ -53,13 +70,14 @@ interface UserRow extends QueryResultRow {
   display_name: string;
   status: UserStatus;
   locked_until: Date | null;
-  is_super_admin: boolean;
   role_id: string;
+  level: RoleLevel;
   role_permissions: string[];
   two_factor_enabled: boolean;
   all_apps: boolean;
   app_ids: string[];
   last_login_at: Date | null;
+  teams: { id: string; name: string }[];
 }
 
 interface RoleRow extends QueryResultRow {
@@ -68,6 +86,7 @@ interface RoleRow extends QueryResultRow {
   name: string;
   require_2fa: boolean;
   is_system: boolean;
+  level: RoleLevel;
   permissions: string[];
   user_count: number;
 }
@@ -79,13 +98,14 @@ function toUser(row: UserRow): UserRecord {
     displayName: row.display_name,
     status: row.status,
     lockedUntil: row.locked_until,
-    superAdmin: row.is_super_admin,
     roleId: row.role_id,
+    level: row.level,
     rolePermissions: row.role_permissions,
     twoFactorEnabled: row.two_factor_enabled,
     allApps: row.all_apps,
     appIds: row.app_ids,
     lastLoginAt: row.last_login_at,
+    teams: row.teams,
   };
 }
 
@@ -96,6 +116,7 @@ function toRole(row: RoleRow): RoleRecord {
     name: row.name,
     require2fa: row.require_2fa,
     isSystem: row.is_system,
+    level: row.level,
     permissions: row.permissions,
     userCount: row.user_count,
   };
@@ -114,15 +135,21 @@ export class PgAdminRepository implements AdminRepository {
        WHERE u.deleted_at IS NULL
          AND ($1::text IS NULL OR u.email ILIKE $1 OR u.display_name ILIKE $1)
          AND ($2::text IS NULL OR u.email COLLATE "C" > $2::text COLLATE "C")
+         AND ($4::uuid IS NULL OR ${LED_BY}$4::uuid))
        ORDER BY u.email COLLATE "C"
        LIMIT $3`,
-      [filter.search === undefined ? null : likePattern(filter.search), filter.afterEmail ?? null, filter.limit],
+      [
+        filter.search === undefined ? null : likePattern(filter.search),
+        filter.afterEmail ?? null,
+        filter.limit,
+        filter.ledBy ?? null,
+      ],
     );
     return result.rows.map(toUser);
   }
 
-  async findUser(userId: string): Promise<UserRecord | null> {
-    return this.selectUser(this.pool, userId);
+  async findUser(userId: string, reach: UserReach = {}): Promise<UserRecord | null> {
+    return this.selectUser(this.pool, userId, reach);
   }
 
   async createUser(user: NewUser, actorId: string): Promise<UserRecord | Conflict> {
@@ -141,34 +168,35 @@ export class PgAdminRepository implements AdminRepository {
     });
   }
 
-  async updateUser(userId: string, patch: UserPatch): Promise<UserRecord | LastSuperAdmin | null> {
+  async updateUser(userId: string, patch: UserPatch): Promise<UserRecord | LastSystemAdmin | null> {
     return this.inTransaction(async (client) => {
-      const losesSuperAdmin = patch.superAdmin === false || patch.status === "disabled";
-      if (losesSuperAdmin && (await this.isLastSuperAdmin(client, userId))) return "last_super_admin";
+      const mayLeave = patch.roleId !== undefined || patch.status === "disabled";
+      if (mayLeave && (await this.isLastSystemAdmin(client, userId, patch))) return "last_system_admin";
       // Activating a user also clears a temporary login lock: that is how an admin unlocks an account.
       const result = await client.query<{ id: string }>(
         `UPDATE users SET
            display_name = COALESCE($2::text, display_name),
            status = COALESCE($3::text, status),
            role_id = COALESCE($4::uuid, role_id),
-           is_super_admin = COALESCE($5::boolean, is_super_admin),
            failed_login_count = CASE WHEN $3::text = 'active' THEN 0 ELSE failed_login_count END,
            locked_until = CASE WHEN $3::text = 'active' THEN NULL ELSE locked_until END,
            updated_at = now()
          WHERE id = $1::uuid AND deleted_at IS NULL
          RETURNING id::text AS id`,
-        [userId, patch.displayName ?? null, patch.status ?? null, patch.roleId ?? null, patch.superAdmin ?? null],
+        [userId, patch.displayName ?? null, patch.status ?? null, patch.roleId ?? null],
       );
-      return result.rows.length === 0 ? null : this.selectUser(client, userId);
+      if (result.rows.length === 0) return null;
+      if (patch.roleId !== undefined) await this.leaveUnfitTeams(client, userId);
+      return this.selectUser(client, userId);
     });
   }
 
-  async deleteUser(userId: string, actorId: string): Promise<"deleted" | LastSuperAdmin | null> {
+  async deleteUser(userId: string, actorId: string): Promise<"deleted" | LastSystemAdmin | null> {
     return this.inTransaction(async (client) => {
-      if (await this.isLastSuperAdmin(client, userId)) return "last_super_admin";
+      if (await this.isLastSystemAdmin(client, userId, {})) return "last_system_admin";
       const result = await client.query(
         `UPDATE users SET
-           deleted_at = now(), deleted_by = $2::uuid, status = 'disabled', is_super_admin = false, role_id = NULL,
+           deleted_at = now(), deleted_by = $2::uuid, status = 'disabled', role_id = NULL,
            all_apps = false, password_hash = '!', totp_secret_enc = NULL, totp_enabled_at = NULL,
            recovery_codes_hash = NULL, failed_login_count = 0, locked_until = NULL, updated_at = now()
          WHERE id = $1::uuid AND deleted_at IS NULL
@@ -178,12 +206,17 @@ export class PgAdminRepository implements AdminRepository {
       if (result.rows.length === 0) return null;
       await client.query("DELETE FROM user_permission_overrides WHERE user_id = $1::uuid", [userId]);
       await client.query("DELETE FROM user_app_scope WHERE user_id = $1::uuid", [userId]);
+      await this.leaveUnfitTeams(client, userId);
       return "deleted";
     });
   }
 
   async listRoles(): Promise<RoleRecord[]> {
-    const result = await this.pool.query<RoleRow>(`${ROLE_SELECT} ORDER BY r.is_system DESC, r.created_at, r.code`);
+    const result = await this.pool.query<RoleRow>(
+      `${ROLE_SELECT}
+       ORDER BY r.is_system DESC, array_position($1::text[], r.level), r.created_at, r.code`,
+      [ROLE_LEVELS],
+    );
     return result.rows.map(toRole);
   }
 
@@ -195,9 +228,9 @@ export class PgAdminRepository implements AdminRepository {
     return this.inTransaction(async (client) => {
       if (await this.roleNameInUse(client, role.name, null)) return "conflict";
       const inserted = await client.query<{ id: string }>(
-        `INSERT INTO roles (code, name, require_2fa) VALUES ($1, $2, $3)
+        `INSERT INTO roles (code, name, require_2fa, level) VALUES ($1, $2, $3, $4)
          ON CONFLICT (code) DO NOTHING RETURNING id::text AS id`,
-        [role.code, role.name, role.require2fa],
+        [role.code, role.name, role.require2fa, role.level],
       );
       const id = inserted.rows[0]?.id;
       if (id === undefined) return "conflict";
@@ -208,15 +241,24 @@ export class PgAdminRepository implements AdminRepository {
     });
   }
 
-  async updateRole(roleId: string, patch: RolePatch): Promise<RoleRecord | Conflict | null> {
+  async updateRole(roleId: string, patch: RolePatch): Promise<RoleRecord | Conflict | RoleInUse | null> {
     return this.inTransaction(async (client) => {
-      const existing = await client.query("SELECT 1 FROM roles WHERE id = $1::uuid FOR UPDATE", [roleId]);
-      if (existing.rows.length === 0) return null;
+      const existing = await client.query<{ level: RoleLevel }>(
+        "SELECT level FROM roles WHERE id = $1::uuid FOR UPDATE",
+        [roleId],
+      );
+      const level = existing.rows[0]?.level;
+      if (level === undefined) return null;
+      if (patch.level !== level) {
+        const inUseBy = await this.countHolders(client, roleId);
+        if (inUseBy > 0) return { inUseBy };
+      }
       if (await this.roleNameInUse(client, patch.name, roleId)) return "conflict";
-      await client.query("UPDATE roles SET name = $2, require_2fa = $3 WHERE id = $1::uuid", [
+      await client.query("UPDATE roles SET name = $2, require_2fa = $3, level = $4 WHERE id = $1::uuid", [
         roleId,
         patch.name,
         patch.require2fa,
+        patch.level,
       ]);
       await this.replaceRolePermissions(client, roleId, patch.permissions);
       return this.selectRole(client, roleId);
@@ -228,11 +270,7 @@ export class PgAdminRepository implements AdminRepository {
       // The row lock holds back a User being given this Role until the count below has been acted on.
       const existing = await client.query("SELECT 1 FROM roles WHERE id = $1::uuid FOR UPDATE", [roleId]);
       if (existing.rows.length === 0) return null;
-      const holders = await client.query<{ count: number }>(
-        "SELECT count(*)::int AS count FROM users WHERE role_id = $1::uuid",
-        [roleId],
-      );
-      const inUseBy = holders.rows[0]?.count ?? 0;
+      const inUseBy = await this.countHolders(client, roleId);
       if (inUseBy > 0) return { inUseBy };
       await client.query("DELETE FROM roles WHERE id = $1::uuid", [roleId]);
       return "deleted";
@@ -316,8 +354,12 @@ export class PgAdminRepository implements AdminRepository {
     });
   }
 
-  private async selectUser(db: Pool | PoolClient, userId: string): Promise<UserRecord | null> {
-    const result = await db.query<UserRow>(`${USER_SELECT} WHERE u.id = $1::uuid AND u.deleted_at IS NULL`, [userId]);
+  private async selectUser(db: Pool | PoolClient, userId: string, reach: UserReach = {}): Promise<UserRecord | null> {
+    const result = await db.query<UserRow>(
+      `${USER_SELECT}
+       WHERE u.id = $1::uuid AND u.deleted_at IS NULL AND ($2::uuid IS NULL OR ${LED_BY}$2::uuid))`,
+      [userId, reach.ledBy ?? null],
+    );
     const row = result.rows[0];
     return row === undefined ? null : toUser(row);
   }
@@ -328,12 +370,38 @@ export class PgAdminRepository implements AdminRepository {
     return row === undefined ? null : toRole(row);
   }
 
-  // Locks every active Super Admin in one order, so two of them removing each other cannot both succeed.
-  private async isLastSuperAdmin(client: PoolClient, userId: string): Promise<boolean> {
+  // Locks every active System Admin in one order, so two of them removing each other cannot both succeed. Moving
+  // to another Role of the same level keeps the User a System Admin.
+  private async isLastSystemAdmin(client: PoolClient, userId: string, patch: UserPatch): Promise<boolean> {
     const result = await client.query<{ id: string }>(
-      "SELECT id::text AS id FROM users WHERE is_super_admin AND status = 'active' ORDER BY id FOR UPDATE",
+      `SELECT u.id::text AS id FROM users u JOIN roles r ON r.id = u.role_id
+       WHERE r.level = 'system' AND u.status = 'active' ORDER BY u.id FOR UPDATE OF u`,
     );
-    return result.rows.length === 1 && result.rows[0]?.id === userId;
+    if (result.rows.length !== 1 || result.rows[0]?.id !== userId) return false;
+    if (patch.roleId === undefined || patch.status === "disabled") return true;
+    return (await this.selectRole(client, patch.roleId))?.level !== "system";
+  }
+
+  private async leaveUnfitTeams(client: PoolClient, userId: string): Promise<void> {
+    for (const [table, level] of [
+      ["team_leaders", "leader"],
+      ["team_members", "member"],
+    ] as const) {
+      await client.query(
+        `DELETE FROM ${table} WHERE user_id = $1::uuid AND NOT EXISTS (
+           SELECT 1 FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1::uuid AND r.level = $2
+         )`,
+        [userId, level],
+      );
+    }
+  }
+
+  private async countHolders(client: PoolClient, roleId: string): Promise<number> {
+    const holders = await client.query<{ count: number }>(
+      "SELECT count(*)::int AS count FROM users WHERE role_id = $1::uuid",
+      [roleId],
+    );
+    return holders.rows[0]?.count ?? 0;
   }
 
   private async writeOverrides(

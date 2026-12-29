@@ -448,6 +448,29 @@ suite("Creative Attributes on real Postgres (needs ATTRIBUTES_TEST_DATABASE_URL 
     expect(await reader().read("00000000-0000-4000-8000-000000000000", VIEW)).toBeNull();
   });
 
+  it("lists the linked media newest first and keeps the kind of the oldest one", async () => {
+    const id = await newCreative("FF_media_order", stableAccountId);
+    await pool.query("UPDATE platform_media SET created_at = '2026-01-01' WHERE creative_id = $1", [id]);
+    for (const day of ["2026-01-03", "2026-01-02"]) {
+      const added = await pool.query<{ id: string }>(
+        `INSERT INTO platform_media (platform_code, ad_account_id, external_ref, kind, creative_id, created_at)
+         VALUES ('meta', $1, $2, 'image', $3, $4) RETURNING id`,
+        [stableAccountId, `${tag}-${id}-${day}`, id, day],
+      );
+      await pool.query(
+        "INSERT INTO creative_links (creative_id, platform_media_id, source, confidence) VALUES ($1, $2, 'manual', 1)",
+        [id, added.rows[0]?.id],
+      );
+    }
+    const detail = await reader().read(id, VIEW);
+    expect(detail?.platform_media.map((media) => media.external_ref)).toEqual([
+      `${tag}-${id}-2026-01-03`,
+      `${tag}-${id}-2026-01-02`,
+      `${tag}-${id}`,
+    ]);
+    expect(detail?.kind).toBe("video");
+  });
+
   it("returns what an ai value was based on, and nothing of the kind for other sources", async () => {
     const id = await newCreative("FF_basis", stableAccountId);
     await pool.query(
