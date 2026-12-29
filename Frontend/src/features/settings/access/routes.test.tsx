@@ -27,12 +27,11 @@ describe("settings access routes", () => {
     ["/settings/roles", "Roles", "Danh sách role"],
     ["/settings/security", "Bảo mật", "Đăng nhập và session"],
     ["/settings/audit", "Audit", "Audit log"],
-    ["/settings/api-keys", "API keys", "Danh sách API key"],
   ])("serves %s inside the settings shell", async (path, title, panel) => {
     await mount(path);
     expect(await screen.findByRole("heading", { level: 1, name: title })).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Mục cài đặt" });
-    expect(within(nav).getAllByRole("link")).toHaveLength(11);
+    expect(within(nav).getAllByRole("link")).toHaveLength(10);
     expect(await screen.findByRole("heading", { level: 2, name: panel })).toBeInTheDocument();
   });
 

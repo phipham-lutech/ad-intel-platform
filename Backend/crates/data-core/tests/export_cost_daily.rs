@@ -400,3 +400,42 @@ async fn a_direct_call_is_checked_by_its_socket_address() {
     server.abort();
     seed.db.drop_database().await;
 }
+
+#[tokio::test]
+async fn the_env_consumer_reads_every_app_from_its_own_address_only() {
+    let Some(url) = database_url() else { return };
+    let seed = seed(&url).await;
+    let app = env_router(&seed.db);
+    let secret = ENV_SECRET.as_bytes();
+    let call = |path: &str, query: &str, key: &str, secret: &[u8], ip: &str| {
+        let request = signed(path, query, query, key, secret, now(), ip);
+        let app = app.clone();
+        async move {
+            let reply = send(&app, request).await;
+            (reply.status, code(&reply).to_owned())
+        }
+    };
+    let ok = (200, String::new());
+    for store in [STORE, OTHER_STORE] {
+        let daily = format!("package_id={store}&{WINDOW}");
+        assert_eq!(call(DAILY_PATH, &daily, ENV_API_KEY, secret, ENV_IP).await, ok);
+        let campaigns = format!("store_id={store}&platform=meta");
+        assert_eq!(call(PATH, &campaigns, ENV_API_KEY, secret, ENV_IP).await, ok);
+    }
+
+    let query = format!("package_id={STORE}&{WINDOW}");
+    let refused = |status: u16, code: &str| (status, code.to_owned());
+    assert_eq!(
+        call(DAILY_PATH, &query, ENV_API_KEY, secret, ALLOWED_IP).await,
+        refused(403, "IP_NOT_ALLOWED")
+    );
+    assert_eq!(
+        call(DAILY_PATH, &query, ENV_API_KEY, b"wrong", ENV_IP).await,
+        refused(401, "SIGNATURE_INVALID")
+    );
+    assert_eq!(
+        call(DAILY_PATH, &query, API_KEY, SECRET, ALLOWED_IP).await,
+        refused(401, "UNAUTHENTICATED")
+    );
+    seed.db.drop_database().await;
+}

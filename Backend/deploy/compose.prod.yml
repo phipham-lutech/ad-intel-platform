@@ -102,6 +102,9 @@ services:
       REDIS_URL: *redis-url
       DATA_CORE_INTERNAL_TOKEN: ${DATA_CORE_INTERNAL_TOKEN:?}
       EXPORT_SECRET_KEY: ${EXPORT_SECRET_KEY:-}
+      EXPORT_API_KEY: ${EXPORT_API_KEY:-}
+      EXPORT_SIGNING_SECRET: ${EXPORT_SIGNING_SECRET:-}
+      EXPORT_ALLOWED_IPS: ${EXPORT_ALLOWED_IPS:-}
       METRICS_TOKEN: ${METRICS_TOKEN:-}
     depends_on:
       migrate: { condition: service_completed_successfully }

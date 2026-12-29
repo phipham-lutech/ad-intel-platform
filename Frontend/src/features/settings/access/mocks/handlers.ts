@@ -1,15 +1,6 @@
 import { delay, http, HttpResponse } from "msw";
 
-import {
-  ALL_KEYS,
-  ME_USER_ID,
-  PERMISSION_CATALOG,
-  seedApiKeys,
-  seedAudit,
-  seedRoles,
-  seedSecurity,
-  seedUsers,
-} from "./seed";
+import { ALL_KEYS, ME_USER_ID, PERMISSION_CATALOG, seedAudit, seedRoles, seedSecurity, seedUsers } from "./seed";
 
 import type { Schemas } from "../../../../api/client";
 import type { HttpHandler } from "msw";
@@ -25,7 +16,6 @@ export interface AccessStore {
   overrides: Map<string, Schemas["PermissionOverrides"]>;
   security: Schemas["SecuritySettings"];
   audit: Schemas["AuditEntry"][];
-  apiKeys: Schemas["ApiKey"][];
   stepUpUntil: number;
   nextId: number;
 }
@@ -36,7 +26,6 @@ export const createAccessStore = (): AccessStore => ({
   overrides: new Map(),
   security: seedSecurity(),
   audit: seedAudit(),
-  apiKeys: seedApiKeys(),
   stepUpUntil: 0,
   nextId: 1,
 });
@@ -289,44 +278,6 @@ export const createAccessMockHandlers = (root: string, store: AccessStore = crea
           (to === null || Date.parse(entry.created_at) <= Date.parse(to)),
       );
       return HttpResponse.json(paginate(rows, params));
-    }),
-    http.get(`${root}/api-keys`, async ({ request }) => {
-      const forced = await gate(request);
-      if (forced) return forced;
-      return HttpResponse.json({ items: store.apiKeys });
-    }),
-    http.post(`${root}/api-keys`, async ({ request }) => {
-      const stepUp = needStepUp();
-      if (stepUp) return stepUp;
-      const body = (await request.json()) as Schemas["ApiKeyCreate"];
-      const prefix = `aik_${newId("0").slice(-4)}`;
-      const key: Schemas["ApiKey"] = {
-        id: newId("c0ffee00"),
-        name: body.name,
-        prefix,
-        scopes: body.scopes,
-        last_used_at: null,
-        revoked_at: null,
-        created_at: new Date().toISOString(),
-      };
-      store.apiKeys.unshift(key);
-      record("export_keys.manage", "POST /api/v1/api-keys", key.id, null, { name: key.name, scopes: key.scopes });
-      return HttpResponse.json({ ...key, secret: `${prefix}.9d2c4b1e8f7a6b5c` }, { status: 201 });
-    }),
-    http.delete(`${root}/api-keys/:id`, ({ params }) => {
-      const stepUp = needStepUp();
-      if (stepUp) return stepUp;
-      const key = store.apiKeys.find((item) => item.id === params["id"]);
-      if (!key) return error("NOT_FOUND", 404);
-      key.revoked_at = new Date().toISOString();
-      record(
-        "export_keys.manage",
-        "DELETE /api/v1/api-keys/{id}",
-        key.id,
-        { revoked_at: null },
-        { revoked_at: key.revoked_at },
-      );
-      return new HttpResponse(null, { status: 204 });
     }),
     http.post(`${root}/auth/step-up`, async ({ request }) => {
       const body = (await request.json()) as Schemas["StepUpRequest"];

@@ -123,7 +123,7 @@ fn push_once<T: PartialEq>(items: &mut Vec<T>, item: T) {
 
 // A bare address means that one address. A range must be written with its network address, so a mistyped mask is
 // refused instead of opening more addresses than intended.
-fn parse_network(value: &str) -> Result<IpNet, String> {
+pub(super) fn parse_network(value: &str) -> Result<IpNet, String> {
     let network = value
         .parse::<IpNet>()
         .or_else(|_| value.parse::<std::net::IpAddr>().map(IpNet::from))
