@@ -11,5 +11,4 @@ export const SETTINGS_SECTIONS = [
   { key: "roles", to: "/settings/roles", permission: "roles.view" },
   { key: "security", to: "/settings/security", permission: "security.manage" },
   { key: "audit", to: "/settings/audit", permission: "audit.view" },
-  { key: "apiKeys", to: "/settings/api-keys", permission: "export_keys.manage" },
 ] as const satisfies readonly { key: string; to: string; permission: PermissionKey }[];

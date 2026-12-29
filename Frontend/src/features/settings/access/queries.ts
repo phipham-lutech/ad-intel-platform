@@ -90,12 +90,6 @@ export const useAuditLog = (
     placeholderData: keepPreviousData,
   });
 
-export const useApiKeys = (): UseQueryResult<Schemas["ApiKey"][], ApiError> =>
-  useQuery<Schemas["ApiKey"][], ApiError>({
-    queryKey: [ROOT_KEY, "api-keys"],
-    queryFn: async () => unwrap(await accessClient().GET("/api-keys")).items,
-  });
-
 export interface AccessActions {
   createUser: (body: Schemas["UserCreate"]) => Promise<Schemas["User"]>;
   updateUser: (id: string, body: Schemas["UserUpdate"]) => Promise<Schemas["User"]>;
@@ -106,8 +100,6 @@ export interface AccessActions {
   updateRole: (id: string, body: Schemas["RoleInput"]) => Promise<Schemas["Role"]>;
   deleteRole: (id: string) => Promise<void>;
   updateSecurity: (body: Schemas["SecuritySettings"]) => Promise<Schemas["SecuritySettings"]>;
-  createApiKey: (body: Schemas["ApiKeyCreate"]) => Promise<Schemas["ApiKeyCreated"]>;
-  revokeApiKey: (id: string) => Promise<void>;
   submitStepUp: (body: Schemas["StepUpRequest"]) => Promise<Schemas["StepUpGrant"]>;
 }
 
@@ -151,11 +143,6 @@ export const useAccessActions = (): AccessActions => {
       await refreshAccess();
     },
     updateSecurity: async (body) => settled(unwrap(await client.PUT("/settings/security", { body })), "security"),
-    createApiKey: async (body) => settled(unwrap(await client.POST("/api-keys", { body })), "api-keys"),
-    revokeApiKey: async (id) => {
-      ensureOk(await client.DELETE("/api-keys/{id}", { params: { path: { id } } }));
-      await refresh("api-keys");
-    },
     submitStepUp: async (body) => {
       const grant = unwrap(await client.POST("/auth/step-up", { body }));
       await queryClient.invalidateQueries({ queryKey: ["me"] });

@@ -200,34 +200,5 @@
     "after": "Sau",
     "noChanges": "Không có thay đổi",
     "noValue": "∅"
-  },
-  "apiKeys": {
-    "add": "Tạo key",
-    "caption": "Danh sách API key",
-    "col": {
-      "name": "Tên",
-      "prefix": "Prefix",
-      "scopes": "Scope",
-      "lastUsed": "Dùng gần nhất",
-      "created": "Tạo lúc",
-      "status": "Trạng thái",
-      "actions": "Thao tác"
-    },
-    "neverUsed": "Chưa dùng",
-    "statusActive": "active",
-    "statusRevoked": "revoked",
-    "empty": "Chưa có API key",
-    "createTitle": "Tạo API key",
-    "name": "Tên",
-    "nameError": "Nhập tên",
-    "scopes": "Scope",
-    "scopeError": "Chọn ít nhất một scope",
-    "secretTitle": "API key mới",
-    "secretNotice": "Chỉ hiển thị một lần. Lưu lại ngay.",
-    "secretLabel": "Secret",
-    "revokeTitle": "Thu hồi key {{name}}",
-    "revokeBody": "Dịch vụ đang dùng key này sẽ bị từ chối ngay.",
-    "revoked": "Đã thu hồi key",
-    "revokeAria": "Thu hồi {{name}}"
   }
 }

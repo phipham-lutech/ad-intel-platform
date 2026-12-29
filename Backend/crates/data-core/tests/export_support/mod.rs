@@ -6,7 +6,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::Request;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use data_core::http::export::{self, ExportState, SecretKey, hash_api_key};
+use data_core::http::export::{self, EnvConsumer, ExportState, SecretKey, hash_api_key};
 use hmac::{Hmac, Mac};
 use http_body_util::BodyExt;
 use serde_json::Value;
@@ -154,7 +154,17 @@ pub async fn insert_fact(db: &TestDb, fact: Fact<'_>) {
 
 pub fn router(db: &TestDb) -> Router {
     let key = SecretKey::from_base64(&STANDARD.encode(KEY_BYTES)).unwrap();
-    export::router(ExportState::new(db.pool.clone(), key))
+    export::router(ExportState::new(db.pool.clone(), Some(key), None))
+}
+
+pub const ENV_API_KEY: &str = "ck_env_consumer_key_0123456789abcdef";
+pub const ENV_SECRET: &str = "env-consumer-signing-secret-0123456789";
+pub const ENV_IP: &str = "198.51.100.7";
+
+// Only the consumer of the environment, as on a server without EXPORT_SECRET_KEY.
+pub fn env_router(db: &TestDb) -> Router {
+    let consumer = EnvConsumer::new(ENV_API_KEY, ENV_SECRET, ENV_IP).unwrap();
+    export::router(ExportState::new(db.pool.clone(), None, Some(consumer)))
 }
 
 pub fn now() -> i64 {

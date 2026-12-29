@@ -8,13 +8,16 @@ use ipnet::IpNet;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use sqlx::types::Uuid;
+use subtle::ConstantTimeEq;
 
+use super::consumers::parse_network;
 use super::error::ExportError;
 use super::signing::{self, SIGNATURE_HEADER, SignatureError, TIMESTAMP_HEADER};
 
 pub const API_KEY_HEADER: &str = "x-api-key";
 const LAST_USED_THROTTLE: &str = "1 minute";
 const NONCE_LEN: usize = 12;
+const MIN_ENV_SECRET_LEN: usize = 32;
 
 // The 32-byte key that opens the encrypted signing secrets. It comes from EXPORT_SECRET_KEY (base64) and never from
 // the database.
@@ -63,10 +66,48 @@ pub struct Caller<'a> {
     pub raw_query: &'a str,
 }
 
+// `id` is None for the consumer set in the environment, which has no database row. `store_ids` None means every App.
 #[derive(Debug, Clone)]
 pub struct Consumer {
-    pub id: Uuid,
-    pub store_ids: Vec<String>,
+    pub id: Option<Uuid>,
+    pub store_ids: Option<Vec<String>>,
+}
+
+// The consumer set by EXPORT_API_KEY, EXPORT_SIGNING_SECRET and EXPORT_ALLOWED_IPS. It may read every App.
+#[derive(Clone)]
+pub struct EnvConsumer {
+    key_hash: String,
+    signing_secret: Vec<u8>,
+    networks: Vec<IpNet>,
+}
+
+impl EnvConsumer {
+    pub fn new(api_key: &str, signing_secret: &str, allowed_ips: &str) -> Result<Self, String> {
+        for (name, value) in [("EXPORT_API_KEY", api_key), ("EXPORT_SIGNING_SECRET", signing_secret)] {
+            if value.len() < MIN_ENV_SECRET_LEN {
+                return Err(format!("{name} must be at least {MIN_ENV_SECRET_LEN} characters"));
+            }
+        }
+        let networks = allowed_ips
+            .split(',')
+            .map(str::trim)
+            .filter(|item| !item.is_empty())
+            .map(parse_network)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("EXPORT_ALLOWED_IPS: {error}"))?;
+        if networks.is_empty() {
+            return Err("EXPORT_ALLOWED_IPS needs at least one IP address".to_owned());
+        }
+        Ok(Self {
+            key_hash: hash_api_key(api_key),
+            signing_secret: signing_secret.as_bytes().to_vec(),
+            networks,
+        })
+    }
+
+    fn owns(&self, key_hash: &str) -> bool {
+        self.key_hash.as_bytes().ct_eq(key_hash.as_bytes()).into()
+    }
 }
 
 // The api service stores the lowercase hex SHA-256 of the whole key string, so one indexed lookup authenticates.
@@ -99,16 +140,27 @@ fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 // Checks run in this order: key, client IP, timestamp, signature. A refused call is still logged by the caller.
 pub async fn authenticate(
     pool: &PgPool,
-    key: &SecretKey,
+    key: Option<&SecretKey>,
+    env_consumer: Option<&EnvConsumer>,
     caller: &Caller<'_>,
     now_unix: i64,
 ) -> Result<Consumer, ExportError> {
     let plain = header(caller.headers, API_KEY_HEADER).ok_or(ExportError::Unauthenticated)?;
+    let key_hash = hash_api_key(plain);
+    if let Some(consumer) = env_consumer.filter(|consumer| consumer.owns(&key_hash)) {
+        check_ip(&consumer.networks, caller.client_ip)?;
+        check_signature(caller, now_unix, || Ok(consumer.signing_secret.clone()))?;
+        return Ok(Consumer {
+            id: None,
+            store_ids: None,
+        });
+    }
+    let key = key.ok_or(ExportError::Unauthenticated)?;
     let row: Option<(Uuid, String, Vec<String>, Vec<String>)> = sqlx::query_as(
         "SELECT id, signing_secret_ciphertext, ip_allowlist::text[], store_ids FROM cost_consumers \
          WHERE key_hash = $1 AND status = 'active'",
     )
-    .bind(hash_api_key(plain))
+    .bind(key_hash)
     .fetch_optional(pool)
     .await?;
     let (id, sealed_secret, allowlist, store_ids) = row.ok_or(ExportError::Unauthenticated)?;
@@ -118,23 +170,39 @@ pub async fn authenticate(
         .map(|cidr| cidr.parse::<IpNet>())
         .collect::<Result<_, _>>()
         .map_err(ExportError::internal)?;
-    let ip = caller.client_ip.ok_or(ExportError::IpNotAllowed)?;
-    if !networks.iter().any(|network| network.contains(&ip)) {
-        return Err(ExportError::IpNotAllowed);
-    }
+    check_ip(&networks, caller.client_ip)?;
+    check_signature(caller, now_unix, || key.open(&sealed_secret))?;
 
+    touch_last_used(pool.clone(), id);
+    Ok(Consumer {
+        id: Some(id),
+        store_ids: Some(store_ids),
+    })
+}
+
+fn check_ip(networks: &[IpNet], client_ip: Option<IpAddr>) -> Result<(), ExportError> {
+    let ip = client_ip.ok_or(ExportError::IpNotAllowed)?;
+    if networks.iter().any(|network| network.contains(&ip)) {
+        Ok(())
+    } else {
+        Err(ExportError::IpNotAllowed)
+    }
+}
+
+// The secret is opened only after the headers are known to be there.
+fn check_signature(
+    caller: &Caller<'_>,
+    now_unix: i64,
+    secret: impl FnOnce() -> Result<Vec<u8>, ExportError>,
+) -> Result<(), ExportError> {
     let timestamp = header(caller.headers, TIMESTAMP_HEADER).ok_or(ExportError::TimestampInvalid)?;
     signing::check_timestamp(timestamp, now_unix).map_err(|_| ExportError::TimestampInvalid)?;
 
     let signature = header(caller.headers, SIGNATURE_HEADER).ok_or(ExportError::SignatureInvalid)?;
-    let secret = key.open(&sealed_secret)?;
     let canonical = signing::canonical_string("GET", caller.path, caller.raw_query, timestamp);
-    signing::verify(&secret, &canonical, signature).map_err(|error| match error {
+    signing::verify(&secret()?, &canonical, signature).map_err(|error| match error {
         SignatureError::SignatureInvalid | SignatureError::TimestampInvalid => ExportError::SignatureInvalid,
-    })?;
-
-    touch_last_used(pool.clone(), id);
-    Ok(Consumer { id, store_ids })
+    })
 }
 
 // Off the request path and at most once a minute per consumer, so a busy consumer never waits on a write.
@@ -167,6 +235,17 @@ mod tests {
         assert!(SecretKey::from_base64(&STANDARD.encode([7u8; 32])).is_ok());
         assert!(SecretKey::from_base64(&STANDARD.encode([7u8; 16])).is_err());
         assert!(SecretKey::from_base64("not base64!!").is_err());
+    }
+
+    #[test]
+    fn env_consumer_refuses_weak_or_missing_values() {
+        let long = "x".repeat(MIN_ENV_SECRET_LEN);
+        let error = |key: &str, secret: &str, ips: &str| EnvConsumer::new(key, secret, ips).err().unwrap();
+        assert!(EnvConsumer::new(&long, &long, "203.0.113.10, 198.51.100.0/24").is_ok());
+        assert!(error("CHANGE_ME", &long, "203.0.113.10").contains("EXPORT_API_KEY"));
+        assert!(error(&long, "CHANGE_ME", "203.0.113.10").contains("EXPORT_SIGNING_SECRET"));
+        assert!(error(&long, &long, " , ").contains("EXPORT_ALLOWED_IPS"));
+        assert!(error(&long, &long, "0.0.0.0/0").contains("every address"));
     }
 
     #[test]

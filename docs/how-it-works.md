@@ -760,7 +760,7 @@ Sáu mục trên thanh điều hướng:
 | **Creatives**   | Lưới Creative có thumbnail, lọc theo Attribute; chi tiết có Attribute (nguồn, confidence), Platform Media đã gộp      | Evaluation + attributes |
 | **Insights**    | Winning Pattern, bảng Lift, Insight proposed, confirmed, retired để duyệt                                             | lift_results, insights  |
 | **Data Health** | Gap, Anomaly Hold, Orphan Campaign, Untracked Ad Account, FX provisional, trạng thái Enrichment                       | watermark, alerts       |
-| **Settings**    | Kết nối, App và mapping, Naming Convention, Formula Version, FX, Users, Roles, Security, Audit, API keys, mô hình AI  | api                     |
+| **Settings**    | Kết nối, App và mapping, Naming Convention, Formula Version, FX, Users, Roles, Security, Audit, mô hình AI            | api                     |
 
 Ô "Đối soát lần cuối" trên Data Health chỉ tính các lần đối soát thành công (`reconciliation_runs.status = 'ok'`). Lần
 đối soát bị lỗi cũng được ghi, với `status = 'failed'` và lỗi rút gọn (tối đa 500 ký tự, đã xoá token); khi lần lỗi mới
