@@ -1346,7 +1346,8 @@
       "recommendation": "Trước khi ghi, đếm số User active còn users.manage sau thay đổi; 409 LAST_USER_MANAGER nếu về 0",
       "linked_task": "IAM-005",
       "estimated_effort": 2,
-      "status": "open"
+      "status": "resolved",
+      "resolution": "Super Admin giữ mọi quyền không qua Role; API chặn thu hồi, vô hiệu hóa hoặc xóa Super Admin cuối cùng bằng 409 LAST_SUPER_ADMIN (ADR 0018, 2026-12-29)"
     },
     {
       "id": "DEF-IAM005-07",

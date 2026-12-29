@@ -323,14 +323,20 @@ _Avoid_: AdMob, AdMob Service
 **User**:
 Người dùng nội bộ đăng nhập vào hệ thống.
 
+**Super Admin**:
+User luôn có mọi Permission và thấy mọi App, bất kể Role, Permission Override và App Scope. Role `Admin` không phải là
+Super Admin.
+_Avoid_: Admin, root
+
 **Role**:
-Tập Permission mặc định gán cho User.
+Tập Permission mặc định gán cho User. Mỗi User có đúng một Role.
 
 **Permission**:
 Quyền thực hiện một hành động trên một feature, viết dạng `feature.action`.
 
 **Permission Override**:
-Quyền được thêm (grant) hoặc bớt (revoke) riêng cho một User so với Role.
+Quyền được thêm (grant) hoặc bớt (revoke) riêng cho một User so với Role; còn nguyên khi User đổi Role.
+_Avoid_: custom permission
 
 **App Scope**:
 Tập App mà một User được phép xem.
