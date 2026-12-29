@@ -224,7 +224,10 @@ fn money(value: Reading) -> Result<Measure, ApiError> {
 }
 
 fn revenue(earned: Option<Earned>) -> Result<RevenueSplit, ApiError> {
-    let streams = earned.map_or(Streams::PENDING, |earned| earned.streams);
+    revenue_split(earned.map_or(Streams::PENDING, |earned| earned.streams))
+}
+
+pub fn revenue_split(streams: Streams) -> Result<RevenueSplit, ApiError> {
     Ok(RevenueSplit {
         ad: money(streams.ad)?,
         iap: money(streams.iap)?,

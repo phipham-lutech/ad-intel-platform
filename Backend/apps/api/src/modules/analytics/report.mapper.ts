@@ -81,6 +81,11 @@ export function mapDailyReport(report: AnalyticsDailyReport): Plain<DailyReport>
     to: report.range.to,
     freshness: mapFreshness(report.freshness),
     totals: mapDailyFigures(report.totals),
+    cohort_ages: report.cohort_ages.map((found) => ({
+      age: found.age,
+      install_days: found.install_days,
+      revenue: mapSplit(found.earned),
+    })),
     days: report.days.map((day) => ({ date: day.date, ...mapDailyFigures(day.figures) })),
   };
 }

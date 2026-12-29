@@ -91,20 +91,55 @@ pub struct InstallDay {
 }
 
 pub fn install_day(cells: &[(CohortAge, SplitCell)], install_date: NaiveDate, today: NaiveDate) -> InstallDay {
-    let cell_at = |age: CohortAge| cells.iter().find(|(found, _)| *found == age).map(|(_, cell)| *cell);
     let dn = AGES
         .iter()
         .rev()
-        .filter(|age| age_reached(install_date, **age, today))
-        .find_map(|age| {
-            cell_at(*age)
-                .filter(|cell| cell.has_rows() && !cell.streams().counted().is_pending())
-                .map(|cell| (*age, cell))
-        });
+        .find_map(|age| complete_at(cells, *age, install_date, today).map(|cell| (*age, cell)));
     InstallDay {
-        d0: cell_at(CohortAge::D0).unwrap_or_default(),
+        d0: cell_at(cells, CohortAge::D0).unwrap_or_default(),
         dn,
     }
+}
+
+fn cell_at(cells: &[(CohortAge, SplitCell)], age: CohortAge) -> Option<SplitCell> {
+    cells.iter().find(|(found, _)| *found == age).map(|(_, cell)| *cell)
+}
+
+fn complete_at(
+    cells: &[(CohortAge, SplitCell)],
+    age: CohortAge,
+    install_date: NaiveDate,
+    today: NaiveDate,
+) -> Option<SplitCell> {
+    cell_at(cells, age)
+        .filter(|_| age_reached(install_date, age, today))
+        .filter(|cell| cell.has_rows() && !cell.streams().counted().is_pending())
+}
+
+// Revenue of a range at one Cohort Age: only the install days old enough and complete at that age, and how many they
+// are, so an older age is never read as if it covered the whole range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AgeRevenue {
+    pub age: CohortAge,
+    pub install_days: i64,
+    pub streams: Streams,
+}
+
+pub fn revenue_by_age(days: &BTreeMap<NaiveDate, AgeCells>, today: NaiveDate) -> Vec<AgeRevenue> {
+    AGES.iter()
+        .filter_map(|age| {
+            days.iter()
+                .filter_map(|(day, cells)| complete_at(cells, *age, *day, today))
+                .fold(None, |total: Option<AgeRevenue>, cell| {
+                    let streams = cell.streams();
+                    Some(AgeRevenue {
+                        age: *age,
+                        install_days: total.map_or(0, |total| total.install_days) + 1,
+                        streams: total.map_or(streams, |total| total.streams.plus(streams)),
+                    })
+                })
+        })
+        .collect()
 }
 
 // Which Cohort rows a report reads: those of a Campaign or of a Creative in fact_cohort_daily, or those of a Campaign
@@ -125,6 +160,9 @@ impl CohortSource {
         }
     }
 }
+
+// The Cohort of one install day at every Cohort Age that has rows.
+pub type AgeCells = Vec<(CohortAge, SplitCell)>;
 
 #[derive(Debug, FromRow)]
 struct AgeRow {
@@ -158,6 +196,22 @@ pub async fn install_days(
     window: Window,
     today: NaiveDate,
 ) -> Result<BTreeMap<(String, NaiveDate), InstallDay>, ApiError> {
+    Ok(age_cells(pool, source, app_ids, window)
+        .await?
+        .into_iter()
+        .map(|(key, cells)| {
+            let day = install_day(&cells, key.1, today);
+            (key, day)
+        })
+        .collect())
+}
+
+pub async fn age_cells(
+    pool: &PgPool,
+    source: CohortSource,
+    app_ids: &[Uuid],
+    window: Window,
+) -> Result<BTreeMap<(String, NaiveDate), AgeCells>, ApiError> {
     let (table, group, subject, id) = source.parts();
     let sql = format!(
         "SELECT {group} AS group_key, f.install_date, ages.age, {} \
@@ -175,7 +229,7 @@ pub async fn install_days(
         .bind(ages)
         .fetch_all(pool)
         .await?;
-    let mut cells: BTreeMap<(String, NaiveDate), Vec<(CohortAge, SplitCell)>> = BTreeMap::new();
+    let mut cells: BTreeMap<(String, NaiveDate), AgeCells> = BTreeMap::new();
     for row in rows {
         let Some(age) = AGES.iter().find(|age| age.as_str() == row.age) else {
             continue;
@@ -185,13 +239,7 @@ pub async fn install_days(
             .or_default()
             .push((*age, row.cell));
     }
-    Ok(cells
-        .into_iter()
-        .map(|(key, cells)| {
-            let day = install_day(&cells, key.1, today);
-            (key, day)
-        })
-        .collect())
+    Ok(cells)
 }
 
 #[cfg(test)]
@@ -279,6 +327,44 @@ mod tests {
         assert_eq!(nothing.dn, None);
         assert_eq!(nothing.d0.streams(), Streams::PENDING);
         assert_eq!(nothing.d0.installs(), Reading::Pending);
+    }
+
+    #[test]
+    fn revenue_by_age_sums_only_the_days_that_reached_the_age_with_complete_revenue() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
+        let since = |days: u64| today - chrono::Days::new(days);
+        let days = BTreeMap::from([
+            (
+                since(8),
+                vec![
+                    (CohortAge::D0, complete("1")),
+                    (CohortAge::D3, complete("3")),
+                    (CohortAge::D7, not_in_yet()),
+                ],
+            ),
+            (
+                since(5),
+                vec![(CohortAge::D0, complete("2")), (CohortAge::D3, complete("4"))],
+            ),
+            // d3 of this day ends today, and today has not finished d0.
+            (
+                since(3),
+                vec![(CohortAge::D0, complete("5")), (CohortAge::D3, complete("50"))],
+            ),
+            (since(0), vec![(CohortAge::D0, complete("70"))]),
+        ]);
+        let ages: Vec<_> = revenue_by_age(&days, today)
+            .into_iter()
+            .map(|found| (found.age, found.install_days, found.streams.ad))
+            .collect();
+        assert_eq!(
+            ages,
+            vec![
+                (CohortAge::D0, 3, Reading::Known(d("8"))),
+                (CohortAge::D3, 2, Reading::Known(d("7"))),
+            ]
+        );
+        assert_eq!(revenue_by_age(&BTreeMap::new(), today), vec![]);
     }
 
     #[test]

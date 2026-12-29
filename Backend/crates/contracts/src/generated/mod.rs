@@ -47,7 +47,8 @@ crate::runtime::registry! {
         AnalyticsCreativeList,
     },
     "analytics-daily-report.v1" => analytics_daily_report_v1 {
-        AnalyticsDailyReportQuery, Freshness, Measure, RevenueSplit, DailyFigures, DailyRow, AnalyticsDailyReport,
+        AnalyticsDailyReportQuery, Freshness, Measure, RevenueSplit, CohortAgeRevenue, DailyFigures, DailyRow,
+        AnalyticsDailyReport,
     },
     "analytics-overview.v1" => analytics_overview_v1 {
         AnalyticsOverviewQuery, Kpis, DailyPoint, PlatformSplit, LabelChange, AnalyticsOverview,

@@ -144,6 +144,26 @@ async fn a_dn_age_whose_revenue_is_not_in_falls_back_and_a_day_without_any_is_pe
     let totals = at(&reply.body, "/totals");
     assert_eq!(at(totals, "/earned_dn/counted"), &measure("685"));
     assert_eq!(at(totals, "/roas_dn/counted"), &measure("1.141667"));
+    // Each age sums its own days: d3 is in for one, d7 for the five of seven that kept it and have finished it.
+    let ages: Vec<_> = at(&reply.body, "/cohort_ages")
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|found| {
+            (
+                at(found, "/age"),
+                at(found, "/install_days"),
+                at(found, "/earned/counted"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        ages,
+        vec![
+            (&json!("d3"), &json!(1), &measure("5")),
+            (&json!("d7"), &json!(5), &measure("680"))
+        ]
+    );
     db.drop_database().await;
 }
 

@@ -110,6 +110,22 @@ export class DailyRow extends DailyFigures {
   date!: string;
 }
 
+export class CohortAgeRevenue {
+  @ApiProperty({ enum: COHORT_AGE_VALUES, enumName: "CohortAge", example: "d3" })
+  age!: CohortAge;
+
+  @ApiProperty({
+    type: "integer",
+    minimum: 1,
+    example: 11,
+    description: "Install days of the range that have reached the age with complete revenue; revenue sums these only",
+  })
+  install_days!: number;
+
+  @ApiProperty({ type: () => RevenueSplit, description: MONEY_DESCRIPTION })
+  revenue!: RevenueSplit;
+}
+
 export class DailyReport {
   @dateProperty("2026-11-17")
   from!: string;
@@ -122,6 +138,13 @@ export class DailyReport {
 
   @ApiProperty({ type: () => DailyFigures })
   totals!: DailyFigures;
+
+  @ApiProperty({
+    type: () => CohortAgeRevenue,
+    isArray: true,
+    description: "Revenue of the range at each Cohort Age, youngest first; an age no install day has reached is absent",
+  })
+  cohort_ages!: CohortAgeRevenue[];
 
   @ApiProperty({
     type: () => DailyRow,
