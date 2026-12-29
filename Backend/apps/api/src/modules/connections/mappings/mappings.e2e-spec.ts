@@ -95,6 +95,46 @@ describe("adjust mappings and campaign app assignment", () => {
     });
   });
 
+  describe("unmapped campaigns", () => {
+    const seed = (count: number): void => {
+      for (let index = 0; index < count; index += 1) {
+        const { id } = t.store.addCampaign(null, "platform");
+        t.store.unmappedWithDelivery.push({ id, platform: "meta", name: `C${String(index)}`, adAccountName: "VN 01" });
+      }
+    };
+
+    it("pages through the Campaigns without an App and says how many there are", async () => {
+      seed(3);
+
+      const first = await t.request("GET", "/unmapped-campaigns?limit=2", { headers: admin });
+      const page = first.body as { items: unknown[]; next_cursor: string; total: number };
+      const second = await t.request("GET", `/unmapped-campaigns?limit=2&cursor=${page.next_cursor}`, {
+        headers: admin,
+      });
+
+      expect(first.status).toBe(200);
+      expect(page.total).toBe(3);
+      expect(page.items).toEqual([
+        { id: t.store.unmappedWithDelivery[0]?.id, platform: "meta", name: "C0", ad_account_name: "VN 01" },
+        expect.objectContaining({ name: "C1" }),
+      ]);
+      expect(second.body).toEqual({ items: [expect.objectContaining({ name: "C2" })], next_cursor: null, total: 3 });
+    });
+
+    it("shows none to a user whose App Scope misses some App, and refuses one without the permission", async () => {
+      seed(1);
+      const app = t.store.addApp("Mine");
+      const scoped = await t.addUser("scoped", { roleCode: "admin", appIds: [app.id] });
+      const viewer = await t.addUser("viewer", { roleCode: "viewer", allApps: true });
+
+      const hidden = await t.request("GET", "/unmapped-campaigns", { headers: scoped });
+      const refused = await t.request("GET", "/unmapped-campaigns", { headers: viewer });
+
+      expect(hidden).toEqual({ status: 200, body: { items: [], next_cursor: null, total: 0 } });
+      expect(refused.status).toBe(403);
+    });
+  });
+
   describe("assign an App to a Campaign", () => {
     it("maps an Unmapped Campaign by hand, resolves its alert and publishes mapping.changed", async () => {
       const app = t.store.addApp("Puzzle");

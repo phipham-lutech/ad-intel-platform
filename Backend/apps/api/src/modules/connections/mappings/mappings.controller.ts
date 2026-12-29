@@ -1,4 +1,4 @@
-import { Body, Controller, Param } from "@nestjs/common";
+import { Body, Controller, Param, Query } from "@nestjs/common";
 
 import { AdjustMappingService } from "./adjust-mapping.service";
 import { CampaignMappingService } from "./campaign-mapping.service";
@@ -8,13 +8,15 @@ import {
   AdjustMappingList,
   CampaignAppAssignment,
   CampaignAppMapping,
+  UnmappedCampaignPage,
 } from "../../../openapi/contract/catalog.contract";
+import { CursorQuery } from "../../../openapi/contract/common.dto";
 import { ContractTag, Endpoint } from "../../../openapi/contract/endpoint";
 import { RequirePermission } from "../../iam/rbac/access.decorators";
 import { CurrentAccess } from "../../iam/rbac/current-access";
 
 import type { AdjustMappingView } from "./adjust-mapping.service";
-import type { CampaignAppView } from "./campaign-mapping.service";
+import type { CampaignAppView, UnmappedCampaignPageView } from "./campaign-mapping.service";
 import type { AccessContext } from "../../iam/rbac/access-context";
 
 @ContractTag("catalog")
@@ -48,6 +50,16 @@ export class MappingsController {
     @CurrentAccess() access: AccessContext,
   ): Promise<AdjustMappingView> {
     return this.adjust.set(appId, body, access.appScope);
+  }
+
+  @RequirePermission("connections.view")
+  @Endpoint.get("unmapped-campaigns", {
+    operationId: "listUnmappedCampaigns",
+    summary: "Campaigns without an App that had Delivery in the last 90 days, the most Spend first",
+    response: UnmappedCampaignPage,
+  })
+  listUnmapped(@Query() query: CursorQuery, @CurrentAccess() access: AccessContext): Promise<UnmappedCampaignPageView> {
+    return this.campaigns.listUnmapped(query, access.appScope);
   }
 
   @RequirePermission("connections.manage")

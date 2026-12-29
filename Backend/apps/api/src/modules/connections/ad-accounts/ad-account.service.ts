@@ -1,10 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
 
 import { AD_ACCOUNT_REPOSITORY } from "./ad-account.repository";
-import { authErrors } from "../../iam/auth/auth.errors";
 import { parseBody } from "../../iam/auth/auth.schemas";
 import { connectionErrors } from "../connections.errors";
 import { adAccountBulkTrackSchema, adAccountListSchema, adAccountUpdateSchema, parseId } from "../connections.schemas";
+import { decodeOffset, encodeOffset } from "../offset-cursor";
 
 import type { AdAccountRecord, AdAccountRepository } from "./ad-account.repository";
 
@@ -46,27 +46,13 @@ export function toAdAccountView(record: AdAccountRecord): AdAccountView {
   };
 }
 
-// The cursor only carries an offset: the list is a few hundred rows, and the order has no single unique sort key.
-function offsetOf(cursor: string | undefined): number {
-  if (cursor === undefined) return 0;
-  const decoded = Number(Buffer.from(cursor, "base64url").toString("utf8"));
-  if (!Number.isInteger(decoded) || decoded < 0 || encodeCursor(decoded) !== cursor) {
-    throw authErrors.validation("cursor");
-  }
-  return decoded;
-}
-
-function encodeCursor(offset: number): string {
-  return Buffer.from(String(offset), "utf8").toString("base64url");
-}
-
 @Injectable()
 export class AdAccountService {
   constructor(@Inject(AD_ACCOUNT_REPOSITORY) private readonly accounts: AdAccountRepository) {}
 
   async list(rawQuery: unknown): Promise<AdAccountPageView> {
     const query = parseBody(adAccountListSchema, rawQuery);
-    const offset = offsetOf(query.cursor);
+    const offset = decodeOffset(query.cursor);
     const filter = { platform: query.platform, isTracked: query.is_tracked, search: query.q };
     const [rows, total] = await Promise.all([
       this.accounts.list({ ...filter, offset, limit: query.limit + 1 }),
@@ -75,7 +61,7 @@ export class AdAccountService {
     const page = rows.slice(0, query.limit);
     return {
       items: page.map(toAdAccountView),
-      next_cursor: rows.length > query.limit ? encodeCursor(offset + query.limit) : null,
+      next_cursor: rows.length > query.limit ? encodeOffset(offset + query.limit) : null,
       total,
     };
   }
