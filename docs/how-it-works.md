@@ -224,9 +224,10 @@ sequenceDiagram
 | `cohort-maturity`      | 02:00 hằng ngày            | Adjust cho các Cohort chưa Finalized (T-8 tới T-14)                                               |
 | `gap-recovery`         | 30 phút (:10 :40)          | Tìm giờ thiếu dữ liệu, đẩy job chạy bù                                                            |
 | `gap-today`            | 5 phút (:04 :09 :14 …)     | Soát riêng hôm nay và hôm qua, kéo lại ngay giờ thiếu hoặc dở dang                                |
+| `credential-recovery`  | 10 phút (:02 :12 :22 …)    | Hỏi lại Ad Platform về credential đang lỗi, được chấp nhận thì bật lại                            |
 | `account-discovery`    | 1 ngày                     | Tìm Ad Account đang có Spend mà chưa được theo dõi                                                |
 | `reconciliation`       | 03:00 hằng ngày            | Đối soát số liệu với nguồn                                                                        |
-| `reconcile-requests`   | 1 phút                     | Nút Data Health: "ngay" kéo T-0, T-1 rồi T-2…T-7; "hôm nay" chỉ kéo T-0                           |
+| `reconcile-requests`   | 1 phút                     | Nút Data Health: "ngay" kéo T-0, T-1 rồi T-2…T-7; "hôm nay" chỉ T-0; giờ chọn trên heatmap còn sót |
 | `enrichment-sync`      | 15 phút (:07 :22 :37 :52)  | Kéo Creative Attribute và video facts từ Ads Management (ưu tiên)                                 |
 | `ai-attributes`        | 5 phút một nhịp            | AI gắn Attribute cho Creative thiếu, dừng khi hết ngân sách ngày                                  |
 | `video-facts`          | 5 phút                     | Video Meta chưa có facts từ Ads Management: AI tự trích (proxy 480p)                              |
@@ -391,9 +392,26 @@ Spend, impressions và clicks theo giờ ở mức account, rồi so với tổn
 - 75 giây sau kiểm tra lại: khớp thì gỡ cảnh báo, chưa khớp thì ghi log. Sau 3 lần kéo lại không hết lệch thì mỗi giờ
   thử một lần. Ngày cũ còn lệch được kiểm tra lại mỗi giờ, trong 14 ngày.
 
+**Credential lỗi thì tự thử lại.** Một credential bị đánh dấu `error` làm mọi Ad Account của nó ngừng kéo, kể cả chạy bù.
+Queue `credential-recovery` gọi lại Ad Platform cho từng credential `error` của Meta, Google Ads, TikTok và Adjust: được
+chấp nhận thì về `active` và `gap-recovery` kéo bù giờ thiếu, chưa được thì giữ nguyên. Credential `disabled`, secret
+không giải mã được (`SECRET_UNREADABLE`) và Adjust bị từ chối báo cáo (`ADJUST_FORBIDDEN`) không được thử, phải xử lý ở
+Cài đặt → Kết nối. Với Google Ads, lỗi 401 của một Customer chỉ đánh dấu credential khi Google cũng từ chối chính key đó.
+Trong lúc ngừng kéo, bảng và heatmap ở Data Health ghi rõ lý do là credential.
+
 Trên heatmap, giờ đã hết mà Ad Account chưa sync lại hiện là "chờ đồng bộ". Ô viền đỏ "có số, cần
 kiểm tra" là Anomaly Hold: giờ đó đã có số, không phải giờ thiếu dữ liệu. Heatmap chỉ xét cost theo giờ; danh sách
 Campaign/Ad chờ đồng bộ được báo ở một dòng riêng bên dưới.
+
+**Đồng bộ đúng giờ đã chọn.** Bấm vào các ô chưa ok trên heatmap (hoặc bấm số giờ cần chú ý để chọn cả hàng) rồi bấm
+"Đồng bộ N giờ". API ghi mỗi Ad Account và ngày một hàng vào `hour_sync_requests`; trigger báo scheduler qua
+`NOTIFY hour_sync_requested` nên job vào queue ngay, còn tick `reconcile-requests` mỗi phút nhặt lại nếu mất thông báo.
+
+- Job không mang priority nên BullMQ lấy trước các job có priority, và chạy với `force` để giờ đang bị giữ được xét lại
+  dù payload không đổi. Nếu ngày đó của Ad Account đang được kéo, job chờ tới lượt thay vì bị bỏ qua.
+- Meta và TikTok trả số cả ngày trong một lần gọi, nên hai nền tảng này kéo lại cả ngày của Ad Account đó.
+- Lệnh không vượt được giới hạn tần suất của Ad Platform. Ad Account đang ngừng kéo vì credential thì không chọn được.
+- Cần quyền `data_health.run_backfill`, và chỉ nhận hôm nay cùng 7 ngày trước đó.
 
 ---
 
@@ -950,19 +968,19 @@ ngày không muộn hơn cuối khoảng ngày (hôm qua).
 
 ### Bảng xử lý theo tình huống
 
-| Tình huống                                                    | Hệ thống làm gì                                                     | Bạn nên xem                    |
-| ------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------ |
-| Ad Platform 429 hoặc hết quota                                | Hoãn job theo quota, không retry dồn                                | Log workers, token bucket      |
-| Ad Platform 5xx hoặc timeout                                  | Retry tối đa 5 lần, backoff mũ, rồi vào DLQ; Gap detector chạy bù   | Data Health, mục Gap           |
-| Token hết hạn hoặc bị thu hồi                                 | Đánh dấu credential lỗi, cảnh báo admin, dừng job của Ad Account đó | Settings, Connections          |
-| Chưa có tỷ giá                                                | Dùng Provisional FX, tự tính lại khi có                             | Data Health, FX provisional    |
-| `data-core` chậm hoặc dừng                                    | Message nằm lại trong stream, chạy lại là xử lý tiếp                | Redis stream `ingest.raw`      |
-| Adjust trả chậm                                               | Giá trị Pending, G4 trượt, Label không lên winner                   | Cột Gate của Campaign          |
-| Dữ liệu bất thường                                            | Anomaly Hold, giữ lô, chưa ghi                                      | Data Health, Anomaly Hold      |
-| Ads Management sập                                            | Cảnh báo `enrichment_down`, mọi thứ khác vẫn chạy                   | Data Health                    |
-| AI lỗi hoặc hết ngân sách                                     | Fallback provider, hết thì báo "AI tạm không khả dụng"              | Settings, ngân sách AI         |
-| Campaign có Spend nhưng chưa biết thuộc App nào               | Lưu `app_id = NULL`, cảnh báo, không tính vào Cost Export           | Data Health, Unmapped Campaign |
-| Campaign có Install trên Adjust nhưng không khớp Campaign nào | Cảnh báo Orphan Campaign                                            | Data Health                    |
+| Tình huống                                                    | Hệ thống làm gì                                                   | Bạn nên xem                    |
+| ------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------ |
+| Ad Platform 429 hoặc hết quota                                | Hoãn job theo quota, không retry dồn                              | Log workers, token bucket      |
+| Ad Platform 5xx hoặc timeout                                  | Retry tối đa 5 lần, backoff mũ, rồi vào DLQ; Gap detector chạy bù | Data Health, mục Gap           |
+| Token hết hạn hoặc bị thu hồi                                 | Đánh dấu credential lỗi, dừng job của Ad Account, 10 phút thử lại | Settings, Connections          |
+| Chưa có tỷ giá                                                | Dùng Provisional FX, tự tính lại khi có                           | Data Health, FX provisional    |
+| `data-core` chậm hoặc dừng                                    | Message nằm lại trong stream, chạy lại là xử lý tiếp              | Redis stream `ingest.raw`      |
+| Adjust trả chậm                                               | Giá trị Pending, G4 trượt, Label không lên winner                 | Cột Gate của Campaign          |
+| Dữ liệu bất thường                                            | Anomaly Hold, giữ lô, chưa ghi                                    | Data Health, Anomaly Hold      |
+| Ads Management sập                                            | Cảnh báo `enrichment_down`, mọi thứ khác vẫn chạy                 | Data Health                    |
+| AI lỗi hoặc hết ngân sách                                     | Fallback provider, hết thì báo "AI tạm không khả dụng"            | Settings, ngân sách AI         |
+| Campaign có Spend nhưng chưa biết thuộc App nào               | Lưu `app_id = NULL`, cảnh báo, không tính vào Cost Export         | Data Health, Unmapped Campaign |
+| Campaign có Install trên Adjust nhưng không khớp Campaign nào | Cảnh báo Orphan Campaign                                          | Data Health                    |
 
 Mọi job đều **idempotent**: chạy lại cùng một (nền tảng, tài khoản, ngày, giờ, loại) cho cùng kết quả, nên "chạy lại cho
 chắc" luôn an toàn.
