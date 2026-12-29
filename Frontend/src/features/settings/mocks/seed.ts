@@ -4,15 +4,6 @@ import type { Schemas } from "../../../api/client";
 
 export const ADMIN_ID = "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b01";
 
-export const SETTINGS_PERMISSIONS = [
-  "connections.view",
-  "connections.manage",
-  "formulas.view",
-  "formulas.manage",
-  "fx.view",
-  "fx.override",
-] as const;
-
 const id = (suffix: string): string => `5d9e0a31-7b2c-4e8f-a1c4-9f3b6d2e${suffix}`;
 
 export const SEED_LLM_KEYS: Schemas["LlmKey"][] = [

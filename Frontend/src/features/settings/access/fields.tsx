@@ -1,7 +1,9 @@
 import { useId } from "react";
 
 import { cn } from "../../../components/cn";
+import { SelectField } from "../../../components/SelectField";
 
+import type { SelectOption } from "../../../components/SelectField";
 import type { ReactNode } from "react";
 
 const INPUT_STYLES = cn(
@@ -141,5 +143,35 @@ export function FieldGroup({ legend, children }: { legend: string; children: Rea
       <legend className="mb-1 text-label text-foreground-muted">{legend}</legend>
       {children}
     </fieldset>
+  );
+}
+
+interface LabelledSelectProps {
+  label: string;
+  value: string;
+  options: readonly SelectOption[];
+  onChange: (value: string) => void;
+  disabled?: boolean | undefined;
+  hint?: string | undefined;
+  error?: string | undefined;
+}
+
+export function LabelledSelect({ label, value, options, onChange, disabled, hint, error }: LabelledSelectProps) {
+  const note = error ?? hint;
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <span aria-hidden="true" className="text-label text-foreground-muted">
+        {label}
+      </span>
+      <SelectField label={label} value={value} options={options} onChange={onChange} disabled={disabled} />
+      {note === undefined ? null : (
+        <p
+          role={error === undefined ? undefined : "alert"}
+          className={cn("text-caption", error === undefined ? "text-foreground-muted" : "text-destructive")}
+        >
+          {note}
+        </p>
+      )}
+    </div>
   );
 }

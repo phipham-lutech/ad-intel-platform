@@ -21,4 +21,14 @@ export const collectPageErrors = (page: Page): string[] => {
   return errors;
 };
 
+export const signInAsAdmin = (page: Page): Promise<void> => signIn(page, "admin@lutech.vn");
+
 export const signInAsOperator = (page: Page): Promise<void> => signIn(page, "operator@lutech.vn");
+
+export const openSettings = async (page: Page, section: string): Promise<void> => {
+  await page.getByRole("link", { name: "Cài đặt", exact: true }).click();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: new RegExp(`^${section}`) })
+    .click();
+};

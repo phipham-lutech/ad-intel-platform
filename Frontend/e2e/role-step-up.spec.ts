@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-import { collectPageErrors, DEMO_PASSWORD, signInAsOperator } from "./support";
+import { collectPageErrors, DEMO_PASSWORD, openSettings, signInAsAdmin } from "./support";
 
 test("saving role permissions asks for Step-up, then saves", async ({ page }) => {
   const pageErrors = collectPageErrors(page);
 
-  await signInAsOperator(page);
-  await page.goto("/settings/roles");
+  await signInAsAdmin(page);
+  await openSettings(page, "Roles");
   const roles = page.getByRole("table", { name: "Danh sách role" });
   await roles.getByRole("row", { name: /viewer/ }).click();
 

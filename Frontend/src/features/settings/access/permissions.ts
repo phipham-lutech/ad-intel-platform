@@ -18,11 +18,14 @@ export interface MatrixModel {
   features: MatrixFeature[];
 }
 
+// These come first so that the columns most features share sit next to each other.
+const COMMON_ACTIONS: readonly string[] = ["view", "create", "update", "delete", "manage"];
+
 export const buildMatrix = (catalog: readonly PermissionEntry[]): MatrixModel => {
-  const actions: string[] = [];
+  const seen: string[] = [];
   const features = new Map<string, MatrixFeature>();
   for (const entry of catalog) {
-    if (!actions.includes(entry.action)) actions.push(entry.action);
+    if (!seen.includes(entry.action)) seen.push(entry.action);
     let row = features.get(entry.feature);
     if (row === undefined) {
       row = { feature: entry.feature, entries: new Map() };
@@ -30,6 +33,8 @@ export const buildMatrix = (catalog: readonly PermissionEntry[]): MatrixModel =>
     }
     row.entries.set(entry.action, entry);
   }
+  const common = COMMON_ACTIONS.filter((action) => seen.includes(action));
+  const actions = [...common, ...seen.filter((action) => !common.includes(action))];
   return { actions, features: [...features.values()] };
 };
 
@@ -61,6 +66,32 @@ export const toggleOverride = (key: string, base: ReadonlySet<string>, overrides
   return base.has(key) ? { grant, revoke: [...revoke, key] } : { grant: [...grant, key], revoke };
 };
 
+export const isOn = (state: CellState): boolean => state === "on" || state === "grant";
+
+// Leaves a key that is already in the wanted state alone, so an override that matches the Role is not lost.
+export const setOverrides = (
+  keys: readonly string[],
+  on: boolean,
+  base: ReadonlySet<string>,
+  overrides: Overrides,
+): Overrides => {
+  const changed = new Set(keys.filter((key) => isOn(cellStateFor(key, base, overrides)) !== on));
+  const untouched = (key: string): boolean => !changed.has(key);
+  return {
+    grant: [...overrides.grant.filter(untouched), ...(on ? [...changed].filter((key) => !base.has(key)) : [])],
+    revoke: [...overrides.revoke.filter(untouched), ...(on ? [] : [...changed].filter((key) => base.has(key)))],
+  };
+};
+
+export const setInSet = (keys: readonly string[], on: boolean, current: ReadonlySet<string>): Set<string> => {
+  const next = new Set(current);
+  for (const key of keys) {
+    if (on) next.add(key);
+    else next.delete(key);
+  }
+  return next;
+};
+
 export const toggleInSet = (key: string, current: ReadonlySet<string>): Set<string> => {
   const next = new Set(current);
   if (next.has(key)) next.delete(key);
@@ -76,6 +107,8 @@ export const sameOverrides = (left: Overrides, right: Overrides): boolean =>
 
 export const sameSet = (left: ReadonlySet<string>, right: ReadonlySet<string>): boolean =>
   sameList([...left], [...right]);
+
+export const overrideCount = (overrides: Overrides): number => overrides.grant.length + overrides.revoke.length;
 
 const keyStates = (overrides: Overrides): Map<string, "grant" | "revoke"> =>
   new Map([

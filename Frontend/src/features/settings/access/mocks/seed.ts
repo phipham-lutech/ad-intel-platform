@@ -5,29 +5,31 @@ const CATALOG_TABLE: readonly (readonly [string, readonly string[]])[] = [
   ["campaigns", ["view", "request_recommendation"]],
   ["creatives", ["view", "edit_attributes", "merge_split", "request_recommendation"]],
   ["insights", ["view", "review"]],
-  ["data_health", ["view", "release_hold"]],
+  ["data_health", ["view", "release_hold", "run_backfill"]],
   ["connections", ["view", "manage"]],
   ["formulas", ["view", "manage"]],
   ["fx", ["view", "override"]],
-  ["users", ["view", "manage"]],
+  ["users", ["view", "create", "update", "delete"]],
+  ["roles", ["view", "create", "update", "delete"]],
   ["security", ["manage"]],
   ["audit", ["view"]],
   ["export_keys", ["manage"]],
 ];
 
-const SENSITIVE_FEATURES = new Set(["connections", "formulas", "users", "security", "export_keys"]);
+const SENSITIVE_KEYS = new Set(["fx.override"]);
+const SENSITIVE_ACTIONS = new Set(["manage", "create", "update", "delete"]);
 
 export const PERMISSION_CATALOG: Schemas["PermissionEntry"][] = CATALOG_TABLE.flatMap(([feature, actions]) =>
   actions.map((action) => ({
     key: `${feature}.${action}`,
     feature,
     action,
-    sensitive: SENSITIVE_FEATURES.has(feature) && action === "manage",
+    sensitive: SENSITIVE_ACTIONS.has(action) || SENSITIVE_KEYS.has(`${feature}.${action}`),
   })),
 );
 
-const ALL_KEYS = PERMISSION_CATALOG.map((entry) => entry.key);
-const READ_KEYS = ALL_KEYS.filter((key) => key.endsWith(".view"));
+export const ALL_KEYS = PERMISSION_CATALOG.map((entry) => entry.key);
+const VIEWER_KEYS = ["overview.view", "campaigns.view", "creatives.view", "insights.view"];
 
 export const ROLE_IDS = {
   admin: "5a1d0c10-0000-4000-8000-000000000001",
@@ -36,23 +38,33 @@ export const ROLE_IDS = {
 } as const;
 
 export const seedRoles = (): Schemas["Role"][] => [
-  { id: ROLE_IDS.admin, name: "admin", require_2fa: true, permissions: [...ALL_KEYS], user_count: 1 },
+  { id: ROLE_IDS.admin, name: "admin", require_2fa: true, permissions: [...ALL_KEYS], user_count: 1, is_system: true },
   {
     id: ROLE_IDS.operator,
     name: "operator",
     require_2fa: false,
     permissions: [
-      ...READ_KEYS,
+      ...VIEWER_KEYS,
+      "data_health.view",
       "campaigns.request_recommendation",
       "creatives.edit_attributes",
       "creatives.merge_split",
       "creatives.request_recommendation",
       "insights.review",
       "data_health.release_hold",
+      "data_health.run_backfill",
     ],
     user_count: 2,
+    is_system: true,
   },
-  { id: ROLE_IDS.viewer, name: "viewer", require_2fa: false, permissions: [...READ_KEYS], user_count: 1 },
+  {
+    id: ROLE_IDS.viewer,
+    name: "viewer",
+    require_2fa: false,
+    permissions: [...VIEWER_KEYS],
+    user_count: 1,
+    is_system: true,
+  },
 ];
 
 const APP_IDS = [
@@ -72,6 +84,7 @@ export const seedUsers = (): Schemas["User"][] => [
     role_ids: [ROLE_IDS.admin],
     two_factor_enabled: true,
     app_scope: { all: true, app_ids: [] },
+    is_super_admin: true,
     last_login_at: "2026-12-13T08:42:00+07:00",
   },
   {
@@ -82,6 +95,7 @@ export const seedUsers = (): Schemas["User"][] => [
     role_ids: [ROLE_IDS.operator],
     two_factor_enabled: false,
     app_scope: { all: false, app_ids: [APP_IDS[0] ?? "", APP_IDS[1] ?? ""] },
+    is_super_admin: false,
     last_login_at: "2026-12-12T17:05:00+07:00",
   },
   {
@@ -92,6 +106,7 @@ export const seedUsers = (): Schemas["User"][] => [
     role_ids: [ROLE_IDS.operator],
     two_factor_enabled: true,
     app_scope: { all: false, app_ids: [APP_IDS[2] ?? ""] },
+    is_super_admin: false,
     last_login_at: null,
   },
   {
@@ -102,6 +117,7 @@ export const seedUsers = (): Schemas["User"][] => [
     role_ids: [ROLE_IDS.viewer],
     two_factor_enabled: false,
     app_scope: { all: true, app_ids: [] },
+    is_super_admin: false,
     last_login_at: "2026-11-30T10:20:00+07:00",
   },
 ];
@@ -117,7 +133,7 @@ export const seedAudit = (): Schemas["AuditEntry"][] =>
       id: `a0d17000-0000-4000-8000-${String(index).padStart(12, "0")}`,
       actor_id: ME_USER_ID,
       actor_email: index % 11 === 10 ? null : "linh.nguyen@lutech.vn",
-      permission: `${feature}.manage`,
+      permission: feature === "users" ? "users.update" : `${feature}.manage`,
       action: feature === "users" ? "PUT /api/v1/users/{id}/overrides" : `PUT /api/v1/${feature}`,
       target_id: `7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b0${String((index % 4) + 1)}`,
       before: { grant: [], revoke: ["creatives.merge_split"], note: "old" },

@@ -10,7 +10,9 @@ import { LOGIN_PATH, TWO_FACTOR_PATH } from "../features/auth/paths";
 
 import { useApps } from "./api";
 import { HeaderStatus } from "./HeaderStatus";
-import { activeKeyFor, NAV_GROUPS, toAppPath } from "./nav";
+import { activeKeyFor, permissionsFor, toAppPath, visibleGroups } from "./nav";
+import { NoAccess } from "./NoAccess";
+import { useAccess } from "./permissions";
 
 import type { NavGroup, NavLinkRenderer } from "../components/AppShell";
 import type { FilterSearch, FilterState } from "../components/filters";
@@ -37,6 +39,10 @@ function ShellLayout() {
   const search: Record<string, unknown> = useSearch({ strict: false });
   const filters = parseFilters(search);
   const apps = useApps();
+  const access = useAccess();
+  const groups = visibleGroups(access.canAny);
+  const required = permissionsFor(pathname);
+  const blocked = access.ready && required !== null && !access.canAny(required);
 
   const toGroup = (group: NavGroupDefinition): NavGroup => ({
     key: group.key,
@@ -56,18 +62,18 @@ function ShellLayout() {
 
   return (
     <AppShell
-      navGroups={NAV_GROUPS.map(toGroup)}
+      navGroups={groups.map(toGroup)}
       activeKey={activeKeyFor(pathname)}
       renderLink={renderRouterLink}
       filters={
-        pathname === CAMPAIGNS_PATH ? null : (
+        blocked || pathname === CAMPAIGNS_PATH ? null : (
           <FilterBar value={filters} onChange={onFiltersChange} apps={apps.data ?? []} />
         )
       }
       headerRight={<HeaderStatus filters={filters} />}
       account={<AccountMenu />}
     >
-      <Outlet />
+      {blocked ? <NoAccess fallback={groups[0]?.items[0]} /> : <Outlet />}
     </AppShell>
   );
 }

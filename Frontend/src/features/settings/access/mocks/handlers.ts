@@ -1,6 +1,15 @@
 import { delay, http, HttpResponse } from "msw";
 
-import { ME_USER_ID, PERMISSION_CATALOG, seedApiKeys, seedAudit, seedRoles, seedSecurity, seedUsers } from "./seed";
+import {
+  ALL_KEYS,
+  ME_USER_ID,
+  PERMISSION_CATALOG,
+  seedApiKeys,
+  seedAudit,
+  seedRoles,
+  seedSecurity,
+  seedUsers,
+} from "./seed";
 
 import type { Schemas } from "../../../../api/client";
 import type { HttpHandler } from "msw";
@@ -9,7 +18,6 @@ const STEP_UP_WINDOW_MS = 10 * 60_000;
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
 const MAX_DELAY_MS = 3000;
-const SELF_PERMISSION = "users.manage";
 
 export interface AccessStore {
   users: Schemas["User"][];
@@ -33,7 +41,14 @@ export const createAccessStore = (): AccessStore => ({
   nextId: 1,
 });
 
-const error = (code: string, status: number): Response => HttpResponse.json({ code, params: {} }, { status });
+const error = (code: string, status: number, params: Record<string, unknown> = {}): Response =>
+  HttpResponse.json({ code, params }, { status });
+
+const withUserCounts = (store: AccessStore): Schemas["Role"][] =>
+  store.roles.map((role) => ({
+    ...role,
+    user_count: store.users.filter((user) => user.role_ids.includes(role.id)).length,
+  }));
 
 const paginate = <T>(rows: readonly T[], params: URLSearchParams): { items: T[]; next_cursor: string | null } => {
   const limit = Math.min(Math.max(Number.parseInt(params.get("limit") ?? "", 10) || DEFAULT_LIMIT, 1), MAX_LIMIT);
@@ -45,6 +60,7 @@ const paginate = <T>(rows: readonly T[], params: URLSearchParams): { items: T[];
 };
 
 const effective = (store: AccessStore, user: Schemas["User"]): string[] => {
+  if (user.is_super_admin) return [...ALL_KEYS];
   const keys = new Set<string>();
   for (const role of store.roles) {
     if (user.role_ids.includes(role.id)) for (const key of role.permissions) keys.add(key);
@@ -111,10 +127,12 @@ export const createAccessMockHandlers = (root: string, store: AccessStore = crea
         role_ids: body.role_ids,
         two_factor_enabled: false,
         app_scope: { all: false, app_ids: [] },
+        is_super_admin: false,
         last_login_at: null,
       };
       store.users.push(user);
-      record("users.manage", "POST /api/v1/users", user.id, null, { email: user.email, role_ids: user.role_ids });
+      if (body.overrides) store.overrides.set(user.id, body.overrides);
+      record("users.create", "POST /api/v1/users", user.id, null, { email: user.email, role_ids: user.role_ids });
       return HttpResponse.json(user, { status: 201 });
     }),
     http.patch(`${root}/users/:id`, async ({ request, params }) => {
@@ -123,18 +141,39 @@ export const createAccessMockHandlers = (root: string, store: AccessStore = crea
       const user = store.users.find((item) => item.id === params["id"]);
       if (!user) return error("NOT_FOUND", 404);
       const body = (await request.json()) as Schemas["UserUpdate"];
-      const before = { display_name: user.display_name, status: user.status, role_ids: user.role_ids };
+      if (user.id === ME_USER_ID && (body.status === "disabled" || body.is_super_admin === false)) {
+        return error("SELF_LOCKOUT", 409, { permission: "users.update" });
+      }
+      const before = {
+        display_name: user.display_name,
+        status: user.status,
+        role_ids: user.role_ids,
+        is_super_admin: user.is_super_admin,
+      };
       Object.assign(user, {
         ...(body.display_name === undefined ? {} : { display_name: body.display_name }),
         ...(body.status === undefined ? {} : { status: body.status }),
         ...(body.role_ids === undefined ? {} : { role_ids: body.role_ids }),
+        ...(body.is_super_admin === undefined ? {} : { is_super_admin: body.is_super_admin }),
       });
-      record("users.manage", "PATCH /api/v1/users/{id}", user.id, before, {
+      record("users.update", "PATCH /api/v1/users/{id}", user.id, before, {
         display_name: user.display_name,
         status: user.status,
         role_ids: user.role_ids,
+        is_super_admin: user.is_super_admin,
       });
       return HttpResponse.json(user);
+    }),
+    http.delete(`${root}/users/:id`, ({ params }) => {
+      const stepUp = needStepUp();
+      if (stepUp) return stepUp;
+      const user = store.users.find((item) => item.id === params["id"]);
+      if (!user) return error("USER_NOT_FOUND", 404);
+      if (user.id === ME_USER_ID) return error("SELF_LOCKOUT", 409, { permission: "users.delete" });
+      store.users = store.users.filter((item) => item.id !== user.id);
+      store.overrides.delete(user.id);
+      record("users.delete", "DELETE /api/v1/users/{id}", user.id, { email: user.email }, null);
+      return new HttpResponse(null, { status: 204 });
     }),
     http.get(`${root}/users/:id/overrides`, async ({ request, params }) => {
       const forced = await gate(request);
@@ -155,10 +194,12 @@ export const createAccessMockHandlers = (root: string, store: AccessStore = crea
       const user = store.users.find((item) => item.id === params["id"]);
       if (!user) return error("NOT_FOUND", 404);
       const body = (await request.json()) as Schemas["PermissionOverrides"];
-      if (user.id === ME_USER_ID && body.revoke.includes(SELF_PERMISSION)) return error("SELF_LOCKOUT", 409);
+      if (user.id === ME_USER_ID && body.revoke.includes("users.update")) {
+        return error("SELF_LOCKOUT", 409, { permission: "users.update" });
+      }
       const before = store.overrides.get(user.id) ?? { grant: [], revoke: [] };
       store.overrides.set(user.id, { grant: body.grant, revoke: body.revoke });
-      record("users.manage", "PUT /api/v1/users/{id}/overrides", user.id, before, body);
+      record("users.update", "PUT /api/v1/users/{id}/overrides", user.id, before, body);
       const result: Schemas["UserOverrides"] = {
         ...body,
         user_id: user.id,
@@ -174,21 +215,21 @@ export const createAccessMockHandlers = (root: string, store: AccessStore = crea
       const body = (await request.json()) as Schemas["AppScope"];
       const before = user.app_scope;
       user.app_scope = { all: body.all, app_ids: body.app_ids };
-      record("users.manage", "PUT /api/v1/users/{id}/app-scope", user.id, before, user.app_scope);
+      record("users.update", "PUT /api/v1/users/{id}/app-scope", user.id, before, user.app_scope);
       return HttpResponse.json({ ...user.app_scope, user_id: user.id });
     }),
     http.get(`${root}/roles`, async ({ request }) => {
       const forced = await gate(request);
       if (forced) return forced;
-      return HttpResponse.json({ items: store.roles });
+      return HttpResponse.json({ items: withUserCounts(store) });
     }),
     http.post(`${root}/roles`, async ({ request }) => {
       const stepUp = needStepUp();
       if (stepUp) return stepUp;
       const body = (await request.json()) as Schemas["RoleInput"];
-      const role: Schemas["Role"] = { id: newId("5a1d0c10"), ...body, user_count: 0 };
+      const role: Schemas["Role"] = { id: newId("5a1d0c10"), ...body, user_count: 0, is_system: false };
       store.roles.push(role);
-      record("users.manage", "POST /api/v1/roles", role.id, null, body);
+      record("roles.create", "POST /api/v1/roles", role.id, null, body);
       return HttpResponse.json(role, { status: 201 });
     }),
     http.put(`${root}/roles/:id`, async ({ request, params }) => {
@@ -199,8 +240,19 @@ export const createAccessMockHandlers = (root: string, store: AccessStore = crea
       const body = (await request.json()) as Schemas["RoleInput"];
       const before = { name: role.name, require_2fa: role.require_2fa, permissions: role.permissions };
       Object.assign(role, body);
-      record("users.manage", "PUT /api/v1/roles/{id}", role.id, before, body);
-      return HttpResponse.json(role);
+      record("roles.update", "PUT /api/v1/roles/{id}", role.id, before, body);
+      return HttpResponse.json(withUserCounts(store).find((item) => item.id === role.id));
+    }),
+    http.delete(`${root}/roles/:id`, ({ params }) => {
+      const stepUp = needStepUp();
+      if (stepUp) return stepUp;
+      const role = withUserCounts(store).find((item) => item.id === params["id"]);
+      if (!role) return error("ROLE_NOT_FOUND", 404);
+      if (role.is_system) return error("ROLE_IS_SYSTEM", 409);
+      if (role.user_count > 0) return error("ROLE_IN_USE", 409, { user_count: role.user_count });
+      store.roles = store.roles.filter((item) => item.id !== role.id);
+      record("roles.delete", "DELETE /api/v1/roles/{id}", role.id, { name: role.name }, null);
+      return new HttpResponse(null, { status: 204 });
     }),
     http.get(`${root}/permissions`, async ({ request }) => {
       const forced = await gate(request);

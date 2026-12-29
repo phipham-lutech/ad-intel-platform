@@ -10,16 +10,26 @@
     "copy": "Sao chép",
     "copied": "Đã sao chép",
     "search": "Tìm theo email hoặc tên",
-    "changes": "{{count}} thay đổi"
+    "changes": "{{count}} thay đổi",
+    "delete": "Xóa"
   },
   "errors": {
     "STEP_UP_REQUIRED": "Cần xác thực lại",
-    "SELF_LOCKOUT": "Không thể tự bỏ quyền users.manage của chính mình",
+    "SELF_LOCKOUT": "Không thể tự bỏ quyền {{permission}} của chính mình",
     "PERMISSION_DENIED": "Bạn không có quyền thực hiện thao tác này",
     "VALIDATION_FAILED": "Dữ liệu chưa hợp lệ",
     "INVALID_CREDENTIALS": "Mật khẩu hoặc mã 2FA không đúng",
     "EMAIL_TAKEN": "Email đã tồn tại",
-    "UNKNOWN_ERROR": "Không lưu được, thử lại sau"
+    "UNKNOWN_ERROR": "Không lưu được, thử lại sau",
+    "SUPER_ADMIN_REQUIRED": "Chỉ Super Admin mới được thay đổi Super Admin",
+    "LAST_SUPER_ADMIN": "Hệ thống phải còn ít nhất một Super Admin đang hoạt động",
+    "PERMISSION_NOT_DELEGABLE": "Bạn không thể cấp quyền mà bạn không có: {{permissions}}",
+    "APP_SCOPE_NOT_DELEGABLE": "Bạn không thể cấp App nằm ngoài App Scope của mình",
+    "ROLE_IS_SYSTEM": "Không thể xóa role hệ thống",
+    "ROLE_IN_USE": "Role đang được gán cho {{user_count}} user",
+    "ROLE_NAME_TAKEN": "Tên role đã tồn tại",
+    "USER_NOT_FOUND": "User không còn tồn tại",
+    "ROLE_NOT_FOUND": "Role không còn tồn tại"
   },
   "stepUp": {
     "title": "Xác thực lại",
@@ -30,17 +40,22 @@
   "matrix": {
     "caption": "Ma trận quyền feature.action",
     "feature": "Feature",
-    "legendRole": "Theo role",
-    "legendGrant": "Grant",
-    "legendRevoke": "Revoke",
+    "legendRole": "Có từ role",
+    "legendGrant": "Thêm riêng",
+    "legendRevoke": "Bớt riêng",
     "sensitive": "Cần Step-up",
     "state": {
       "on": "theo role",
       "off": "không có",
-      "grant": "grant",
-      "revoke": "revoke"
+      "grant": "thêm riêng",
+      "revoke": "bớt riêng"
     },
-    "effective": "{{count}} quyền hiệu lực"
+    "effective": "{{count}} quyền hiệu lực",
+    "row": "Cả hàng",
+    "selectAll": "Chọn tất cả quyền {{feature}}",
+    "deselectAll": "Bỏ tất cả quyền {{feature}}",
+    "legendOff": "Không có",
+    "locked": "Bạn không có quyền này nên không thể cấp"
   },
   "users": {
     "add": "Thêm user",
@@ -49,16 +64,16 @@
     "updated": "Đã lưu user",
     "col": {
       "user": "User",
-      "roles": "Roles",
+      "roles": "Role",
       "status": "Trạng thái",
       "twoFactor": "2FA",
       "scope": "App Scope",
       "lastLogin": "Đăng nhập gần nhất"
     },
     "status": {
-      "active": "active",
-      "disabled": "disabled",
-      "locked": "locked"
+      "active": "Hoạt động",
+      "disabled": "Vô hiệu",
+      "locked": "Khóa tạm"
     },
     "twoFactorOn": "Bật",
     "twoFactorOff": "Tắt",
@@ -71,25 +86,51 @@
     "profile": "Hồ sơ",
     "displayName": "Tên hiển thị",
     "statusLabel": "Trạng thái",
-    "rolesLabel": "Roles",
     "scopeLabel": "App Scope",
     "scopeModeAll": "Tất cả App",
     "scopeModeSelected": "Chọn App",
     "appsLabel": "Danh sách App",
     "appsEmpty": "Chưa có App",
-    "overridesLabel": "Permission Override",
-    "overridesLoadError": "Không tải được override",
+    "overridesLabel": "Ma trận quyền",
     "create": {
       "title": "Thêm user",
       "email": "Email",
       "displayName": "Tên hiển thị",
-      "roles": "Roles",
       "password": "Mật khẩu tạm",
       "passwordHint": "Tối thiểu 12 ký tự",
       "errorEmail": "Email chưa hợp lệ",
       "errorName": "Nhập tên",
-      "errorPassword": "Tối thiểu 12 ký tự"
-    }
+      "errorPassword": "Tối thiểu 12 ký tự",
+      "role": "Role",
+      "errorRole": "Chọn role",
+      "account": "Thông tin tài khoản"
+    },
+    "deleted": "Đã xóa user",
+    "unlocked": "Đã mở khóa user",
+    "superAdmin": "Super Admin",
+    "superAdminNote": "Super Admin luôn có mọi quyền trên mọi App. Quyền của role, quyền tùy chỉnh và App Scope không giới hạn user này; role chỉ còn quyết định việc bắt buộc 2FA.",
+    "readOnly": "Bạn chỉ có quyền xem user này.",
+    "readOnlySuperAdmin": "Chỉ Super Admin mới được sửa một Super Admin.",
+    "roleLabel": "Role",
+    "rolePlaceholder": "Chọn role",
+    "statusSelf": "Không thể tự vô hiệu hóa tài khoản của mình",
+    "lockedNote": "Tài khoản đang bị khóa tạm vì đăng nhập sai nhiều lần.",
+    "unlock": "Mở khóa",
+    "previewRole": "Đang xem trước quyền của role {{name}}. Lưu hồ sơ để áp dụng.",
+    "keptOverrides": "Giữ nguyên {{count}} quyền tùy chỉnh.",
+    "customized": "{{count}} quyền tùy chỉnh",
+    "clearOverrides": "Về mặc định của role",
+    "matrixNeedsRole": "Chọn role để nạp quyền mặc định.",
+    "danger": "Thao tác nguy hiểm",
+    "grantSuperAdmin": "Cấp Super Admin",
+    "revokeSuperAdmin": "Thu hồi Super Admin",
+    "grantSuperAdminHint": "User sẽ có mọi quyền trên mọi App.",
+    "revokeSuperAdminHint": "User trở lại quyền của role và các quyền tùy chỉnh.",
+    "grantSuperAdminTitle": "Cấp Super Admin cho {{name}}?",
+    "revokeSuperAdminTitle": "Thu hồi Super Admin của {{name}}?",
+    "delete": "Xóa user",
+    "deleteHint": "User mất quyền truy cập ngay. Lịch sử audit được giữ lại.",
+    "deleteTitle": "Xóa user {{name}}?"
   },
   "roles": {
     "add": "Thêm role",
@@ -110,7 +151,17 @@
     "name": "Tên role",
     "nameError": "Nhập tên role",
     "requireTwoFactor": "Bắt buộc 2FA",
-    "selectPrompt": "Chọn một role để xem ma trận quyền"
+    "system": "Hệ thống",
+    "deleted": "Đã xóa role",
+    "readOnly": "Bạn chỉ có quyền xem role này.",
+    "danger": "Thao tác nguy hiểm",
+    "delete": "Xóa role",
+    "deleteHint": "Chỉ xóa được role chưa gán cho user nào.",
+    "deleteSystem": "Role hệ thống không xóa được.",
+    "deleteInUse": "Role đang được gán cho {{count}} user. Chuyển họ sang role khác trước.",
+    "deleteTitle": "Xóa role {{name}}?",
+    "deleteBody": "Quyền mặc định của role này sẽ mất. Thao tác không hoàn tác được.",
+    "affects": "Thay đổi áp dụng ngay cho {{count}} user đang dùng role này."
   },
   "security": {
     "title": "Đăng nhập và session",

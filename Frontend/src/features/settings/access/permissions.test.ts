@@ -6,6 +6,8 @@ import {
   effectivePermissions,
   changedOverrideCount,
   sameOverrides,
+  setInSet,
+  setOverrides,
   toggleInSet,
   toggleOverride,
 } from "./permissions";
@@ -92,5 +94,33 @@ describe("matrix model", () => {
     expect(model.actions).toEqual(["view", "request_recommendation"]);
     expect(model.features.map((row) => row.feature)).toEqual(["campaigns", "fx"]);
     expect(model.features[1]?.entries.has("request_recommendation")).toBe(false);
+  });
+});
+
+describe("setting a whole feature", () => {
+  const keys = ["fx.view", "fx.override"];
+
+  it("turns every key on or off with the smallest set of overrides", () => {
+    const base = new Set(["fx.view"]);
+    const on = setOverrides(keys, true, base, { grant: [], revoke: ["fx.view"] });
+    expect(on).toEqual({ grant: ["fx.override"], revoke: [] });
+    expect(setOverrides(keys, false, base, on)).toEqual({ grant: [], revoke: ["fx.view"] });
+  });
+
+  it("leaves other features and overrides that already match alone", () => {
+    const overrides = { grant: ["fx.view", "users.view"], revoke: ["roles.view"] };
+    expect(setOverrides(["fx.view"], true, new Set(["fx.view", "roles.view"]), overrides)).toEqual(overrides);
+  });
+
+  it("adds and removes keys of a Role", () => {
+    expect([...setInSet(keys, true, new Set(["users.view"]))]).toEqual(["users.view", ...keys]);
+    expect([...setInSet(keys, false, new Set(["users.view", ...keys]))]).toEqual(["users.view"]);
+  });
+});
+
+describe("buildMatrix column order", () => {
+  it("puts the shared CRUD actions before the extended ones", () => {
+    const catalog = [entry("fx", "override"), entry("fx", "view"), entry("users", "delete"), entry("users", "create")];
+    expect(buildMatrix(catalog).actions).toEqual(["view", "create", "delete", "override"]);
   });
 });

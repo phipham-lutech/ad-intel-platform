@@ -30,5 +30,10 @@
     "empty": "Chưa có dữ liệu",
     "error": "Đã xảy ra lỗi",
     "retry": "Thử lại"
+  },
+  "noAccess": {
+    "title": "Bạn không có quyền xem trang này",
+    "description": "Liên hệ quản trị viên nếu bạn cần quyền này.",
+    "goTo": "Tới {{page}}"
   }
 }

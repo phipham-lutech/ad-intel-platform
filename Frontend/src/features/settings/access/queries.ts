@@ -101,8 +101,10 @@ export interface AccessActions {
   updateUser: (id: string, body: Schemas["UserUpdate"]) => Promise<Schemas["User"]>;
   updateOverrides: (id: string, body: Schemas["PermissionOverrides"]) => Promise<Schemas["UserOverrides"]>;
   updateAppScope: (id: string, body: Schemas["AppScope"]) => Promise<Schemas["UserAppScope"]>;
+  deleteUser: (id: string) => Promise<void>;
   createRole: (body: Schemas["RoleInput"]) => Promise<Schemas["Role"]>;
   updateRole: (id: string, body: Schemas["RoleInput"]) => Promise<Schemas["Role"]>;
+  deleteRole: (id: string) => Promise<void>;
   updateSecurity: (body: Schemas["SecuritySettings"]) => Promise<Schemas["SecuritySettings"]>;
   createApiKey: (body: Schemas["ApiKeyCreate"]) => Promise<Schemas["ApiKeyCreated"]>;
   revokeApiKey: (id: string) => Promise<void>;
@@ -117,18 +119,37 @@ export const useAccessActions = (): AccessActions => {
     await refresh(...parts);
     return value;
   };
+  // A User or Role write can move any effective permission, the signed-in User's own included.
+  const refreshAccess = async (...parts: string[]): Promise<void> => {
+    await Promise.all([
+      ...["users", "user-lookup", "roles", ...parts].map((part) => refresh(part)),
+      queryClient.invalidateQueries({ queryKey: ["me"] }),
+    ]);
+  };
+  const applied = async <T>(value: T): Promise<T> => {
+    await refreshAccess("overrides");
+    return value;
+  };
   const client = accessClient();
   return {
-    createUser: async (body) => settled(unwrap(await client.POST("/users", { body })), "users"),
+    createUser: async (body) => applied(unwrap(await client.POST("/users", { body }))),
     updateUser: async (id, body) =>
-      settled(unwrap(await client.PATCH("/users/{id}", { params: { path: { id } }, body })), "users"),
+      applied(unwrap(await client.PATCH("/users/{id}", { params: { path: { id } }, body }))),
     updateOverrides: async (id, body) =>
-      settled(unwrap(await client.PUT("/users/{id}/overrides", { params: { path: { id } }, body })), "overrides"),
+      applied(unwrap(await client.PUT("/users/{id}/overrides", { params: { path: { id } }, body }))),
     updateAppScope: async (id, body) =>
-      settled(unwrap(await client.PUT("/users/{id}/app-scope", { params: { path: { id } }, body })), "users"),
-    createRole: async (body) => settled(unwrap(await client.POST("/roles", { body })), "roles"),
+      applied(unwrap(await client.PUT("/users/{id}/app-scope", { params: { path: { id } }, body }))),
+    deleteUser: async (id) => {
+      ensureOk(await client.DELETE("/users/{id}", { params: { path: { id } } }));
+      await refreshAccess();
+    },
+    createRole: async (body) => applied(unwrap(await client.POST("/roles", { body }))),
     updateRole: async (id, body) =>
-      settled(unwrap(await client.PUT("/roles/{id}", { params: { path: { id } }, body })), "roles"),
+      applied(unwrap(await client.PUT("/roles/{id}", { params: { path: { id } }, body }))),
+    deleteRole: async (id) => {
+      ensureOk(await client.DELETE("/roles/{id}", { params: { path: { id } } }));
+      await refreshAccess();
+    },
     updateSecurity: async (body) => settled(unwrap(await client.PUT("/settings/security", { body })), "security"),
     createApiKey: async (body) => settled(unwrap(await client.POST("/api-keys", { body })), "api-keys"),
     revokeApiKey: async (id) => {

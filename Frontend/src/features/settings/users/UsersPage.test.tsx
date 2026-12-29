@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { API_BASE_PATH } from "../../../api/client";
 import { installAccessServer } from "../access/server";
 import { confirmStepUp } from "../access/stepUpFlow.test-support";
-import { renderAccess } from "../access/test-utils";
+import { renderAccess, signedInAs } from "../access/test-utils";
 
 import { UsersPage } from "./UsersPage";
 
@@ -89,7 +89,7 @@ describe("UsersPage: roles query states", () => {
     expect(within(row).getByText("operator")).toBeInTheDocument();
   });
 
-  it("does not render the permission matrix or role checkboxes when roles fail to load in the drawer", async () => {
+  it("does not render the permission matrix or role choices when roles fail to load in the drawer", async () => {
     const user = userEvent.setup();
     renderAccess(<UsersPage />);
     await screen.findByRole("row", { name: /Trần Minh/ });
@@ -97,7 +97,7 @@ describe("UsersPage: roles query states", () => {
     const dialog = await openUser(user, "Trần Minh");
     expect(await within(dialog).findByText("Đã xảy ra lỗi")).toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: /creatives\.merge_split/ })).not.toBeInTheDocument();
-    expect(within(dialog).queryByRole("checkbox", { name: "operator" })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("combobox", { name: "Role" })).not.toBeInTheDocument();
   });
 
   it("shows an error for the role list in the create dialog when roles fail to load", async () => {
@@ -105,10 +105,10 @@ describe("UsersPage: roles query states", () => {
     renderAccess(<UsersPage />);
     await screen.findByRole("row", { name: /Trần Minh/ });
     server.use(failRoles());
-    await user.click(screen.getByRole("button", { name: "Thêm user" }));
+    await user.click(await screen.findByRole("button", { name: "Thêm user" }));
     const dialog = await screen.findByRole("dialog", { name: "Thêm user" });
     expect(await within(dialog).findByText("Đã xảy ra lỗi")).toBeInTheDocument();
-    expect(within(dialog).queryByRole("checkbox", { name: "viewer" })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("combobox", { name: "Role" })).not.toBeInTheDocument();
   });
 });
 
@@ -133,12 +133,12 @@ describe("UsersPage: permission matrix with grant and revoke", () => {
     const dialog = await openUser(user, "Trần Minh");
     await user.click(await within(dialog).findByRole("button", { name: "creatives.merge_split, theo role" }));
     await user.click(within(dialog).getByRole("button", { name: "fx.override, không có" }));
-    expect(within(dialog).getByRole("button", { name: "creatives.merge_split, revoke" })).toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "fx.override, grant" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "creatives.merge_split, bớt riêng" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "fx.override, thêm riêng" })).toBeInTheDocument();
     expect(within(dialog).getByText(/2 thay đổi/)).toBeInTheDocument();
 
     const save = within(
-      within(dialog).getByRole("heading", { name: "Permission Override" }).closest("section") as HTMLElement,
+      within(dialog).getByRole("heading", { name: "Ma trận quyền" }).closest("section") as HTMLElement,
     ).getByRole("button", { name: "Lưu" });
     await user.click(save);
     await confirmStepUp(user);
@@ -158,8 +158,9 @@ describe("UsersPage: permission matrix with grant and revoke", () => {
     backend.store().overrides.set("7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b02", { grant: ["fx.override"], revoke: [] });
     renderAccess(<UsersPage />);
     const dialog = await openUser(user, "Trần Minh");
-    expect(await within(dialog).findByRole("button", { name: "fx.override, grant" })).toBeInTheDocument();
-    expect(within(dialog).getByText(/0 thay đổi/)).toBeInTheDocument();
+    expect(await within(dialog).findByRole("button", { name: "fx.override, thêm riêng" })).toBeInTheDocument();
+    expect(within(dialog).getByText(/1 quyền tùy chỉnh/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/thay đổi/)).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "formulas.manage, không có" }));
     expect(within(dialog).getByText(/1 thay đổi/)).toBeInTheDocument();
   });
@@ -186,7 +187,7 @@ describe("UsersPage: permission matrix with grant and revoke", () => {
       expect(screen.queryByRole("dialog", { name: "Xác thực lại" })).not.toBeInTheDocument();
     });
     expect(backend.store().overrides.size).toBe(0);
-    expect(within(dialog).getByRole("button", { name: "fx.override, grant" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "fx.override, thêm riêng" })).toBeInTheDocument();
   });
 
   it("shows an inline error and keeps the dialog open when step-up credentials are wrong", async () => {
@@ -202,12 +203,15 @@ describe("UsersPage: permission matrix with grant and revoke", () => {
 
   it("reports SELF_LOCKOUT from the server as a translated toast", async () => {
     const user = userEvent.setup();
+    server.use(signedInAs({ permissions: ["users.view", "users.update"] }));
+    const [me] = backend.store().users;
+    if (me) me.is_super_admin = false;
     renderAccess(<UsersPage />);
     const dialog = await openUser(user, "Nguyễn Linh");
-    await user.click(await within(dialog).findByRole("button", { name: "users.manage, theo role" }));
+    await user.click(await within(dialog).findByRole("button", { name: "users.update, theo role" }));
     await user.click(within(dialog).getAllByRole("button", { name: "Lưu" }).at(-1) as HTMLElement);
     await confirmStepUp(user);
-    expect(await screen.findByText("Không thể tự bỏ quyền users.manage của chính mình")).toBeInTheDocument();
+    expect(await screen.findByText("Không thể tự bỏ quyền users.update của chính mình")).toBeInTheDocument();
   });
 });
 
@@ -215,14 +219,14 @@ describe("UsersPage: app scope, profile and creation", () => {
   it("saves an App Scope restricted to the selected apps", async () => {
     const user = userEvent.setup();
     renderAccess(<UsersPage />);
-    const dialog = await openUser(user, "Nguyễn Linh");
-    await user.click(within(dialog).getByRole("radio", { name: "Chọn App" }));
+    const dialog = await openUser(user, "Phạm An");
+    await user.click(await within(dialog).findByRole("radio", { name: "Chọn App" }));
     await user.click(await within(dialog).findByRole("checkbox", { name: "Sort Master 3D" }));
     const scope = within(dialog).getByRole("heading", { name: "App Scope" }).closest("section") as HTMLElement;
     await user.click(within(scope).getByRole("button", { name: "Lưu" }));
     await confirmStepUp(user);
     await waitFor(() => {
-      expect(backend.store().users[0]?.app_scope).toEqual({
+      expect(backend.store().users[3]?.app_scope).toEqual({
         all: false,
         app_ids: ["7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b12"],
       });
@@ -234,15 +238,16 @@ describe("UsersPage: app scope, profile and creation", () => {
     renderAccess(<UsersPage />);
     await user.click(await screen.findByRole("button", { name: "Thêm user" }));
     const dialog = await screen.findByRole("dialog", { name: "Thêm user" });
-    await user.click(within(dialog).getByRole("button", { name: "Tạo" }));
+    await user.click(await within(dialog).findByRole("button", { name: "Tạo" }));
     expect(within(dialog).getByText("Email chưa hợp lệ")).toBeInTheDocument();
     expect(within(dialog).getByText("Nhập tên")).toBeInTheDocument();
+    expect(within(dialog).getByText("Chọn role", { selector: "p" })).toBeInTheDocument();
     expect(backend.store().users).toHaveLength(4);
 
     await user.type(within(dialog).getByLabelText("Email"), "new.user@lutech.vn");
     await user.type(within(dialog).getByLabelText("Tên hiển thị"), "Người Mới");
     await user.type(within(dialog).getByLabelText("Mật khẩu tạm"), "a-long-enough-pass");
-    await user.click(await within(dialog).findByRole("checkbox", { name: "viewer" }));
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Role" }), "viewer");
     await user.click(within(dialog).getByRole("button", { name: "Tạo" }));
     await confirmStepUp(user);
 
@@ -256,22 +261,11 @@ describe("UsersPage: app scope, profile and creation", () => {
   it("asks for a TOTP code instead of a password when the user has 2FA enabled", async () => {
     const user = userEvent.setup();
     server.use(
-      http.get(`*${API_BASE_PATH}/auth/me`, () =>
-        HttpResponse.json({
-          csrf_token: "t",
-          user: {
-            id: "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b01",
-            email: "linh.nguyen@lutech.vn",
-            display_name: "Nguyễn Linh",
-            roles: ["admin"],
-            permissions: [],
-            app_scope: { all: true, app_ids: [] },
-            step_up_expires_at: null,
-            two_factor_enabled: true,
-            two_factor_required: true,
-          },
-        }),
-      ),
+      signedInAs({
+        permissions: ["users.view", "users.update", "fx.override"],
+        two_factor_enabled: true,
+        two_factor_required: true,
+      }),
     );
     renderAccess(<UsersPage />);
     const dialog = await openUser(user, "Trần Minh");

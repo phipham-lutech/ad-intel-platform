@@ -1095,7 +1095,8 @@ export interface paths {
     // Update a Role (step-up)
     put: operations["updateRole"];
     post?: never;
-    delete?: never;
+    // Delete a Role that no User holds (step-up)
+    delete: operations["deleteRole"];
     options?: never;
     head?: never;
     patch?: never;
@@ -1147,7 +1148,8 @@ export interface paths {
     get?: never;
     put?: never;
     post?: never;
-    delete?: never;
+    // Delete a User and free the email (step-up)
+    delete: operations["deleteUser"];
     options?: never;
     head?: never;
     // Update a User (step-up)
@@ -1632,7 +1634,7 @@ export interface components {
       // Format: uuid
       // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
       id: string;
-      // @example users.manage
+      // @example users.update
       permission: string;
       // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
       target_id: string | null;
@@ -2101,6 +2103,9 @@ export interface components {
       // Format: uuid
       // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
       id: string;
+      // @description Holds every Permission and sees every App
+      // @example false
+      is_super_admin: boolean;
       // @example [
       //       "overview.view",
       //       "campaigns.view",
@@ -3061,6 +3066,9 @@ export interface components {
       // Format: uuid
       // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
       id: string;
+      // @description A system Role cannot be deleted
+      // @example false
+      is_system: boolean;
       // @example analyst
       name: string;
       // @example [
@@ -3173,6 +3181,9 @@ export interface components {
       // Format: uuid
       // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
       id: string;
+      // @description Holds every Permission and sees every App
+      // @example false
+      is_super_admin: boolean;
       // Format: date-time
       // @example null
       last_login_at: string | null;
@@ -3206,6 +3217,8 @@ export interface components {
       // Format: password
       // @example a temporary password
       initial_password: string;
+      // @description Permission Overrides on top of the Role
+      overrides?: components["schemas"]["PermissionOverrides"];
       // @example [
       //       "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
       //     ]
@@ -3236,11 +3249,17 @@ export interface components {
     };
     // @enum {string}
     UserStatus: "active" | "disabled" | "locked";
+    // @description active also clears a temporary login lock
+    // @enum {string}
+    UserStatusInput: "active" | "disabled";
     UserUpdate: {
       // @example Minh Anh
       display_name?: string;
+      // @description Only a Super Admin may change it
+      is_super_admin?: boolean;
       role_ids?: string[];
-      status?: components["schemas"]["UserStatus"];
+      // @description active also clears a temporary login lock
+      status?: components["schemas"]["UserStatusInput"];
     };
     // @enum {string}
     VelocityMetric: "roas_d7" | "ipm";
@@ -4271,7 +4290,7 @@ export interface operations {
           //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //           "actor_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //           "actor_email": "admin@lutech.vn",
-          //           "permission": "users.manage",
+          //           "permission": "users.update",
           //           "action": "PUT /api/v1/users/{id}/overrides",
           //           "target_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
           //           "before": {
@@ -4455,6 +4474,7 @@ export interface operations {
           //         "roles": [
           //           "analyst"
           //         ],
+          //         "is_super_admin": false,
           //         "permissions": [
           //           "overview.view",
           //           "campaigns.view",
@@ -4548,6 +4568,7 @@ export interface operations {
           //         "roles": [
           //           "analyst"
           //         ],
+          //         "is_super_admin": false,
           //         "permissions": [
           //           "overview.view",
           //           "campaigns.view",
@@ -9452,7 +9473,8 @@ export interface operations {
           //             "overview.view",
           //             "campaigns.view"
           //           ],
-          //           "user_count": 4
+          //           "user_count": 4,
+          //           "is_system": false
           //         }
           //       ]
           //     }
@@ -9503,7 +9525,8 @@ export interface operations {
           //         "overview.view",
           //         "campaigns.view"
           //       ],
-          //       "user_count": 4
+          //       "user_count": 4,
+          //       "is_system": false
           //     }
           "application/json": components["schemas"]["Role"];
         };
@@ -9554,10 +9577,46 @@ export interface operations {
           //         "overview.view",
           //         "campaigns.view"
           //       ],
-          //       "user_count": 4
+          //       "user_count": 4,
+          //       "is_system": false
           //     }
           "application/json": components["schemas"]["Role"];
         };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  deleteRole: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description No content
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       // @description Error: { code, params }
       default: {
@@ -9693,6 +9752,7 @@ export interface operations {
           //           "role_ids": [
           //             "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
           //           ],
+          //           "is_super_admin": false,
           //           "two_factor_enabled": true,
           //           "app_scope": {
           //             "all": false,
@@ -9752,6 +9812,7 @@ export interface operations {
           //       "role_ids": [
           //         "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
           //       ],
+          //       "is_super_admin": false,
           //       "two_factor_enabled": true,
           //       "app_scope": {
           //         "all": false,
@@ -9763,6 +9824,41 @@ export interface operations {
           //     }
           "application/json": components["schemas"]["User"];
         };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  deleteUser: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description No content
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       // @description Error: { code, params }
       default: {
@@ -9810,6 +9906,7 @@ export interface operations {
           //       "role_ids": [
           //         "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"
           //       ],
+          //       "is_super_admin": false,
           //       "two_factor_enabled": true,
           //       "app_scope": {
           //         "all": false,
