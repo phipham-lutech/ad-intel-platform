@@ -14,7 +14,7 @@ test("login, overview, campaign detail and an accepted recommendation", async ({
   await expect(kpis).toContainText("Spend");
   await expect(kpis).toContainText("$412,860");
   await expect(kpis).toContainText("ROAS D7");
-  await expect(page.getByText("Spend theo nền tảng", { exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Spend theo nền tảng quảng cáo" })).toContainText("Meta");
 
   await page.getByRole("link", { name: "Chiến dịch", exact: true }).click();
   await expect(page).toHaveURL(/\/campaigns/);
