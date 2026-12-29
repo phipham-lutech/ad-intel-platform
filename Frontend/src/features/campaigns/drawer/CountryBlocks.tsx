@@ -11,6 +11,7 @@ import { MetricCell } from "../display";
 import { CountryLabel } from "./CountryLabel";
 import { rankCountries } from "./countryRank";
 import { CountryTable } from "./DataTables";
+import { dayRanges } from "./dayRanges";
 import { RoasValue } from "./figureColumns";
 import { integer, numberOf, usd } from "./figures";
 import { sharesOf } from "./shares";
@@ -46,24 +47,46 @@ function CountryState({ query, rows }: { query: CountryQuery; rows: number }) {
   );
 }
 
-function CountryEmpty() {
+function CountryEmpty({ report }: { report: CountryReport }) {
   const { t } = useTranslation("campaigns");
+  const blocked = report.delivery_coverage.blocked_by;
   return (
-    <EmptyState title={t("drawer.country.emptyTitle")} description={t("drawer.country.emptyHint")} className="py-8" />
+    <EmptyState
+      title={t("drawer.country.emptyTitle")}
+      description={blocked === null ? t("drawer.country.emptyHint") : t(`drawer.country.blocked.${blocked}`)}
+      className="py-8"
+    />
   );
 }
 
-// The platforms answer by country in a pull of its own, apart from the hourly Delivery: until a day of the range is in,
-// its Spend and every figure divided by it wait, while Adjust's Installs and revenue already show.
-function SpendPendingNote({ report }: { report: CountryReport }) {
+// The platforms answer by country in a pull of its own, apart from the hourly Delivery. The days that are in give Spend
+// and every figure divided by it, so the note names the days left out; Adjust's Installs and revenue cover them all.
+function CoverageNote({ report }: { report: CountryReport }) {
   const { t } = useTranslation("campaigns");
-  if (!report.totals.spend.pending) return null;
+  const { active_days: active, missing_days: missing, blocked_by: blocked } = report.delivery_coverage;
+  if (missing.length === 0) return null;
+  const { text, hidden } = dayRanges(missing);
+  const days = hidden === 0 ? text : t("drawer.country.moreDays", { days: text, count: hidden });
+  const pulled = active - missing.length;
   return (
     <p role="note" className="mb-3 rounded-control bg-wash px-3 py-2 text-table text-foreground-muted">
-      {t("drawer.country.spendPendingNote")}
+      {pulled > 0
+        ? t("drawer.country.partialSpendNote", { pulled, active, days })
+        : t("drawer.country.spendPendingNote")}
+      {blocked === null ? null : ` ${t(`drawer.country.blocked.${blocked}`)}`}
     </p>
   );
 }
+
+// A country Adjust reported only on days without a Spend by country has none to share; the others still add up to 100%.
+const spendShares = (rows: CountryReport["rows"]): Map<string, number> => {
+  const known = rows.flatMap((row) => {
+    const spend = numberOf(row.spend);
+    return spend === null ? [] : [{ code: row.country_code, spend }];
+  });
+  const shares = sharesOf(known.map(({ spend }) => spend));
+  return new Map(known.map(({ code }, index) => [code, shares?.[index] ?? 0]));
+};
 
 function TopTable({ report }: { report: CountryReport }) {
   const { t } = useTranslation("campaigns");
@@ -71,8 +94,7 @@ function TopTable({ report }: { report: CountryReport }) {
   const reasonFor = (row: CountryReport["rows"][number]) =>
     row.spend.pending ? spendReason : t("drawer.kpi.pendingRevenue");
   const ranked = rankCountries(report.rows);
-  const spends = ranked.map((row) => numberOf(row.spend));
-  const shares = (spends.every((spend) => spend !== null) ? sharesOf(spends) : null) ?? [];
+  const shares = spendShares(ranked);
   const top = ranked.slice(0, TOP_COUNT);
   const head =
     "h-control bg-wash px-3 text-label font-semibold whitespace-nowrap text-foreground-muted first:rounded-l-control last:rounded-r-control";
@@ -104,8 +126,8 @@ function TopTable({ report }: { report: CountryReport }) {
           </tr>
         </thead>
         <tbody>
-          {top.map((row, index) => {
-            const share = shares[index];
+          {top.map((row) => {
+            const share = shares.get(row.country_code);
             return (
               <tr key={row.country_code}>
                 <th scope="row" className={`${cell} text-left font-medium`}>
@@ -156,10 +178,10 @@ export function CountryTopPanel({ query, onShowAll }: { query: CountryQuery; onS
   if (report !== undefined) {
     body =
       report.rows.length === 0 ? (
-        <CountryEmpty />
+        <CountryEmpty report={report} />
       ) : (
         <>
-          <SpendPendingNote report={report} />
+          <CoverageNote report={report} />
           <TopTable report={report} />
         </>
       );
@@ -190,10 +212,10 @@ export function CountryTablePanel({ query, id }: { query: CountryQuery; id?: str
   if (report !== undefined) {
     body =
       report.rows.length === 0 ? (
-        <CountryEmpty />
+        <CountryEmpty report={report} />
       ) : (
         <>
-          <SpendPendingNote report={report} />
+          <CoverageNote report={report} />
           <CountryTable report={report} />
         </>
       );

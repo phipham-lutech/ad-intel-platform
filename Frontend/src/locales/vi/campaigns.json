@@ -278,7 +278,14 @@
       "emptyTitle": "Chưa có dữ liệu theo quốc gia",
       "emptyHint": "Số liệu quốc gia có sau lần backfill kế tiếp",
       "pendingSpend": "Chưa kéo được Spend theo quốc gia",
-      "spendPendingNote": "Chưa kéo đủ Spend theo quốc gia cho khoảng ngày này. Spend và các chỉ số tính từ Spend (CPM, CTR, CPI, ROAS) đang chờ; Installs và doanh thu từ Adjust đã có."
+      "spendPendingNote": "Chưa có Spend theo quốc gia cho khoảng ngày này. Spend và các chỉ số tính từ Spend (CPM, CTR, CPI, ROAS) đang chờ; Installs và doanh thu từ Adjust đã có.",
+      "partialSpendNote": "Spend theo quốc gia mới có {{pulled}}/{{active}} ngày, thiếu {{days}}. Spend, CPM, CTR, CPI và ROAS chỉ tính trên các ngày đã có; Installs và doanh thu tính đủ mọi ngày.",
+      "moreDays": "{{days}} và {{count}} ngày khác",
+      "blocked": {
+        "untracked": "Ad Account của Campaign đang tắt theo dõi nên những ngày thiếu sẽ không tự về. Bật lại ở Cài đặt → Kết nối.",
+        "credential": "Credential của Ad Account đang lỗi hoặc đã tắt nên những ngày thiếu sẽ không tự về. Xem Cài đặt → Kết nối.",
+        "inactive": "Nền tảng báo Ad Account này đã ngừng hoạt động nên những ngày thiếu sẽ không tự về."
+      }
     },
     "evaluation": {
       "title": "Đánh giá",
