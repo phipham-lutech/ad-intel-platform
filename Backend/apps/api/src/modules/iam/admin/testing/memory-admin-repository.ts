@@ -6,9 +6,11 @@ import type { MemoryAccessRepository, MemoryAccessUser } from "../../rbac/testin
 import type {
   AdminRepository,
   Conflict,
+  LastSuperAdmin,
   NewRole,
   NewUser,
   PermissionOverrides,
+  RoleInUse,
   RolePatch,
   RoleRecord,
   SecuritySettingsRecord,
@@ -97,7 +99,7 @@ export class MemoryAdminRepository implements AdminRepository {
     return Promise.resolve(this.record(userId));
   }
 
-  createUser(user: NewUser): Promise<UserRecord | Conflict> {
+  createUser(user: NewUser, actorId: string): Promise<UserRecord | Conflict> {
     if ([...this.users.values()].some((existing) => existing.email === user.email)) return Promise.resolve("conflict");
     const id = randomUUID();
     this.users.set(id, {
@@ -110,12 +112,16 @@ export class MemoryAdminRepository implements AdminRepository {
       lastLoginAt: null,
     });
     this.access.addUser(id, { roleCode: this.requireRole(user.roleId).code });
+    void this.replaceOverrides(id, user.overrides, actorId);
     return Promise.resolve(this.requireRecord(id));
   }
 
-  updateUser(userId: string, patch: UserPatch): Promise<UserRecord | null> {
+  updateUser(userId: string, patch: UserPatch): Promise<UserRecord | LastSuperAdmin | null> {
     const meta = this.users.get(userId);
     if (meta === undefined) return Promise.resolve(null);
+    if ((patch.superAdmin === false || patch.status === "disabled") && this.isLastSuperAdmin(userId)) {
+      return Promise.resolve("last_super_admin");
+    }
     if (patch.displayName !== undefined) meta.displayName = patch.displayName;
     if (patch.status !== undefined) {
       meta.status = patch.status;
@@ -126,8 +132,17 @@ export class MemoryAdminRepository implements AdminRepository {
       ...this.accessUser(userId),
       roleCode: this.requireRole(meta.roleId).code,
       status: meta.status,
+      ...(patch.superAdmin === undefined ? {} : { superAdmin: patch.superAdmin }),
     });
     return Promise.resolve(this.requireRecord(userId));
+  }
+
+  deleteUser(userId: string): Promise<"deleted" | LastSuperAdmin | null> {
+    if (!this.users.has(userId)) return Promise.resolve(null);
+    if (this.isLastSuperAdmin(userId)) return Promise.resolve("last_super_admin");
+    this.users.delete(userId);
+    this.access.users.delete(userId);
+    return Promise.resolve("deleted");
   }
 
   listRoles(): Promise<RoleRecord[]> {
@@ -156,6 +171,16 @@ export class MemoryAdminRepository implements AdminRepository {
     role.require2fa = patch.require2fa;
     this.access.roles.set(role.code, [...patch.permissions]);
     return Promise.resolve(this.roleRecord(role));
+  }
+
+  deleteRole(roleId: string): Promise<"deleted" | RoleInUse | null> {
+    const role = this.roles.get(roleId);
+    if (role === undefined) return Promise.resolve(null);
+    const inUseBy = this.roleRecord(role).userCount;
+    if (inUseBy > 0) return Promise.resolve({ inUseBy });
+    this.roles.delete(roleId);
+    this.access.roles.delete(role.code);
+    return Promise.resolve("deleted");
   }
 
   loadOverrides(userId: string): Promise<PermissionOverrides> {
@@ -189,6 +214,13 @@ export class MemoryAdminRepository implements AdminRepository {
   writeSecuritySettings(settings: SecuritySettingsRecord): Promise<void> {
     this.settings = { ...settings };
     return Promise.resolve();
+  }
+
+  private isLastSuperAdmin(userId: string): boolean {
+    const active = [...this.users.keys()].filter(
+      (id) => this.users.get(id)?.status === "active" && this.access.users.get(id)?.superAdmin === true,
+    );
+    return active.length === 1 && active[0] === userId;
   }
 
   private accessUser(userId: string): MemoryAccessUser {
@@ -234,6 +266,7 @@ export class MemoryAdminRepository implements AdminRepository {
       displayName: meta.displayName,
       status: meta.status,
       lockedUntil: meta.lockedUntil,
+      superAdmin: access?.superAdmin ?? false,
       roleId: meta.roleId,
       rolePermissions: [...(this.access.roles.get(this.requireRole(meta.roleId).code) ?? [])],
       twoFactorEnabled: false,

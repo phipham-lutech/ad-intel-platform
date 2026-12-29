@@ -62,8 +62,8 @@ describe("roles API", () => {
     });
     expect(t.audit.entries[0]).toMatchObject({
       action: "POST /api/v1/roles",
-      entityType: "users",
-      permission: "users.manage",
+      entityType: "roles",
+      permission: "roles.create",
       before: null,
       after: { name: "Analyst", require_2fa: true, permissions: ["overview.view", "insights.view"] },
     });
@@ -110,27 +110,27 @@ describe("roles API", () => {
     });
   });
 
-  it("refuses removing users.manage from the role of the caller with 409 SELF_LOCKOUT", async () => {
+  it("refuses removing roles.update from the role of the caller with 409 SELF_LOCKOUT", async () => {
     const adminRole = t.admin.roleByCode("admin").id;
     const result = await t.send("PUT", `/roles/${adminRole}`, admin, {
       name: "Admin",
       require_2fa: false,
       permissions: ["overview.view", "users.view"],
     });
-    expect(result).toEqual({ status: 409, body: { code: "SELF_LOCKOUT", params: { permission: "users.manage" } } });
+    expect(result).toEqual({ status: 409, body: { code: "SELF_LOCKOUT", params: { permission: "roles.update" } } });
     expect(t.admin.roleByCode("admin")).toBeDefined();
-    expect((await t.admin.findRole(adminRole))?.permissions).toContain("users.manage");
+    expect((await t.admin.findRole(adminRole))?.permissions).toContain("roles.update");
   });
 
-  it("allows editing the admin role when the caller keeps users.manage, or has it as an override", async () => {
+  it("allows editing the admin role when the caller keeps roles.update, or has it as an override", async () => {
     const adminRole = t.admin.roleByCode("admin").id;
     const keeps = await t.send("PUT", `/roles/${adminRole}`, admin, {
       name: "Admin",
       require_2fa: true,
-      permissions: ["users.view", "users.manage"],
+      permissions: ["users.view", "users.update", "roles.update"],
     });
     expect(keeps.status).toBe(200);
-    await t.send("PUT", `/users/${ADMIN}/overrides`, admin, { grant: ["users.manage"], revoke: [] });
+    await t.send("PUT", `/users/${ADMIN}/overrides`, admin, { grant: ["users.update", "roles.update"], revoke: [] });
     const withOverride = await t.send("PUT", `/roles/${adminRole}`, admin, {
       name: "Admin",
       require_2fa: true,

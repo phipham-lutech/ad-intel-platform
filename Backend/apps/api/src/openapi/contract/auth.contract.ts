@@ -23,6 +23,9 @@ export class CurrentUser {
   @ApiProperty({ type: String, isArray: true, example: ["analyst"] })
   roles!: string[];
 
+  @ApiProperty({ type: Boolean, example: false, description: "Holds every Permission and sees every App" })
+  is_super_admin!: boolean;
+
   @ApiProperty({ type: String, isArray: true, example: ["overview.view", "campaigns.view", "creatives.view"] })
   permissions!: string[];
 

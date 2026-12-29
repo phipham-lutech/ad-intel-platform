@@ -1,3 +1,4 @@
+import { PERMISSION_KEYS } from "./catalog";
 import { computeEffectivePermissions } from "./effective";
 
 describe("computeEffectivePermissions", () => {
@@ -16,7 +17,7 @@ describe("computeEffectivePermissions", () => {
 
   it("removes revokes from the role", () => {
     expect(
-      computeEffectivePermissions({ role: ["users.view", "users.manage"], grants: [], revokes: ["users.manage"] }),
+      computeEffectivePermissions({ role: ["users.view", "users.update"], grants: [], revokes: ["users.update"] }),
     ).toEqual(["users.view"]);
   });
 
@@ -38,5 +39,11 @@ describe("computeEffectivePermissions", () => {
     expect(
       computeEffectivePermissions({ role: ["audit.view", "overview.view"], grants: ["fx.view"], revokes: [] }),
     ).toEqual(["overview.view", "fx.view", "audit.view"]);
+  });
+
+  it("gives a Super Admin the whole catalog, whatever the role and overrides say", () => {
+    expect(
+      computeEffectivePermissions({ superAdmin: true, role: [], grants: [], revokes: ["users.view", "fx.override"] }),
+    ).toEqual([...PERMISSION_KEYS]);
   });
 });

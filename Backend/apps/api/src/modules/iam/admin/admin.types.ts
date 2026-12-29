@@ -8,6 +8,7 @@ export interface UserRecord {
   displayName: string;
   status: UserStatus;
   lockedUntil: Date | null;
+  superAdmin: boolean;
   roleId: string;
   rolePermissions: string[];
   twoFactorEnabled: boolean;
@@ -37,12 +38,14 @@ export interface NewUser {
   displayName: string;
   passwordHash: string;
   roleId: string;
+  overrides: PermissionOverrides;
 }
 
 export interface UserPatch {
   displayName?: string;
   status?: UserStatus;
   roleId?: string;
+  superAdmin?: boolean;
 }
 
 export interface NewRole {
@@ -71,17 +74,25 @@ export interface SecuritySettingsRecord {
 }
 
 export type Conflict = "conflict";
+// The write would leave no active Super Admin; nothing was changed.
+export type LastSuperAdmin = "last_super_admin";
+export interface RoleInUse {
+  inUseBy: number;
+}
 
 export interface AdminRepository {
   listUsers(filter: UserListFilter): Promise<UserRecord[]>;
   findUser(userId: string): Promise<UserRecord | null>;
-  createUser(user: NewUser): Promise<UserRecord | Conflict>;
-  updateUser(userId: string, patch: UserPatch): Promise<UserRecord | null>;
+  createUser(user: NewUser, actorId: string): Promise<UserRecord | Conflict>;
+  updateUser(userId: string, patch: UserPatch): Promise<UserRecord | LastSuperAdmin | null>;
+  // Keeps the row for the audit log and every table that names the User, and clears credentials and access.
+  deleteUser(userId: string, actorId: string): Promise<"deleted" | LastSuperAdmin | null>;
 
   listRoles(): Promise<RoleRecord[]>;
   findRole(roleId: string): Promise<RoleRecord | null>;
   createRole(role: NewRole): Promise<RoleRecord | Conflict>;
   updateRole(roleId: string, patch: RolePatch): Promise<RoleRecord | Conflict | null>;
+  deleteRole(roleId: string): Promise<"deleted" | RoleInUse | null>;
 
   loadOverrides(userId: string): Promise<PermissionOverrides>;
   replaceOverrides(userId: string, overrides: PermissionOverrides, actorId: string): Promise<void>;

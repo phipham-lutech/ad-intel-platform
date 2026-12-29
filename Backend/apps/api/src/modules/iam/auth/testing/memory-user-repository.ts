@@ -101,6 +101,7 @@ export class MemoryUserRepository implements UserRepository {
       email: user.email,
       displayName: user.displayName,
       roleCode: user.roleCode,
+      superAdmin: false,
       permissions: user.permissions,
       allApps: true,
       appIds: [],

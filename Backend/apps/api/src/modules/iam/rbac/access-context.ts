@@ -3,6 +3,7 @@ import { AppScope } from "./app-scope";
 import type { PermissionKey } from "@adintel/shared";
 
 export interface AccessSnapshot {
+  superAdmin: boolean;
   permissions: PermissionKey[];
   allApps: boolean;
   appIds: string[];
@@ -14,6 +15,7 @@ export class AccessContext {
     readonly userId: string,
     private readonly granted: ReadonlySet<PermissionKey>,
     readonly appScope: AppScope,
+    readonly isSuperAdmin: boolean,
   ) {}
 
   static fromSnapshot(userId: string, snapshot: AccessSnapshot): AccessContext {
@@ -21,6 +23,7 @@ export class AccessContext {
       userId,
       new Set(snapshot.permissions),
       AppScope.fromAssignment(snapshot.allApps, snapshot.appIds),
+      snapshot.superAdmin,
     );
   }
 

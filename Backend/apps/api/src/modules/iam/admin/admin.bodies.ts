@@ -20,8 +20,6 @@ export type UserAppScopeBody = Body<UserAppScope>;
 export type SecuritySettingsBody = Body<SecuritySettings>;
 export type OverridesPayload = Body<OverridesBody>;
 
-export const MANAGE_USERS = "users.manage";
-
 export function toUserBody(user: UserRecord, now: Date): UserBody {
   const locked = user.status === "active" && user.lockedUntil !== null && user.lockedUntil > now;
   return {
@@ -30,8 +28,9 @@ export function toUserBody(user: UserRecord, now: Date): UserBody {
     display_name: user.displayName,
     status: locked ? "locked" : user.status,
     role_ids: [user.roleId],
+    is_super_admin: user.superAdmin,
     two_factor_enabled: user.twoFactorEnabled,
-    app_scope: { all: user.allApps, app_ids: [...user.appIds] },
+    app_scope: user.superAdmin ? { all: true, app_ids: [] } : { all: user.allApps, app_ids: [...user.appIds] },
     last_login_at: user.lastLoginAt === null ? null : user.lastLoginAt.toISOString(),
   };
 }
@@ -48,32 +47,25 @@ export function toRoleBody(role: RoleRecord): RoleBody {
     require_2fa: role.require2fa,
     permissions: catalogOrder(role.permissions),
     user_count: role.userCount,
+    is_system: role.isSystem,
   };
 }
 
 export function toOverridesBody(
-  userId: string,
-  rolePermissions: readonly string[],
+  user: Pick<UserRecord, "id" | "superAdmin" | "rolePermissions">,
   overrides: PermissionOverrides,
 ): UserOverridesBody {
   return {
-    user_id: userId,
+    user_id: user.id,
     grant: catalogOrder(overrides.grant),
     revoke: catalogOrder(overrides.revoke),
     effective_permissions: computeEffectivePermissions({
-      role: rolePermissions,
+      superAdmin: user.superAdmin,
+      role: user.rolePermissions,
       grants: overrides.grant,
       revokes: overrides.revoke,
     }),
   };
-}
-
-export function keepsUserManagement(rolePermissions: readonly string[], overrides: PermissionOverrides): boolean {
-  return computeEffectivePermissions({
-    role: rolePermissions,
-    grants: overrides.grant,
-    revokes: overrides.revoke,
-  }).some((key) => key === MANAGE_USERS);
 }
 
 export function toSecurityBody(settings: SecuritySettingsRecord): SecuritySettingsBody {

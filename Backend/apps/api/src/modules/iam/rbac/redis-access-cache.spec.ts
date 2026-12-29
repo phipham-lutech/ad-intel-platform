@@ -14,7 +14,7 @@ if (!available) {
   console.warn("redis-server missing or local ports not bindable: RedisAccessCache integration tests are skipped");
 }
 
-const SNAPSHOT: AccessSnapshot = { permissions: ["overview.view"], allApps: true, appIds: [] };
+const SNAPSHOT: AccessSnapshot = { superAdmin: false, permissions: ["overview.view"], allApps: true, appIds: [] };
 
 (available ? describe : describe.skip)("RedisAccessCache against a real redis-server", () => {
   let server: RunningRedis;
@@ -44,15 +44,15 @@ const SNAPSHOT: AccessSnapshot = { permissions: ["overview.view"], allApps: true
 
   it("stores the entry under a versioned key with a 15 minute ttl", async () => {
     await new RedisAccessCache(redis).load("user-1", () => Promise.resolve(SNAPSHOT));
-    const keys = await redis.keys("adintel:access:v1:entry:*");
-    expect(keys).toEqual(["adintel:access:v1:entry:user-1"]);
-    const ttl = await redis.ttl("adintel:access:v1:entry:user-1");
+    const keys = await redis.keys("adintel:access:v2:entry:*");
+    expect(keys).toEqual(["adintel:access:v2:entry:user-1"]);
+    const ttl = await redis.ttl("adintel:access:v2:entry:user-1");
     expect(ttl).toBeGreaterThan(ACCESS_CACHE_TTL_SECONDS - 5);
     expect(ttl).toBeLessThanOrEqual(ACCESS_CACHE_TTL_SECONDS);
   });
 
   it("falls back to the loader when the cached entry is corrupt", async () => {
-    await redis.set("adintel:access:v1:entry:user-1", "{not json");
+    await redis.set("adintel:access:v2:entry:user-1", "{not json");
     const loader = jest.fn(() => Promise.resolve(SNAPSHOT));
     expect(await new RedisAccessCache(redis).load("user-1", loader)).toEqual(SNAPSHOT);
     expect(loader).toHaveBeenCalledTimes(1);
@@ -60,10 +60,10 @@ const SNAPSHOT: AccessSnapshot = { permissions: ["overview.view"], allApps: true
 
   it("ignores permission keys in the cached entry that are not in the catalog", async () => {
     await redis.set(
-      "adintel:access:v1:entry:user-1",
+      "adintel:access:v2:entry:user-1",
       JSON.stringify({
         tag: "0.0",
-        snapshot: { permissions: ["overview.view", "legacy.thing"], allApps: true, appIds: [] },
+        snapshot: { superAdmin: false, permissions: ["overview.view", "legacy.thing"], allApps: true, appIds: [] },
       }),
     );
     const cached = await new RedisAccessCache(redis).load("user-1", () => Promise.resolve(null));

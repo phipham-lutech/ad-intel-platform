@@ -24,7 +24,7 @@ const ROUTE_FEATURES: Readonly<Record<string, string>> = {
   "fx-rates": "fx",
   insights: "insights",
   overview: "overview",
-  roles: "users",
+  roles: "roles",
   users: "users",
   permissions: "users",
   audit: "audit",

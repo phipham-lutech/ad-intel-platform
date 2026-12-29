@@ -56,6 +56,8 @@ const IMPLEMENTED = new Set([
   "GET /roles",
   "POST /roles",
   "PUT /roles/{id}",
+  "DELETE /roles/{id}",
+  "DELETE /users/{id}",
   "GET /settings/security",
   "PUT /settings/security",
   "GET /api-keys",

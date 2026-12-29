@@ -92,9 +92,9 @@ suite("admin API against real Postgres and Redis", () => {
       expect(h.audit.entries.at(-1)).toMatchObject({ actorUserId: adminId, entityId: viewerId });
     });
 
-    it("answers 409 SELF_LOCKOUT when an admin revokes users.manage from themselves", async () => {
-      const result = await h.call("PUT", `/users/${adminId}/overrides`, admin, { grant: [], revoke: ["users.manage"] });
-      expect(result).toEqual({ status: 409, body: { code: "SELF_LOCKOUT", params: { permission: "users.manage" } } });
+    it("answers 409 SELF_LOCKOUT when an admin revokes users.update from themselves", async () => {
+      const result = await h.call("PUT", `/users/${adminId}/overrides`, admin, { grant: [], revoke: ["users.update"] });
+      expect(result).toEqual({ status: 409, body: { code: "SELF_LOCKOUT", params: { permission: "users.update" } } });
       const rows = await h.pool.query("SELECT 1 FROM user_permission_overrides WHERE user_id = $1", [adminId]);
       expect(rows.rowCount).toBe(0);
     });
@@ -171,7 +171,7 @@ suite("admin API against real Postgres and Redis", () => {
       await h.call("PATCH", `/users/${viewerId}`, admin, { role_ids: [h.roleId("viewer")] });
     });
 
-    it("refuses removing users.manage from the caller's own role", async () => {
+    it("refuses removing roles.update from the caller's own role", async () => {
       const result = await h.call("PUT", `/roles/${h.roleId("admin")}`, admin, {
         name: `${PREFIX}Admin`,
         require_2fa: false,
@@ -179,7 +179,71 @@ suite("admin API against real Postgres and Redis", () => {
       });
       expect(result.status).toBe(409);
       const count = await h.pool.query("SELECT 1 FROM role_permissions WHERE role_id = $1", [h.roleId("admin")]);
-      expect(count.rowCount).toBe(23);
+      expect(count.rowCount).toBe(29);
+    });
+
+    it("creates a user with overrides, deletes them softly and lets the email be used again", async () => {
+      const body = {
+        email: `${PREFIX}leaver@lutech.vn`,
+        display_name: "Leaver",
+        role_ids: [h.roleId("viewer")],
+        initial_password: "a long enough password",
+        overrides: { grant: ["users.view"], revoke: ["campaigns.view"] },
+      };
+      const created = await h.call("POST", "/users", admin, body);
+      expect(created.status).toBe(201);
+      const id = (created.body as { id: string }).id;
+      const stored = await h.call("GET", `/users/${id}/overrides`, admin);
+      expect(stored.body).toMatchObject(body.overrides);
+
+      expect((await h.call("DELETE", `/users/${id}`, admin)).status).toBe(204);
+      const row = await h.pool.query(
+        "SELECT status, deleted_by::text, deleted_at IS NOT NULL AS deleted FROM users WHERE id = $1",
+        [id],
+      );
+      expect(row.rows).toEqual([{ status: "disabled", deleted_by: adminId, deleted: true }]);
+      const found = await h.call("GET", `/users?q=${encodeURIComponent(body.email)}`, admin);
+      expect((found.body as { items: unknown[] }).items).toEqual([]);
+      const again = await h.call("POST", "/users", admin, body);
+      expect(again.status).toBe(201);
+      expect((again.body as { id: string }).id).not.toBe(id);
+    });
+
+    it("deletes a role only once nobody holds it", async () => {
+      const role = { name: `${PREFIX}Temp`, require_2fa: false, permissions: ["overview.view"] };
+      const id = ((await h.call("POST", "/roles", admin, role)).body as { id: string }).id;
+      await h.call("PATCH", `/users/${viewerId}`, admin, { role_ids: [id] });
+      expect((await h.call("DELETE", `/roles/${id}`, admin)).body).toEqual({
+        code: "ROLE_IN_USE",
+        params: { user_count: 1 },
+      });
+      await h.call("PATCH", `/users/${viewerId}`, admin, { role_ids: [h.roleId("viewer")] });
+      expect((await h.call("DELETE", `/roles/${id}`, admin)).status).toBe(204);
+      expect((await h.pool.query("SELECT 1 FROM roles WHERE id = $1", [id])).rowCount).toBe(0);
+    });
+
+    it("never lets two Super Admins remove each other at the same moment", async () => {
+      const ids = [await h.addUser("root-a", "viewer"), await h.addUser("root-b", "viewer")] as const;
+      const others = await h.pool.query<{ id: string }>(
+        "UPDATE users SET is_super_admin = false WHERE is_super_admin RETURNING id",
+      );
+      try {
+        await h.pool.query("UPDATE users SET is_super_admin = true WHERE id = ANY($1::uuid[])", [ids]);
+        const [a, b] = [await h.login("root-a"), await h.login("root-b")];
+        await h.stepUp(a);
+        await h.stepUp(b);
+        const results = await Promise.all([
+          h.call("PATCH", `/users/${ids[1]}`, a, { is_super_admin: false }),
+          h.call("PATCH", `/users/${ids[0]}`, b, { is_super_admin: false }),
+        ]);
+        expect(results.filter((result) => result.status === 200)).toHaveLength(1);
+        const left = await h.pool.query("SELECT 1 FROM users WHERE is_super_admin AND status = 'active'");
+        expect(left.rowCount).toBe(1);
+      } finally {
+        await h.pool.query("UPDATE users SET is_super_admin = true WHERE id = ANY($1::uuid[])", [
+          others.rows.map((row) => row.id),
+        ]);
+      }
     });
 
     it("assigns an App Scope and rejects an App that does not exist", async () => {

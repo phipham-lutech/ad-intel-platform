@@ -1,3 +1,5 @@
+import { computeEffectivePermissions } from "@adintel/shared";
+
 import type { FailedLoginResult, LockState, UserCredentials, UserProfile, UserRepository } from "./user-repository";
 import type { Pool } from "pg";
 
@@ -14,7 +16,10 @@ interface ProfileRow {
   email: string;
   display_name: string;
   role_code: string;
-  permissions: string[];
+  is_super_admin: boolean;
+  role_permissions: string[];
+  grants: string[];
+  revokes: string[];
   all_apps: boolean;
   app_ids: string[];
   totp_enabled_at: Date | null;
@@ -99,22 +104,14 @@ RETURNING u.locked_until`;
 
 const PROFILE_SQL = `
 SELECT
-  u.id, u.email, u.display_name, r.code AS role_code, u.all_apps, u.totp_enabled_at,
+  u.id, u.email, u.display_name, r.code AS role_code, u.is_super_admin, u.all_apps, u.totp_enabled_at,
   (
     r.require_2fa
     OR COALESCE((SELECT (value)::text = 'true' FROM security_settings WHERE key = 'require_2fa_all'), false)
   ) AS two_factor_required,
-  ARRAY(
-    SELECT permission FROM (
-      SELECT permission FROM role_permissions WHERE role_id = u.role_id
-      UNION
-      SELECT permission FROM user_permission_overrides WHERE user_id = u.id AND effect = 'grant'
-    ) allowed
-    WHERE permission NOT IN (
-      SELECT permission FROM user_permission_overrides WHERE user_id = u.id AND effect = 'revoke'
-    )
-    ORDER BY permission
-  ) AS permissions,
+  ARRAY(SELECT permission FROM role_permissions WHERE role_id = u.role_id) AS role_permissions,
+  ARRAY(SELECT permission FROM user_permission_overrides WHERE user_id = u.id AND effect = 'grant') AS grants,
+  ARRAY(SELECT permission FROM user_permission_overrides WHERE user_id = u.id AND effect = 'revoke') AS revokes,
   ARRAY(SELECT app_id::text FROM user_app_scope WHERE user_id = u.id ORDER BY app_id) AS app_ids
 FROM users u
 JOIN roles r ON r.id = u.role_id
@@ -139,17 +136,19 @@ export class PgUserRepository implements UserRepository {
   constructor(private readonly pool: Pool) {}
 
   async findCredentialsByEmail(email: string): Promise<UserCredentials | null> {
-    const result = await this.pool.query<CredentialsRow>(`SELECT ${CREDENTIALS_COLUMNS} FROM users WHERE email = $1`, [
-      email,
-    ]);
+    const result = await this.pool.query<CredentialsRow>(
+      `SELECT ${CREDENTIALS_COLUMNS} FROM users WHERE email = $1 AND deleted_at IS NULL`,
+      [email],
+    );
     const row = result.rows[0];
     return row ? toCredentials(row) : null;
   }
 
   async findCredentialsById(userId: string): Promise<UserCredentials | null> {
-    const result = await this.pool.query<CredentialsRow>(`SELECT ${CREDENTIALS_COLUMNS} FROM users WHERE id = $1`, [
-      userId,
-    ]);
+    const result = await this.pool.query<CredentialsRow>(
+      `SELECT ${CREDENTIALS_COLUMNS} FROM users WHERE id = $1 AND deleted_at IS NULL`,
+      [userId],
+    );
     const row = result.rows[0];
     return row ? toCredentials(row) : null;
   }
@@ -192,9 +191,15 @@ export class PgUserRepository implements UserRepository {
       email: row.email,
       displayName: row.display_name,
       roleCode: row.role_code,
-      permissions: row.permissions,
-      allApps: row.all_apps,
-      appIds: row.app_ids,
+      superAdmin: row.is_super_admin,
+      permissions: computeEffectivePermissions({
+        superAdmin: row.is_super_admin,
+        role: row.role_permissions,
+        grants: row.grants,
+        revokes: row.revokes,
+      }),
+      allApps: row.is_super_admin || row.all_apps,
+      appIds: row.is_super_admin ? [] : row.app_ids,
       totpEnabled: row.totp_enabled_at !== null,
       twoFactorRequired: row.two_factor_required,
     };

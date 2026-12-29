@@ -864,7 +864,7 @@ paths:
                   - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                     actor_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                     actor_email: admin@lutech.vn
-                    permission: users.manage
+                    permission: users.update
                     action: PUT /api/v1/users/{id}/overrides
                     target_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
                     before:
@@ -1009,6 +1009,7 @@ paths:
                   display_name: Minh Anh
                   roles:
                     - analyst
+                  is_super_admin: false
                   permissions:
                     - overview.view
                     - campaigns.view
@@ -1076,6 +1077,7 @@ paths:
                   display_name: Minh Anh
                   roles:
                     - analyst
+                  is_super_admin: false
                   permissions:
                     - overview.view
                     - campaigns.view
@@ -5296,6 +5298,7 @@ paths:
                       - overview.view
                       - campaigns.view
                     user_count: 4
+                    is_system: false
         default:
           description: "Error: { code, params }"
           content:
@@ -5335,6 +5338,7 @@ paths:
                   - overview.view
                   - campaigns.view
                 user_count: 4
+                is_system: false
         default:
           description: "Error: { code, params }"
           content:
@@ -5382,6 +5386,7 @@ paths:
                   - overview.view
                   - campaigns.view
                 user_count: 4
+                is_system: false
         default:
           description: "Error: { code, params }"
           content:
@@ -5396,6 +5401,34 @@ paths:
         - session: []
           csrf: []
       summary: Update a Role (step-up)
+      tags:
+        - access
+    delete:
+      operationId: deleteRole
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: No content
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Delete a Role that no User holds (step-up)
       tags:
         - access
   /settings/security:
@@ -5505,6 +5538,7 @@ paths:
                     status: active
                     role_ids:
                       - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    is_super_admin: false
                     two_factor_enabled: true
                     app_scope:
                       all: false
@@ -5550,6 +5584,7 @@ paths:
                 status: active
                 role_ids:
                   - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                is_super_admin: false
                 two_factor_enabled: true
                 app_scope:
                   all: false
@@ -5602,6 +5637,7 @@ paths:
                 status: active
                 role_ids:
                   - 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                is_super_admin: false
                 two_factor_enabled: true
                 app_scope:
                   all: false
@@ -5622,6 +5658,34 @@ paths:
         - session: []
           csrf: []
       summary: Update a User (step-up)
+      tags:
+        - access
+    delete:
+      operationId: deleteUser
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: No content
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Delete a User and free the email (step-up)
       tags:
         - access
   /users/{id}/app-scope:
@@ -6724,7 +6788,7 @@ components:
           example: admin@lutech.vn
         permission:
           type: string
-          example: users.manage
+          example: users.update
         action:
           type: string
           example: PUT /api/v1/users/{id}/overrides
@@ -7857,6 +7921,10 @@ components:
           type: array
           items:
             type: string
+        is_super_admin:
+          type: boolean
+          example: false
+          description: Holds every Permission and sees every App
         permissions:
           example:
             - overview.view
@@ -7885,6 +7953,7 @@ components:
         - email
         - display_name
         - roles
+        - is_super_admin
         - permissions
         - app_scope
         - two_factor_enabled
@@ -10020,12 +10089,17 @@ components:
         user_count:
           type: number
           example: 4
+        is_system:
+          type: boolean
+          example: false
+          description: A system Role cannot be deleted
       required:
         - id
         - name
         - require_2fa
         - permissions
         - user_count
+        - is_system
     RoleInput:
       type: object
       properties:
@@ -10242,6 +10316,10 @@ components:
           items:
             type: string
             format: uuid
+        is_super_admin:
+          type: boolean
+          example: false
+          description: Holds every Permission and sees every App
         two_factor_enabled:
           type: boolean
           example: true
@@ -10259,6 +10337,7 @@ components:
         - display_name
         - status
         - role_ids
+        - is_super_admin
         - two_factor_enabled
         - app_scope
         - last_login_at
@@ -10307,6 +10386,10 @@ components:
           minLength: 12
           example: a temporary password
           writeOnly: true
+        overrides:
+          description: Permission Overrides on top of the Role
+          allOf:
+            - $ref: "#/components/schemas/PermissionOverrides"
       required:
         - email
         - display_name
@@ -10364,6 +10447,12 @@ components:
         - active
         - disabled
         - locked
+    UserStatusInput:
+      type: string
+      enum:
+        - active
+        - disabled
+      description: active also clears a temporary login lock
     UserUpdate:
       type: object
       properties:
@@ -10371,13 +10460,17 @@ components:
           type: string
           example: Minh Anh
         status:
+          description: active also clears a temporary login lock
           allOf:
-            - $ref: "#/components/schemas/UserStatus"
+            - $ref: "#/components/schemas/UserStatusInput"
         role_ids:
           type: array
           items:
             type: string
             format: uuid
+        is_super_admin:
+          type: boolean
+          description: Only a Super Admin may change it
     VelocityMetric:
       type: string
       enum:

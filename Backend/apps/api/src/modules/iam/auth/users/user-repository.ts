@@ -13,6 +13,7 @@ export interface UserProfile {
   email: string;
   displayName: string;
   roleCode: string;
+  superAdmin: boolean;
   permissions: string[];
   allApps: boolean;
   appIds: string[];

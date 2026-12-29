@@ -16,7 +16,8 @@ const SPEC_SECTION_11: Record<string, string[]> = {
   connections: ["view", "manage"],
   formulas: ["view", "manage"],
   fx: ["view", "override"],
-  users: ["view", "manage"],
+  users: ["view", "create", "update", "delete"],
+  roles: ["view", "create", "update", "delete"],
   security: ["manage"],
   audit: ["view"],
   export_keys: ["manage"],
@@ -37,7 +38,7 @@ describe("permission catalog", () => {
     );
     expect([...PERMISSION_KEYS]).toEqual(expected);
     expect(new Set(PERMISSION_KEYS).size).toBe(PERMISSION_KEYS.length);
-    expect(PERMISSION_KEYS).toHaveLength(23);
+    expect(PERMISSION_KEYS).toHaveLength(29);
   });
 
   it("only produces keys the database permission constraint accepts", () => {
@@ -52,7 +53,7 @@ describe("permission catalog", () => {
       action: "merge_split",
       sensitive: false,
     });
-    expect(PERMISSIONS.find((entry) => entry.key === "users.manage")).toMatchObject({ sensitive: true });
+    expect(PERMISSIONS.find((entry) => entry.key === "users.delete")).toMatchObject({ sensitive: true });
   });
 
   it("marks the step-up areas of FR-IAM-03 and contract v1 as sensitive", () => {
@@ -61,8 +62,13 @@ describe("permission catalog", () => {
       "export_keys.manage",
       "formulas.manage",
       "fx.override",
+      "roles.create",
+      "roles.delete",
+      "roles.update",
       "security.manage",
-      "users.manage",
+      "users.create",
+      "users.delete",
+      "users.update",
     ]);
   });
 

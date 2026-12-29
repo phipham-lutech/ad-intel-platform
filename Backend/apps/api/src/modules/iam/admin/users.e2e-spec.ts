@@ -33,7 +33,7 @@ describe("users, overrides and App Scope API", () => {
 
   beforeEach(async () => {
     t = await createAdminTestApp();
-    admin = await t.signIn(ADMIN, "admin");
+    admin = await t.signIn(ADMIN, "admin", { allApps: true });
     await t.signIn(OTHER_ADMIN, "admin");
     viewer = await t.signIn(VIEWER, "viewer");
     await t.signIn(OPERATOR, "operator");
@@ -84,7 +84,7 @@ describe("users, overrides and App Scope API", () => {
       expect((await t.send("GET", "/permissions", viewer)).status).toBe(403);
     });
 
-    it("answers 403 to a caller without users.manage even after step-up", async () => {
+    it("answers 403 to a caller without users.update even after step-up", async () => {
       await t.stepUp(viewer);
       const result = await t.send("PUT", `/users/${OPERATOR}/overrides`, viewer, { grant: [], revoke: [] });
       expect(result.status).toBe(403);
@@ -99,7 +99,7 @@ describe("users, overrides and App Scope API", () => {
         action: "PUT /api/v1/users/{id}/overrides",
         entityType: "users",
         entityId: VIEWER,
-        permission: "users.manage",
+        permission: "users.update",
         before: { grant: ["users.view"], revoke: [] },
         after: { grant: [], revoke: ["campaigns.view"] },
       });
@@ -127,9 +127,9 @@ describe("users, overrides and App Scope API", () => {
   });
 
   describe("self lockout", () => {
-    it("refuses an admin revoking users.manage from themselves with 409 SELF_LOCKOUT", async () => {
-      const result = await t.send("PUT", `/users/${ADMIN}/overrides`, admin, { grant: [], revoke: ["users.manage"] });
-      expect(result).toEqual({ status: 409, body: { code: "SELF_LOCKOUT", params: { permission: "users.manage" } } });
+    it("refuses an admin revoking users.update from themselves with 409 SELF_LOCKOUT", async () => {
+      const result = await t.send("PUT", `/users/${ADMIN}/overrides`, admin, { grant: [], revoke: ["users.update"] });
+      expect(result).toEqual({ status: 409, body: { code: "SELF_LOCKOUT", params: { permission: "users.update" } } });
       expect((await t.admin.loadOverrides(ADMIN)).revoke).toEqual([]);
       expect(t.audit.entries).toHaveLength(0);
     });
@@ -142,24 +142,24 @@ describe("users, overrides and App Scope API", () => {
       expect(result.status).toBe(200);
     });
 
-    it("lets an admin revoke users.manage from another admin", async () => {
+    it("lets an admin revoke users.update from another admin", async () => {
       const result = await t.send("PUT", `/users/${OTHER_ADMIN}/overrides`, admin, {
         grant: [],
-        revoke: ["users.manage"],
+        revoke: ["users.update"],
       });
       expect(result.status).toBe(200);
     });
 
-    it("refuses moving themselves to a role without users.manage, and disabling themselves", async () => {
+    it("refuses moving themselves to a role without users.update, and disabling themselves", async () => {
       const viewerRole = t.admin.roleByCode("viewer").id;
       const demote = await t.send("PATCH", `/users/${ADMIN}`, admin, { role_ids: [viewerRole] });
-      expect(demote).toEqual({ status: 409, body: { code: "SELF_LOCKOUT", params: { permission: "users.manage" } } });
+      expect(demote).toEqual({ status: 409, body: { code: "SELF_LOCKOUT", params: { permission: "users.update" } } });
       const disable = await t.send("PATCH", `/users/${ADMIN}`, admin, { status: "disabled" });
       expect(disable.status).toBe(409);
     });
 
-    it("allows the role change when an override keeps users.manage", async () => {
-      await t.send("PUT", `/users/${ADMIN}/overrides`, admin, { grant: ["users.manage", "users.view"], revoke: [] });
+    it("allows the role change when an override keeps users.update", async () => {
+      await t.send("PUT", `/users/${ADMIN}/overrides`, admin, { grant: ["users.update", "users.view"], revoke: [] });
       const viewerRole = t.admin.roleByCode("viewer").id;
       const demote = await t.send("PATCH", `/users/${ADMIN}`, admin, { role_ids: [viewerRole] });
       expect(demote.status).toBe(200);

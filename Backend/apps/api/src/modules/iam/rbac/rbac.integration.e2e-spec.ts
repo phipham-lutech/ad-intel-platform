@@ -148,7 +148,7 @@ suite("rbac against real Postgres and Redis", () => {
     const headers = await login("viewer");
     const userId = userIds.get("viewer") ?? "";
     await call("GET", "/overview", headers);
-    expect(await redis.exists(`adintel:access:v1:entry:${userId}`)).toBe(1);
+    expect(await redis.exists(`adintel:access:v2:entry:${userId}`)).toBe(1);
 
     await pool.query(
       "INSERT INTO user_permission_overrides (user_id, permission, effect) VALUES ($1, 'formulas.manage', 'grant')",
@@ -166,18 +166,18 @@ suite("rbac against real Postgres and Redis", () => {
     expect((await call("POST", "/formula-versions", headers)).status).toBe(403);
   });
 
-  it("blocks an admin whose users.manage was revoked, and keeps the rest of the role", async () => {
+  it("blocks an admin whose users.update was revoked, and keeps the rest of the role", async () => {
     const headers = await login("admin");
     const userId = userIds.get("admin") ?? "";
     expect((await call("GET", "/users", headers)).status).toBe(200);
     await pool.query(
-      "INSERT INTO user_permission_overrides (user_id, permission, effect) VALUES ($1, 'users.manage', 'revoke')",
+      "INSERT INTO user_permission_overrides (user_id, permission, effect) VALUES ($1, 'users.update', 'revoke')",
       [userId],
     );
     await access.invalidateUser(userId);
     expect(await call("PUT", `/users/${SOME_UUID}/overrides`, headers)).toEqual({
       status: 403,
-      body: { code: "PERMISSION_DENIED", params: { permissions: ["users.manage"] } },
+      body: { code: "PERMISSION_DENIED", params: { permissions: ["users.update"] } },
     });
     expect((await call("GET", "/users", headers)).status).toBe(200);
     await pool.query("DELETE FROM user_permission_overrides WHERE user_id = $1", [userId]);
