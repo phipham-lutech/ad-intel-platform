@@ -80,6 +80,37 @@ describeRedis("TokenBucketLimiter", () => {
     expect((await bucket.consume("meta", account)).allowed).toBe(true);
   });
 
+  it("blocks every account of a quota group, and no other", async () => {
+    const bucket = limiter(10, 10);
+    const [a, b, outsider] = [uniqueName("act"), uniqueName("act"), uniqueName("act")];
+    const quotaGroup = uniqueName("project");
+    await bucket.blockGroup("google", quotaGroup, 300);
+    for (const account of [a, b]) {
+      expect(await bucket.consume("google", account, 1, { quotaGroup })).toMatchObject({
+        allowed: false,
+        reason: "blocked",
+      });
+    }
+    expect((await bucket.consume("google", outsider, 1, { quotaGroup: uniqueName("project") })).allowed).toBe(true);
+    expect((await bucket.consume("google", outsider)).allowed).toBe(true);
+    await sleep(350);
+    expect((await bucket.consume("google", a, 1, { quotaGroup })).allowed).toBe(true);
+  });
+
+  it("keeps the longest wait of a quota group and reports the longer of the two blocks", async () => {
+    const bucket = limiter(10, 10);
+    const account = uniqueName("act");
+    const quotaGroup = uniqueName("project");
+    await bucket.blockGroup("google", quotaGroup, 60_000);
+    await bucket.blockGroup("google", quotaGroup, 1_000);
+    await bucket.block("google", account, 2_000);
+    const refused = await bucket.consume("google", account, 1, { quotaGroup });
+    expect(refused).toMatchObject({ allowed: false, reason: "blocked" });
+    if (!refused.allowed) {
+      expect(refused.retryAfterMs).toBeGreaterThan(50_000);
+    }
+  });
+
   it("tells a platform cooldown apart from an empty bucket", async () => {
     const bucket = limiter(1, 0.1);
     const account = uniqueName("act");

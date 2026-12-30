@@ -118,6 +118,23 @@ describe("other failures", () => {
     expect(failure).toMatchObject({ retryAfterMs: 45_000, origin: "platform" });
   });
 
+  it("names the shared project and logs which quota it was when the project quota is spent", async () => {
+    const quotaErrorDetails = { rateScope: "DEVELOPER", rateName: "Daily operations", retryDelay: "1800s" };
+    const error = { errorCode: { quotaError: "RESOURCE_EXHAUSTED" }, details: { quotaErrorDetails } };
+    const { handler, harness, warnings } = buildPuller({
+      ads: () => jsonResponse(429, { error: { code: 429, details: [{ errors: [error] }] } }),
+    });
+    await expect(handler(pullData(), harness.context())).rejects.toMatchObject({
+      retryAfterMs: 1_800_000,
+      origin: "platform",
+      quotaGroup: "example-project",
+    });
+    expect([...harness.quotaGroups]).toEqual(["example-project"]);
+    const logged = warnings.filter((message) => message.includes("quota error RESOURCE_EXHAUSTED, scope DEVELOPER"));
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toContain(CUSTOMER);
+  });
+
   it("falls back to a default wait when a 429 names none", async () => {
     const { handler, harness } = buildPuller({ ads: () => jsonResponse(429, { error: { code: 429 } }) });
     await expect(handler(pullData(), harness.context())).rejects.toMatchObject({ retryAfterMs: 60_000 });

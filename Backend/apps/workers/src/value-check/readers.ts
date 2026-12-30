@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import { readGoogleAccess } from "../pullers/google/credential";
 import { PgGoogleStore, sqlClientOf as googleSqlOf } from "../pullers/google/pg-store";
+import { projectQuotaGroup } from "../pullers/google/quota";
 import { localDateWindow, ZoneClock } from "../pullers/google/reporting-window";
 import { searchAll } from "../pullers/google/search";
 import { classifyFailure } from "../pullers/meta/failure";
@@ -19,7 +20,7 @@ import { PgTiktokStore, sqlClientOf as tiktokSqlOf } from "../pullers/tiktok/pg-
 import { createReader } from "../pullers/tiktok/reader";
 import { DELIVERY_REPORT_PATH, dimensionOf, metricOf } from "../pullers/tiktok/report";
 import { localDatesCovering, parseStatTime } from "../pullers/tiktok/time";
-import { RateLimitedError } from "../runtime/pull-processor";
+import { RateLimitedError, blockAfterRefusal } from "../runtime/pull-processor";
 import { TODAY_BUCKET_RESERVE_RATIO } from "../runtime/queue-registry";
 
 import type { PlatformHour } from "./compare";
@@ -60,7 +61,7 @@ const googleRow = z.object({
   metrics: z.object({ costMicros: count, impressions: count, clicks: count }).prefault({}),
 });
 
-type TakeToken = () => Promise<void>;
+type TakeToken = (quotaGroup?: string) => Promise<void>;
 type Reader = (externalId: string, date: string, takeToken: TakeToken) => Promise<PlatformHour[]>;
 
 export class UnreadableAccountError extends Error {
@@ -122,7 +123,7 @@ export function googleHours(rows: readonly unknown[], zone: ZoneClock): Platform
 export interface PlatformReaderOptions {
   pool: Pool;
   encryptionKey: string;
-  limiter: Pick<TokenBucketLimiter, "consume" | "block">;
+  limiter: Pick<TokenBucketLimiter, "consume" | "block" | "blockGroup">;
   fetch?: FetchLike;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
@@ -216,6 +217,7 @@ function googleReader(options: PlatformReaderOptions, cipher: SecretCipher): Rea
     // A day total is kept under its local date, which the window of a Reporting Date always holds or touches.
     const from = window.from < date ? window.from : date;
     const to = window.to > date ? window.to : date;
+    const quotaGroup = projectQuotaGroup(access.key.clientEmail);
     const found = await searchAll(
       {
         client,
@@ -226,7 +228,11 @@ function googleReader(options: PlatformReaderOptions, cipher: SecretCipher): Rea
       },
       "SELECT segments.date, segments.hour, metrics.cost_micros, metrics.impressions, metrics.clicks FROM customer " +
         `WHERE segments.date BETWEEN '${from}' AND '${to}'`,
-      { signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS), takeToken, now: options.now ?? Date.now },
+      {
+        signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS),
+        takeToken: () => takeToken(quotaGroup),
+        now: options.now ?? Date.now,
+      },
     );
     return googleHours(found.rows, zone);
   };
@@ -250,11 +256,12 @@ export function createPlatformReader(options: PlatformReaderOptions): ReadPlatfo
     if (reader === undefined) {
       throw new UnreadableAccountError(`no account report for platform ${platform}`);
     }
-    const takeToken = async (): Promise<void> => {
+    const takeToken: TakeToken = async (quotaGroup) => {
       let waited = 0;
       for (;;) {
         const result = await options.limiter.consume(platform, externalId, 1, {
           reserveRatio: TODAY_BUCKET_RESERVE_RATIO,
+          ...(quotaGroup === undefined ? {} : { quotaGroup }),
         });
         if (result.allowed) return;
         waited += result.retryAfterMs;
@@ -268,7 +275,7 @@ export function createPlatformReader(options: PlatformReaderOptions): ReadPlatfo
       return await reader(externalId, date, takeToken);
     } catch (error) {
       if (error instanceof RateLimitedError && error.origin === "platform") {
-        await options.limiter.block(platform, externalId, error.retryAfterMs);
+        await blockAfterRefusal(options.limiter, platform, externalId, error);
       }
       throw error;
     }

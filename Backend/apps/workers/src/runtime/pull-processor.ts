@@ -35,20 +35,32 @@ export type PullJobData = z.output<typeof pullJobDataSchema>;
 
 export type PullOutcome<R> = { status: "done"; value: R } | { status: "skipped"; reason: "locked" };
 
+export interface RateLimitCause {
+  // The quota shared with other accounts that is spent; without it only this account has to wait.
+  quotaGroup?: string;
+  detail?: string;
+}
+
 export class RateLimitedError extends Error {
+  readonly quotaGroup: string | undefined;
+
   constructor(
     readonly retryAfterMs: number,
     readonly origin: "platform" | "bucket" | "lock" = "platform",
+    cause: RateLimitCause = {},
   ) {
-    super(`rate limited, retry after ${String(retryAfterMs)} ms`);
+    super(
+      `rate limited, retry after ${String(retryAfterMs)} ms` + (cause.detail === undefined ? "" : ` (${cause.detail})`),
+    );
     this.name = "RateLimitedError";
+    this.quotaGroup = cause.quotaGroup;
   }
 }
 
 export interface PullContext {
   job: Job;
   signal: AbortSignal;
-  takeToken(cost?: number): Promise<void>;
+  takeToken(cost?: number, quotaGroup?: string): Promise<void>;
   ingest(input: IngestInput): Promise<IngestResult>;
 }
 
@@ -100,6 +112,20 @@ export interface PullProcessorDeps {
   rateLimited?: RateLimitListener;
   random?: () => number;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+}
+
+// Holds back whoever spends the quota the platform refused: every account of its group, or this account alone.
+export async function blockAfterRefusal(
+  limiter: Pick<TokenBucketLimiter, "block" | "blockGroup">,
+  platform: string,
+  accountId: string,
+  refusal: RateLimitedError,
+): Promise<void> {
+  if (refusal.quotaGroup === undefined) {
+    await limiter.block(platform, accountId, refusal.retryAfterMs);
+  } else {
+    await limiter.blockGroup(platform, refusal.quotaGroup, refusal.retryAfterMs);
+  }
 }
 
 function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
@@ -156,10 +182,11 @@ export function createPullProcessor<R>(
       }
     }
 
-    const takeToken = async (signal: AbortSignal, cost: number): Promise<void> => {
+    const takeToken = async (signal: AbortSignal, cost: number, quotaGroup?: string): Promise<void> => {
+      const options = quotaGroup === undefined ? consumeOptions : { ...consumeOptions, quotaGroup };
       for (;;) {
         signal.throwIfAborted();
-        const result = await deps.limiter.consume(data.platform, data.accountId, cost, consumeOptions);
+        const result = await deps.limiter.consume(data.platform, data.accountId, cost, options);
         if (result.allowed) {
           return;
         }
@@ -174,7 +201,7 @@ export function createPullProcessor<R>(
       handler(data, {
         job,
         signal,
-        takeToken: (cost = 1) => takeToken(signal, cost),
+        takeToken: (cost = 1, quotaGroup) => takeToken(signal, cost, quotaGroup),
         ingest: (input) => {
           if (input.source !== data.platform || !scope.has(input.accountId)) {
             return Promise.reject(
@@ -214,7 +241,7 @@ export function createPullProcessor<R>(
         throw new UnrecoverableError(`rate limit persisted after ${String(maxDelays)} delays`);
       }
       if (error.origin === "platform") {
-        await deps.limiter.block(data.platform, data.accountId, error.retryAfterMs);
+        await blockAfterRefusal(deps.limiter, data.platform, data.accountId, error);
       }
       const delayMs = Math.ceil(error.retryAfterMs * (1 + DELAY_JITTER_RATIO * random()));
       const until = Date.now() + delayMs;

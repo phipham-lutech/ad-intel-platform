@@ -14,6 +14,8 @@ export type ConsumeResult = { allowed: true } | { allowed: false; retryAfterMs: 
 
 export interface ConsumeOptions {
   reserveRatio?: number;
+  // A quota several accounts spend from together. While it is blocked, none of them gets a token.
+  quotaGroup?: string;
 }
 
 const CONSUME_SCRIPT = `
@@ -28,6 +30,9 @@ local now = redis.call('TIME')
 local now_ms = now[1] * 1000 + math.floor(now[2] / 1000)
 
 local blocked_ms = redis.call('PTTL', block)
+if KEYS[3] then
+  blocked_ms = math.max(blocked_ms, redis.call('PTTL', KEYS[3]))
+end
 if blocked_ms > 0 then
   return {0, blocked_ms, 1}
 end
@@ -56,6 +61,15 @@ redis.call('PEXPIRE', bucket, math.ceil(capacity / refill_per_ms) + 60000)
 return {allowed, retry_ms, 0}
 `;
 
+// Accounts of one group are refused at about the same time, for different waits. The longest one stands.
+const BLOCK_GROUP_SCRIPT = `
+local wait_ms = tonumber(ARGV[1])
+if redis.call('PTTL', KEYS[1]) < wait_ms then
+  redis.call('SET', KEYS[1], '1', 'PX', wait_ms)
+end
+return 1
+`;
+
 export class TokenBucketLimiter {
   constructor(
     private readonly redis: Redis,
@@ -72,11 +86,14 @@ export class TokenBucketLimiter {
       throw new Error(`token reserve ratio ${String(ratio)} must be at least 0 and below 1`);
     }
     const reserve = Math.min(bucket.capacity * ratio, bucket.capacity - cost);
+    const keys = [bucketKey(platform, accountId), blockKey(platform, accountId)];
+    if (options.quotaGroup !== undefined) {
+      keys.push(groupBlockKey(platform, options.quotaGroup));
+    }
     const reply = (await this.redis.eval(
       CONSUME_SCRIPT,
-      2,
-      bucketKey(platform, accountId),
-      blockKey(platform, accountId),
+      keys.length,
+      ...keys,
       bucket.capacity,
       bucket.refillPerSecond,
       cost,
@@ -92,6 +109,11 @@ export class TokenBucketLimiter {
     await this.redis.set(blockKey(platform, accountId), "1", "PX", Math.max(1, Math.ceil(durationMs)));
   }
 
+  async blockGroup(platform: string, quotaGroup: string, durationMs: number): Promise<void> {
+    const waitMs = Math.max(1, Math.ceil(durationMs));
+    await this.redis.eval(BLOCK_GROUP_SCRIPT, 1, groupBlockKey(platform, quotaGroup), waitMs);
+  }
+
   private configFor(platform: string): BucketConfig {
     return this.config[platform] ?? this.config.default;
   }
@@ -103,6 +125,10 @@ function bucketKey(platform: string, accountId: string): string {
 
 function blockKey(platform: string, accountId: string): string {
   return `ratelimit:block:${platform}:${accountId}`;
+}
+
+function groupBlockKey(platform: string, quotaGroup: string): string {
+  return `ratelimit:block-group:${platform}:${quotaGroup}`;
 }
 
 // UNVERIFIED(SPK-003): Meta and TikTok per-account request budgets are placeholders until measured at scale

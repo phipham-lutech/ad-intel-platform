@@ -251,6 +251,34 @@ describeRedis("pull processor on BullMQ", () => {
     expect(delayed?.delay).toBeGreaterThanOrEqual(300);
   });
 
+  it("holds the other accounts of a spent quota group back without another platform call", async () => {
+    const [first, second] = [uniqueName("act"), uniqueName("act")];
+    const quotaGroup = uniqueName("project");
+    const waits: PutOffPull[] = [];
+    let platformCalls = 0;
+    start(
+      async (_data, ctx) => {
+        await ctx.takeToken(1, quotaGroup);
+        platformCalls += 1;
+        throw new RateLimitedError(60_000, "platform", { quotaGroup });
+      },
+      {
+        putOff: (pull) => {
+          waits.push(pull);
+          return Promise.resolve();
+        },
+      },
+    );
+    const queue = registry.queue(QUEUE);
+    await queue.add("pull", data(first));
+    await waitFor(() => Promise.resolve(waits.length === 1 ? true : undefined));
+    const job = await queue.add("pull", data(second));
+    await waitFor(async () => ((await job.getState()) === "delayed" ? true : undefined));
+    expect(platformCalls).toBe(1);
+    expect(waits.map((wait) => wait.accountId)).toEqual([first, second]);
+    expect((await limiter.consume("meta", first)).allowed).toBe(true);
+  });
+
   it("waits in process for bucket refills so a pull needing more calls than the capacity completes", async () => {
     const account = uniqueName("act");
     limiter = new TokenBucketLimiter(redis, { default: { capacity: 3, refillPerSecond: 50 } });

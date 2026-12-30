@@ -346,6 +346,12 @@ flowchart TD
 
 Backfill được "kẹp" để không tranh quota với Hot: chỉ được dùng 20% token bucket và chạy một job một lúc.
 
+**Quota của Google Ads tính chung theo Google Cloud project.** Mọi service account cùng project dùng chung một hạn mức,
+nên khi Google báo project hết quota, worker chặn tất cả Ad Account đọc bằng service account của project đó, không chỉ
+Ad Account vừa bị từ chối. Thời gian chờ theo đúng Google yêu cầu, tối đa 1 giờ rồi thử lại. Nếu Google chỉ giới hạn một
+Ad Account thì chỉ Ad Account đó chờ, tối đa 10 phút. Log workers ghi loại quota bị vượt (`quota error`, `scope`,
+`rate`).
+
 **TikTok đọc hai báo cáo.** Với một số Campaign Smart+, báo cáo cấp Ad của TikTok thiếu một phần hoặc toàn bộ delivery
 mà báo cáo cấp Campaign có. Vì vậy puller đọc cả hai và đặt phần chênh lệch (**Unallocated Spend**, kèm impression,
 click, lượt xem video) lên một Ad giả `unallocated:<campaign id>` cho từng giờ có lệch. Tổng của Campaign và App nhờ đó
