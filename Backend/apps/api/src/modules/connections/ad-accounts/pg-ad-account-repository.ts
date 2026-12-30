@@ -76,7 +76,8 @@ export class PgAdAccountRepository implements AdAccountRepository {
     const result = await this.pool.query<AdAccountRow>(
       `SELECT ${COLUMNS} FROM ad_accounts a LEFT JOIN credentials c ON c.id = a.credential_id
        WHERE ${FILTER_SQL}
-       ORDER BY a.is_tracked, (a.last_seen_spend_at IS NULL), a.last_seen_spend_at DESC, a.platform_code, a.name, a.id
+       ORDER BY a.is_tracked DESC, array_position(ARRAY['active', 'unknown', 'inactive'], a.platform_status),
+         (a.last_seen_spend_at IS NULL), a.last_seen_spend_at DESC, a.platform_code, a.name, a.id
        OFFSET $5 LIMIT $6`,
       [...filterParams(query), query.offset, query.limit],
     );

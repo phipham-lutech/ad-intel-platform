@@ -20,6 +20,8 @@ import type {
   UnmappedCampaignRecord,
 } from "../mappings/mapping.repository";
 
+const STATUS_ORDER: readonly AdAccountRecord["platformStatus"][] = ["active", "unknown", "inactive"];
+
 export interface StoredCredential extends CredentialRecord {
   secretEnc: string;
   meta: Record<string, string>;
@@ -142,7 +144,10 @@ export class MemoryConnectionsStore {
 
   private listAccounts(query: AdAccountListQuery): Promise<AdAccountRecord[]> {
     const rows = this.matchingAccounts(query).sort(
-      (a, b) => Number(a.isTracked) - Number(b.isTracked) || a.name.localeCompare(b.name),
+      (a, b) =>
+        Number(b.isTracked) - Number(a.isTracked) ||
+        STATUS_ORDER.indexOf(a.platformStatus) - STATUS_ORDER.indexOf(b.platformStatus) ||
+        a.name.localeCompare(b.name),
     );
     return Promise.resolve(rows.slice(query.offset, query.offset + query.limit));
   }

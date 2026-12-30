@@ -29,7 +29,7 @@ export interface AdAccountListQuery extends AdAccountFilter {
 }
 
 export interface AdAccountRepository {
-  // Untracked accounts that have Spend come first so an admin sees what is missing from tracking.
+  // Tracked accounts first, then by platform status (active, unknown, inactive), then the latest Spend.
   list(query: AdAccountListQuery): Promise<AdAccountRecord[]>;
   count(filter: AdAccountFilter): Promise<number>;
   // Returns how many accounts actually changed state. Turning tracking on skips an account the platform reports

@@ -228,7 +228,10 @@ export class AdAccountListQuery extends CursorQuery {
   @ApiPropertyOptional({ type: String, example: "meta" })
   platform?: string;
 
-  @ApiPropertyOptional({ type: Boolean, description: "Filter by tracking state; untracked accounts with Spend first" })
+  @ApiPropertyOptional({
+    type: Boolean,
+    description: "Filter by tracking state; tracked and active accounts come first",
+  })
   is_tracked?: boolean;
 
   @ApiPropertyOptional({

@@ -336,4 +336,36 @@ suite("connections against real Postgres and Redis", () => {
       { ref: { campaign_id: campaign, manual_app_id: manual, platform_app_id: platform }, status: "open" },
     ]);
   });
+
+  it("lists tracked Ad Accounts first, then by platform status, then by the latest Spend", async () => {
+    const add = (name: string, isTracked: boolean, status: string, spendAt: string | null): Promise<unknown> =>
+      pool.query(
+        "INSERT INTO ad_accounts (platform_code, external_id, name, currency, timezone, is_tracked, platform_status," +
+          " last_seen_spend_at) VALUES ('meta', $1, $1, 'USD', 'UTC', $2, $3, $4)",
+        [`${TAG}${name}`, isTracked, status, spendAt],
+      );
+    await add("off-inactive", false, "inactive", "2026-12-03T00:00:00Z");
+    await add("off-unknown", false, "unknown", null);
+    await add("off-active", false, "active", null);
+    await add("off-active-spend", false, "active", "2026-12-01T00:00:00Z");
+    await add("on-inactive", true, "inactive", "2026-12-03T00:00:00Z");
+    await add("on-active", true, "active", null);
+
+    const rows = await new PgAdAccountRepository(pool).list({
+      platform: undefined,
+      isTracked: undefined,
+      search: TAG,
+      offset: 0,
+      limit: 50,
+    });
+
+    expect(rows.map((row) => row.name.slice(TAG.length))).toEqual([
+      "on-active",
+      "on-inactive",
+      "off-active-spend",
+      "off-active",
+      "off-unknown",
+      "off-inactive",
+    ]);
+  });
 });
