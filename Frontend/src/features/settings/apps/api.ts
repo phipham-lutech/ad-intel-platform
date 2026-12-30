@@ -63,7 +63,7 @@ export const useSaveAdjustToken = (): UseMutationResult<
   });
 };
 
-export const useSyncAdjustTokens = (): UseMutationResult<Schemas["AdjustTokenSync"], ApiError> => {
+export const useSyncAdjustTokens = (): UseMutationResult<Schemas["AdjustTokenSync"], ApiError, void> => {
   const queryClient = useQueryClient();
   return useMutation<Schemas["AdjustTokenSync"], ApiError>({
     mutationFn: async () => unwrap(await getApi().POST("/adjust-mappings/sync")),
