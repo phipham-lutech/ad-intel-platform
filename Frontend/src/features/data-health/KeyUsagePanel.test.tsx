@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { AppProviders } from "../../app/AppProviders";
 import { handlers } from "../../app/mocks/handlers";
@@ -28,7 +28,7 @@ const API = "*/api/v1/data-health/keys";
 const mount = (platform = "all") =>
   render(
     <AppProviders>
-      <KeyUsagePanel platform={platform} />
+      <KeyUsagePanel platform={platform} open onOpenChange={vi.fn()} />
     </AppProviders>,
   );
 

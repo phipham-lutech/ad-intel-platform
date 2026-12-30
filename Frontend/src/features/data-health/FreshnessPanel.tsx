@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { AccordionPanel } from "../../components/AccordionPanel";
 import { cn } from "../../components/cn";
+import { CountBadge } from "../../components/CountBadge";
 import { DataTable } from "../../components/DataTable";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
-import { Panel } from "../../components/Panel";
 
 import {
   formatDateTime,
@@ -16,6 +17,7 @@ import {
   summarizeFreshness,
 } from "./model";
 
+import type { AccordionState } from "../../components/AccordionPanel";
 import type { DataTableColumn, DataTableSort } from "../../components/DataTable";
 import type { FreshnessRow, FreshnessSort, FreshnessSortColumn, FreshnessState } from "./model";
 
@@ -27,6 +29,8 @@ const STATE_DOT: Record<FreshnessState, string> = {
   blocked: "bg-destructive",
 };
 
+const PAGE_SIZE = 15;
+
 const SORT_COLUMNS: readonly FreshnessSortColumn[] = ["name", "latest", "synced", "lag", "gaps", "state"];
 
 const toFreshnessSort = (sort: DataTableSort | null): FreshnessSort | null => {
@@ -34,7 +38,7 @@ const toFreshnessSort = (sort: DataTableSort | null): FreshnessSort | null => {
   return sort && columnId ? { columnId, direction: sort.direction } : null;
 };
 
-interface FreshnessPanelProps {
+interface FreshnessPanelProps extends AccordionState {
   rows: readonly FreshnessRow[] | null;
   status: "ready" | "loading" | "error";
   onRetry: () => void;
@@ -67,7 +71,7 @@ function Summary({ rows }: { rows: readonly FreshnessRow[] }) {
   );
 }
 
-export function FreshnessPanel({ rows, status, onRetry }: FreshnessPanelProps) {
+export function FreshnessPanel({ rows, status, onRetry, open, onOpenChange }: FreshnessPanelProps) {
   const { t } = useTranslation("data-health");
   const [sort, setSort] = useState<DataTableSort | null>(null);
   const units = { hour: t("freshness.unit.hour"), minute: t("freshness.unit.minute") };
@@ -151,26 +155,34 @@ export function FreshnessPanel({ rows, status, onRetry }: FreshnessPanelProps) {
     },
   ];
 
-  const title = t("freshness.title");
+  const panel = {
+    title: t("freshness.title"),
+    badge:
+      status === "ready" && sorted.length > 0 ? (
+        <CountBadge tone="warning">{t("section.accounts", { count: sorted.length })}</CountBadge>
+      ) : null,
+    open,
+    onOpenChange,
+  };
 
   if (status === "error") {
     return (
-      <Panel title={title}>
+      <AccordionPanel {...panel}>
         <ErrorState title={t("errorTitle")} onRetry={onRetry} />
-      </Panel>
+      </AccordionPanel>
     );
   }
 
   if (rows !== null && rows.length === 0) {
     return (
-      <Panel title={title}>
+      <AccordionPanel {...panel}>
         <EmptyState title={t("freshness.emptyTitle")} description={t("freshness.emptyDescription")} />
-      </Panel>
+      </AccordionPanel>
     );
   }
 
   return (
-    <Panel title={title} bodyClassName="flex flex-col gap-4">
+    <AccordionPanel {...panel} bodyClassName="flex flex-col gap-4">
       {rows === null ? (
         <p role="status" className="text-table text-foreground-muted">
           {t("freshness.loading")}
@@ -182,6 +194,7 @@ export function FreshnessPanel({ rows, status, onRetry }: FreshnessPanelProps) {
         caption={t("freshness.caption")}
         columns={columns}
         rows={sorted}
+        pageSize={PAGE_SIZE}
         emptyState={<EmptyState title={t("freshness.clearTitle")} description={t("freshness.clearDescription")} />}
         getRowId={(row) => row.id}
         status={status === "loading" || rows === null ? "loading" : "ready"}
@@ -189,6 +202,6 @@ export function FreshnessPanel({ rows, status, onRetry }: FreshnessPanelProps) {
         sort={sort}
         onSortChange={setSort}
       />
-    </Panel>
+    </AccordionPanel>
   );
 }

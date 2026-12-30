@@ -1,5 +1,5 @@
 import { RouterProvider } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -48,7 +48,7 @@ const EMPTY_COUNTS = {
 const summaryOf = (counts: Partial<typeof EMPTY_COUNTS>) =>
   http.get(`${API}/data-health/summary`, () => HttpResponse.json({ counts: { ...EMPTY_COUNTS, ...counts } }));
 
-const mount = async (url = "/health") => {
+const mountClosed = async (url = "/health") => {
   const router = createAppRouter({ initialEntries: [url] });
   render(
     <AppProviders>
@@ -56,6 +56,12 @@ const mount = async (url = "/health") => {
     </AppProviders>,
   );
   await screen.findByRole("heading", { level: 1, name: "Sức khỏe dữ liệu" });
+  return router;
+};
+
+const mount = async (url?: string) => {
+  const router = await mountClosed(url);
+  fireEvent.click(screen.getByRole("button", { name: "Mở tất cả" }));
   return router;
 };
 
@@ -185,6 +191,51 @@ describe("health signals", () => {
     await waitFor(() => {
       expect(within(stripCell("enrichment_down")).getByText("Down")).toBeInTheDocument();
     });
+  });
+});
+
+describe("sections", () => {
+  const header = (name: string) => screen.getByRole("button", { name });
+  const closed = ["Dữ liệu về trong 48 giờ", "Ad Account đang trễ hoặc còn gap", "Key API và số request", "Cảnh báo"];
+
+  it("opens on the list to handle and keeps the other sections folded to their headers", async () => {
+    await mountClosed();
+    expect(header("Cần xử lý")).toHaveAttribute("aria-expanded", "true");
+    for (const name of closed) expect(header(name)).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("opens and closes a section from its header", async () => {
+    const user = userEvent.setup();
+    await mountClosed();
+    await user.click(header("Cảnh báo"));
+    expect(alertsTable()).toBeVisible();
+    await user.click(header("Cảnh báo"));
+    expect(screen.queryByRole("table", { name: "Cảnh báo dữ liệu đang mở" })).not.toBeInTheDocument();
+  });
+
+  it("opens and closes every section at once", async () => {
+    const user = userEvent.setup();
+    await mountClosed();
+    await user.click(screen.getByRole("button", { name: "Mở tất cả" }));
+    for (const name of closed) expect(header(name)).toHaveAttribute("aria-expanded", "true");
+    await user.click(screen.getByRole("button", { name: "Đóng tất cả" }));
+    expect(header("Cần xử lý")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("opens the alerts before it scrolls to the picked signal", async () => {
+    const user = userEvent.setup();
+    server.use(summaryOf({ gap: 2 }));
+    await mountClosed();
+    const list = await screen.findByRole("list", { name: "Cần xử lý" });
+    const [pick] = within(list).getAllByRole("button");
+    if (!pick) throw new Error("no signal to pick");
+    scrollIntoView.mockImplementationOnce(() => {
+      expect(alertsTable()).toBeInTheDocument();
+    });
+    await user.click(pick);
+    expect(header("Cảnh báo")).toHaveAttribute("aria-expanded", "true");
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
   });
 });
 

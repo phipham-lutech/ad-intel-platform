@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { AccordionPanel } from "../../components/AccordionPanel";
+import { CountBadge } from "../../components/CountBadge";
 import { DataTable } from "../../components/DataTable";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
 import { formatInteger } from "../../components/format";
-import { Panel } from "../../components/Panel";
 import { PendingValue } from "../../components/PendingValue";
 
 import { isKeySortColumn, partialWeekFrom, sortKeys, useKeyUsage } from "./key-usage";
@@ -13,15 +14,22 @@ import { KeyStatus } from "./KeyStatus";
 import { KeyUsageDrawer } from "./KeyUsageDrawer";
 import { formatSlotDate } from "./model";
 
+import type { AccordionState } from "../../components/AccordionPanel";
 import type { DataTableColumn, DataTableSort } from "../../components/DataTable";
 import type { KeyUsage } from "./key-usage";
 
-export function KeyUsagePanel({ platform }: { platform: string }) {
+const PAGE_SIZE = 15;
+
+interface KeyUsagePanelProps extends AccordionState {
+  platform: string;
+}
+
+export function KeyUsagePanel({ platform, open, onOpenChange }: KeyUsagePanelProps) {
   const { t } = useTranslation("data-health");
   const query = useKeyUsage();
   const [sort, setSort] = useState<DataTableSort | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const now = query.dataUpdatedAt;
   const items = query.data?.items;
 
@@ -96,21 +104,38 @@ export function KeyUsagePanel({ platform }: { platform: string }) {
     },
   ];
 
+  const failing = rows.filter((item) => item.status === "error").length;
+  const panel = {
+    title: t("keys.title"),
+    badge:
+      items === undefined ? null : (
+        <>
+          <CountBadge>{t("section.keys", { count: rows.length })}</CountBadge>
+          {failing === 0 ? null : (
+            <CountBadge tone="warning">{t("section.keysFailing", { count: failing })}</CountBadge>
+          )}
+        </>
+      ),
+    open,
+    onOpenChange,
+  };
+
   if (query.isError && items === undefined) {
     return (
-      <Panel title={t("keys.title")}>
+      <AccordionPanel {...panel}>
         <ErrorState title={t("errorTitle")} onRetry={() => void query.refetch()} />
-      </Panel>
+      </AccordionPanel>
     );
   }
 
   return (
-    <Panel title={t("keys.title")} bodyClassName="flex flex-col gap-3">
+    <AccordionPanel {...panel} bodyClassName="flex flex-col gap-3">
       <p className="text-label font-normal text-foreground-muted">{t("keys.note")}</p>
       <DataTable
         caption={t("keys.caption")}
         columns={columns}
         rows={rows}
+        pageSize={PAGE_SIZE}
         getRowId={(item) => item.id}
         rowLabel={(item) => t("keys.open", { name: nameOf(item) })}
         status={items === undefined ? "loading" : "ready"}
@@ -119,7 +144,7 @@ export function KeyUsagePanel({ platform }: { platform: string }) {
         onSortChange={setSort}
         onRowClick={(item) => {
           setSelectedId(item.id);
-          setOpen(true);
+          setDrawerOpen(true);
         }}
         emptyState={
           <EmptyState
@@ -129,8 +154,14 @@ export function KeyUsagePanel({ platform }: { platform: string }) {
         }
       />
       {selected === null ? null : (
-        <KeyUsageDrawer item={selected} name={nameOf(selected)} now={now} open={open} onOpenChange={setOpen} />
+        <KeyUsageDrawer
+          item={selected}
+          name={nameOf(selected)}
+          now={now}
+          open={drawerOpen}
+          onOpenChange={setDrawerOpen}
+        />
       )}
-    </Panel>
+    </AccordionPanel>
   );
 }

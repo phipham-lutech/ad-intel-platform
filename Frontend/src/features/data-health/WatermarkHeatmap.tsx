@@ -1,9 +1,10 @@
 import { useTranslation } from "react-i18next";
 
+import { AccordionPanel } from "../../components/AccordionPanel";
 import { cn } from "../../components/cn";
+import { CountBadge } from "../../components/CountBadge";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
-import { Panel } from "../../components/Panel";
 import { Skeleton } from "../../components/Skeleton";
 
 import { anomalyBlockingEnabled } from "./flags";
@@ -11,6 +12,7 @@ import { hourKey, useHourSelection } from "./hour-selection";
 import { HourSyncBar } from "./HourSyncBar";
 import { formatSlotDate } from "./model";
 
+import type { AccordionState } from "../../components/AccordionPanel";
 import type { HourSelection } from "./hour-selection";
 import type { Heatmap, HeatmapRow, HeatmapSlot, HeatmapStatus, RateLimitWaits } from "./model";
 
@@ -32,7 +34,7 @@ const statusKey = (status: HeatmapStatus) =>
 
 const LABEL_WIDTH = "w-[168px]";
 
-interface WatermarkHeatmapProps {
+interface WatermarkHeatmapProps extends AccordionState {
   heatmap: Heatmap | null;
   status: "ready" | "loading" | "error";
   onRetry: () => void;
@@ -230,9 +232,10 @@ function HeatmapBody({ heatmap, selection }: { heatmap: Heatmap; selection: Hour
   );
 }
 
-export function WatermarkHeatmap({ heatmap, status, onRetry, waitsOf }: WatermarkHeatmapProps) {
+export function WatermarkHeatmap({ heatmap, status, onRetry, waitsOf, open, onOpenChange }: WatermarkHeatmapProps) {
   const { t } = useTranslation("data-health");
   const selection = useHourSelection(heatmap);
+  const withIssues = heatmap?.rows.filter((row) => row.issues > 0) ?? [];
   let body;
   if (status === "error") body = <ErrorState title={t("errorTitle")} onRetry={onRetry} />;
   else if (status === "loading" || heatmap === null) {
@@ -246,16 +249,26 @@ export function WatermarkHeatmap({ heatmap, status, onRetry, waitsOf }: Watermar
   } else if (heatmap.rows.length === 0) {
     body = <EmptyState title={t("heatmap.emptyTitle")} description={t("heatmap.emptyDescription")} />;
   } else {
-    const rows = heatmap.rows.filter((row) => row.issues > 0);
     body =
-      rows.length === 0 ? (
+      withIssues.length === 0 ? (
         <EmptyState title={t("heatmap.clearTitle")} description={t("heatmap.clearDescription")} />
       ) : (
-        <HeatmapBody heatmap={{ ...heatmap, rows }} selection={selection} />
+        <HeatmapBody heatmap={{ ...heatmap, rows: withIssues }} selection={selection} />
       );
   }
   return (
-    <Panel title={t("heatmap.title")} actions={<Legend />}>
+    <AccordionPanel
+      title={t("heatmap.title")}
+      badge={
+        status === "ready" && withIssues.length > 0 ? (
+          <CountBadge tone="warning">{t("section.accounts", { count: withIssues.length })}</CountBadge>
+        ) : null
+      }
+      open={open}
+      onOpenChange={onOpenChange}
+      bodyClassName="space-y-3"
+    >
+      <Legend />
       {body}
       {status === "ready" && heatmap !== null && heatmap.structureWaiting > 0 ? (
         <p className="mt-3 text-caption text-foreground-muted">
@@ -265,6 +278,6 @@ export function WatermarkHeatmap({ heatmap, status, onRetry, waitsOf }: Watermar
       {status === "ready" && selection.pickable.size > 0 ? (
         <HourSyncBar selection={selection} waitsOf={waitsOf} />
       ) : null}
-    </Panel>
+    </AccordionPanel>
   );
 }
