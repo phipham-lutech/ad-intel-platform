@@ -84,6 +84,21 @@ const deliveryRowSchema = z.looseObject({
   }),
 });
 
+const datedRowSchema = z.looseObject({ segments: z.looseObject({ date: z.string() }) });
+
+// The rows of a query over several days, by day. A day Google returned nothing for has an empty list.
+export function rowsByDate(rows: readonly unknown[], dates: readonly string[]): Map<string, unknown[]> {
+  const byDate = new Map<string, unknown[]>(dates.map((date) => [date, []]));
+  rows.forEach((row, index) => {
+    const parsed = datedRowSchema.safeParse(row);
+    if (!parsed.success) {
+      throw new DeliveryRowError(index);
+    }
+    byDate.get(parsed.data.segments.date)?.push(row);
+  });
+  return byDate;
+}
+
 export interface PlacedRow {
   row: unknown;
   sortKey: string;

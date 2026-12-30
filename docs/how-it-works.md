@@ -215,12 +215,12 @@ sequenceDiagram
 | `fx-daily`             | 00:05 hằng ngày            | Lấy tỷ giá, quy ra USD; chạy thêm một lượt nền khi worker khởi động                                |
 | `delivery-today`       | 15 phút (:01 :16 :31 :46)  | Hôm nay (T-0), kèm Meta theo quốc gia                                                              |
 | `delivery-today-check` | 15 phút (:03 :18 :33 :48)  | Sửa job `delivery-today` bị hỏng, trước khi bên ngoài đọc API lúc :05                              |
-| `delivery-value-check` | 15 phút (:03 :18 :33 :48)  | So số hôm nay với tổng Ad Platform báo, lệch thì kéo lại                                           |
+| `delivery-value-check` | 15 phút (:03 :18 :33 :48)  | So số hôm nay với tổng Ad Platform báo, lệch thì kéo lại; Google mỗi giờ                           |
 | `delivery-hot`         | 1 giờ, phút :05            | Hôm qua mỗi tick; T-2 tới T-7 mỗi 4 giờ; theo quốc gia mỗi tick, kèm hôm nay của Google và TikTok  |
 | `mmp-today`            | 15 phút (:03 :18 :33 :48)  | Cohort Adjust hôm nay, tổng rồi theo quốc gia; tick đầu giờ thêm T-7 tới T-1                       |
 | `mmp-hot`              | 1 giờ, phút :08            | SKAN (iOS) và Cohort Adjust theo quốc gia, T-7 tới T-0                                             |
 | `delivery-stabilize`   | 4 giờ (03:35, 07:35, …)    | Kéo lại T-8 tới T-14 để bắt các điều chỉnh muộn của Ad Platform                                    |
-| `structure-sync`       | 1 giờ, phút :20            | Cấu trúc Campaign, Ad, Platform Media, thumbnail                                                   |
+| `structure-sync`       | 1 giờ, phút :20            | Cấu trúc Campaign, Ad, Platform Media, thumbnail; Google mỗi 4 giờ                                 |
 | `cohort-maturity`      | 02:00 hằng ngày            | Adjust cho các Cohort chưa Finalized (T-8 tới T-14)                                                |
 | `gap-recovery`         | 30 phút (:10 :40)          | Tìm giờ thiếu dữ liệu, đẩy job chạy bù                                                             |
 | `gap-today`            | 5 phút (:04 :09 :14 …)     | Soát riêng hôm nay và hôm qua, kéo lại ngay giờ thiếu hoặc dở dang                                 |
@@ -240,6 +240,14 @@ T-1 tới T-7 mỗi giờ), T-8 tới T-14 mỗi 4 giờ ([ADR 0017](adr/0017-pu
 Nhịp của `delivery-today` đặt bằng `DELIVERY_TODAY_EVERY_MS`. Các queue chạy vào phút cố định (giờ UTC+7), lệch nhau
 vài phút để không cùng bắt đầu một lúc; `syncSchedulers` dời scheduler cũ về đúng mốc khi worker khởi động. Ad Account
 vừa được bật theo dõi được kéo ngay cấu trúc và số hôm nay, không chờ tick kế tiếp.
+
+**Google Ads chạy nhịp tiết kiệm.** Google giới hạn số query mỗi ngày theo Google Cloud project, và mọi kết nối dùng
+service account của cùng project chia nhau hạn mức đó. Vì vậy với Google: các ngày cũ của một tick (T-1 tới T-7, hoặc
+T-8 tới T-14) được đọc trong một query nên T-2 tới T-7 cũng cập nhật mỗi giờ, cấu trúc đọc mỗi 4 giờ, đối soát giá trị
+mỗi giờ. Một Ad Account tốn khoảng 225 query mỗi ngày thay vì 492; số hôm nay vẫn mỗi 15 phút. Biến
+`GOOGLE_ADS_DAILY_OPERATIONS` cho biết hạn mức: đặt `2880` (Explorer) hoặc `15000` (Basic) thì khi đã dùng 80%, mọi việc
+trừ số hôm nay sẽ dừng; đặt `unlimited` (Standard) thì cấu trúc trở lại mỗi giờ và đối soát trở lại mỗi 15 phút ([ADR
+0017, mục 18](adr/0017-pull-cadence-by-day-age-and-adjust-app-groups.md)).
 
 **Adjust kéo theo nhóm app.** Một job Adjust đọc cả một nhóm app trong một call Report Service (`app_token__in`). Cỡ
 nhóm theo ngân sách app-ngày của từng loại, đo thực tế với Adjust: Cohort 80 app-ngày (50 app cho hôm nay, 11 app cho
@@ -346,6 +354,12 @@ flowchart TD
 
 Backfill được "kẹp" để không tranh quota với Hot: chỉ được dùng 20% token bucket và chạy một job một lúc.
 
+**Quota của Google Ads tính chung theo Google Cloud project.** Mọi service account cùng project dùng chung một hạn mức,
+nên khi Google báo project hết quota, worker chặn tất cả Ad Account đọc bằng service account của project đó, không chỉ
+Ad Account vừa bị từ chối. Thời gian chờ theo đúng Google yêu cầu, tối đa 1 giờ rồi thử lại. Nếu Google chỉ giới hạn một
+Ad Account thì chỉ Ad Account đó chờ, tối đa 10 phút. Log workers ghi loại quota bị vượt (`quota error`, `scope`,
+`rate`).
+
 **TikTok đọc hai báo cáo.** Với một số Campaign Smart+, báo cáo cấp Ad của TikTok thiếu một phần hoặc toàn bộ delivery
 mà báo cáo cấp Campaign có. Vì vậy puller đọc cả hai và đặt phần chênh lệch (**Unallocated Spend**, kèm impression,
 click, lượt xem video) lên một Ad giả `unallocated:<campaign id>` cho từng giờ có lệch. Tổng của Campaign và App nhờ đó
@@ -384,7 +398,8 @@ giờ thì cả ngày đó được kéo lại. Job dùng chung dedupe id với 
 
 **Đối soát giá trị hôm nay.** Watermark chỉ cho biết giờ đó đã được đọc, không cho biết số có đúng không. Queue
 `delivery-value-check` chạy sau mỗi tick `delivery-today`: với từng Ad Account đang theo dõi, nó hỏi Ad Platform tổng
-Spend, impressions và clicks theo giờ ở mức account, rồi so với tổng trong `fact_delivery_hourly`.
+Spend, impressions và clicks theo giờ ở mức account, rồi so với tổng trong `fact_delivery_hourly`. Account Google chỉ
+được hỏi mỗi giờ khi hạn mức ngày chưa là `unlimited`, trừ lúc đang lệch.
 
 - Chỉ so các giờ đã hết và đã đọc xong; giờ đang chạy, giờ thiếu và giờ bị giữ không tính. Google Ads lưu tổng cả
   ngày nên số phải nằm giữa tổng các giờ đã hết lúc kéo và tổng hiện tại.
@@ -964,7 +979,7 @@ flowchart LR
     T0200 --> EV["Sau khi xong<br/>event cohort.batch.completed<br/>data-core chạy Evaluation và Lift"]
     EV --> INS["event evaluation.daily-completed<br/>ai-insights<br/>tạo Insight proposed"]
     T0200 --> T0300["03:00<br/>reconciliation<br/>đối soát"]
-    SUB["Liên tục<br/>delivery-today, mmp-today mỗi 15 phút<br/>delivery-hot, mmp-hot mỗi giờ<br/>gap-recovery mỗi 30 phút<br/>gap-today mỗi 5 phút<br/>ai-attributes mỗi 5 phút<br/>reconcile-requests mỗi phút<br/>structure-sync mỗi giờ<br/>delivery-stabilize mỗi 4 giờ"]
+    SUB["Liên tục<br/>delivery-today, mmp-today mỗi 15 phút<br/>delivery-hot, mmp-hot mỗi giờ<br/>gap-recovery mỗi 30 phút<br/>gap-today mỗi 5 phút<br/>ai-attributes mỗi 5 phút<br/>reconcile-requests mỗi phút<br/>structure-sync mỗi giờ (Google mỗi 4 giờ)<br/>delivery-stabilize mỗi 4 giờ"]
 ```
 
 Vì thế nếu bạn mở danh sách Campaign lúc sáng sớm, **Label của hôm nay chưa có ngay**: danh sách chỉ đọc Evaluation có

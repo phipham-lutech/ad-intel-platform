@@ -74,6 +74,7 @@ function setup(options: {
       return Promise.resolve();
     },
     everyMs: 15 * 60_000,
+    hourlyPlatforms: new Set(["google"]),
     now: () => NOW,
     warn: (message) => warnings.push(message),
   };
@@ -125,6 +126,23 @@ describe("checkValues", () => {
     const later = setup({ ...base, previous: [{ ...stuck, repairedAtMs: NOW - HOUR_MS }] });
     await checkValues(later.deps);
     expect(later.jobs).toHaveLength(1);
+  });
+
+  it("checks a platform short of daily quota once an hour, and the others on every tick", async () => {
+    const minutes = (ago: number, extra: Partial<PreviousCheck> = {}) =>
+      flagged({ checkedAtMs: NOW - ago * 60_000, mismatched: [], repairs: 0, ...extra });
+    const readsAfter = async (previous: PreviousCheck[], platform = "google") => {
+      const { deps, reads } = setup({ accounts: [account("a", platform)], stored: { a: landed(50) }, previous });
+      await checkValues(deps);
+      return reads.length;
+    };
+    expect(await readsAfter([])).toBe(1);
+    expect(await readsAfter([minutes(45)])).toBe(0);
+    expect(await readsAfter([minutes(45)], "meta")).toBe(1);
+    // The check of an hour ago ended a little after its tick began.
+    expect(await readsAfter([minutes(58)])).toBe(1);
+    expect(await readsAfter([minutes(15, { mismatched: ["spend"], repairs: 1 })])).toBe(1);
+    expect(await readsAfter([minutes(15, { mismatched: ["spend"], repairs: 3 })])).toBe(0);
   });
 
   it("checks an older flagged day once an hour", async () => {

@@ -311,3 +311,53 @@ describe("Google delivery for an Ad Account in another time zone", () => {
     expect(harness.published).toHaveLength(0);
   });
 });
+
+describe("Google delivery over several days", () => {
+  const daily = (date: string, ad: string): Record<string, unknown> => {
+    const { segments, ...rest } = row(date, 0, ad);
+    return { ...rest, segments: { date: segments.date } };
+  };
+  const range = { date: "2026-12-11", dateFrom: "2026-12-08" };
+  const byDay = { hourlyRetentionDays: DEFAULT_HOURLY_RETENTION_DAYS };
+
+  it("reads every day with one query and announces each on its own, also a day without delivery", async () => {
+    const rows = [daily("2026-12-10", "a1"), daily("2026-12-11", "a2"), daily("2026-12-08", "a3")];
+    const { handler, harness, google, store } = buildPuller({ ...byDay, ads: () => page(rows) });
+    const result = await handler(pullData(range), harness.context());
+
+    expect(result).toMatchObject({ status: "published", tier: "hot", granularity: "daily", rows: 3, pages: 1 });
+    expect(google.adsCalls.map((call) => call.query)).toEqual([
+      expect.stringContaining("WHERE segments.date BETWEEN '2026-12-08' AND '2026-12-11'"),
+    ]);
+    expect(harness.operations()).toBe(1);
+    const read = harness.published.map((raw) => {
+      const message = IngestRaw.parse(raw);
+      expect(message).toMatchObject({ kind: "delivery", hours: [], hourly_unavailable: true });
+      return [message.reporting_date, (harness.decodeObject(message.r2_key) as { results: unknown[] }).results];
+    });
+    expect(read).toEqual([
+      ["2026-12-11", [rows[1]]],
+      ["2026-12-10", [rows[0]]],
+      ["2026-12-09", []],
+      ["2026-12-08", [rows[2]]],
+    ]);
+    const pending = store.events.flatMap((event) => (event.type === "pending" ? [event.input.reportingDate] : []));
+    expect(pending).toEqual(["2026-12-11", "2026-12-10", "2026-12-09", "2026-12-08"]);
+  });
+
+  it("costs one operation however many pages the answer has", async () => {
+    const { handler, harness } = buildPuller({
+      ...byDay,
+      ads: (call) =>
+        call.pageToken === undefined ? page([daily("2026-12-11", "a1")], "p2") : page([daily("2026-12-08", "a2")]),
+    });
+    await expect(handler(pullData(range), harness.context())).resolves.toMatchObject({ rows: 2, pages: 2 });
+    expect([harness.tokensTaken(), harness.operations()]).toEqual([2, 1]);
+  });
+
+  it.each(["2026-12-12", "2026-10-01"])("refuses a range from %s to 2026-12-11", async (dateFrom) => {
+    const { handler, harness, google } = buildPuller(byDay);
+    await expect(handler(pullData({ ...range, dateFrom }), harness.context())).rejects.toThrow("not a range of days");
+    expect(google.adsCalls).toHaveLength(0);
+  });
+});

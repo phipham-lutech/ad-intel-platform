@@ -16,16 +16,19 @@ import {
   deliveryPayloads,
   lookbackTierOf,
   planDelivery,
+  rowsByDate,
   selectDeliveryRows,
   type DeliveryPlan,
 } from "./delivery";
 import { GoogleCredentialError, GoogleRequestError } from "./errors";
-import { countryConstantsQuery, countryDeliveryQuery } from "./gaql";
+import { countryConstantsQuery, countryDeliveryQuery, dailyDeliveryQuery } from "./gaql";
 import { confirmRefusal } from "./key-check";
-import { ZoneClock } from "./reporting-window";
+import { projectQuotaGroup } from "./quota";
+import { ZoneClock, daysBetween, shiftDate } from "./reporting-window";
 import { searchAll, type GoogleSearchTarget, type SearchHooks } from "./search";
 import { structurePayloads, structureQueries } from "./structure";
 import { GOOGLE_PLATFORM } from "./types";
+import { RateLimitedError } from "../../runtime";
 import { asCredential } from "../../runtime/credential-requests";
 
 import type { GoogleAccountRecord, GoogleAccountStore, GooglePullResult, PullKind, WatermarkWriter } from "./types";
@@ -50,7 +53,19 @@ const KEY_FAILURES = new Set<string>(["GOOGLE_KEY_INVALID", "GOOGLE_KEY_REJECTED
 const jobExtrasSchema = z.looseObject({
   kind: z.enum(["delivery", "delivery_country", "structure"]),
   hours: z.array(z.number().int().min(0).max(23)).min(1).max(24).optional(),
+  dateFrom: z.iso.date().optional(),
 });
+
+const MAX_DAYS_PER_JOB = 31;
+
+// The days of a job, newest first: `date` alone, or every day from `dateFrom` to it.
+function datesOf(date: string, dateFrom: string | undefined): string[] {
+  const back = dateFrom === undefined ? 0 : daysBetween(dateFrom, date);
+  if (back < 0 || back >= MAX_DAYS_PER_JOB) {
+    throw new UnrecoverableError(`invalid google pull job: ${String(dateFrom)} to ${date} is not a range of days`);
+  }
+  return Array.from({ length: back + 1 }, (_, age) => shiftDate(date, -age));
+}
 
 export interface GooglePullerDeps {
   accounts: GoogleAccountStore;
@@ -66,6 +81,7 @@ export interface GooglePullerDeps {
 
 interface PullScope {
   data: { accountId: string; date: string };
+  dates: string[];
   context: PullContext;
   account: GoogleAccountRecord;
   zone: ZoneClock;
@@ -96,99 +112,135 @@ export function createGooglePullHandler(deps: GooglePullerDeps): PullHandler<Goo
     return account.currency !== "USD" && !(await deps.accounts.hasOfficialFxRate(account.currency, date));
   }
 
+  // Reads the days of the job with one query where they are day totals, and ingests each day on its own.
   async function pullDelivery(scope: PullScope, requestedHours: readonly number[] | null): Promise<GooglePullResult> {
     const { data, account, context, zone, target, hooks, nowMs } = scope;
-    const planInput = {
-      reportingDate: data.date,
-      zone,
-      nowMs,
-      requestedHours,
-      hourlyRetentionDays: retentionDays,
-    };
-    const plan: DeliveryPlan | null = planDelivery(planInput);
-    if (plan === null) {
+    const days: { date: string; plan: DeliveryPlan; fxProvisional: boolean }[] = [];
+    for (const date of scope.dates) {
+      const plan = planDelivery({
+        reportingDate: date,
+        zone,
+        nowMs,
+        requestedHours,
+        hourlyRetentionDays: retentionDays,
+      });
+      if (plan !== null) {
+        days.push({ date, plan, fxProvisional: await isFxProvisional(account, date) });
+      }
+    }
+    const [newest] = days;
+    if (newest === undefined) {
       return { status: "skipped", reason: "nothing_to_pull" };
     }
-    const fxProvisional = await isFxProvisional(account, data.date);
-    await deps.watermarks.markPending({
-      adAccountId: account.adAccountId,
-      reportingDate: data.date,
-      hours: plan.hours,
-      kind: "delivery",
-      fxProvisional,
-      hourlyUnavailable: plan.hourlyUnavailable,
-    });
-    const found = await searchAll(target, plan.query, hooks);
-    const rows = selectDeliveryRows(found.rows, plan, data.date, zone);
+    for (const { date, plan, fxProvisional } of days) {
+      await deps.watermarks.markPending({
+        adAccountId: account.adAccountId,
+        reportingDate: date,
+        hours: plan.hours,
+        kind: "delivery",
+        fxProvisional,
+        hourlyUnavailable: plan.hourlyUnavailable,
+      });
+    }
+    let pages = 0;
+    const read = async (query: string): Promise<unknown[]> => {
+      const found = await searchAll(target, query, hooks);
+      pages += found.pages;
+      return found.rows;
+    };
+    const daily = days.filter(({ plan }) => plan.granularity === "daily").map(({ date }) => date);
+    const [last, first] = [daily[0], daily.at(-1)];
+    const together =
+      last === undefined || first === undefined || first === last
+        ? new Map<string, unknown[]>()
+        : rowsByDate(await read(dailyDeliveryQuery(last, first)), daily);
     const outcomes: IngestResult[] = [];
-    for (const part of deliveryPayloads({ rows, plan, reportingDate: data.date, zone, maxPayloadBytes })) {
-      outcomes.push(
-        await context.ingest({
-          source: GOOGLE_PLATFORM,
-          accountId: data.accountId,
-          kind: "delivery",
-          reportingDate: data.date,
-          hours: plan.granularity === "daily" ? [] : part.hours,
-          hourlyUnavailable: plan.hourlyUnavailable,
-          fxProvisional,
-          payload: part.payload,
-          ...(part.part === undefined ? {} : { part: part.part }),
-        }),
-      );
+    let rowCount = 0;
+    for (const { date, plan, fxProvisional } of days) {
+      const rows = selectDeliveryRows(together.get(date) ?? (await read(plan.query)), plan, date, zone);
+      rowCount += rows.length;
+      for (const part of deliveryPayloads({ rows, plan, reportingDate: date, zone, maxPayloadBytes })) {
+        outcomes.push(
+          await context.ingest({
+            source: GOOGLE_PLATFORM,
+            accountId: data.accountId,
+            kind: "delivery",
+            reportingDate: date,
+            hours: plan.granularity === "daily" ? [] : part.hours,
+            hourlyUnavailable: plan.hourlyUnavailable,
+            fxProvisional,
+            payload: part.payload,
+            ...(part.part === undefined ? {} : { part: part.part }),
+          }),
+        );
+      }
     }
     return {
       ...summarize(outcomes),
       kind: "delivery",
-      tier: plan.tier,
-      hours: plan.hours,
-      granularity: plan.granularity,
-      rows: rows.length,
-      pages: found.pages,
+      tier: newest.plan.tier,
+      hours: newest.plan.hours,
+      granularity: newest.plan.granularity,
+      rows: rowCount,
+      pages,
     };
   }
 
-  // One day by country at the campaign level, in one payload: data-core drops the stored rows a payload leaves out.
+  // Each day by country at the campaign level, in one payload: data-core drops the stored rows a payload leaves out.
   async function pullCountry(scope: PullScope): Promise<GooglePullResult> {
     const { data, account, context, zone, target, hooks, nowMs } = scope;
     const tier = lookbackTierOf(data.date, nowMs);
     // West of UTC+7 the Reporting Date starts before the Ad Account's own day does, and Google has nothing for it yet.
-    if (tier === null || data.date > zone.localDate(nowMs)) {
+    const dates = scope.dates.filter((date) => date <= zone.localDate(nowMs));
+    const [last, first] = [dates[0], dates.at(-1)];
+    if (tier === null || last === undefined || first === undefined) {
       return { status: "skipped", reason: "nothing_to_pull" };
     }
-    const fxProvisional = await isFxProvisional(account, data.date);
-    await deps.watermarks.markPending({
-      adAccountId: account.adAccountId,
-      reportingDate: data.date,
-      hours: [0],
-      kind: "delivery_country",
-      fxProvisional,
-      hourlyUnavailable: false,
-    });
-    const found = await searchAll(target, countryDeliveryQuery(data.date), hooks);
-    const { rows, criterionIds } = selectCountryRows(found.rows, data.date);
+    const fxProvisional = new Map<string, boolean>();
+    for (const date of dates) {
+      const provisional = await isFxProvisional(account, date);
+      fxProvisional.set(date, provisional);
+      await deps.watermarks.markPending({
+        adAccountId: account.adAccountId,
+        reportingDate: date,
+        hours: [0],
+        kind: "delivery_country",
+        fxProvisional: provisional,
+        hourlyUnavailable: false,
+      });
+    }
+    const found = await searchAll(target, countryDeliveryQuery(last, first), hooks);
+    const days = [...rowsByDate(found.rows, dates)].map(([date, rows]) => ({ date, ...selectCountryRows(rows, date) }));
     let { pages } = found;
+    const criterionIds = [...new Set(days.flatMap((day) => day.criterionIds))].sort();
     const countries = await countryNames.of(criterionIds, async (unknown) => {
       const constants = await searchAll(target, countryConstantsQuery(unknown), hooks);
       pages += constants.pages;
       return constants.rows;
     });
-    const outcome = await context.ingest({
-      source: GOOGLE_PLATFORM,
-      accountId: data.accountId,
-      kind: "delivery_country",
-      reportingDate: data.date,
-      hours: [],
-      hourlyUnavailable: false,
-      fxProvisional,
-      payload: countryPayload(rows, countries, data.date, zone),
-    });
+    const outcomes: IngestResult[] = [];
+    for (const { date, rows, criterionIds: named } of days) {
+      const ofDay = Object.fromEntries(Object.entries(countries).filter(([id]) => named.includes(id)));
+      outcomes.push(
+        await context.ingest({
+          source: GOOGLE_PLATFORM,
+          accountId: data.accountId,
+          kind: "delivery_country",
+          reportingDate: date,
+          hours: [],
+          hourlyUnavailable: false,
+          fxProvisional: fxProvisional.get(date) ?? false,
+          payload: countryPayload(rows, ofDay, date, zone),
+        }),
+      );
+    }
     return {
-      ...summarize([outcome]),
+      ...summarize(outcomes),
       kind: "delivery_country",
       tier,
       hours: [0],
       granularity: "daily",
-      rows: rows.length,
+      rows: days.reduce((total, day) => total + day.rows.length, 0),
       pages,
     };
   }
@@ -277,8 +329,11 @@ export function createGooglePullHandler(deps: GooglePullerDeps): PullHandler<Goo
         logger,
         ...(access.developerToken === null ? {} : { developerToken: access.developerToken }),
       });
+      const quotaGroup = projectQuotaGroup(access.key.clientEmail);
+      const takeToken = (operations: number): Promise<void> => context.takeToken(1, { group: quotaGroup, operations });
       const scope: PullScope = {
         data,
+        dates: datesOf(data.date, extras.data.dateFrom),
         context,
         account,
         zone: zoneOf(account),
@@ -290,7 +345,7 @@ export function createGooglePullHandler(deps: GooglePullerDeps): PullHandler<Goo
           customerId: account.externalId,
           loginCustomerId: access.loginCustomerId,
         },
-        hooks: { signal: context.signal, takeToken: () => context.takeToken(), now },
+        hooks: { signal: context.signal, takeToken, now },
       };
       return await asCredential(credential.id, async () => {
         try {
@@ -300,6 +355,9 @@ export function createGooglePullHandler(deps: GooglePullerDeps): PullHandler<Goo
         }
       });
     } catch (error) {
+      if (error instanceof RateLimitedError && error.origin === "platform") {
+        logger.warn(`google refused ad account ${account.externalId} (credential ${credential.id}): ${error.message}`);
+      }
       if (error instanceof GooglePlatformError && error.reason === "GOOGLE_RESPONSE_TOO_LARGE") {
         throw new GoogleRequestError("response_too_large", null);
       }

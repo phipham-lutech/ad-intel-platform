@@ -1,6 +1,7 @@
 import { loadEnv } from "@adintel/shared";
 import { z } from "zod";
 
+import { dailyOperationsSchema } from "../runtime/daily-operations";
 import { STABILIZATION_MAX_AGE_DAYS } from "../runtime/lookback";
 import { DEFAULT_DELIVERY_TODAY_EVERY_MS } from "../runtime/queue-registry";
 
@@ -36,6 +37,7 @@ const schedulerEnvSchema = z.object({
     blankAsUnset,
     z.coerce.number().int().min(60_000).default(DEFAULT_DELIVERY_TODAY_EVERY_MS),
   ),
+  GOOGLE_ADS_DAILY_OPERATIONS: dailyOperationsSchema,
 });
 
 export interface SchedulerConfig {
@@ -46,6 +48,9 @@ export interface SchedulerConfig {
   defaultHourlyRetentionDays: number;
   hourlyRetentionByPlatform: Readonly<Record<string, number>>;
   deliveryTodayEveryMs: number;
+  // The platforms whose daily quota is too small for the full cadence: their structure is refreshed every 4 hours and
+  // their values are checked once an hour. Today's numbers keep their pace (ADR 0017, item 18).
+  quotaLimitedPlatforms: ReadonlySet<string>;
 }
 
 export function loadSchedulerConfig(source: Record<string, string | undefined> = process.env): SchedulerConfig {
@@ -62,6 +67,7 @@ export function loadSchedulerConfig(source: Record<string, string | undefined> =
       tiktok: env.SCHEDULER_HOURLY_RETENTION_DAYS_TIKTOK,
     },
     deliveryTodayEveryMs: env.DELIVERY_TODAY_EVERY_MS,
+    quotaLimitedPlatforms: new Set(env.GOOGLE_ADS_DAILY_OPERATIONS === "unlimited" ? [] : ["google"]),
   };
 }
 

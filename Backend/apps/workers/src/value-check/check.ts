@@ -44,6 +44,8 @@ export interface ValueCheckDeps {
   sink: JobSink;
   recheckLater(targets: readonly RecheckTarget[], delayMs: number): Promise<void>;
   everyMs: number;
+  // The platforms checked once an hour rather than on every tick, to spare their daily quota.
+  hourlyPlatforms: ReadonlySet<string>;
   now: () => number;
   warn: (message: string) => void;
 }
@@ -163,6 +165,14 @@ async function previousChecks(deps: ValueCheckDeps, today: string): Promise<Map<
   return new Map(checks.map((check) => [targetKey(check.adAccountId, check.date), check]));
 }
 
+// A day that was just repaired is still checked on every tick. The half interval keeps an account whose last check
+// ended a little into its tick from skipping to the tick after the hour.
+function isDue(deps: ValueCheckDeps, platform: string, check: PreviousCheck | undefined, nowMs: number): boolean {
+  if (check === undefined || !deps.hourlyPlatforms.has(platform)) return true;
+  if (check.mismatched.length > 0 && check.repairs < QUICK_REPAIRS) return true;
+  return nowMs - check.checkedAtMs >= HOUR_MS - deps.everyMs / 2;
+}
+
 // Compares today of every tracked Ad Account with the totals its platform reports, and queues a forced pull where they
 // differ. An older day is checked again once an hour for as long as it is flagged, so the flag goes away when the later
 // pulls of that day mended it.
@@ -174,6 +184,7 @@ export async function checkValues(deps: ValueCheckDeps): Promise<ValueCheckRepor
   const byId = new Map(accounts.map((account) => [account.id, account]));
   const checkedAt = (account: TrackedAccount): number => previous.get(targetKey(account.id, today))?.checkedAtMs ?? 0;
   const targets: CheckTarget[] = accounts
+    .filter((account) => isDue(deps, account.platform, previous.get(targetKey(account.id, today)), nowMs))
     .toSorted((left, right) => checkedAt(left) - checkedAt(right))
     .map((account) => ({ account, date: today }));
   for (const check of previous.values()) {

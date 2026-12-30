@@ -106,3 +106,26 @@ describe("Google by-country pull", () => {
     expect(harness.published).toHaveLength(0);
   });
 });
+
+describe("Google by-country pull over several days", () => {
+  it("reads every day with one query and keeps the countries of each day apart", async () => {
+    const on = (date: string, criterion: string) => ({ ...row("1", criterion), segments: { date } });
+    const rows = [on("2026-12-11", "2410"), on("2026-12-09", "2158")];
+    const { handler, harness, google } = buildPuller({ ads: answers(rows) });
+    const result = await handler(data({ date: "2026-12-11", dateFrom: "2026-12-09" }), harness.context());
+
+    expect(result).toMatchObject({ status: "published", rows: 2, pages: 2 });
+    expect(google.adsCalls).toHaveLength(2);
+    expect(google.adsCalls[0]?.query).toContain("WHERE segments.date BETWEEN '2026-12-09' AND '2026-12-11'");
+    const read = harness.published.map((raw) => {
+      const message = IngestRaw.parse(raw);
+      const payload = harness.decodeObject(message.r2_key) as { results: unknown[]; countries: unknown };
+      return [message.reporting_date, payload.results, payload.countries];
+    });
+    expect(read).toEqual([
+      ["2026-12-11", [rows[0]], { "2410": "KR" }],
+      ["2026-12-10", [], {}],
+      ["2026-12-09", [rows[1]], { "2158": "TW" }],
+    ]);
+  });
+});

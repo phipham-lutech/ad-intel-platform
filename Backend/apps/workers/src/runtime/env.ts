@@ -2,6 +2,7 @@ import { loadEnv } from "@adintel/shared";
 import { z } from "zod";
 
 import { DEFAULT_BACKLOG_LIMITS } from "./backlog-gate";
+import { dailyOperationsSchema } from "./daily-operations";
 import { DEFAULT_BACKFILL_BUCKET_SHARE, DEFAULT_DELIVERY_TODAY_EVERY_MS } from "./queue-registry";
 
 const requiredText = z.string().min(1);
@@ -34,6 +35,7 @@ export const runtimeEnvSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.coerce.number().int().min(60_000).default(DEFAULT_DELIVERY_TODAY_EVERY_MS),
   ),
+  GOOGLE_ADS_DAILY_OPERATIONS: dailyOperationsSchema,
   INGEST_GROUP: z.string().min(1).default("data-core"),
   INGEST_BACKLOG_FRESH: backlogLimit(DEFAULT_BACKLOG_LIMITS.fresh),
   INGEST_BACKLOG_YESTERDAY: backlogLimit(DEFAULT_BACKLOG_LIMITS.yesterday),

@@ -80,6 +80,41 @@ describeRedis("TokenBucketLimiter", () => {
     expect((await bucket.consume("meta", account)).allowed).toBe(true);
   });
 
+  it("blocks every account of a quota group, and no other", async () => {
+    const bucket = limiter(10, 10);
+    const [a, b, outsider] = [uniqueName("act"), uniqueName("act"), uniqueName("act")];
+    const quotaGroup = uniqueName("project");
+    await bucket.blockGroup("google", quotaGroup, 300);
+    for (const account of [a, b]) {
+      expect(await bucket.consume("google", account, 1, { quota: { group: quotaGroup, operations: 1 } })).toMatchObject(
+        {
+          allowed: false,
+          reason: "blocked",
+        },
+      );
+    }
+    expect(
+      (await bucket.consume("google", outsider, 1, { quota: { group: uniqueName("project"), operations: 1 } })).allowed,
+    ).toBe(true);
+    expect((await bucket.consume("google", outsider)).allowed).toBe(true);
+    await sleep(350);
+    expect((await bucket.consume("google", a, 1, { quota: { group: quotaGroup, operations: 1 } })).allowed).toBe(true);
+  });
+
+  it("keeps the longest wait of a quota group and reports the longer of the two blocks", async () => {
+    const bucket = limiter(10, 10);
+    const account = uniqueName("act");
+    const quotaGroup = uniqueName("project");
+    await bucket.blockGroup("google", quotaGroup, 60_000);
+    await bucket.blockGroup("google", quotaGroup, 1_000);
+    await bucket.block("google", account, 2_000);
+    const refused = await bucket.consume("google", account, 1, { quota: { group: quotaGroup, operations: 1 } });
+    expect(refused).toMatchObject({ allowed: false, reason: "blocked" });
+    if (!refused.allowed) {
+      expect(refused.retryAfterMs).toBeGreaterThan(50_000);
+    }
+  });
+
   it("tells a platform cooldown apart from an empty bucket", async () => {
     const bucket = limiter(1, 0.1);
     const account = uniqueName("act");
@@ -109,5 +144,67 @@ describeRedis("TokenBucketLimiter", () => {
 
   it("refuses a reserve ratio outside [0, 1) as a configuration error", async () => {
     await expect(limiter(2, 1).consume("meta", uniqueName("act"), 1, { reserveRatio: 1 })).rejects.toThrow(/reserve/);
+  });
+
+  describe("with a known daily quota of 10 operations", () => {
+    const daily = () =>
+      new TokenBucketLimiter(redis, { default: { capacity: 100, refillPerSecond: 100 } }, { google: 10 });
+    const spend = (on: TokenBucketLimiter, group: string, options: { background?: boolean; operations?: number }) =>
+      on.consume("google", uniqueName("act"), 1, {
+        background: options.background ?? false,
+        quota: { group, operations: options.operations ?? 1 },
+      });
+
+    it("stops background work at 80% and leaves the rest to today, across the accounts of a group", async () => {
+      const bucket = daily();
+      const group = uniqueName("project");
+      for (let call = 0; call < 8; call += 1) {
+        expect((await spend(bucket, group, { background: call % 2 === 0 })).allowed).toBe(true);
+      }
+      expect(await spend(bucket, group, { background: true })).toEqual({
+        allowed: false,
+        retryAfterMs: 30 * 60_000,
+        reason: "reserved",
+      });
+      expect((await spend(bucket, group, {})).allowed).toBe(true);
+      expect((await spend(bucket, uniqueName("project"), { background: true })).allowed).toBe(true);
+    });
+
+    it("lets a background search finish its next pages, which cost nothing", async () => {
+      const bucket = daily();
+      const group = uniqueName("project");
+      expect((await spend(bucket, group, { operations: 8 })).allowed).toBe(true);
+      expect((await spend(bucket, group, { background: true, operations: 0 })).allowed).toBe(true);
+    });
+
+    it("forgets what was spent more than a day ago", async () => {
+      const bucket = daily();
+      const group = uniqueName("project");
+      const key = `ratelimit:spent:google:${group}`;
+      const slot = Math.floor(Date.now() / 900_000);
+      await redis.hset(key, String(slot - 98), "9", String(slot - 90), "7");
+      expect((await spend(bucket, group, { background: true })).allowed).toBe(true);
+      expect(await redis.hexists(key, String(slot - 98))).toBe(0);
+      expect(await spend(bucket, group, { background: true })).toMatchObject({ reason: "reserved" });
+    });
+
+    it("does not count for a platform without a known quota", async () => {
+      const bucket = limiter(100, 100);
+      const group = uniqueName("project");
+      expect((await spend(bucket, group, { operations: 50_000 })).allowed).toBe(true);
+      expect((await spend(bucket, group, { background: true })).allowed).toBe(true);
+    });
+  });
+
+  it("holds only the background work of a quota group", async () => {
+    const bucket = limiter(10, 10);
+    const account = uniqueName("act");
+    const quota = { group: uniqueName("project"), operations: 1 };
+    await bucket.holdBackground("google", quota.group, 60_000);
+    expect(await bucket.consume("google", account, 1, { quota, background: true })).toMatchObject({
+      allowed: false,
+      reason: "reserved",
+    });
+    expect((await bucket.consume("google", account, 1, { quota })).allowed).toBe(true);
   });
 });

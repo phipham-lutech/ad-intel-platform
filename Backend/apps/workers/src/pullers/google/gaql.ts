@@ -15,18 +15,25 @@ function deliverySelect(withHour: boolean): string {
 
 // The dates are Ad Account local dates: Google reports `segments.date` and `segments.hour` in the account time zone.
 export function hourlyDeliveryQuery(window: LocalDateWindow): string {
-  const from = assertCalendarDate(window.from);
-  const to = assertCalendarDate(window.to);
-  return `SELECT ${deliverySelect(true)} FROM ad_group_ad WHERE segments.date BETWEEN '${from}' AND '${to}'`;
+  return `SELECT ${deliverySelect(true)} FROM ad_group_ad WHERE ${between(window.from, window.to)}`;
 }
 
-export function dailyDeliveryQuery(date: string): string {
-  return `SELECT ${deliverySelect(false)} FROM ad_group_ad WHERE segments.date = '${assertCalendarDate(date)}'`;
+function between(from: string, to: string): string {
+  return `segments.date BETWEEN '${assertCalendarDate(from)}' AND '${assertCalendarDate(to)}'`;
+}
+
+function onDays(from: string, to: string): string {
+  return from === to ? `segments.date = '${assertCalendarDate(to)}'` : between(from, to);
+}
+
+// The day totals of `date`, or of every day from `from` to `date`: Google counts either as one operation.
+export function dailyDeliveryQuery(date: string, from = date): string {
+  return `SELECT ${deliverySelect(false)} FROM ad_group_ad WHERE ${onDays(from, date)}`;
 }
 
 // Where the user was, which is also how Adjust tells the country of an install. Google has no country at the ad level.
 // Checked on 2026-12-25 with live accounts: per campaign the rows add up to the day total, but for a few impressions.
-export function countryDeliveryQuery(date: string): string {
+export function countryDeliveryQuery(date: string, from = date): string {
   const fields = [
     "campaign.id",
     "segments.date",
@@ -34,7 +41,7 @@ export function countryDeliveryQuery(date: string): string {
     "user_location_view.targeting_location",
     ...ATOMIC_DELIVERY_METRICS.map((name) => `metrics.${name}`),
   ];
-  return `SELECT ${fields.join(", ")} FROM user_location_view WHERE segments.date = '${assertCalendarDate(date)}'`;
+  return `SELECT ${fields.join(", ")} FROM user_location_view WHERE ${onDays(from, date)}`;
 }
 
 // Asked by id and not by target_type: Google files Taiwan, Hong Kong or Puerto Rico under "Region", not "Country".

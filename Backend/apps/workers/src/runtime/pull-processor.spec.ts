@@ -5,6 +5,7 @@ import { IngestPublisher } from "./ingest-publisher";
 import { PullLock, pullLockKey } from "./pull-lock";
 import {
   RateLimitedError,
+  blockAfterRefusal,
   createPullProcessor,
   type PullHandler,
   type PullOutcome,
@@ -15,6 +16,7 @@ import { RawStore } from "./raw-store";
 import { MemoryDigestIndex, MemoryObjectStore } from "./testing/memory-stores";
 import { connectTestRedis, describeRedis, sleep, uniqueName, waitFor } from "./testing/redis-test-kit";
 import { TokenBucketLimiter, type BucketConfig } from "./token-bucket";
+import { reportingDateOf } from "../scheduler/reporting-time";
 
 import type { Redis } from "ioredis";
 
@@ -249,6 +251,70 @@ describeRedis("pull processor on BullMQ", () => {
     expect(refused.allowed).toBe(false);
     const delayed = await queue.getJob(job.id ?? "");
     expect(delayed?.delay).toBeGreaterThanOrEqual(300);
+  });
+
+  it("holds the other accounts of a spent quota group back without another platform call", async () => {
+    const [first, second] = [uniqueName("act"), uniqueName("act")];
+    const quotaGroup = uniqueName("project");
+    const waits: PutOffPull[] = [];
+    let platformCalls = 0;
+    start(
+      async (_data, ctx) => {
+        await ctx.takeToken(1, { group: quotaGroup, operations: 1 });
+        platformCalls += 1;
+        throw new RateLimitedError(60_000, "platform", { quotaGroup });
+      },
+      {
+        putOff: (pull) => {
+          waits.push(pull);
+          return Promise.resolve();
+        },
+      },
+    );
+    const queue = registry.queue(QUEUE);
+    await queue.add("pull", data(first));
+    await waitFor(() => Promise.resolve(waits.length === 1 ? true : undefined));
+    const job = await queue.add("pull", data(second));
+    await waitFor(async () => ((await job.getState()) === "delayed" ? true : undefined));
+    expect(platformCalls).toBe(1);
+    expect(waits.map((wait) => wait.accountId)).toEqual([first, second]);
+    expect((await limiter.consume("meta", first)).allowed).toBe(true);
+  });
+
+  it("keeps older days waiting after a spent daily quota, unreported, while today goes on", async () => {
+    const quota = { group: uniqueName("project"), operations: 1 };
+    const today = reportingDateOf(Date.now());
+    const waits: PutOffPull[] = [];
+    const calls: string[] = [];
+    await blockAfterRefusal(
+      limiter,
+      "meta",
+      uniqueName("act"),
+      new RateLimitedError(1, "platform", { quotaGroup: quota.group, dailyQuota: true }),
+    );
+    await sleep(20);
+    start(
+      async ({ date, kind }, ctx) => {
+        await ctx.takeToken(1, quota);
+        calls.push(`${kind} ${date}`);
+        return "ok";
+      },
+      {
+        bucketReserveRatio: 0.3,
+        putOff: (pull) => {
+          waits.push(pull);
+          return Promise.resolve();
+        },
+      },
+    );
+    const queue = registry.queue(QUEUE);
+    const older = await queue.add("pull", data(uniqueName("act")));
+    const structure = await queue.add("pull", data(uniqueName("act"), { date: today, kind: "structure" }));
+    await queue.add("pull", data(uniqueName("act"), { date: today, kind: "delivery_country" }));
+    await settle(1);
+    expect(calls).toEqual([`delivery_country ${today}`]);
+    expect([await older.getState(), await structure.getState()]).toEqual(["delayed", "delayed"]);
+    expect(waits).toEqual([]);
   });
 
   it("waits in process for bucket refills so a pull needing more calls than the capacity completes", async () => {

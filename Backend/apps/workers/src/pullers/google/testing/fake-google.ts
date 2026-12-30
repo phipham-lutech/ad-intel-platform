@@ -164,6 +164,9 @@ export interface PullHarness {
   objects: MemoryObjectStore;
   published: IngestRaw[];
   tokensTaken: () => number;
+  quotaGroups: Set<string | undefined>;
+  // The operations of the daily quota the pulls so far cost.
+  operations: () => number;
   context(overrides?: { signal?: AbortSignal; queue?: string }): PullContext;
   decodeObject(key: string): unknown;
 }
@@ -182,15 +185,21 @@ export function pullHarness(): PullHarness {
     () => new Date("2026-12-12T13:31:00Z"),
   );
   let taken = 0;
+  let operations = 0;
+  const quotaGroups = new Set<string | undefined>();
   return {
     objects,
     published,
     tokensTaken: () => taken,
+    quotaGroups,
+    operations: () => operations,
     context: (overrides = {}) => ({
       job: { id: "job-1", queueName: overrides.queue ?? "delivery-hot" } as unknown as Job,
       signal: overrides.signal ?? new AbortController().signal,
-      takeToken: () => {
+      takeToken: (_cost, quota) => {
         taken += 1;
+        operations += quota?.operations ?? 0;
+        quotaGroups.add(quota?.group);
         return Promise.resolve();
       },
       ingest: (input: IngestInput) => pipeline.ingest(input),
@@ -210,6 +219,7 @@ export interface BuiltPuller {
   google: FakeGoogle;
   store: MemoryGoogleStore;
   harness: PullHarness;
+  warnings: string[];
 }
 
 export interface BuildOptions {
@@ -234,16 +244,18 @@ export function buildPuller(options: BuildOptions = {}): BuiltPuller {
   const store = new MemoryGoogleStore(options.account === undefined ? accountRecord() : options.account);
   const harness = pullHarness();
   const nowMs = Date.parse(options.nowIso ?? DEFAULT_NOW);
+  const warnings: string[] = [];
   const handler = createGooglePullHandler({
     accounts: store,
     watermarks: store,
     secrets: readableSecrets,
     fetch: google.fetch,
+    logger: { info: () => undefined, warn: (message) => void warnings.push(message) },
     now: () => nowMs,
     hourlyRetentionDays: options.hourlyRetentionDays ?? HOURLY_FIXTURE_RETENTION_DAYS,
     ...(options.maxPayloadBytes === undefined ? {} : { maxPayloadBytes: options.maxPayloadBytes }),
   });
-  return { handler, google, store, harness };
+  return { handler, google, store, harness, warnings };
 }
 
 export function pullData(overrides: Record<string, unknown> = {}): PullJobData {
