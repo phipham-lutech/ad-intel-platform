@@ -65,7 +65,7 @@ describe("DataTable structure", () => {
     renderWithI18n(<DataTable {...baseProps} />);
     expect(screen.getByRole("columnheader", { name: "Campaign" })).toHaveClass("sticky", "left-0");
     expect(screen.getByText("Alpha campaign").closest("td")).toHaveClass("sticky", "left-0");
-    expect(screen.getByRole("columnheader", { name: "Spend" })).toHaveClass("sticky", "top-0");
+    expect(screen.getByRole("columnheader", { name: "Spend" })).toHaveClass("sticky", "top-[var(--sticky-top)]");
   });
 
   it("keeps a focused control in its cell when the columns are rebuilt", () => {
@@ -88,7 +88,18 @@ describe("DataTable structure", () => {
   it("contains screen-reader-only content inside its own scroll container", () => {
     renderWithI18n(<DataTable {...baseProps} />);
     const scroller = screen.getByRole("table", { name: "Campaigns" }).parentElement;
-    expect(scroller).toHaveClass("relative", "overflow-auto");
+    expect(scroller).toHaveClass("relative");
+    expect(scroller?.className).not.toMatch(/(^|\s)(overflow-(y-)?(auto|scroll)|max-h-)/);
+  });
+
+  it("pages a long loaded list by itself", async () => {
+    const user = userEvent.setup();
+    renderWithI18n(<DataTable {...baseProps} pageSize={2} />);
+    expect(screen.getByText("Alpha campaign")).toBeInTheDocument();
+    expect(screen.queryByText("Gamma campaign")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Sau" }));
+    expect(screen.getByText("Gamma campaign")).toBeInTheDocument();
+    expect(screen.queryByText("Alpha campaign")).not.toBeInTheDocument();
   });
 
   it("keeps Pending as an em dash and a confirmed zero as 0", () => {

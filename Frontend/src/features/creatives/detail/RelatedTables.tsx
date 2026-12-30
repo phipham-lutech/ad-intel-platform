@@ -177,7 +177,7 @@ export function CampaignsPanel({ campaigns, ads }: DeliveryPanelProps) {
           void navigate({ to: "/campaigns", search: campaignSearch(campaignIdOf(row)) });
         }}
         emptyState={<EmptyState title={t("campaigns.empty")} description={t("campaigns.emptyHint")} />}
-        className="[&>div]:max-h-[32rem]"
+        pageSize={25}
       />
     </Panel>
   );

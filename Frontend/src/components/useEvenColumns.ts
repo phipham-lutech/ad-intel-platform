@@ -163,6 +163,8 @@ export const useEvenColumns = ({
     if (options.enabled) {
       applyLayout(container, element, options.growIndex, options.growMinWidth, options.leadingColumns);
     } else resetLayout(element);
+    // The frame is a scroll container only while it has to be: any other time the page scrolls and the header follows.
+    container.toggleAttribute("data-wide", element.offsetWidth > container.clientWidth + 1);
   });
 
   useLayoutEffect(() => {

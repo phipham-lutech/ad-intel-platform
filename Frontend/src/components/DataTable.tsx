@@ -10,6 +10,8 @@ import { PaginationBar } from "./PaginationBar";
 import { Skeleton } from "./Skeleton";
 import { Tooltip } from "./Tooltip";
 import { useEvenColumns } from "./useEvenColumns";
+import { useListTop } from "./useListTop";
+import { useLocalPages } from "./useLocalPages";
 
 import type { DataTablePagination } from "./PaginationBar";
 import type { RowData } from "@tanstack/react-table";
@@ -55,7 +57,9 @@ export interface DataTableProps<T extends RowData> {
   busy?: boolean | undefined;
   layout?: "fill" | "even" | undefined;
   selection?: DataTableSelection | undefined;
+  // Pages come from the server when given; pageSize instead splits rows that are all loaded.
   pagination?: DataTablePagination | undefined;
+  pageSize?: number | undefined;
   emptyState?: ReactNode | undefined;
   onRetry?: (() => void) | undefined;
   className?: string | undefined;
@@ -72,6 +76,10 @@ const nextSort = (
   if (current.direction === "asc") return { columnId, direction: "desc" };
   return alwaysSorted ? { columnId, direction: "asc" } : null;
 };
+
+// The header sticks under the page header while the page scrolls. A table wider than its frame scrolls sideways, which
+// makes the frame its scroll container, so the header stays in place there.
+const HEADER_CELL = "sticky top-[var(--sticky-top)] h-[38px] group-data-wide/list:top-auto";
 
 const SORT_ICON = { none: ArrowUpDown, asc: ArrowUp, desc: ArrowDown } as const;
 const ARIA_SORT = { none: "none", asc: "ascending", desc: "descending" } as const;
@@ -117,7 +125,8 @@ function HeaderCell<T extends RowData>({ column, sort, onSortChange, alwaysSorte
       scope="col"
       aria-sort={column.sortable ? ARIA_SORT[state] : undefined}
       className={cn(
-        "sticky top-0 z-[1] h-[38px] bg-wash px-2.5 text-label font-semibold whitespace-nowrap first:rounded-l-control last:rounded-r-control text-foreground-muted",
+        HEADER_CELL,
+        "z-[1] bg-wash px-2.5 text-label font-semibold whitespace-nowrap first:rounded-l-control last:rounded-r-control text-foreground-muted",
         column.align === "right" ? "text-right" : "text-left",
         column.sticky && cn("left-0 z-[2]", stickyLeft),
         column.className,
@@ -131,7 +140,7 @@ function HeaderCell<T extends RowData>({ column, sort, onSortChange, alwaysSorte
 export function DataTable<T extends RowData>({
   caption,
   columns,
-  rows,
+  rows: allRows,
   getRowId,
   rowLabel,
   status = "ready",
@@ -144,7 +153,8 @@ export function DataTable<T extends RowData>({
   busy = false,
   layout = "even",
   selection,
-  pagination,
+  pagination: serverPagination,
+  pageSize,
   emptyState,
   onRetry,
   className,
@@ -154,7 +164,15 @@ export function DataTable<T extends RowData>({
   const headerCheckbox = useRef<HTMLInputElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const tableElement = useRef<HTMLTableElement>(null);
-  const firstRow = pagination?.from;
+  const root = useRef<HTMLDivElement>(null);
+  const local = useLocalPages(
+    allRows,
+    serverPagination ? undefined : pageSize,
+    sort ? `${sort.columnId} ${sort.direction}` : "",
+  );
+  const rows = local.rows;
+  const pagination = serverPagination ?? (status === "ready" ? local.pagination : undefined);
+  useListTop(root, pagination?.from);
 
   const tableColumns = useMemo(() => {
     const helper = createColumnHelper<typeof features, T>();
@@ -172,10 +190,6 @@ export function DataTable<T extends RowData>({
   useEffect(() => {
     if (headerCheckbox.current) headerCheckbox.current.indeterminate = someSelected;
   }, [someSelected]);
-
-  useEffect(() => {
-    if (scroller.current) scroller.current.scrollTop = 0;
-  }, [firstRow]);
 
   const flagged = columns.findIndex((column) => column.grow === true);
   const pinned = columns.findIndex((column) => column.sticky === true);
@@ -298,20 +312,13 @@ export function DataTable<T extends RowData>({
   }
 
   return (
-    <div className={cn("flex min-w-0 flex-col", className)}>
+    <div ref={root} className={cn("flex min-w-0 scroll-mt-[var(--sticky-top)] flex-col", className)}>
       {status === "loading" ? (
         <span role="status" className="sr-only">
           {tc("state.loading")}
         </span>
       ) : null}
-      <div
-        ref={scroller}
-        className={cn(
-          "relative max-h-[78vh] overflow-auto",
-          // 21rem is the page header, toolbar and pagination bar, so the bar stays in view under the rows.
-          pagination && "sm:max-h-[max(24rem,calc(100dvh-21rem))]",
-        )}
-      >
+      <div ref={scroller} className="group/list relative data-wide:overflow-x-auto data-wide:overflow-y-hidden">
         <table
           ref={tableElement}
           aria-busy={status === "loading" || busy || undefined}
@@ -321,7 +328,7 @@ export function DataTable<T extends RowData>({
           <thead>
             <tr>
               {selection ? (
-                <th scope="col" className="sticky top-0 left-0 z-[2] h-[38px] w-9 rounded-l-control bg-wash px-2.5">
+                <th scope="col" className={cn(HEADER_CELL, "left-0 z-[2] w-9 rounded-l-control bg-wash px-2.5")}>
                   <input
                     ref={headerCheckbox}
                     type="checkbox"

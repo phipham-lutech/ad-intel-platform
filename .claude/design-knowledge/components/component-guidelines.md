@@ -19,6 +19,10 @@ Document the components that are actually used in the product. Avoid designing a
 - Keep row actions discoverable without overwhelming the row.
 - Define sorting, selection, pagination, empty, loading, and error behavior.
 - Provide a deliberate small-screen strategy.
+- Scrolling (Ads Analytics rule, built into `DataTable`): a list never scrolls down inside itself; the page is the only
+  vertical scroll, and the table header sticks under the page header (`--sticky-top`). Page long lists: server paging
+  through `pagination`, or `pageSize` when every row is already loaded. Only a table too wide for its frame scrolls
+  sideways; its header then does not stick.
 - Column spacing (Ads Analytics rule, enforced by `DataTable` `layout="even"` via `useEvenColumns`):
   - Measure each column's real content width, then lay the table out with `table-layout: fixed`.
   - Left inset of the first column = right inset of the last column = 12px, aligned with toolbar and pagination.
