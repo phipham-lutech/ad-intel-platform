@@ -15,6 +15,56 @@ describe("settings apps and mapping", () => {
     expect(within(table).getAllByText("Chưa khớp")).toHaveLength(3);
   });
 
+  it("lists the Apps without an Adjust token first and counts them next to the title", async () => {
+    const app = (id: number, name: string) => ({
+      id: `00000000-0000-4000-8000-0000000000d${String(id)}`,
+      store_id: `com.lutech.${name.toLowerCase()}`,
+      os: "android",
+      name,
+      monetization: "iaa",
+      cohort_primary_age: "d7",
+      adjust_app_token: null,
+      adjust_token_source: null,
+      campaign_count: 1,
+      ad_accounts: [],
+    });
+    const mapping = { app_id: app(1, "Alpha").id, app_name: "Alpha", os: "android" };
+    let token: string | null = null;
+    harness.server.use(
+      http.get("*/api/v1/apps", () =>
+        HttpResponse.json({
+          items: [app(1, "Alpha"), { ...app(2, "Beta"), adjust_app_token: "b2" }, app(3, "Gamma")],
+          next_cursor: null,
+        }),
+      ),
+      http.get("*/api/v1/adjust-mappings", () =>
+        HttpResponse.json({ items: [{ ...mapping, adjust_app_token: token, adjust_token_source: null }] }),
+      ),
+      http.put("*/api/v1/adjust-mappings/:id", () => {
+        token = "a1";
+        return HttpResponse.json({ ...mapping, adjust_app_token: token, adjust_token_source: "manual" });
+      }),
+    );
+    const user = userEvent.setup();
+    await mountSettings("/settings/apps");
+    const table = await screen.findByRole("table", { name: "Danh sách App" });
+    const names = () =>
+      within(table)
+        .getAllByRole("button", { name: /^Sửa / })
+        .map((button) => button.getAttribute("aria-label"));
+
+    expect(await screen.findByText("2 App chưa mapping")).toBeInTheDocument();
+    expect(names()).toEqual(["Sửa Alpha", "Sửa Gamma", "Sửa Beta"]);
+
+    await user.click(within(table).getByRole("button", { name: "Adjust app token của Alpha (Android)" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Adjust app token"), "a1");
+    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+
+    expect(await screen.findByText("1 App chưa mapping")).toBeInTheDocument();
+    expect(names()).toEqual(["Sửa Gamma", "Sửa Alpha", "Sửa Beta"]);
+  });
+
   it("shows which Ad accounts run each App and what it still needs before Evaluation", async () => {
     harness.server.use(
       http.get("*/api/v1/adjust-mappings", () => HttpResponse.json({ items: [] })),
