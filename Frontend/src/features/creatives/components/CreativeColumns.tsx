@@ -5,9 +5,8 @@ import { formatUsd } from "../../../components/format";
 import { LabelBadge } from "../../../components/LabelBadge";
 import { PendingValue } from "../../../components/PendingValue";
 import { ScoreBar } from "../../../components/ScoreBar";
-import { fmt, formatShortDay, MetricText } from "../display";
+import { fmt, MetricText } from "../display";
 
-import { AttributeChips } from "./AttributeChips";
 import { CreativeThumb } from "./CreativeThumb";
 import { PlatformTag } from "./PlatformTag";
 
@@ -27,14 +26,28 @@ export const SORT_BY_COLUMN: Record<string, Schemas["CreativeSort"]> = {
 
 export const formatHookRate = (percent: NumericInput): string => `${Number(percent).toFixed(1)}%`;
 
-export function CreativeLabel({ row }: { row: Pick<CreativeRow, "label" | "platform_only"> }) {
+interface CreativeLabelProps {
+  row: Pick<CreativeRow, "label" | "platform_only">;
+  stacked?: boolean | undefined;
+}
+
+export function CreativeLabel({ row, stacked = false }: CreativeLabelProps) {
   const { t } = useTranslation("creatives");
   if (row.label === null) return <PendingValue value={null} reason={t("list.noLabel")} />;
-  return <LabelBadge label={row.label} platformOnly={row.platform_only} />;
+  return (
+    <LabelBadge
+      label={row.label}
+      platformOnly={row.platform_only}
+      className={stacked ? "flex-col items-start gap-y-0.5" : undefined}
+    />
+  );
 }
 
 export function CreativeName({ row }: { row: CreativeRow }) {
   const { t } = useTranslation("creatives");
+  const { t: tc } = useTranslation("components");
+  const platforms = row.platforms.map((platform) => tc(`filters.${platform}`, { defaultValue: platform }));
+  const facts = [t(`kind.${row.kind}`), ...platforms].join(" · ");
   return (
     <div className="flex min-w-0 items-center gap-2.5">
       <CreativeThumb src={row.thumbnail_url} size="row" />
@@ -42,7 +55,9 @@ export function CreativeName({ row }: { row: CreativeRow }) {
         <div className="truncate font-medium" title={row.display_name}>
           {row.display_name}
         </div>
-        <div className="text-caption text-foreground-muted">{t(`kind.${row.kind}`)}</div>
+        <div className="truncate text-caption text-foreground-muted" title={facts}>
+          {facts}
+        </div>
       </div>
     </div>
   );
@@ -58,22 +73,14 @@ export function PlatformList({ platforms }: { platforms: readonly string[] }) {
   );
 }
 
-function DeliveryWindow({ row }: { row: CreativeRow }) {
-  const { t } = useTranslation("creatives");
-  if (row.first_delivery_date === null || row.last_delivery_date === null) {
-    return <PendingValue value={null} reason={t("list.noDelivery")} />;
-  }
-  return (
-    <span className="num whitespace-nowrap text-foreground-muted">
-      {`${formatShortDay(row.first_delivery_date)} – ${formatShortDay(row.last_delivery_date)}`}
-    </span>
-  );
-}
-
 const numeric = (column: Omit<DataTableColumn<CreativeRow>, "align">): DataTableColumn<CreativeRow> => ({
   ...column,
   align: "right",
 });
+
+// The table has to fit its frame on a desktop, so it holds the figures that rank a Creative. CPM, Campaigns, run dates
+// and attributes are in the detail drawer. Hook Rate needs the room of Impr and CTR on a narrow desktop.
+const WIDE_DESKTOP_ONLY = "max-2xl:hidden";
 
 export const useCreativeColumns = (showHookRate: boolean): DataTableColumn<CreativeRow>[] => {
   const { t } = useTranslation("creatives");
@@ -84,26 +91,23 @@ export const useCreativeColumns = (showHookRate: boolean): DataTableColumn<Creat
       header: t("columns.creative"),
       sticky: true,
       grow: true,
-      growMinWidth: 260,
+      growMinWidth: 200,
       sortable: true,
       cell: (row) => <CreativeName row={row} />,
     },
-    { id: "label", header: t("columns.label"), cell: (row) => <CreativeLabel row={row} /> },
+    { id: "label", header: t("columns.label"), cell: (row) => <CreativeLabel row={row} stacked /> },
     numeric({ id: "spend", header: t("columns.spend"), sortable: true, cell: (row) => formatUsd(row.spend) }),
     numeric({
       id: "impressions",
       header: t("columns.impressions"),
+      className: WIDE_DESKTOP_ONLY,
       cell: (row) => <MetricText metric={row.impressions} format={fmt.integer} pendingReason={pending} />,
     }),
     numeric({
       id: "ctr",
       header: t("columns.ctr"),
+      className: showHookRate ? WIDE_DESKTOP_ONLY : undefined,
       cell: (row) => <MetricText metric={row.ctr} format={fmt.ratio} pendingReason={pending} />,
-    }),
-    numeric({
-      id: "cpm",
-      header: t("columns.cpm"),
-      cell: (row) => <MetricText metric={row.cpm} format={fmt.usdCents} pendingReason={pending} />,
     }),
   ];
   if (showHookRate) {
@@ -137,14 +141,6 @@ export const useCreativeColumns = (showHookRate: boolean): DataTableColumn<Creat
       cell: (row) => <MetricText metric={row.platform_cpi} format={fmt.usdCents} pendingReason={pending} />,
     }),
     { id: "score", header: t("columns.score"), sortable: true, cell: (row) => <ScoreBar score={toScore(row.score)} /> },
-    numeric({ id: "campaigns", header: t("columns.campaigns"), cell: (row) => fmt.integer(row.campaign_count) }),
-    { id: "delivery", header: t("columns.delivery"), cell: (row) => <DeliveryWindow row={row} /> },
-    { id: "platform", header: t("columns.platform"), cell: (row) => <PlatformList platforms={row.platforms} /> },
-    {
-      id: "attributes",
-      header: t("columns.attributes"),
-      cell: (row) => <AttributeChips attributes={row.attributes} max={2} />,
-    },
   );
   return columns;
 };
