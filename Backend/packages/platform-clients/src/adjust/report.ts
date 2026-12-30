@@ -32,6 +32,12 @@ export interface AdjustSkanRow {
   readonly skan_total_installs: string | null;
 }
 
+export interface AdjustCampaignInstalls {
+  readonly app_token: string;
+  readonly campaign_id_network: string;
+  readonly installs: string | null;
+}
+
 export interface AdjustReportParseOptions {
   readonly cohortDays: readonly number[];
 }
@@ -94,4 +100,19 @@ export function parseAdjustSkan(body: unknown): AdjustSkanRow[] {
     skan_installs: metric(row, ADJUST_METRICS.skanInstalls),
     skan_total_installs: metric(row, ADJUST_METRICS.skanTotalInstalls),
   }));
+}
+
+// Installs without a Campaign ID (organic) are left out.
+export function parseAdjustCampaignInstalls(body: unknown): AdjustCampaignInstalls[] {
+  return rowsOf(body).flatMap((row) => {
+    const campaign = dimensionValueOf(row[ADJUST_DIMENSIONS.campaign], ADJUST_DIMENSIONS.campaign, false);
+    if (campaign === null) return [];
+    return [
+      {
+        app_token: dimension(row, ADJUST_DIMENSIONS.appToken),
+        campaign_id_network: campaign,
+        installs: metric(row, ADJUST_METRICS.installs),
+      },
+    ];
+  });
 }

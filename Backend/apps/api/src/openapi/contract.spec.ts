@@ -47,6 +47,7 @@ const IMPLEMENTED = new Set([
   "POST /ad-accounts/tracking",
   "PATCH /ad-accounts/{id}",
   "GET /adjust-mappings",
+  "POST /adjust-mappings/sync",
   "PUT /adjust-mappings/{app_id}",
   "PUT /campaigns/{id}/app",
   "GET /users",

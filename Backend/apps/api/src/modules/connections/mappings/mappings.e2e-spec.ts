@@ -1,3 +1,5 @@
+import { AdjustPlatformError } from "@adintel/platform-clients";
+
 import { AnalyticsReadCache } from "../../analytics/analytics-read.cache";
 import { createConnectionsTestApp } from "../testing/connections-test-app";
 
@@ -133,6 +135,120 @@ describe("adjust mappings and campaign app assignment", () => {
 
       expect((list.body as { items: { app_id: string }[] }).items.map((item) => item.app_id)).toEqual([mine.id]);
       expect(write).toEqual({ status: 404, body: { code: "APP_NOT_FOUND" } });
+    });
+  });
+
+  describe("sync the Adjust tokens of Apps without one", () => {
+    const sync = (headers = admin) => t.request("POST", "/adjust-mappings/sync", { headers });
+    const store = (appToken: string, name: string, storeId: string) => ({
+      appToken,
+      name,
+      stores: [{ os: "android" as const, storeId, bundleId: null }],
+    });
+    const connect = async (): Promise<void> => {
+      await t.stepUp(admin);
+      const created = await t.request("POST", "/credentials", {
+        headers: admin,
+        payload: { provider: "adjust", kind: "api_token", label: "Adjust", secret: { api_token: "adjust-token" } },
+      });
+      expect(created.status).toBe(201);
+    };
+
+    it("saves what the Store ID or the Campaign IDs settle, and lists the rest with what it found", async () => {
+      await connect();
+      const byStore = t.store.addApp("Puzzle", "android", "com.example.puzzle");
+      const byCampaign = t.store.addApp("Voice", "android", "com.example.voice");
+      const unknown = t.store.addApp("Notes", "android", "com.example.notes");
+      const held = t.store.addApp("Held");
+      held.adjustToken = "held";
+      t.adjustClient.listApps.mockResolvedValue([
+        store("tok1", "Puzzle Adjust", "com.example.puzzle"),
+        store("tok2", "Voice Adjust", "com.example.typo"),
+        store("held", "Held Adjust", "com.example.held"),
+      ]);
+      t.adjustClient.fetchCampaignInstalls.mockResolvedValue(
+        ["c1", "c2", "c3"].map((id) => ({ app_token: "tok2", campaign_id_network: id, installs: "100" })),
+      );
+      for (const id of ["c1", "c2", "c3"]) t.store.campaignApps.set(id, byCampaign.id);
+
+      const result = await sync();
+
+      expect(result.status).toBe(200);
+      expect(result.body).toEqual({
+        matched: [
+          {
+            app_id: byStore.id,
+            app_name: "Puzzle",
+            os: "android",
+            adjust_app_token: "tok1",
+            adjust_app_name: "Puzzle Adjust",
+            same_store_id: true,
+            campaign_count: 0,
+            install_count: 0,
+          },
+          {
+            app_id: byCampaign.id,
+            app_name: "Voice",
+            os: "android",
+            adjust_app_token: "tok2",
+            adjust_app_name: "Voice Adjust",
+            same_store_id: false,
+            campaign_count: 3,
+            install_count: 300,
+          },
+        ],
+        unmatched: [
+          { app_id: unknown.id, app_name: "Notes", store_id: "com.example.notes", os: "android", candidates: [] },
+        ],
+      });
+      expect(t.adjustClient.listApps).toHaveBeenCalledWith("adjust-token");
+      expect(t.adjustClient.fetchCampaignInstalls).toHaveBeenCalledWith("adjust-token", {
+        appTokens: ["tok1", "tok2"],
+        fromDay: "2025-12-14",
+        toDay: "2026-12-14",
+      });
+      expect(byCampaign).toMatchObject({ adjustToken: "tok2", adjustTokenSource: "auto" });
+      expect([...t.events.adjustTokensSet].sort()).toEqual([byStore.id, byCampaign.id].sort());
+    });
+
+    it("asks Adjust nothing when every App has its token", async () => {
+      expect(await sync()).toEqual({ status: 200, body: { matched: [], unmatched: [] } });
+      expect(t.adjustClient.listApps).not.toHaveBeenCalled();
+    });
+
+    it("saves and shows only the Apps in the caller's App Scope", async () => {
+      await connect();
+      const mine = t.store.addApp("Mine", "android", "com.example.mine");
+      const other = t.store.addApp("Other", "android", "com.example.other");
+      const scoped = await t.addUser("scoped", { roleCode: "admin", appIds: [mine.id] });
+      t.adjustClient.listApps.mockResolvedValue([
+        store("tok1", "Mine", "com.example.mine"),
+        store("tok2", "Other", "com.example.other"),
+      ]);
+
+      const { body } = await sync(scoped);
+
+      expect(body).toMatchObject({ matched: [{ app_id: mine.id }], unmatched: [] });
+      expect(other.adjustToken).toBeNull();
+    });
+
+    it("saves nothing and says why when Adjust cannot be asked", async () => {
+      const app = t.store.addApp("Puzzle", "android", "com.example.puzzle");
+      expect(await sync()).toEqual({ status: 409, body: { code: "ADJUST_CREDENTIAL_MISSING" } });
+
+      await connect();
+      t.adjustClient.listApps.mockResolvedValue([store("tok1", "Puzzle", "com.example.puzzle")]);
+      t.adjustClient.fetchCampaignInstalls.mockRejectedValueOnce(new AdjustPlatformError("ADJUST_UNAVAILABLE"));
+      expect((await sync()).body).toMatchObject({ code: "PLATFORM_UNAVAILABLE" });
+      expect(app.adjustToken).toBeNull();
+
+      t.adjustClient.listApps.mockRejectedValueOnce(new AdjustPlatformError("ADJUST_TOKEN_REJECTED"));
+      expect((await sync()).body).toMatchObject({ code: "CREDENTIAL_INVALID" });
+    });
+
+    it("refuses a caller who may only view connections", async () => {
+      const viewer = await t.addUser("viewer", { roleCode: "viewer", allApps: true });
+      expect((await sync(viewer)).status).toBe(403);
     });
   });
 

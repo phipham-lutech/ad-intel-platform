@@ -1,6 +1,7 @@
 import type {
   AdjustMappingRecord,
   AlertKind,
+  AppWithoutTokenRecord,
   CampaignMappingRow,
   MappingRepository,
   MappingSource,
@@ -125,6 +126,40 @@ export class PgMappingRepository implements MappingRepository {
     );
     const row = result.rows[0];
     return row === undefined ? { status: "app_missing" } : { status: "ok", mapping: toMapping(row) };
+  }
+
+  async listAppsWithoutAdjustToken(): Promise<AppWithoutTokenRecord[]> {
+    const result = await this.pool.query<{ id: string; name: string; store_id: string; os: "android" | "ios" }>(
+      `SELECT a.id, a.name, a.store_id, a.os FROM apps a
+       WHERE NOT EXISTS (SELECT 1 FROM adjust_app_map m WHERE m.app_id = a.id)
+       ORDER BY a.name, a.os, a.id`,
+    );
+    return result.rows.map((row) => ({ appId: row.id, name: row.name, storeId: row.store_id, os: row.os }));
+  }
+
+  async heldAdjustTokens(): Promise<Set<string>> {
+    const result = await this.pool.query<{ adjust_app_token: string }>("SELECT adjust_app_token FROM adjust_app_map");
+    return new Set(result.rows.map((row) => row.adjust_app_token));
+  }
+
+  async appsOfCampaigns(externalIds: readonly string[]): Promise<Map<string, string>> {
+    const result = await this.pool.query<{ external_id: string; app_id: string }>(
+      `SELECT external_id, min(app_id::text) AS app_id FROM campaigns
+       WHERE external_id = ANY($1::text[]) AND app_id IS NOT NULL
+       GROUP BY external_id HAVING count(DISTINCT app_id) = 1`,
+      [externalIds],
+    );
+    return new Map(result.rows.map((row) => [row.external_id, row.app_id]));
+  }
+
+  async saveMatchedAdjustTokens(matches: readonly { appId: string; appToken: string }[]): Promise<string[]> {
+    const result = await this.pool.query<{ app_id: string }>(
+      `INSERT INTO adjust_app_map (app_id, adjust_app_token, source)
+       SELECT m.app_id, m.token, 'auto' FROM unnest($1::uuid[], $2::text[]) AS m(app_id, token)
+       ON CONFLICT DO NOTHING RETURNING app_id`,
+      [matches.map((match) => match.appId), matches.map((match) => match.appToken)],
+    );
+    return result.rows.map((row) => row.app_id);
   }
 
   // Starts from the few Campaigns without an App (campaigns_unmapped_idx) and reads only their rollup rows.

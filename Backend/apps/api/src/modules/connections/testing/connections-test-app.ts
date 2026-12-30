@@ -38,11 +38,13 @@ import { CONNECTIONS_CLOCK, SECRET_CIPHER } from "../connections.tokens";
 import { CREDENTIAL_REPOSITORY } from "../credentials/credential.repository";
 import { PLATFORM_CONNECTORS } from "../credentials/platform-connector";
 import { LLM_KEY_REPOSITORY } from "../llm-keys/llm-key.repository";
+import { ADJUST_TOKEN_SOURCE_CLIENT } from "../mappings/adjust-token-sync.service";
 import { CampaignMappingService } from "../mappings/campaign-mapping.service";
 import { MAPPING_EVENT_PUBLISHER } from "../mappings/mapping-event.publisher";
 import { MAPPING_REPOSITORY } from "../mappings/mapping.repository";
 
 import type { MemoryAccessUser } from "../../iam/rbac/testing/memory-access-repository";
+import type { AdjustTokenSourceClient } from "../mappings/adjust-token-sync.service";
 
 export const CIPHER_KEY = Buffer.from("0123456789abcdef0123456789abcdef").toString("base64");
 const CSRF = "test-csrf-token";
@@ -59,6 +61,7 @@ export interface ConnectionsTestApp {
   llmKeys: MemoryLlmKeyRepository;
   events: MemoryMappingEvents;
   connectors: ReturnType<typeof scriptedConnectors>;
+  adjustClient: jest.Mocked<AdjustTokenSourceClient>;
   audit: MemoryAuditRepository;
   cipher: SecretCipher;
   campaigns: CampaignMappingService;
@@ -78,6 +81,13 @@ export async function createConnectionsTestApp(options: { withCipher?: boolean }
   const llmKeys = new MemoryLlmKeyRepository();
   const events = new MemoryMappingEvents();
   const connectors = scriptedConnectors();
+  const adjustClient: jest.Mocked<AdjustTokenSourceClient> = {
+    listApps: jest.fn<ReturnType<AdjustTokenSourceClient["listApps"]>, [string]>(() => Promise.resolve([])),
+    fetchCampaignInstalls: jest.fn<
+      ReturnType<AdjustTokenSourceClient["fetchCampaignInstalls"]>,
+      Parameters<AdjustTokenSourceClient["fetchCampaignInstalls"]>
+    >(() => Promise.resolve([])),
+  };
   const cipher = new SecretCipher(CIPHER_KEY);
   const clock = { current: new Date("2026-12-14T08:00:00.000Z") };
   const repository = new MemoryAccessRepository();
@@ -123,6 +133,8 @@ export async function createConnectionsTestApp(options: { withCipher?: boolean }
     .useValue(store.mappingRepository)
     .overrideProvider(MAPPING_EVENT_PUBLISHER)
     .useValue(events)
+    .overrideProvider(ADJUST_TOKEN_SOURCE_CLIENT)
+    .useValue(adjustClient)
     .overrideProvider(PLATFORM_CONNECTORS)
     .useValue(connectors)
     .overrideProvider(SECRET_CIPHER)
@@ -168,6 +180,7 @@ export async function createConnectionsTestApp(options: { withCipher?: boolean }
     llmKeys,
     events,
     connectors,
+    adjustClient,
     audit,
     cipher,
     campaigns: app.get(CampaignMappingService),

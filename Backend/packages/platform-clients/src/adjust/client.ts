@@ -12,7 +12,14 @@ import {
   cohortMetricNames,
 } from "./config";
 import { AdjustPlatformError, adjustFailureOfStatus } from "./errors";
-import { type AdjustReportRow, type AdjustSkanRow, parseAdjustReport, parseAdjustSkan } from "./report";
+import {
+  type AdjustCampaignInstalls,
+  type AdjustReportRow,
+  type AdjustSkanRow,
+  parseAdjustCampaignInstalls,
+  parseAdjustReport,
+  parseAdjustSkan,
+} from "./report";
 
 import type { FetchLike } from "../http";
 
@@ -28,11 +35,13 @@ export interface AdjustReportQuery {
   readonly includeCountry?: boolean;
 }
 
-export interface AdjustSkanQuery {
+export interface AdjustRangeQuery {
   readonly appTokens: readonly string[];
   readonly fromDay: string;
   readonly toDay: string;
 }
+
+export type AdjustSkanQuery = AdjustRangeQuery;
 
 export interface AdjustClientOptions {
   readonly fetch?: FetchLike;
@@ -105,6 +114,18 @@ export function skanParams(query: AdjustSkanQuery): Record<string, string> {
   };
 }
 
+// One row per app and Campaign for the whole range, not per day: a year of many apps stays a small answer.
+export function campaignInstallsParams(query: AdjustRangeQuery): Record<string, string> {
+  assertQueryInputs(query.appTokens, query.fromDay, query.toDay);
+  return {
+    app_token__in: query.appTokens.join(","),
+    date_period: `${query.fromDay}:${query.toDay}`,
+    dimensions: [ADJUST_DIMENSIONS.appToken, ADJUST_DIMENSIONS.campaign].join(","),
+    metrics: ADJUST_METRICS.installs,
+    utc_offset: ADJUST_UTC_OFFSET,
+  };
+}
+
 // Client Adjust chỉ ĐỌC Report Service. API token đi ở header `Authorization`, không bao giờ vào URL hay thông báo lỗi.
 export class AdjustClient {
   private readonly fetchImpl: FetchLike;
@@ -138,6 +159,10 @@ export class AdjustClient {
 
   async fetchSkan(apiToken: string, query: AdjustSkanQuery): Promise<AdjustSkanRow[]> {
     return parseAdjustSkan(await this.get(apiToken, skanParams(query)));
+  }
+
+  async fetchCampaignInstalls(apiToken: string, query: AdjustRangeQuery): Promise<AdjustCampaignInstalls[]> {
+    return parseAdjustCampaignInstalls(await this.get(apiToken, campaignInstallsParams(query)));
   }
 
   private async get(apiToken: string, params: Record<string, string>): Promise<unknown> {

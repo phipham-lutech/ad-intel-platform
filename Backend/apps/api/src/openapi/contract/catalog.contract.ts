@@ -87,7 +87,7 @@ export class App {
   @ApiProperty({ type: String, nullable: true, example: "a1b2c3d4e5f6" })
   adjust_app_token!: string | null;
 
-  // auto: matched from the Adjust app list by Store ID and OS; manual: set by an admin. null without a token.
+  // auto: matched with Adjust by Store ID and OS or by Campaign ID; manual: set by an admin. null without a token.
   @ApiProperty({ enum: ADJUST_TOKEN_SOURCE_VALUES, enumName: "AdjustTokenSource", nullable: true, example: "auto" })
   adjust_token_source!: AdjustTokenSource | null;
 
@@ -339,7 +339,7 @@ export class AdjustMapping {
   @ApiProperty({ type: String, nullable: true, example: "a1b2c3d4e5f6" })
   adjust_app_token!: string | null;
 
-  // auto: matched from the Adjust app list by Store ID and OS; manual: set by an admin. null without a token.
+  // auto: matched with Adjust by Store ID and OS or by Campaign ID; manual: set by an admin. null without a token.
   @ApiProperty({ enum: ADJUST_TOKEN_SOURCE_VALUES, enumName: "AdjustTokenSource", nullable: true, example: "auto" })
   adjust_token_source!: AdjustTokenSource | null;
 }
@@ -349,6 +349,67 @@ export const AdjustMappingList = itemList(AdjustMapping, "AdjustMappingList");
 export class AdjustMappingInput {
   @ApiProperty({ type: String, example: "a1b2c3d4e5f6" })
   adjust_app_token!: string;
+}
+
+export class AdjustTokenCandidate {
+  @ApiProperty({ type: String, example: "a1b2c3d4e5f6" })
+  adjust_app_token!: string;
+
+  @ApiProperty({ type: String, example: "Bubble Shooter" })
+  adjust_app_name!: string;
+
+  @ApiProperty({ type: Boolean, description: "Adjust lists this app under the Store ID and OS of the App" })
+  same_store_id!: boolean;
+
+  @ApiProperty({
+    type: Number,
+    minimum: 0,
+    example: 22,
+    description: "Campaigns of the App this Adjust app counted installs for in the last 365 days",
+  })
+  campaign_count!: number;
+
+  @ApiProperty({ type: Number, minimum: 0, example: 8599, description: "Installs of those Campaigns" })
+  install_count!: number;
+}
+
+export class AdjustTokenMatch extends AdjustTokenCandidate {
+  @uuidProperty()
+  app_id!: string;
+
+  @ApiProperty({ type: String, example: "Bubble Shooter" })
+  app_name!: string;
+
+  @ApiProperty({ enum: OS_VALUES, enumName: "Os", example: "android" })
+  os!: Os;
+}
+
+export class AdjustUnmatchedApp {
+  @uuidProperty()
+  app_id!: string;
+
+  @ApiProperty({ type: String, example: "Bubble Shooter" })
+  app_name!: string;
+
+  @ApiProperty({ type: String, description: STORE_ID_DESCRIPTION, example: "com.lutech.bubbleshooter" })
+  store_id!: string;
+
+  @ApiProperty({ enum: OS_VALUES, enumName: "Os", example: "android" })
+  os!: Os;
+
+  // Empty when nothing in Adjust points at the App.
+  @ApiProperty({ type: () => AdjustTokenCandidate, isArray: true })
+  candidates!: AdjustTokenCandidate[];
+}
+
+export class AdjustTokenSync {
+  // Saved already.
+  @ApiProperty({ type: () => AdjustTokenMatch, isArray: true })
+  matched!: AdjustTokenMatch[];
+
+  // Still without a token: nothing was found, or the evidence is not clear enough to choose for an admin.
+  @ApiProperty({ type: () => AdjustUnmatchedApp, isArray: true })
+  unmatched!: AdjustUnmatchedApp[];
 }
 
 export class NamingField {

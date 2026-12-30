@@ -1,11 +1,13 @@
-import { Body, Controller, Param, Query, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, HttpStatus, Param, Query, UseInterceptors } from "@nestjs/common";
 
 import { AdjustMappingService } from "./adjust-mapping.service";
+import { AdjustTokenSyncService } from "./adjust-token-sync.service";
 import { CampaignMappingService } from "./campaign-mapping.service";
 import {
   AdjustMapping,
   AdjustMappingInput,
   AdjustMappingList,
+  AdjustTokenSync,
   CampaignAppAssignment,
   CampaignAppMapping,
   UnmappedCampaignPage,
@@ -13,11 +15,14 @@ import {
 import { CursorQuery } from "../../../openapi/contract/common.dto";
 import { ContractTag, Endpoint } from "../../../openapi/contract/endpoint";
 import { ClearsAnalyticsReads } from "../../analytics/analytics-read.module";
+import { Audit } from "../../iam/audit/audit.context";
 import { RequirePermission } from "../../iam/rbac/access.decorators";
 import { CurrentAccess } from "../../iam/rbac/current-access";
 
 import type { AdjustMappingView } from "./adjust-mapping.service";
+import type { AdjustTokenSyncView } from "./adjust-token-sync.service";
 import type { CampaignAppView, UnmappedCampaignPageView } from "./campaign-mapping.service";
+import type { AuditRecorder } from "../../iam/audit/audit.context";
 import type { AccessContext } from "../../iam/rbac/access-context";
 
 @ContractTag("catalog")
@@ -25,6 +30,7 @@ import type { AccessContext } from "../../iam/rbac/access-context";
 export class MappingsController {
   constructor(
     private readonly adjust: AdjustMappingService,
+    private readonly adjustSync: AdjustTokenSyncService,
     private readonly campaigns: CampaignMappingService,
   ) {}
 
@@ -52,6 +58,18 @@ export class MappingsController {
     @CurrentAccess() access: AccessContext,
   ): Promise<AdjustMappingView> {
     return this.adjust.set(appId, body, access.appScope);
+  }
+
+  @RequirePermission("connections.manage")
+  @UseInterceptors(ClearsAnalyticsReads)
+  @Endpoint.post("adjust-mappings/sync", {
+    operationId: "syncAdjustMappings",
+    summary: "Find the Adjust app token of every App without one, by Store ID and by Campaign ID",
+    response: AdjustTokenSync,
+    status: HttpStatus.OK,
+  })
+  syncAdjust(@CurrentAccess() access: AccessContext, @Audit() audit: AuditRecorder): Promise<AdjustTokenSyncView> {
+    return this.adjustSync.sync(access.appScope, audit);
   }
 
   @RequirePermission("connections.view")
