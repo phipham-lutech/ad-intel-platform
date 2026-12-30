@@ -1,3 +1,4 @@
+import { AdjustClient } from "@adintel/platform-clients";
 import { Logger, Module } from "@nestjs/common";
 
 import { AD_ACCOUNT_REPOSITORY } from "./ad-accounts/ad-account.repository";
@@ -28,6 +29,7 @@ import { LlmKeyService } from "./llm-keys/llm-key.service";
 import { LlmKeysController } from "./llm-keys/llm-keys.controller";
 import { PgLlmKeyRepository } from "./llm-keys/pg-llm-key-repository";
 import { AdjustMappingService } from "./mappings/adjust-mapping.service";
+import { ADJUST_TOKEN_SOURCE_CLIENT, AdjustTokenSyncService } from "./mappings/adjust-token-sync.service";
 import { CampaignMappingService } from "./mappings/campaign-mapping.service";
 import { MAPPING_EVENT_PUBLISHER, RedisMappingEventPublisher } from "./mappings/mapping-event.publisher";
 import { MAPPING_REPOSITORY } from "./mappings/mapping.repository";
@@ -39,6 +41,9 @@ import { AuthModule, PG_POOL, REDIS_CLIENT } from "../iam/auth/auth.module";
 import type { Clock } from "./connections.tokens";
 import type { Redis } from "ioredis";
 import type { Pool } from "pg";
+
+// Two calls in a row must answer before the proxy in front of the api gives up after 60 seconds.
+const ADJUST_SYNC_TIMEOUT_MS = 25_000;
 
 function createLogger(): { info(message: string): void; warn(message: string): void } {
   const logger = new Logger("Connections");
@@ -70,6 +75,7 @@ function createLogger(): { info(message: string): void; warn(message: string): v
     AppService,
     RevenueSettingsService,
     AdjustMappingService,
+    AdjustTokenSyncService,
     CampaignMappingService,
     { provide: CONNECTIONS_CLOCK, useFactory: (): Clock => () => new Date() },
     { provide: SECRET_CIPHER, useFactory: () => createCipher(loadApiEnv().CREDENTIAL_ENCRYPTION_KEY) },
@@ -92,6 +98,10 @@ function createLogger(): { info(message: string): void; warn(message: string): v
       provide: MAPPING_EVENT_PUBLISHER,
       useFactory: (redis: Redis) => new RedisMappingEventPublisher(redis),
       inject: [REDIS_CLIENT],
+    },
+    {
+      provide: ADJUST_TOKEN_SOURCE_CLIENT,
+      useFactory: () => new AdjustClient({ timeoutMs: ADJUST_SYNC_TIMEOUT_MS }),
     },
     {
       provide: PLATFORM_CONNECTORS,
