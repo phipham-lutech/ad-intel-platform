@@ -232,6 +232,11 @@
       "breakEven": "Vạch đậm là Break-even 100%",
       "pendingRevenue": "Adjust chưa trả Cohort"
     },
+    "uncounted": {
+      "text": "App {{app}} chưa đặt Monetization nên doanh thu ở đây chỉ gồm Ads; IAP và Sub hiện $0 dù Adjust có thể đã có số.",
+      "link": "Đặt Monetization ở Cài đặt → Apps & mapping",
+      "ask": "Nhờ admin đặt Monetization ở Cài đặt → Apps & mapping."
+    },
     "delivery": {
       "group": "Hiệu quả phân phối",
       "installs": "Installs",

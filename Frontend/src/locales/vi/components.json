@@ -48,7 +48,8 @@
   "kpi": {
     "up": "tăng",
     "down": "giảm",
-    "flat": "không đổi"
+    "flat": "không đổi",
+    "partial": "Chưa đủ"
   },
   "table": {
     "previous": "Trước",

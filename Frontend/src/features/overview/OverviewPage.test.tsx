@@ -59,6 +59,34 @@ describe("OverviewPage", () => {
     expect(kpi("dataTrust")).not.toHaveTextContent(/\b0\b/);
   });
 
+  it("shows the known part of a Pending total and marks it as incomplete", async () => {
+    server.use(
+      http.get("*/api/v1/overview", () =>
+        HttpResponse.json({
+          kpis: {
+            spend: "120.0000",
+            installs: { pending: true, value: "60" },
+            cpi: { pending: true, value: "2.0" },
+            roas_d7: { pending: true, value: null },
+            winners: 0,
+            data_trust: "81",
+          },
+          daily: [],
+          by_platform: [],
+          recent_label_changes: [],
+        }),
+      ),
+    );
+    await mountApp("/");
+    await waitFor(() => {
+      expect(within(kpi("installs")).getByText("60")).toBeInTheDocument();
+    });
+    expect(within(kpi("installs")).getByText("Chưa đủ")).toBeInTheDocument();
+    expect(within(kpi("cpi")).getByText("Chưa đủ")).toBeInTheDocument();
+    expect(within(kpi("roasD7")).getByText("—")).toBeInTheDocument();
+    expect(within(kpi("roasD7")).queryByText("Chưa đủ")).not.toBeInTheDocument();
+  });
+
   it("shows NULL, not Pending, for a ratio whose denominator is zero", async () => {
     server.use(
       http.get("*/api/v1/overview", () =>

@@ -40,6 +40,15 @@ describe("KpiStrip", () => {
     expect(within(screen.getByTestId("kpi-delta-spend")).getByText("tăng")).toHaveClass("sr-only");
   });
 
+  it("keeps a known but incomplete value and says why it is incomplete", async () => {
+    const user = userEvent.setup();
+    const partial = [{ key: "cpi", label: "CPI", value: "$1.42", partialReason: "Thiếu số Adjust" }];
+    renderWithI18n(<KpiStrip items={partial} ariaLabel="Chỉ số chính" />);
+    expect(screen.getByText("$1.42")).toBeInTheDocument();
+    await user.hover(screen.getByText("Chưa đủ"));
+    expect((await screen.findByRole("tooltip")).textContent).toContain("Thiếu số Adjust");
+  });
+
   it("shows a Pending value as an em dash with tooltip, never zero", async () => {
     const user = userEvent.setup();
     renderWithI18n(<KpiStrip items={items} ariaLabel="Chỉ số chính" />);

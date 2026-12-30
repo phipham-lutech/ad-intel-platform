@@ -10,12 +10,15 @@
     "spendTip": "Tổng chi tiêu quy đổi USD trong khoảng đã chọn",
     "installsTip": "Attributed Installs từ Adjust",
     "cpiTip": "Spend chia Attributed Installs",
-    "roasD7Tip": "Doanh thu Cohort D7 chia Spend",
+    "roasD7Tip": "Doanh thu Cohort D7 được tính theo cài đặt App, chia Spend",
     "winnersTip": "Số Campaign có Label winner",
     "dataTrustTip": "Điểm tin cậy dữ liệu trung bình",
     "installsPending": "Adjust chưa trả đủ dữ liệu",
     "cpiPending": "Installs còn Pending",
-    "roasPending": "Cohort chưa đủ D7"
+    "roasPending": "Cohort chưa đủ D7",
+    "installsPartial": "Có Campaign đã tiêu tiền nhưng Adjust chưa trả số, nên Installs thật có thể cao hơn",
+    "cpiPartial": "Installs chưa đủ mọi Campaign có Spend, nên CPI thật có thể thấp hơn",
+    "roasPartial": "Doanh thu chưa đủ mọi Campaign có Spend, hoặc có Cohort chưa đủ D7, nên ROAS thật có thể cao hơn"
   },
   "chart": {
     "title": "Spend & ROAS D7",

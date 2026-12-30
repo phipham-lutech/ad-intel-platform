@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
+import { APPS } from "../../../app/mocks/fixtures";
 import { formatUsd } from "../../../components/format";
 import { mountApp, setupMockServer } from "../../testing/mountApp";
 import { buildCountryReport } from "../mocks/countries";
@@ -69,6 +70,24 @@ describe("CampaignDrawer", () => {
   it("opens straight from a shared link", async () => {
     await mountApp(`/campaigns?campaign=${WINNER_ID}`);
     expect(await screen.findByRole("dialog", { name: WINNER_NAME })).toBeInTheDocument();
+  });
+
+  it("says why IAP and Sub read as zero when the App has no Monetization", async () => {
+    server.use(
+      http.get("*/api/v1/apps", () =>
+        HttpResponse.json({ items: APPS.map((app) => ({ ...app, monetization: null })), next_cursor: null }),
+      ),
+    );
+    await mountApp(`/campaigns?campaign=${WINNER_ID}`);
+    const drawer = await screen.findByRole("dialog", { name: WINNER_NAME });
+    expect(await within(drawer).findByRole("note")).toHaveTextContent("chưa đặt Monetization");
+  });
+
+  it("shows no such note once the App has a Monetization", async () => {
+    await mountApp(`/campaigns?campaign=${WINNER_ID}`);
+    const drawer = await screen.findByRole("dialog", { name: WINNER_NAME });
+    await within(drawer).findByTestId("kpi-spend");
+    expect(within(drawer).queryByText(/chưa đặt Monetization/)).not.toBeInTheDocument();
   });
 
   it("switches to the detail tab with a pinned total row, the top Spend day first and a date sort", async () => {
