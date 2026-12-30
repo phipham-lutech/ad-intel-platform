@@ -84,12 +84,15 @@ describe("Creatives list", () => {
     expect(screen.getByTestId("summary-skeleton")).toBeInTheDocument();
   });
 
-  it("labels platform-reported installs and CPI as Meta báo and shows the delivery window", async () => {
+  it("labels platform-reported installs and CPI as Meta báo and keeps the detail-only columns out", async () => {
     await mount("/creatives");
     const rows = await waitForRows();
     expect(screen.getByRole("columnheader", { name: /Installs \(Meta báo\)/ })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /CPI \(Meta báo\)/ })).toBeInTheDocument();
-    expect(within(rows[0] as HTMLElement).getByText(/^\d{2}\/\d{2} – \d{2}\/\d{2}$/)).toBeInTheDocument();
+    for (const name of ["CPM", "Campaign", "Ngày chạy", "Ad Platform", "Attribute"]) {
+      expect(screen.queryByRole("columnheader", { name })).not.toBeInTheDocument();
+    }
+    expect(within(rows[0] as HTMLElement).getByText(/^(Video|Ảnh|Playable)( · (Meta|Google|TikTok))+$/)).toBeVisible();
   });
 
   it("shows Không áp dụng for the hook rate of an image creative", async () => {

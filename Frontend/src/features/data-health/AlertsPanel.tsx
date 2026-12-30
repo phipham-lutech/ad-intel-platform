@@ -1,13 +1,14 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { AccordionPanel } from "../../components/AccordionPanel";
 import { Button } from "../../components/Button";
 import { cn } from "../../components/cn";
+import { CountBadge } from "../../components/CountBadge";
 import { DataTable } from "../../components/DataTable";
 import { ConfirmDialog } from "../../components/Dialog";
 import { EmptyState } from "../../components/EmptyState";
 import { formatInteger } from "../../components/format";
-import { Panel } from "../../components/Panel";
 import { TabPanel, Tabs } from "../../components/Tabs";
 import { useToast } from "../../components/Toast";
 import { credentialReason } from "../settings/connections/credentialReason";
@@ -17,6 +18,7 @@ import { anomalyBlockingEnabled } from "./flags";
 import { KindActionLink } from "./KindActionLink";
 import { CRITICAL_KINDS, formatDateTime, KIND_ACTIONS, KIND_ORDER, sortAlertRows, toRatio } from "./model";
 
+import type { AccordionState } from "../../components/AccordionPanel";
 import type { DataTableColumn, DataTableSort } from "../../components/DataTable";
 import type { ApiError } from "./api";
 import type { AlertKind, AlertRow, AlertSort } from "./model";
@@ -25,7 +27,7 @@ const PAGE_SIZE = 15;
 const ALL = "all";
 const SORT_COLUMNS: readonly AlertSort["columnId"][] = ["kind", "subject", "time"];
 
-interface AlertsPanelProps {
+interface AlertsPanelProps extends AccordionState {
   id: string;
   rows: readonly AlertRow[];
   counts: Record<AlertKind, number>;
@@ -110,6 +112,8 @@ export function AlertsPanel({
   onRetry,
   activeKind,
   onSelectKind,
+  open,
+  onOpenChange,
 }: AlertsPanelProps) {
   const { t } = useTranslation("data-health");
   const { toast } = useToast();
@@ -230,7 +234,13 @@ export function AlertsPanel({
       : t("alerts.emptyKind");
 
   return (
-    <Panel id={id} title={t("alerts.title")} className="scroll-mt-24">
+    <AccordionPanel
+      id={id}
+      title={t("alerts.title")}
+      badge={totalOpen === 0 ? null : <CountBadge tone="warning">{formatInteger(totalOpen)}</CountBadge>}
+      open={open}
+      onOpenChange={onOpenChange}
+    >
       <Tabs
         items={tabs}
         value={activeKind ?? ALL}
@@ -291,8 +301,8 @@ export function AlertsPanel({
       </Tabs>
       <ConfirmDialog
         open={pending !== null}
-        onOpenChange={(open) => {
-          if (!open) setPending(null);
+        onOpenChange={(next) => {
+          if (!next) setPending(null);
         }}
         title={t("release.title")}
         description={
@@ -304,6 +314,6 @@ export function AlertsPanel({
         loading={release.isPending}
         onConfirm={confirmRelease}
       />
-    </Panel>
+    </AccordionPanel>
   );
 }

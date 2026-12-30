@@ -10,30 +10,41 @@ export const KPI_KEYS = ["spend", "installs", "cpi", "roasD7", "winners", "dataT
 type Translate = TFunction<"overview">;
 type TranslateCommon = TFunction<"common">;
 
+// Over many Campaigns one without an Adjust number marks the whole total as Pending, so the part that is known still
+// shows, with a note that it is not complete.
+const knownMetric = (
+  metric: Schemas["Metric"],
+  format: (value: string) => string,
+  partialReason: string,
+): Pick<KpiItem, "value" | "partialReason"> =>
+  metric.pending && metric.value !== null
+    ? { value: format(metric.value), partialReason }
+    : { value: formatMetric(metric, format) };
+
 export const buildOverviewKpis = (kpis: Schemas["OverviewKpis"], t: Translate, tc: TranslateCommon): KpiItem[] => {
-  const installs = formatMetric(kpis.installs, (value) => formatInteger(value));
-  const cpi = formatMetric(kpis.cpi, (value) => formatUsd(value, 2));
-  const roas = formatMetric(kpis.roas_d7, (value) => formatPercent(value));
+  const installs = knownMetric(kpis.installs, (value) => formatInteger(value), t("kpi.installsPartial"));
+  const cpi = knownMetric(kpis.cpi, (value) => formatUsd(value, 2), t("kpi.cpiPartial"));
+  const roas = knownMetric(kpis.roas_d7, (value) => formatPercent(value), t("kpi.roasPartial"));
   return [
     { key: "spend", label: tc("metric.spend"), value: formatUsd(kpis.spend), tip: t("kpi.spendTip") },
     {
       key: "installs",
       label: tc("metric.installs"),
-      value: installs,
+      ...installs,
       tip: t("kpi.installsTip"),
       pendingReason: t("kpi.installsPending"),
     },
     {
       key: "cpi",
       label: tc("metric.cpi"),
-      value: cpi,
+      ...cpi,
       tip: t("kpi.cpiTip"),
       pendingReason: t("kpi.cpiPending"),
     },
     {
       key: "roasD7",
       label: tc("metric.roasD7"),
-      value: roas,
+      ...roas,
       tip: t("kpi.roasD7Tip"),
       pendingReason: t("kpi.roasPending"),
     },

@@ -1,8 +1,10 @@
 import { CircleCheck, TriangleAlert, Unplug } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { AccordionPanel } from "../../components/AccordionPanel";
 import { Button } from "../../components/Button";
 import { cn } from "../../components/cn";
+import { CountBadge } from "../../components/CountBadge";
 import { ErrorState } from "../../components/ErrorState";
 import { formatClock, formatInteger } from "../../components/format";
 import { Skeleton } from "../../components/Skeleton";
@@ -11,12 +13,11 @@ import { Tooltip } from "../../components/Tooltip";
 import { KindActionLink } from "./KindActionLink";
 import { CRITICAL_KINDS, KIND_ORDER } from "./model";
 
+import type { AccordionState } from "../../components/AccordionPanel";
 import type { AlertKind } from "./model";
 import type { ReactNode } from "react";
 
-const HEADING_ID = "data-health-issues-title";
-
-interface HealthIssuesProps {
+interface HealthIssuesProps extends AccordionState {
   counts: Record<AlertKind, number> | null;
   loading: boolean;
   errorCode?: string | undefined;
@@ -204,16 +205,18 @@ export function HealthIssues({
   activeKind,
   onSelectKind,
   reconciliation,
+  open,
+  onOpenChange,
 }: HealthIssuesProps) {
   const { t } = useTranslation("data-health");
-  const open = counts === null ? [] : KIND_ORDER.filter((kind) => counts[kind] > 0);
+  const raised = counts === null ? [] : KIND_ORDER.filter((kind) => counts[kind] > 0);
   const fine = counts === null ? [] : KIND_ORDER.filter((kind) => counts[kind] === 0);
-  const total = counts === null ? 0 : open.reduce((sum, kind) => sum + counts[kind], 0);
+  const total = counts === null ? 0 : raised.reduce((sum, kind) => sum + counts[kind], 0);
 
   let body;
   if (failed) body = <ErrorState title={t("errorTitle")} code={errorCode} onRetry={onRetry} className="py-6" />;
   else if (loading || counts === null) body = <IssuesSkeleton />;
-  else if (open.length === 0) {
+  else if (raised.length === 0) {
     body = (
       <p className="flex items-center gap-2.5 rounded-panel border border-border bg-surface px-4 py-3.5 text-body font-semibold">
         <CircleCheck aria-hidden="true" className="size-5 shrink-0 text-success" />
@@ -223,13 +226,13 @@ export function HealthIssues({
   } else {
     body = (
       <ul
-        aria-labelledby={HEADING_ID}
+        aria-label={t("strip.attention")}
         className={cn(
           "grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 overflow-hidden rounded-panel border border-border bg-surface",
           "md:grid-cols-[auto_minmax(0,1fr)_auto_auto]",
         )}
       >
-        {open.map((kind) => (
+        {raised.map((kind) => (
           <IssueRow
             key={kind}
             kind={kind}
@@ -245,22 +248,22 @@ export function HealthIssues({
   }
 
   return (
-    <section aria-labelledby={HEADING_ID} aria-busy={loading || undefined} className="min-w-0">
-      <header className="mb-3 flex min-h-control flex-wrap items-center gap-x-2.5 gap-y-2">
-        <h2 id={HEADING_ID} className="text-section">
-          {t("strip.attention")}
-        </h2>
-        {open.length === 0 ? null : (
-          <span className="inline-flex h-[22px] items-center rounded-badge bg-neutral-badge px-2 text-label text-neutral-badge-fg">
-            {t("strip.total", { value: formatInteger(total) })}
-          </span>
-        )}
-      </header>
+    <AccordionPanel
+      title={t("strip.attention")}
+      badge={
+        raised.length === 0 ? null : (
+          <CountBadge tone="warning">{t("strip.total", { value: formatInteger(total) })}</CountBadge>
+        )
+      }
+      busy={loading}
+      open={open}
+      onOpenChange={onOpenChange}
+    >
       {body}
       <div className="mt-4 flex flex-col gap-2.5">
         {fine.length === 0 ? null : <OkLine kinds={fine} />}
         <ReconcileLine reconciliation={reconciliation} />
       </div>
-    </section>
+    </AccordionPanel>
   );
 }

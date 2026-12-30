@@ -244,7 +244,7 @@ export function AppShell({
         <main
           id="main"
           tabIndex={-1}
-          className="relative h-full overflow-x-hidden overflow-y-auto bg-surface outline-none [scrollbar-gutter:stable] sm:rounded-sheet"
+          className="relative h-full overflow-x-hidden overflow-y-auto bg-surface outline-none [scrollbar-gutter:stable] sm:rounded-sheet lg:[--sticky-top:var(--page-header-height,var(--header-height))]"
         >
           <div className="mx-auto flex min-h-full w-full max-w-[1920px] min-w-0 flex-col gap-6 px-4 pb-8 lg:px-7">
             {children}

@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Info, Minus } from "lucide-react";
+import { ArrowDown, ArrowUp, Info, Minus, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "./cn";
@@ -20,6 +20,8 @@ export interface KpiItem {
   value: string | null | undefined;
   tip?: string | undefined;
   pendingReason?: string | undefined;
+  // The value is known but some inputs are not in yet: it shows with a marker that explains what is missing.
+  partialReason?: string | undefined;
   delta?: KpiDelta | undefined;
 }
 
@@ -73,6 +75,21 @@ function KpiDeltaLine({
   );
 }
 
+function PartialMark({ reason }: { reason: string }) {
+  const { t } = useTranslation("components");
+  return (
+    <Tooltip content={reason}>
+      <span
+        tabIndex={0}
+        className="mt-1 flex w-fit cursor-help items-center gap-1 text-caption font-medium text-warning"
+      >
+        <TriangleAlert aria-hidden="true" className="size-3" />
+        {t("kpi.partial")}
+      </span>
+    </Tooltip>
+  );
+}
+
 export function KpiStrip({ items, ariaLabel, comparisonLabel, loading = false, className }: KpiStripProps) {
   const style = { "--kpi-count": items.length } as CSSProperties;
   return (
@@ -116,6 +133,7 @@ export function KpiStrip({ items, ariaLabel, comparisonLabel, loading = false, c
                     item.value
                   )}
                 </p>
+                {item.value != null && item.partialReason ? <PartialMark reason={item.partialReason} /> : null}
                 {item.delta ? (
                   <KpiDeltaLine id={item.key} delta={item.delta} comparisonLabel={comparisonLabel} />
                 ) : null}

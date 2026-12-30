@@ -238,6 +238,7 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
     >
       <DataTable
         caption={t("apps.caption")}
+        pageSize={25}
         columns={columns}
         rows={rows}
         getRowId={(row) => row.id}

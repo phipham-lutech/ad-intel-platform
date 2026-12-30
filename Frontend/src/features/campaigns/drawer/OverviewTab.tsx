@@ -10,6 +10,7 @@ import { DeliveryStrip } from "./DeliveryStrip";
 import { EvaluationStrip } from "./EvaluationStrip";
 import { PrimaryKpis } from "./PrimaryKpis";
 import { RevenueMix } from "./RevenueMix";
+import { UncountedRevenueNote } from "./UncountedRevenueNote";
 
 import type { Schemas } from "../../../api/client";
 import type { ApiError } from "../../../app/api";
@@ -57,7 +58,12 @@ export function NoDelivery() {
   );
 }
 
-function DailyBlocks({ daily }: { daily: UseQueryResult<DailyReport, ApiError> }) {
+interface DailyBlocksProps {
+  daily: UseQueryResult<DailyReport, ApiError>;
+  appId: string | null | undefined;
+}
+
+function DailyBlocks({ daily, appId }: DailyBlocksProps) {
   const { t } = useTranslation("campaigns");
   const report = daily.data;
   if (report === undefined) {
@@ -75,6 +81,7 @@ function DailyBlocks({ daily }: { daily: UseQueryResult<DailyReport, ApiError> }
   return (
     <>
       <div className="flex flex-col gap-3">
+        <UncountedRevenueNote appId={appId} />
         <PrimaryKpis figures={report.totals} days={report.days.length} />
         <DeliveryStrip figures={report.totals} />
       </div>
@@ -102,7 +109,7 @@ export function OverviewTab({ campaign, daily, countries, onShowAllCountries }: 
   }
   return (
     <div className="flex flex-col gap-7">
-      <DailyBlocks daily={daily} />
+      <DailyBlocks daily={daily} appId={campaign.data?.app_id} />
       <CountryTopPanel query={countries} onShowAll={onShowAllCountries} />
       {evaluation}
     </div>

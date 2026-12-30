@@ -1,5 +1,5 @@
 import { Info, LayoutGrid, Rows3 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useApps } from "../../app/api";
@@ -13,6 +13,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { PaginationBar } from "../../components/PaginationBar";
 import { useToast } from "../../components/Toast";
 import { Tooltip } from "../../components/Tooltip";
+import { useListTop } from "../../components/useListTop";
 
 import { useCreatives, useMergeCreatives } from "./api";
 import { valueSuggestionsFor } from "./attributes";
@@ -104,6 +105,7 @@ export function CreativesPage() {
     cursor: pages.cursor,
     limit: pageSize,
   });
+  const gridTop = useRef<HTMLDivElement>(null);
   const merge = useMergeCreatives();
   const summaryMeta = useSummaryMeta(filters);
   const columns = useCreativeColumns(showHookRate);
@@ -156,11 +158,13 @@ export function CreativesPage() {
     );
   };
 
-  const emptyState = <EmptyState title={t("list.empty")} description={t("list.emptyHint")} />;
   const pagination = {
     ...pages.paginate(data, pageSize),
     pageSize: pageSizeControl(pageSize, list.setPageSize),
   };
+  useListTop(gridTop, pagination.from);
+
+  const emptyState = <EmptyState title={t("list.empty")} description={t("list.emptyHint")} />;
 
   let body;
   if (view === "table" || status !== "ready") {
@@ -190,7 +194,7 @@ export function CreativesPage() {
     body = emptyState;
   } else {
     body = (
-      <div>
+      <div ref={gridTop} className="scroll-mt-[var(--sticky-top)]">
         <CreativeGrid
           rows={rows}
           selectedIds={new Set(selected.keys())}

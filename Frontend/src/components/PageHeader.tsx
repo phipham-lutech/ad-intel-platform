@@ -17,10 +17,27 @@ const META_ITEM = cn(
   "before:absolute before:top-1/2 before:left-0 before:h-3 before:w-px before:-translate-y-1/2 before:bg-border-strong",
 );
 
+// The header grows with its meta line, and whatever sticks under it needs its real height.
+const publishHeight = (header: HTMLDivElement | null): (() => void) | undefined => {
+  const main = header?.closest("main");
+  if (!header || !main) return undefined;
+  const publish = () => {
+    main.style.setProperty("--page-header-height", `${String(header.offsetHeight)}px`);
+  };
+  publish();
+  const observer = new ResizeObserver(publish);
+  observer.observe(header);
+  return () => {
+    observer.disconnect();
+    main.style.removeProperty("--page-header-height");
+  };
+};
+
 export function PageHeader({ title, meta = [], breadcrumb, actions, className }: PageHeaderProps) {
   const items = meta.filter((item) => item !== null && item !== undefined && item !== false);
   return (
     <div
+      ref={publishHeight}
       className={cn(
         "-mx-4 flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface px-4 py-3",
         "lg:sticky lg:top-0 lg:z-20 lg:-mx-7 lg:min-h-[var(--header-height)] lg:px-7",

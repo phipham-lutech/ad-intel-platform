@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { useUrlFilters } from "../../app/urlFilters";
+import { Button } from "../../components/Button";
 import { DEFAULT_FILTERS, PLATFORM_VALUES } from "../../components/filters";
 import { formatClock } from "../../components/format";
 import { PageHeader } from "../../components/PageHeader";
@@ -37,6 +39,9 @@ import type { UseQueryResult } from "@tanstack/react-query";
 
 const ALERTS_ID = "data-health-alerts";
 
+const SECTIONS = ["issues", "heatmap", "freshness", "keys", "alerts"] as const;
+type Section = (typeof SECTIONS)[number];
+
 type PanelStatus = "ready" | "loading" | "error";
 
 const statusOf = (...queries: UseQueryResult[]): PanelStatus => {
@@ -61,6 +66,23 @@ export function DataHealthPage() {
   const { filters, setFilters } = useUrlFilters();
   const { platform } = filters;
   const [activeKind, setActiveKind] = useState<AlertKind | null>(null);
+  const [openSections, setOpenSections] = useState<ReadonlySet<Section>>(new Set<Section>(["issues"]));
+
+  const setSection = (section: Section, open: boolean): void => {
+    setOpenSections((current) => {
+      const next = new Set(current);
+      if (open) next.add(section);
+      else next.delete(section);
+      return next;
+    });
+  };
+  const accordion = (section: Section) => ({
+    open: openSections.has(section),
+    onOpenChange: (open: boolean) => {
+      setSection(section, open);
+    },
+  });
+  const allOpen = openSections.size === SECTIONS.length;
 
   const summary = useHealthSummary(platform);
   const gaps = useGaps(platform);
@@ -122,10 +144,18 @@ export function DataHealthPage() {
     void Promise.all([gaps.refetch(), holds.refetch(), accounts.refetch(), freshness.refetch()]);
   };
 
-  // The alerts sit below the heatmap, so picking a signal also brings its rows into view.
+  // The alerts are the last section, so picking a signal also brings its rows into view.
   const showAlertsOf = (kind: AlertKind | null): void => {
-    setActiveKind(kind);
-    if (kind !== null) document.getElementById(ALERTS_ID)?.scrollIntoView({ block: "start" });
+    if (kind === null) {
+      setActiveKind(null);
+      return;
+    }
+    // The section must be open on the page before it can be scrolled to.
+    flushSync(() => {
+      setActiveKind(kind);
+      setSection("alerts", true);
+    });
+    document.getElementById(ALERTS_ID)?.scrollIntoView({ block: "start" });
   };
 
   return (
@@ -151,50 +181,70 @@ export function DataHealthPage() {
         {platform === DEFAULT_FILTERS.platform ? null : (
           <p className="text-label font-normal text-foreground-muted">{t("globalNote")}</p>
         )}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="ml-auto"
+          onClick={() => {
+            setOpenSections(new Set(allOpen ? [] : SECTIONS));
+          }}
+        >
+          {allOpen ? t("section.closeAll") : t("section.openAll")}
+        </Button>
       </div>
-      <HealthIssues
-        counts={summary.data?.counts ?? null}
-        loading={summaryStatus === "loading"}
-        failed={summaryStatus === "error"}
-        errorCode={errorCodeOf(summary)}
-        onRetry={refetchLists}
-        activeKind={activeKind}
-        onSelectKind={showAlertsOf}
-        reconciliation={
-          reconciliation.data === undefined
-            ? undefined
-            : {
-                lastRunAt: reconciliation.data.last_run_at,
-                lastFailedAt: reconciliation.data.last_failed_at,
-                lastError: reconciliation.data.last_error,
-                suspectHours: reconciliation.data.suspect_hours,
-              }
-        }
-      />
-      <WatermarkHeatmap
-        heatmap={heatmap}
-        status={heatmapStatus}
-        onRetry={refetchHeatmap}
-        waitsOf={(accountIds) =>
-          rateLimitWaits(
-            (freshnessList ?? []).filter((item) => accountIds.has(item.ad_account_id)),
-            updatedAt,
-          )
-        }
-      />
-      <FreshnessPanel rows={freshnessRows} status={heatmapStatus} onRetry={refetchHeatmap} />
-      <KeyUsagePanel platform={platform} />
-      <AlertsPanel
-        id={ALERTS_ID}
-        rows={alertRows}
-        counts={counts}
-        truncated={[gaps, holds, alerts].some((query) => query.data?.truncated === true)}
-        status={listsStatus}
-        errorCode={listsError}
-        onRetry={refetchLists}
-        activeKind={activeKind}
-        onSelectKind={setActiveKind}
-      />
+      <div>
+        <HealthIssues
+          {...accordion("issues")}
+          counts={summary.data?.counts ?? null}
+          loading={summaryStatus === "loading"}
+          failed={summaryStatus === "error"}
+          errorCode={errorCodeOf(summary)}
+          onRetry={refetchLists}
+          activeKind={activeKind}
+          onSelectKind={showAlertsOf}
+          reconciliation={
+            reconciliation.data === undefined
+              ? undefined
+              : {
+                  lastRunAt: reconciliation.data.last_run_at,
+                  lastFailedAt: reconciliation.data.last_failed_at,
+                  lastError: reconciliation.data.last_error,
+                  suspectHours: reconciliation.data.suspect_hours,
+                }
+          }
+        />
+        <WatermarkHeatmap
+          {...accordion("heatmap")}
+          heatmap={heatmap}
+          status={heatmapStatus}
+          onRetry={refetchHeatmap}
+          waitsOf={(accountIds) =>
+            rateLimitWaits(
+              (freshnessList ?? []).filter((item) => accountIds.has(item.ad_account_id)),
+              updatedAt,
+            )
+          }
+        />
+        <FreshnessPanel
+          rows={freshnessRows}
+          status={heatmapStatus}
+          onRetry={refetchHeatmap}
+          {...accordion("freshness")}
+        />
+        <KeyUsagePanel platform={platform} {...accordion("keys")} />
+        <AlertsPanel
+          {...accordion("alerts")}
+          id={ALERTS_ID}
+          rows={alertRows}
+          counts={counts}
+          truncated={[gaps, holds, alerts].some((query) => query.data?.truncated === true)}
+          status={listsStatus}
+          errorCode={listsError}
+          onRetry={refetchLists}
+          activeKind={activeKind}
+          onSelectKind={setActiveKind}
+        />
+      </div>
     </div>
   );
 }
