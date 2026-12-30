@@ -243,6 +243,55 @@ describe("settings apps and mapping", () => {
     expect(await within(table).findByText("Tile Match")).toBeInTheDocument();
   });
 
+  it("finds missing Adjust tokens on demand, shows how, and lets an admin choose among the unclear ones", async () => {
+    const user = userEvent.setup();
+    await mountSettings("/settings/apps");
+    expect(await screen.findByText("3 App chưa mapping")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Tự tìm token" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Kết quả tự tìm Adjust app token" });
+    expect(within(dialog).getByText("Đã khớp 1 App, còn 2 App chưa khớp.")).toBeInTheDocument();
+    const matched = within(dialog).getByRole("region", { name: "Đã khớp và lưu (1)" });
+    expect(within(matched).getByText("22 Campaign, 8,599 install")).toBeInTheDocument();
+    expect(within(dialog).getByRole("region", { name: "Không tìm thấy (1)" })).toBeInTheDocument();
+
+    const choose = within(dialog).getByRole("region", { name: "Cần bạn chọn (1)" });
+    await user.click(within(choose).getByRole("button", { name: /^Dùng token choice000002 cho / }));
+    expect(await within(choose).findByText("Đã lưu")).toBeInTheDocument();
+    expect(within(choose).getByRole("button", { name: /^Dùng token choice000001 cho / })).toBeDisabled();
+
+    await user.click(within(dialog).getAllByRole("button", { name: "Đóng" }).at(-1) as HTMLElement);
+    expect(await screen.findByText("1 App chưa mapping")).toBeInTheDocument();
+  });
+
+  it("says when a chosen token already belongs to another App", async () => {
+    const user = userEvent.setup();
+    harness.server.use(
+      http.put("*/api/v1/adjust-mappings/:id", () =>
+        HttpResponse.json({ code: "ADJUST_TOKEN_IN_USE", params: {} }, { status: 409 }),
+      ),
+    );
+    await mountSettings("/settings/apps");
+    await user.click(await screen.findByRole("button", { name: "Tự tìm token" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: /^Dùng token choice000001 cho / }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Token này đang được một App khác dùng.");
+    expect(within(dialog).getByRole("button", { name: /^Dùng token choice000002 cho / })).toBeEnabled();
+  });
+
+  it("explains why the search could not run", async () => {
+    const user = userEvent.setup();
+    harness.server.use(
+      http.post("*/api/v1/adjust-mappings/sync", () =>
+        HttpResponse.json({ code: "ADJUST_CREDENTIAL_MISSING", params: {} }, { status: 409 }),
+      ),
+    );
+    await mountSettings("/settings/apps");
+    await user.click(await screen.findByRole("button", { name: "Tự tìm token" }));
+    expect(await screen.findByText(/Chưa có credential Adjust nào đang bật/)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("sets the Adjust app token of an App + OS and rejects invalid tokens", async () => {
     const user = userEvent.setup();
     await mountSettings("/settings/apps");

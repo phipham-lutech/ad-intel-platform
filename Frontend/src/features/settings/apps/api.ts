@@ -63,6 +63,17 @@ export const useSaveAdjustToken = (): UseMutationResult<
   });
 };
 
+export const useSyncAdjustTokens = (): UseMutationResult<Schemas["AdjustTokenSync"], ApiError> => {
+  const queryClient = useQueryClient();
+  return useMutation<Schemas["AdjustTokenSync"], ApiError>({
+    mutationFn: async () => unwrap(await getApi().POST("/adjust-mappings/sync")),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ADJUST_KEY });
+      await queryClient.invalidateQueries({ queryKey: APPS_KEY });
+    },
+  });
+};
+
 type UnmappedPage = Schemas["UnmappedCampaignPage"];
 
 export const useUnmappedCampaigns = (): UseInfiniteQueryResult<InfiniteData<UnmappedPage>, ApiError> =>

@@ -86,6 +86,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/adjust-mappings/sync": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    // Find the Adjust app token of every App without one, by Store ID and by Campaign ID
+    post: operations["syncAdjustMappings"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/ai-purpose-settings": {
     parameters: {
       query?: never;
@@ -1396,8 +1413,60 @@ export interface components {
     AdjustMappingList: {
       items: components["schemas"]["AdjustMapping"][];
     };
+    AdjustTokenCandidate: {
+      // @example Bubble Shooter
+      adjust_app_name: string;
+      // @example a1b2c3d4e5f6
+      adjust_app_token: string;
+      // @description Campaigns of the App this Adjust app counted installs for in the last 365 days
+      // @example 22
+      campaign_count: number;
+      // @description Installs of those Campaigns
+      // @example 8599
+      install_count: number;
+      // @description Adjust lists this app under the Store ID and OS of the App
+      same_store_id: boolean;
+    };
+    AdjustTokenMatch: {
+      // @example Bubble Shooter
+      adjust_app_name: string;
+      // @example a1b2c3d4e5f6
+      adjust_app_token: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      app_id: string;
+      // @example Bubble Shooter
+      app_name: string;
+      // @description Campaigns of the App this Adjust app counted installs for in the last 365 days
+      // @example 22
+      campaign_count: number;
+      // @description Installs of those Campaigns
+      // @example 8599
+      install_count: number;
+      // @example android
+      os: components["schemas"]["Os"];
+      // @description Adjust lists this app under the Store ID and OS of the App
+      same_store_id: boolean;
+    };
     // @enum {string}
     AdjustTokenSource: "auto" | "manual";
+    AdjustTokenSync: {
+      matched: components["schemas"]["AdjustTokenMatch"][];
+      unmatched: components["schemas"]["AdjustUnmatchedApp"][];
+    };
+    AdjustUnmatchedApp: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      app_id: string;
+      // @example Bubble Shooter
+      app_name: string;
+      candidates: components["schemas"]["AdjustTokenCandidate"][];
+      // @example android
+      os: components["schemas"]["Os"];
+      // @description Store ID: the Google Play package on Android, the App Store number on iOS
+      // @example com.lutech.bubbleshooter
+      store_id: string;
+    };
     // @description Explain an Evaluation, draft Insights or label Creatives
     // @enum {string}
     AiPurpose: "EVALUATION_EXPLAIN" | "INSIGHT_DRAFT" | "CREATIVE_ATTRIBUTES";
@@ -3881,6 +3950,72 @@ export interface operations {
           //       "adjust_token_source": "auto"
           //     }
           "application/json": components["schemas"]["AdjustMapping"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  syncAdjustMappings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "matched": [
+          //         {
+          //           "adjust_app_token": "a1b2c3d4e5f6",
+          //           "adjust_app_name": "Bubble Shooter",
+          //           "same_store_id": false,
+          //           "campaign_count": 22,
+          //           "install_count": 8599,
+          //           "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "app_name": "Bubble Shooter",
+          //           "os": "android"
+          //         }
+          //       ],
+          //       "unmatched": [
+          //         {
+          //           "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "app_name": "Bubble Shooter",
+          //           "store_id": "com.lutech.bubbleshooter",
+          //           "os": "android",
+          //           "candidates": [
+          //             {
+          //               "adjust_app_token": "a1b2c3d4e5f6",
+          //               "adjust_app_name": "Bubble Shooter",
+          //               "same_store_id": false,
+          //               "campaign_count": 22,
+          //               "install_count": 8599
+          //             }
+          //           ]
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["AdjustTokenSync"];
         };
       };
       // @description Error: { code, params }
