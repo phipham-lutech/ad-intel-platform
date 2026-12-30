@@ -1664,6 +1664,34 @@
       "next_cursor": null
     }
   },
+  {
+    "method": "get",
+    "path": "/data-health/keys",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "type": "platform",
+          "provider": "meta",
+          "label": "Meta system user",
+          "status": "active",
+          "last_error_code": null,
+          "cooldown_until": null,
+          "counted_from": "2026-12-12",
+          "requests_today": 1240,
+          "requests_yesterday": 1812,
+          "requests_last_7_days": 12480
+        }
+      ]
+    }
+  },
+  {
+    "method": "get",
+    "path": "/data-health/keys/{id}/requests",
+    "status": 200,
+    "body": { "counted_from": "2026-12-12", "days": [{ "date": "2026-12-12", "requests": 1240 }] }
+  },
   { "method": "post", "path": "/data-health/reconcile", "status": 202, "body": { "status": "queued" } },
   {
     "method": "get",

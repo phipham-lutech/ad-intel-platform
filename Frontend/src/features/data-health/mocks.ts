@@ -1,5 +1,7 @@
 import { http, HttpResponse } from "msw";
 
+import { createKeyUsageHandlers } from "./key-usage-mocks";
+
 import type { Schemas } from "../../api/client";
 import type { HttpHandler } from "msw";
 
@@ -182,6 +184,7 @@ const matches = (value: string, wanted: string | null): boolean =>
   wanted === null || wanted === "all" || value === wanted;
 
 export const createDataHealthHandlers = (root: string): HttpHandler[] => [
+  ...createKeyUsageHandlers(root),
   // Only answers the tracked-account query of this screen; other /ad-accounts calls fall through to the shared mocks.
   http.get(`${root}/ad-accounts`, ({ request }) => {
     const params = new URL(request.url).searchParams;

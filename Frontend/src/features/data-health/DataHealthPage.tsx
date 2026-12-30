@@ -19,6 +19,7 @@ import {
 } from "./api";
 import { FreshnessPanel } from "./FreshnessPanel";
 import { HealthIssues } from "./HealthIssues";
+import { KeyUsagePanel } from "./KeyUsagePanel";
 import {
   awaitedFreshness,
   buildAlertRows,
@@ -182,6 +183,7 @@ export function DataHealthPage() {
         }
       />
       <FreshnessPanel rows={freshnessRows} status={heatmapStatus} onRetry={refetchHeatmap} />
+      <KeyUsagePanel platform={platform} />
       <AlertsPanel
         id={ALERTS_ID}
         rows={alertRows}

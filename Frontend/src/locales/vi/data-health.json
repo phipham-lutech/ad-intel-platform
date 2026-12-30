@@ -159,6 +159,52 @@
     "clearTitle": "Không có Ad Account nào trễ hay còn gap",
     "clearDescription": "Mọi Ad Account đang theo dõi đã đồng bộ đúng hạn và đủ dữ liệu 7 ngày gần nhất"
   },
+  "keys": {
+    "title": "Key API và số request",
+    "caption": "Trạng thái và số request gần đây của từng key",
+    "note": "Mỗi lần gọi API bằng key tính là một request, kể cả lần thử lại. Ngày tính theo UTC+7. Bấm vào một key để xem lịch sử theo ngày.",
+    "open": "Xem lịch sử request của {{name}}",
+    "columns": {
+      "name": "Key",
+      "status": "Trạng thái",
+      "today": "Hôm nay",
+      "yesterday": "Hôm qua",
+      "week": "7 ngày"
+    },
+    "type": {
+      "platform": "Credential nền tảng",
+      "ai": "Key AI"
+    },
+    "status": {
+      "active": "Đang hoạt động",
+      "error": "Lỗi",
+      "disabled": "Đã tắt",
+      "cooling": "Đang nghỉ",
+      "inactive": "Đã tắt"
+    },
+    "errorCode": "Mã lỗi {{code}}",
+    "coolingUntil": "đến {{time}}",
+    "since": "từ {{date}}",
+    "notCounted": "Chưa ghi nhận số request",
+    "emptyTitle": "Chưa có key nào",
+    "emptyPlatform": "Chưa có key nào của Ad Platform này",
+    "emptyDescription": "Thêm credential hoặc key AI ở Cài đặt → Kết nối",
+    "history": {
+      "title": "Request theo ngày",
+      "range": "Khoảng thời gian",
+      "rangeDays": "{{count}} ngày gần nhất",
+      "total": "Tổng",
+      "busiest": "Cao nhất",
+      "busiestValue": "{{requests}} ({{date}})",
+      "countedFrom": "Đếm từ",
+      "date": "Ngày",
+      "requests": "Request",
+      "chart": "Số request theo ngày của {{name}}",
+      "caption": "Bảng số request theo ngày của {{name}}",
+      "emptyTitle": "Chưa có số request",
+      "emptyDescription": "Số request được đếm từ khi key chạy lần đầu trên phiên bản này"
+    }
+  },
   "updated": "Tải lúc {{time}}",
   "heatmapWindow": "Heatmap 48 giờ · UTC+7",
   "globalNote": "Orphan Campaign, Unmapped Campaign, FX provisional và Enrichment không lọc theo Ad Platform",
