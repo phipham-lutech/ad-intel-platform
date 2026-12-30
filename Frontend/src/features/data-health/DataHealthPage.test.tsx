@@ -614,7 +614,8 @@ describe("sync of picked hours", () => {
   });
 
   it("reads the lists again on its own until the sent hours are ok", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // The last sync is 45 minutes old, so at minute 45 the newest hour turns ok by itself and the count changes.
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date("2026-12-30T09:30:00+07:00") });
     try {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       await mount();
