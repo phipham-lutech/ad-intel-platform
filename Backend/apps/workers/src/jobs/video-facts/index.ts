@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 import { SqlLlmStore } from "@adintel/llm-gateway";
-import { GraphApiClient } from "@adintel/platform-clients";
+import { GraphApiClient, type FetchLike } from "@adintel/platform-clients";
 
 import { loadVideoFactsConfig } from "./config";
 import { createVideoFactsGateway } from "./llm";
@@ -41,9 +41,9 @@ export interface VideoFactsIdle {
 
 // The real Meta, ffmpeg and disk behind the tick. The original video never lands on disk: ffmpeg reads Meta's URL and
 // writes only the proxy, which the tick deletes in a finally and the sweep removes if the process died first.
-export function liveVideoFactsMedia(logger: VideoFactsLogger): VideoFactsMedia {
+export function liveVideoFactsMedia(logger: VideoFactsLogger, metaFetch?: FetchLike): VideoFactsMedia {
   const dir = videoFactsTempDir();
-  const graph = new GraphApiClient({ logger });
+  const graph = new GraphApiClient({ logger, ...(metaFetch === undefined ? {} : { fetch: metaFetch }) });
   return {
     resolveSource: (credential, videoId) => resolveMetaVideoSource({ graph, credential }, videoId),
     makeProxy: (sourceUrl) => makeProxy(sourceUrl, { dir, timeoutMs: PROXY_TIMEOUT_MS }),
@@ -61,6 +61,7 @@ export function liveVideoFactsTick(
   source: Record<string, string | undefined>,
   decrypt: (stored: string) => string,
   logger: VideoFactsLogger,
+  metaFetch?: FetchLike,
 ): () => Promise<VideoFactsOutcome> {
   const gateway = createVideoFactsGateway(
     new SqlLlmStore(pool),
@@ -73,7 +74,7 @@ export function liveVideoFactsTick(
     store: new PgVideoFactsStore(pool),
     gateway,
     credentials: new SqlCredentialSource(pool, decrypt),
-    media: liveVideoFactsMedia(logger),
+    media: liveVideoFactsMedia(logger, metaFetch),
     config: loadVideoFactsConfig(source),
     warn: (message: string) => {
       logger.warn(message);

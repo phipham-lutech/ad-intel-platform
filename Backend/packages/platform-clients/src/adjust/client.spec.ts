@@ -255,3 +255,23 @@ describe("AdjustClient.fetchSkan", () => {
     ]);
   });
 });
+
+describe("AdjustClient.fetchCampaignInstalls", () => {
+  it("asks for one row per app and Campaign over the range and leaves out installs without a Campaign", async () => {
+    const fetchMock = respond(() =>
+      json({
+        rows: [
+          { app_token: "tok1", campaign_id_network: "c1", installs: "3" },
+          { app_token: "tok1", campaign_id_network: "", installs: "9" },
+        ],
+      }),
+    );
+    const rows = await new AdjustClient({ fetch: fetchMock }).fetchCampaignInstalls(TOKEN, QUERY);
+    const { url } = firstCall(fetchMock);
+    expect(url.searchParams.get("dimensions")).toBe("app_token,campaign_id_network");
+    expect(url.searchParams.get("metrics")).toBe("installs");
+    expect(url.searchParams.get("app_token__in")).toBe("tok1,tok2");
+    expect(url.searchParams.get("date_period")).toBe("2026-12-01:2026-12-07");
+    expect(rows).toEqual([{ app_token: "tok1", campaign_id_network: "c1", installs: "3" }]);
+  });
+});

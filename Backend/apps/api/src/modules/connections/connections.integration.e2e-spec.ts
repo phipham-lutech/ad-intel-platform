@@ -266,6 +266,39 @@ suite("connections against real Postgres and Redis", () => {
     expect(saved).toMatchObject({ adjust_app_token: `${TAG}hand`, adjust_token_source: "manual" });
   });
 
+  it("matches the Apps without an Adjust token and never replaces a token saved meanwhile", async () => {
+    const [free, taken, clash] = [await addApp("Free"), await addApp("Taken"), await addApp("Clash")];
+    const campaign = await addCampaign(free, "platform");
+    const unmapped = await addCampaign(null, "platform");
+    const externalIds = await pool.query<{ external_id: string }>(
+      "SELECT external_id FROM campaigns WHERE id = ANY($1::uuid[]) ORDER BY app_id NULLS LAST",
+      [[campaign, unmapped]],
+    );
+    const ids = externalIds.rows.map((row) => row.external_id);
+    expect(await mappings().appsOfCampaigns([...ids, `${TAG}none`])).toEqual(new Map([[ids[0], free]]));
+
+    await pool.query("INSERT INTO adjust_app_map (app_id, adjust_app_token) VALUES ($1, $2)", [taken, `${TAG}hand`]);
+    const missing = (await mappings().listAppsWithoutAdjustToken()).map((app) => app.appId);
+    expect(missing).toEqual(expect.arrayContaining([free, clash]));
+    expect(missing).not.toContain(taken);
+    expect((await mappings().heldAdjustTokens()).has(`${TAG}hand`)).toBe(true);
+
+    const saved = await mappings().saveMatchedAdjustTokens([
+      { appId: free, appToken: `${TAG}free` },
+      { appId: taken, appToken: `${TAG}other` },
+      { appId: clash, appToken: `${TAG}hand` },
+    ]);
+    expect(saved).toEqual([free]);
+    const rows = await pool.query(
+      "SELECT app_id, adjust_app_token, source FROM adjust_app_map WHERE app_id = ANY($1::uuid[]) ORDER BY source",
+      [[free, taken, clash]],
+    );
+    expect(rows.rows).toEqual([
+      { app_id: free, adjust_app_token: `${TAG}free`, source: "auto" },
+      { app_id: taken, adjust_app_token: `${TAG}hand`, source: "manual" },
+    ]);
+  });
+
   it("assigns an App by hand, publishes mapping.changed to the events stream and resolves the alert", async () => {
     const app = await addApp("Puzzle");
     const campaign = await addCampaign(null, "platform");
@@ -334,6 +367,38 @@ suite("connections against real Postgres and Redis", () => {
     );
     expect(alerts.rows).toEqual([
       { ref: { campaign_id: campaign, manual_app_id: manual, platform_app_id: platform }, status: "open" },
+    ]);
+  });
+
+  it("lists tracked Ad Accounts first, then by platform status, then by the latest Spend", async () => {
+    const add = (name: string, isTracked: boolean, status: string, spendAt: string | null): Promise<unknown> =>
+      pool.query(
+        "INSERT INTO ad_accounts (platform_code, external_id, name, currency, timezone, is_tracked, platform_status," +
+          " last_seen_spend_at) VALUES ('meta', $1, $1, 'USD', 'UTC', $2, $3, $4)",
+        [`${TAG}${name}`, isTracked, status, spendAt],
+      );
+    await add("off-inactive", false, "inactive", "2026-12-03T00:00:00Z");
+    await add("off-unknown", false, "unknown", null);
+    await add("off-active", false, "active", null);
+    await add("off-active-spend", false, "active", "2026-12-01T00:00:00Z");
+    await add("on-inactive", true, "inactive", "2026-12-03T00:00:00Z");
+    await add("on-active", true, "active", null);
+
+    const rows = await new PgAdAccountRepository(pool).list({
+      platform: undefined,
+      isTracked: undefined,
+      search: TAG,
+      offset: 0,
+      limit: 50,
+    });
+
+    expect(rows.map((row) => row.name.slice(TAG.length))).toEqual([
+      "on-active",
+      "on-inactive",
+      "off-active-spend",
+      "off-active",
+      "off-unknown",
+      "off-inactive",
     ]);
   });
 });

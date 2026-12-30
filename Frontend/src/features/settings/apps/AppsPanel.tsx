@@ -1,4 +1,4 @@
-import { CircleDollarSign, Pencil, Plus } from "lucide-react";
+import { CircleDollarSign, Pencil, Plus, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -7,10 +7,12 @@ import { cn } from "../../../components/cn";
 import { DataTable } from "../../../components/DataTable";
 import { EmptyState } from "../../../components/EmptyState";
 import { Panel } from "../../../components/Panel";
-import { StatusPill, tableStatus } from "../connections/form-kit";
+import { useToast } from "../../../components/Toast";
+import { errorCode, errorMessage, StatusPill, tableStatus } from "../connections/form-kit";
 
+import { AdjustSyncDialog } from "./AdjustSyncDialog";
 import { AdjustTokenDialog } from "./AdjustTokenDialog";
-import { useAdjustMappings, useAllApps } from "./api";
+import { useAdjustMappings, useAllApps, useSyncAdjustTokens } from "./api";
 import { AppDrawer } from "./AppDrawer";
 import { RevenueDrawer } from "./RevenueDrawer";
 
@@ -25,13 +27,16 @@ interface AdjustToken {
 type Overlay =
   | { kind: "app"; app: Schemas["App"] | null }
   | { kind: "token"; app: Schemas["App"] }
-  | { kind: "revenue"; app: Schemas["App"] };
+  | { kind: "revenue"; app: Schemas["App"] }
+  | { kind: "sync"; result: Schemas["AdjustTokenSync"] };
 
 export function AppsPanel({ canManage }: { canManage: boolean }) {
   const { t } = useTranslation("settingsApps");
   const { t: tc } = useTranslation("settingsCommon");
   const apps = useAllApps();
   const mappings = useAdjustMappings();
+  const sync = useSyncAdjustTokens();
+  const { toast } = useToast();
   const [overlay, setOverlay] = useState<Overlay | null>(null);
 
   const tokenOf = useMemo(() => {
@@ -43,6 +48,14 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
         : { token: mapping.adjust_app_token, source: mapping.adjust_token_source };
     };
   }, [mappings.data]);
+
+  // Apps without an Adjust app token first; each group keeps the API's name order.
+  const { rows, unmappedCount } = useMemo(() => {
+    const all = apps.data ?? [];
+    const unmapped = all.filter((app) => tokenOf(app).token === null);
+    const mapped = all.filter((app) => tokenOf(app).token !== null);
+    return { rows: [...unmapped, ...mapped], unmappedCount: unmapped.length };
+  }, [apps.data, tokenOf]);
 
   const columns = useMemo<DataTableColumn<Schemas["App"]>[]>(
     () => [
@@ -183,23 +196,50 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
     setOverlay({ kind: "app", app: null });
   };
 
+  const syncTokens = (): void => {
+    sync.mutate(undefined, {
+      onSuccess: (result) => {
+        setOverlay({ kind: "sync", result });
+      },
+      onError: (error) => {
+        const message = t(`sync.errors.${errorCode(error) ?? ""}`, { defaultValue: errorMessage(t, error) });
+        toast({ message, kind: "error" });
+      },
+    });
+  };
+
   return (
     <Panel
       title={t("apps.title")}
       headingLevel={3}
+      badge={
+        unmappedCount === 0 ? null : (
+          <span title={t("apps.noTokenHint")}>
+            <StatusPill tone="warning">{t("apps.unmappedCount", { count: unmappedCount })}</StatusPill>
+          </span>
+        )
+      }
       actions={
         canManage ? (
-          <Button onClick={addApp}>
-            <Plus aria-hidden="true" className="size-4" />
-            {t("apps.add")}
-          </Button>
+          <>
+            {unmappedCount > 0 ? (
+              <Button variant="secondary" loading={sync.isPending} title={t("sync.actionHint")} onClick={syncTokens}>
+                {sync.isPending ? null : <RefreshCw aria-hidden="true" className="size-4" />}
+                {t("sync.action")}
+              </Button>
+            ) : null}
+            <Button onClick={addApp}>
+              <Plus aria-hidden="true" className="size-4" />
+              {t("apps.add")}
+            </Button>
+          </>
         ) : null
       }
     >
       <DataTable
         caption={t("apps.caption")}
         columns={columns}
-        rows={apps.data ?? []}
+        rows={rows}
         getRowId={(row) => row.id}
         rowLabel={(row) => row.name}
         status={tableStatus(apps)}
@@ -231,6 +271,14 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
         <RevenueDrawer
           key={overlay.app.id}
           app={overlay.app}
+          onClose={() => {
+            setOverlay(null);
+          }}
+        />
+      ) : null}
+      {overlay?.kind === "sync" ? (
+        <AdjustSyncDialog
+          result={overlay.result}
           onClose={() => {
             setOverlay(null);
           }}

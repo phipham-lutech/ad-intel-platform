@@ -7,7 +7,7 @@ import type { AlertKind } from "./model";
 
 // Looks like the small secondary Button; it goes to another page, so it stays a link.
 const LINK_CLASS =
-  "inline-flex h-8 shrink-0 items-center rounded-control border border-border-strong bg-surface px-3 text-table " +
+  "inline-flex h-8 shrink-0 items-center justify-center rounded-control border border-border-strong bg-surface px-3 text-table " +
   "font-semibold whitespace-nowrap text-foreground hover:border-border-hover";
 
 export function KindActionLink({ kind }: { kind: AlertKind }) {

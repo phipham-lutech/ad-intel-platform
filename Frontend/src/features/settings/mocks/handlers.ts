@@ -34,6 +34,7 @@ function matchesSearch(row: Schemas["AdAccount"], q: string | null): boolean {
       .includes(compact === "" ? needle : compact)
   );
 }
+const STATUS_ORDER: readonly Schemas["AdAccount"]["platform_status"][] = ["active", "unknown", "inactive"];
 const STEP_UP_MS = 10 * 60_000;
 const MAX_DELAY_MS = 3000;
 const SECRET_REJECTED = "invalid";
@@ -388,12 +389,18 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
       const url = new URL(request.url);
       const platform = url.searchParams.get("platform");
       const tracked = url.searchParams.get("is_tracked");
-      const items = adAccounts.filter(
-        (row) =>
-          (platform === null || row.platform === platform) &&
-          (tracked === null || String(row.is_tracked) === tracked) &&
-          matchesSearch(row, url.searchParams.get("q")),
-      );
+      const items = adAccounts
+        .filter(
+          (row) =>
+            (platform === null || row.platform === platform) &&
+            (tracked === null || String(row.is_tracked) === tracked) &&
+            matchesSearch(row, url.searchParams.get("q")),
+        )
+        .sort(
+          (a, b) =>
+            Number(b.is_tracked) - Number(a.is_tracked) ||
+            STATUS_ORDER.indexOf(a.platform_status) - STATUS_ORDER.indexOf(b.platform_status),
+        );
       return HttpResponse.json({ items, next_cursor: null, total: items.length });
     }),
     http.post(`${ROOT}/ad-accounts/tracking`, async ({ request }) => {
@@ -493,6 +500,59 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
         })),
       }),
     ),
+    http.post(`${ROOT}/adjust-mappings/sync`, async ({ request }) => {
+      const forced = await controls(request);
+      if (forced) return forced;
+      // One App of each outcome: matched, left to choose, not found.
+      const [first, second, ...rest] = apps.filter((app) => app.adjust_app_token === null);
+      const evidence = { same_store_id: false, campaign_count: 22, install_count: 8599 };
+      const unmatched = (app: Schemas["App"]) => ({
+        app_id: app.id,
+        app_name: app.name,
+        store_id: app.store_id,
+        os: app.os,
+        candidates: [] as Schemas["AdjustTokenCandidate"][],
+      });
+      if (first !== undefined) {
+        apps[apps.indexOf(first)] = { ...first, adjust_app_token: "synctoken001", adjust_token_source: "auto" };
+      }
+      const result: Schemas["AdjustTokenSync"] = {
+        matched:
+          first === undefined
+            ? []
+            : [
+                {
+                  app_id: first.id,
+                  app_name: first.name,
+                  os: first.os,
+                  adjust_app_token: "synctoken001",
+                  adjust_app_name: `${first.name} Adjust`,
+                  ...evidence,
+                },
+              ],
+        unmatched: [
+          ...(second === undefined
+            ? []
+            : [
+                {
+                  ...unmatched(second),
+                  candidates: [
+                    { adjust_app_token: "choice000001", adjust_app_name: "Choice A", ...evidence, campaign_count: 1 },
+                    {
+                      adjust_app_token: "choice000002",
+                      adjust_app_name: "Choice B",
+                      same_store_id: true,
+                      campaign_count: 0,
+                      install_count: 0,
+                    },
+                  ],
+                },
+              ]),
+          ...rest.map(unmatched),
+        ],
+      };
+      return HttpResponse.json(result);
+    }),
     http.put(`${ROOT}/adjust-mappings/:app_id`, async ({ request, params }) => {
       const body = (await request.json()) as Schemas["AdjustMappingInput"];
       const index = apps.findIndex((row) => row.id === params["app_id"]);

@@ -8,13 +8,14 @@ interface PanelProps {
   id?: string | undefined;
   title: string;
   headingLevel?: 2 | 3 | 4 | undefined;
+  badge?: ReactNode | undefined;
   actions?: ReactNode | undefined;
   children: ReactNode;
   bodyClassName?: string | undefined;
   className?: string | undefined;
 }
 
-export function Panel({ id, title, headingLevel = 2, actions, children, bodyClassName, className }: PanelProps) {
+export function Panel({ id, title, headingLevel = 2, badge, actions, children, bodyClassName, className }: PanelProps) {
   const Heading = `h${String(headingLevel)}` as "h2" | "h3" | "h4";
   const titleId = useId();
   return (
@@ -23,6 +24,7 @@ export function Panel({ id, title, headingLevel = 2, actions, children, bodyClas
         <Heading id={titleId} className="text-section">
           {title}
         </Heading>
+        {badge}
         {actions ? <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div> : null}
       </header>
       <div className={bodyClassName}>{children}</div>

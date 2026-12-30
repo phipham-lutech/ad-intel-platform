@@ -11,6 +11,7 @@ export const CONNECTION_CODES = {
   campaignNotFound: "CAMPAIGN_NOT_FOUND",
   campaignMappedByPlatform: "CAMPAIGN_MAPPED_BY_PLATFORM",
   adjustTokenInUse: "ADJUST_TOKEN_IN_USE",
+  adjustCredentialMissing: "ADJUST_CREDENTIAL_MISSING",
   llmKeyNotFound: "LLM_KEY_NOT_FOUND",
   llmKeyLabelTaken: "LLM_KEY_LABEL_TAKEN",
 } as const;
@@ -59,6 +60,8 @@ export const connectionErrors = {
     }),
   credentialStoreUnavailable: (): ConnectionError =>
     new ConnectionError(CONNECTION_CODES.credentialStoreUnavailable, HttpStatus.SERVICE_UNAVAILABLE),
+  adjustCredentialMissing: (): ConnectionError =>
+    new ConnectionError(CONNECTION_CODES.adjustCredentialMissing, HttpStatus.CONFLICT),
   credentialNotFound: (): ConnectionError =>
     new ConnectionError(CONNECTION_CODES.credentialNotFound, HttpStatus.NOT_FOUND),
   adAccountNotFound: (): ConnectionError =>

@@ -1,6 +1,4 @@
-import { AdjustClient, AdjustPlatformError, type FetchLike } from "@adintel/platform-clients";
-
-import { matchAdjustTokens } from "./app-match";
+import { AdjustClient, AdjustPlatformError, matchAdjustTokens, type FetchLike } from "@adintel/platform-clients";
 
 import type { AdjustTokenStore } from "./ports";
 

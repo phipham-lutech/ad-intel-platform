@@ -272,6 +272,16 @@ describe("settings connections", () => {
     });
   });
 
+  it("lists tracked Ad Accounts first and the inactive ones last", async () => {
+    await mountSettings("/settings/connections");
+    const table = await screen.findByRole("table", { name: "Danh sách Ad Account" });
+    await within(table).findByText("LT Games SEA 02");
+
+    const switches = within(table).getAllByRole("switch");
+    expect(switches.map((item) => (item as HTMLInputElement).checked)).toEqual([true, true, false, false, false]);
+    expect(switches.at(-1)).toHaveAccessibleName("Theo dõi LT Games Old 03");
+  });
+
   it("confirms tracking even when the account leaves the filtered list", async () => {
     const user = userEvent.setup();
     await mountSettings("/settings/connections");

@@ -16,6 +16,7 @@ import {
   localDateOf,
   reportingDateOf,
 } from "./time";
+import { asCredential } from "../../runtime/credential-requests";
 
 import type { CredentialRegistry, TiktokAccount, TiktokAccountDirectory, TiktokRead, WatermarkStore } from "./ports";
 import type { IngestInput, IngestResult } from "../../runtime/ingest-pipeline";
@@ -101,11 +102,13 @@ export function createTiktokPullHandler(deps: TiktokPullerDeps): PullHandler<Tik
     );
 
     try {
-      if (plan.kind === "structure") {
-        return await pullStructure(deps, data, context, read);
-      }
-      const pull: DeliveryPull = { deps, data, context, read, plan, account, now: clock(), maxRows };
-      return plan.kind === "delivery_country" ? await pullCountry(pull) : await pullDelivery(pull);
+      return await asCredential(credentialId, () => {
+        if (plan.kind === "structure") {
+          return pullStructure(deps, data, context, read);
+        }
+        const pull: DeliveryPull = { deps, data, context, read, plan, account, now: clock(), maxRows };
+        return plan.kind === "delivery_country" ? pullCountry(pull) : pullDelivery(pull);
+      });
     } catch (error) {
       if (error instanceof TiktokPlatformError && CREDENTIAL_REASONS.has(error.reason)) {
         await deps.credentials.markError(credentialId, error.reason);

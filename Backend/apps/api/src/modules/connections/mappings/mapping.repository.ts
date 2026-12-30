@@ -13,6 +13,13 @@ export interface AdjustMappingRecord {
   readonly adjustTokenSource: AdjustTokenSource | null;
 }
 
+export interface AppWithoutTokenRecord {
+  readonly appId: string;
+  readonly name: string;
+  readonly storeId: string;
+  readonly os: "android" | "ios";
+}
+
 export interface CampaignMappingRow {
   readonly id: string;
   readonly appId: string | null;
@@ -49,6 +56,12 @@ export interface MappingTransaction {
 export interface MappingRepository {
   listAdjustMappings(scope: AppScope): Promise<AdjustMappingRecord[]>;
   setAdjustToken(appId: string, token: string): Promise<SetAdjustTokenResult>;
+  listAppsWithoutAdjustToken(): Promise<AppWithoutTokenRecord[]>;
+  heldAdjustTokens(): Promise<Set<string>>;
+  // The App of each Campaign ID; an ID two platforms use for different Apps is left out.
+  appsOfCampaigns(externalIds: readonly string[]): Promise<Map<string, string>>;
+  // Saves them as matched, not typed, and answers the Apps that got theirs. A token saved meanwhile stays.
+  saveMatchedAdjustTokens(matches: readonly { appId: string; appToken: string }[]): Promise<string[]>;
   // Campaigns without an App that had Delivery in the last `days` days, the most Spend first.
   listUnmappedCampaigns(days: number, offset: number, limit: number): Promise<UnmappedCampaignPage>;
   transaction<T>(work: (tx: MappingTransaction) => Promise<T>): Promise<T>;

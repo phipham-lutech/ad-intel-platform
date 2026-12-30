@@ -18,10 +18,11 @@
       "actions": "Thao tác"
     },
     "cohortAge": "Cohort chính {{age}}",
+    "unmappedCount": "{{count}} App chưa mapping",
     "noToken": "Chưa khớp",
-    "noTokenHint": "Hệ thống tự khớp mỗi giờ theo Store ID và OS từ danh sách app trên Adjust. Chưa khớp nghĩa là Adjust chưa có app này, hoặc có nhiều app cùng Store ID.",
+    "noTokenHint": "Hệ thống tự khớp mỗi 15 phút theo Store ID và OS từ danh sách app trên Adjust. Chưa khớp nghĩa là Adjust chưa có app này, khai sai Store ID, hoặc có nhiều app cùng Store ID.",
     "autoToken": "Tự khớp",
-    "autoTokenHint": "Khớp tự động từ Adjust theo Store ID và OS",
+    "autoTokenHint": "Khớp tự động từ Adjust theo Store ID và OS, hoặc theo Campaign ID",
     "monetizationUnset": "Chưa đặt",
     "monetizationUnsetHint": "App tự phát hiện từ Campaign: chọn Monetization để bắt đầu Evaluation",
     "noAdAccount": "Chưa có Campaign",
@@ -64,12 +65,36 @@
   },
   "adjust": {
     "dialogTitle": "Adjust app token của {{name}}",
-    "dialogDescription": "Token được tự khớp theo Store ID và OS từ Adjust. Chỉ đặt tay khi App không khớp hoặc khớp sai; token đặt tay không bị ghi đè.",
+    "dialogDescription": "Token được tự khớp từ Adjust theo Store ID và OS, hoặc theo Campaign ID khi bấm Tự tìm token. Chỉ đặt tay khi App không khớp hoặc khớp sai; token đặt tay không bị ghi đè.",
     "token": "Adjust app token",
     "set": "Đặt tay",
     "change": "Đổi",
     "tokenError": "Token chỉ gồm chữ và số",
     "saved": "Đã lưu Adjust token"
+  },
+  "sync": {
+    "action": "Tự tìm token",
+    "actionHint": "Tìm Adjust app token cho các App chưa khớp, theo Store ID rồi theo Campaign ID của 365 ngày gần nhất",
+    "title": "Kết quả tự tìm Adjust app token",
+    "summary": "Đã khớp {{matched}} App, còn {{unmatched}} App chưa khớp.",
+    "allMapped": "Mọi App đã có Adjust app token.",
+    "matched": "Đã khớp và lưu",
+    "choose": "Cần bạn chọn",
+    "chooseHint": "Có app trên Adjust gần đúng nhưng chưa đủ chắc chắn để tự lưu.",
+    "notFound": "Không tìm thấy",
+    "notFoundHint": "Không có app nào trên Adjust trùng Store ID hoặc có install từ Campaign của các App này. Kiểm tra lại Store ID khai trên Adjust, hoặc đặt token bằng tay.",
+    "sameStoreId": "Trùng Store ID",
+    "campaigns": "{{campaigns}} Campaign, {{installs}} install",
+    "unnamed": "App không tên",
+    "use": "Dùng token này",
+    "useFor": "Dùng token {{token}} cho {{name}}",
+    "used": "Đã lưu",
+    "close": "Đóng",
+    "errors": {
+      "ADJUST_CREDENTIAL_MISSING": "Chưa có credential Adjust nào đang bật. Thêm credential Adjust ở trang Kết nối rồi thử lại.",
+      "CREDENTIAL_INVALID": "Adjust từ chối credential đang dùng. Cập nhật API token ở trang Kết nối rồi thử lại.",
+      "PLATFORM_UNAVAILABLE": "Adjust chưa trả lời được, chưa có token nào được lưu. Thử lại sau ít phút."
+    }
   },
   "unmapped": {
     "title": "Campaign chưa gán App",

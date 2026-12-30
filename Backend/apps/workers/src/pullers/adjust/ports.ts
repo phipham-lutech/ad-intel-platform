@@ -1,5 +1,5 @@
-import type { AdjustTokenMatch, UnmappedApp } from "./app-match";
 import type { AdjustTrackedApp, CohortBatchPlan, PlannedPull } from "./plan";
+import type { AdjustTokenMatch, UnmappedApp } from "@adintel/platform-clients";
 
 export interface AdjustAppDirectory {
   trackedApps(): Promise<AdjustTrackedApp[]>;

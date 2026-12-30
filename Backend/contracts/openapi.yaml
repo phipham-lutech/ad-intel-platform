@@ -33,7 +33,7 @@ paths:
         - name: is_tracked
           required: false
           in: query
-          description: Filter by tracking state; untracked accounts with Spend first
+          description: Filter by tracking state; tracked and active accounts come first
           schema:
             type: boolean
         - name: q
@@ -198,6 +198,54 @@ paths:
       security:
         - session: []
       summary: App and OS to Adjust app token
+      tags:
+        - catalog
+  /adjust-mappings/sync:
+    post:
+      operationId: syncAdjustMappings
+      parameters: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdjustTokenSync"
+              example:
+                matched:
+                  - adjust_app_token: a1b2c3d4e5f6
+                    adjust_app_name: Bubble Shooter
+                    same_store_id: false
+                    campaign_count: 22
+                    install_count: 8599
+                    app_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    app_name: Bubble Shooter
+                    os: android
+                unmatched:
+                  - app_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    app_name: Bubble Shooter
+                    store_id: com.lutech.bubbleshooter
+                    os: android
+                    candidates:
+                      - adjust_app_token: a1b2c3d4e5f6
+                        adjust_app_name: Bubble Shooter
+                        same_store_id: false
+                        campaign_count: 22
+                        install_count: 8599
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+          csrf: []
+      summary: Find the Adjust app token of every App without one, by Store ID and by Campaign ID
       tags:
         - catalog
   /adjust-mappings/{app_id}:
@@ -4123,6 +4171,91 @@ paths:
       summary: Missing or retrying hours
       tags:
         - data-health
+  /data-health/keys:
+    get:
+      operationId: listKeyUsage
+      parameters: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KeyUsageList"
+              example:
+                items:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    type: platform
+                    provider: meta
+                    label: Meta system user
+                    status: active
+                    last_error_code: null
+                    cooldown_until: null
+                    counted_from: 2026-12-12
+                    requests_today: 1240
+                    requests_yesterday: 1812
+                    requests_last_7_days: 12480
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Status and recent request counts of every platform and AI key
+      tags:
+        - data-health
+  /data-health/keys/{id}/requests:
+    get:
+      operationId: getKeyRequestDays
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+        - name: days
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 90
+            default: 30
+            example: 30
+            type: number
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KeyRequestDays"
+              example:
+                counted_from: 2026-12-12
+                days:
+                  - date: 2026-12-12
+                    requests: 1240
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Requests sent with one key, per day
+      tags:
+        - data-health
   /data-health/reconcile:
     post:
       operationId: runReconciliation
@@ -6357,11 +6490,123 @@ components:
             $ref: "#/components/schemas/AdjustMapping"
       required:
         - items
+    AdjustTokenCandidate:
+      type: object
+      properties:
+        adjust_app_token:
+          type: string
+          example: a1b2c3d4e5f6
+        adjust_app_name:
+          type: string
+          example: Bubble Shooter
+        same_store_id:
+          type: boolean
+          description: Adjust lists this app under the Store ID and OS of the App
+        campaign_count:
+          type: number
+          minimum: 0
+          example: 22
+          description: Campaigns of the App this Adjust app counted installs for in the last 365 days
+        install_count:
+          type: number
+          minimum: 0
+          example: 8599
+          description: Installs of those Campaigns
+      required:
+        - adjust_app_token
+        - adjust_app_name
+        - same_store_id
+        - campaign_count
+        - install_count
+    AdjustTokenMatch:
+      type: object
+      properties:
+        adjust_app_token:
+          type: string
+          example: a1b2c3d4e5f6
+        adjust_app_name:
+          type: string
+          example: Bubble Shooter
+        same_store_id:
+          type: boolean
+          description: Adjust lists this app under the Store ID and OS of the App
+        campaign_count:
+          type: number
+          minimum: 0
+          example: 22
+          description: Campaigns of the App this Adjust app counted installs for in the last 365 days
+        install_count:
+          type: number
+          minimum: 0
+          example: 8599
+          description: Installs of those Campaigns
+        app_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        app_name:
+          type: string
+          example: Bubble Shooter
+        os:
+          example: android
+          allOf:
+            - $ref: "#/components/schemas/Os"
+      required:
+        - adjust_app_token
+        - adjust_app_name
+        - same_store_id
+        - campaign_count
+        - install_count
+        - app_id
+        - app_name
+        - os
     AdjustTokenSource:
       type: string
       enum:
         - auto
         - manual
+    AdjustTokenSync:
+      type: object
+      properties:
+        matched:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdjustTokenMatch"
+        unmatched:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdjustUnmatchedApp"
+      required:
+        - matched
+        - unmatched
+    AdjustUnmatchedApp:
+      type: object
+      properties:
+        app_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        app_name:
+          type: string
+          example: Bubble Shooter
+        store_id:
+          type: string
+          description: "Store ID: the Google Play package on Android, the App Store number on iOS"
+          example: com.lutech.bubbleshooter
+        os:
+          example: android
+          allOf:
+            - $ref: "#/components/schemas/Os"
+        candidates:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdjustTokenCandidate"
+      required:
+        - app_id
+        - app_name
+        - store_id
+        - os
+        - candidates
     AiPurpose:
       type: string
       enum:
@@ -9449,6 +9694,137 @@ components:
         - proposed
         - confirmed
         - retired
+    KeyRequestDay:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+          example: 2026-12-12
+        requests:
+          type:
+            - number
+            - "null"
+          minimum: 0
+          example: 1240
+          description: Null when the requests of that time were not counted
+      required:
+        - date
+        - requests
+    KeyRequestDays:
+      type: object
+      properties:
+        counted_from:
+          type:
+            - string
+            - "null"
+          format: date
+          example: 2026-12-12
+          description: First day (Asia/Ho_Chi_Minh) whose requests were counted
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/KeyRequestDay"
+      required:
+        - counted_from
+        - days
+    KeyStatus:
+      type: string
+      enum:
+        - active
+        - error
+        - disabled
+        - cooling
+        - inactive
+    KeyType:
+      type: string
+      enum:
+        - platform
+        - ai
+    KeyUsage:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        type:
+          example: platform
+          allOf:
+            - $ref: "#/components/schemas/KeyType"
+        provider:
+          example: meta
+          allOf:
+            - $ref: "#/components/schemas/CredentialProvider"
+        label:
+          type:
+            - string
+            - "null"
+          example: Meta system user
+        status:
+          example: active
+          allOf:
+            - $ref: "#/components/schemas/KeyStatus"
+        last_error_code:
+          type:
+            - string
+            - "null"
+          example: null
+        cooldown_until:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
+        counted_from:
+          type:
+            - string
+            - "null"
+          format: date
+          example: 2026-12-12
+          description: First day (Asia/Ho_Chi_Minh) whose requests were counted
+        requests_today:
+          type:
+            - number
+            - "null"
+          minimum: 0
+          example: 1240
+          description: Null when the requests of that time were not counted
+        requests_yesterday:
+          type:
+            - number
+            - "null"
+          minimum: 0
+          example: 1812
+          description: Null when the requests of that time were not counted
+        requests_last_7_days:
+          type:
+            - number
+            - "null"
+          minimum: 0
+          example: 12480
+          description: Null when the requests of that time were not counted
+      required:
+        - id
+        - type
+        - provider
+        - label
+        - status
+        - last_error_code
+        - cooldown_until
+        - counted_from
+        - requests_today
+        - requests_yesterday
+        - requests_last_7_days
+    KeyUsageList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/KeyUsage"
+      required:
+        - items
     Label:
       type: string
       enum:

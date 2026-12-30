@@ -20,6 +20,8 @@ import type {
   UnmappedCampaignRecord,
 } from "../mappings/mapping.repository";
 
+const STATUS_ORDER: readonly AdAccountRecord["platformStatus"][] = ["active", "unknown", "inactive"];
+
 export interface StoredCredential extends CredentialRecord {
   secretEnc: string;
   meta: Record<string, string>;
@@ -31,6 +33,7 @@ export interface StoredApp {
   os: "android" | "ios";
   adjustToken: string | null;
   adjustTokenSource: "auto" | "manual" | null;
+  storeId: string;
 }
 
 export interface StoredAlert {
@@ -50,12 +53,14 @@ export class MemoryConnectionsStore {
   readonly accounts = new Map<string, AdAccountRecord>();
   readonly apps = new Map<string, StoredApp>();
   readonly campaigns = new Map<string, CampaignMappingRow>();
+  // Campaign ID on the ad platform to App.
+  readonly campaignApps = new Map<string, string>();
   alerts: StoredAlert[] = [];
   // What the rollup says about Campaigns without an App; the SQL that finds and orders them is not stood in for.
   readonly unmappedWithDelivery: UnmappedCampaignRecord[] = [];
 
-  addApp(name: string, os: "android" | "ios" = "android"): StoredApp {
-    const app: StoredApp = { id: randomUUID(), name, os, adjustToken: null, adjustTokenSource: null };
+  addApp(name: string, os: "android" | "ios" = "android", storeId = `com.example.${name}`): StoredApp {
+    const app: StoredApp = { id: randomUUID(), name, os, adjustToken: null, adjustTokenSource: null, storeId };
     this.apps.set(app.id, app);
     return app;
   }
@@ -97,6 +102,16 @@ export class MemoryConnectionsStore {
   readonly mappingRepository: MappingRepository = {
     listAdjustMappings: (scope) => this.listAdjustMappings(scope),
     setAdjustToken: (appId, token) => this.setAdjustToken(appId, token),
+    listAppsWithoutAdjustToken: () =>
+      Promise.resolve(
+        [...this.apps.values()]
+          .filter((app) => app.adjustToken === null)
+          .map(({ id, name, storeId, os }) => ({ appId: id, name, storeId, os })),
+      ),
+    heldAdjustTokens: () => Promise.resolve(this.heldTokens()),
+    appsOfCampaigns: (ids) =>
+      Promise.resolve(new Map([...this.campaignApps].filter(([externalId]) => ids.includes(externalId)))),
+    saveMatchedAdjustTokens: (matches) => Promise.resolve(this.saveMatches(matches)),
     listUnmappedCampaigns: (_days, offset, limit) =>
       Promise.resolve({
         rows: this.unmappedWithDelivery.slice(offset, offset + limit),
@@ -142,7 +157,10 @@ export class MemoryConnectionsStore {
 
   private listAccounts(query: AdAccountListQuery): Promise<AdAccountRecord[]> {
     const rows = this.matchingAccounts(query).sort(
-      (a, b) => Number(a.isTracked) - Number(b.isTracked) || a.name.localeCompare(b.name),
+      (a, b) =>
+        Number(b.isTracked) - Number(a.isTracked) ||
+        STATUS_ORDER.indexOf(a.platformStatus) - STATUS_ORDER.indexOf(b.platformStatus) ||
+        a.name.localeCompare(b.name),
     );
     return Promise.resolve(rows.slice(query.offset, query.offset + query.limit));
   }
@@ -280,6 +298,20 @@ export class MemoryConnectionsStore {
     return Promise.resolve({
       status: "ok",
       mapping: { appId, appName: app.name, os: app.os, adjustAppToken: token, adjustTokenSource: "manual" },
+    });
+  }
+
+  private heldTokens(): Set<string> {
+    return new Set([...this.apps.values()].flatMap((app) => (app.adjustToken === null ? [] : [app.adjustToken])));
+  }
+
+  private saveMatches(matches: readonly { appId: string; appToken: string }[]): string[] {
+    return matches.flatMap(({ appId, appToken }) => {
+      const app = this.apps.get(appId);
+      if (app?.adjustToken !== null || this.heldTokens().has(appToken)) return [];
+      app.adjustToken = appToken;
+      app.adjustTokenSource = "auto";
+      return [appId];
     });
   }
 

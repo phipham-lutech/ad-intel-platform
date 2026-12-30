@@ -22,7 +22,7 @@ export const ADJUST_TOKEN_SOURCE_VALUES = ["auto", "manual"] as const;
 export type AdjustTokenSource = (typeof ADJUST_TOKEN_SOURCE_VALUES)[number];
 const CREDENTIAL_STATUS_VALUES = ["active", "error", "disabled"] as const;
 const CREDENTIAL_SETTABLE_STATUS_VALUES = ["active", "disabled"] as const;
-const CREDENTIAL_PROVIDER_VALUES = [
+export const CREDENTIAL_PROVIDER_VALUES = [
   "meta",
   "google",
   "tiktok",
@@ -87,7 +87,7 @@ export class App {
   @ApiProperty({ type: String, nullable: true, example: "a1b2c3d4e5f6" })
   adjust_app_token!: string | null;
 
-  // auto: matched from the Adjust app list by Store ID and OS; manual: set by an admin. null without a token.
+  // auto: matched with Adjust by Store ID and OS or by Campaign ID; manual: set by an admin. null without a token.
   @ApiProperty({ enum: ADJUST_TOKEN_SOURCE_VALUES, enumName: "AdjustTokenSource", nullable: true, example: "auto" })
   adjust_token_source!: AdjustTokenSource | null;
 
@@ -228,7 +228,10 @@ export class AdAccountListQuery extends CursorQuery {
   @ApiPropertyOptional({ type: String, example: "meta" })
   platform?: string;
 
-  @ApiPropertyOptional({ type: Boolean, description: "Filter by tracking state; untracked accounts with Spend first" })
+  @ApiPropertyOptional({
+    type: Boolean,
+    description: "Filter by tracking state; tracked and active accounts come first",
+  })
   is_tracked?: boolean;
 
   @ApiPropertyOptional({
@@ -336,7 +339,7 @@ export class AdjustMapping {
   @ApiProperty({ type: String, nullable: true, example: "a1b2c3d4e5f6" })
   adjust_app_token!: string | null;
 
-  // auto: matched from the Adjust app list by Store ID and OS; manual: set by an admin. null without a token.
+  // auto: matched with Adjust by Store ID and OS or by Campaign ID; manual: set by an admin. null without a token.
   @ApiProperty({ enum: ADJUST_TOKEN_SOURCE_VALUES, enumName: "AdjustTokenSource", nullable: true, example: "auto" })
   adjust_token_source!: AdjustTokenSource | null;
 }
@@ -346,6 +349,67 @@ export const AdjustMappingList = itemList(AdjustMapping, "AdjustMappingList");
 export class AdjustMappingInput {
   @ApiProperty({ type: String, example: "a1b2c3d4e5f6" })
   adjust_app_token!: string;
+}
+
+export class AdjustTokenCandidate {
+  @ApiProperty({ type: String, example: "a1b2c3d4e5f6" })
+  adjust_app_token!: string;
+
+  @ApiProperty({ type: String, example: "Bubble Shooter" })
+  adjust_app_name!: string;
+
+  @ApiProperty({ type: Boolean, description: "Adjust lists this app under the Store ID and OS of the App" })
+  same_store_id!: boolean;
+
+  @ApiProperty({
+    type: Number,
+    minimum: 0,
+    example: 22,
+    description: "Campaigns of the App this Adjust app counted installs for in the last 365 days",
+  })
+  campaign_count!: number;
+
+  @ApiProperty({ type: Number, minimum: 0, example: 8599, description: "Installs of those Campaigns" })
+  install_count!: number;
+}
+
+export class AdjustTokenMatch extends AdjustTokenCandidate {
+  @uuidProperty()
+  app_id!: string;
+
+  @ApiProperty({ type: String, example: "Bubble Shooter" })
+  app_name!: string;
+
+  @ApiProperty({ enum: OS_VALUES, enumName: "Os", example: "android" })
+  os!: Os;
+}
+
+export class AdjustUnmatchedApp {
+  @uuidProperty()
+  app_id!: string;
+
+  @ApiProperty({ type: String, example: "Bubble Shooter" })
+  app_name!: string;
+
+  @ApiProperty({ type: String, description: STORE_ID_DESCRIPTION, example: "com.lutech.bubbleshooter" })
+  store_id!: string;
+
+  @ApiProperty({ enum: OS_VALUES, enumName: "Os", example: "android" })
+  os!: Os;
+
+  // Empty when nothing in Adjust points at the App.
+  @ApiProperty({ type: () => AdjustTokenCandidate, isArray: true })
+  candidates!: AdjustTokenCandidate[];
+}
+
+export class AdjustTokenSync {
+  // Saved already.
+  @ApiProperty({ type: () => AdjustTokenMatch, isArray: true })
+  matched!: AdjustTokenMatch[];
+
+  // Still without a token: nothing was found, or the evidence is not clear enough to choose for an admin.
+  @ApiProperty({ type: () => AdjustUnmatchedApp, isArray: true })
+  unmatched!: AdjustUnmatchedApp[];
 }
 
 export class NamingField {

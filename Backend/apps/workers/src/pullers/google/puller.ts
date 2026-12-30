@@ -29,6 +29,7 @@ import { searchAll, type GoogleSearchTarget, type SearchHooks } from "./search";
 import { structurePayloads, structureQueries } from "./structure";
 import { GOOGLE_PLATFORM } from "./types";
 import { RateLimitedError } from "../../runtime";
+import { asCredential } from "../../runtime/credential-requests";
 
 import type { GoogleAccountRecord, GoogleAccountStore, GooglePullResult, PullKind, WatermarkWriter } from "./types";
 import type { IngestResult, PullContext, PullHandler } from "../../runtime";
@@ -346,11 +347,13 @@ export function createGooglePullHandler(deps: GooglePullerDeps): PullHandler<Goo
         },
         hooks: { signal: context.signal, takeToken, now },
       };
-      try {
-        return await run(extras.data.kind, scope, extras.data.hours ?? null);
-      } catch (error) {
-        throw await confirmRefusal(error, scope.target);
-      }
+      return await asCredential(credential.id, async () => {
+        try {
+          return await run(extras.data.kind, scope, extras.data.hours ?? null);
+        } catch (error) {
+          throw await confirmRefusal(error, scope.target);
+        }
+      });
     } catch (error) {
       if (error instanceof RateLimitedError && error.origin === "platform") {
         logger.warn(`google refused ad account ${account.externalId} (credential ${credential.id}): ${error.message}`);

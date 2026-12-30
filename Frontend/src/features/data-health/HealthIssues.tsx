@@ -68,7 +68,7 @@ function IssueRow({ kind, count, active, onToggle }: IssueRowProps) {
     >
       <span
         className={cn(
-          "flex min-w-13 flex-col items-center justify-center text-foreground",
+          "flex min-w-13 flex-col items-start justify-center text-foreground",
           isEnrichment ? "gap-0.5 text-label font-semibold" : "text-kpi tabular-nums",
         )}
       >
@@ -85,7 +85,13 @@ function IssueRow({ kind, count, active, onToggle }: IssueRowProps) {
         </h3>
         <p className="mt-0.5 text-table text-foreground-nav">{t(`strip.tip.${kind}`)}</p>
       </div>
-      <div className="col-span-2 flex flex-wrap items-center gap-2 max-md:-ml-3 md:col-span-1 md:justify-end">
+      <div
+        className={cn(
+          "col-span-2 flex flex-wrap items-center gap-2 max-md:-ml-3",
+          // One column per action, so each lines up down the list, also in a row that has no link.
+          "md:grid md:grid-cols-subgrid",
+        )}
+      >
         <Button
           variant="ghost"
           size="sm"
@@ -220,7 +226,7 @@ export function HealthIssues({
         aria-labelledby={HEADING_ID}
         className={cn(
           "grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 overflow-hidden rounded-panel border border-border bg-surface",
-          "md:grid-cols-[auto_minmax(0,1fr)_auto]",
+          "md:grid-cols-[auto_minmax(0,1fr)_auto_auto]",
         )}
       >
         {open.map((kind) => (

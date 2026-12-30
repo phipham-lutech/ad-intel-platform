@@ -10,6 +10,7 @@ import {
   videoFactsPrompt,
   VideoFactsShapeError,
 } from "./facts";
+import { asCredential } from "../../runtime/credential-requests";
 
 import type { VideoFactsConfig } from "./config";
 import type { VideoCandidate, VideoFactsFailure, VideoFactsOutcome, VideoFactsStop, VideoFactsStore } from "./types";
@@ -176,7 +177,9 @@ export async function runVideoFacts(deps: VideoFactsDeps): Promise<Extract<Video
       warn(`video-facts video=${candidate.videoId} Meta credential is ${lookup.reason}`);
       return { kind: "skipped" };
     }
-    const source = await media.resolveSource(lookup.credential, candidate.videoId);
+    const source = await asCredential(candidate.credentialId, () =>
+      media.resolveSource(lookup.credential, candidate.videoId),
+    );
     if (source.kind === "retry") {
       warn(`video-facts video=${candidate.videoId} Meta unavailable (${source.reason})`);
       return { kind: "stop", reason: "meta_unavailable" };

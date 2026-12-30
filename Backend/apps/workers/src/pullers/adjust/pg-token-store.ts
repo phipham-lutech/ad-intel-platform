@@ -1,6 +1,6 @@
-import type { AdjustTokenMatch, UnmappedApp } from "./app-match";
 import type { AdjustOs } from "./plan";
 import type { AdjustTokenStore } from "./ports";
+import type { AdjustTokenMatch, UnmappedApp } from "@adintel/platform-clients";
 import type { Pool } from "pg";
 
 interface UnmappedRow {
