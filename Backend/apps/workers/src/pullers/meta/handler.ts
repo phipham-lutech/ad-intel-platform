@@ -15,6 +15,7 @@ import {
 import { CredentialUnreadableError } from "./ports";
 import { startedReportingHours, validTimeZone } from "./reporting-time";
 import { MAX_UNLISTED_CAMPAIGNS, fetchStructurePayload } from "./structure";
+import { asCredential } from "../../runtime/credential-requests";
 
 import type {
   FxRateLookup,
@@ -40,7 +41,7 @@ export interface MetaPullDeps {
   logger?: ClientLogger;
 }
 
-type ActiveCredential = Extract<MetaCredentialLookup, { status: "active" }>;
+type ActiveCredential = Extract<MetaCredentialLookup, { status: "active" }> & { credentialId: string };
 
 export type SkipReason = "untracked" | "not_started" | "no_credential" | "credential_unusable";
 
@@ -129,7 +130,7 @@ export function createMetaPullHandler(deps: MetaPullDeps): PullHandler<MetaPullO
     }
     try {
       const lookup = await deps.credentials.load(account.credentialId);
-      return lookup.status === "active" ? lookup : "credential_unusable";
+      return lookup.status === "active" ? { ...lookup, credentialId: account.credentialId } : "credential_unusable";
     } catch (error) {
       if (error instanceof CredentialUnreadableError) {
         // Only a new secret helps, so the credential is stopped and Settings shows why, instead of every pull failing.
@@ -180,7 +181,7 @@ export function createMetaPullHandler(deps: MetaPullDeps): PullHandler<MetaPullO
 
     let fetched: { rows: number; payload: unknown };
     try {
-      fetched = await pull.fetch(limited, loaded.credential);
+      fetched = await asCredential(loaded.credentialId, () => pull.fetch(limited, loaded.credential));
     } catch (error) {
       const failure = classifyFailure(error);
       if (failure.action === "credential" && account.credentialId !== null) {

@@ -19,6 +19,7 @@ import { PgTiktokStore, sqlClientOf as tiktokSqlOf } from "../pullers/tiktok/pg-
 import { createReader } from "../pullers/tiktok/reader";
 import { DELIVERY_REPORT_PATH, dimensionOf, metricOf } from "../pullers/tiktok/report";
 import { localDatesCovering, parseStatTime } from "../pullers/tiktok/time";
+import { asCredential } from "../runtime/credential-requests";
 import { RateLimitedError } from "../runtime/pull-processor";
 import { TODAY_BUCKET_RESERVE_RATIO } from "../runtime/queue-registry";
 
@@ -135,24 +136,26 @@ function metaReader(options: PlatformReaderOptions, cipher: SecretCipher): Reade
   return async (externalId, date, takeToken) => {
     const account = await accounts.find(externalId);
     const access = account?.credentialId == null ? null : await credentials.load(account.credentialId);
-    if (account === null || access?.status !== "active") {
+    if (account?.credentialId == null || access?.status !== "active") {
       throw new UnreadableAccountError("no usable credential");
     }
     const zone = new ZoneClock(account.timezone);
     const { from, to } = localDateWindow(date, zone);
     await takeToken();
     try {
-      const body = await graph.get<unknown>(
-        `${accountPath(externalId)}/insights`,
-        {
-          fields: "spend,impressions,clicks",
-          level: "account",
-          time_increment: "1",
-          time_range: JSON.stringify({ since: from, until: to }),
-          breakdowns: HOURLY_BREAKDOWN,
-          limit: "5000",
-        },
-        access.credential,
+      const body = await asCredential(account.credentialId, () =>
+        graph.get<unknown>(
+          `${accountPath(externalId)}/insights`,
+          {
+            fields: "spend,impressions,clicks",
+            level: "account",
+            time_increment: "1",
+            time_range: JSON.stringify({ since: from, until: to }),
+            breakdowns: HOURLY_BREAKDOWN,
+            limit: "5000",
+          },
+          access.credential,
+        ),
       );
       return metaHours(body, zone);
     } catch (error) {
@@ -169,6 +172,7 @@ function tiktokReader(options: PlatformReaderOptions, cipher: SecretCipher): Rea
     if (account?.credential?.status !== "active") {
       throw new UnreadableAccountError("no usable credential");
     }
+    const credentialId = account.credential.id;
     const zone = new ZoneClock(account.timezone);
     const read = createReader(
       options.fetch === undefined ? {} : { fetch: options.fetch },
@@ -179,7 +183,7 @@ function tiktokReader(options: PlatformReaderOptions, cipher: SecretCipher): Rea
     const hours: PlatformHour[] = [];
     // TikTok gives hours for one day per call. A local date that has not begun has nothing to read.
     for (const localDate of localDatesCovering(account.timezone, date).filter((day) => day <= localToday)) {
-      const data = await read(DELIVERY_REPORT_PATH, {
+      const report = {
         advertiser_id: externalId,
         service_type: "AUCTION",
         report_type: "BASIC",
@@ -189,7 +193,8 @@ function tiktokReader(options: PlatformReaderOptions, cipher: SecretCipher): Rea
         start_date: localDate,
         end_date: localDate,
         page_size: TIKTOK_PAGE_SIZE,
-      });
+      };
+      const data = await asCredential(credentialId, () => read(DELIVERY_REPORT_PATH, report));
       hours.push(...tiktokHours(data, zone));
     }
     return hours;
@@ -216,18 +221,18 @@ function googleReader(options: PlatformReaderOptions, cipher: SecretCipher): Rea
     // A day total is kept under its local date, which the window of a Reporting Date always holds or touches.
     const from = window.from < date ? window.from : date;
     const to = window.to > date ? window.to : date;
-    const found = await searchAll(
-      {
-        client,
-        credentialId: account.credential.id,
-        key: access.key,
-        customerId: externalId,
-        loginCustomerId: access.loginCustomerId,
-      },
+    const target = {
+      client,
+      credentialId: account.credential.id,
+      key: access.key,
+      customerId: externalId,
+      loginCustomerId: access.loginCustomerId,
+    };
+    const query =
       "SELECT segments.date, segments.hour, metrics.cost_micros, metrics.impressions, metrics.clicks FROM customer " +
-        `WHERE segments.date BETWEEN '${from}' AND '${to}'`,
-      { signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS), takeToken, now: options.now ?? Date.now },
-    );
+      `WHERE segments.date BETWEEN '${from}' AND '${to}'`;
+    const hooks = { signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS), takeToken, now: options.now ?? Date.now };
+    const found = await asCredential(target.credentialId, () => searchAll(target, query, hooks));
     return googleHours(found.rows, zone);
   };
 }

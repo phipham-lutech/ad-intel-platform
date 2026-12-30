@@ -44,6 +44,7 @@ import {
 import { createGooglePuller, sqlClientOf } from "./pullers/google";
 import { buildMetaPullHandler } from "./pullers/meta/wiring";
 import { createTiktokPuller, sqlClientOf as tiktokSqlClientOf } from "./pullers/tiktok";
+import { CredentialRequestCounter, PgCredentialRequestSink } from "./runtime/credential-requests";
 import { PgCheckedMarker } from "./runtime/pg-checked-marker";
 import { PgRateLimitMarker } from "./runtime/pg-rate-limit-marker";
 import { QUEUE_NAMES } from "./runtime/queue-registry";
@@ -231,16 +232,29 @@ export function createIngestionHost(observability: WorkersObservability, source:
       jobLogger.warn({ err: error }, message);
     },
   });
+  const requests = new CredentialRequestCounter(new PgCredentialRequestSink(pool), {
+    warn: (message, error) => {
+      jobLogger.warn({ err: error }, message);
+    },
+  });
+  const counted = requests.fetchFor();
   const decrypt = (stored: string): string => cipher.decrypt(stored);
-  const meta = buildMetaPullHandler({ sql: pool, decrypt, logger: clientLogger(observability) });
+  const meta = buildMetaPullHandler({
+    sql: pool,
+    decrypt,
+    fetchImpl: counted,
+    logger: clientLogger(observability),
+  });
   const google = createGooglePuller({
     sql: sqlClientOf(pool),
     encryptionKey: key,
+    fetch: counted,
     logger: clientLogger(observability),
   });
   const tiktok = createTiktokPuller({
     sql: tiktokSqlClientOf(pool),
     encryptionKey: key,
+    fetch: counted,
     warn: (message) => {
       jobLogger.warn(message);
     },
@@ -284,7 +298,7 @@ export function createIngestionHost(observability: WorkersObservability, source:
     const apply = createEnrichmentApplyHandler(liveEnrichmentApplyDeps(sql, source, log));
     return startEnrichment(
       runtime,
-      { settings, sql, logger: log },
+      { settings, sql, logger: log, fetchImpl: requests.fetchFor(() => settings.servedId) },
       {
         apply: async () => {
           const result = await apply();
@@ -296,11 +310,14 @@ export function createIngestionHost(observability: WorkersObservability, source:
   };
   return {
     start: async () => {
+      requests.start();
       const creativeIdentity = createCreativeIdentityHandler(liveCreativeIdentityDeps(pool, source));
       const adjustCredentials = new PgAdjustCredentialStore(pool, decrypt);
-      const bundleIds = liveAppBundleIdsDeps(pool, adjustCredentials, (message, error) => {
+      const adjustFetch = requests.fetchFor(() => adjustCredentials.servedId);
+      const warnBundleIds = (message: string, error: unknown): void => {
         jobLogger.warn({ err: error }, message);
-      });
+      };
+      const bundleIds = liveAppBundleIdsDeps(pool, adjustCredentials, warnBundleIds, adjustFetch);
       const appBundleIds = async (): Promise<unknown> => {
         const result = await runAppBundleIds(bundleIds);
         if (result.saved > 0) jobLogger.info({ result }, "app bundle ids saved");
@@ -315,11 +332,12 @@ export function createIngestionHost(observability: WorkersObservability, source:
       );
       await scheduleCreativeIdentity(runtime);
       await scheduleAppBundleIds(runtime);
-      const matchTokens = createAdjustAppSync({ store: new PgAdjustTokenStore(pool) });
+      const matchTokens = createAdjustAppSync({ store: new PgAdjustTokenStore(pool), fetch: adjustFetch });
       const adjust = startAdjustPullers({
         runtime,
         apps: new PgAdjustAppDirectory(pool),
         credentials: adjustCredentials,
+        fetch: adjustFetch,
         events: new RedisCohortBatchEvents(runtime.redis),
         countryCoverage: new PgAdjustCountryCoverage(pool),
         pendingTokens: new RedisAdjustTokenSignal(runtime.redis),
@@ -353,6 +371,7 @@ export function createIngestionHost(observability: WorkersObservability, source:
             pool,
             encryptionKey: key,
             source,
+            fetch: counted,
             warn: (message) => {
               jobLogger.warn(message);
             },
@@ -365,6 +384,7 @@ export function createIngestionHost(observability: WorkersObservability, source:
           liveCredentialRecovery({
             pool,
             encryptionKey: key,
+            fetch: counted,
             info: (message) => {
               jobLogger.info(message);
             },
@@ -385,14 +405,20 @@ export function createIngestionHost(observability: WorkersObservability, source:
       workers.push(
         startVideoFacts(
           runtime,
-          liveVideoFactsTick(pool, source, decrypt, {
-            info: (message) => {
-              videoFactsLogger.info(message);
+          liveVideoFactsTick(
+            pool,
+            source,
+            decrypt,
+            {
+              info: (message) => {
+                videoFactsLogger.info(message);
+              },
+              warn: (message) => {
+                videoFactsLogger.warn(message);
+              },
             },
-            warn: (message) => {
-              videoFactsLogger.warn(message);
-            },
-          }),
+            counted,
+          ),
         ),
       );
       workers.push(startInsights());
@@ -420,6 +446,7 @@ export function createIngestionHost(observability: WorkersObservability, source:
       await closeAdjust();
       await runtime.close();
       await scheduler.close();
+      await requests.close();
       await pool.end();
     },
   };

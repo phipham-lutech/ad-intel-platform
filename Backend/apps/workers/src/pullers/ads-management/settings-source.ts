@@ -123,6 +123,11 @@ export class PgAdsManagementSettingsSource implements AdsManagementSettingsSourc
     return this.fallback;
   }
 
+  // The stored credential behind the current connection; null while the connection comes from the env.
+  get servedId(): string | null {
+    return this.served?.id ?? null;
+  }
+
   async rejected(code: string): Promise<void> {
     if (this.served === null) return;
     const lastError = JSON.stringify({ at: this.now().toISOString(), code });

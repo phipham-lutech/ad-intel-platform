@@ -63,6 +63,11 @@ export class PgAdjustCredentialStore implements AdjustCredentialStore {
     return token;
   }
 
+  // The credential behind the last token handed out, for counting the requests sent with it.
+  get servedId(): string | null {
+    return this.served?.id ?? null;
+  }
+
   async markRejected(reason: string): Promise<void> {
     if (this.served !== null) {
       await this.mark(this.served, reason);
