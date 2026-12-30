@@ -1,10 +1,9 @@
-import type { AdjustOs } from "./plan";
-import type { AdjustAppListing } from "@adintel/platform-clients";
+import type { AdjustAppListing, AdjustAppOs } from "./apps";
 
 export interface UnmappedApp {
   appId: string;
   storeId: string;
-  os: AdjustOs;
+  os: AdjustAppOs;
 }
 
 export interface AdjustTokenMatch {
@@ -12,15 +11,20 @@ export interface AdjustTokenMatch {
   appToken: string;
 }
 
+export interface AdjustTokenChoice {
+  appId: string;
+  appTokens: string[];
+}
+
 export interface AdjustMatchResult {
   matched: AdjustTokenMatch[];
   // Several Adjust apps share the Store ID, or several of our Apps reach the same token: an admin picks.
-  ambiguous: string[];
+  ambiguous: AdjustTokenChoice[];
   // No Adjust app is set up for that Store ID and OS.
   missing: string[];
 }
 
-function keyOf(os: AdjustOs, id: string): string {
+function keyOf(os: AdjustAppOs, id: string): string {
   return `${os}\u0000${id}`;
 }
 
@@ -58,7 +62,7 @@ export function matchAdjustTokens(
     if (token === undefined) {
       result.missing.push(app.appId);
     } else if (tokens.length > 1) {
-      result.ambiguous.push(app.appId);
+      result.ambiguous.push({ appId: app.appId, appTokens: tokens });
     } else {
       claims.set(token, [...(claims.get(token) ?? []), app.appId]);
     }
@@ -66,7 +70,7 @@ export function matchAdjustTokens(
   for (const [appToken, appIds] of claims) {
     const [appId] = appIds;
     if (appIds.length === 1 && appId !== undefined) result.matched.push({ appId, appToken });
-    else result.ambiguous.push(...appIds);
+    else result.ambiguous.push(...appIds.map((id) => ({ appId: id, appTokens: [appToken] })));
   }
   return result;
 }

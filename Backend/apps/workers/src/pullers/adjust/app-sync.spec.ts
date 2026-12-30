@@ -2,9 +2,8 @@ import { AdjustPlatformError } from "@adintel/platform-clients";
 
 import { createAdjustAppSync } from "./app-sync";
 
-import type { AdjustTokenMatch, UnmappedApp } from "./app-match";
 import type { AdjustTokenStore } from "./ports";
-import type { AdjustAppListing } from "@adintel/platform-clients";
+import type { AdjustAppListing, AdjustTokenMatch, UnmappedApp } from "@adintel/platform-clients";
 
 class MemoryTokenStore implements AdjustTokenStore {
   saved: AdjustTokenMatch[] = [];

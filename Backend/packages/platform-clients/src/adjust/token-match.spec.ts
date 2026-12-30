@@ -1,6 +1,6 @@
-import { matchAdjustTokens, type UnmappedApp } from "./app-match";
+import { matchAdjustTokens, type UnmappedApp } from "./token-match";
 
-import type { AdjustAppListing } from "@adintel/platform-clients";
+import type { AdjustAppListing } from "./apps";
 
 const GAME: UnmappedApp = { appId: "app-game", storeId: "com.example.game", os: "android" };
 const IOS_BY_NUMBER: UnmappedApp = { appId: "app-ios-number", storeId: "6756290492", os: "ios" };
@@ -44,7 +44,7 @@ describe("matchAdjustTokens", () => {
     const twin = listing("tokgame2", ANDROID_GAME.stores);
     expect(matchAdjustTokens([GAME], [ANDROID_GAME, twin], new Set())).toEqual({
       matched: [],
-      ambiguous: ["app-game"],
+      ambiguous: [{ appId: "app-game", appTokens: ["tokgame", "tokgame2"] }],
       missing: [],
     });
   });
@@ -60,7 +60,10 @@ describe("matchAdjustTokens", () => {
   it("gives no token when two Apps reach the same one", () => {
     expect(matchAdjustTokens([IOS_BY_NUMBER, IOS_BY_BUNDLE], [IOS_APP], new Set())).toEqual({
       matched: [],
-      ambiguous: ["app-ios-number", "app-ios-bundle"],
+      ambiguous: [
+        { appId: "app-ios-number", appTokens: ["tokios"] },
+        { appId: "app-ios-bundle", appTokens: ["tokios"] },
+      ],
       missing: [],
     });
   });

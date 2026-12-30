@@ -1,4 +1,3 @@
-export { matchAdjustTokens, type AdjustMatchResult, type AdjustTokenMatch, type UnmappedApp } from "./app-match";
 export { createAdjustAppSync, type AdjustAppSyncDeps, type AppSyncOutcome } from "./app-sync";
 export { createBatchCompleteHandler, type BatchCompleteOutcome } from "./batch-complete";
 export { BullBatchEnqueuer, BullPullEnqueuer } from "./bull-enqueuers";
