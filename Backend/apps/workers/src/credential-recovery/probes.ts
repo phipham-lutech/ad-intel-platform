@@ -12,6 +12,7 @@ import { z } from "zod";
 import { readGoogleAccess } from "../pullers/google/credential";
 import { checkKey } from "../pullers/google/key-check";
 import { openMetaSecret } from "../pullers/meta/sql-ports";
+import { asCredential } from "../runtime/credential-requests";
 
 import type { CredentialProbe } from "./recover";
 import type { FailedCredential, ProbedPlatform } from "./store";
@@ -79,5 +80,5 @@ export function createCredentialProbe(options: ProbeOptions): CredentialProbe {
       await adjust.verifyToken(openSecret(adjustSecret, decrypt(secretEnc)).api_token);
     },
   };
-  return (credential) => probes[credential.platform](credential);
+  return (credential) => asCredential(credential.id, () => probes[credential.platform](credential));
 }

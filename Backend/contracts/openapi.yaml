@@ -4123,6 +4123,91 @@ paths:
       summary: Missing or retrying hours
       tags:
         - data-health
+  /data-health/keys:
+    get:
+      operationId: listKeyUsage
+      parameters: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KeyUsageList"
+              example:
+                items:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    type: platform
+                    provider: meta
+                    label: Meta system user
+                    status: active
+                    last_error_code: null
+                    cooldown_until: null
+                    counted_from: 2026-12-12
+                    requests_today: 1240
+                    requests_yesterday: 1812
+                    requests_last_7_days: 12480
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Status and recent request counts of every platform and AI key
+      tags:
+        - data-health
+  /data-health/keys/{id}/requests:
+    get:
+      operationId: getKeyRequestDays
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+        - name: days
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 90
+            default: 30
+            example: 30
+            type: number
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KeyRequestDays"
+              example:
+                counted_from: 2026-12-12
+                days:
+                  - date: 2026-12-12
+                    requests: 1240
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Requests sent with one key, per day
+      tags:
+        - data-health
   /data-health/reconcile:
     post:
       operationId: runReconciliation
@@ -9449,6 +9534,137 @@ components:
         - proposed
         - confirmed
         - retired
+    KeyRequestDay:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+          example: 2026-12-12
+        requests:
+          type:
+            - number
+            - "null"
+          minimum: 0
+          example: 1240
+          description: Null when the requests of that time were not counted
+      required:
+        - date
+        - requests
+    KeyRequestDays:
+      type: object
+      properties:
+        counted_from:
+          type:
+            - string
+            - "null"
+          format: date
+          example: 2026-12-12
+          description: First day (Asia/Ho_Chi_Minh) whose requests were counted
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/KeyRequestDay"
+      required:
+        - counted_from
+        - days
+    KeyStatus:
+      type: string
+      enum:
+        - active
+        - error
+        - disabled
+        - cooling
+        - inactive
+    KeyType:
+      type: string
+      enum:
+        - platform
+        - ai
+    KeyUsage:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        type:
+          example: platform
+          allOf:
+            - $ref: "#/components/schemas/KeyType"
+        provider:
+          example: meta
+          allOf:
+            - $ref: "#/components/schemas/CredentialProvider"
+        label:
+          type:
+            - string
+            - "null"
+          example: Meta system user
+        status:
+          example: active
+          allOf:
+            - $ref: "#/components/schemas/KeyStatus"
+        last_error_code:
+          type:
+            - string
+            - "null"
+          example: null
+        cooldown_until:
+          type:
+            - string
+            - "null"
+          format: date-time
+          example: null
+        counted_from:
+          type:
+            - string
+            - "null"
+          format: date
+          example: 2026-12-12
+          description: First day (Asia/Ho_Chi_Minh) whose requests were counted
+        requests_today:
+          type:
+            - number
+            - "null"
+          minimum: 0
+          example: 1240
+          description: Null when the requests of that time were not counted
+        requests_yesterday:
+          type:
+            - number
+            - "null"
+          minimum: 0
+          example: 1812
+          description: Null when the requests of that time were not counted
+        requests_last_7_days:
+          type:
+            - number
+            - "null"
+          minimum: 0
+          example: 12480
+          description: Null when the requests of that time were not counted
+      required:
+        - id
+        - type
+        - provider
+        - label
+        - status
+        - last_error_code
+        - cooldown_until
+        - counted_from
+        - requests_today
+        - requests_yesterday
+        - requests_last_7_days
+    KeyUsageList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/KeyUsage"
+      required:
+        - items
     Label:
       type: string
       enum:

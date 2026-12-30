@@ -722,6 +722,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/data-health/keys": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Status and recent request counts of every platform and AI key
+    get: operations["listKeyUsage"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/data-health/keys/{id}/requests": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Requests sent with one key, per day
+    get: operations["getKeyRequestDays"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/data-health/reconcile": {
     parameters: {
       query?: never;
@@ -2707,6 +2741,59 @@ export interface components {
     };
     // @enum {string}
     InsightStatus: "proposed" | "confirmed" | "retired";
+    KeyRequestDay: {
+      // Format: date
+      // @example 2026-12-12
+      date: string;
+      // @description Null when the requests of that time were not counted
+      // @example 1240
+      requests: number | null;
+    };
+    KeyRequestDays: {
+      // Format: date
+      // @description First day (Asia/Ho_Chi_Minh) whose requests were counted
+      // @example 2026-12-12
+      counted_from: string | null;
+      days: components["schemas"]["KeyRequestDay"][];
+    };
+    // @enum {string}
+    KeyStatus: "active" | "error" | "disabled" | "cooling" | "inactive";
+    // @enum {string}
+    KeyType: "platform" | "ai";
+    KeyUsage: {
+      // Format: date-time
+      // @example null
+      cooldown_until: string | null;
+      // Format: date
+      // @description First day (Asia/Ho_Chi_Minh) whose requests were counted
+      // @example 2026-12-12
+      counted_from: string | null;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example Meta system user
+      label: string | null;
+      // @example null
+      last_error_code: string | null;
+      // @example meta
+      provider: components["schemas"]["CredentialProvider"];
+      // @description Null when the requests of that time were not counted
+      // @example 12480
+      requests_last_7_days: number | null;
+      // @description Null when the requests of that time were not counted
+      // @example 1240
+      requests_today: number | null;
+      // @description Null when the requests of that time were not counted
+      // @example 1812
+      requests_yesterday: number | null;
+      // @example active
+      status: components["schemas"]["KeyStatus"];
+      // @example platform
+      type: components["schemas"]["KeyType"];
+    };
+    KeyUsageList: {
+      items: components["schemas"]["KeyUsage"][];
+    };
     // @enum {string}
     Label: "learning" | "candidate" | "winner" | "fatigued" | "underperform";
     LabelChange: {
@@ -8314,6 +8401,106 @@ export interface operations {
           //       "next_cursor": null
           //     }
           "application/json": components["schemas"]["GapPage"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listKeyUsage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "type": "platform",
+          //           "provider": "meta",
+          //           "label": "Meta system user",
+          //           "status": "active",
+          //           "last_error_code": null,
+          //           "cooldown_until": null,
+          //           "counted_from": "2026-12-12",
+          //           "requests_today": 1240,
+          //           "requests_yesterday": 1812,
+          //           "requests_last_7_days": 12480
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["KeyUsageList"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getKeyRequestDays: {
+    parameters: {
+      query?: {
+        days?: number;
+      };
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "counted_from": "2026-12-12",
+          //       "days": [
+          //         {
+          //           "date": "2026-12-12",
+          //           "requests": 1240
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["KeyRequestDays"];
         };
       };
       // @description Error: { code, params }

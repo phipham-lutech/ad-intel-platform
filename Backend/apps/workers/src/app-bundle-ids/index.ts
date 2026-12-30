@@ -1,4 +1,4 @@
-import { AdjustClient, AppStoreLookupClient } from "@adintel/platform-clients";
+import { AdjustClient, AppStoreLookupClient, type FetchLike } from "@adintel/platform-clients";
 
 import { PgBundleIdStore } from "./pg-bundle-id-store";
 
@@ -14,9 +14,10 @@ export function liveAppBundleIdsDeps(
   pool: Pool,
   credentials: Pick<AdjustCredentialStore, "activeToken">,
   warn: AppBundleIdsDeps["warn"],
+  adjustFetch?: FetchLike,
 ): AppBundleIdsDeps {
   const appStore = new AppStoreLookupClient();
-  const adjust = new AdjustClient();
+  const adjust = new AdjustClient(adjustFetch === undefined ? {} : { fetch: adjustFetch });
   return {
     store: new PgBundleIdStore(pool),
     lookup: (appStoreIds) => appStore.bundleIds(appStoreIds),

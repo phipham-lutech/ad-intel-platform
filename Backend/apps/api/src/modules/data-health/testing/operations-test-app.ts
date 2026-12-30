@@ -2,6 +2,7 @@ import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fa
 import { Test } from "@nestjs/testing";
 
 import { MemoryDataHealthStore, MemoryHoldEvents } from "./memory-data-health-store";
+import { MemoryKeyUsageStore } from "./memory-key-usage-store";
 import { API_PREFIX, configureApiPrefix } from "../../../openapi/api-prefix";
 import { FORMULA_REPOSITORY } from "../../formulas/formula.repository";
 import { FormulasModule } from "../../formulas/formulas.module";
@@ -37,6 +38,7 @@ import { TWO_FACTOR_REPOSITORY } from "../../iam/two-factor/two-factor.repositor
 import { DataHealthModule } from "../data-health.module";
 import { DATA_HEALTH_REPOSITORY } from "../data-health.repository";
 import { HOLD_EVENT_PUBLISHER } from "../hold-event.publisher";
+import { KEY_USAGE_REPOSITORY } from "../key-usage/key-usage.repository";
 
 import type { MemoryAccessUser } from "../../iam/rbac/testing/memory-access-repository";
 
@@ -50,6 +52,7 @@ export interface RequestResult {
 export interface OperationsTestApp {
   app: NestFastifyApplication;
   health: MemoryDataHealthStore;
+  keyUsage: MemoryKeyUsageStore;
   holdEvents: MemoryHoldEvents;
   formulas: MemoryFormulaStore;
   fx: MemoryFxStore;
@@ -67,6 +70,7 @@ export interface OperationsTestApp {
 // The three operations modules (Data Health, Formula Versions, FX) behind the real guards, with in-memory repositories.
 export async function createOperationsTestApp(): Promise<OperationsTestApp> {
   const health = new MemoryDataHealthStore();
+  const keyUsage = new MemoryKeyUsageStore();
   const holdEvents = new MemoryHoldEvents();
   const formulas = new MemoryFormulaStore();
   const fx = new MemoryFxStore();
@@ -104,6 +108,8 @@ export async function createOperationsTestApp(): Promise<OperationsTestApp> {
     .useValue({})
     .overrideProvider(DATA_HEALTH_REPOSITORY)
     .useValue(health.repository)
+    .overrideProvider(KEY_USAGE_REPOSITORY)
+    .useValue(keyUsage.repository)
     .overrideProvider(HOLD_EVENT_PUBLISHER)
     .useValue(holdEvents)
     .overrideProvider(FORMULA_REPOSITORY)
@@ -144,5 +150,5 @@ export async function createOperationsTestApp(): Promise<OperationsTestApp> {
     return { status: response.statusCode, body: response.body === "" ? null : response.json<unknown>() };
   };
 
-  return { app, health, holdEvents, formulas, fx, fxEvents, audit, addUser, stepUp, request };
+  return { app, health, keyUsage, holdEvents, formulas, fx, fxEvents, audit, addUser, stepUp, request };
 }
