@@ -33,7 +33,7 @@ paths:
         - name: is_tracked
           required: false
           in: query
-          description: Filter by tracking state; untracked accounts with Spend first
+          description: Filter by tracking state; tracked and active accounts come first
           schema:
             type: boolean
         - name: q

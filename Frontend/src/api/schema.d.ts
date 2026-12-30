@@ -3563,7 +3563,7 @@ export interface operations {
       query?: {
         // @description Opaque cursor from next_cursor of the previous page
         cursor?: string;
-        // @description Filter by tracking state; untracked accounts with Spend first
+        // @description Filter by tracking state; tracked and active accounts come first
         is_tracked?: boolean;
         limit?: number;
         platform?: string;

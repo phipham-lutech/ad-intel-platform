@@ -18,6 +18,7 @@
       "actions": "Thao tác"
     },
     "cohortAge": "Cohort chính {{age}}",
+    "unmappedCount": "{{count}} App chưa mapping",
     "noToken": "Chưa khớp",
     "noTokenHint": "Hệ thống tự khớp mỗi giờ theo Store ID và OS từ danh sách app trên Adjust. Chưa khớp nghĩa là Adjust chưa có app này, hoặc có nhiều app cùng Store ID.",
     "autoToken": "Tự khớp",

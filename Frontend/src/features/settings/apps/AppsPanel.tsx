@@ -44,6 +44,14 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
     };
   }, [mappings.data]);
 
+  // Apps without an Adjust app token first; each group keeps the API's name order.
+  const { rows, unmappedCount } = useMemo(() => {
+    const all = apps.data ?? [];
+    const unmapped = all.filter((app) => tokenOf(app).token === null);
+    const mapped = all.filter((app) => tokenOf(app).token !== null);
+    return { rows: [...unmapped, ...mapped], unmappedCount: unmapped.length };
+  }, [apps.data, tokenOf]);
+
   const columns = useMemo<DataTableColumn<Schemas["App"]>[]>(
     () => [
       {
@@ -187,6 +195,13 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
     <Panel
       title={t("apps.title")}
       headingLevel={3}
+      badge={
+        unmappedCount === 0 ? null : (
+          <span title={t("apps.noTokenHint")}>
+            <StatusPill tone="warning">{t("apps.unmappedCount", { count: unmappedCount })}</StatusPill>
+          </span>
+        )
+      }
       actions={
         canManage ? (
           <Button onClick={addApp}>
@@ -199,7 +214,7 @@ export function AppsPanel({ canManage }: { canManage: boolean }) {
       <DataTable
         caption={t("apps.caption")}
         columns={columns}
-        rows={apps.data ?? []}
+        rows={rows}
         getRowId={(row) => row.id}
         rowLabel={(row) => row.name}
         status={tableStatus(apps)}

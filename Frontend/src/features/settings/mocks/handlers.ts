@@ -34,6 +34,7 @@ function matchesSearch(row: Schemas["AdAccount"], q: string | null): boolean {
       .includes(compact === "" ? needle : compact)
   );
 }
+const STATUS_ORDER: readonly Schemas["AdAccount"]["platform_status"][] = ["active", "unknown", "inactive"];
 const STEP_UP_MS = 10 * 60_000;
 const MAX_DELAY_MS = 3000;
 const SECRET_REJECTED = "invalid";
@@ -388,12 +389,18 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
       const url = new URL(request.url);
       const platform = url.searchParams.get("platform");
       const tracked = url.searchParams.get("is_tracked");
-      const items = adAccounts.filter(
-        (row) =>
-          (platform === null || row.platform === platform) &&
-          (tracked === null || String(row.is_tracked) === tracked) &&
-          matchesSearch(row, url.searchParams.get("q")),
-      );
+      const items = adAccounts
+        .filter(
+          (row) =>
+            (platform === null || row.platform === platform) &&
+            (tracked === null || String(row.is_tracked) === tracked) &&
+            matchesSearch(row, url.searchParams.get("q")),
+        )
+        .sort(
+          (a, b) =>
+            Number(b.is_tracked) - Number(a.is_tracked) ||
+            STATUS_ORDER.indexOf(a.platform_status) - STATUS_ORDER.indexOf(b.platform_status),
+        );
       return HttpResponse.json({ items, next_cursor: null, total: items.length });
     }),
     http.post(`${ROOT}/ad-accounts/tracking`, async ({ request }) => {
