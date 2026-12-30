@@ -1,4 +1,4 @@
-import { Body, Controller, Param, Query } from "@nestjs/common";
+import { Body, Controller, Param, Query, UseInterceptors } from "@nestjs/common";
 
 import { AppService } from "./app.service";
 import { RevenueSettingsService } from "./revenue-settings.service";
@@ -11,6 +11,7 @@ import {
 } from "../../../openapi/contract/catalog.contract";
 import { CursorQuery } from "../../../openapi/contract/common.dto";
 import { ContractTag, Endpoint } from "../../../openapi/contract/endpoint";
+import { ClearsAnalyticsReads } from "../../analytics/analytics-read.module";
 import { Authenticated, RequirePermission } from "../../iam/rbac/access.decorators";
 import { CurrentAccess } from "../../iam/rbac/current-access";
 
@@ -36,12 +37,14 @@ export class AppsController {
   }
 
   @RequirePermission("connections.manage")
+  @UseInterceptors(ClearsAnalyticsReads)
   @Endpoint.post("apps", { operationId: "createApp", summary: "Register an App", response: App })
   create(@Body() body: AppInput): Promise<AppView> {
     return this.apps.create(body);
   }
 
   @RequirePermission("connections.manage")
+  @UseInterceptors(ClearsAnalyticsReads)
   @Endpoint.put("apps/:id", {
     operationId: "updateApp",
     summary: "Update an App",
@@ -64,6 +67,7 @@ export class AppsController {
   }
 
   @RequirePermission("connections.manage")
+  @UseInterceptors(ClearsAnalyticsReads)
   @Endpoint.put("apps/:id/revenue-settings", {
     operationId: "replaceAppRevenueSettings",
     summary: "Replace the App's revenue settings and store fee schedule",

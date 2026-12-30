@@ -17,6 +17,7 @@ import type {
   MappingSource,
   MappingTransaction,
   SetAdjustTokenResult,
+  UnmappedCampaignRecord,
 } from "../mappings/mapping.repository";
 
 export interface StoredCredential extends CredentialRecord {
@@ -50,6 +51,8 @@ export class MemoryConnectionsStore {
   readonly apps = new Map<string, StoredApp>();
   readonly campaigns = new Map<string, CampaignMappingRow>();
   alerts: StoredAlert[] = [];
+  // What the rollup says about Campaigns without an App; the SQL that finds and orders them is not stood in for.
+  readonly unmappedWithDelivery: UnmappedCampaignRecord[] = [];
 
   addApp(name: string, os: "android" | "ios" = "android"): StoredApp {
     const app: StoredApp = { id: randomUUID(), name, os, adjustToken: null, adjustTokenSource: null };
@@ -94,6 +97,11 @@ export class MemoryConnectionsStore {
   readonly mappingRepository: MappingRepository = {
     listAdjustMappings: (scope) => this.listAdjustMappings(scope),
     setAdjustToken: (appId, token) => this.setAdjustToken(appId, token),
+    listUnmappedCampaigns: (_days, offset, limit) =>
+      Promise.resolve({
+        rows: this.unmappedWithDelivery.slice(offset, offset + limit),
+        total: this.unmappedWithDelivery.length,
+      }),
     transaction: (work) => this.transaction(work),
   };
 

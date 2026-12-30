@@ -4,7 +4,8 @@ import { MAPPING_EVENT_PUBLISHER } from "./mapping-event.publisher";
 import { MAPPING_REPOSITORY } from "./mapping.repository";
 import { parseBody } from "../../iam/auth/auth.schemas";
 import { connectionErrors } from "../connections.errors";
-import { campaignAssignmentSchema, parseId } from "../connections.schemas";
+import { campaignAssignmentSchema, pageQuerySchema, parseId } from "../connections.schemas";
+import { decodeOffset, encodeOffset } from "../offset-cursor";
 
 import type { MappingEventPublisher } from "./mapping-event.publisher";
 import type { MappingRepository } from "./mapping.repository";
@@ -16,6 +17,21 @@ export interface CampaignAppView {
   app_mapping_source: "platform" | "manual";
 }
 
+export interface UnmappedCampaignView {
+  id: string;
+  platform: string;
+  name: string;
+  ad_account_name: string;
+}
+
+export interface UnmappedCampaignPageView {
+  items: UnmappedCampaignView[];
+  next_cursor: string | null;
+  total: number;
+}
+
+const UNMAPPED_LOOKBACK_DAYS = 90;
+
 export type ReconcileOutcome = "applied" | "unchanged" | "conflict_kept_manual" | "campaign_missing" | "app_unknown";
 
 @Injectable()
@@ -24,6 +40,24 @@ export class CampaignMappingService {
     @Inject(MAPPING_REPOSITORY) private readonly mappings: MappingRepository,
     @Inject(MAPPING_EVENT_PUBLISHER) private readonly events: MappingEventPublisher,
   ) {}
+
+  // An Unmapped Campaign has no App, so only a scope covering every App may see the list; any other scope gets none.
+  async listUnmapped(rawQuery: unknown, scope: AppScope): Promise<UnmappedCampaignPageView> {
+    const query = parseBody(pageQuerySchema, rawQuery);
+    const offset = decodeOffset(query.cursor);
+    if (!scope.allows(null)) return { items: [], next_cursor: null, total: 0 };
+    const { rows, total } = await this.mappings.listUnmappedCampaigns(UNMAPPED_LOOKBACK_DAYS, offset, query.limit);
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        platform: row.platform,
+        name: row.name,
+        ad_account_name: row.adAccountName,
+      })),
+      next_cursor: offset + rows.length < total && rows.length > 0 ? encodeOffset(offset + query.limit) : null,
+      total,
+    };
+  }
 
   // Admin picks an App for a Campaign the platform did not map. A Campaign mapped by the platform is not overridden
   // here (409); one assigned by hand can be moved to another App. An Unmapped Campaign has no App, so only a scope

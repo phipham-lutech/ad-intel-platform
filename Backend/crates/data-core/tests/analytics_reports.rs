@@ -441,11 +441,15 @@ async fn a_campaign_by_country_ranks_by_spend_with_zz_for_unknown() {
     // (90 + 45) x 7 over the Spend of VN and US only: ZZ has no Cohort.
     assert_eq!(at(totals, "/earned_dn/counted"), &measure("945"));
     assert_eq!(at(totals, "/roas_dn/counted"), &measure("1.5"));
+    assert_eq!(
+        at(&reply.body, "/delivery_coverage"),
+        &json!({"active_days": 7, "missing_days": [], "blocked_by": null})
+    );
     db.drop_database().await;
 }
 
 #[tokio::test]
-async fn a_country_adjust_reports_before_the_country_pull_lands_has_pending_spend_not_zero() {
+async fn days_not_pulled_by_country_are_listed_and_the_others_keep_their_spend() {
     let Some((db, router)) = scenario().await else { return };
     let watermark = |day: &str| {
         format!(
@@ -460,8 +464,7 @@ async fn a_country_adjust_reports_before_the_country_pull_lands_has_pending_spen
             "INSERT INTO fact_cohort_country_daily (install_date, campaign_id, app_id, os, country_code, \
                attributed_installs, ad_rev, iap_rev, sub_rev) \
              SELECT day::date, '{C1}', '{APP_A}', 'android', 'NG', 20, '{{\"d0\": \"5\"}}', '{{}}', '{{}}' \
-             FROM generate_series('2026-12-01'::date, '2026-12-02'::date, '1 day') AS day; {}",
-            watermark("2026-12-01")
+             FROM generate_series('2026-12-01'::date, '2026-12-02'::date, '1 day') AS day"
         ),
     )
     .await;
@@ -474,22 +477,51 @@ async fn a_country_adjust_reports_before_the_country_pull_lands_has_pending_spen
         assert_eq!(
             at(ng, &format!("/{field}")),
             &pending(),
-            "{field}: 12-02 is not pulled by country yet"
+            "{field}: no day is pulled by country yet"
         );
     }
     assert_eq!(at(ng, "/roas_d0/counted"), &pending());
     assert_eq!(at(ng, "/installs"), &measure("40"));
     assert_eq!(at(ng, "/earned_d0/counted"), &measure("10"));
     assert_eq!(at(&reply.body, "/totals/spend_usd"), &pending());
+    let missing = at(&reply.body, "/delivery_coverage/missing_days").as_array().unwrap();
+    assert_eq!(missing.len(), 7, "the Campaign spent on every day of the range");
+
+    run(
+        &db.pool,
+        &format!(
+            "{}; INSERT INTO fact_delivery_country_daily (reporting_date, ad_id, campaign_id, app_id, os, \
+               platform_code, country_code, spend_original, original_currency, fx_rate_applied, spend_usd, \
+               impressions, link_clicks) \
+             VALUES ('2026-12-01', '00000000-0000-4000-8000-000000000e01', '{C1}', '{APP_A}', 'android', 'meta', \
+                     'NG', 50, 'USD', 1, 50, 5000, 100); \
+             UPDATE ad_accounts SET is_tracked = false WHERE id = '00000000-0000-4000-8000-000000000a01'",
+            watermark("2026-12-01")
+        ),
+    )
+    .await;
+    let reply = call(&router, "country-report", body.clone()).await;
+    let ng = at(&reply.body, "/rows/0/figures");
+    assert_eq!(at(ng, "/spend_usd"), &measure("50"), "12-01 is in, 12-02 is not");
+    assert_eq!(at(ng, "/installs"), &measure("40"), "Adjust reported both days");
+    assert_eq!(at(ng, "/cpi"), &measure("2.5"), "50 over the 20 installs of 12-01");
+    assert_eq!(at(ng, "/roas_d0/counted"), &measure("0.1"), "5 over 50, 12-01 alone");
+    assert_eq!(at(&reply.body, "/totals/spend_usd"), &measure("50"));
+    assert_eq!(
+        at(&reply.body, "/delivery_coverage"),
+        &json!({
+            "active_days": 7,
+            "missing_days": ["2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07"],
+            "blocked_by": "untracked"
+        })
+    );
 
     run(&db.pool, &watermark("2026-12-02")).await;
     let reply = call(&router, "country-report", body).await;
-    let ng = at(&reply.body, "/rows/0/figures");
     assert_eq!(
-        at(ng, "/spend_usd"),
-        &measure("0"),
-        "both days pulled, Meta placed no Spend in NG"
+        at(&reply.body, "/rows/0/figures/cpi"),
+        &measure("1.25"),
+        "12-02 is pulled and Meta placed no Spend in NG that day: 50 over 40 installs"
     );
-    assert_eq!(at(ng, "/cpi"), &measure("0"));
     db.drop_database().await;
 }

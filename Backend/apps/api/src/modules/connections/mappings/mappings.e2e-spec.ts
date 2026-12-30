@@ -1,3 +1,4 @@
+import { AnalyticsReadCache } from "../../analytics/analytics-read.cache";
 import { createConnectionsTestApp } from "../testing/connections-test-app";
 
 import type { ConnectionsTestApp } from "../testing/connections-test-app";
@@ -13,6 +14,46 @@ describe("adjust mappings and campaign app assignment", () => {
 
   afterEach(async () => {
     await t.app.close();
+  });
+
+  describe("the overview and Campaign list kept for a moment", () => {
+    let read: jest.Mock<Promise<string>>;
+    const list = () => t.app.get(AnalyticsReadCache, { strict: false }).load("campaign-list", {}, read);
+
+    beforeEach(async () => {
+      read = jest.fn(() => Promise.resolve("rows"));
+      await list();
+      await list();
+      expect(read).toHaveBeenCalledTimes(1);
+    });
+
+    it("are read again after a Campaign or an Adjust token is mapped", async () => {
+      const app = t.store.addApp("Bubble Shooter", "android");
+      const campaign = t.store.addCampaign(null, "platform");
+      const assigned = await t.request("PUT", `/campaigns/${campaign.id}/app`, {
+        headers: admin,
+        payload: { app_id: app.id },
+      });
+      expect(assigned.status).toBe(200);
+      await list();
+      expect(read).toHaveBeenCalledTimes(2);
+
+      const token = { adjust_app_token: "abc123def456" };
+      const saved = await t.request("PUT", `/adjust-mappings/${app.id}`, { headers: admin, payload: token });
+      expect(saved.status).toBe(200);
+      await list();
+      expect(read).toHaveBeenCalledTimes(3);
+    });
+
+    it.each([
+      ["POST", "/apps"],
+      ["PUT", "/apps/3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21"],
+      ["PUT", "/apps/3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21/revenue-settings"],
+    ] as const)("are read again after %s %s, even when it fails", async (method, path) => {
+      expect((await t.request(method, path, { headers: admin, payload: {} })).status).toBe(400);
+      await list();
+      expect(read).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe("adjust mappings", () => {
@@ -92,6 +133,46 @@ describe("adjust mappings and campaign app assignment", () => {
 
       expect((list.body as { items: { app_id: string }[] }).items.map((item) => item.app_id)).toEqual([mine.id]);
       expect(write).toEqual({ status: 404, body: { code: "APP_NOT_FOUND" } });
+    });
+  });
+
+  describe("unmapped campaigns", () => {
+    const seed = (count: number): void => {
+      for (let index = 0; index < count; index += 1) {
+        const { id } = t.store.addCampaign(null, "platform");
+        t.store.unmappedWithDelivery.push({ id, platform: "meta", name: `C${String(index)}`, adAccountName: "VN 01" });
+      }
+    };
+
+    it("pages through the Campaigns without an App and says how many there are", async () => {
+      seed(3);
+
+      const first = await t.request("GET", "/unmapped-campaigns?limit=2", { headers: admin });
+      const page = first.body as { items: unknown[]; next_cursor: string; total: number };
+      const second = await t.request("GET", `/unmapped-campaigns?limit=2&cursor=${page.next_cursor}`, {
+        headers: admin,
+      });
+
+      expect(first.status).toBe(200);
+      expect(page.total).toBe(3);
+      expect(page.items).toEqual([
+        { id: t.store.unmappedWithDelivery[0]?.id, platform: "meta", name: "C0", ad_account_name: "VN 01" },
+        expect.objectContaining({ name: "C1" }),
+      ]);
+      expect(second.body).toEqual({ items: [expect.objectContaining({ name: "C2" })], next_cursor: null, total: 3 });
+    });
+
+    it("shows none to a user whose App Scope misses some App, and refuses one without the permission", async () => {
+      seed(1);
+      const app = t.store.addApp("Mine");
+      const scoped = await t.addUser("scoped", { roleCode: "admin", appIds: [app.id] });
+      const viewer = await t.addUser("viewer", { roleCode: "viewer", allApps: true });
+
+      const hidden = await t.request("GET", "/unmapped-campaigns", { headers: scoped });
+      const refused = await t.request("GET", "/unmapped-campaigns", { headers: viewer });
+
+      expect(hidden).toEqual({ status: 200, body: { items: [], next_cursor: null, total: 0 } });
+      expect(refused.status).toBe(403);
     });
   });
 

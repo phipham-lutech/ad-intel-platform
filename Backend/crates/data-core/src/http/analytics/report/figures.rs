@@ -11,12 +11,12 @@ use crate::metrics::{self, CohortTotals, DeliveryTotals, Derived, Reading};
 
 // Revenue of some install days and the Spend of those same days, the two sides of their ROAS.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Earned {
+struct Returned {
     streams: Streams,
     spend: Reading,
 }
 
-impl Earned {
+impl Returned {
     fn plus(self, other: Self) -> Self {
         Self {
             streams: self.streams.plus(other.streams),
@@ -25,20 +25,49 @@ impl Earned {
     }
 }
 
-fn add_earned(total: Option<Earned>, day: Earned) -> Option<Earned> {
-    Some(total.map_or(day, |total| total.plus(day)))
+// Revenue of every install day Adjust reported, and apart from it the part of the days whose Spend is known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Earned {
+    streams: Streams,
+    returned: Option<Returned>,
+}
+
+impl Earned {
+    fn of_day(streams: Streams, spend: Option<Reading>) -> Self {
+        Self {
+            streams,
+            returned: spend.map(|spend| Returned { streams, spend }),
+        }
+    }
+
+    fn plus(self, other: Self) -> Self {
+        Self {
+            streams: self.streams.plus(other.streams),
+            returned: add(self.returned, other.returned, Returned::plus),
+        }
+    }
+}
+
+fn add<T>(total: Option<T>, day: Option<T>, plus: fn(T, T) -> T) -> Option<T> {
+    match (total, day) {
+        (Some(total), Some(day)) => Some(plus(total, day)),
+        (total, day) => total.or(day),
+    }
 }
 
 // The numerators and denominators of a day, a country or a whole range, summed before anything is divided (spec 7.2).
 // An install day Adjust has not said anything about adds its Spend to Spend only: its revenue is not known, so it stays
 // out of the ROAS, and its installs stay out of CPI and IPM, instead of counting as zero. A day whose delivery has not
-// been pulled yet makes Spend and everything divided by it Pending, instead of counting as zero Spend.
+// been pulled yet is the mirror of that: its installs and revenue add to theirs only, and stay out of CPI and ROAS.
+// Spend is Pending only when none of the days has been pulled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Tally {
-    delivery_pending: bool,
+    pulled_days: u32,
+    unpulled_days: u32,
     delivery: DeliveryCell,
     cohort_delivery: DeliveryCell,
     installs: Option<Reading>,
+    cohort_installs: Option<Reading>,
     d0: Option<Earned>,
     dn: Option<Earned>,
 }
@@ -46,10 +75,12 @@ pub struct Tally {
 impl Default for Tally {
     fn default() -> Self {
         Self {
-            delivery_pending: false,
+            pulled_days: 0,
+            unpulled_days: 0,
             delivery: DeliveryCell::EMPTY,
             cohort_delivery: DeliveryCell::EMPTY,
             installs: None,
+            cohort_installs: None,
             d0: None,
             dn: None,
         }
@@ -58,51 +89,46 @@ impl Default for Tally {
 
 impl Tally {
     pub fn add(&mut self, delivery: Option<&DeliveryCell>, cohort: Option<&InstallDay>) {
+        self.pulled_days += 1;
         let delivery = delivery.copied().unwrap_or(DeliveryCell::EMPTY);
-        self.add_day(&delivery, Reading::Known(delivery.spend_usd), cohort);
+        self.delivery.merge(&delivery);
+        self.add_cohort(Some(&delivery), cohort);
     }
 
     // A day whose delivery pull has not landed: what Adjust says about it still counts, its Spend is not known.
     pub fn add_unpulled(&mut self, cohort: Option<&InstallDay>) {
-        self.delivery_pending = true;
-        self.add_day(&DeliveryCell::EMPTY, Reading::Pending, cohort);
+        self.unpulled_days += 1;
+        self.add_cohort(None, cohort);
     }
 
-    fn add_day(&mut self, delivery: &DeliveryCell, spend: Reading, cohort: Option<&InstallDay>) {
-        self.delivery.merge(delivery);
+    fn add_cohort(&mut self, delivery: Option<&DeliveryCell>, cohort: Option<&InstallDay>) {
         let Some(cohort) = cohort else {
             return;
         };
+        let spend = delivery.map(|cell| Reading::Known(cell.spend_usd));
         if cohort.d0.has_rows() {
-            self.cohort_delivery.merge(delivery);
-            let installs = cohort.d0.installs();
-            self.installs = Some(self.installs.map_or(installs, |total| total.plus(installs)));
-            self.d0 = add_earned(
-                self.d0,
-                Earned {
-                    streams: cohort.d0.streams(),
-                    spend,
-                },
-            );
+            let installs = Some(cohort.d0.installs());
+            self.installs = add(self.installs, installs, Reading::plus);
+            if let Some(delivery) = delivery {
+                self.cohort_delivery.merge(delivery);
+                self.cohort_installs = add(self.cohort_installs, installs, Reading::plus);
+            }
+            let day = Earned::of_day(cohort.d0.streams(), spend);
+            self.d0 = add(self.d0, Some(day), Earned::plus);
         }
         if let Some((_, cell)) = cohort.dn {
-            self.dn = add_earned(
-                self.dn,
-                Earned {
-                    streams: cell.streams(),
-                    spend,
-                },
-            );
+            let day = Earned::of_day(cell.streams(), spend);
+            self.dn = add(self.dn, Some(day), Earned::plus);
         }
     }
 
-    // A ranking key only: Pending Spend ranks as the Spend of the days that are in, it is never shown as that.
+    // The Spend of the days that are in. Also the ranking key, where Pending ranks as zero but is never shown as that.
     pub fn spend(&self) -> Decimal {
         self.delivery.spend_usd
     }
 
     fn totals_of(&self, cell: &DeliveryCell) -> DeliveryTotals {
-        if self.delivery_pending {
+        if self.pulled_days == 0 && self.unpulled_days > 0 {
             DeliveryTotals::PENDING
         } else {
             cell.totals()
@@ -123,7 +149,7 @@ impl Tally {
 
     fn installed(&self) -> (DeliveryTotals, CohortTotals) {
         let cohort = CohortTotals {
-            attributed_installs: self.installs(),
+            attributed_installs: self.cohort_installs.unwrap_or(Reading::Pending),
             ..CohortTotals::ZERO
         };
         (self.totals_of(&self.cohort_delivery), cohort)
@@ -237,11 +263,10 @@ pub fn revenue_split(streams: Streams) -> Result<RevenueSplit, ApiError> {
 }
 
 fn roas(earned: Option<Earned>) -> Result<RevenueSplit, ApiError> {
-    let Some(earned) = earned else {
+    let Some(Returned { streams, spend }) = earned.and_then(|earned| earned.returned) else {
         return revenue(None);
     };
-    let of = |stream: Reading| derived(metrics::return_on_spend(stream, earned.spend));
-    let streams = earned.streams;
+    let of = |stream: Reading| derived(metrics::return_on_spend(stream, spend));
     Ok(RevenueSplit {
         ad: of(streams.ad)?,
         iap: of(streams.iap)?,
@@ -360,6 +385,41 @@ mod tests {
             Some("20"),
             "the known streams still add up"
         );
+    }
+
+    #[test]
+    fn an_unpulled_day_adds_its_installs_and_revenue_but_stays_out_of_cpi_and_roas() {
+        let mut range = Tally::default();
+        range.add(
+            Some(&delivered("50", 10_000)),
+            Some(&day(cohort(20, "10", "0", "0"), None)),
+        );
+        range.add_unpulled(Some(&day(cohort(80, "90", "0", "0"), None)));
+        let totals = range.country_figures().unwrap();
+        assert_eq!(value(&totals.spend_usd), Some("50"));
+        assert_eq!(value(&totals.cpm), Some("5"));
+        assert_eq!(value(&totals.installs), Some("100"));
+        assert_eq!(
+            value(&totals.cpi),
+            Some("2.5"),
+            "50 over the 20 installs of the pulled day"
+        );
+        assert_eq!(value(&totals.earned_d0.counted), Some("100"));
+        assert_eq!(
+            value(&totals.roas_d0.counted),
+            Some("0.2"),
+            "10 over the 50 of the pulled day"
+        );
+    }
+
+    #[test]
+    fn installs_of_unpulled_days_alone_never_give_a_cpi_or_a_roas() {
+        let mut range = Tally::default();
+        range.add(Some(&delivered("50", 10_000)), None);
+        range.add_unpulled(Some(&day(cohort(80, "90", "0", "0"), None)));
+        let totals = range.country_figures().unwrap();
+        assert_eq!(value(&totals.spend_usd), Some("50"));
+        assert!(totals.cpi.pending && totals.roas_d0.counted.pending);
     }
 
     #[test]

@@ -1190,6 +1190,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/unmapped-campaigns": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Campaigns without an App that had Delivery in the last 90 days, the most Spend first
+    get: operations["listUnmappedCampaigns"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/users": {
     parameters: {
       query?: never;
@@ -1852,10 +1869,12 @@ export interface components {
       roas_d0: components["schemas"]["RevenueSplit"];
       // @description Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
       roas_dn: components["schemas"]["RevenueSplit"];
-      // @description USD. Pending while a day of the range has not had its by-country delivery pulled, never zero
+      // @description USD over the days delivery_coverage counts as pulled. Pending, never zero, when none is
       spend: components["schemas"]["Metric"];
     };
     CountryReport: {
+      // @description The days Spend, CPM, CTR, CPI and ROAS stand on; Installs and revenue cover the whole range
+      delivery_coverage: components["schemas"]["DeliveryCoverage"];
       freshness: components["schemas"]["DataFreshness"];
       // Format: date
       // @example 2026-11-17
@@ -1890,7 +1909,7 @@ export interface components {
       roas_d0: components["schemas"]["RevenueSplit"];
       // @description Counted revenue of the stream over the Spend of the same install days; 1.0 is 100%
       roas_dn: components["schemas"]["RevenueSplit"];
-      // @description USD. Pending while a day of the range has not had its by-country delivery pulled, never zero
+      // @description USD over the days delivery_coverage counts as pulled. Pending, never zero, when none is
       spend: components["schemas"]["Metric"];
     };
     CreativeAd: {
@@ -2368,6 +2387,18 @@ export interface components {
       unmapped_campaign: number;
       // @example 0
       untracked_account: number;
+    };
+    DeliveryCoverage: {
+      // @description Days of the range with Delivery or Cohorts of the Campaign
+      active_days: number;
+      // @description Why no pull will bring the missing days: the Ad Account is not tracked, its credential is not active, or the Ad Platform reports it inactive
+      // @enum {string|null}
+      blocked_by: "untracked" | "credential" | "inactive" | null;
+      // @description The active days whose by-country Delivery has not been pulled, oldest first
+      // @example [
+      //       "2026-12-15"
+      //     ]
+      missing_days: string[];
     };
     ErrorResponse: {
       // @example VALIDATION_FAILED
@@ -3325,6 +3356,25 @@ export interface components {
       otpauth_url: string;
       // @example JBSWY3DPEHPK3PXP
       secret: string;
+    };
+    UnmappedCampaign: {
+      // @example LT Games VN 01
+      ad_account_name: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      // @example BS_AND_VN_AEO_1212
+      name: string;
+      // @example meta
+      platform: string;
+    };
+    UnmappedCampaignPage: {
+      items: components["schemas"]["UnmappedCampaign"][];
+      // @example null
+      next_cursor: string | null;
+      // @description Unmapped Campaigns with Delivery, across all pages
+      // @example 42
+      total: number;
     };
     User: {
       app_scope: components["schemas"]["AppScope"];
@@ -5224,6 +5274,13 @@ export interface operations {
           //       "freshness": {
           //         "delivery_synced_at": null,
           //         "cohort_synced_at": null
+          //       },
+          //       "delivery_coverage": {
+          //         "active_days": 0,
+          //         "missing_days": [
+          //           "2026-12-15"
+          //         ],
+          //         "blocked_by": "untracked"
           //       },
           //       "totals": {
           //         "impressions": {
@@ -10203,6 +10260,57 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listUnmappedCampaigns: {
+    parameters: {
+      query?: {
+        // @description Opaque cursor from next_cursor of the previous page
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "items": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "platform": "meta",
+          //           "name": "BS_AND_VN_AEO_1212",
+          //           "ad_account_name": "LT Games VN 01"
+          //         }
+          //       ],
+          //       "next_cursor": null,
+          //       "total": 42
+          //     }
+          "application/json": components["schemas"]["UnmappedCampaignPage"];
+        };
       };
       // @description Error: { code, params }
       default: {

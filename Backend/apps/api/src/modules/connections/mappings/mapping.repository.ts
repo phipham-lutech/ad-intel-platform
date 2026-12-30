@@ -19,6 +19,18 @@ export interface CampaignMappingRow {
   readonly source: MappingSource;
 }
 
+export interface UnmappedCampaignRecord {
+  readonly id: string;
+  readonly platform: string;
+  readonly name: string;
+  readonly adAccountName: string;
+}
+
+export interface UnmappedCampaignPage {
+  readonly rows: UnmappedCampaignRecord[];
+  readonly total: number;
+}
+
 export type AlertKind = "unmapped_campaign" | "app_mapping_conflict";
 
 export type SetAdjustTokenResult =
@@ -37,5 +49,7 @@ export interface MappingTransaction {
 export interface MappingRepository {
   listAdjustMappings(scope: AppScope): Promise<AdjustMappingRecord[]>;
   setAdjustToken(appId: string, token: string): Promise<SetAdjustTokenResult>;
+  // Campaigns without an App that had Delivery in the last `days` days, the most Spend first.
+  listUnmappedCampaigns(days: number, offset: number, limit: number): Promise<UnmappedCampaignPage>;
   transaction<T>(work: (tx: MappingTransaction) => Promise<T>): Promise<T>;
 }

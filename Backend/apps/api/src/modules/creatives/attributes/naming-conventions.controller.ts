@@ -10,7 +10,7 @@ import {
   NamingPreviewRequest,
 } from "../../../openapi/contract/catalog.contract";
 import { ContractTag, Endpoint } from "../../../openapi/contract/endpoint";
-import { ClearsCreativeReads } from "../../analytics/creative-read.module";
+import { ClearsAnalyticsReads } from "../../analytics/analytics-read.module";
 import { Audit } from "../../iam/audit/audit.context";
 import { RequirePermission } from "../../iam/rbac/access.decorators";
 import { CurrentAccess } from "../../iam/rbac/current-access";
@@ -40,7 +40,7 @@ export class NamingConventionsController {
 
   @RequirePermission("connections.manage")
   @RequireStepUp()
-  @UseInterceptors(ClearsCreativeReads)
+  @UseInterceptors(ClearsAnalyticsReads)
   @Endpoint.post("naming-conventions", {
     operationId: "createNamingConvention",
     summary: "Create a new Naming Convention version",

@@ -147,6 +147,11 @@ Cohort hiện có không đổi grain. Quốc gia không xác định dùng mã 
 CountryReport {
   from: date; to: date;
   freshness: { delivery_synced_at: date-time | null; cohort_synced_at: date-time | null };
+  delivery_coverage: {
+    active_days: number;                  // số ngày có Delivery hoặc Cohort của Campaign
+    missing_days: date[];                 // ngày chưa kéo được theo quốc gia
+    blocked_by: "untracked" | "credential" | "inactive" | null;   // lý do các ngày thiếu sẽ không tự về
+  };
   totals: CountryFigures;                 // tổng theo bảng country, có thể lệch nhẹ so với DailyReport
   rows: ({ country_code: string } & CountryFigures)[];   // Spend giảm dần
 }
@@ -157,6 +162,12 @@ CountryFigures = Pick<DailyFigures, "spend" | "impressions" | "link_clicks" | "c
 Drawer, tab Tổng quan: khối "Theo quốc gia" gọn (top 5 theo Spend: cờ/mã, Spend, tỷ trọng Spend dạng thanh mảnh,
 ROAS D0, ROAS Dn, Installs); tab Chi tiết: bảng đủ mọi quốc gia, cùng nhóm cột như bảng theo ngày. Tên quốc gia hiển
 thị bằng `Intl.DisplayNames` tiếng Việt, `ZZ` là "Không xác định".
+
+Thiếu ngày (bổ sung 2026-12-29): một ngày chưa kéo không làm cả khoảng thành Pending. Spend, CPM, CTR, CPI và ROAS tính
+trên các ngày đã có (CPI và ROAS chỉ lấy Installs và doanh thu của chính những ngày đó); Installs và doanh thu tính đủ
+mọi ngày. Chỉ Pending khi không có ngày nào được kéo. Phía trên bảng có ghi chú số ngày đã có, các ngày thiếu và lý do
+nếu Ad Account tắt theo dõi, credential không hoạt động hoặc nền tảng báo Ad Account ngừng hoạt động. Tỷ trọng Spend
+chia trên các quốc gia đã có Spend.
 
 ## Chưa giải quyết
 

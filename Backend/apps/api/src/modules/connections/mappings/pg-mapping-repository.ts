@@ -6,6 +6,7 @@ import type {
   MappingSource,
   MappingTransaction,
   SetAdjustTokenResult,
+  UnmappedCampaignPage,
 } from "./mapping.repository";
 import type { AdjustTokenSource } from "../../../openapi/contract/catalog.contract";
 import type { AppScope } from "../../iam/rbac/app-scope";
@@ -20,6 +21,13 @@ interface AdjustRow {
   os: "android" | "ios";
   adjust_app_token: string | null;
   adjust_token_source: AdjustTokenSource | null;
+}
+
+interface UnmappedRow {
+  id: string;
+  platform_code: string;
+  name: string;
+  ad_account_name: string;
 }
 
 function toMapping(row: AdjustRow): AdjustMappingRecord {
@@ -117,6 +125,36 @@ export class PgMappingRepository implements MappingRepository {
     );
     const row = result.rows[0];
     return row === undefined ? { status: "app_missing" } : { status: "ok", mapping: toMapping(row) };
+  }
+
+  // Starts from the few Campaigns without an App (campaigns_unmapped_idx) and reads only their rollup rows.
+  async listUnmappedCampaigns(days: number, offset: number, limit: number): Promise<UnmappedCampaignPage> {
+    const ranked = `SELECT c.id, c.platform_code, c.name, c.ad_account_id, s.spend
+       FROM campaigns c
+       CROSS JOIN LATERAL (
+         SELECT sum(d.spend_usd) AS spend FROM agg_campaign_daily d
+         WHERE d.campaign_id = c.id AND d.reporting_date > (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - $1::int
+       ) s
+       WHERE c.app_id IS NULL AND s.spend IS NOT NULL`;
+    const [page, total] = await Promise.all([
+      this.pool.query<UnmappedRow>(
+        `SELECT r.id, r.platform_code, r.name, a.name AS ad_account_name
+         FROM (${ranked}) r JOIN ad_accounts a ON a.id = r.ad_account_id
+         ORDER BY r.spend DESC, r.name, r.id
+         OFFSET $2 LIMIT $3`,
+        [days, offset, limit],
+      ),
+      this.pool.query<{ total: number }>(`SELECT count(*)::int AS total FROM (${ranked}) r`, [days]),
+    ]);
+    return {
+      rows: page.rows.map((row) => ({
+        id: row.id,
+        platform: row.platform_code,
+        name: row.name,
+        adAccountName: row.ad_account_name,
+      })),
+      total: total.rows[0]?.total ?? 0,
+    };
   }
 
   async transaction<T>(work: (tx: MappingTransaction) => Promise<T>): Promise<T> {

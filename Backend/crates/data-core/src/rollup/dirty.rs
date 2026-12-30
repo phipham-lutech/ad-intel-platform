@@ -45,6 +45,20 @@ pub(super) async fn create_tables(conn: &mut PgConnection) -> Result<(), sqlx::E
     Ok(())
 }
 
+// Autovacuum never sees a temporary table, so without this the planner guesses how many keys there are and may join
+// them to whole month partitions while the pass holds the rollup lock.
+async fn analyze_facts(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
+    sqlx::query("ANALYZE rollup_dirty_facts").execute(&mut *conn).await?;
+    Ok(())
+}
+
+pub(super) async fn analyze_keys(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
+    sqlx::query("ANALYZE rollup_dirty_hours, rollup_dirty_campaigns, rollup_dirty_creatives")
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(super) struct DirtyKeys {
     pub hours: u64,
@@ -108,6 +122,7 @@ pub(super) async fn mark_account_dates(
 }
 
 pub(super) async fn derive(conn: &mut PgConnection) -> Result<DirtyKeys, sqlx::Error> {
+    analyze_facts(conn).await?;
     let hours = sqlx::query(
         "INSERT INTO rollup_dirty_hours (reporting_date, reporting_hour, app_id) \
          SELECT d.reporting_date, d.reporting_hour, v.app_id FROM rollup_dirty_facts d \

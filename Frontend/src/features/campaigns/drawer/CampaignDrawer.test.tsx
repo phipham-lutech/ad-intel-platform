@@ -173,6 +173,7 @@ describe("CampaignDrawer", () => {
           from: report.from,
           to: report.to,
           freshness: report.freshness,
+          delivery_coverage: { active_days: 0, missing_days: [], blocked_by: null },
           totals: buildCountryReport(winnerRow()).totals,
           rows: [],
         }),
@@ -212,17 +213,52 @@ describe("CampaignDrawer", () => {
     });
     server.use(
       http.get("*/api/v1/campaigns/:id/countries", () =>
-        HttpResponse.json({ ...report, totals: waiting(report.totals), rows: report.rows.map(waiting) }),
+        HttpResponse.json({
+          ...report,
+          delivery_coverage: { active_days: 1, missing_days: [report.to], blocked_by: null },
+          totals: waiting(report.totals),
+          rows: report.rows.map(waiting),
+        }),
       ),
     );
     await mountApp(`/campaigns?campaign=${WINNER_ID}`);
     const drawer = await screen.findByRole("dialog", { name: WINNER_NAME });
     const top = await within(drawer).findByRole("table", { name: "5 quốc gia Spend cao nhất" });
-    expect(within(drawer).getByRole("note")).toHaveTextContent("Chưa kéo đủ Spend theo quốc gia");
+    expect(within(drawer).getByRole("note")).toHaveTextContent("Chưa có Spend theo quốc gia");
     const first = within(top).getAllByRole("row")[1] as HTMLElement;
     expect(first).not.toHaveTextContent("$");
     expect(first).not.toHaveTextContent("%");
     expect(within(first).getAllByText("Pending").length).toBeGreaterThan(0);
+  });
+
+  it("keeps the Spend of the days that are in and names the missing ones with the reason", async () => {
+    const report = buildCountryReport(winnerRow());
+    const [first, ...others] = report.rows;
+    if (first === undefined) throw new Error("missing fixture country");
+    const installsOnly = { ...first, country_code: "NG", spend: PENDING };
+    server.use(
+      http.get("*/api/v1/campaigns/:id/countries", () =>
+        HttpResponse.json({
+          ...report,
+          delivery_coverage: {
+            active_days: 7,
+            missing_days: ["2026-12-26", "2026-12-27", "2026-12-28"],
+            blocked_by: "untracked",
+          },
+          rows: [first, ...others.slice(0, 2), installsOnly],
+        }),
+      ),
+    );
+    await mountApp(`/campaigns?campaign=${WINNER_ID}`);
+    const drawer = await screen.findByRole("dialog", { name: WINNER_NAME });
+    const top = await within(drawer).findByRole("table", { name: "4 quốc gia Spend cao nhất" });
+    const note = within(drawer).getByRole("note");
+    expect(note).toHaveTextContent("mới có 4/7 ngày, thiếu 26/12–28/12.");
+    expect(note).toHaveTextContent("Ad Account của Campaign đang tắt theo dõi");
+    const rows = within(top).getAllByRole("row").slice(1);
+    expect(rows[0]).toHaveTextContent(/Hoa Kỳ.*\$.*81\.[0-9]%/);
+    expect(rows[3]).toHaveTextContent("NG");
+    expect(rows[3]).not.toHaveTextContent("$");
   });
 
   it("closes on browser Back and reopens on the overview tab", async () => {

@@ -120,8 +120,8 @@ SELECT (SELECT count(*) FROM upserted), (SELECT count(*) FROM removed)";
 // One row per Creative, Reporting Date, Ad Platform, App and OS, summed over the Ads whose platform media belongs to
 // the Creative. Facts without an App are left out: the table is per App.
 //
-// OFFSET 0 keeps the facts a lookup per Ad and date. rollup_dirty_creatives has no statistics, and as a plain join the
-// planner read whole month partitions for a few hundred keys, holding the rollup lock for minutes.
+// OFFSET 0 keeps the facts a lookup per Ad and date: as a plain join the planner read whole month partitions for a few
+// hundred keys, holding the rollup lock for minutes.
 const CREATIVE_DAILY: &str = "\
 WITH fresh AS ( \
   SELECT f.reporting_date, m.creative_id, f.platform_code, f.app_id, coalesce(f.os, a.os) AS os, \
@@ -200,6 +200,10 @@ pub(super) async fn apply(conn: &mut PgConnection, mut keys: DirtyKeys) -> Resul
 // table whose key list is empty is not queried.
 pub(super) async fn apply_listed(conn: &mut PgConnection, keys: DirtyKeys) -> Result<Applied, sqlx::Error> {
     let mut applied = Applied::default();
+    if keys == DirtyKeys::default() {
+        return Ok(applied);
+    }
+    dirty::analyze_keys(conn).await?;
     if keys.hours > 0 {
         let (changes, apps) = app_hourly(conn).await?;
         applied.app_hourly = changes;

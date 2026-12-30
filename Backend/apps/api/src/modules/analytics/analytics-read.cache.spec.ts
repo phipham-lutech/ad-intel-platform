@@ -1,13 +1,13 @@
-import { CreativeReadCache } from "./creative-read.cache";
+import { AnalyticsReadCache } from "./analytics-read.cache";
 
 const TTL_MS = 30_000;
 
-describe("CreativeReadCache", () => {
-  let cache: CreativeReadCache;
+describe("AnalyticsReadCache", () => {
+  let cache: AnalyticsReadCache;
 
   beforeEach(() => {
     jest.useFakeTimers();
-    cache = new CreativeReadCache();
+    cache = new AnalyticsReadCache();
   });
 
   afterEach(() => {

@@ -71,7 +71,7 @@ abstract class ReportFigures {
 export class CountryFigures extends ReportFigures {
   @ApiProperty({
     type: () => Metric,
-    description: "USD. Pending while a day of the range has not had its by-country delivery pulled, never zero",
+    description: "USD over the days delivery_coverage counts as pulled. Pending, never zero, when none is",
   })
   spend!: Metric;
 }
@@ -164,6 +164,37 @@ export class CountryRow extends CountryFigures {
   country_code!: string;
 }
 
+export const PULL_BLOCKS = ["untracked", "credential", "inactive"] as const;
+
+export class DeliveryCoverage {
+  @ApiProperty({
+    type: "integer",
+    minimum: 0,
+    maximum: 92,
+    description: "Days of the range with Delivery or Cohorts of the Campaign",
+  })
+  active_days!: number;
+
+  @ApiProperty({
+    type: String,
+    format: "date",
+    isArray: true,
+    example: ["2026-12-15"],
+    description: "The active days whose by-country Delivery has not been pulled, oldest first",
+  })
+  missing_days!: string[];
+
+  @ApiProperty({
+    enum: PULL_BLOCKS,
+    nullable: true,
+    type: String,
+    description:
+      "Why no pull will bring the missing days: the Ad Account is not tracked, its credential is not active, or the " +
+      "Ad Platform reports it inactive",
+  })
+  blocked_by!: (typeof PULL_BLOCKS)[number] | null;
+}
+
 export class CountryReport {
   @dateProperty("2026-11-17")
   from!: string;
@@ -173,6 +204,12 @@ export class CountryReport {
 
   @ApiProperty({ type: () => DataFreshness })
   freshness!: DataFreshness;
+
+  @ApiProperty({
+    type: () => DeliveryCoverage,
+    description: "The days Spend, CPM, CTR, CPI and ROAS stand on; Installs and revenue cover the whole range",
+  })
+  delivery_coverage!: DeliveryCoverage;
 
   @ApiProperty({
     type: () => CountryFigures,

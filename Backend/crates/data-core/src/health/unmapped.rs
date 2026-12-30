@@ -12,7 +12,8 @@ pub struct Sweep {
     pub resolved: u64,
 }
 
-// The ref is the same {campaign_id} object the writer uses, so both sides share one open alert per Campaign.
+// The ref is the same {campaign_id} object the writer uses, so both sides share one open alert per Campaign. A Campaign
+// whose alert is open is skipped before its facts are read: that is nearly every Unmapped Campaign on every sweep.
 pub async fn sweep(conn: &mut PgConnection) -> Result<Sweep, sqlx::Error> {
     let resolved = sqlx::query(
         "UPDATE data_health_alerts a SET status = 'resolved', resolved_at = now() \
@@ -26,7 +27,9 @@ pub async fn sweep(conn: &mut PgConnection) -> Result<Sweep, sqlx::Error> {
     let opened = sqlx::query(
         "INSERT INTO data_health_alerts (kind, ref) \
          SELECT $1, jsonb_build_object('campaign_id', c.id::text) FROM campaigns c \
-         WHERE c.app_id IS NULL AND EXISTS ( \
+         WHERE c.app_id IS NULL AND NOT EXISTS ( \
+           SELECT 1 FROM data_health_alerts a WHERE a.kind = $1 AND a.status = 'open' \
+             AND a.ref = jsonb_build_object('campaign_id', c.id::text)) AND EXISTS ( \
            SELECT 1 FROM fact_delivery_hourly f WHERE f.campaign_id = c.id AND f.app_id IS NULL AND f.spend_usd > 0) \
          ON CONFLICT (kind, ref) WHERE status = 'open' DO NOTHING",
     )

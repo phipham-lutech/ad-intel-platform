@@ -4,13 +4,13 @@ use axum::Json;
 use axum::extract::State;
 use chrono::NaiveDate;
 use contracts::analytics_country_report_v1::{
-    AnalyticsCountryReport, AnalyticsCountryReportQuery, CountryCode, CountryRow,
+    AnalyticsCountryReport, AnalyticsCountryReportQuery, CountryCode, CountryRow, DeliveryCoverage, PullBlock,
 };
 use sqlx::types::Uuid;
 use sqlx::{FromRow, PgPool};
 
 use super::super::AnalyticsState;
-use super::super::delivery::DeliveryCell;
+use super::super::delivery::{self, DeliveryCell};
 use super::super::error::ApiError;
 use super::super::input::{Body, Scope, Window, parse_uuid};
 use super::super::output;
@@ -25,7 +25,8 @@ const MAX_COUNTRIES: usize = 300;
 
 // POST /internal/analytics/country-report: a Campaign by country, from the daily country tables. They are pulled
 // apart from the hourly Delivery and the Cohorts, so their totals can differ a little from the daily report's. A day
-// whose by-country delivery has not been pulled yet has no country rows, so its Spend is Pending rather than zero.
+// whose by-country delivery has not been pulled yet has no country rows: Spend and what divides by it cover the other
+// days, and delivery_coverage lists that day, so the figures are never read as those of the whole range.
 pub async fn handle(
     State(state): State<AnalyticsState>,
     Body(query): Body<AnalyticsCountryReportQuery>,
@@ -41,9 +42,11 @@ pub async fn handle(
     let head = subject::campaign(pool, &scope, campaign_id)
         .await?
         .ok_or(ApiError::NotFound)?;
-    let (delivered, pulled, install_days, freshness) = tokio::try_join!(
+    let (by_country, by_day, pulled, blocked_by, install_days, freshness) = tokio::try_join!(
         delivery(pool, &scope.app_ids, window, campaign_id),
+        delivery::campaign_by_day(pool, &scope, window, campaign_id),
         pulled_days(pool, &head.ad_accounts, window),
+        pull_block(pool, &head.ad_accounts),
         cohort::install_days(
             pool,
             CohortSource::CampaignByCountry(campaign_id),
@@ -54,15 +57,22 @@ pub async fn handle(
         freshness(pool, BY_COUNTRY, &head.ad_accounts, &head.app_ids, window),
     )?;
 
-    let days: BTreeMap<(String, NaiveDate), DeliveryCell> = delivered
+    let days: Keyed<DeliveryCell> = by_country
         .into_iter()
         .map(|row| ((row.country_code, row.reporting_date), row.cell))
         .collect();
-    let (totals, rows) = build(&days, &pulled, &install_days)?;
+    let covered: BTreeSet<NaiveDate> = pulled.into_iter().chain(days.keys().map(|(_, day)| *day)).collect();
+    let active: BTreeSet<NaiveDate> = by_day
+        .iter()
+        .map(|row| row.reporting_date)
+        .chain(days.keys().chain(install_days.keys()).map(|(_, day)| *day))
+        .collect();
+    let (totals, rows) = build(&days, &covered, &install_days)?;
     Ok(Json(AnalyticsCountryReport {
         schema_version: schema_version()?,
         range: query.range,
         freshness,
+        delivery_coverage: coverage(&active, &covered, blocked_by)?,
         totals: totals.country_figures()?,
         rows: output::list(rows)?,
     }))
@@ -70,9 +80,29 @@ pub async fn handle(
 
 type Keyed<T> = BTreeMap<(String, NaiveDate), T>;
 
+// How many of the days the Campaign was active on have their by-country delivery, and which do not.
+fn coverage(
+    active: &BTreeSet<NaiveDate>,
+    covered: &BTreeSet<NaiveDate>,
+    blocked_by: Option<PullBlock>,
+) -> Result<DeliveryCoverage, ApiError> {
+    let missing = active
+        .difference(covered)
+        .map(|day| output::calendar_date(*day))
+        .collect::<Result<Vec<_>, ApiError>>()?;
+    Ok(DeliveryCoverage {
+        active_days: i64::try_from(active.len())
+            .map_err(ApiError::contract)?
+            .try_into()
+            .map_err(ApiError::contract)?,
+        blocked_by: if missing.is_empty() { None } else { blocked_by },
+        missing_days: output::list(missing)?,
+    })
+}
+
 fn build(
     days: &Keyed<DeliveryCell>,
-    pulled: &BTreeSet<NaiveDate>,
+    covered: &BTreeSet<NaiveDate>,
     installs: &Keyed<InstallDay>,
 ) -> Result<(Tally, Vec<CountryRow>), ApiError> {
     let mut totals = Tally::default();
@@ -81,12 +111,12 @@ fn build(
     for key in keys {
         let (delivery, cohort) = (days.get(key), installs.get(key));
         let country = countries.entry(key.0.clone()).or_default();
-        if delivery.is_none() && !pulled.contains(&key.1) {
-            totals.add_unpulled(cohort);
-            country.add_unpulled(cohort);
-        } else {
+        if covered.contains(&key.1) {
             totals.add(delivery, cohort);
             country.add(delivery, cohort);
+        } else {
+            totals.add_unpulled(cohort);
+            country.add_unpulled(cohort);
         }
     }
     let mut ranked: Vec<(String, Tally)> = countries.into_iter().collect();
@@ -125,6 +155,26 @@ async fn pulled_days(pool: &PgPool, ad_accounts: &[Uuid], window: Window) -> Res
     .fetch_all(pool)
     .await?;
     Ok(days.into_iter().collect())
+}
+
+// What stops the scheduler from pulling the Ad Accounts, by the rule of trackedAccounts in the workers: a missing day
+// of such an account does not arrive on its own.
+async fn pull_block(pool: &PgPool, ad_accounts: &[Uuid]) -> Result<Option<PullBlock>, ApiError> {
+    let (untracked, credential, inactive): (bool, bool, bool) = sqlx::query_as(
+        "SELECT coalesce(bool_or(NOT a.is_tracked), false), \
+                coalesce(bool_or(c.status IS DISTINCT FROM 'active'), false), \
+                coalesce(bool_or(a.platform_status = 'inactive'), false) \
+         FROM ad_accounts a LEFT JOIN credentials c ON c.id = a.credential_id WHERE a.id = ANY($1)",
+    )
+    .bind(ad_accounts)
+    .fetch_one(pool)
+    .await?;
+    Ok(match (untracked, credential, inactive) {
+        (true, _, _) => Some(PullBlock::Untracked),
+        (_, true, _) => Some(PullBlock::Credential),
+        (_, _, true) => Some(PullBlock::Inactive),
+        _ => None,
+    })
 }
 
 #[derive(Debug, FromRow)]
@@ -283,12 +333,33 @@ mod tests {
     }
 
     #[test]
-    fn one_unpulled_day_keeps_the_country_spend_pending_over_the_range() {
+    fn one_unpulled_day_leaves_the_spend_of_the_days_that_are_in() {
         let mut days = Keyed::new();
         days.insert(("NG".to_owned(), day("2026-12-01")), spent(10));
         let mut installs = Keyed::new();
+        installs.insert(("NG".to_owned(), day("2026-12-01")), installed(4, 2));
         installs.insert(("NG".to_owned(), day("2026-12-02")), installed(5, 1));
-        let (_, rows) = build(&days, &pulled(&["2026-12-01"]), &installs).unwrap();
-        assert!(rows[0].figures.spend_usd.pending);
+        installs.insert(("GH".to_owned(), day("2026-12-02")), installed(7, 1));
+        let (totals, rows) = build(&days, &pulled(&["2026-12-01"]), &installs).unwrap();
+        let ng = &rows[0].figures;
+        assert_eq!(value(&ng.spend_usd), Some("10"));
+        assert_eq!(value(&ng.cpi), Some("2.5"), "10 over the 4 installs of 12-01");
+        assert_eq!(value(&ng.installs), Some("9"));
+        assert!(
+            rows[1].figures.spend_usd.pending,
+            "GH is only known on the day that is not in"
+        );
+        assert_eq!(value(&totals.country_figures().unwrap().spend_usd), Some("10"));
+    }
+
+    #[test]
+    fn coverage_lists_the_active_days_without_a_country_pull_and_only_then_the_block() {
+        let active = pulled(&["2026-12-01", "2026-12-02", "2026-12-03"]);
+        let partial = coverage(&active, &pulled(&["2026-12-02"]), Some(PullBlock::Untracked)).unwrap();
+        let missing: Vec<&str> = partial.missing_days.iter().map(|day| day.as_str()).collect();
+        assert_eq!(missing, ["2026-12-01", "2026-12-03"]);
+        assert_eq!(partial.blocked_by, Some(PullBlock::Untracked));
+        let full = coverage(&active, &active, Some(PullBlock::Untracked)).unwrap();
+        assert!(full.missing_days.is_empty() && full.blocked_by.is_none());
     }
 }

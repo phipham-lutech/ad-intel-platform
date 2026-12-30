@@ -38,7 +38,6 @@ const STEP_UP_MS = 10 * 60_000;
 const MAX_DELAY_MS = 3000;
 const SECRET_REJECTED = "invalid";
 const WRONG_PASSWORD = "wrong";
-const UNMAPPED_LIMIT = 200;
 
 const errorBody = (code: string, params: Record<string, unknown> = {}): Schemas["ErrorResponse"] => ({
   code,
@@ -508,15 +507,17 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
         adjust_token_source: "manual",
       });
     }),
-    http.get(`${ROOT}/campaigns`, ({ request }) => {
+    http.get(`${ROOT}/unmapped-campaigns`, async ({ request }) => {
+      const forced = await controls(request);
+      if (forced) return forced;
       const params = new URL(request.url).searchParams;
-      const unmappedQuery =
-        params.get("limit") === String(UNMAPPED_LIMIT) &&
-        !params.has("cursor") &&
-        !params.has("app_id") &&
-        !params.has("os") &&
-        !params.has("label");
-      return unmappedQuery ? HttpResponse.json({ items: unmapped, next_cursor: null }) : undefined;
+      const offset = Number(params.get("cursor") ?? 0);
+      const end = offset + Number(params.get("limit") ?? 50);
+      return HttpResponse.json({
+        items: unmapped.slice(offset, end),
+        next_cursor: end < unmapped.length ? String(end) : null,
+        total: unmapped.length,
+      });
     }),
     http.put(`${ROOT}/campaigns/:id/app`, async ({ request, params }) => {
       const body = (await request.json()) as Schemas["CampaignAppAssignment"];

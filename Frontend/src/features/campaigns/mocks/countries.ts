@@ -79,6 +79,7 @@ export const buildCountryReport = (
     from: daily.from,
     to: daily.to,
     freshness: daily.freshness,
+    delivery_coverage: { active_days: daily.days.length, missing_days: [], blocked_by: null },
     totals,
     rows:
       daily.days.length === 0

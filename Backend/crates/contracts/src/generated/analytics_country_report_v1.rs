@@ -30,7 +30,8 @@ crate::runtime::pattern_type! {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self", deny_unknown_fields)]
 pub struct CountryFigures {
-    /// USD, never negative. Pending while a day of the range has not had its by-country delivery pulled.
+    /// USD, never negative. Covers the days whose by-country delivery has been pulled (delivery_coverage); Pending when
+    /// none has.
     pub spend_usd: analytics_daily_report_v1::Measure,
     pub impressions: analytics_daily_report_v1::Measure,
     pub link_clicks: analytics_daily_report_v1::Measure,
@@ -50,6 +51,30 @@ pub struct CountryFigures {
 
 crate::runtime::object_only!(CountryFigures);
 
+crate::runtime::string_enum! {
+    /// Why no pull will bring the missing days: the Ad Account is not tracked, its credential is not active, or the Ad
+    /// Platform reports it inactive.
+    PullBlock {
+        "untracked" => Untracked,
+        "credential" => Credential,
+        "inactive" => Inactive,
+    }
+}
+
+/// Which days of the range the by-country Spend, and every figure divided by it, stand on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self", deny_unknown_fields)]
+pub struct DeliveryCoverage {
+    /// Days of the range with Delivery or Cohorts of the Campaign.
+    pub active_days: Int<0, 92>,
+    /// The active days whose by-country delivery has not been pulled, oldest first.
+    pub missing_days: List<common_v1::CalendarDate, 0, 92>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub blocked_by: Option<PullBlock>,
+}
+
+crate::runtime::object_only!(DeliveryCoverage);
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self", deny_unknown_fields)]
 pub struct CountryRow {
@@ -66,6 +91,7 @@ pub struct AnalyticsCountryReport {
     pub schema_version: Int<1, 1>,
     pub range: common_v1::DateRange,
     pub freshness: analytics_daily_report_v1::Freshness,
+    pub delivery_coverage: DeliveryCoverage,
     pub totals: CountryFigures,
     /// Highest Spend first.
     pub rows: List<CountryRow, 0, 300>,

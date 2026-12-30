@@ -410,6 +410,25 @@ export class NamingPreview {
   attributes!: Record<string, string>;
 }
 
+export class UnmappedCampaign {
+  @uuidProperty()
+  id!: string;
+
+  @platformProperty()
+  platform!: string;
+
+  @ApiProperty({ type: String, example: "BS_AND_VN_AEO_1212" })
+  name!: string;
+
+  @ApiProperty({ type: String, example: "LT Games VN 01" })
+  ad_account_name!: string;
+}
+
+export class UnmappedCampaignPage extends cursorPage(UnmappedCampaign, "UnmappedCampaignPageBase") {
+  @ApiProperty({ type: Number, example: 42, description: "Unmapped Campaigns with Delivery, across all pages" })
+  total!: number;
+}
+
 export class CampaignAppAssignment {
   @uuidProperty()
   app_id!: string;

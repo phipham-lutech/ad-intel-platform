@@ -5,7 +5,7 @@ import { CreativeIdentityService } from "./identity.service";
 import { CreativeMergeRequest, CreativeSplitRequest } from "../../../openapi/contract/analytics.contract";
 import { ContractTag, Endpoint } from "../../../openapi/contract/endpoint";
 import { CreativeDetail } from "../../../openapi/contract/evaluation.dto";
-import { ClearsCreativeReads } from "../../analytics/creative-read.module";
+import { ClearsAnalyticsReads } from "../../analytics/analytics-read.module";
 import { Audit } from "../../iam/audit/audit.context";
 import { RequirePermission } from "../../iam/rbac/access.decorators";
 import { CurrentAccess } from "../../iam/rbac/current-access";
@@ -23,7 +23,7 @@ export class CreativeIdentityController {
   constructor(private readonly identity: CreativeIdentityService) {}
 
   @RequirePermission(PERMISSION)
-  @UseInterceptors(ClearsCreativeReads)
+  @UseInterceptors(ClearsAnalyticsReads)
   @Endpoint.post("merge", {
     operationId: "mergeCreatives",
     summary: "Merge Creatives into one Creative Identity",
@@ -52,7 +52,7 @@ export class CreativeIdentityController {
   }
 
   @RequirePermission(PERMISSION)
-  @UseInterceptors(ClearsCreativeReads)
+  @UseInterceptors(ClearsAnalyticsReads)
   @Endpoint.post(":id/split", {
     operationId: "splitCreative",
     summary: "Move Platform Media to a new Creative",

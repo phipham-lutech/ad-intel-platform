@@ -4,13 +4,13 @@ import { CreativeIdentityController } from "./identity.controller";
 import { CreativeIdentityService } from "./identity.service";
 import { CREATIVE_IDENTITY_REPOSITORY } from "./identity.types";
 import { PgCreativeIdentityRepository } from "./pg-identity-repository";
-import { CreativeReadModule } from "../../analytics/creative-read.module";
+import { AnalyticsReadModule } from "../../analytics/analytics-read.module";
 import { AuthModule, PG_POOL } from "../../iam/auth/auth.module";
 
 import type { Pool } from "pg";
 
 @Module({
-  imports: [AuthModule, CreativeReadModule],
+  imports: [AuthModule, AnalyticsReadModule],
   controllers: [CreativeIdentityController],
   providers: [
     CreativeIdentityService,

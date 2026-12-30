@@ -14,15 +14,15 @@ import { NamingService } from "./naming.service";
 import { PgAttributeRepository } from "./pg-attribute-repository";
 import { PgCreativeDetailReader } from "./pg-creative-detail-reader";
 import { PgCatalogRepository, PgNamingRepository } from "./pg-naming-repository";
+import { AnalyticsReadModule } from "../../analytics/analytics-read.module";
 import { AnalyticsModule } from "../../analytics/analytics.module";
 import { AnalyticsService } from "../../analytics/analytics.service";
-import { CreativeReadModule } from "../../analytics/creative-read.module";
 import { AuthModule, PG_POOL } from "../../iam/auth/auth.module";
 
 import type { Pool } from "pg";
 
 @Module({
-  imports: [AuthModule, AnalyticsModule, CreativeReadModule],
+  imports: [AuthModule, AnalyticsModule, AnalyticsReadModule],
   controllers: [CreativeAttributesController, NamingConventionsController],
   providers: [
     AttributesService,

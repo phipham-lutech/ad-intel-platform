@@ -5,7 +5,7 @@
   "description": "Figures of one Campaign per country over a range, read from the daily country tables.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "range", "freshness", "totals", "rows"],
+  "required": ["schema_version", "range", "freshness", "delivery_coverage", "totals", "rows"],
   "properties": {
     "schema_version": {
       "const": 1
@@ -15,6 +15,9 @@
     },
     "freshness": {
       "$ref": "analytics-daily-report.v1.schema.json#/$defs/Freshness"
+    },
+    "delivery_coverage": {
+      "$ref": "#/$defs/DeliveryCoverage"
     },
     "totals": {
       "$ref": "#/$defs/CountryFigures"
@@ -78,7 +81,7 @@
       "properties": {
         "spend_usd": {
           "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
-          "description": "USD, never negative. Pending while a day of the range has not had its by-country delivery pulled."
+          "description": "USD, never negative. Covers the days whose by-country delivery has been pulled (delivery_coverage); Pending when none has."
         },
         "impressions": {
           "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure"
@@ -117,6 +120,44 @@
           "$ref": "analytics-daily-report.v1.schema.json#/$defs/RevenueSplit"
         }
       }
+    },
+    "DeliveryCoverage": {
+      "type": "object",
+      "description": "Which days of the range the by-country Spend, and every figure divided by it, stand on.",
+      "additionalProperties": false,
+      "required": ["active_days", "missing_days", "blocked_by"],
+      "properties": {
+        "active_days": {
+          "description": "Days of the range with Delivery or Cohorts of the Campaign.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 92
+        },
+        "missing_days": {
+          "description": "The active days whose by-country delivery has not been pulled, oldest first.",
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 92,
+          "items": {
+            "$ref": "common.v1.schema.json#/$defs/CalendarDate"
+          }
+        },
+        "blocked_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PullBlock"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "PullBlock": {
+      "description": "Why no pull will bring the missing days: the Ad Account is not tracked, its credential is not active, or the Ad Platform reports it inactive.",
+      "type": "string",
+      "enum": ["untracked", "credential", "inactive"]
     },
     "CountryRow": {
       "type": "object",

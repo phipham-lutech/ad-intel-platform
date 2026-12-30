@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
@@ -71,6 +72,20 @@ describe("hooks against the mock API", () => {
       expect(result.current.isSuccess).toBe(true);
     });
     expect(result.current.data?.length).toBeGreaterThan(1);
+  });
+
+  it("loads the Apps past the first page, so every App can be picked in a filter", async () => {
+    server.use(
+      http.get("*/api/v1/apps", ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get("cursor");
+        return HttpResponse.json({ items: [{ id: cursor ?? "p1" }], next_cursor: cursor === null ? "p2" : null });
+      }),
+    );
+    const { result } = renderHook(() => useApps(), { wrapper });
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    expect(result.current.data?.map((app) => app.id)).toEqual(["p1", "p2"]);
   });
 
   it("loads campaigns filtered by the global filters", async () => {
