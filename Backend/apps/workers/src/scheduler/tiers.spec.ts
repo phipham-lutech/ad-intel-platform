@@ -1,4 +1,4 @@
-import { hotAgesAt, planTierJobs, tierCarriesCountry, todayCountryJobs } from "./tiers";
+import { hotAgesAt, planTierJobs, structureAccountsAt, tierCarriesCountry, todayCountryJobs } from "./tiers";
 import { pullJobDataSchema } from "../runtime/pull-processor";
 import { account } from "./testing/fixtures";
 
@@ -9,7 +9,7 @@ const today = "2026-12-13";
 
 describe("planTierJobs", () => {
   it("pushes the delivery of T-1 to T-7 for every tracked account on the hot tier (hourly)", () => {
-    const jobs = planTierJobs("delivery-hot", [meta, google], today);
+    const jobs = planTierJobs("delivery-hot", [meta, tiktok], today);
     expect(jobs).toHaveLength(14);
     expect(jobs.every((job) => job.queue === "delivery-hot")).toBe(true);
     expect(jobs.filter((job) => job.data.platform === "meta").map((job) => job.data.date)).toEqual([
@@ -97,9 +97,9 @@ describe("planTierJobs", () => {
   it("adds the same days by country for every platform, when asked to", () => {
     const hot = planTierJobs("delivery-hot", [meta, google, tiktok], today, { country: true });
     const country = hot.filter((job) => job.data.kind === "delivery_country");
-    expect(country).toHaveLength(21);
-    expect(country.slice(0, 3).map((job) => job.data.platform)).toEqual(["meta", "google", "tiktok"]);
-    expect(country[0]?.data).toEqual({
+    expect(country).toHaveLength(15);
+    expect(country.slice(0, 3).map((job) => job.data.platform)).toEqual(["google", "meta", "tiktok"]);
+    expect(country[1]?.data).toEqual({
       platform: "meta",
       accountId: "101",
       date: "2026-12-12",
@@ -124,6 +124,50 @@ describe("planTierJobs", () => {
 
   it("plans nothing without tracked accounts", () => {
     expect(planTierJobs("delivery-hot", [], today)).toEqual([]);
+  });
+});
+
+describe("planTierJobs for a platform that answers several days in one query", () => {
+  const planned = (queue: "delivery-today" | "delivery-hot" | "delivery-stabilize", ages: number[]) =>
+    planTierJobs(queue, [google], today, { country: true, ages }).map(({ data, priority }) => [
+      data.kind,
+      data.dateFrom,
+      data.date,
+      priority,
+    ]);
+
+  it("asks for all the older days of a tier in one job, whatever ages the tick is for", () => {
+    expect(planned("delivery-hot", [1])).toEqual([
+      ["delivery", "2026-12-06", "2026-12-12", 1],
+      ["delivery_country", "2026-12-06", "2026-12-12", 8],
+    ]);
+    expect(planned("delivery-stabilize", [8, 9, 10, 11, 12, 13, 14])).toEqual([
+      ["delivery", "2026-11-29", "2026-12-05", 1],
+      ["delivery_country", "2026-11-29", "2026-12-05", 8],
+    ]);
+  });
+
+  it("still pulls today on its own", () => {
+    expect(planned("delivery-today", [0])).toEqual([["delivery", undefined, today, 1]]);
+  });
+});
+
+describe("structureAccountsAt", () => {
+  const limited = new Set(["google"]);
+  const at = (hour: number) => Date.UTC(2026, 11, 22, hour, 0, 3);
+  const picked = (synced: string[], hour: number, quotaLimited: ReadonlySet<string> = limited) =>
+    structureAccountsAt([meta, google], new Set(synced), quotaLimited, at(hour)).map(({ platform }) => platform);
+
+  it("reads an account short of daily quota once every 4 hours after its first read of the day", () => {
+    const hours = Array.from({ length: 24 }, (_, hour) => hour);
+    expect(hours.filter((hour) => picked([meta.id, google.id], hour).includes("google"))).toHaveLength(6);
+    expect(hours.every((hour) => picked([meta.id, google.id], hour).includes("meta"))).toBe(true);
+  });
+
+  it("does not wait for an account not read yet today, nor for any once the quota is unlimited", () => {
+    expect(picked([meta.id], 9)).toEqual(["meta", "google"]);
+    expect(picked([meta.id, google.id], 9)).toEqual(["meta"]);
+    expect(picked([meta.id, google.id], 9, new Set())).toEqual(["meta", "google"]);
   });
 });
 

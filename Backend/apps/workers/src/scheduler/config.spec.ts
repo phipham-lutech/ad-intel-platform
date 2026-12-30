@@ -34,6 +34,15 @@ describe("loadSchedulerConfig", () => {
     expect(loadSchedulerConfig({ DELIVERY_TODAY_EVERY_MS: "" }).deliveryTodayEveryMs).toBe(15 * 60_000);
   });
 
+  it("spares the daily quota of Google until it is set to unlimited", () => {
+    const limited = (value?: string) => [
+      ...loadSchedulerConfig(value === undefined ? {} : { GOOGLE_ADS_DAILY_OPERATIONS: value }).quotaLimitedPlatforms,
+    ];
+    for (const value of [undefined, "", "2880", "15000"]) expect(limited(value)).toEqual(["google"]);
+    expect(limited("unlimited")).toEqual([]);
+    expect(() => limited("standard")).toThrow(/GOOGLE_ADS_DAILY_OPERATIONS/);
+  });
+
   it("treats blank values as not set", () => {
     expect(loadSchedulerConfig({ SCHEDULER_BACKFILL_DAYS: "" }).backfillDays).toBe(14);
   });

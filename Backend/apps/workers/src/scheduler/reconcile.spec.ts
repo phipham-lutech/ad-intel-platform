@@ -85,6 +85,34 @@ describe("runReconciliation for a Data Health request", () => {
   });
 });
 
+describe("runReconciliation of Google", () => {
+  function google() {
+    const store = new MemorySchedulerStore();
+    store.addCredential("cred-g", "google");
+    store.addAccount({ id: FIRST, platform: "google", externalId: "202", isTracked: true, credentialId: "cred-g" });
+    const sink = new MemoryJobSink();
+    const planned = () => sink.jobs.map(({ data }) => [data.kind, data.dateFrom, data.date]);
+    return { store, sink, planned };
+  }
+
+  it("re-pulls the whole window in one job per kind", async () => {
+    const nightly = google();
+    await run(nightly.store, nightly.sink);
+    expect(nightly.planned()).toEqual([["delivery", "2026-12-06", "2026-12-12"]]);
+
+    const asked = google();
+    const config = loadSchedulerConfig({});
+    await runReconciliation(
+      { store: asked.store, sink: asked.sink, config, now: () => NOW },
+      { request: "window", adAccountId: FIRST },
+    );
+    expect(asked.planned().filter(([, , date]) => date !== "2026-12-13")).toEqual([
+      ["delivery", "2026-12-06", "2026-12-12"],
+      ["delivery_country", "2026-12-06", "2026-12-12"],
+    ]);
+  });
+});
+
 describe("failedRunError", () => {
   it("keeps the message of an Error", () => {
     expect(failedRunError(new Error("db down"))).toBe("db down");

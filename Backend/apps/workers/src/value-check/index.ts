@@ -19,6 +19,7 @@ export interface ValueCheckWiring {
 }
 
 export function liveValueCheck({ runtime, pool, encryptionKey, source, warn }: ValueCheckWiring): QueueWorkerHandlers {
+  const config = loadSchedulerConfig(source);
   return valueCheckHandlers({
     accounts: new PgSchedulerStore(pool),
     store: new PgValueCheckStore(pool),
@@ -27,7 +28,8 @@ export function liveValueCheck({ runtime, pool, encryptionKey, source, warn }: V
     recheckLater: async (targets, delayMs) => {
       await runtime.queue(VALUE_CHECK_QUEUE).add(RECHECK_JOB, { targets }, { delay: delayMs });
     },
-    everyMs: loadSchedulerConfig(source).deliveryTodayEveryMs,
+    everyMs: config.deliveryTodayEveryMs,
+    hourlyPlatforms: config.quotaLimitedPlatforms,
     now: Date.now,
     warn,
   });

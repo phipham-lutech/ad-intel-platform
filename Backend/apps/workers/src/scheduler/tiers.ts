@@ -1,6 +1,7 @@
 import {
   COUNTRY_ON_TODAY_QUEUE,
   COUNTRY_PLATFORMS,
+  DATE_RANGE_PLATFORMS,
   deliveryCountryJob,
   deliveryJob,
   structureJob,
@@ -39,10 +40,25 @@ export function hotAgesAt(scheduledMs: number, ranMs: number = scheduledMs): num
   return ages;
 }
 
+// The accounts whose structure an hourly structure-sync tick reads. On a platform short of daily quota an account that
+// has it for today is only read again on the first tick of every 4 hours.
+export function structureAccountsAt(
+  accounts: readonly TrackedAccount[],
+  synced: ReadonlySet<string>,
+  quotaLimited: ReadonlySet<string>,
+  scheduledMs: number,
+  ranMs: number = scheduledMs,
+): TrackedAccount[] {
+  const refreshAll = opensWindow(scheduledMs, ranMs, FOUR_HOURS_MS, HOUR_MS);
+  return accounts.filter(({ id, platform }) => refreshAll || !quotaLimited.has(platform) || !synced.has(id));
+}
+
 // The structure of an account not read yet today goes before one that only gets its hourly refresh.
 const STRUCTURE_FIRST_PRIORITY = 1;
 const STRUCTURE_REFRESH_PRIORITY = 3;
 
+// `ages` picks the days of a platform that is pulled day by day. A platform of DATE_RANGE_PLATFORMS gets all the older
+// days of the tier in one job whatever the ages are, since leaving some out saves nothing.
 export function planTierJobs(
   queue: TierQueue,
   accounts: readonly TrackedAccount[],
@@ -72,17 +88,31 @@ export function planTierJobs(
   for (let age = from; age <= to; age += 1) {
     if (wanted === null || wanted.has(age)) ages.push(age);
   }
-  const jobs: PullJobSpec[] = [];
+  const inRange = (account: TrackedAccount): boolean =>
+    queue !== "delivery-today" && DATE_RANGE_PLATFORMS.has(account.platform);
+  const ranged = accounts.filter(inRange);
+  const byDay = accounts.filter((account) => !inRange(account));
+  const [newest, oldest] = [shiftDate(today, -from), shiftDate(today, -to)];
+  const jobs: PullJobSpec[] = ranged.map((account) => ({
+    ...deliveryJob(queue, tier, account, newest, { dateFrom: oldest }),
+    priority: 1,
+  }));
   for (const age of ages) {
     const date = shiftDate(today, -age);
-    for (const account of accounts) {
+    for (const account of byDay) {
       jobs.push({ ...deliveryJob(queue, tier, account, date), priority: age - from + 1 });
     }
   }
   const withCountry = queue === "delivery-today" ? COUNTRY_ON_TODAY_QUEUE : COUNTRY_PLATFORMS;
-  for (const age of options.country === true ? ages : []) {
+  if (options.country !== true) {
+    return jobs;
+  }
+  for (const account of ranged.filter(({ platform }) => withCountry.has(platform))) {
+    jobs.push({ ...deliveryCountryJob(queue, tier, account, newest, oldest), priority: span + 1 });
+  }
+  for (const age of ages) {
     const date = shiftDate(today, -age);
-    for (const account of accounts) {
+    for (const account of byDay) {
       if (withCountry.has(account.platform)) {
         jobs.push({ ...deliveryCountryJob(queue, tier, account, date), priority: span + age - from + 1 });
       }

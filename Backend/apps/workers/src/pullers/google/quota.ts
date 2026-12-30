@@ -15,6 +15,7 @@ const SERVICE_ACCOUNT_HOST = ".iam.gserviceaccount.com";
 export interface QuotaRefusal {
   delayMs: number;
   projectWide: boolean;
+  dailyQuota: boolean;
   detail: string;
 }
 
@@ -54,6 +55,7 @@ export function readQuotaRefusal(body: unknown): QuotaRefusal {
   return {
     delayMs: Math.min(longest, Math.max(MS_PER_SECOND, wanted)),
     projectWide,
+    dailyQuota,
     detail:
       `quota error ${shown(quotaError)}, scope ${shown(rateScope)}, rate ${shown(rateName)}, ` +
       `Google asked for ${shown(retryDelay)}`,
@@ -69,9 +71,9 @@ export function projectQuotaGroup(clientEmail: string): string {
 }
 
 export function quotaFailure(body: unknown, clientEmail: string): RateLimitedError {
-  const { delayMs, projectWide, detail } = readQuotaRefusal(body);
+  const { delayMs, projectWide, dailyQuota, detail } = readQuotaRefusal(body);
   return new RateLimitedError(delayMs, "platform", {
     detail,
-    ...(projectWide ? { quotaGroup: projectQuotaGroup(clientEmail) } : {}),
+    ...(projectWide ? { quotaGroup: projectQuotaGroup(clientEmail), dailyQuota } : {}),
   });
 }

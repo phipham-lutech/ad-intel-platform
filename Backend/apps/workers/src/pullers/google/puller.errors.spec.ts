@@ -128,6 +128,7 @@ describe("other failures", () => {
       retryAfterMs: 1_800_000,
       origin: "platform",
       quotaGroup: "example-project",
+      dailyQuota: true,
     });
     expect([...harness.quotaGroups]).toEqual(["example-project"]);
     const logged = warnings.filter((message) => message.includes("quota error RESOURCE_EXHAUSTED, scope DEVELOPER"));

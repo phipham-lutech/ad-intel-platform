@@ -14,9 +14,15 @@ export const COUNTRY_PLATFORMS: ReadonlySet<string> = new Set(["meta", "google",
 // on delivery-hot (todayCountryJobs in tiers.ts), so today's totals never wait behind it.
 export const COUNTRY_ON_TODAY_QUEUE: ReadonlySet<string> = new Set(["meta"]);
 
+// The platforms that answer several days of day totals in one query at the price of one. Their older days go out as one
+// job per Ad Account instead of one per day.
+export const DATE_RANGE_PLATFORMS: ReadonlySet<string> = new Set(["google"]);
+
 // The job data the scheduler hands to the pullers. platform, accountId, date and kind are the base of every pull job
 // (runtime pull-processor); the rest is the contract between the scheduler and ING-003..005:
 //  - tier: the Lookback Tier the job runs for.
+//  - dateFrom: the job covers every day from this one to `date`, which is then the newest. Only for the platforms of
+//    DATE_RANGE_PLATFORMS.
 //  - granularity: "daily" asks for day totals that land on reporting_hour 0 with hourly_unavailable (spec 7.5b).
 //  - hours: only these Reporting Hours of the date are missing; absent means the whole date. A puller reports every
 //    requested hour in the hours of its ingest.raw message, also an hour the platform returned no row for, otherwise
@@ -25,6 +31,7 @@ export interface ScheduledPullData {
   platform: string;
   accountId: string;
   date: string;
+  dateFrom?: string;
   kind: PullKind;
   tier?: SchedulerTier;
   granularity?: PullGranularity;
@@ -54,12 +61,13 @@ export function deliveryJob(
   tier: SchedulerTier,
   account: TrackedAccount,
   date: string,
-  extra: { granularity?: PullGranularity; hours?: readonly number[]; scope?: string } = {},
+  extra: { granularity?: PullGranularity; hours?: readonly number[]; scope?: string; dateFrom?: string } = {},
 ): PullJobSpec {
   const data: ScheduledPullData = {
     platform: account.platform,
     accountId: account.externalId,
     date,
+    ...(extra.dateFrom === undefined ? {} : { dateFrom: extra.dateFrom }),
     kind: "delivery",
     tier,
     granularity: extra.granularity ?? "hourly",
@@ -68,17 +76,19 @@ export function deliveryJob(
   return { queue, data, dedupeId: dedupeIdOf(extra.scope ?? tier, data) };
 }
 
-// One day by country: the platform answers day totals only, so the job has no granularity nor hours.
+// By country: the platform answers day totals only, so the job has no granularity nor hours.
 export function deliveryCountryJob(
   queue: QueueName,
   tier: SchedulerTier,
   account: TrackedAccount,
   date: string,
+  dateFrom?: string,
 ): PullJobSpec {
   const data: ScheduledPullData = {
     platform: account.platform,
     accountId: account.externalId,
     date,
+    ...(dateFrom === undefined ? {} : { dateFrom }),
     kind: "delivery_country",
     tier,
   };

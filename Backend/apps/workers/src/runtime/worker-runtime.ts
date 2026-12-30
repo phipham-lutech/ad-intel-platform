@@ -98,7 +98,10 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions = {}): WorkerR
     options.unchanged,
   );
   const lock = new PullLock(redis, options.lock);
-  const limiter = new TokenBucketLimiter(redis, options.rateLimits ?? DEFAULT_RATE_LIMITS);
+  const googleOperations = env.GOOGLE_ADS_DAILY_OPERATIONS;
+  const limiter = new TokenBucketLimiter(redis, options.rateLimits ?? DEFAULT_RATE_LIMITS, {
+    google: googleOperations === "unlimited" ? undefined : googleOperations,
+  });
   const backlog = {
     gate: new BacklogGate(
       new RedisGroupBacklog(redis, Math.max(...Object.values(DEFAULT_BACKLOG_LIMITS), env.INGEST_BACKLOG_FRESH) + 1),

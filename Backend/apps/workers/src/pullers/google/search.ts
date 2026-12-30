@@ -34,7 +34,8 @@ export interface GoogleSearchTarget {
 
 export interface SearchHooks {
   signal: AbortSignal;
-  takeToken(): Promise<void>;
+  // Google counts a search as one operation of the daily quota however many pages it has.
+  takeToken(operations: number): Promise<void>;
   now(): number;
 }
 
@@ -81,7 +82,7 @@ export async function searchAll(target: GoogleSearchTarget, query: string, hooks
     if (hooks.now() > deadline) {
       throw new GooglePlatformError("GOOGLE_UNAVAILABLE");
     }
-    await hooks.takeToken();
+    await hooks.takeToken(page === 1 ? 1 : 0);
     const result = await target.client.call(target.credentialId, target.key, {
       method: "POST",
       path: `customers/${customerId}/googleAds:search`,

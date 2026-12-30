@@ -49,6 +49,17 @@ describe("loadRuntimeEnv", () => {
     expect(() => loadRuntimeEnv({ ...valid, INGEST_BACKLOG_BULK: "0" })).toThrow(/INGEST_BACKLOG_BULK/);
   });
 
+  it("takes the daily Google Ads operations as a number, as unlimited, or as not known", () => {
+    expect(loadRuntimeEnv(valid).GOOGLE_ADS_DAILY_OPERATIONS).toBeUndefined();
+    const read = (value: string) => loadRuntimeEnv({ ...valid, GOOGLE_ADS_DAILY_OPERATIONS: value });
+    expect(read("").GOOGLE_ADS_DAILY_OPERATIONS).toBeUndefined();
+    expect(read("15000").GOOGLE_ADS_DAILY_OPERATIONS).toBe(15_000);
+    expect(read("unlimited").GOOGLE_ADS_DAILY_OPERATIONS).toBe("unlimited");
+    for (const value of ["0", "-1", "2.5", "standard"]) {
+      expect(() => read(value)).toThrow(/GOOGLE_ADS_DAILY_OPERATIONS/);
+    }
+  });
+
   it.each(["0", "1", "-0.2", "abc"])("rejects BACKFILL_BUCKET_SHARE=%s", (value) => {
     expect(() => loadRuntimeEnv({ ...valid, BACKFILL_BUCKET_SHARE: value })).toThrow(/BACKFILL_BUCKET_SHARE/);
   });

@@ -69,11 +69,13 @@ describe("quotaFailure", () => {
     const details = { rateScope: "DEVELOPER", rateName: "Daily operations", retryDelay: "7200s" };
     const project = quotaFailure(refusal("RESOURCE_EXHAUSTED", details), EMAIL);
     expect(project).toMatchObject({ origin: "platform", retryAfterMs: HOUR_MS, quotaGroup: "ads-reader" });
+    expect(project.dailyQuota).toBe(true);
     expect(project.message).toBe(
       "rate limited, retry after 3600000 ms (quota error RESOURCE_EXHAUSTED, scope DEVELOPER, " +
         "rate Daily operations, Google asked for 7200s)",
     );
     const account = quotaFailure(refusal("RESOURCE_TEMPORARILY_EXHAUSTED", { rateScope: "ACCOUNT" }), EMAIL);
     expect(account.quotaGroup).toBeUndefined();
+    expect(account.dailyQuota).toBe(false);
   });
 });

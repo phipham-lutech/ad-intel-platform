@@ -24,7 +24,7 @@ import { RateLimitedError, blockAfterRefusal } from "../runtime/pull-processor";
 import { TODAY_BUCKET_RESERVE_RATIO } from "../runtime/queue-registry";
 
 import type { PlatformHour } from "./compare";
-import type { TokenBucketLimiter } from "../runtime/token-bucket";
+import type { QuotaUse, TokenBucketLimiter } from "../runtime/token-bucket";
 import type { TrackedAccount } from "../scheduler/types";
 import type { Pool } from "pg";
 
@@ -61,7 +61,7 @@ const googleRow = z.object({
   metrics: z.object({ costMicros: count, impressions: count, clicks: count }).prefault({}),
 });
 
-type TakeToken = (quotaGroup?: string) => Promise<void>;
+type TakeToken = (quota?: QuotaUse) => Promise<void>;
 type Reader = (externalId: string, date: string, takeToken: TakeToken) => Promise<PlatformHour[]>;
 
 export class UnreadableAccountError extends Error {
@@ -123,7 +123,7 @@ export function googleHours(rows: readonly unknown[], zone: ZoneClock): Platform
 export interface PlatformReaderOptions {
   pool: Pool;
   encryptionKey: string;
-  limiter: Pick<TokenBucketLimiter, "consume" | "block" | "blockGroup">;
+  limiter: Pick<TokenBucketLimiter, "consume" | "block" | "blockGroup" | "holdBackground">;
   fetch?: FetchLike;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
@@ -171,10 +171,8 @@ function tiktokReader(options: PlatformReaderOptions, cipher: SecretCipher): Rea
       throw new UnreadableAccountError("no usable credential");
     }
     const zone = new ZoneClock(account.timezone);
-    const read = createReader(
-      options.fetch === undefined ? {} : { fetch: options.fetch },
-      account.accessToken,
-      takeToken,
+    const read = createReader(options.fetch === undefined ? {} : { fetch: options.fetch }, account.accessToken, () =>
+      takeToken(),
     );
     const localToday = zone.localDate((options.now ?? Date.now)());
     const hours: PlatformHour[] = [];
@@ -230,7 +228,7 @@ function googleReader(options: PlatformReaderOptions, cipher: SecretCipher): Rea
         `WHERE segments.date BETWEEN '${from}' AND '${to}'`,
       {
         signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS),
-        takeToken: () => takeToken(quotaGroup),
+        takeToken: (operations) => takeToken({ group: quotaGroup, operations }),
         now: options.now ?? Date.now,
       },
     );
@@ -256,14 +254,18 @@ export function createPlatformReader(options: PlatformReaderOptions): ReadPlatfo
     if (reader === undefined) {
       throw new UnreadableAccountError(`no account report for platform ${platform}`);
     }
-    const takeToken: TakeToken = async (quotaGroup) => {
+    const takeToken: TakeToken = async (quota) => {
       let waited = 0;
       for (;;) {
         const result = await options.limiter.consume(platform, externalId, 1, {
           reserveRatio: TODAY_BUCKET_RESERVE_RATIO,
-          ...(quotaGroup === undefined ? {} : { quotaGroup }),
+          background: true,
+          ...(quota === undefined ? {} : { quota }),
         });
         if (result.allowed) return;
+        if (result.reason === "reserved") {
+          throw new RateLimitedError(result.retryAfterMs, "reserve");
+        }
         waited += result.retryAfterMs;
         if (result.reason === "blocked" || waited > MAX_TOKEN_WAIT_MS) {
           throw new RateLimitedError(result.retryAfterMs, "bucket");

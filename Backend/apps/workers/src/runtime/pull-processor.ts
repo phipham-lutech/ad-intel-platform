@@ -5,10 +5,11 @@ import { z } from "zod";
 
 import { laneOf, type BacklogGate } from "./backlog-gate";
 import { pullLockKey } from "./pull-lock";
+import { reportingDateOf } from "../scheduler/reporting-time";
 
 import type { IngestInput, IngestPipeline, IngestResult } from "./ingest-pipeline";
 import type { PullLock } from "./pull-lock";
-import type { TokenBucketLimiter } from "./token-bucket";
+import type { QuotaUse, TokenBucketLimiter } from "./token-bucket";
 
 export const PULL_JOB_NAME = "pull";
 
@@ -16,6 +17,10 @@ const DEFAULT_MAX_RATE_LIMIT_DELAYS = 50;
 const DEFAULT_MAX_BUCKET_WAIT_MS = 30_000;
 const DELAY_JITTER_RATIO = 0.2;
 const FORCED_LOCK_WAIT_MS = 5_000;
+// A platform that refuses for the daily quota is asked again within the hour. The background work waits longer, so what
+// has come back by then goes to today's numbers.
+const BACKGROUND_HOLD_MS = 3 * 3_600_000;
+const TODAY_KINDS: ReadonlySet<string> = new Set(["delivery", "delivery_country"]);
 
 const ACCOUNT_ID = /^[A-Za-z0-9_.:-]+$/;
 
@@ -38,15 +43,19 @@ export type PullOutcome<R> = { status: "done"; value: R } | { status: "skipped";
 export interface RateLimitCause {
   // The quota shared with other accounts that is spent; without it only this account has to wait.
   quotaGroup?: string;
+  // The quota that is spent is the one of a whole day, not a short burst.
+  dailyQuota?: boolean;
   detail?: string;
 }
 
 export class RateLimitedError extends Error {
   readonly quotaGroup: string | undefined;
+  readonly dailyQuota: boolean;
 
   constructor(
     readonly retryAfterMs: number,
-    readonly origin: "platform" | "bucket" | "lock" = "platform",
+    // "reserve": the platform would still answer, but what is left of the daily quota is kept for today's numbers.
+    readonly origin: "platform" | "bucket" | "lock" | "reserve" = "platform",
     cause: RateLimitCause = {},
   ) {
     super(
@@ -54,13 +63,14 @@ export class RateLimitedError extends Error {
     );
     this.name = "RateLimitedError";
     this.quotaGroup = cause.quotaGroup;
+    this.dailyQuota = cause.dailyQuota ?? false;
   }
 }
 
 export interface PullContext {
   job: Job;
   signal: AbortSignal;
-  takeToken(cost?: number, quotaGroup?: string): Promise<void>;
+  takeToken(cost?: number, quota?: QuotaUse): Promise<void>;
   ingest(input: IngestInput): Promise<IngestResult>;
 }
 
@@ -94,7 +104,8 @@ export interface PutOffPull {
   until: Date;
 }
 
-// Told when a pull waits for a rate limit, the platform's or our own bucket for it. It must not reject.
+// Told when a pull waits for a rate limit, the platform's or our own bucket for it. An older day that waits so today's
+// numbers can go on is not reported: the account is not held up. It must not reject.
 export interface RateLimitListener {
   putOff(pull: PutOffPull): Promise<void>;
 }
@@ -116,15 +127,18 @@ export interface PullProcessorDeps {
 
 // Holds back whoever spends the quota the platform refused: every account of its group, or this account alone.
 export async function blockAfterRefusal(
-  limiter: Pick<TokenBucketLimiter, "block" | "blockGroup">,
+  limiter: Pick<TokenBucketLimiter, "block" | "blockGroup" | "holdBackground">,
   platform: string,
   accountId: string,
   refusal: RateLimitedError,
 ): Promise<void> {
   if (refusal.quotaGroup === undefined) {
     await limiter.block(platform, accountId, refusal.retryAfterMs);
-  } else {
-    await limiter.blockGroup(platform, refusal.quotaGroup, refusal.retryAfterMs);
+    return;
+  }
+  await limiter.blockGroup(platform, refusal.quotaGroup, refusal.retryAfterMs);
+  if (refusal.dailyQuota) {
+    await limiter.holdBackground(platform, refusal.quotaGroup, BACKGROUND_HOLD_MS);
   }
 }
 
@@ -152,7 +166,7 @@ export function createPullProcessor<R>(
 ): Processor {
   const maxDelays = deps.maxRateLimitDelays ?? DEFAULT_MAX_RATE_LIMIT_DELAYS;
   const maxBucketWaitMs = deps.maxBucketWaitMs ?? DEFAULT_MAX_BUCKET_WAIT_MS;
-  const consumeOptions = deps.bucketReserveRatio === undefined ? {} : { reserveRatio: deps.bucketReserveRatio };
+  const reserveRatio = deps.bucketReserveRatio ?? 0;
   const random = deps.random ?? Math.random;
   const sleep = deps.sleep ?? abortableSleep;
 
@@ -182,13 +196,20 @@ export function createPullProcessor<R>(
       }
     }
 
-    const takeToken = async (signal: AbortSignal, cost: number, quotaGroup?: string): Promise<void> => {
-      const options = quotaGroup === undefined ? consumeOptions : { ...consumeOptions, quotaGroup };
+    // Today by country runs behind today's totals but still is today, so it does not wait like the older days do.
+    const isToday = TODAY_KINDS.has(data.kind) && data.date === reportingDateOf(Date.now());
+    const consumeOptions = { reserveRatio, background: reserveRatio > 0 && !isToday };
+
+    const takeToken = async (signal: AbortSignal, cost: number, quota?: QuotaUse): Promise<void> => {
+      const options = quota === undefined ? consumeOptions : { ...consumeOptions, quota };
       for (;;) {
         signal.throwIfAborted();
         const result = await deps.limiter.consume(data.platform, data.accountId, cost, options);
         if (result.allowed) {
           return;
+        }
+        if (result.reason === "reserved") {
+          throw new RateLimitedError(result.retryAfterMs, "reserve");
         }
         if (result.reason === "blocked" || result.retryAfterMs > maxBucketWaitMs) {
           throw new RateLimitedError(result.retryAfterMs, "bucket");
@@ -201,7 +222,7 @@ export function createPullProcessor<R>(
       handler(data, {
         job,
         signal,
-        takeToken: (cost = 1, quotaGroup) => takeToken(signal, cost, quotaGroup),
+        takeToken: (cost = 1, quota) => takeToken(signal, cost, quota),
         ingest: (input) => {
           if (input.source !== data.platform || !scope.has(input.accountId)) {
             return Promise.reject(
@@ -246,7 +267,7 @@ export function createPullProcessor<R>(
       const delayMs = Math.ceil(error.retryAfterMs * (1 + DELAY_JITTER_RATIO * random()));
       const until = Date.now() + delayMs;
       await job.updateData({ ...data, rateLimitDelays: delays });
-      if (error.origin !== "lock") {
+      if (error.origin === "platform" || error.origin === "bucket") {
         await deps.rateLimited?.putOff({
           platform: data.platform,
           accountId: data.accountId,

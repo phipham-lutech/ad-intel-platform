@@ -185,7 +185,7 @@ biết nó thuộc app nào, nên có thể đọc một nhóm app trong một c
       kiểm tra lại sau 75 giây. Quá 3 lần không hết thì mỗi giờ thử một lần.
     - Cost Export theo ngày trả cảnh báo `DATA_MISMATCH` cho tới khi khớp. Số vẫn được trả, như các cảnh báo khác.
     - Giá phải trả: mỗi Ad Account thêm một call mỗi 15 phút với Meta và Google Ads, một hoặc hai với TikTok. Call dùng
-      chung token bucket với các lượt kéo và chừa phần để dành ở mục 11.
+      chung token bucket với các lượt kéo và chừa phần để dành ở mục 11. Google Ads giảm còn mỗi giờ, xem mục 18.
     - Không tự sửa được: row mà Ad Platform đã bỏ (data-core không xóa fact) và Campaign Google Ads không có Ad. Hai
       trường hợp này giữ cảnh báo.
 
@@ -209,6 +209,45 @@ biết nó thuộc app nào, nên có thể đọc một nhóm app trong một c
       chạy lại từng event, để một event hỏng không chặn các event khác.
     - Lý do: xử lý từng event chỉ đạt khoảng 15 event mỗi phút, trong khi một lần đồng bộ mapping phát hàng nghìn event.
       Các transaction đó dùng chung một advisory lock với lượt rollup hôm nay nên làm số hôm nay trễ theo.
+
+18. **Google Ads: tiết kiệm quota ngày, dành cho số hôm nay (chủ dự án duyệt, 2026-12-30).** Google tính quota ngày
+    theo Google Cloud project của service account, cửa sổ trượt 24 giờ: Explorer 2.880 operation, Basic 15.000, Standard
+    không giới hạn. Một query là một operation, bất kể số ngày, số dòng hay số trang. Nhiều kết nối dùng service account
+    của cùng một project thì dùng chung quota, nên một kết nối tiêu hết là các kết nối kia cũng phải chờ.
+    - **Gộp ngày cũ.** Mỗi tick `delivery-hot` là một job cho cả T-1…T-7, mỗi tick `delivery-stabilize` là một job cho cả
+      T-8…T-14, cho delivery và cho by-country (`dateFrom` trong job). Mỗi ngày vẫn là một Raw Payload riêng. T-2…T-7 vì
+      vậy cập nhật mỗi giờ thay vì mỗi 4 giờ. Lượt đối soát 03:00 và nút Data Health cũng kéo cả khoảng trong một job.
+    - **Structure mỗi 4 giờ** thay vì mỗi giờ. Account chưa có structure `ok` của hôm nay vẫn được đọc ở tick kế tiếp.
+      Tên, trạng thái và Ad mới có thể chậm tới 4 giờ.
+    - **Đối soát giá trị mỗi giờ** thay vì mỗi 15 phút (mục 15). Account đang lệch và chưa quá 3 lần kéo lại vẫn được
+      kiểm tra mỗi tick. Số lệch được phát hiện chậm hơn tối đa khoảng 1 giờ.
+    - **Phần dành cho hôm nay.** Limiter đếm operation của từng project trong 24 giờ. Khi đã dùng 80% hạn mức, ngày cũ,
+      structure, backfill và đối soát dừng; delivery và by-country của hôm nay đi tiếp. Khi Google từ chối vì hết quota
+      ngày, các việc nền đó nghỉ 3 giờ, còn hôm nay thử lại theo thời gian Google yêu cầu, tối đa 1 giờ.
+    - **Không đổi:** hôm nay vẫn mỗi 15 phút, by-country của hôm nay mỗi giờ. Meta, TikTok và Adjust giữ nguyên nhịp.
+
+    | Việc của một Ad Account Google mỗi ngày | Trước   | Tiết kiệm | `unlimited` |
+    | --------------------------------------- | ------- | --------- | ----------- |
+    | Hôm nay (delivery 96, by-country 24)    | 120     | 120       | 120         |
+    | Ngày cũ T-1…T-14                        | 204     | 60        | 60          |
+    | Structure (3 query mỗi lượt)            | 72      | 21        | 72          |
+    | Đối soát giá trị                        | 96      | 24        | 96          |
+    | **Tổng operation**                      | **492** | **225**   | **348**     |
+
+    Số lượt kéo lấy từ planner chạy qua 24 giờ mô phỏng (`scheduler.spec.ts`), chưa tính gap recovery, kéo lại do lệch
+    và retry.
+
+    **Công tắc `GOOGLE_ADS_DAILY_OPERATIONS`** (env của `workers`, đổi xong phải tạo lại container `workers`):
+
+    | Giá trị            | Nhịp structure và đối soát | Phần dành cho hôm nay                        |
+    | ------------------ | -------------------------- | -------------------------------------------- |
+    | trống (mặc định)   | tiết kiệm                  | chỉ sau khi Google từ chối vì hết quota ngày |
+    | `2880`, `15000`, … | tiết kiệm                  | từ 80% hạn mức, và sau khi Google từ chối    |
+    | `unlimited`        | đầy đủ như trước           | chỉ sau khi Google từ chối vì hết quota ngày |
+
+    **Khi project lên Standard:** đặt `GOOGLE_ADS_DAILY_OPERATIONS=unlimited` rồi tạo lại container `workers`, không cần
+    sửa code. Structure trở lại mỗi giờ, đối soát trở lại mỗi 15 phút, không còn mốc 80%. Việc gộp ngày cũ được giữ,
+    vì nó vừa ít query hơn vừa cập nhật T-2…T-7 thường xuyên hơn cách cũ.
 
 ## Hệ quả
 
@@ -248,6 +287,10 @@ T-0 (`8d4e282`), delivery là 23,520 và tổng 60,297. Lượng dữ liệu Adj
   `greatest(last_synced_at, checked_at)`, nên tài khoản không có số mới vẫn tươi.
 - Job Adjust xếp hàng trước khi deploy không có `accountIds`: handler mặc định `[accountId]`. Repeat 15 phút cũ của
   `mmp-hot` bị `upsertJobScheduler` cùng id ghi đè thành 1 giờ khi worker khởi động.
+- **Google Ads thiếu quota (mục 18).** Nếu riêng số hôm nay (120 operation mỗi account) đã vượt 80% hạn mức thì hôm qua,
+  structure và đối soát có thể phải chờ rất lâu; cách xử lý là nâng access level của project. Các call không đi qua
+  limiter (kiểm tra lại credential, kết nối account, `account-discovery`) không được đếm; 20% dành riêng che phần này.
+  Bộ đếm nằm trong Redis và bắt đầu từ 0 khi deploy lần đầu, nên chỉ đúng sau 24 giờ.
 - Lượt reconcile đầu tiên có thể đẩy nhiều job, nhưng bị giới hạn bởi cửa sổ T-0…T-30 và dedupe id.
 - Job Adjust **một app** bị 403 không còn dừng mọi app khác của credential: khi API token vừa đọc được `filters_data`,
   403 là app bị từ chối và app được nhớ 6 giờ (mục 6). Chỉ 401, hoặc 403 khi không đọc được danh sách, mới đánh dấu

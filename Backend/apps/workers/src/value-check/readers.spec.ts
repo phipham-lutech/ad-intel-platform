@@ -81,6 +81,7 @@ describe("the project quota of Google Ads", () => {
       consume: jest.fn(() => Promise.resolve({ allowed: true as const })),
       block: jest.fn(() => Promise.resolve()),
       blockGroup: jest.fn(() => Promise.resolve()),
+      holdBackground: jest.fn(() => Promise.resolve()),
     };
     const pool = { query: () => Promise.resolve({ rows: [row], rowCount: 1 }) } as unknown as Pool;
     const read = createPlatformReader({ pool, encryptionKey: key, limiter, fetch: google.fetch });
@@ -92,9 +93,10 @@ describe("the project quota of Google Ads", () => {
       "google",
       CUSTOMER,
       1,
-      expect.objectContaining({ quotaGroup: "example-project" }),
+      expect.objectContaining({ background: true, quota: { group: "example-project", operations: 1 } }),
     );
     expect(limiter.blockGroup).toHaveBeenCalledWith("google", "example-project", 1_800_000);
+    expect(limiter.holdBackground).toHaveBeenCalledWith("google", "example-project", 3 * 3_600_000);
     expect(limiter.block).not.toHaveBeenCalled();
   });
 });

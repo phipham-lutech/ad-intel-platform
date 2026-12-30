@@ -298,6 +298,48 @@ describe("createScheduler by country of Google and TikTok", () => {
     ]);
   });
 
+  it("reads the structure of Google every 4 hours, and every hour once its quota is unlimited", async () => {
+    const tick = async (time: string, quota: string) => {
+      const { store } = setupBoth();
+      const sink = new MemoryJobSink();
+      store.structureSynced.set("2026-12-13", new Set([ACCOUNT_ID, ...Object.values(IDS)]));
+      const config = loadSchedulerConfig({ GOOGLE_ADS_DAILY_OPERATIONS: quota });
+      const now = () => Date.parse(`2026-12-13T${time}:04+07:00`);
+      await createScheduler({ store, sink, config, now }).tick("structure-sync")(tickJob("structure-sync"));
+      return sink.jobs.map((job) => job.data.platform).toSorted();
+    };
+    expect(await tick("10:00", "15000")).toEqual(["meta", "tiktok"]);
+    expect(await tick("11:00", "15000")).toEqual(["google", "meta", "tiktok"]);
+    expect(await tick("10:00", "unlimited")).toEqual(["google", "meta", "tiktok"]);
+  });
+
+  it("spends most of a day's Google queries on today", async () => {
+    const jobsOf = async (quota: string) => {
+      const { store } = setupBoth();
+      const sink = new MemoryJobSink();
+      const start = Date.parse("2026-12-13T00:00:00+07:00");
+      let minute = 0;
+      const now = () => start + minute * 60_000;
+      const config = loadSchedulerConfig({ GOOGLE_ADS_DAILY_OPERATIONS: quota });
+      const scheduler = createScheduler({ store, sink, config, now });
+      for (minute = 0; minute < 24 * 60; minute += 1) {
+        if (minute % 15 === 1) await scheduler.runTier("delivery-today");
+        if (minute % 60 === 5) await scheduler.runTier("delivery-hot");
+        if (minute % 240 === 215) await scheduler.runTier("delivery-stabilize");
+        if (minute % 60 === 20) {
+          await scheduler.runTier("structure-sync");
+          store.structureSynced.set("2026-12-13", new Set(Object.values(IDS)));
+        }
+      }
+      const jobs = sink.jobs.filter((job) => job.data.platform === "google");
+      const structure = jobs.filter((job) => job.data.kind === "structure").length;
+      const today = jobs.filter((job) => job.data.kind !== "structure" && job.data.date === "2026-12-13").length;
+      return { today, older: jobs.length - structure - today, structure };
+    };
+    expect(await jobsOf("")).toEqual({ today: 120, older: 60, structure: 7 });
+    expect(await jobsOf("unlimited")).toEqual({ today: 120, older: 60, structure: 24 });
+  });
+
   it("pulls today for a newly tracked Ad Account and for a today request", async () => {
     const { store, sink, scheduler } = setupBoth();
     await scheduler.runAccountTracked(IDS.google);

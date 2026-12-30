@@ -165,6 +165,8 @@ export interface PullHarness {
   published: IngestRaw[];
   tokensTaken: () => number;
   quotaGroups: Set<string | undefined>;
+  // The operations of the daily quota the pulls so far cost.
+  operations: () => number;
   context(overrides?: { signal?: AbortSignal; queue?: string }): PullContext;
   decodeObject(key: string): unknown;
 }
@@ -183,18 +185,21 @@ export function pullHarness(): PullHarness {
     () => new Date("2026-12-12T13:31:00Z"),
   );
   let taken = 0;
+  let operations = 0;
   const quotaGroups = new Set<string | undefined>();
   return {
     objects,
     published,
     tokensTaken: () => taken,
     quotaGroups,
+    operations: () => operations,
     context: (overrides = {}) => ({
       job: { id: "job-1", queueName: overrides.queue ?? "delivery-hot" } as unknown as Job,
       signal: overrides.signal ?? new AbortController().signal,
-      takeToken: (_cost, quotaGroup) => {
+      takeToken: (_cost, quota) => {
         taken += 1;
-        quotaGroups.add(quotaGroup);
+        operations += quota?.operations ?? 0;
+        quotaGroups.add(quota?.group);
         return Promise.resolve();
       },
       ingest: (input: IngestInput) => pipeline.ingest(input),

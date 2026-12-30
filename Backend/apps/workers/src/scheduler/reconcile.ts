@@ -1,6 +1,6 @@
 import { scrubString } from "@adintel/shared";
 
-import { deliveryJob, type JobSink, type PullJobSpec } from "./pull-jobs";
+import { DATE_RANGE_PLATFORMS, deliveryJob, type JobSink, type PullJobSpec } from "./pull-jobs";
 import { daysBetween, reportingDateOf, shiftDate } from "./reporting-time";
 import { planTierJobs, todayCountryJobs } from "./tiers";
 import { lookbackTierOfAge } from "../runtime/lookback";
@@ -107,10 +107,12 @@ function yesterdayJobs(accounts: readonly TrackedAccount[], today: string): Pull
   );
 }
 
+// For a platform of DATE_RANGE_PLATFORMS the job of yesterday reaches back to T-7 already.
 function olderJobs(accounts: readonly TrackedAccount[], today: string): PullJobSpec[] {
   const jobs: PullJobSpec[] = [];
+  const byDay = accounts.filter(({ platform }) => !DATE_RANGE_PLATFORMS.has(platform));
   for (let age = 2; age <= RECONCILE_WINDOW_DAYS; age += 1) {
-    for (const account of accounts) {
+    for (const account of byDay) {
       jobs.push(jobFor(account, shiftDate(today, -age), undefined, "reconcile", today));
     }
   }
@@ -120,6 +122,11 @@ function olderJobs(accounts: readonly TrackedAccount[], today: string): PullJobS
 function nightlyJobs(accounts: readonly TrackedAccount[], today: string): PullJobSpec[] {
   const jobs: PullJobSpec[] = [];
   for (const account of accounts) {
+    if (DATE_RANGE_PLATFORMS.has(account.platform)) {
+      const dateFrom = shiftDate(today, -RECONCILE_WINDOW_DAYS);
+      jobs.push(deliveryJob("delivery-hot", "hot", account, shiftDate(today, -1), { scope: "reconcile", dateFrom }));
+      continue;
+    }
     for (let age = 1; age <= RECONCILE_WINDOW_DAYS; age += 1) {
       jobs.push(jobFor(account, shiftDate(today, -age), undefined, "reconcile", today));
     }
