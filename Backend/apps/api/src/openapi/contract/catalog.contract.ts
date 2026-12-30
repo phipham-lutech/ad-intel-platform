@@ -22,7 +22,7 @@ export const ADJUST_TOKEN_SOURCE_VALUES = ["auto", "manual"] as const;
 export type AdjustTokenSource = (typeof ADJUST_TOKEN_SOURCE_VALUES)[number];
 const CREDENTIAL_STATUS_VALUES = ["active", "error", "disabled"] as const;
 const CREDENTIAL_SETTABLE_STATUS_VALUES = ["active", "disabled"] as const;
-const CREDENTIAL_PROVIDER_VALUES = [
+export const CREDENTIAL_PROVIDER_VALUES = [
   "meta",
   "google",
   "tiktok",

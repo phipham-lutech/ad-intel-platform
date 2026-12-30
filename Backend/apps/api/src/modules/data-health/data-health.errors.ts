@@ -5,6 +5,7 @@ export const DATA_HEALTH_CODES = {
   anomalyHoldAlreadyReleased: "ANOMALY_HOLD_ALREADY_RELEASED",
   reconcileAlreadyQueued: "RECONCILE_ALREADY_QUEUED",
   adAccountNotFound: "AD_ACCOUNT_NOT_FOUND",
+  keyNotFound: "KEY_NOT_FOUND",
 } as const;
 
 export type DataHealthCode = (typeof DATA_HEALTH_CODES)[keyof typeof DATA_HEALTH_CODES];
@@ -23,4 +24,5 @@ export const dataHealthErrors = {
     new DataHealthError(DATA_HEALTH_CODES.reconcileAlreadyQueued, HttpStatus.CONFLICT),
   adAccountNotFound: (): DataHealthError =>
     new DataHealthError(DATA_HEALTH_CODES.adAccountNotFound, HttpStatus.NOT_FOUND),
+  keyNotFound: (): DataHealthError => new DataHealthError(DATA_HEALTH_CODES.keyNotFound, HttpStatus.NOT_FOUND),
 };

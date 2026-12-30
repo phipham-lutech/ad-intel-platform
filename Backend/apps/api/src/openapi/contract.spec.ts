@@ -95,6 +95,8 @@ const IMPLEMENTED = new Set([
   "POST /data-health/anomaly-holds/{id}/release",
   "GET /data-health/alerts",
   "GET /data-health/summary",
+  "GET /data-health/keys",
+  "GET /data-health/keys/{id}/requests",
   "GET /formula-versions",
   "POST /formula-versions",
   "POST /formula-versions/{id}/activate",
