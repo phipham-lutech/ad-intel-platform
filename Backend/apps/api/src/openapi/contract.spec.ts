@@ -45,6 +45,7 @@ const IMPLEMENTED = new Set([
   "GET /apps/{id}/creative-cost",
   "GET /unmapped-campaigns",
   "GET /ad-accounts",
+  "GET /ad-accounts/summary",
   "POST /ad-accounts/tracking",
   "PATCH /ad-accounts/{id}",
   "GET /adjust-mappings",

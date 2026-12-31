@@ -3,6 +3,7 @@ import type {
   AdAccountListQuery,
   AdAccountRecord,
   AdAccountRepository,
+  AdAccountSummary,
 } from "./ad-account.repository";
 import type { Pool } from "pg";
 
@@ -91,6 +92,18 @@ export class PgAdAccountRepository implements AdAccountRepository {
       filterParams(filter),
     );
     return Number(result.rows[0]?.total ?? 0);
+  }
+
+  async summary(): Promise<AdAccountSummary> {
+    const result = await this.pool.query<AdAccountSummary>(
+      `SELECT count(*)::int AS total,
+         count(*) FILTER (WHERE platform_status = 'active')::int AS active,
+         count(*) FILTER (WHERE platform_status = 'inactive')::int AS inactive,
+         count(*) FILTER (WHERE platform_status = 'unknown')::int AS unknown,
+         count(*) FILTER (WHERE is_tracked)::int AS tracked
+       FROM ad_accounts`,
+    );
+    return result.rows[0] ?? { total: 0, active: 0, inactive: 0, unknown: 0, tracked: 0 };
   }
 
   async setTrackedMany(filter: AdAccountFilter, isTracked: boolean): Promise<number> {

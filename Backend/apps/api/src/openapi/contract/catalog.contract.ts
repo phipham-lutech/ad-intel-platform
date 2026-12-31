@@ -207,8 +207,9 @@ export class AdAccount {
     enum: ["active", "inactive", "unknown"],
     example: "active",
     description:
-      "What the platform says about the account, read when its credential is created or rotated. An inactive " +
-      "account (disabled, suspended, closed or no longer listed) is not scheduled even when is_tracked is true.",
+      "What the platform says about the account, read when its credential is created or rotated and " +
+      "every 6 hours after that. An inactive account (disabled, suspended, closed or no longer listed) is not " +
+      "scheduled even when is_tracked is true.",
   })
   platform_status!: "active" | "inactive" | "unknown";
 
@@ -222,6 +223,28 @@ export class AdAccount {
 export class AdAccountPage extends cursorPage(AdAccount, "AdAccountPageBase") {
   @ApiProperty({ type: Number, example: 42, description: "Accounts matching the filter, across all pages" })
   total!: number;
+}
+
+export class AdAccountSummary {
+  @ApiProperty({ type: Number, minimum: 0, example: 60, description: "Every Ad Account; list filters do not apply" })
+  total!: number;
+
+  @ApiProperty({ type: Number, minimum: 0, example: 45, description: "The platform reports the account active" })
+  active!: number;
+
+  @ApiProperty({ type: Number, minimum: 0, example: 12, description: "The platform reports the account inactive" })
+  inactive!: number;
+
+  @ApiProperty({ type: Number, minimum: 0, example: 3, description: "No status read from the platform yet" })
+  unknown!: number;
+
+  @ApiProperty({
+    type: Number,
+    minimum: 0,
+    example: 38,
+    description: "Accounts with is_tracked true, whatever their platform status",
+  })
+  tracked!: number;
 }
 
 export class AdAccountListQuery extends CursorQuery {

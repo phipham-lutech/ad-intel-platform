@@ -77,6 +77,7 @@ export function createSchedulerHost(runtime: SchedulerRuntime, options: Schedule
     store,
     sink,
     config,
+    warn,
     ...(options.sources === undefined ? {} : { sources: options.sources }),
     ...(options.now === undefined ? {} : { now: options.now }),
   });

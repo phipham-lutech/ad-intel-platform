@@ -1,3 +1,5 @@
+import type { AdAccountStatus } from "@adintel/platform-clients";
+
 export type WatermarkStatus = "pending" | "ok" | "gap_retrying" | "anomaly_hold";
 
 export type CredentialStatus = "active" | "error" | "disabled";
@@ -106,6 +108,23 @@ export interface DiscoveredAccount {
   currency: string;
   timezone: string;
   recentSpend: string | null;
+  // Absent when the platform sent no status or one we do not know.
+  status?: AdAccountStatus;
+  statusReason?: string;
+}
+
+export interface AccountListing {
+  accounts: readonly DiscoveredAccount[];
+  // Every account the platform named, those whose details cannot be stored included.
+  listedIds: readonly string[];
+  // False when the list may be wider than the credential: it then only updates the status of accounts already stored.
+  exact: boolean;
+}
+
+// External ids of tracked accounts whose pulls stop or start again with this check.
+export interface AccountStatusChanges {
+  stopped: string[];
+  resumed: string[];
 }
 
 export interface SavedAccount {
@@ -143,6 +162,13 @@ export interface SchedulerStore {
     account: DiscoveredAccount,
     seenSpendAt: Date | null,
   ): Promise<SavedAccount>;
+  // Writes what the listing says about the accounts this credential owns. Null, and nothing written, when the
+  // credential was rotated or stopped while it was being listed.
+  saveAccountStatuses(
+    credential: DiscoveryCredential,
+    listing: AccountListing,
+    checkedAt: Date,
+  ): Promise<AccountStatusChanges | null>;
   openUntrackedAlert(adAccountId: string, platform: string): Promise<boolean>;
   resolveUntrackedAlerts(adAccountIds: readonly string[]): Promise<number>;
   resolveTrackedAccountAlerts(): Promise<number>;

@@ -1,7 +1,7 @@
 import { PgSchedulerStore } from "./pg-store";
 import { connectTestPool, describePostgres, PostgresFixtures } from "./testing/postgres-test-kit";
 
-import type { DiscoveredAccount, TrackedAccount } from "./types";
+import type { AccountListing, DiscoveredAccount, DiscoveryCredential, TrackedAccount } from "./types";
 import type { Pool } from "pg";
 
 function trackedOf(account: {
@@ -364,6 +364,113 @@ describePostgres("PgSchedulerStore on Postgres (needs TEST_DATABASE_URL with eve
       expect(row.rows[0]?.currency).toBe("USD");
       expect(row.rows[0]?.last_seen_spend_at?.toISOString()).toBe("2026-12-13T00:00:00.000Z");
       await pool.query("DELETE FROM ad_accounts WHERE id = $1", [created.id]);
+    });
+
+    describe("account status", () => {
+      const CHECKED = new Date("2026-12-13T01:50:00Z");
+      const FIRST = new Date("2026-12-12T01:50:00Z");
+
+      const credentialOf = (id: string, secretEnc = "enc"): DiscoveryCredential => ({
+        id,
+        platform: "meta",
+        kind: "test_token",
+        secretEnc,
+        meta: {},
+      });
+
+      const listingOf = (
+        read: Record<string, Pick<DiscoveredAccount, "status" | "statusReason">>,
+        exact = true,
+      ): AccountListing => ({
+        accounts: Object.entries(read).map(([externalId, value]) => ({
+          ...discovered(externalId),
+          recentSpend: null,
+          ...value,
+        })),
+        listedIds: Object.keys(read),
+        exact,
+      });
+
+      async function stored(id: string): Promise<{ status: string; reason: string | null; checked: Date | null }> {
+        const result = await pool.query<{ status: string; reason: string | null; checked: Date | null }>(
+          `SELECT platform_status AS status, platform_status_reason AS reason, status_checked_at AS checked
+           FROM ad_accounts WHERE id = $1`,
+          [id],
+        );
+        const row = result.rows[0];
+        if (row === undefined) throw new Error("no such account");
+        return row;
+      }
+
+      it("stops, resumes and marks as gone only the accounts of this credential", async () => {
+        const stopped = await fixtures.account("meta");
+        const { credentialId } = stopped;
+        const gone = await fixtures.account("meta", { credentialId });
+        const untracked = await fixtures.account("meta", { credentialId, tracked: false });
+        const foreign = await fixtures.account("meta");
+        const disabled = { status: "inactive", statusReason: "META_ACCOUNT_STATUS_2" } as const;
+
+        const first = await store.saveAccountStatuses(
+          credentialOf(credentialId),
+          listingOf({
+            [stopped.externalId]: disabled,
+            [untracked.externalId]: disabled,
+            [foreign.externalId]: disabled,
+          }),
+          FIRST,
+        );
+
+        expect(first?.stopped.sort()).toEqual([stopped.externalId, gone.externalId].sort());
+        expect(first?.resumed).toEqual([]);
+        expect(await stored(stopped.id)).toEqual({
+          status: "inactive",
+          reason: "META_ACCOUNT_STATUS_2",
+          checked: FIRST,
+        });
+        expect(await stored(gone.id)).toMatchObject({ status: "inactive", reason: "NOT_LISTED" });
+        expect(await stored(foreign.id)).toEqual({ status: "unknown", reason: null, checked: null });
+        expect(await store.trackedAccount(stopped.id)).toBeNull();
+
+        const second = await store.saveAccountStatuses(
+          credentialOf(credentialId),
+          listingOf({ [stopped.externalId]: { status: "active" }, [gone.externalId]: {} }),
+          CHECKED,
+        );
+
+        expect(second?.resumed.sort()).toEqual([stopped.externalId, gone.externalId].sort());
+        expect(second?.stopped).toEqual([]);
+        expect(await stored(stopped.id)).toEqual({ status: "active", reason: null, checked: CHECKED });
+        expect(await stored(gone.id)).toMatchObject({ status: "unknown", reason: null });
+        // Off the list now, but the reason the platform gave says more than NOT_LISTED.
+        expect(await stored(untracked.id)).toMatchObject({ status: "inactive", reason: "META_ACCOUNT_STATUS_2" });
+        expect(await store.trackedAccount(stopped.id)).not.toBeNull();
+      });
+
+      it("keeps the stored status when the platform sent none, an empty list or a wider one", async () => {
+        const account = await fixtures.account("meta");
+        const credential = credentialOf(account.credentialId);
+        await store.saveAccountStatuses(credential, listingOf({ [account.externalId]: { status: "active" } }), FIRST);
+
+        const unread = await store.saveAccountStatuses(credential, listingOf({ [account.externalId]: {} }), CHECKED);
+        expect(unread).toEqual({ stopped: [], resumed: [] });
+        expect(await stored(account.id)).toEqual({ status: "active", reason: null, checked: CHECKED });
+
+        await store.saveAccountStatuses(credential, listingOf({}), CHECKED);
+        await store.saveAccountStatuses(credential, listingOf({ "act-other": {} }, false), CHECKED);
+        expect(await stored(account.id)).toMatchObject({ status: "active" });
+      });
+
+      it("writes nothing when the credential was rotated or stopped during the listing", async () => {
+        const account = await fixtures.account("meta");
+        const listing = listingOf({ [account.externalId]: { status: "inactive" } });
+
+        expect(
+          await store.saveAccountStatuses(credentialOf(account.credentialId, "older"), listing, CHECKED),
+        ).toBeNull();
+        await pool.query("UPDATE credentials SET status = 'disabled' WHERE id = $1", [account.credentialId]);
+        expect(await store.saveAccountStatuses(credentialOf(account.credentialId), listing, CHECKED)).toBeNull();
+        expect(await stored(account.id)).toEqual({ status: "unknown", reason: null, checked: null });
+      });
     });
 
     it("opens one untracked_account alert per Ad Account and resolves it on request", async () => {

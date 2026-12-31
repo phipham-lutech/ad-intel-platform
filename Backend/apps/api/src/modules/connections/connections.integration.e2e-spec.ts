@@ -401,4 +401,29 @@ suite("connections against real Postgres and Redis", () => {
       "off-inactive",
     ]);
   });
+
+  it("sums up the Ad Accounts by platform status and tracking state", async () => {
+    const accounts = new PgAdAccountRepository(pool);
+    const before = await accounts.summary();
+    const add = (name: string, isTracked: boolean, status: string): Promise<unknown> =>
+      pool.query(
+        "INSERT INTO ad_accounts (platform_code, external_id, name, currency, timezone, is_tracked, platform_status)" +
+          " VALUES ('meta', $1, $1, 'USD', 'UTC', $2, $3)",
+        [`${TAG}${name}`, isTracked, status],
+      );
+    await add("sum-active-on", true, "active");
+    await add("sum-active-off", false, "active");
+    await add("sum-inactive-on", true, "inactive");
+    await add("sum-unknown-off", false, "unknown");
+
+    const after = await accounts.summary();
+
+    expect(after).toEqual({
+      total: before.total + 4,
+      active: before.active + 2,
+      inactive: before.inactive + 1,
+      unknown: before.unknown + 1,
+      tracked: before.tracked + 2,
+    });
+  });
 });

@@ -13,29 +13,12 @@ import { readGoogleAccess } from "../pullers/google/credential";
 import { checkKey } from "../pullers/google/key-check";
 import { openMetaSecret } from "../pullers/meta/sql-ports";
 import { asCredential } from "../runtime/credential-requests";
+import { openSecret, tiktokSecretSchema } from "../runtime/stored-secret";
 
 import type { CredentialProbe } from "./recover";
 import type { FailedCredential, ProbedPlatform } from "./store";
 
-const tiktokSecret = z.object({
-  app_id: z.string().min(1),
-  app_secret: z.string().min(1),
-  access_token: z.string().min(1),
-});
 const adjustSecret = z.object({ api_token: z.string().min(1) });
-
-// The message never carries the decrypted text or a zod issue, which may echo a value.
-function openSecret<T>(schema: z.ZodType<T>, plain: string): T {
-  let value: unknown;
-  try {
-    value = JSON.parse(plain);
-  } catch {
-    value = null;
-  }
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) throw new Error("the stored secret lacks a field the check needs");
-  return parsed.data;
-}
 
 export interface ProbeOptions {
   encryptionKey: string;
@@ -69,7 +52,7 @@ export function createCredentialProbe(options: ProbeOptions): CredentialProbe {
       if (verdict !== "accepted") throw new Error(`Google answered the key check with: ${verdict}`);
     },
     tiktok: async ({ secretEnc }) => {
-      const secret = openSecret(tiktokSecret, decrypt(secretEnc));
+      const secret = openSecret(tiktokSecretSchema, decrypt(secretEnc));
       await tiktok.read(
         "oauth2/advertiser/get/",
         { app_id: secret.app_id, secret: secret.app_secret },

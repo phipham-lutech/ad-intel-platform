@@ -24,6 +24,12 @@
       "total": 42
     }
   },
+  {
+    "method": "get",
+    "path": "/ad-accounts/summary",
+    "status": 200,
+    "body": { "total": 60, "active": 45, "inactive": 12, "unknown": 3, "tracked": 38 }
+  },
   { "method": "post", "path": "/ad-accounts/tracking", "status": 200, "body": { "updated": 12 } },
   {
     "method": "patch",

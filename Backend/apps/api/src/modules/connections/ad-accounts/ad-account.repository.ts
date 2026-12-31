@@ -28,10 +28,20 @@ export interface AdAccountListQuery extends AdAccountFilter {
   readonly limit: number;
 }
 
+// Active, inactive and unknown add up to total; tracked is a separate choice and overlaps all three.
+export interface AdAccountSummary {
+  readonly total: number;
+  readonly active: number;
+  readonly inactive: number;
+  readonly unknown: number;
+  readonly tracked: number;
+}
+
 export interface AdAccountRepository {
   // Tracked accounts first, then by platform status (active, unknown, inactive), then the latest Spend.
   list(query: AdAccountListQuery): Promise<AdAccountRecord[]>;
   count(filter: AdAccountFilter): Promise<number>;
+  summary(): Promise<AdAccountSummary>;
   // Returns how many accounts actually changed state. Turning tracking on skips an account the platform reports
   // inactive: it would be tracked and never pulled.
   setTrackedMany(filter: AdAccountFilter, isTracked: boolean): Promise<number>;
