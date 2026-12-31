@@ -11,6 +11,8 @@ import type {
   AnalyticsCohortCurveQuery,
   AnalyticsCountryReport,
   AnalyticsCountryReportQuery,
+  AnalyticsCreativeCost,
+  AnalyticsCreativeCostQuery,
   AnalyticsCreativeDetail,
   AnalyticsCreativeDetailQuery,
   AnalyticsCreativeList,
@@ -43,6 +45,7 @@ export interface FakeDataCoreData {
   attributePerformance?: AnalyticsAttributePerformance;
   // Served for an app_id inside app_ids.
   winningPattern?: AnalyticsWinningPattern;
+  creativeCost?: AnalyticsCreativeCost;
 }
 
 // Stands in for data-core: honors the contract rule that an empty app_ids list means no App and serves only rows
@@ -134,5 +137,11 @@ export class FakeDataCore implements DataCoreAnalytics {
     this.record("winning-pattern", query);
     if (!this.inScope(query.app_ids, query.app_id)) return Promise.resolve(null);
     return Promise.resolve(this.data.winningPattern ?? null);
+  }
+
+  creativeCost(query: AnalyticsCreativeCostQuery): Promise<AnalyticsCreativeCost | null> {
+    this.record("creative-cost", query);
+    if (!this.inScope(query.app_ids, query.app_id)) return Promise.resolve(null);
+    return Promise.resolve(this.data.creativeCost ?? null);
   }
 }

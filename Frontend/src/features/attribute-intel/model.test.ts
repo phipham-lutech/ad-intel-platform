@@ -1,15 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  formatMultiplier,
-  hookBandOf,
-  humanizeSlug,
-  orderValues,
-  pickDetailScope,
-  ratioToBaseline,
-  toneOf,
-  typicalValueOf,
-} from "./model";
+import { hookBandOf, humanizeSlug, pickDetailScope, typicalValueOf } from "./model";
 
 import type { WinningPattern } from "./model";
 
@@ -41,27 +32,6 @@ describe("hookBandOf", () => {
   });
 });
 
-describe("ratio against the App", () => {
-  it("is null without both ROAS figures", () => {
-    expect(ratioToBaseline(null, 1)).toBeNull();
-    expect(ratioToBaseline(1, null)).toBeNull();
-    expect(ratioToBaseline(1, 0)).toBeNull();
-  });
-
-  it("marks 1.10 and above good, 0.90 and below bad, the rest flat", () => {
-    expect([1.1, 1.25, 0.9, 0.5, 1.0, 0.95, null].map(toneOf)).toEqual([
-      "good",
-      "good",
-      "bad",
-      "bad",
-      "flat",
-      "flat",
-      "flat",
-    ]);
-    expect(formatMultiplier(1.25)).toBe("×1.25");
-  });
-});
-
 describe("pickDetailScope", () => {
   const campaigns = [campaign("a", "android", "100"), campaign("b", "ios", "900"), campaign("a", "ios", "300")];
 
@@ -87,33 +57,6 @@ describe("pickDetailScope", () => {
 
   it("has no scope without Campaigns or an App filter", () => {
     expect(pickDetailScope({ filterApp: "all", filterOs: "all", campaigns: [] })).toBeNull();
-  });
-});
-
-describe("orderValues", () => {
-  const rows = [
-    { value: "unknown", spend: 900 },
-    { value: "5+", spend: 1 },
-    { value: "0-1", spend: 5 },
-    { value: "2-3", spend: 50 },
-  ];
-
-  it("orders Hook Timing by time and always ends with unknown", () => {
-    expect(orderValues("hook_seconds", rows, (row) => row.spend).map((row) => row.value)).toEqual([
-      "0-1",
-      "2-3",
-      "5+",
-      "unknown",
-    ]);
-  });
-
-  it("orders other Attributes by Spend with unknown last", () => {
-    expect(orderValues("format", rows, (row) => row.spend).map((row) => row.value)).toEqual([
-      "2-3",
-      "0-1",
-      "5+",
-      "unknown",
-    ]);
   });
 });
 

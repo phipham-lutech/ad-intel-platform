@@ -278,6 +278,11 @@ Với một App, giá trị của từng Creative Attribute xuất hiện ở To
 kèm Hook Timing điển hình của Top Creative.
 _Avoid_: winning formula (trùng Formula), creative DNA
 
+**Creative Cost**:
+Với một App trên một Ad Platform, Platform CPI của từng giá trị Creative Attribute so với Platform CPI chung của App. Là mô
+tả, không phải kiểm định, và không nói gì về doanh thu.
+_Avoid_: Lift, creative ROI
+
 **Insight**:
 Một phát hiện về Creative Attribute có Lift nổi bật, kèm bằng chứng; đi qua các trạng thái proposed, confirmed, retired.
 _Avoid_: Knowledge, learning (trùng Label)

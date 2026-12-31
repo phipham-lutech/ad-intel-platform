@@ -13,6 +13,7 @@ import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 
 const INSIGHT_PAGE_LIMIT = 200;
 const MAX_INSIGHT_PAGES = 10;
+const LIFT_CHECK_STALE_MS = 5 * 60_000;
 
 export interface InsightsQuery {
   app_id?: string;
@@ -88,6 +89,20 @@ export const useLift = (filters: FilterState, options: LiftQueryOptions = {}): U
   useQuery<LiftRow[], ApiError>({
     queryKey: ["lift", buildLiftQuery(filters, options)],
     queryFn: () => fetchLift(buildLiftQuery(filters, options)),
+  });
+
+// Whether there is anything to read about Lift at all, whatever the filters say. The key stays apart from ["insights"],
+// whose cached values a review rewrites as lists.
+export const useHasLift = (): UseQueryResult<boolean, ApiError> =>
+  useQuery<boolean, ApiError>({
+    queryKey: ["lift", "available"],
+    queryFn: async () => {
+      const insights = unwrap(await getClient().GET("/insights", { params: { query: { limit: 1 } } }));
+      if (insights.items.length > 0) return true;
+      const pages = await Promise.all(LIFT_BASES.map((basis) => fetchLift({ basis })));
+      return pages.some((rows) => rows.length > 0);
+    },
+    staleTime: LIFT_CHECK_STALE_MS,
   });
 
 export const liftScopeOf = (insight: Insight): LiftScope => ({

@@ -14,6 +14,7 @@ use super::report::figures::hook_rate;
 use crate::eval::lift::AttributeReading;
 use crate::metrics::{self, Derived, Reading};
 
+pub mod cost;
 pub mod load;
 pub mod pattern;
 pub mod performance;

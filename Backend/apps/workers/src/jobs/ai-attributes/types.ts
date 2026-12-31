@@ -11,7 +11,7 @@ export interface AiAttributeCandidate {
   mediaKind: MediaKind | null;
   spendUsd: string;
   isLabelCandidate: boolean;
-  // null when the Creative has ready video facts and no thumbnail; the facts are enough then.
+  // A URL that has not expired; null when the Creative has ready video facts and no such thumbnail.
   thumbnailUrl: string | null;
   // Attributes with no reliable effective value yet: the only ones the model is asked about.
   wanted: CreativeAttribute[];
@@ -65,6 +65,9 @@ export interface ClaimRequest extends RetryPolicy {
   promptVersion: string;
   // A Creative whose thumbnail could not be fetched is claimable again as soon as it has ready video facts.
   withVideoFacts: boolean;
+  // The thumbnail this run would show the model: another one than the last thumbnail failure was about is worth a try
+  // even with the attempts used up.
+  thumbnailUrl: string | null;
 }
 
 export interface AiAttributeWrite {
@@ -116,7 +119,13 @@ export interface AiAttributeStore {
   claim(request: ClaimRequest): Promise<string | null>;
   // false when the claim was lost (lease expired and taken over), in which case nothing is written.
   saveAnalysis(write: AnalysisWrite): Promise<boolean>;
-  recordFailure(claimId: string, reason: AnalysisFailureReason, now: Date): Promise<void>;
+  // `failedThumbnailUrl` is set for THUMBNAIL_UNAVAILABLE only.
+  recordFailure(
+    claimId: string,
+    reason: AnalysisFailureReason,
+    now: Date,
+    failedThumbnailUrl?: string | null,
+  ): Promise<void>;
   // Gives the Creative back untouched, as if it was never claimed (budget spent, unexpected error): an earlier
   // analysis or failure is restored as it was.
   release(claimId: string): Promise<void>;

@@ -24,6 +24,7 @@ mod campaign_list;
 mod cohort;
 mod cohort_curve;
 pub mod config;
+mod creative_cost;
 mod creative_detail;
 mod creative_list;
 mod creative_summary;
@@ -38,6 +39,7 @@ mod output;
 mod overview;
 mod paging;
 mod report;
+mod thumbnails;
 mod winning_pattern;
 
 pub use auth::InternalToken;
@@ -69,6 +71,7 @@ pub fn router(state: AnalyticsState, token: &str) -> Router {
             post(attribute_performance::handle),
         )
         .route("/internal/analytics/winning-pattern", post(winning_pattern::handle))
+        .route("/internal/analytics/creative-cost", post(creative_cost::handle))
         .route("/internal/analytics/evidence-pack", post(evidence_pack::handle))
         .with_state(state)
         .layer(middleware::from_fn_with_state(InFlight::default(), in_flight::share))

@@ -32,8 +32,8 @@ const withTab = (url: string): string => {
   return `${url}${url.includes("?") ? "&" : "?"}tab=lift`;
 };
 
-const mount = async (url = "/insights", tab = true) => {
-  const router = createAppRouter({ initialEntries: [tab ? withTab(url) : url] });
+const mount = async (url = "/insights") => {
+  const router = createAppRouter({ initialEntries: [withTab(url)] });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <I18nextProvider i18n={i18n}>
@@ -45,6 +45,7 @@ const mount = async (url = "/insights", tab = true) => {
     </I18nextProvider>,
   );
   await screen.findByRole("heading", { level: 1, name: "Insight" });
+  await screen.findByRole("region", { name: "Bảng Lift" });
   return router;
 };
 

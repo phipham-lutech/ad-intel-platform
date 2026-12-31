@@ -7,12 +7,5 @@
     "2-3": "2–3s",
     "3-5": "3–5s",
     "5+": "≥ 5s"
-  },
-  "ranking": {
-    "roas": "ROAS",
-    "spend": "Spend",
-    "ipm": "IPM",
-    "ctr": "CTR",
-    "hook_rate": "Hook Rate"
   }
 }

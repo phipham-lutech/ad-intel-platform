@@ -652,6 +652,126 @@ paths:
       summary: Update an App
       tags:
         - catalog
+  /apps/{id}/creative-cost:
+    get:
+      operationId: getCreativeCost
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          required: true
+          in: query
+          schema:
+            format: date
+            example: 2026-12-18
+            type: string
+        - name: to
+          required: true
+          in: query
+          schema:
+            format: date
+            example: 2026-12-31
+            type: string
+        - name: platform
+          required: false
+          in: query
+          description: Ad Platform to compare on; the one with the most Spend of the App when absent
+          schema:
+            example: meta
+            type: string
+        - name: min_spend
+          required: false
+          in: query
+          description: Spend in USD a Creative needs in the range to be compared
+          schema:
+            pattern: ^-?\d+(\.\d+)?$
+            default: "20"
+            type: string
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreativeCost"
+              example:
+                app_id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                platform: meta
+                platforms:
+                  - platform: meta
+                    spend_usd: "5230"
+                from: 2026-12-18
+                to: 2026-12-31
+                min_spend: "20"
+                min_creatives: 5
+                total:
+                  spend_usd: "5230"
+                  platform_installs:
+                    value: "1.2345"
+                    pending: false
+                  platform_cpi:
+                    value: "1.2345"
+                    pending: false
+                  creatives: 148
+                  compared: 46
+                coverage:
+                  - attribute: hook_type
+                    labelled: 31
+                groups:
+                  - attribute: hook_type
+                    value: asmr
+                    creatives: 9
+                    cheaper: 7
+                    spend_usd: "1210"
+                    platform_installs:
+                      value: "1.2345"
+                      pending: false
+                    platform_cpi:
+                      value: "1.2345"
+                      pending: false
+                    ratio: "0.700029"
+                    verdict: cheaper
+                    samples:
+                      - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                        display_name: Battery_Emoji_ASMR_9x16_v3
+                        thumbnail_url: https://cdn.example.com/thumbs/battery.jpg
+                        spend_usd: "420.5"
+                        platform_installs:
+                          value: "1.2345"
+                          pending: false
+                        platform_cpi:
+                          value: "1.2345"
+                          pending: false
+                creatives:
+                  - id: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+                    display_name: Battery_Emoji_ASMR_9x16_v3
+                    thumbnail_url: https://cdn.example.com/thumbs/battery.jpg
+                    spend_usd: "420.5"
+                    platform_installs:
+                      value: "1.2345"
+                      pending: false
+                    platform_cpi:
+                      value: "1.2345"
+                      pending: false
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: Which kinds of Creative of an App get cheaper installs, by the numbers of one Ad Platform
+      tags:
+        - creatives
   /apps/{id}/revenue-settings:
     get:
       operationId: getAppRevenueSettings
@@ -8014,6 +8134,215 @@ components:
         - status
         - spend
         - impressions
+    CreativeCost:
+      type: object
+      properties:
+        app_id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        platform:
+          type:
+            - string
+            - "null"
+          example: meta
+          description: The Ad Platform compared; null when the App has no Spend in the range
+        platforms:
+          description: Ad Platforms with Spend, most first
+          type: array
+          items:
+            $ref: "#/components/schemas/CreativeCostPlatform"
+        from:
+          type: string
+          format: date
+          example: 2026-12-18
+        to:
+          type: string
+          format: date
+          example: 2026-12-31
+        min_spend:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "20"
+        min_creatives:
+          type: number
+          example: 5
+          description: Creatives a kind needs before it gets a verdict
+        total:
+          $ref: "#/components/schemas/CreativeCostTotal"
+        coverage:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreativeCostCoverage"
+        groups:
+          description: Kinds of Creative, cheaper ones first
+          type: array
+          items:
+            $ref: "#/components/schemas/CreativeCostGroup"
+        creatives:
+          description: The Creatives with the lowest CPI
+          type: array
+          items:
+            $ref: "#/components/schemas/CreativeCostItem"
+      required:
+        - app_id
+        - platform
+        - platforms
+        - from
+        - to
+        - min_spend
+        - min_creatives
+        - total
+        - coverage
+        - groups
+        - creatives
+    CreativeCostCoverage:
+      type: object
+      properties:
+        attribute:
+          type: string
+          example: hook_type
+        labelled:
+          type: number
+          example: 31
+          description: Compared Creatives with a trusted value
+      required:
+        - attribute
+        - labelled
+    CreativeCostGroup:
+      type: object
+      properties:
+        attribute:
+          type: string
+          example: hook_type
+        value:
+          type: string
+          example: asmr
+          description: Catalog slug or a hook_seconds band (0-1 to 5+)
+        creatives:
+          type: number
+          example: 9
+        cheaper:
+          type: number
+          example: 7
+          description: Creatives of the kind with a CPI below the App's
+        spend_usd:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "1210"
+        platform_installs:
+          $ref: "#/components/schemas/Metric"
+        platform_cpi:
+          $ref: "#/components/schemas/Metric"
+        ratio:
+          type:
+            - string
+            - "null"
+          pattern: ^-?\d+(\.\d+)?$
+          example: "0.700029"
+        verdict:
+          example: cheaper
+          description: "cheaper: ratio <= 0.9 and at least half of the Creatives below the App's CPI; pricier: ratio >= 1.1 and at least half not below it, or Spend without an install; too_few: fewer Creatives than min_creatives"
+          allOf:
+            - $ref: "#/components/schemas/CreativeCostVerdict"
+        samples:
+          description: The cheapest of the kind, at most 3
+          type: array
+          items:
+            $ref: "#/components/schemas/CreativeCostItem"
+      required:
+        - attribute
+        - value
+        - creatives
+        - cheaper
+        - spend_usd
+        - platform_installs
+        - platform_cpi
+        - ratio
+        - verdict
+        - samples
+    CreativeCostItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+        display_name:
+          type: string
+          example: Battery_Emoji_ASMR_9x16_v3
+        thumbnail_url:
+          type:
+            - string
+            - "null"
+          format: uri
+          example: https://cdn.example.com/thumbs/battery.jpg
+          description: null when no thumbnail URL of the Creative still works
+        spend_usd:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "420.5"
+        platform_installs:
+          $ref: "#/components/schemas/Metric"
+        platform_cpi:
+          $ref: "#/components/schemas/Metric"
+      required:
+        - id
+        - display_name
+        - thumbnail_url
+        - spend_usd
+        - platform_installs
+        - platform_cpi
+    CreativeCostPlatform:
+      type: object
+      properties:
+        platform:
+          type: string
+          example: meta
+        spend_usd:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "5230"
+      required:
+        - platform
+        - spend_usd
+    CreativeCostTotal:
+      type: object
+      properties:
+        spend_usd:
+          type: string
+          pattern: ^-?\d+(\.\d+)?$
+          example: "5230"
+        platform_installs:
+          description: Installs the Ad Platform reports, not Adjust
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        platform_cpi:
+          description: spend_usd / platform_installs, the level every kind and Creative is compared with
+          allOf:
+            - $ref: "#/components/schemas/Metric"
+        creatives:
+          type: number
+          example: 148
+          description: Creatives with Delivery
+        compared:
+          type: number
+          example: 46
+          description: Creatives with Spend at or above min_spend
+      required:
+        - spend_usd
+        - platform_installs
+        - platform_cpi
+        - creatives
+        - compared
+    CreativeCostVerdict:
+      type: string
+      enum:
+        - cheaper
+        - similar
+        - pricier
+        - too_few
+      description: "cheaper: ratio <= 0.9 and at least half of the Creatives below the App's CPI; pricier: ratio >= 1.1 and at least half not below it, or Spend without an install; too_few: fewer Creatives than min_creatives"
     CreativeDetail:
       type: object
       properties:

@@ -191,6 +191,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/apps/{id}/creative-cost": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // Which kinds of Creative of an App get cheaper installs, by the numbers of one Ad Platform
+    get: operations["getCreativeCost"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/apps/{id}/revenue-settings": {
     parameters: {
       query?: never;
@@ -2079,6 +2096,101 @@ export interface components {
       // @example ACTIVE
       status: string;
     };
+    CreativeCost: {
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      app_id: string;
+      coverage: components["schemas"]["CreativeCostCoverage"][];
+      // @description The Creatives with the lowest CPI
+      creatives: components["schemas"]["CreativeCostItem"][];
+      // Format: date
+      // @example 2026-12-18
+      from: string;
+      // @description Kinds of Creative, cheaper ones first
+      groups: components["schemas"]["CreativeCostGroup"][];
+      // @description Creatives a kind needs before it gets a verdict
+      // @example 5
+      min_creatives: number;
+      // @example 20
+      min_spend: string;
+      // @description The Ad Platform compared; null when the App has no Spend in the range
+      // @example meta
+      platform: string | null;
+      // @description Ad Platforms with Spend, most first
+      platforms: components["schemas"]["CreativeCostPlatform"][];
+      // Format: date
+      // @example 2026-12-31
+      to: string;
+      total: components["schemas"]["CreativeCostTotal"];
+    };
+    CreativeCostCoverage: {
+      // @example hook_type
+      attribute: string;
+      // @description Compared Creatives with a trusted value
+      // @example 31
+      labelled: number;
+    };
+    CreativeCostGroup: {
+      // @example hook_type
+      attribute: string;
+      // @description Creatives of the kind with a CPI below the App's
+      // @example 7
+      cheaper: number;
+      // @example 9
+      creatives: number;
+      platform_cpi: components["schemas"]["Metric"];
+      platform_installs: components["schemas"]["Metric"];
+      // @example 0.700029
+      ratio: string | null;
+      // @description The cheapest of the kind, at most 3
+      samples: components["schemas"]["CreativeCostItem"][];
+      // @example 1210
+      spend_usd: string;
+      // @description Catalog slug or a hook_seconds band (0-1 to 5+)
+      // @example asmr
+      value: string;
+      // @description cheaper: ratio <= 0.9 and at least half of the Creatives below the App's CPI; pricier: ratio >= 1.1 and at least half not below it, or Spend without an install; too_few: fewer Creatives than min_creatives
+      // @example cheaper
+      verdict: components["schemas"]["CreativeCostVerdict"];
+    };
+    CreativeCostItem: {
+      // @example Battery_Emoji_ASMR_9x16_v3
+      display_name: string;
+      // Format: uuid
+      // @example 3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21
+      id: string;
+      platform_cpi: components["schemas"]["Metric"];
+      platform_installs: components["schemas"]["Metric"];
+      // @example 420.5
+      spend_usd: string;
+      // Format: uri
+      // @description null when no thumbnail URL of the Creative still works
+      // @example https://cdn.example.com/thumbs/battery.jpg
+      thumbnail_url: string | null;
+    };
+    CreativeCostPlatform: {
+      // @example meta
+      platform: string;
+      // @example 5230
+      spend_usd: string;
+    };
+    CreativeCostTotal: {
+      // @description Creatives with Spend at or above min_spend
+      // @example 46
+      compared: number;
+      // @description Creatives with Delivery
+      // @example 148
+      creatives: number;
+      // @description spend_usd / platform_installs, the level every kind and Creative is compared with
+      platform_cpi: components["schemas"]["Metric"];
+      // @description Installs the Ad Platform reports, not Adjust
+      platform_installs: components["schemas"]["Metric"];
+      // @example 5230
+      spend_usd: string;
+    };
+    // @description cheaper: ratio <= 0.9 and at least half of the Creatives below the App's CPI; pricier: ratio >= 1.1 and at least half not below it, or Spend without an install; too_few: fewer Creatives than min_creatives
+    // @enum {string}
+    CreativeCostVerdict: "cheaper" | "similar" | "pricier" | "too_few";
     CreativeDetail: {
       // @description At most 200, highest Spend in the range first
       ads: components["schemas"]["CreativeAd"][];
@@ -4460,6 +4572,134 @@ export interface operations {
           //       ]
           //     }
           "application/json": components["schemas"]["App"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getCreativeCost: {
+    parameters: {
+      query: {
+        from: string;
+        // @description Spend in USD a Creative needs in the range to be compared
+        min_spend?: string;
+        // @description Ad Platform to compare on; the one with the most Spend of the App when absent
+        platform?: string;
+        to: string;
+      };
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //       "platform": "meta",
+          //       "platforms": [
+          //         {
+          //           "platform": "meta",
+          //           "spend_usd": "5230"
+          //         }
+          //       ],
+          //       "from": "2026-12-18",
+          //       "to": "2026-12-31",
+          //       "min_spend": "20",
+          //       "min_creatives": 5,
+          //       "total": {
+          //         "spend_usd": "5230",
+          //         "platform_installs": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "platform_cpi": {
+          //           "value": "1.2345",
+          //           "pending": false
+          //         },
+          //         "creatives": 148,
+          //         "compared": 46
+          //       },
+          //       "coverage": [
+          //         {
+          //           "attribute": "hook_type",
+          //           "labelled": 31
+          //         }
+          //       ],
+          //       "groups": [
+          //         {
+          //           "attribute": "hook_type",
+          //           "value": "asmr",
+          //           "creatives": 9,
+          //           "cheaper": 7,
+          //           "spend_usd": "1210",
+          //           "platform_installs": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "platform_cpi": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "ratio": "0.700029",
+          //           "verdict": "cheaper",
+          //           "samples": [
+          //             {
+          //               "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //               "display_name": "Battery_Emoji_ASMR_9x16_v3",
+          //               "thumbnail_url": "https://cdn.example.com/thumbs/battery.jpg",
+          //               "spend_usd": "420.5",
+          //               "platform_installs": {
+          //                 "value": "1.2345",
+          //                 "pending": false
+          //               },
+          //               "platform_cpi": {
+          //                 "value": "1.2345",
+          //                 "pending": false
+          //               }
+          //             }
+          //           ]
+          //         }
+          //       ],
+          //       "creatives": [
+          //         {
+          //           "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          //           "display_name": "Battery_Emoji_ASMR_9x16_v3",
+          //           "thumbnail_url": "https://cdn.example.com/thumbs/battery.jpg",
+          //           "spend_usd": "420.5",
+          //           "platform_installs": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           },
+          //           "platform_cpi": {
+          //             "value": "1.2345",
+          //             "pending": false
+          //           }
+          //         }
+          //       ]
+          //     }
+          "application/json": components["schemas"]["CreativeCost"];
         };
       };
       // @description Error: { code, params }

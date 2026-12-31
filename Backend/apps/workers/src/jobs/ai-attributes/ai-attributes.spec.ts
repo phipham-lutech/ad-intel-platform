@@ -4,6 +4,7 @@ import { runAiAttributes, type AiAttributesDeps } from "./ai-attributes";
 import { THUMBNAIL_PROMPT_VERSION } from "./prompt";
 import { COST_PER_CALL_USD, candidate, gatewayRig, okThumbnail, type GatewayRig } from "./testing/fakes";
 import { MemoryAiAttributeStore } from "./testing/memory-store";
+import { ThumbnailError } from "./thumbnail";
 
 const NOW = new Date("2026-12-14T03:00:00Z");
 const CATALOG = { format: ["ugc", "motion"], hook_type: ["question", "shock"] };
@@ -216,6 +217,7 @@ describe("runAiAttributes", () => {
         creativeId: "c1",
         promptVersion: THUMBNAIL_PROMPT_VERSION,
         withVideoFacts: false,
+        thumbnailUrl: null,
         now: NOW,
         leaseMs: 60_000,
         maxFailedAttempts: 3,
@@ -238,6 +240,7 @@ describe("runAiAttributes", () => {
             creativeId: "c1",
             promptVersion: THUMBNAIL_PROMPT_VERSION,
             withVideoFacts: false,
+            thumbnailUrl: null,
             now: later,
             leaseMs: 60_000,
             maxFailedAttempts: 3,
@@ -292,12 +295,27 @@ describe("runAiAttributes", () => {
       store.candidates = [candidate("c1"), candidate("c2")];
       const outcome = await runAiAttributes(
         deps({
-          fetchThumbnail: (url) => (url.includes("c1") ? Promise.reject(new Error("HTTP_STATUS")) : okThumbnail(url)),
+          fetchThumbnail: (url) =>
+            url.includes("c1") ? Promise.reject(new ThumbnailError("HTTP_STATUS")) : okThumbnail(url),
         }),
       );
       expect(outcome).toMatchObject({ considered: 2, analyzed: 1, failed: 1, stopped: "completed" });
       expect(store.analyses.get("c1")).toMatchObject({ status: "failed", reason: "THUMBNAIL_UNAVAILABLE" });
-      expect(warnings).toHaveLength(1);
+      expect(warnings).toEqual(["ai-attributes creative=c1 thumbnail unavailable: HTTP_STATUS"]);
+    });
+
+    it("tries again after the maximum attempts when the Ad Platform sent another thumbnail", async () => {
+      store.candidates = [candidate("c1")];
+      const failing = (at: string): AiAttributesDeps =>
+        deps({ clock: () => new Date(at), fetchThumbnail: () => Promise.reject(new Error("down")) });
+      for (const at of ["2026-12-14T00:00:00Z", "2026-12-14T07:00:00Z", "2026-12-14T14:00:00Z"]) {
+        await runAiAttributes(failing(at));
+      }
+      store.candidates = [{ ...candidate("c1"), thumbnailUrl: "https://cdn.example/c1-new.png" }];
+      const tooSoon = await runAiAttributes(deps({ clock: () => new Date("2026-12-14T15:00:00Z") }));
+      expect(tooSoon.considered).toBe(0);
+      const replaced = await runAiAttributes(deps({ clock: () => new Date("2026-12-14T21:00:00Z") }));
+      expect(replaced.analyzed).toBe(1);
     });
 
     it("retries a failed Creative after the cool-down and gives up after the maximum attempts", async () => {

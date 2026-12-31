@@ -5,6 +5,7 @@ pub mod analytics_campaign_detail_v1;
 pub mod analytics_campaign_list_v1;
 pub mod analytics_cohort_curve_v1;
 pub mod analytics_country_report_v1;
+pub mod analytics_creative_cost_v1;
 pub mod analytics_creative_detail_v1;
 pub mod analytics_creative_list_v1;
 pub mod analytics_creative_summary_v1;
@@ -40,6 +41,10 @@ crate::runtime::registry! {
     "analytics-country-report.v1" => analytics_country_report_v1 {
         AnalyticsCountryReportQuery, CountryCode, CountryFigures, PullBlock, DeliveryCoverage, CountryRow,
         AnalyticsCountryReport,
+    },
+    "analytics-creative-cost.v1" => analytics_creative_cost_v1 {
+        AnalyticsCreativeCostQuery, CostPlatform, CostTotal, CostCoverage, CostVerdict, CostCreative, CostGroup,
+        AnalyticsCreativeCost,
     },
     "analytics-creative-detail.v1" => analytics_creative_detail_v1 {
         AnalyticsCreativeDetailQuery, CreativeCampaign, PlatformHookRate, CreativeAd, AnalyticsCreativeDetail,

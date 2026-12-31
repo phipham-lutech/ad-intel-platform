@@ -5,6 +5,8 @@ import { AnalyticsService } from "./analytics.service";
 import {
   AttributePerformance,
   AttributePerformanceQuery,
+  CreativeCost,
+  CreativeCostQuery,
   WinningPattern,
   WinningPatternQuery,
 } from "../../openapi/contract/creative-intelligence.dto";
@@ -176,5 +178,20 @@ export class CreativeIntelligenceController {
     @Query() query: WinningPatternQuery,
   ): Promise<Plain<WinningPattern>> {
     return this.analytics.winningPattern(access.appScope, id, query);
+  }
+
+  @RequirePermission("creatives.view")
+  @Endpoint.get("apps/:id/creative-cost", {
+    operationId: "getCreativeCost",
+    summary: "Which kinds of Creative of an App get cheaper installs, by the numbers of one Ad Platform",
+    response: CreativeCost,
+    params: ID_PARAM,
+  })
+  creativeCost(
+    @CurrentAccess() access: AccessContext,
+    @Param("id") id: string,
+    @Query() query: CreativeCostQuery,
+  ): Promise<Plain<CreativeCost>> {
+    return this.analytics.creativeCost(access.appScope, id, query);
   }
 }

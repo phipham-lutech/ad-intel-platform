@@ -117,148 +117,84 @@
   },
   "tabs": {
     "label": "Nội dung Insight",
-    "attributes": "Attribute Performance",
-    "pattern": "Winning Pattern",
+    "checking": "Đang tìm Lift",
+    "kinds": "Kiểu Creative",
     "lift": "Insight & Lift"
   },
-  "performance": {
-    "title": "Attribute Performance",
-    "question": "Creative có cùng một đặc điểm thì tiêu bao nhiêu và thu về bao nhiêu?",
-    "tableCaption": "Hiệu quả theo giá trị của Attribute {{attribute}}",
-    "source": {
-      "title": "Số trong bảng lấy từ đâu",
-      "more": "Giải thích: {{label}}",
-      "ofSpend": "{{percent}} Spend",
-      "delivery": "Spend từ Ad Platform",
-      "deliveryNote": "{{creatives}} Creative, {{range}}",
-      "deliveryTip": "Spend, impression và click do Meta, TikTok, Google báo về, cộng mọi Creative khớp bộ lọc. Dùng cho cột Creative, Spend, CTR và Hook Rate.",
-      "value": "Đã xác định {{attribute}}",
-      "valueNote": "Phần còn lại ở dòng Chưa xác định",
-      "valueAll": "Toàn bộ Spend đã có giá trị",
-      "valueLow": "Phần lớn chưa xác định, bảng chưa đại diện",
-      "valueNone": "Chưa chia được Spend theo giá trị",
-      "valueTip": "Giá trị lấy theo thứ tự: nhập tay, Ads Management, tên Ad, AI. Chỉ tính giá trị nhập tay hoặc có Confidence từ 0.90.",
-      "cohort": "Đã có Cohort từ Adjust",
-      "cohortNote": "ROAS, CPI, IPM chỉ tính trên phần này",
-      "cohortNone": "ROAS, CPI, IPM để trống tới khi có Cohort",
-      "cohortTip": "Adjust cho biết Creative nào mang về bao nhiêu install và doanh thu tới {{age}}. Creative chưa có Cohort không được tính vào ROAS, CPI, IPM."
-    },
-    "picker": {
-      "label": "Chọn Attribute",
-      "name": "Attribute",
-      "known": "Đã xác định",
-      "option": "{{attribute}}, đã xác định {{percent}} Spend"
-    },
-    "meaning": {
-      "format": "Kiểu thể hiện của Creative, ví dụ film, UGC, slideshow",
-      "concept": "Chủ đề câu chuyện, ví dụ billionaire, revenge",
-      "hook_type": "Cách mở đầu để giữ người xem",
-      "hook_seconds": "Giây mà hook chính xuất hiện",
-      "character": "Nhân vật chính trong Creative",
-      "opening_visual": "Hình ảnh đầu tiên người xem thấy",
-      "pace_bucket": "Nhịp dựng: nhanh, vừa, chậm",
-      "cta": "Lời kêu gọi hành động trong Creative",
-      "aspect_ratio": "Tỷ lệ khung hình",
-      "audience": "Nhóm người xem Creative nhắm tới",
-      "proof": "Bằng chứng thuyết phục, ví dụ rating, lượt tải"
-    },
-    "column": {
-      "value": "Giá trị",
-      "creatives": "Creative",
-      "spend": "Spend",
-      "roas": "ROAS {{age}}",
-      "cpi": "CPI",
-      "ipm": "IPM",
-      "ctr": "CTR",
-      "hookRate": "Hook Rate"
-    },
-    "columnTip": {
-      "creatives": "Số Creative có chạy trong khoảng ngày và bộ lọc đang chọn.",
-      "spend": "Tổng tiền các Creative này đã tiêu, theo Ad Platform. Thanh dưới số là tỷ trọng trong toàn bộ Spend.",
-      "roas": "Counted Revenue tới {{age}} (Adjust) / Spend của Creative có Cohort.\nChấm xanh hoặc đỏ: cao hoặc thấp hơn mức chung từ 10%.",
-      "cpi": "Spend / Attributed Install (Adjust), chỉ tính Creative có Cohort.",
-      "ipm": "Attributed Install (Adjust) trên 1,000 impression, chỉ tính Creative có Cohort.",
-      "ctr": "Link click / impression, theo Ad Platform.",
-      "hookRate": "Lượt xem qua ngưỡng đầu video / impression, theo định nghĩa của Ad Platform đang lọc."
-    },
-    "pending": {
-      "cohort": "Các Creative này chưa có Cohort từ Adjust",
-      "delivery": "Ad Platform chưa báo impression",
-      "video": "Không có lượt xem video để tính"
-    },
-    "baseline": "Mức chung",
-    "baselineMore": "Mức chung là gì",
-    "baselineTip": "Mọi Creative trong bộ lọc cộng lại. ROAS của từng dòng bên dưới được so với mức này.",
-    "coverage": "phủ {{percent}}%",
-    "roasAbove": "ROAS cao hơn mức chung",
-    "roasBelow": "ROAS thấp hơn mức chung",
-    "unknownMore": "Vì sao chưa xác định",
-    "unknownTip": "Creative chưa có giá trị nhập tay hoặc có Confidence từ 0.90 cho Attribute này.",
-    "noValue": {
-      "title": "Chưa Creative nào được xác định {{attribute}}",
-      "hint": "Cần giá trị nhập tay hoặc có Confidence từ 0.90. Nhập tay ở mục Attribute trong chi tiết Creative.",
-      "alternative": "Xem {{attribute}} (đã xác định {{percent}})",
-      "openCreatives": "Mở danh sách Creative"
-    },
-    "empty": "Chưa có Creative có Spend trong phạm vi này",
-    "emptyHint": "Thử đổi khoảng ngày hoặc bộ lọc App, OS, Ad Platform.",
-    "openRow": "Xem Creative có {{attribute}} là {{value}}"
-  },
-  "pattern": {
-    "title": "Winning Pattern",
-    "note": "Mô tả, không phải kiểm định: so tỷ lệ ở Top Creative với toàn bộ Creative của App.",
-    "needApp": "Chọn một App để xem Winning Pattern",
-    "needAppHint": "Winning Pattern so Top Creative với toàn bộ Creative của một App (Store ID).",
+  "kinds": {
+    "title": "App này nên làm thêm Creative kiểu nào?",
+    "loading": "Đang so các kiểu Creative",
+    "error": "Không so được các kiểu Creative",
+    "needApp": "Chọn một App để biết nên làm thêm Creative kiểu nào",
+    "needAppHint": "Mỗi App có mức CPI riêng, nên chỉ so Creative trong cùng một App.",
     "appPicker": "App",
     "appPlaceholder": "Chọn App",
-    "rankingLabel": "Xếp theo",
-    "minSpend": "Spend tối thiểu",
-    "summary": "Top {{topN}} / {{candidates}} Creative theo {{metric}}",
-    "tableCaption": "Giá trị điển hình của từng Attribute ở Top Creative",
+    "notFound": "Không tìm thấy App này",
+    "noSpend": "App này chưa có Spend trong khoảng ngày đang chọn",
+    "noSpendOnPlatform": "App này chưa có Spend trên {{platform}} trong khoảng ngày đang chọn",
+    "noSpendHint": "Thử khoảng ngày dài hơn.",
+    "seePlatform": "Xem {{platform}}",
+    "platformSwitch": "Ad Platform để so CPI",
+    "answer": {
+      "title": "Kết luận",
+      "makeMore": "Nên làm thêm",
+      "kind": "{{value}} ({{attribute}})",
+      "no_install": "{{platform}} chưa báo Install nào cho App này, nên chưa so được CPI.",
+      "none_compared": "Chưa Creative nào tiêu từ {{minSpend}}, nên chưa đủ số để so.",
+      "no_labels": "Chưa biết nên làm kiểu nào, vì các Creative chưa được gắn nhãn.",
+      "too_few": "Chưa kiểu nào có đủ {{minCreatives}} Creative để kết luận.",
+      "no_difference": "Chưa có kiểu nào rẻ hơn hẳn mức chung của App.",
+      "seeCheapest": "Tạm thời hãy xem các Creative có CPI thấp nhất ở cuối trang.",
+      "pricier": "Đang đắt hơn mức chung: {{kinds}}.",
+      "caveat": "CPI ở đây do {{platform}} báo, không phải Adjust, và không cho biết doanh thu. Country và mục tiêu Campaign chưa được tách riêng, nên hãy thử vài Creative mới trước khi dồn Spend."
+    },
+    "fact": {
+      "more": "Giải thích: {{label}}",
+      "cpi": "CPI chung của App",
+      "cpiNote": "Mốc để so từng kiểu Creative",
+      "cpiTip": "Spend / Installs của mọi Creative trong App, theo số {{platform}} báo.",
+      "installs": "Installs ({{platform}})",
+      "installsNote": "{{spend}} Spend, {{range}}",
+      "installsTip": "Số Install {{platform}} tự ghi nhận, gồm cả sau click và sau khi xem. Thường khác số của Adjust.",
+      "compared": "Creative được so",
+      "comparedValue": "{{compared}} / {{creatives}}",
+      "comparedNote": "Đã tiêu từ {{minSpend}}",
+      "comparedTip": "Creative tiêu dưới {{minSpend}} có quá ít Install nên CPI chưa đáng tin và không được đưa vào so sánh."
+    },
+    "compareTitle": "So từng kiểu Creative với mức chung",
+    "tableCaption": "CPI ({{platform}}) của từng kiểu Creative so với mức chung của App",
     "column": {
-      "attribute": "Attribute",
-      "typical": "Giá trị điển hình",
-      "top": "Ở Top",
-      "all": "Ở toàn bộ",
-      "index": "Index",
-      "roas": "ROAS nhóm Top"
+      "kind": "Kiểu Creative",
+      "verdict": "So với mức chung",
+      "cpi": "CPI",
+      "cheaper": "Creative rẻ hơn",
+      "spend": "Spend",
+      "samples": "Ví dụ"
     },
-    "none": "Không nổi bật",
-    "share": "{{count}}/{{total}} · {{percent}}%",
-    "detail": {
-      "title": "Mọi giá trị của {{attribute}}",
-      "hint": "Chọn một dòng Attribute để xem mọi giá trị của nó.",
-      "caption": "Top so với toàn bộ cho từng giá trị của {{attribute}}",
-      "value": "Giá trị",
-      "top": "Top",
-      "all": "Toàn bộ",
-      "index": "Index",
-      "typicalMark": "điển hình"
+    "columnTip": {
+      "verdict": "Rẻ hoặc đắt hơn: CPI lệch từ 10% và ít nhất một nửa số Creative lệch cùng chiều. Cần ít nhất {{minCreatives}} Creative.",
+      "cpi": "Spend / Installs của các Creative thuộc kiểu này, theo số {{platform}} báo.",
+      "cheaper": "Số Creative có CPI thấp hơn mức chung, trên tổng số Creative của kiểu này.",
+      "samples": "Tối đa 3 Creative có CPI thấp nhất của kiểu này."
     },
-    "hook": {
-      "title": "Hook Timing",
-      "caption": "Hook xuất hiện ở giây thứ mấy: khoảng p25–p75 và trung vị",
-      "top": "Top",
-      "all": "Toàn bộ",
-      "summary": "Top: {{topMedian}}s ({{topRange}}) · Toàn bộ: {{allMedian}}s ({{allRange}})",
-      "none": "Chưa đủ Creative có Hook Timing đáng tin",
-      "axis": "Trục giây từ 0 đến {{max}}",
-      "interval": "{{group}}: trung vị {{median}}s, từ {{low}}s đến {{high}}s"
+    "verdict": {
+      "cheaper": "Rẻ hơn {{percent}}",
+      "pricier": "Đắt hơn {{percent}}",
+      "similar": "Ngang mức chung",
+      "too_few": "Quá ít Creative",
+      "noInstall": "Chưa có Install"
     },
-    "topCreatives": {
-      "title": "Top Creative",
-      "empty": "Chưa có Creative nào để hiển thị",
+    "noInstallReason": "{{platform}} chưa báo Install",
+    "cheaperOf": "{{cheaper}} / {{creatives}}",
+    "showThin": "Xem thêm {{count}} kiểu có dưới {{minCreatives}} Creative",
+    "hideThin": "Ẩn các kiểu có quá ít Creative",
+    "missing": "Chưa so được theo {{attributes}}: chưa Creative nào có nhãn đáng tin. Nhãn do AI gắn hoặc nhập tay trong chi tiết Creative.",
+    "tiles": {
+      "title": "Creative có CPI thấp nhất",
       "open": "Mở Creative {{name}}",
-      "spend": "Spend {{spend}}",
-      "list": "Top Creative theo {{metric}}"
-    },
-    "insufficient": {
-      "title": "Chưa đủ Creative để so sánh",
-      "too_few_candidates": "Chỉ có {{candidates}} Creative đạt Spend tối thiểu và có {{metric}}, cần ít nhất 8.",
-      "hook_rate_needs_one_platform": "Hook Rate chỉ tính khi lọc đúng một Ad Platform.",
-      "rankBySpend": "Xếp theo Spend"
-    },
-    "notFound": "Không tìm thấy App này"
+      "cpi": "CPI {{cpi}}",
+      "volume": "{{installs}} Installs · {{spend}}"
+    }
   },
   "toolbar": {
     "group": "Bộ lọc Insight"

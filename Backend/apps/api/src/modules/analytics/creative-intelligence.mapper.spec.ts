@@ -1,5 +1,5 @@
-import { AnalyticsAttributePerformance, AnalyticsWinningPattern } from "./analytics.types";
-import { mapAttributePerformance, mapWinningPattern } from "./creative-intelligence.mapper";
+import { AnalyticsAttributePerformance, AnalyticsCreativeCost, AnalyticsWinningPattern } from "./analytics.types";
+import { mapAttributePerformance, mapCreativeCost, mapWinningPattern } from "./creative-intelligence.mapper";
 import { contractExample, firstOf } from "./testing/contract-examples";
 
 const performance = contractExample(
@@ -85,5 +85,43 @@ describe("mapWinningPattern", () => {
       spend_usd: "420",
       roas: { value: "1.62", pending: false },
     });
+  });
+});
+
+describe("mapCreativeCost", () => {
+  const header = { appId: "1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e", from: "a", to: "b", minSpend: "20" };
+  const example = (name: string) =>
+    contractExample("analytics-creative-cost.v1", AnalyticsCreativeCost, "AnalyticsCreativeCost", name);
+
+  it("names the installs and CPI as the Ad Platform's and relays every figure", () => {
+    const mapped = mapCreativeCost(example("compared"), header);
+
+    expect(mapped).toMatchObject({ app_id: header.appId, platform: "meta", min_spend: "20", min_creatives: 5 });
+    expect(mapped.platforms[1]).toEqual({ platform: "tiktok", spend_usd: "310.25" });
+    expect(mapped.total.platform_installs).toEqual({ value: "52300", pending: false });
+    expect(mapped.groups[0]).toMatchObject({
+      attribute: "hook_type",
+      value: "asmr",
+      cheaper: 7,
+      platform_cpi: { value: "0.070003", pending: false },
+      ratio: "0.700029",
+      verdict: "cheaper",
+    });
+    expect(mapped.groups[0]?.samples[0]).toEqual(mapped.creatives[0]);
+    expect(mapped.creatives[1]).toEqual({
+      id: "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c02",
+      display_name: "Battery_Emoji_Before_After_v1",
+      thumbnail_url: null,
+      spend_usd: "96",
+      platform_installs: { value: "1200", pending: false },
+      platform_cpi: { value: "0.08", pending: false },
+    });
+  });
+
+  it("keeps an App without Spend without a level", () => {
+    const mapped = mapCreativeCost(example("no_spend"), header);
+    expect(mapped.platform).toBeNull();
+    expect(mapped.total.platform_cpi).toEqual({ value: null, pending: true });
+    expect(mapped.groups).toEqual([]);
   });
 });

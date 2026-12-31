@@ -5,27 +5,8 @@ import { getClient, unwrap } from "../../app/api";
 import type { Schemas } from "../../api/client";
 import type { ApiError } from "../../app/api";
 import type { DateWindow } from "../../components/filters";
-import type { AttributePerformance, RankingMetric, WinningPattern } from "./model";
+import type { CreativeCost, RankingMetric, WinningPattern } from "./model";
 import type { UseQueryResult } from "@tanstack/react-query";
-
-export interface PerformanceScope {
-  window: DateWindow;
-  appId?: string | null | undefined;
-  os?: Schemas["Os"] | null | undefined;
-  platform?: string | null | undefined;
-  attribute?: string | undefined;
-  cohortAge?: Schemas["CohortAge"] | undefined;
-}
-
-export interface PerformanceQuery {
-  from: string;
-  to: string;
-  app_id?: string;
-  os?: Schemas["Os"];
-  platform?: string;
-  attribute?: string;
-  cohort_age?: Schemas["CohortAge"];
-}
 
 export interface WinningPatternOptions {
   window: DateWindow;
@@ -44,16 +25,6 @@ export interface WinningPatternQuery {
   cohort_age?: Schemas["CohortAge"];
 }
 
-export const buildPerformanceQuery = (scope: PerformanceScope): PerformanceQuery => ({
-  from: scope.window.from,
-  to: scope.window.to,
-  ...(scope.appId ? { app_id: scope.appId } : {}),
-  ...(scope.os ? { os: scope.os } : {}),
-  ...(scope.platform ? { platform: scope.platform } : {}),
-  ...(scope.attribute ? { attribute: scope.attribute } : {}),
-  ...(scope.cohortAge ? { cohort_age: scope.cohortAge } : {}),
-});
-
 export const buildWinningPatternQuery = (options: WinningPatternOptions): WinningPatternQuery => ({
   from: options.window.from,
   to: options.window.to,
@@ -62,18 +33,6 @@ export const buildWinningPatternQuery = (options: WinningPatternOptions): Winnin
   ...(options.platform ? { platform: options.platform } : {}),
   ...(options.cohortAge ? { cohort_age: options.cohortAge } : {}),
 });
-
-export const useAttributePerformance = (
-  scope: PerformanceScope,
-  enabled = true,
-): UseQueryResult<AttributePerformance, ApiError> => {
-  const query = buildPerformanceQuery(scope);
-  return useQuery<AttributePerformance, ApiError>({
-    queryKey: ["attribute-performance", query],
-    queryFn: async () => unwrap(await getClient().GET("/creative-attributes/performance", { params: { query } })),
-    enabled,
-  });
-};
 
 export const useWinningPattern = (
   appId: string | null,
@@ -87,5 +46,24 @@ export const useWinningPattern = (
       unwrap(await getClient().GET("/apps/{id}/winning-pattern", { params: { path: { id: appId ?? "" }, query } })),
     enabled: appId !== null,
     ...(keepPrevious ? { placeholderData: keepPreviousData } : {}),
+  });
+};
+
+export interface CreativeCostOptions {
+  window: DateWindow;
+  platform?: string | null | undefined;
+}
+
+export const useCreativeCost = (
+  appId: string | null,
+  { window, platform }: CreativeCostOptions,
+): UseQueryResult<CreativeCost, ApiError> => {
+  const query = { from: window.from, to: window.to, ...(platform ? { platform } : {}) };
+  return useQuery<CreativeCost, ApiError>({
+    queryKey: ["creative-cost", appId, query],
+    queryFn: async () =>
+      unwrap(await getClient().GET("/apps/{id}/creative-cost", { params: { path: { id: appId ?? "" }, query } })),
+    enabled: appId !== null,
+    placeholderData: keepPreviousData,
   });
 };

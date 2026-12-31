@@ -9,7 +9,16 @@ import { ATTRIBUTE_ORDER, DEFAULT_MIN_SPEND, UNKNOWN_VALUE } from "./model";
 
 import type { Schemas } from "../../api/client";
 import type { ValueSpec } from "./catalog";
-import type { AttributeFigures, AttributePerformance, RankingMetric, WinningAttribute, WinningPattern } from "./model";
+import type {
+  AttributeFigures,
+  AttributePerformance,
+  CreativeCost,
+  CreativeCostGroup,
+  CreativeCostItem,
+  RankingMetric,
+  WinningAttribute,
+  WinningPattern,
+} from "./model";
 import type { HttpHandler } from "msw";
 
 type Metric = Schemas["Metric"];
@@ -29,6 +38,10 @@ const RANKINGS: readonly RankingMetric[] = ["roas", "spend", "ipm", "ctr", "hook
 // The thinnest App stands for a new one: only the ad name gives values, and Adjust has sent no Cohort yet.
 const NEW_APP_INDEX = 2;
 const NAMED_ATTRIBUTES: readonly string[] = ["format", "aspect_ratio"];
+const COST_ONLY_LABEL = "aspect_ratio";
+const COST_MIN_CREATIVES = 5;
+const COST_CREATIVES = 12;
+const VERDICTS: readonly CreativeCostGroup["verdict"][] = ["cheaper", "similar", "pricier", "too_few"];
 const TYPICAL_INDEX = 1.2;
 const TYPICAL_COUNT = 2;
 const SWATCHES = ["#2f5ec4", "#0e9384", "#7a5af8", "#a14a07", "#11743a", "#b42318", "#475467", "#4d8bf3"];
@@ -247,17 +260,25 @@ const patternAttribute = (attribute: string, ranking: RankingMetric, candidates:
   return entry;
 };
 
+const swatchOf = (seed: number, position: number): string | null => {
+  if (position % 5 === 4) return null;
+  const color = SWATCHES[seed % SWATCHES.length] ?? "#2f5ec4";
+  const initials = (NAME_CONCEPTS[seed % NAME_CONCEPTS.length] ?? "dr").slice(0, 2).toUpperCase();
+  const svg = [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="320" viewBox="0 0 180 320">`,
+    `<rect width="180" height="320" fill="${color}"/>`,
+    `<text x="90" y="172" font-family="sans-serif" font-size="40" font-weight="600" text-anchor="middle"`,
+    ` fill="#ffffff">${initials}</text></svg>`,
+  ].join("");
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+};
+
+const creativeNameOf = (seed: number, position: number): string =>
+  `DRAMA_${NAME_CONCEPTS[seed % NAME_CONCEPTS.length] ?? "story"}_v${String((position % 4) + 1)}`;
+
 const topCreativesOf = (appIndex: number, ranking: RankingMetric, topN: number): WinningPattern["top_creatives"] =>
   Array.from({ length: Math.min(topN, 100) }, (_, position) => {
     const seed = appIndex * 7 + position * 3;
-    const color = SWATCHES[seed % SWATCHES.length] ?? "#2f5ec4";
-    const initials = (NAME_CONCEPTS[seed % NAME_CONCEPTS.length] ?? "dr").slice(0, 2).toUpperCase();
-    const svg = [
-      `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="320" viewBox="0 0 180 320">`,
-      `<rect width="180" height="320" fill="${color}"/>`,
-      `<text x="90" y="172" font-family="sans-serif" font-size="40" font-weight="600" text-anchor="middle"`,
-      ` fill="#ffffff">${initials}</text></svg>`,
-    ].join("");
     const decay = 1 - position * 0.05;
     const metricValue = {
       roas: fixed(1.9 * decay, 2),
@@ -268,8 +289,8 @@ const topCreativesOf = (appIndex: number, ranking: RankingMetric, topN: number):
     }[ranking];
     return {
       id: uuid(1, 1 + (seed % 30)),
-      display_name: `DRAMA_${NAME_CONCEPTS[seed % NAME_CONCEPTS.length] ?? "story"}_v${String((position % 4) + 1)}`,
-      thumbnail_url: position % 5 === 4 ? null : `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`,
+      display_name: creativeNameOf(seed, position),
+      thumbnail_url: swatchOf(seed, position),
       metric: metricValue,
       spend_usd: fixed(6200 * decay, 2),
       roas: metric(1.9 * decay),
@@ -322,6 +343,104 @@ export const buildWinningPattern = (appIndex: number, params: URLSearchParams): 
   };
 };
 
+const count = (value: number): Metric => ({ pending: false, value: fixed(Math.round(value), 0) });
+
+const costItem = (seed: number, position: number, cpi: number): CreativeCostItem => {
+  const spend = 260 + jitter(`cost:${String(seed)}`) * 900;
+  return {
+    id: uuid(1, 1 + (seed % 30)),
+    display_name: creativeNameOf(seed, position),
+    thumbnail_url: swatchOf(seed, position),
+    spend_usd: fixed(spend, 2),
+    platform_installs: count(spend / cpi),
+    platform_cpi: metric(cpi),
+  };
+};
+
+const verdictOf = (creatives: number, ratio: number): CreativeCostGroup["verdict"] => {
+  if (creatives < COST_MIN_CREATIVES) return "too_few";
+  if (ratio <= 0.9) return "cheaper";
+  return ratio >= 1.1 ? "pricier" : "similar";
+};
+
+const costGroups = (appIndex: number, compared: number, spend: number): CreativeCostGroup[] =>
+  ATTRIBUTE_ORDER.flatMap((attribute, attributeIndex) => {
+    const labelled = appIndex !== NEW_APP_INDEX || attribute === COST_ONLY_LABEL;
+    const specs = labelled ? (CATALOG[attribute] ?? []) : [];
+    const creatives = distribute(
+      compared,
+      specs.map((spec) => spec[1]),
+    );
+    const spends = distribute(
+      Math.round(spend * 100),
+      specs.map((spec) => spec[2]),
+    );
+    return specs.flatMap(([value, , , roas], index): CreativeCostGroup[] => {
+      const n = creatives[index] ?? 0;
+      if (value === UNKNOWN_VALUE || n === 0) return [];
+      const ratio = 1 / Math.max(0.5, roas === 0 ? 1 : roas);
+      const groupSpend = (spends[index] ?? 0) / 100;
+      const seed = appIndex * 7 + attributeIndex * 5 + index * 3;
+      return [
+        {
+          attribute,
+          value,
+          creatives: n,
+          cheaper: Math.min(n, Math.max(0, Math.round(n * (1.35 - 0.85 * ratio)))),
+          spend_usd: fixed(groupSpend, 2),
+          platform_installs: count(groupSpend / (BASE_CPI * ratio)),
+          platform_cpi: metric(BASE_CPI * ratio),
+          ratio: fixed(ratio, 6),
+          verdict: verdictOf(n, ratio),
+          samples: Array.from({ length: Math.min(n, 3) }, (_, position) =>
+            costItem(seed + position, position, BASE_CPI * ratio * (0.7 + position * 0.08)),
+          ),
+        },
+      ];
+    });
+  }).sort(
+    (a, b) => VERDICTS.indexOf(a.verdict) - VERDICTS.indexOf(b.verdict) || Number(a.ratio ?? 9) - Number(b.ratio ?? 9),
+  );
+
+export const buildCreativeCost = (appIndex: number, params: URLSearchParams): CreativeCost => {
+  const days = daysBetween(params.get("from"), params.get("to"));
+  const spendOn = (platform: string): number => scopeSpend({ appIndex, os: null, platform, days });
+  const names = appIndex === NEW_APP_INDEX ? ["meta"] : ["meta", "tiktok"];
+  const platform = params.get("platform") ?? "meta";
+  const active = names.includes(platform);
+  const spend = active ? spendOn(platform) : 0;
+  const creatives = Math.round(spend / SPEND_PER_CREATIVE) * 2;
+  const compared = Math.round(creatives * 0.7);
+  const groups = costGroups(appIndex, compared, spend * 0.98);
+  const noFigure: Metric = { pending: false, value: null };
+  return {
+    app_id: APPS[appIndex]?.id ?? "",
+    platform,
+    platforms: names.map((name) => ({ platform: name, spend_usd: fixed(spendOn(name), 2) })),
+    from: params.get("from") ?? "",
+    to: params.get("to") ?? "",
+    min_spend: params.get("min_spend") ?? "20",
+    min_creatives: COST_MIN_CREATIVES,
+    total: {
+      spend_usd: fixed(spend, 2),
+      platform_installs: active ? count(spend / BASE_CPI) : noFigure,
+      platform_cpi: active ? metric(BASE_CPI) : noFigure,
+      creatives,
+      compared,
+    },
+    coverage: ATTRIBUTE_ORDER.map((attribute) => ({
+      attribute,
+      labelled: groups
+        .filter((group) => group.attribute === attribute)
+        .reduce((sum, group) => sum + group.creatives, 0),
+    })),
+    groups,
+    creatives: Array.from({ length: Math.min(compared, COST_CREATIVES) }, (_, position) =>
+      costItem(appIndex * 7 + position, position, BASE_CPI * (0.42 + position * 0.03)),
+    ),
+  };
+};
+
 const errorBody = (code: string): Schemas["ErrorResponse"] => ({ code, params: {} });
 
 const withControls = async (request: Request): Promise<Response | null> => {
@@ -342,5 +461,12 @@ export const attributeIntelHandlers: HttpHandler[] = [
     const appIndex = APPS.findIndex((app) => app.id === params["id"]);
     if (appIndex === -1) return HttpResponse.json(errorBody("APP_NOT_FOUND"), { status: 404 });
     return HttpResponse.json(buildWinningPattern(appIndex, new URL(request.url).searchParams));
+  }),
+  http.get(`${ROOT}/apps/:id/creative-cost`, async ({ request, params }) => {
+    const forced = await withControls(request);
+    if (forced) return forced;
+    const appIndex = APPS.findIndex((app) => app.id === params["id"]);
+    if (appIndex === -1) return HttpResponse.json(errorBody("APP_NOT_FOUND"), { status: 404 });
+    return HttpResponse.json(buildCreativeCost(appIndex, new URL(request.url).searchParams));
   }),
 ];

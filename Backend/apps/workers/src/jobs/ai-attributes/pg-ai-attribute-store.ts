@@ -41,11 +41,19 @@ interface CandidateRow {
 // Whether the analysis row `an` lets a run (re)claim the Creative at $now: no row, an analysis by another prompt
 // version than the one for what the Creative has now (video facts or thumbnail), an expired lease, a provider-wide
 // failure past its short cool-down, a thumbnail failure once video facts are ready (the thumbnail is not needed any
-// more), or a Creative-specific failure under the cap and past its cool-down. Shared by the candidate query and the
-// claim so both apply the same rule.
+// more), or a Creative-specific failure past its cool-down that is under the cap or about a thumbnail the Ad Platform
+// has since replaced. Shared by the candidate query and the claim so both apply the same rule.
 function claimable(
   an: string,
-  p: { now: string; version: string; withFacts: string; maxAttempts: string; retrySecs: string; providerSecs: string },
+  p: {
+    now: string;
+    version: string;
+    withFacts: string;
+    thumbnail: string;
+    maxAttempts: string;
+    retrySecs: string;
+    providerSecs: string;
+  },
 ): string {
   const since = (secs: string): string => `${p.now}::timestamptz - make_interval(secs => ${secs}::double precision)`;
   return `(${an}.creative_id IS NULL
@@ -55,14 +63,17 @@ function claimable(
           OR (${an}.status = 'failed' AND ${an}.failure_reason = '${PROVIDER_WIDE_FAILURE}'
               AND ${an}.updated_at <= ${since(p.providerSecs)})
           OR (${an}.status = 'failed' AND ${an}.failure_reason <> '${PROVIDER_WIDE_FAILURE}'
-              AND ${an}.attempts < ${p.maxAttempts}::integer
+              AND (${an}.attempts < ${p.maxAttempts}::integer
+                   OR (${an}.failure_reason = 'THUMBNAIL_UNAVAILABLE' AND ${p.thumbnail} IS NOT NULL
+                       AND ${an}.failed_thumbnail_url IS DISTINCT FROM ${p.thumbnail}))
               AND ${an}.updated_at <= ${since(p.retrySecs)}))`;
 }
 
 // Candidate rule (FR-AI-03): lifetime Spend from agg_creative_daily at or above the threshold, or the latest creative
 // Evaluation labelled candidate; at least one Attribute has no effective value with confidence >= 0.9; no analysis
 // row by the prompt version for its basis, leased or still cooling down; and ready video facts or a thumbnail to show
-// the model.
+// the model. A thumbnail whose URL has expired is no thumbnail: the Ad Platform answers 403 for it, so trying it would
+// only use up the attempts of the Creative.
 //
 // Video facts: of the media linked to the Creative (creative_links), the first linked one with ready facts, by
 // creative_links.created_at then platform_media.id. Media linked to one Creative are the same video by hash or
@@ -84,6 +95,7 @@ const CANDIDATES_SQL = `
       SELECT pm.thumbnail_url
         FROM platform_media pm
        WHERE pm.creative_id = c.id AND pm.thumbnail_url IS NOT NULL
+         AND COALESCE(media_url_expires_at(pm.thumbnail_url) > $4::timestamptz, true)
        ORDER BY (pm.kind = 'image') DESC, pm.created_at DESC, pm.id
        LIMIT 1
     ) t ON true
@@ -122,6 +134,7 @@ const CANDIDATES_SQL = `
        now: "$4",
        version: "(CASE WHEN f.facts IS NULL THEN $8 ELSE $7 END)",
        withFacts: "f.facts IS NOT NULL",
+       thumbnail: "t.thumbnail_url",
        maxAttempts: "$3",
        retrySecs: "$5",
        providerSecs: "$6",
@@ -255,6 +268,7 @@ export class PgAiAttributeStore implements AiAttributeStore {
          now: "$2",
          version: "$7",
          withFacts: "$8::boolean",
+         thumbnail: "$9::text",
          maxAttempts: "$4",
          retrySecs: "$5",
          providerSecs: "$6",
@@ -269,6 +283,7 @@ export class PgAiAttributeStore implements AiAttributeStore {
         request.providerRetryAfterMs / 1000,
         request.promptVersion,
         request.withVideoFacts,
+        request.thumbnailUrl,
       ],
     );
     return claimed.rows[0]?.claim_id ?? null;
@@ -280,7 +295,8 @@ export class PgAiAttributeStore implements AiAttributeStore {
       await client.query("BEGIN");
       const claimed = await client.query(
         `UPDATE creative_ai_analyses
-            SET status = 'analyzed', failure_reason = NULL, claim_id = NULL, lease_until = NULL,
+            SET status = 'analyzed', failure_reason = NULL, failed_thumbnail_url = NULL, claim_id = NULL,
+                lease_until = NULL,
                 ai_run_id = $3, prompt_version = $4, applied_count = $5, queued_count = $6, discarded_count = $7,
                 summary = $8, updated_at = now()
           WHERE creative_id = $1 AND claim_id = $2 AND status = 'in_progress'
@@ -329,13 +345,19 @@ export class PgAiAttributeStore implements AiAttributeStore {
     }
   }
 
-  async recordFailure(claimId: string, reason: AnalysisFailureReason, now: Date): Promise<void> {
+  async recordFailure(
+    claimId: string,
+    reason: AnalysisFailureReason,
+    now: Date,
+    failedThumbnailUrl: string | null = null,
+  ): Promise<void> {
     await this.pool.query(
       `UPDATE creative_ai_analyses
           SET status = 'failed', failure_reason = $2, updated_at = $3, claim_id = NULL, lease_until = NULL,
+              failed_thumbnail_url = $4,
               attempts = attempts + CASE WHEN $2 = '${PROVIDER_WIDE_FAILURE}' THEN 0 ELSE 1 END
         WHERE claim_id = $1 AND status = 'in_progress'`,
-      [claimId, reason, now],
+      [claimId, reason, now, failedThumbnailUrl],
     );
   }
 

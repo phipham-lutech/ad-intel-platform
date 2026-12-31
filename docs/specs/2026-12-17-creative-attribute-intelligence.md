@@ -78,9 +78,11 @@ Phạm vi: App (nhiều), OS, Ad Platform, khoảng ngày, Cohort Age; như tran
   với App (ROAS giá trị / ROAS App). Số lấy từ Attribute Performance trong App + OS của Creative, khoảng ngày đang chọn.
   Giá trị khớp Winning Pattern của App được đánh dấu. Bảng giãn đều theo DataTable `layout="even"`, không để khoảng
   trống cuối panel (hàng giãn theo chiều cao hàng của subgrid).
-- **Insights**: thêm tab "Attribute Performance" (bảng theo từng Attribute, chọn Attribute, sắp theo Spend/ROAS) và
-  tab "Winning Pattern" (chọn App, Ranking Metric; mỗi Attribute một dòng: giá trị điển hình, Top x/y vs toàn bộ, index;
-  Hook Timing; lưới Top Creative). Prototype trước khi code thật.
+- **Insights** (thay bằng một màn so Platform CPI từ 2026-12-31, xem
+  [ADR 0020](../adr/0020-insights-compares-creative-kinds-by-platform-cpi.md)): thêm tab
+  "Attribute Performance" (bảng theo từng Attribute, chọn Attribute, sắp theo Spend/ROAS) và tab "Winning Pattern"
+  (chọn App, Ranking Metric; mỗi Attribute một dòng: giá trị điển hình, Top x/y vs toàn bộ, index; Hook Timing; lưới
+  Top Creative). Prototype trước khi code thật.
 
 ## 4. Catalog bổ sung (migration, admin sửa được sau)
 

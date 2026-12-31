@@ -33,7 +33,7 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
     key: string,
     options: {
       spend?: string;
-      thumbnail?: boolean;
+      thumbnail?: boolean | string;
       manual?: string[];
       ai?: [string, string, string][];
       name?: string;
@@ -50,7 +50,13 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
       await pool.query(
         `INSERT INTO platform_media (platform_code, ad_account_id, external_ref, kind, thumbnail_url, creative_id)
          VALUES ($1, $2, $3, 'image', $4, $5)`,
-        [platform, accountId, `ai005-${RUN}-${key}`, `https://cdn.example/${RUN}/${key}.png`, id],
+        [
+          platform,
+          accountId,
+          `ai005-${RUN}-${key}`,
+          typeof options.thumbnail === "string" ? options.thumbnail : `https://cdn.example/${RUN}/${key}.png`,
+          id,
+        ],
       );
     }
     if (options.spend !== undefined) {
@@ -285,6 +291,41 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
     expect((await row()).rows[0]?.attempts).toBe(3);
   });
 
+  it("leaves out a Creative whose only thumbnail URL has expired instead of using up its attempts", async () => {
+    const signed = (key: string, at: number): string =>
+      `https://scontent.example/${RUN}/${key}.jpg?stp=dst&oe=${Math.floor(at / 1000).toString(16)}&_nc_sid=1`;
+    await creative("expired", { spend: "610", thumbnail: signed("expired", NOW.getTime() - 1000) });
+    await creative("unexpired", { spend: "610", thumbnail: signed("unexpired", NOW.getTime() + 3600_000) });
+    const picked = await mine();
+    expect(picked).not.toContain("expired");
+    expect(picked).toContain("unexpired");
+  });
+
+  it("tries a Creative again once its failed thumbnail was replaced, even with its attempts used up", async () => {
+    await creative("replaced", { spend: "620" });
+    const failing = (at: string): AiAttributesDeps =>
+      deps({ clock: () => new Date(at), fetchThumbnail: () => Promise.reject(new Error("gone")) });
+    for (const at of ["2026-12-14T03:00:00Z", "2026-12-14T10:00:00Z", "2026-12-14T17:00:00Z"]) {
+      await runAiAttributes(failing(at));
+    }
+    const row = () =>
+      pool.query<{ status: string; attempts: number; failed_thumbnail_url: string | null }>(
+        "SELECT status, attempts, failed_thumbnail_url FROM creative_ai_analyses WHERE creative_id = $1",
+        [ids.replaced],
+      );
+    const old = `https://cdn.example/${RUN}/replaced.png`;
+    expect((await row()).rows[0]).toEqual({ status: "failed", attempts: 3, failed_thumbnail_url: old });
+    const later = deps({ clock: () => new Date("2026-12-15T03:00:00Z") });
+    await runAiAttributes(later);
+    expect((await row()).rows[0]?.status).toBe("failed");
+    await pool.query("UPDATE platform_media SET thumbnail_url = $2 WHERE creative_id = $1", [
+      ids.replaced,
+      `${old}?v=2`,
+    ]);
+    await runAiAttributes(later);
+    expect((await row()).rows[0]).toEqual({ status: "analyzed", attempts: 3, failed_thumbnail_url: null });
+  });
+
   it("refuses to overwrite an analysis that already succeeded and writes none of the new rows", async () => {
     const run = await pool.query<{ ai_run_id: string }>(
       "SELECT ai_run_id::text FROM creative_ai_analyses WHERE creative_id = $1",
@@ -362,6 +403,7 @@ suite("PgAiAttributeStore and runAiAttributes against Postgres", () => {
     const policy = {
       promptVersion: THUMBNAIL_PROMPT_VERSION,
       withVideoFacts: false,
+      thumbnailUrl: null,
       maxFailedAttempts: 3,
       retryAfterMs: 6 * 3600_000,
       providerRetryAfterMs: 30 * 60_000,

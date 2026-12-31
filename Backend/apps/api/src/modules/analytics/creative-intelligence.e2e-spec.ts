@@ -1,7 +1,12 @@
 import { Logger } from "@nestjs/common";
 
 import { ANALYTICS_READ_REPOSITORY } from "./analytics.repository";
-import { AnalyticsAttributePerformance, AnalyticsOverview, AnalyticsWinningPattern } from "./analytics.types";
+import {
+  AnalyticsAttributePerformance,
+  AnalyticsCreativeCost,
+  AnalyticsOverview,
+  AnalyticsWinningPattern,
+} from "./analytics.types";
 import { DATA_CORE_ANALYTICS } from "./data-core.client";
 import { contractExample } from "./testing/contract-examples";
 import { FakeDataCore } from "./testing/fake-data-core";
@@ -27,6 +32,12 @@ const patternExample = contractExample(
   "AnalyticsWinningPattern",
   "ready",
 );
+const costExample = contractExample(
+  "analytics-creative-cost.v1",
+  AnalyticsCreativeCost,
+  "AnalyticsCreativeCost",
+  "compared",
+);
 const overviewExample = contractExample("analytics-overview.v1", AnalyticsOverview, "AnalyticsOverview", "busy");
 
 describe("Creative Attribute Intelligence reads through data-core", () => {
@@ -48,6 +59,7 @@ describe("Creative Attribute Intelligence reads through data-core", () => {
       details: [],
       attributePerformance: performanceExample,
       winningPattern: patternExample,
+      creativeCost: costExample,
     });
     const repository = new MemoryAnalyticsRepository();
     repository.apps.set(BJ, "Bubble Jam");
@@ -178,22 +190,72 @@ describe("Creative Attribute Intelligence reads through data-core", () => {
     });
   });
 
+  describe("creative cost", () => {
+    it("asks data-core for the App with the default minimum Spend and relays the kinds", async () => {
+      const response = await get(`/apps/${BJ}/creative-cost?${RANGE}`, bj);
+      expect(response.status).toBe(200);
+      expect(core.queries).toEqual([
+        {
+          endpoint: "creative-cost",
+          query: {
+            app_ids: [BJ],
+            app_id: BJ,
+            platform_code: null,
+            range: { from: "2026-11-18", to: "2026-12-17" },
+            min_spend_usd: "20",
+          },
+        },
+      ]);
+      expect(response.body).toMatchObject({
+        app_id: BJ,
+        platform: "meta",
+        min_spend: "20",
+        total: { platform_cpi: { value: "0.1", pending: false }, compared: 46 },
+      });
+    });
+
+    it("sends the minimum Spend and the Ad Platform asked for", async () => {
+      await get(`/apps/${BJ}/creative-cost?${RANGE}&min_spend=5.5&platform=tiktok`, bj);
+      expect(core.queries[0]?.query).toMatchObject({ min_spend_usd: "5.5", platform_code: "tiktok" });
+    });
+
+    it("answers 404 APP_NOT_FOUND for an App outside the scope, a missing App and a bad id", async () => {
+      for (const id of [SM, MISSING, "not-a-uuid"]) {
+        const response = await get(`/apps/${id}/creative-cost?${RANGE}`, bj);
+        expect(response.status).toBe(404);
+        expect(response.body).toEqual({ code: "APP_NOT_FOUND" });
+      }
+      expect(core.queries).toEqual([]);
+    });
+
+    it.each(["min_spend=-5", "platform=Meta!", "from=2026-12-18"])("answers 400 for %s", async (query) => {
+      expect((await get(`/apps/${BJ}/creative-cost?to=2026-12-17&${query}`, bj)).status).toBe(400);
+      expect(core.queries).toEqual([]);
+    });
+  });
+
   describe("access", () => {
     it("turns away a caller who is not signed in", async () => {
       expect((await t.request("GET", `/creative-attributes/performance?${RANGE}`)).status).toBe(401);
       expect((await t.request("GET", `/apps/${BJ}/winning-pattern?${RANGE}`)).status).toBe(401);
+      expect((await t.request("GET", `/apps/${BJ}/creative-cost?${RANGE}`)).status).toBe(401);
     });
 
     it("requires creatives.view", async () => {
       const none = await t.addUser("no-creatives", { roleCode: "viewer", revokes: ["creatives.view"], appIds: [BJ] });
       expect((await get(`/creative-attributes/performance?${RANGE}`, none)).status).toBe(403);
       expect((await get(`/apps/${BJ}/winning-pattern?${RANGE}`, none)).status).toBe(403);
+      expect((await get(`/apps/${BJ}/creative-cost?${RANGE}`, none)).status).toBe(403);
       expect(core.queries).toEqual([]);
     });
 
     it("answers 503 ANALYTICS_UNAVAILABLE when data-core fails", async () => {
       core.failing = true;
-      for (const path of [`/creative-attributes/performance?${RANGE}`, `/apps/${BJ}/winning-pattern?${RANGE}`]) {
+      for (const path of [
+        `/creative-attributes/performance?${RANGE}`,
+        `/apps/${BJ}/winning-pattern?${RANGE}`,
+        `/apps/${BJ}/creative-cost?${RANGE}`,
+      ]) {
         const response = await get(path, bj);
         expect(response.status).toBe(503);
         expect(response.body).toEqual({ code: "ANALYTICS_UNAVAILABLE" });

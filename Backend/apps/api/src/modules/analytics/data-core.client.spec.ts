@@ -9,6 +9,8 @@ import {
   AnalyticsCampaignListQuery,
   AnalyticsCohortCurve,
   AnalyticsCohortCurveQuery,
+  AnalyticsCreativeCost,
+  AnalyticsCreativeCostQuery,
   AnalyticsCreativeList,
   AnalyticsCreativeListQuery,
   AnalyticsCreativeSummary,
@@ -177,6 +179,19 @@ describe("HttpDataCoreAnalytics", () => {
           "AnalyticsWinningPattern",
           "ready",
         ),
+      },
+      {
+        path: "creative-cost",
+        run: (c: HttpDataCoreAnalytics) =>
+          c.creativeCost(
+            contractExample(
+              "analytics-creative-cost.v1",
+              AnalyticsCreativeCostQuery,
+              "AnalyticsCreativeCostQuery",
+              "on_meta",
+            ),
+          ),
+        body: contractExample("analytics-creative-cost.v1", AnalyticsCreativeCost, "AnalyticsCreativeCost", "compared"),
       },
     ];
     for (const item of cases) {

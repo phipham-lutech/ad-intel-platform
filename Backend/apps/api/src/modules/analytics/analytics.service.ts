@@ -27,11 +27,12 @@ import {
   PRIMARY_COHORT_AGE,
   reportingToday,
   shiftDate,
+  creativeCostQuerySchema,
   winningPatternQuerySchema,
 } from "./analytics.queries";
 import { ANALYTICS_READ_REPOSITORY } from "./analytics.repository";
 import { mapCreativeAnalytics } from "./creative-analytics.mapper";
-import { mapAttributePerformance, mapWinningPattern } from "./creative-intelligence.mapper";
+import { mapAttributePerformance, mapCreativeCost, mapWinningPattern } from "./creative-intelligence.mapper";
 import { DATA_CORE_ANALYTICS } from "./data-core.client";
 import { mapCountryReport, mapDailyReport } from "./report.mapper";
 
@@ -47,7 +48,11 @@ import type {
 import type { CreativeAnalytics } from "./creative-analytics.mapper";
 import type { DataCoreAnalytics } from "./data-core.client";
 import type { CursorPage } from "../../openapi/contract/common.dto";
-import type { AttributePerformance, WinningPattern } from "../../openapi/contract/creative-intelligence.dto";
+import type {
+  AttributePerformance,
+  CreativeCost,
+  WinningPattern,
+} from "../../openapi/contract/creative-intelligence.dto";
 import type {
   CampaignDetail,
   CampaignRow,
@@ -346,5 +351,22 @@ export class AnalyticsService {
       to: query.to,
       minSpend: query.min_spend,
     });
+  }
+
+  // Creative Cost of one App, by the installs of one Ad Platform (ADR 0020).
+  async creativeCost(scope: AppScope, rawId: string, rawQuery: unknown): Promise<Plain<CreativeCost>> {
+    const query = parseQuery(creativeCostQuerySchema, rawQuery);
+    const appId = parseCampaignId(rawId);
+    const appIds = appId === null ? [] : await this.allowedAppIds(scope, appId);
+    if (appId === null || appIds.length === 0) throw new AppNotFoundError();
+    const answer = await this.core.creativeCost({
+      app_ids: appIds,
+      app_id: appId,
+      platform_code: query.platform ?? null,
+      range: { from: query.from, to: query.to },
+      min_spend_usd: query.min_spend,
+    });
+    if (answer === null) throw new AppNotFoundError();
+    return mapCreativeCost(answer, { appId, from: query.from, to: query.to, minSpend: query.min_spend });
   }
 }
