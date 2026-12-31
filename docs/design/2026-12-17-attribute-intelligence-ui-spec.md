@@ -26,53 +26,40 @@ Câu hỏi người xem: "Creative này có những đặc điểm gì, và mỗ
 - Trạng thái: số đang tải → skeleton trong ô số; lỗi số → ô số "—" và một dòng lỗi nhỏ có "Thử lại" dưới bảng (bảng
   giá trị vẫn hiện).
 
-## 2. Insights · tab
+## 2. Insights
 
-Thêm thanh tab dưới PageHeader, giữ trong URL (`?tab=`): **Attribute Performance** (mặc định) · **Winning Pattern** ·
-**Insight & Lift** (nội dung hiện có). Bộ lọc toàn cục (App, OS, Ad Platform, khoảng ngày) áp cho mọi tab.
+Thiết kế lại 2026-12-31 ([ADR 0020](../adr/0020-insights-compares-creative-kinds-by-platform-cpi.md)), thay hai tab
+Attribute Performance và Winning Pattern. Một câu hỏi duy nhất: **"App này nên làm thêm Creative kiểu nào?"**
 
-### 2.1 Attribute Performance (Team UA)
+Bộ lọc App, Ad Platform và khoảng ngày áp cho cả màn. Mỗi App chỉ thuộc một OS nên bộ lọc OS không đổi kết quả.
 
-Thiết kế lại 2026-12-30: người xem phải biết mỗi con số lấy từ đâu và phần nào còn thiếu trước khi đọc bảng.
+### 2.1 Kiểu Creative
 
-- Câu hỏi của tab, ngay dưới tiêu đề: "Creative có cùng một đặc điểm thì tiêu bao nhiêu và thu về bao nhiêu?".
-- Dải nguồn số trên nền `wash`, 3 mục, mỗi mục có InfoTip và một dòng ghi chú đổi theo trạng thái:
-  Spend từ Ad Platform | Đã xác định {Attribute} (% Spend) | Đã có Cohort từ Adjust (% Spend).
-- Chọn Attribute: danh sách dọc 11 mục kèm % Spend đã xác định; khi vùng nội dung hẹp hơn `@4xl` thì thành select.
-  Cạnh tên Attribute đang chọn có một câu nói nó là gì.
-- Attribute mở đầu: Hook type; nếu Hook type chưa có giá trị nào thì Attribute được xác định nhiều nhất.
-- Bảng (DataTable `layout="even"`): dòng đầu "Mức chung" là mốc so sánh, không bấm được; sau đó mỗi giá trị một dòng;
-  "Chưa xác định" luôn ở cuối.
-  Giá trị (`grow`) | Creative | Spend + thanh tỷ trọng mảnh | ROAS kèm mốc Cohort, ví dụ "ROAS D7" (dòng phụ coverage) |
-  CPI | IPM | CTR | Hook Rate (chỉ khi lọc đúng 1 Ad Platform, nếu không ẩn cột). Tooltip của tiêu đề cột nói nguồn và
-  cách tính. Sắp mặc định Spend giảm dần; cho sắp theo mọi cột số.
-- ROAS của dòng so với "Mức chung": chấm màu nhỏ trước số (cao hơn ≥ 10% success, thấp hơn ≥ 10% destructive).
-- Bấm một dòng → trang Creatives lọc sẵn `attribute=value` (bộ lọc Attribute đã có).
-- Hook Timing hiện theo khoảng 0–1s, 1–2s, 2–3s, 3–5s, ≥ 5s, theo thứ tự thời gian thay vì theo Spend.
-- Trạng thái: loading (skeleton 6 dòng), rỗng ("Chưa có Creative có Spend trong phạm vi này"), lỗi có Thử lại. Attribute
-  chưa có giá trị nào → thay bảng bằng lời giải thích, nút sang Attribute được xác định nhiều nhất và nút mở danh sách
-  Creative. Số còn thiếu hiện "—", tooltip nói đang chờ nguồn nào.
+Đọc từ trên xuống, càng xuống càng chi tiết:
 
-### 2.2 Winning Pattern (Team Mobile)
+1. **Kết luận** (nền `wash`): tối đa 3 kiểu nên làm thêm, kèm "Rẻ hơn x%"; một dòng các kiểu đang đắt hơn; một dòng nói
+   CPI do Ad Platform báo, không phải Adjust, không cho biết doanh thu. Không có kiểu nào rẻ hơn thì nói rõ vì sao: chưa có
+   Install, chưa Creative nào đủ Spend, chưa có nhãn, chưa kiểu nào đủ 5 Creative, hoặc chưa kiểu nào khác biệt.
+   Bên dưới là ba số có InfoTip: CPI chung của App | Installs | Creative được so.
+2. **Bảng so từng kiểu** (DataTable `layout="even"`): Kiểu Creative (`grow`, dòng phụ là tên Attribute) | So với mức chung
+   | CPI | Creative rẻ hơn (x / n) | Spend | Ví dụ (tối đa 3 thumbnail). Thứ tự: rẻ hơn, ngang, đắt hơn. Kiểu có dưới 5
+   Creative ẩn sau nút "Xem thêm". Bấm một dòng → trang Creatives lọc sẵn `attribute=value` (trừ Hook Timing, vì trang
+   Creatives lọc theo giây chứ không theo khoảng). Dưới bảng ghi các Attribute chưa có nhãn.
+3. **Creative có CPI thấp nhất**: tối đa 12 ô, bấm mở chi tiết Creative. Vẫn dùng được khi chưa có nhãn nào.
 
-- Cần đúng một App. Bộ lọc App = "Tất cả" → empty state "Chọn một App để xem Winning Pattern" kèm select App ngay
-  trong panel.
-- Hàng điều khiển: Ranking Metric (segmented: ROAS · Spend · IPM · CTR · Hook Rate), Spend tối thiểu (input số, mặc
-  định $100), tóm tắt "Top {top_n} / {candidates} Creative theo {metric}".
-- **Bảng pattern**, một dòng mỗi Attribute: Attribute | Giá trị điển hình (chip, hoặc "Không nổi bật") | Ở Top (x/top_n,
-  %) | Ở toàn bộ (%) | Index (`×1.8`) | ROAS nhóm Top có giá trị. Mở rộng dòng → mọi giá trị, mỗi giá trị hai thanh
-  ngang mảnh Top vs Toàn bộ.
-- **Hook Timing**: một dải ngang 0–8s, hai khoảng p25–p75 (Top màu series-1, Toàn bộ xám) với chấm trung vị và số
-  "Top: 1.5s (1.0–2.0s) · Toàn bộ: 2.5s (1.5–3.5s)".
-- **Top Creative**: lưới thumbnail nhỏ (tối đa 12), mỗi ô tên rút gọn, giá trị Ranking Metric, Spend; bấm mở Creative.
-- Ghi chú cố định dưới tiêu đề: "Mô tả, không phải kiểm định: so tỷ lệ ở Top Creative với toàn bộ Creative của App."
-- Trạng thái: loading; `insufficient` → empty state nêu lý do + số ứng viên + nút "Xếp theo Spend" (khi metric ≠
-  spend); lỗi có Thử lại.
+- App có Spend trên nhiều Ad Platform: segmented control ở góc phải tiêu đề để đổi nơi so.
+- Trạng thái: chưa chọn App → select App ngay trong panel; App không còn → chọn App khác; không có Spend → gợi ý khoảng
+  ngày dài hơn và nút sang Ad Platform có Spend; loading → skeleton; lỗi → Thử lại. CPI trống hiện "—", không bao giờ là 0.
+
+### 2.2 Insight & Lift
+
+Chỉ hiện (`?tab=lift`) khi đã có ít nhất một Insight hoặc một dòng Lift. Chưa có thì không có thanh tab, và link
+`?tab=lift` mở màn Kiểu Creative.
 
 ## 3. Responsive
 
-- ≥ 1280: như trên. 768–1279: bảng cuộn ngang với cột tên ghim; Top Creative 4 cột. < 768: segmented control cuộn
-  ngang, Hook Timing xếp chữ dưới dải, Top Creative 2 cột.
+- Ba số trong Kết luận xếp 3 cột khi vùng nội dung từ `@2xl`, hẹp hơn thì xếp dọc. Bảng cuộn ngang với cột tên ghim. Lưới
+  Creative 2 cột trên mobile.
 
 ## 4. Chưa giải quyết
 

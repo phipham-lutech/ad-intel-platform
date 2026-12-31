@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { APPS } from "../../app/mocks/fixtures";
 
-import { buildPerformance, buildWinningPattern } from "./mocks";
+import { buildCreativeCost, buildPerformance, buildWinningPattern } from "./mocks";
 import { ATTRIBUTE_ORDER } from "./model";
 
 const params = (query: string): URLSearchParams => new URLSearchParams(query);
@@ -56,5 +56,32 @@ describe("winning pattern mock", () => {
       reason: "hook_rate_needs_one_platform",
     });
     expect(buildWinningPattern(0, params(`${RANGE}&ranking=hook_rate&platform=meta`)).status).toBe("ready");
+  });
+});
+
+describe("creative cost mock", () => {
+  it("splits the compared Creatives over the values of each Attribute and leaves out unknown", () => {
+    const data = buildCreativeCost(0, params(RANGE));
+    expect(data.groups.some((group) => group.value === "unknown")).toBe(false);
+    for (const { attribute, labelled } of data.coverage) {
+      const groups = data.groups.filter((group) => group.attribute === attribute);
+      expect(groups.reduce((sum, group) => sum + group.creatives, 0)).toBe(labelled);
+      expect(labelled).toBeLessThanOrEqual(data.total.compared);
+    }
+    expect(data.groups.every((group) => group.cheaper <= group.creatives)).toBe(true);
+  });
+
+  it("puts cheaper kinds first and kinds with too few Creatives last", () => {
+    const order = ["cheaper", "similar", "pricier", "too_few"];
+    const seen = buildCreativeCost(0, params(RANGE)).groups.map((group) => order.indexOf(group.verdict));
+    expect(seen).toEqual([...seen].sort((a, b) => a - b));
+    expect(new Set(seen).size).toBe(4);
+  });
+
+  it("has no figures for a platform without Spend and still lists the ones that have it", () => {
+    const data = buildCreativeCost(0, params(`${RANGE}&platform=google`));
+    expect(data).toMatchObject({ platform: "google", groups: [], creatives: [] });
+    expect(data.total.platform_cpi.value).toBeNull();
+    expect(data.platforms.map((entry) => entry.platform)).toEqual(["meta", "tiktok"]);
   });
 });

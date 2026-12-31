@@ -699,7 +699,9 @@ và có ngân sách ngày để chặn chi phí.
 flowchart TD
     ATTR["Creative Attribute của các Creative"] --> WP["Winning Pattern<br/>với mỗi App: giá trị nào xuất hiện<br/>ở Top Creative nhiều hơn hẳn<br/>so với toàn bộ Creative"]
     ATTR --> LIFT["Lift<br/>tỷ lệ thắng của Creative có X<br/>chia tỷ lệ thắng của Creative không có X"]
-    WP --> UI["Hiển thị ở Creatives<br/>và Attribute Intelligence"]
+    ATTR --> COST["Creative Cost<br/>với mỗi App: kiểu Creative nào có<br/>Platform CPI thấp hơn mức chung"]
+    WP --> UI["Hiển thị ở chi tiết Creative"]
+    COST --> UI2["Màn Insights<br/>nên làm thêm kiểu nào"]
     LIFT --> INS["AI diễn giải Lift nổi bật<br/>thành Insight proposed"]
     INS --> REV{"Operator duyệt"}
     REV -->|"đồng ý"| CONF["confirmed"]
@@ -707,7 +709,8 @@ flowchart TD
     CONF -->|"Lift không còn đúng"| RET["retired"]
 ```
 
-Hai cách nhìn này khác nhau, đừng nhầm ([ADR 0014](adr/0014-winning-pattern-ranks-creatives-instead-of-reusing-lift.md)):
+Ba cách nhìn này khác nhau, đừng nhầm ([ADR 0014](adr/0014-winning-pattern-ranks-creatives-instead-of-reusing-lift.md),
+[ADR 0020](adr/0020-insights-compares-creative-kinds-by-platform-cpi.md)):
 
 - **Lift** là kiểm định: cần Evaluation và ít nhất 20 Creative mỗi phía. Với phần lớn App thì hiếm khi đủ dữ liệu.
 - **Winning Pattern** là mô tả: lấy một phần tư Creative đứng đầu theo Ranking Metric (ROAS, Spend, IPM, CTR hoặc Hook
@@ -717,6 +720,12 @@ Hai cách nhìn này khác nhau, đừng nhầm ([ADR 0014](adr/0014-winning-pat
 
 ## 10. Bước 4: AI gợi ý, code kiểm chứng
 
+- **Creative Cost** cũng là mô tả: so Platform CPI của từng giá trị Attribute với mức chung của App, trên một Ad
+  Platform. Dùng được ngay khi chưa có Cohort cấp Creative, nhưng **không cho biết doanh thu**. Mỗi kiểu cần ít nhất 5
+  Creative, mỗi Creative đã tiêu từ 20 USD.
+
+AI không đọc được thumbnail thì Creative được thử lại tối đa 3 lần. Link thumbnail của Meta hết hạn sau vài ngày, nên khi
+Ad Platform trả link mới thì Creative được thử lại dù đã hết lượt.
 Khi operator bấm "yêu cầu Recommendation" cho một Campaign hoặc Creative:
 
 ```mermaid
@@ -783,7 +792,7 @@ Sáu mục trên thanh điều hướng:
 | **Overview**    | KPI tổng: Spend, Installs, CPI, ROAS D7, số Winner, Data Trust; chuỗi theo ngày; Label mới đổi                        | data-core qua api       |
 | **Campaigns**   | Danh sách Campaign có lọc, sort, Label, Gate; mở drawer hoặc trang chi tiết (Score breakdown, Cohort curve, Velocity) | Evaluation + rollup     |
 | **Creatives**   | Lưới Creative có thumbnail, lọc theo Attribute; chi tiết có Attribute (nguồn, confidence), Platform Media đã gộp      | Evaluation + attributes |
-| **Insights**    | Winning Pattern, bảng Lift, Insight proposed, confirmed, retired để duyệt                                             | lift_results, insights  |
+| **Insights**    | App này nên làm thêm Creative kiểu nào (theo Platform CPI); bảng Lift và duyệt Insight khi đã có dữ liệu              | data-core qua api       |
 | **Data Health** | Gap, Anomaly Hold, Orphan Campaign, Untracked Ad Account, FX provisional, trạng thái Enrichment                       | watermark, alerts       |
 | **Settings**    | Kết nối, App và mapping, Naming Convention, Formula Version, FX, Users, Roles, Security, Audit, mô hình AI            | api                     |
 

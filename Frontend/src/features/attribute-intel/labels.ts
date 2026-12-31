@@ -7,6 +7,3 @@ export const valueLabel = (ta: TFunction<"attributeIntel">, attribute: string, v
   if (attribute === HOOK_ATTRIBUTE) return ta(`band.${value}`, { defaultValue: humanizeSlug(value) });
   return humanizeSlug(value);
 };
-
-export const rankingLabel = (ta: TFunction<"attributeIntel">, ranking: string): string =>
-  ta(`ranking.${ranking}`, { defaultValue: ranking });
