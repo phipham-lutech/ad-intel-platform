@@ -106,7 +106,7 @@ describe("attribute performance tab", () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe("/creatives");
     });
-    expect(router.state.location.search).toEqual({ app: SMALL_APP, range: "30d" });
+    expect(router.state.location.search).toEqual({ app: SMALL_APP, range: "14d" });
   });
 
   it("orders Hook Timing bands by time and shows Hook Rate for one Ad Platform", async () => {

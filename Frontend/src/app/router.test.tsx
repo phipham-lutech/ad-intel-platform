@@ -184,7 +184,7 @@ describe("app router: default range by page", () => {
     ["/", 30],
     ["/campaigns", 14],
     ["/creatives", 14],
-    ["/insights", 30],
+    ["/insights", 14],
   ])("opens %s on %i days without marking a filter as set", async (path, days) => {
     const router = await mount(path);
     expect(await rangeButton(days)).toBeInTheDocument();
