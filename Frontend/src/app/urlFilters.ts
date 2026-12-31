@@ -1,10 +1,10 @@
-import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
+import { useMatches, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
-import { DEFAULT_FILTERS, filtersToSearch, parseFilters } from "../components/filters";
+import { DEFAULT_FILTERS, filtersToSearch, LISTING_RANGE, parseFilters } from "../components/filters";
 import { isLabel } from "../components/LabelBadge";
 
-import type { FilterState } from "../components/filters";
+import type { FilterSearch, FilterState, RangePreset } from "../components/filters";
 import type { Label } from "../components/LabelBadge";
 
 export const PAGE_SIZES = [15, 25, 50, 100] as const;
@@ -43,12 +43,32 @@ const useSearchPatch = () => {
   return { search, patch };
 };
 
+const LISTING_PATH_PATTERN = /^\/(campaigns|creatives)(\/|$)/;
+
+export const defaultRangeFor = (pathname: string): RangePreset =>
+  LISTING_PATH_PATTERN.test(pathname) ? LISTING_RANGE : "30d";
+
+// A range the User picked stays in the URL, so it follows them to pages with another default.
+export const nextFilterSearch = (
+  search: Readonly<Record<string, unknown>>,
+  next: FilterState,
+  defaultRange: RangePreset,
+): FilterSearch => {
+  const picked = search["range"] !== undefined || search["from"] !== undefined;
+  return filtersToSearch(next, picked ? null : defaultRange);
+};
+
+// Reads the matches on screen, not the location, which already points at the next page while that page loads.
+const useDefaultRange = (): RangePreset =>
+  useMatches({ select: (matches) => defaultRangeFor(matches.at(-1)?.pathname ?? "/") });
+
 export const useUrlFilters = () => {
   const { search, patch } = useSearchPatch();
+  const defaultRange = useDefaultRange();
   return {
-    filters: parseFilters(search),
+    filters: parseFilters(search, defaultRange),
     setFilters: (next: FilterState) => {
-      patch({ ...filtersToSearch(next) });
+      patch({ ...nextFilterSearch(search, next, defaultRange) });
     },
     clear: () => {
       patch({ ...filtersToSearch(DEFAULT_FILTERS) });
@@ -92,9 +112,11 @@ export const useListFilters = (ownKeys: readonly string[] = []) => {
   const { search, patch } = useSearchPatch();
   const { label, size = DEFAULT_PAGE_SIZE } = parseListSearch(search);
   const text = useUrlText("q");
+  const defaultRange = useDefaultRange();
 
   return {
-    filters: parseFilters(search),
+    filters: parseFilters(search, defaultRange),
+    defaultRange,
     label: label ?? ("all" as const),
     search: text.value,
     draft: text.draft,
@@ -102,7 +124,7 @@ export const useListFilters = (ownKeys: readonly string[] = []) => {
     setDraft: text.setDraft,
     patch,
     setFilters: (next: FilterState) => {
-      patch({ ...filtersToSearch(next) });
+      patch({ ...nextFilterSearch(search, next, defaultRange) });
     },
     setLabel: (next: Label | "all") => {
       patch({ label: next === "all" ? undefined : next });

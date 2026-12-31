@@ -5,7 +5,7 @@ import { DateRangeField } from "./DateRangeField";
 import { DEFAULT_FILTERS, filterWindow, OS_VALUES, PLATFORM_VALUES } from "./filters";
 import { SelectField } from "./SelectField";
 
-import type { FilterState } from "./filters";
+import type { FilterState, RangePreset } from "./filters";
 import type { SelectOption } from "./SelectField";
 
 export interface AppOption {
@@ -17,6 +17,7 @@ interface FilterBarProps {
   value: FilterState;
   onChange: (next: FilterState) => void;
   apps: readonly AppOption[];
+  defaultRange?: RangePreset | undefined;
   disabled?: boolean | undefined;
   now?: Date | undefined;
   className?: string | undefined;
@@ -24,7 +25,7 @@ interface FilterBarProps {
 
 const FIELD = "max-lg:flex-[1_1_calc(50%-0.25rem)]";
 
-export function FilterBar({ value, onChange, apps, disabled, now, className }: FilterBarProps) {
+export function FilterBar({ value, onChange, apps, defaultRange = "30d", disabled, now, className }: FilterBarProps) {
   const { t } = useTranslation("components");
 
   const appOptions: SelectOption[] = [
@@ -88,7 +89,7 @@ export function FilterBar({ value, onChange, apps, disabled, now, className }: F
         window={window}
         now={now}
         disabled={disabled}
-        active={value.range !== DEFAULT_FILTERS.range}
+        active={value.range !== defaultRange}
         className={FIELD}
         onChange={(next) => {
           onChange({ ...value, range: next.range, window: next.range === "custom" ? next.window : undefined });

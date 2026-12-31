@@ -176,6 +176,61 @@ describe("app router: global filters in the URL", () => {
   });
 });
 
+describe("app router: default range by page", () => {
+  const rangeButton = (days: number) =>
+    screen.findByRole("button", { name: new RegExp(`^Khoảng ngày: ${String(days)} ngày`) });
+
+  it.each([
+    ["/", 30],
+    ["/campaigns", 14],
+    ["/creatives", 14],
+    ["/insights", 30],
+  ])("opens %s on %i days without marking a filter as set", async (path, days) => {
+    const router = await mount(path);
+    expect(await rangeButton(days)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Xoá bộ lọc" })).not.toBeInTheDocument();
+    expect(searchOf(router)).toEqual({});
+  });
+
+  it("requests 14 days of Campaigns", async () => {
+    const spans: number[] = [];
+    server.events.on("request:start", ({ request }) => {
+      const url = new URL(request.url);
+      if (!url.pathname.endsWith("/campaigns")) return;
+      const day = (key: string) => Date.parse(url.searchParams.get(key) ?? "");
+      spans.push((day("to") - day("from")) / 86_400_000 + 1);
+    });
+    await mount("/campaigns");
+    await waitFor(() => {
+      expect(spans).toContain(14);
+    });
+    server.events.removeAllListeners();
+    expect(new Set(spans)).toEqual(new Set([14]));
+  });
+
+  it("keeps a picked 30 days on the listing and on the next page", async () => {
+    const user = userEvent.setup();
+    const router = await mount("/campaigns");
+    await user.click(await rangeButton(14));
+    await user.click(screen.getByRole("button", { name: "30 ngày" }));
+    await waitFor(() => {
+      expect(searchOf(router)).toEqual({ range: "30d" });
+    });
+    await user.click(screen.getByRole("link", { name: /Creative/ }));
+    await screen.findByRole("heading", { level: 1, name: "Creative" });
+    expect(await rangeButton(30)).toBeInTheDocument();
+  });
+
+  it("goes back to the default of each page when no range was picked", async () => {
+    const user = userEvent.setup();
+    await mount("/campaigns");
+    expect(await rangeButton(14)).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: /Tổng quan/ }));
+    await screen.findByRole("heading", { level: 1, name: "Tổng quan" });
+    expect(await rangeButton(30)).toBeInTheDocument();
+  });
+});
+
 describe("app router: responsive shell", () => {
   it("collapses the sidebar at tablet width", async () => {
     const restore = mockViewport(1100);

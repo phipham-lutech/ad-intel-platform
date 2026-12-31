@@ -50,7 +50,7 @@ function PatternSkeleton() {
   );
 }
 
-function PatternBody({ pattern }: { pattern: WinningPattern }) {
+function PatternBody({ pattern, filters }: { pattern: WinningPattern; filters: FilterState }) {
   const { t } = useTranslation("insights");
   const { t: tc } = useTranslation("creatives");
   const rows = orderPatternRows(pattern);
@@ -82,7 +82,7 @@ function PatternBody({ pattern }: { pattern: WinningPattern }) {
         <HookTimingStrip timing={pattern.hook_timing} />
       </Section>
       <Section title={t("pattern.topCreatives.title")}>
-        <TopCreativeGrid pattern={pattern} />
+        <TopCreativeGrid pattern={pattern} filters={filters} />
       </Section>
     </div>
   );
@@ -173,7 +173,7 @@ export function WinningPatternTab({ filters }: { filters: FilterState }) {
       />
     );
   } else {
-    body = <PatternBody key={`${data.app_id}:${data.ranking}`} pattern={data} />;
+    body = <PatternBody key={`${data.app_id}:${data.ranking}`} pattern={data} filters={filters} />;
   }
 
   return (

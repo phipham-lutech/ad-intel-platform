@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  cleanFilterSearch,
   DEFAULT_FILTERS,
   filtersToSearch,
   filterWindow,
@@ -67,6 +68,27 @@ describe("filtersToSearch", () => {
     const state = { app: "com.x", os: "ios", platform: "google", range: "14d" } as const;
     const search = Object.fromEntries(Object.entries(filtersToSearch(state)).filter(([, v]) => v !== undefined));
     expect(parseFilters(search)).toEqual(state);
+  });
+});
+
+describe("page default range", () => {
+  it("falls back to the range the page passes, and a valid range in the URL still wins", () => {
+    expect(parseFilters({}, "14d").range).toBe("14d");
+    expect(parseFilters({ range: "1y" }, "14d").range).toBe("14d");
+    expect(parseFilters({ range: "30d" }, "14d").range).toBe("30d");
+  });
+
+  it("omits only the default of that page, and null writes the range out", () => {
+    expect(filtersToSearch({ ...DEFAULT_FILTERS, range: "14d" }, "14d").range).toBeUndefined();
+    expect(filtersToSearch(DEFAULT_FILTERS, "14d").range).toBe("30d");
+    expect(filtersToSearch(DEFAULT_FILTERS, null).range).toBe("30d");
+  });
+
+  it("keeps any valid range while cleaning the URL, and drops an invalid one", () => {
+    expect(cleanFilterSearch({ range: "30d" }).range).toBe("30d");
+    expect(cleanFilterSearch({ range: "14d" }).range).toBe("14d");
+    expect(cleanFilterSearch({ range: "1y" }).range).toBeUndefined();
+    expect(cleanFilterSearch({}).range).toBeUndefined();
   });
 });
 

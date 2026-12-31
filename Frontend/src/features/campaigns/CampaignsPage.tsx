@@ -39,6 +39,7 @@ export function CampaignsPage() {
           filters={list.filters}
           onFiltersChange={list.setFilters}
           apps={apps.data ?? []}
+          defaultRange={list.defaultRange}
           search={{
             label: t("search.label"),
             placeholder: t("search.placeholder"),

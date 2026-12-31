@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
 import { APPS } from "../../../app/mocks/fixtures";
+import { LISTING_RANGE, resolveRange } from "../../../components/filters";
 import { formatUsd } from "../../../components/format";
 import { mountApp, setupMockServer } from "../../testing/mountApp";
 import { buildCountryReport } from "../mocks/countries";
@@ -34,7 +35,10 @@ const winnerRow = () => {
   return row;
 };
 
-const winnerReport = (): DailyReport => buildDailyReport(winnerRow());
+const winnerReport = (): DailyReport => {
+  const { from, to } = resolveRange(LISTING_RANGE);
+  return buildDailyReport(winnerRow(), from, to);
+};
 
 describe("CampaignDrawer", () => {
   it("opens from a row click, keeps the filters and puts the Campaign in the URL", async () => {

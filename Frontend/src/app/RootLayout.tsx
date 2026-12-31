@@ -1,9 +1,8 @@
-import { Link, Outlet, useRouterState, useSearch } from "@tanstack/react-router";
+import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
 import { AppShell } from "../components/AppShell";
-import { parseFilters } from "../components/filters";
 import { AccountMenu } from "../features/account/AccountMenu";
 import { AuthGate } from "../features/auth/AuthGate";
 import { LOGIN_PATH, TWO_FACTOR_PATH } from "../features/auth/paths";
@@ -12,6 +11,7 @@ import { activeKeyFor, permissionsFor, toAppPath, visibleGroups } from "./nav";
 import { NoAccess } from "./NoAccess";
 import { useAccess } from "./permissions";
 import { SidebarStatus } from "./SidebarStatus";
+import { useUrlFilters } from "./urlFilters";
 
 import type { NavGroup, NavLinkRenderer } from "../components/AppShell";
 import type { NavGroupDefinition } from "./nav";
@@ -46,8 +46,7 @@ function ShellLayout() {
   const { t } = useTranslation("common");
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   useScrollToTopOnNewPage();
-  const search: Record<string, unknown> = useSearch({ strict: false });
-  const filters = parseFilters(search);
+  const { filters } = useUrlFilters();
   const access = useAccess();
   const groups = visibleGroups(access.canAny);
   const required = permissionsFor(pathname);

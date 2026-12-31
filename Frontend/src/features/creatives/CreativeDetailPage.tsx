@@ -1,10 +1,11 @@
-import { Link, useParams, useSearch } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { useUrlFilters } from "../../app/urlFilters";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
-import { filterWindow, parseFilters } from "../../components/filters";
+import { filterWindow } from "../../components/filters";
 import { PageHeader } from "../../components/PageHeader";
 
 import { useCreative } from "./api";
@@ -14,8 +15,7 @@ import { errorCodeOf, errorTitle } from "./errors";
 export function CreativeDetailPage() {
   const { t } = useTranslation("creatives");
   const { creativeId } = useParams({ strict: false });
-  const search: Record<string, unknown> = useSearch({ strict: false });
-  const filters = parseFilters(search);
+  const { filters } = useUrlFilters();
   const range = filterWindow(filters);
   const id = creativeId ?? "";
   const query = useCreative(id, range);

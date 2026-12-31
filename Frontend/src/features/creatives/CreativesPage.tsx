@@ -236,6 +236,7 @@ export function CreativesPage() {
           filters={filters}
           onFiltersChange={list.setFilters}
           apps={apps.data ?? []}
+          defaultRange={list.defaultRange}
           search={{
             label: t("toolbar.search"),
             placeholder: t("toolbar.searchPlaceholder"),

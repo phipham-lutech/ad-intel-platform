@@ -2,10 +2,12 @@ import { Link } from "@tanstack/react-router";
 import { ImageOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { filtersToSearch } from "../../components/filters";
 import { formatPercent, formatUsd } from "../../components/format";
 import { rankingLabel } from "../attribute-intel/labels";
 import { decimal } from "../attribute-intel/model";
 
+import type { FilterState } from "../../components/filters";
 import type { RankingMetric, WinningPattern } from "../attribute-intel/model";
 
 const MAX_TILES = 12;
@@ -18,7 +20,7 @@ const METRIC_FORMAT: Record<RankingMetric, (value: number) => string> = {
   hook_rate: (value) => `${value.toFixed(1)}%`,
 };
 
-export function TopCreativeGrid({ pattern }: { pattern: WinningPattern }) {
+export function TopCreativeGrid({ pattern, filters }: { pattern: WinningPattern; filters: FilterState }) {
   const { t } = useTranslation("insights");
   const { t: ta } = useTranslation("attributeIntel");
   const tiles = pattern.top_creatives.slice(0, MAX_TILES);
@@ -38,6 +40,7 @@ export function TopCreativeGrid({ pattern }: { pattern: WinningPattern }) {
             <Link
               to="/creatives/$creativeId"
               params={{ creativeId: creative.id }}
+              search={filtersToSearch(filters, null)}
               aria-label={t("pattern.topCreatives.open", { name: creative.display_name })}
               className="group flex flex-col gap-1.5 rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
             >

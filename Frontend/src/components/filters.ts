@@ -31,6 +31,7 @@ export interface FilterSearch {
 }
 
 export const DEFAULT_FILTERS: FilterState = { app: "all", os: "all", platform: "all", range: "30d" };
+export const LISTING_RANGE: RangePreset = "14d";
 
 const REPORTING_TIME_ZONE = "Asia/Ho_Chi_Minh";
 const APP_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
@@ -72,7 +73,10 @@ const parseWindow = (search: Readonly<Record<string, unknown>>): DateWindow | nu
   return countDays({ from, to }) > MAX_RANGE_DAYS ? null : { from, to };
 };
 
-export const parseFilters = (search: Readonly<Record<string, unknown>>): FilterState => {
+export const parseFilters = (
+  search: Readonly<Record<string, unknown>>,
+  defaultRange: RangePreset = "30d",
+): FilterState => {
   const app = typeof search["app"] === "string" && APP_ID_PATTERN.test(search["app"]) ? search["app"] : "all";
   const window = parseWindow(search);
   return {
@@ -80,26 +84,34 @@ export const parseFilters = (search: Readonly<Record<string, unknown>>): FilterS
     os: pick(OS_VALUES, search["os"], DEFAULT_FILTERS.os),
     platform: pick(PLATFORM_VALUES, search["platform"], DEFAULT_FILTERS.platform),
     ...(window === null
-      ? { range: pick<RangePreset>(RANGE_VALUES, search["range"], "30d") }
+      ? { range: pick<RangePreset>(RANGE_VALUES, search["range"], defaultRange) }
       : { range: "custom" as const, window }),
   };
 };
 
 const nonDefault = <T>(value: T, fallback: T): T | undefined => (value === fallback ? undefined : value);
 
-export const filtersToSearch = (filters: FilterState): FilterSearch => {
+// The default range differs by page, so a link to another page passes null to write the range out and keep the window.
+export const filtersToSearch = (
+  filters: FilterState,
+  defaultRange: RangeFilter | null = DEFAULT_FILTERS.range,
+): FilterSearch => {
   const custom = filters.range === "custom" ? filters.window : undefined;
   return {
     app: nonDefault(filters.app, DEFAULT_FILTERS.app),
     os: nonDefault(filters.os, DEFAULT_FILTERS.os),
     platform: nonDefault(filters.platform, DEFAULT_FILTERS.platform),
-    range: filters.range === "custom" || filters.range === DEFAULT_FILTERS.range ? undefined : filters.range,
+    range: filters.range === "custom" || filters.range === defaultRange ? undefined : filters.range,
     from: custom?.from,
     to: custom?.to,
   };
 };
 
-export const isDefaultRange = (filters: FilterState): boolean => filters.range === DEFAULT_FILTERS.range;
+// Keeps a valid range even when it equals a default: only the page knows which default applies.
+export const cleanFilterSearch = (search: Readonly<Record<string, unknown>>): FilterSearch => {
+  const filters = parseFilters(search);
+  return filtersToSearch(filters, filters.range === search["range"] ? null : filters.range);
+};
 
 const dayCount = (range: RangePreset): number => Number.parseInt(range, 10);
 

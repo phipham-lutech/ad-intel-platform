@@ -7,7 +7,7 @@ import {
   retainSearchParams,
 } from "@tanstack/react-router";
 
-import { filtersToSearch, parseFilters } from "../components/filters";
+import { cleanFilterSearch } from "../components/filters";
 import { PROFILE_PATH } from "../features/account/paths";
 import { LOGIN_PATH, TWO_FACTOR_PATH } from "../features/auth/paths";
 import { CampaignDetailPage } from "../features/campaigns/CampaignDetailPage";
@@ -31,7 +31,7 @@ const FILTER_KEYS: (keyof FilterSearch)[] = ["app", "os", "platform", "range", "
 
 const rootRoute = createRootRoute({
   component: RootLayout,
-  validateSearch: (search: Record<string, unknown>): FilterSearch => filtersToSearch(parseFilters(search)),
+  validateSearch: (search: Record<string, unknown>): FilterSearch => cleanFilterSearch(search),
   search: { middlewares: [retainSearchParams<FilterSearch>(FILTER_KEYS)] },
 });
 

@@ -10,7 +10,7 @@ import { isLabel, LABELS } from "./LabelBadge";
 import { SelectField } from "./SelectField";
 
 import type { AppOption } from "./FilterBar";
-import type { FilterState } from "./filters";
+import type { FilterState, RangePreset } from "./filters";
 import type { Label } from "./LabelBadge";
 import type { ReactNode } from "react";
 
@@ -19,6 +19,7 @@ interface ListToolbarProps {
   filters: FilterState;
   onFiltersChange: (next: FilterState) => void;
   apps: readonly AppOption[];
+  defaultRange?: RangePreset | undefined;
   search?:
     | { label: string; placeholder: string; value: string; onChange: (text: string) => void; maxLength?: number }
     | undefined;
@@ -32,14 +33,17 @@ interface ListToolbarProps {
   className?: string | undefined;
 }
 
-const countActive = (filters: FilterState): number =>
-  (["app", "os", "platform", "range"] as const).filter((key) => filters[key] !== DEFAULT_FILTERS[key]).length;
+const countActive = (filters: FilterState, defaultRange: RangePreset): number => {
+  const defaults = { ...DEFAULT_FILTERS, range: defaultRange };
+  return (["app", "os", "platform", "range"] as const).filter((key) => filters[key] !== defaults[key]).length;
+};
 
 export function ListToolbar({
   ariaLabel,
   filters,
   onFiltersChange,
   apps,
+  defaultRange = "30d",
   search,
   label,
   extra,
@@ -52,7 +56,8 @@ export function ListToolbar({
   const fieldsId = useId();
   const [open, setOpen] = useState(false);
 
-  const active = countActive(filters) + (label === undefined || label.value === "all" ? 0 : 1) + extraActive;
+  const active =
+    countActive(filters, defaultRange) + (label === undefined || label.value === "all" ? 0 : 1) + extraActive;
   const canClear = active > 0 || (search !== undefined && search.value !== "");
 
   return (
@@ -109,7 +114,7 @@ export function ListToolbar({
             }}
           />
         )}
-        <FilterBar value={filters} onChange={onFiltersChange} apps={apps} />
+        <FilterBar value={filters} onChange={onFiltersChange} apps={apps} defaultRange={defaultRange} />
         {extra}
       </div>
       {canClear ? (

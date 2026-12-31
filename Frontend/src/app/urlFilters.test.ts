@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { parseListSearch, parseRowId } from "./urlFilters";
+import { DEFAULT_FILTERS } from "../components/filters";
+
+import { defaultRangeFor, nextFilterSearch, parseListSearch, parseRowId } from "./urlFilters";
 
 describe("parseListSearch", () => {
   it("keeps a known Label, the search text and an offered page size", () => {
@@ -17,6 +19,33 @@ describe("parseListSearch", () => {
 
   it("cuts an over-long search text", () => {
     expect(parseListSearch({ q: "a".repeat(500) }).q).toHaveLength(120);
+  });
+});
+
+describe("defaultRangeFor", () => {
+  it.each([
+    ["/campaigns", "14d"],
+    ["/campaigns/c1", "14d"],
+    ["/creatives", "14d"],
+    ["/creatives/c1", "14d"],
+    ["/", "30d"],
+    ["/insights", "30d"],
+    ["/campaigns-old", "30d"],
+  ])("opens %s on %s", (path, range) => {
+    expect(defaultRangeFor(path)).toBe(range);
+  });
+});
+
+describe("nextFilterSearch", () => {
+  const listing = { ...DEFAULT_FILTERS, range: "14d", os: "ios" } as const;
+
+  it("leaves the page default out while the User has not picked a range", () => {
+    expect(nextFilterSearch({}, listing, "14d")).toMatchObject({ os: "ios", range: undefined });
+  });
+
+  it("keeps a picked range even when it equals the page default", () => {
+    expect(nextFilterSearch({ range: "14d" }, listing, "14d")).toMatchObject({ range: "14d" });
+    expect(nextFilterSearch({ from: "2026-11-01", to: "2026-11-30" }, listing, "14d")).toMatchObject({ range: "14d" });
   });
 });
 

@@ -215,7 +215,7 @@ export function AttributePerformanceTab({ filters }: { filters: FilterState }) {
   const openCreatives = (row: AttributePerformanceRow): void => {
     void navigate({
       to: "/creatives",
-      search: { ...filtersToSearch(filters), attribute, attribute_value: row.value },
+      search: { ...filtersToSearch(filters, null), attribute, attribute_value: row.value },
     });
   };
 
