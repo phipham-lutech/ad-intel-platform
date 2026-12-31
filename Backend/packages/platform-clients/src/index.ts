@@ -10,3 +10,4 @@ export * from "./tiktok";
 export * from "./adjust";
 export * from "./fx";
 export * from "./apple";
+export * from "./ad-accounts";
