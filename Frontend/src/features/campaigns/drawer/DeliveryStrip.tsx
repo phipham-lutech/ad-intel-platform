@@ -5,20 +5,28 @@ import { Tooltip } from "../../../components/Tooltip";
 import { MetricCell } from "../display";
 
 import { integer, percent, perMille, usdCents } from "./figures";
+import { usePlatformInstallsText } from "./platformInstalls";
 
 import type { Schemas } from "../../../api/client";
 import type { DailyFigures } from "../api";
 
 interface Item {
   key: string;
+  label?: string | undefined;
   metric: Schemas["Metric"];
   format: (value: string) => string;
   reason?: string | undefined;
   tip?: string | undefined;
 }
 
-export function DeliveryStrip({ figures }: { figures: DailyFigures }) {
+interface DeliveryStripProps {
+  figures: DailyFigures;
+  platform: string | undefined;
+}
+
+export function DeliveryStrip({ figures, platform }: DeliveryStripProps) {
   const { t } = useTranslation("campaigns");
+  const platformInstalls = usePlatformInstallsText(platform);
   const installReason = t("drawer.delivery.pendingInstalls");
   const items: Item[] = [
     { key: "installs", metric: figures.installs, format: integer, reason: installReason },
@@ -28,9 +36,11 @@ export function DeliveryStrip({ figures }: { figures: DailyFigures }) {
     { key: "cpm", metric: figures.cpm, format: usdCents },
     {
       key: "platformInstalls",
+      label: platformInstalls.label,
       metric: figures.platform_installs,
       format: integer,
-      tip: t("drawer.delivery.platformInstallsTip"),
+      reason: platformInstalls.reason,
+      tip: platformInstalls.tip,
     },
   ];
   return (
@@ -42,7 +52,7 @@ export function DeliveryStrip({ figures }: { figures: DailyFigures }) {
           className="min-w-0 rounded-panel border border-border bg-wash px-4 py-3"
         >
           <dt className="flex items-center gap-1 text-table text-foreground-muted">
-            {t(`drawer.delivery.${item.key}`)}
+            {item.label ?? t(`drawer.delivery.${item.key}`)}
             {item.tip ? (
               <Tooltip content={item.tip}>
                 <span tabIndex={0} role="img" aria-label={item.tip} className="text-foreground-subtle">

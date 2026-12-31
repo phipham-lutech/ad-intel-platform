@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
-import { APPS } from "../../../app/mocks/fixtures";
+import { APPS, CAMPAIGNS } from "../../../app/mocks/fixtures";
 import { LISTING_RANGE, resolveRange } from "../../../components/filters";
 import { formatUsd } from "../../../components/format";
 import { mountApp, setupMockServer } from "../../testing/mountApp";
@@ -92,6 +92,56 @@ describe("CampaignDrawer", () => {
     const drawer = await screen.findByRole("dialog", { name: WINNER_NAME });
     await within(drawer).findByTestId("kpi-spend");
     expect(within(drawer).queryByText(/chưa đặt Monetization/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { platform: "meta", name: "Meta", tip: "Số Meta báo (click-through và view-through), chỉ để đối chiếu với Adjust" },
+    { platform: "google", name: "Google", tip: "Số Google báo, chỉ để đối chiếu với Adjust" },
+    { platform: "tiktok", name: "TikTok", tip: "Số TikTok báo, chỉ để đối chiếu với Adjust" },
+  ])("names $name on the platform-reported Installs of its Campaign", async ({ platform, name, tip }) => {
+    const user = userEvent.setup();
+    const row = CAMPAIGNS.find((campaign) => campaign.platform === platform);
+    if (row === undefined) throw new Error(`missing ${platform} fixture campaign`);
+    await mountApp(`/campaigns?campaign=${row.id}`);
+    const drawer = await screen.findByRole("dialog", { name: row.name });
+    const installs = await within(drawer).findByTestId("delivery-platformInstalls");
+    await waitFor(() => {
+      expect(installs).toHaveTextContent(`Installs (${name})`);
+    });
+    expect(within(installs).getByRole("img", { name: tip })).toBeInTheDocument();
+    await user.click(within(drawer).getByRole("tab", { name: "Chi tiết" }));
+    const table = await within(drawer).findByRole("table", { name: /theo quốc gia/ });
+    expect(within(table).getByRole("columnheader", { name: new RegExp(`${name} báo`) })).toBeInTheDocument();
+  });
+
+  it("says the Ad Platform has not reported Installs when they are Pending", async () => {
+    const user = userEvent.setup();
+    const row = CAMPAIGNS.find((campaign) => campaign.platform === "google");
+    if (row === undefined) throw new Error("missing google fixture campaign");
+    const { from, to } = resolveRange(LISTING_RANGE);
+    const report = buildDailyReport(row, from, to);
+    server.use(
+      http.get("*/api/v1/campaigns/:id/daily", () =>
+        HttpResponse.json({ ...report, totals: { ...report.totals, platform_installs: PENDING } }),
+      ),
+    );
+    await mountApp(`/campaigns?campaign=${row.id}`);
+    const installs = await screen.findByTestId("delivery-platformInstalls");
+    await waitFor(() => {
+      expect(installs).toHaveTextContent("Installs (Google)");
+    });
+    await user.hover(within(installs).getByText("—"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Chưa có số Google báo");
+  });
+
+  it("names no platform while the Campaign itself has not loaded", async () => {
+    server.use(
+      http.get("*/api/v1/campaigns/:id", () =>
+        HttpResponse.json({ code: "MOCK_FORCED_ERROR", params: {} }, { status: 500 }),
+      ),
+    );
+    await mountApp(`/campaigns?campaign=${WINNER_ID}`);
+    expect(await screen.findByTestId("delivery-platformInstalls")).toHaveTextContent("Installs (Ad Platform)");
   });
 
   it("switches to the detail tab with a pinned total row, the top Spend day first and a date sort", async () => {

@@ -205,7 +205,13 @@ export function CountryTopPanel({ query, onShowAll }: { query: CountryQuery; onS
   );
 }
 
-export function CountryTablePanel({ query, id }: { query: CountryQuery; id?: string | undefined }) {
+interface CountryTablePanelProps {
+  query: CountryQuery;
+  platform: string | undefined;
+  id?: string | undefined;
+}
+
+export function CountryTablePanel({ query, platform, id }: CountryTablePanelProps) {
   const { t } = useTranslation("campaigns");
   const report = query.data;
   let body = <CountryState query={query} rows={6} />;
@@ -216,7 +222,7 @@ export function CountryTablePanel({ query, id }: { query: CountryQuery; id?: str
       ) : (
         <>
           <CoverageNote report={report} />
-          <CountryTable report={report} />
+          <CountryTable report={report} platform={platform} />
         </>
       );
   }
