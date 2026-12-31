@@ -915,7 +915,7 @@ GET /api/export/cost/daily?package_id=com.x&from=2026-12-01&to=2026-12-20
 | `package_id` | có       | Package name (Android), bundle ID hoặc số App Store (iOS)                                         |
 | `network`    | không    | `google-ads`, `meta-ads`, `tiktok-bussiness`; lặp lại hoặc ngăn bằng dấu phẩy; bỏ trống là tất cả |
 | `os`         | không    | `android` hoặc `ios`; chỉ cần khi hai App dùng chung một `package_id`                             |
-| `from`, `to` | không    | Reporting Date (UTC+7), tối đa 92 ngày; bỏ trống là 3 tháng đến hôm nay                           |
+| `from`, `to` | không    | Reporting Date (UTC+7), tối đa 92 ngày; bỏ trống là 3 tháng gần nhất, trong giới hạn đó           |
 
 - `status` là `ok` khi không có cảnh báo nào, `warning` khi có. Có cảnh báo vẫn trả `200` kèm đủ `data`; bên gọi tự quyết
   định dùng ngay hay gọi lại sau.

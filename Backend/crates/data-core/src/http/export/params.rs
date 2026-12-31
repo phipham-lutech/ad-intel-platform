@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use chrono::{Months, NaiveDate};
+use chrono::{Days, Months, NaiveDate};
 
 use super::error::ExportError;
 
@@ -60,6 +60,15 @@ fn date(pairs: &[(String, String)], key: &str) -> Result<Option<NaiveDate>, Expo
     }
 }
 
+// Three calendar months can cover 93 days (30/09 to 31/12), so the default stops at the longest range allowed.
+fn default_from(to: NaiveDate) -> NaiveDate {
+    let months_back = to.checked_sub_months(Months::new(DEFAULT_RANGE_MONTHS)).unwrap_or(to);
+    let longest = to
+        .checked_sub_days(Days::new(MAX_RANGE_DAYS.unsigned_abs() - 1))
+        .unwrap_or(to);
+    months_back.max(longest)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DateRange {
     pub from: NaiveDate,
@@ -72,7 +81,7 @@ impl DateRange {
         let to = date(pairs, "to")?.unwrap_or(today);
         let from = match date(pairs, "from")? {
             Some(from) => from,
-            None => to.checked_sub_months(Months::new(DEFAULT_RANGE_MONTHS)).unwrap_or(to),
+            None => default_from(to),
         };
         if from > to || (to - from).num_days() + 1 > MAX_RANGE_DAYS {
             return Err(ExportError::RangeInvalid {
@@ -164,6 +173,34 @@ mod tests {
         .unwrap();
         assert_eq!(params.to, day("2026-12-20"));
         assert_eq!(params.from, day("2026-09-20"));
+    }
+
+    #[test]
+    fn default_range_is_never_refused_and_keeps_three_months_when_they_fit() {
+        // 2027 is a common year and 2028 a leap year.
+        for today in day("2027-01-01")
+            .iter_days()
+            .take_while(|date| *date <= day("2028-12-31"))
+        {
+            let range = DateRange::parse(&[], today).unwrap_or_else(|error| panic!("{today}: {error:?}"));
+            let three_months_back = today.checked_sub_months(Months::new(3)).unwrap();
+            let days = (today - range.from).num_days() + 1;
+            assert_eq!(range.to, today);
+            assert!(range.from == three_months_back || (range.from > three_months_back && days == 92));
+        }
+    }
+
+    #[test]
+    fn only_to_given_starts_at_most_92_days_back() {
+        let range = DateRange::parse(&pairs(&[("to", "2026-12-31")]), day("2027-06-15")).unwrap();
+        assert_eq!((range.from, range.to), (day("2026-10-01"), day("2026-12-31")));
+        assert!(matches!(
+            DateRange::parse(
+                &pairs(&[("from", "2026-09-30"), ("to", "2026-12-31")]),
+                day("2026-12-31")
+            ),
+            Err(ExportError::RangeInvalid { .. })
+        ));
     }
 
     #[test]
