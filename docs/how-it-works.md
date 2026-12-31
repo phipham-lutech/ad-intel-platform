@@ -720,17 +720,17 @@ Ba cách nhìn này khác nhau, đừng nhầm ([ADR 0014](adr/0014-winning-patt
 - **Lift** là kiểm định: cần Evaluation và ít nhất 20 Creative mỗi phía. Với phần lớn App thì hiếm khi đủ dữ liệu.
 - **Winning Pattern** là mô tả: lấy một phần tư Creative đứng đầu theo Ranking Metric (ROAS, Spend, IPM, CTR hoặc Hook
   Rate) rồi so với toàn bộ. Giao diện luôn ghi số Creative mỗi phía và **không gọi là Lift**.
-
----
-
-## 10. Bước 4: AI gợi ý, code kiểm chứng
-
 - **Creative Cost** cũng là mô tả: so Platform CPI của từng giá trị Attribute với mức chung của App, trên một Ad
   Platform. Dùng được ngay khi chưa có Cohort cấp Creative, nhưng **không cho biết doanh thu**. Mỗi kiểu cần ít nhất 5
   Creative, mỗi Creative đã tiêu từ 20 USD.
 
 AI không đọc được thumbnail thì Creative được thử lại tối đa 3 lần. Link thumbnail của Meta hết hạn sau vài ngày, nên khi
 Ad Platform trả link mới thì Creative được thử lại dù đã hết lượt.
+
+---
+
+## 10. Bước 4: AI gợi ý, code kiểm chứng
+
 Khi operator bấm "yêu cầu Recommendation" cho một Campaign hoặc Creative:
 
 ```mermaid
