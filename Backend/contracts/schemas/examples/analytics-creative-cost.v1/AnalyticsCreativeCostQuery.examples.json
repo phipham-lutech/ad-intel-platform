@@ -1,0 +1,45 @@
+{
+  "valid": {
+    "busiest_platform": {
+      "app_ids": ["1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e"],
+      "app_id": "1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e",
+      "platform_code": null,
+      "range": {
+        "from": "2026-12-18",
+        "to": "2026-12-31"
+      },
+      "min_spend_usd": "20"
+    },
+    "on_meta": {
+      "app_ids": ["1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e"],
+      "app_id": "1c9a7d2f-4e3b-4a6c-8d8e-2f3a4b5c6d7e",
+      "platform_code": "meta",
+      "range": {
+        "from": "2026-12-18",
+        "to": "2026-12-31"
+      },
+      "min_spend_usd": "0"
+    }
+  },
+  "invalid": {
+    "negative_min_spend": {
+      "base": "on_meta",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/min_spend_usd",
+          "value": "-1"
+        }
+      ]
+    },
+    "app_missing": {
+      "base": "on_meta",
+      "patch": [
+        {
+          "op": "remove",
+          "path": "/app_id"
+        }
+      ]
+    }
+  }
+}

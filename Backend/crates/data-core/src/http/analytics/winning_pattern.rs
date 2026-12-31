@@ -9,7 +9,6 @@ use contracts::analytics_winning_pattern_v1::{
 };
 use contracts::common_v1::{CreativeAttribute, HttpUrl};
 use rust_decimal::Decimal;
-use sqlx::PgPool;
 use sqlx::types::Uuid;
 
 use super::AnalyticsState;
@@ -21,6 +20,7 @@ use super::input::{Body, Scope, Window, parse_uuid};
 use super::output;
 use super::overview::schema_version;
 use super::report::figures::derived;
+use super::thumbnails;
 use crate::metrics::Derived;
 
 const TOP_CREATIVES_SHOWN: usize = 100;
@@ -72,7 +72,8 @@ pub async fn handle(
     }
     let top = &candidates[..found.top_n.min(TOP_CREATIVES_SHOWN)];
     let top_ids: Vec<Uuid> = top.iter().map(|candidate| candidate.creative_id).collect();
-    let (names, thumbnails) = tokio::try_join!(names(pool, &top_ids), thumbnails(pool, &top_ids))?;
+    let (names, thumbnails) =
+        tokio::try_join!(names(pool, &top_ids), thumbnails::live(pool, &top_ids, (state.clock)()))?;
     let top_creatives = top
         .iter()
         .map(|candidate| top_creative(candidate, &names, &thumbnails))
@@ -195,16 +196,4 @@ fn top_creative(
         spend_usd: output::money(candidate.tally.spend())?,
         roas: derived(candidate.tally.roas())?,
     })
-}
-
-// The newest thumbnail of each Creative over every Ad Platform.
-async fn thumbnails(pool: &PgPool, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, ApiError> {
-    let rows: Vec<(Uuid, String)> = sqlx::query_as(
-        "SELECT DISTINCT ON (m.creative_id) m.creative_id, m.thumbnail_url FROM platform_media m \
-         WHERE m.creative_id = ANY($1) AND m.thumbnail_url IS NOT NULL ORDER BY m.creative_id, m.created_at DESC",
-    )
-    .bind(ids)
-    .fetch_all(pool)
-    .await?;
-    Ok(rows.into_iter().collect())
 }

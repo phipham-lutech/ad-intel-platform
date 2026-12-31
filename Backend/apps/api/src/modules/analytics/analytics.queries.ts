@@ -12,6 +12,8 @@ export const DEFAULT_RANGE_DAYS = 30;
 export const DEFAULT_LIMIT = 50;
 // Spend in USD a Creative needs in the range to be a Winning Pattern candidate (spec Creative Attribute Intelligence).
 export const DEFAULT_MIN_SPEND = "100";
+// Spend in USD a Creative needs in the range to be compared by Creative Cost: below it a few installs set the CPI.
+export const DEFAULT_COST_MIN_SPEND = "20";
 export const MAX_LIMIT = 200;
 const VIETNAM_OFFSET_MS = 7 * 3_600_000;
 const DAY_MS = 86_400_000;
@@ -136,6 +138,15 @@ export const winningPatternQuerySchema = z
     min_spend: MONEY.default(DEFAULT_MIN_SPEND),
     platform: PLATFORM.optional(),
     cohort_age: COHORT_AGE.default(PRIMARY_COHORT_AGE),
+  })
+  .refine(withinRange, RANGE_ISSUE);
+
+export const creativeCostQuerySchema = z
+  .object({
+    from: DATE,
+    to: DATE,
+    platform: PLATFORM.optional(),
+    min_spend: MONEY.default(DEFAULT_COST_MIN_SPEND),
   })
   .refine(withinRange, RANGE_ISSUE);
 

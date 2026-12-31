@@ -7,6 +7,7 @@ import {
   analyticsCreativeDetailV1,
   analyticsCreativeListV1,
   analyticsCreativeSummaryV1,
+  analyticsCreativeCostV1,
   analyticsDailyReportV1,
   analyticsOverviewV1,
   analyticsWinningPatternV1,
@@ -38,6 +39,8 @@ export const AnalyticsAttributePerformance = analyticsAttributePerformanceV1.Ana
 export const AnalyticsWinningPatternQuery = analyticsWinningPatternV1.AnalyticsWinningPatternQuery;
 export const AnalyticsWinningPattern = analyticsWinningPatternV1.AnalyticsWinningPattern;
 export const RankingMetric = analyticsWinningPatternV1.RankingMetric;
+export const AnalyticsCreativeCostQuery = analyticsCreativeCostV1.AnalyticsCreativeCostQuery;
+export const AnalyticsCreativeCost = analyticsCreativeCostV1.AnalyticsCreativeCost;
 export const CreativeAttribute = commonV1.CreativeAttribute;
 export const AttributeValue = commonV1.AttributeValue;
 
@@ -73,6 +76,9 @@ export type AnalyticsWinningPatternQuery = analyticsWinningPatternV1.AnalyticsWi
 export type AnalyticsWinningPattern = analyticsWinningPatternV1.AnalyticsWinningPattern;
 export type InternalHookSpread = analyticsWinningPatternV1.HookSpread;
 export type RankingMetric = analyticsWinningPatternV1.RankingMetric;
+export type AnalyticsCreativeCostQuery = analyticsCreativeCostV1.AnalyticsCreativeCostQuery;
+export type AnalyticsCreativeCost = analyticsCreativeCostV1.AnalyticsCreativeCost;
+export type InternalCostCreative = analyticsCreativeCostV1.CostCreative;
 export type Gates = commonV1.Gates;
 export type CohortAge = commonV1.CohortAge;
 export type CreativeAttribute = commonV1.CreativeAttribute;

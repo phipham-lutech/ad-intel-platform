@@ -1,0 +1,276 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.adintel.internal/schemas/analytics-creative-cost.v1.schema.json",
+  "title": "AnalyticsCreativeCost",
+  "description": "Creative Cost of one App on one Ad Platform (ADR 0020): which kinds of Creative get cheaper platform-reported installs than the App as a whole. Installs and CPI are the Ad Platform's own numbers, never Adjust's, and say nothing about revenue. Descriptive, not a statistical test.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "platform_code",
+    "platforms",
+    "min_creatives",
+    "total",
+    "coverage",
+    "groups",
+    "creatives"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "platform_code": {
+      "anyOf": [
+        {
+          "$ref": "common.v1.schema.json#/$defs/PlatformCode",
+          "description": "The Ad Platform compared: the one of the query, else the one with the most Spend. null when the App has no Spend in the range."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "platforms": {
+      "type": "array",
+      "description": "Every Ad Platform with Spend of the App in the range, most Spend first.",
+      "minItems": 0,
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/CostPlatform"
+      }
+    },
+    "min_creatives": {
+      "$ref": "common.v1.schema.json#/$defs/Count",
+      "description": "Compared Creatives a group needs before it gets a verdict."
+    },
+    "total": {
+      "$ref": "#/$defs/CostTotal"
+    },
+    "coverage": {
+      "type": "array",
+      "description": "How many compared Creatives have a trusted value, one entry per Creative Attribute.",
+      "minItems": 0,
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/CostCoverage"
+      }
+    },
+    "groups": {
+      "type": "array",
+      "description": "One per Creative Attribute value among the compared Creatives, cheaper verdicts first. Empty when the App has no platform CPI to compare with.",
+      "minItems": 0,
+      "maxItems": 1000,
+      "items": {
+        "$ref": "#/$defs/CostGroup"
+      }
+    },
+    "creatives": {
+      "type": "array",
+      "description": "The compared Creatives with the lowest platform CPI, cheapest first.",
+      "minItems": 0,
+      "maxItems": 24,
+      "items": {
+        "$ref": "#/$defs/CostCreative"
+      }
+    }
+  },
+  "$defs": {
+    "AnalyticsCreativeCostQuery": {
+      "type": "object",
+      "description": "JSON body of POST /internal/analytics/creative-cost, sent by api after Permission and App Scope checks. 404 when app_id is not in app_ids.",
+      "additionalProperties": false,
+      "required": ["app_ids", "app_id", "platform_code", "range", "min_spend_usd"],
+      "properties": {
+        "app_ids": {
+          "type": "array",
+          "description": "App Scope resolved by api.",
+          "minItems": 0,
+          "maxItems": 1000,
+          "items": {
+            "$ref": "common.v1.schema.json#/$defs/Uuid"
+          }
+        },
+        "app_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "platform_code": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/PlatformCode",
+              "description": "Ad Platform to compare on; null picks the one with the most Spend, since each Ad Platform counts installs its own way."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "range": {
+          "$ref": "common.v1.schema.json#/$defs/DateRange"
+        },
+        "min_spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money",
+          "description": "Spend a Creative needs in the range to be compared."
+        }
+      }
+    },
+    "CostPlatform": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["platform_code", "spend_usd"],
+      "properties": {
+        "platform_code": {
+          "$ref": "common.v1.schema.json#/$defs/PlatformCode"
+        },
+        "spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money"
+        }
+      }
+    },
+    "CostTotal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["spend_usd", "installs", "cpi", "creatives", "compared"],
+      "properties": {
+        "spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money",
+          "description": "Spend of every Creative of the App on the Ad Platform, compared or not."
+        },
+        "installs": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+          "description": "Installs the Ad Platform reports for that Spend."
+        },
+        "cpi": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+          "description": "spend_usd / installs: the level every group and Creative is compared with."
+        },
+        "creatives": {
+          "$ref": "common.v1.schema.json#/$defs/Count",
+          "description": "Creatives with Delivery."
+        },
+        "compared": {
+          "$ref": "common.v1.schema.json#/$defs/Count",
+          "description": "Creatives with Spend at or above min_spend_usd."
+        }
+      }
+    },
+    "CostCoverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attribute", "labelled"],
+      "properties": {
+        "attribute": {
+          "$ref": "common.v1.schema.json#/$defs/CreativeAttribute"
+        },
+        "labelled": {
+          "$ref": "common.v1.schema.json#/$defs/Count"
+        }
+      }
+    },
+    "CostVerdict": {
+      "type": "string",
+      "description": "cheaper: CPI at most 0.9 of the App's and at least half of the Creatives below it. pricier: CPI at least 1.1 of the App's and at least half of the Creatives not below it, or Spend without a single install. too_few: under min_creatives. similar: the rest.",
+      "enum": ["cheaper", "similar", "pricier", "too_few"]
+    },
+    "CostGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "attribute",
+        "value",
+        "creatives",
+        "cheaper",
+        "spend_usd",
+        "installs",
+        "cpi",
+        "ratio",
+        "verdict",
+        "samples"
+      ],
+      "properties": {
+        "attribute": {
+          "$ref": "common.v1.schema.json#/$defs/CreativeAttribute"
+        },
+        "value": {
+          "$ref": "analytics-attribute-performance.v1.schema.json#/$defs/AttributeGroupValue"
+        },
+        "creatives": {
+          "$ref": "common.v1.schema.json#/$defs/Count",
+          "description": "Compared Creatives with the value."
+        },
+        "cheaper": {
+          "$ref": "common.v1.schema.json#/$defs/Count",
+          "description": "How many of them have a platform CPI below the App's."
+        },
+        "spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money"
+        },
+        "installs": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+          "description": "Installs the Ad Platform reports."
+        },
+        "cpi": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure",
+          "description": "Spend of the group over its installs."
+        },
+        "ratio": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/Decimal",
+              "description": "CPI of the group / CPI of the App."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "verdict": {
+          "$ref": "#/$defs/CostVerdict"
+        },
+        "samples": {
+          "type": "array",
+          "description": "The Creatives of the group with the lowest platform CPI.",
+          "minItems": 0,
+          "maxItems": 3,
+          "items": {
+            "$ref": "#/$defs/CostCreative"
+          }
+        }
+      }
+    },
+    "CostCreative": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["creative_id", "display_name", "thumbnail_url", "spend_usd", "installs", "cpi"],
+      "properties": {
+        "creative_id": {
+          "$ref": "common.v1.schema.json#/$defs/Uuid"
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "thumbnail_url": {
+          "anyOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/HttpUrl",
+              "description": "null when the Creative has no thumbnail whose URL still works."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "spend_usd": {
+          "$ref": "common.v1.schema.json#/$defs/Money"
+        },
+        "installs": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure"
+        },
+        "cpi": {
+          "$ref": "analytics-daily-report.v1.schema.json#/$defs/Measure"
+        }
+      }
+    }
+  }
+}

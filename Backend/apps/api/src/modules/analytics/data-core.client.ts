@@ -12,6 +12,8 @@ import {
   AnalyticsCohortCurveQuery,
   AnalyticsCountryReport,
   AnalyticsCountryReportQuery,
+  AnalyticsCreativeCost,
+  AnalyticsCreativeCostQuery,
   AnalyticsCreativeDetail,
   AnalyticsCreativeDetailQuery,
   AnalyticsCreativeList,
@@ -54,6 +56,8 @@ export interface DataCoreAnalytics {
   attributePerformance(query: AnalyticsAttributePerformanceQuery): Promise<AnalyticsAttributePerformance>;
   // null when app_id is not inside app_ids.
   winningPattern(query: AnalyticsWinningPatternQuery): Promise<AnalyticsWinningPattern | null>;
+  // null when app_id is not inside app_ids.
+  creativeCost(query: AnalyticsCreativeCostQuery): Promise<AnalyticsCreativeCost | null>;
 }
 
 type Fetch = typeof fetch;
@@ -84,6 +88,7 @@ const ENDPOINTS = {
     response: AnalyticsAttributePerformance,
   },
   winningPattern: { path: "winning-pattern", query: AnalyticsWinningPatternQuery, response: AnalyticsWinningPattern },
+  creativeCost: { path: "creative-cost", query: AnalyticsCreativeCostQuery, response: AnalyticsCreativeCost },
 } as const;
 
 type Outcome<R> = { kind: "ok"; value: R } | { kind: "not-found" };
@@ -138,6 +143,10 @@ export class HttpDataCoreAnalytics implements DataCoreAnalytics {
 
   winningPattern(query: AnalyticsWinningPatternQuery): Promise<AnalyticsWinningPattern | null> {
     return this.callOrNull(ENDPOINTS.winningPattern, query);
+  }
+
+  creativeCost(query: AnalyticsCreativeCostQuery): Promise<AnalyticsCreativeCost | null> {
+    return this.callOrNull(ENDPOINTS.creativeCost, query);
   }
 
   private async callOrNull<Q extends z.ZodType, R extends z.ZodType>(

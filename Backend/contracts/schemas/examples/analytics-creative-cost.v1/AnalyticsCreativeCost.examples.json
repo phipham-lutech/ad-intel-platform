@@ -1,0 +1,310 @@
+{
+  "valid": {
+    "compared": {
+      "schema_version": 1,
+      "platform_code": "meta",
+      "platforms": [
+        {
+          "platform_code": "meta",
+          "spend_usd": "5230"
+        },
+        {
+          "platform_code": "tiktok",
+          "spend_usd": "310.25"
+        }
+      ],
+      "min_creatives": 5,
+      "total": {
+        "spend_usd": "5230",
+        "installs": {
+          "value": "52300",
+          "pending": false
+        },
+        "cpi": {
+          "value": "0.1",
+          "pending": false
+        },
+        "creatives": 148,
+        "compared": 46
+      },
+      "coverage": [
+        {
+          "attribute": "hook_type",
+          "labelled": 31
+        },
+        {
+          "attribute": "aspect_ratio",
+          "labelled": 46
+        }
+      ],
+      "groups": [
+        {
+          "attribute": "hook_type",
+          "value": "asmr",
+          "creatives": 9,
+          "cheaper": 7,
+          "spend_usd": "1210",
+          "installs": {
+            "value": "17285",
+            "pending": false
+          },
+          "cpi": {
+            "value": "0.070003",
+            "pending": false
+          },
+          "ratio": "0.700029",
+          "verdict": "cheaper",
+          "samples": [
+            {
+              "creative_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c01",
+              "display_name": "Battery_Emoji_ASMR_9x16_v3",
+              "thumbnail_url": "https://scontent.example.com/t/a.jpg",
+              "spend_usd": "420.5",
+              "installs": {
+                "value": "7010",
+                "pending": false
+              },
+              "cpi": {
+                "value": "0.059986",
+                "pending": false
+              }
+            }
+          ]
+        },
+        {
+          "attribute": "aspect_ratio",
+          "value": "9x16",
+          "creatives": 40,
+          "cheaper": 19,
+          "spend_usd": "3900",
+          "installs": {
+            "value": "38235",
+            "pending": false
+          },
+          "cpi": {
+            "value": "0.102001",
+            "pending": false
+          },
+          "ratio": "1.020007",
+          "verdict": "similar",
+          "samples": [
+            {
+              "creative_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c01",
+              "display_name": "Battery_Emoji_ASMR_9x16_v3",
+              "thumbnail_url": "https://scontent.example.com/t/a.jpg",
+              "spend_usd": "420.5",
+              "installs": {
+                "value": "7010",
+                "pending": false
+              },
+              "cpi": {
+                "value": "0.059986",
+                "pending": false
+              }
+            },
+            {
+              "creative_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c02",
+              "display_name": "Battery_Emoji_Before_After_v1",
+              "thumbnail_url": null,
+              "spend_usd": "96",
+              "installs": {
+                "value": "1200",
+                "pending": false
+              },
+              "cpi": {
+                "value": "0.08",
+                "pending": false
+              }
+            }
+          ]
+        },
+        {
+          "attribute": "aspect_ratio",
+          "value": "1x1",
+          "creatives": 6,
+          "cheaper": 1,
+          "spend_usd": "830",
+          "installs": {
+            "value": "6385",
+            "pending": false
+          },
+          "cpi": {
+            "value": "0.129992",
+            "pending": false
+          },
+          "ratio": "1.299922",
+          "verdict": "pricier",
+          "samples": []
+        },
+        {
+          "attribute": "hook_type",
+          "value": "question",
+          "creatives": 2,
+          "cheaper": 0,
+          "spend_usd": "75",
+          "installs": {
+            "value": "0",
+            "pending": false
+          },
+          "cpi": {
+            "value": null,
+            "pending": false
+          },
+          "ratio": null,
+          "verdict": "too_few",
+          "samples": []
+        }
+      ],
+      "creatives": [
+        {
+          "creative_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c01",
+          "display_name": "Battery_Emoji_ASMR_9x16_v3",
+          "thumbnail_url": "https://scontent.example.com/t/a.jpg",
+          "spend_usd": "420.5",
+          "installs": {
+            "value": "7010",
+            "pending": false
+          },
+          "cpi": {
+            "value": "0.059986",
+            "pending": false
+          }
+        },
+        {
+          "creative_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c02",
+          "display_name": "Battery_Emoji_Before_After_v1",
+          "thumbnail_url": null,
+          "spend_usd": "96",
+          "installs": {
+            "value": "1200",
+            "pending": false
+          },
+          "cpi": {
+            "value": "0.08",
+            "pending": false
+          }
+        }
+      ]
+    },
+    "no_spend": {
+      "schema_version": 1,
+      "platform_code": null,
+      "platforms": [],
+      "min_creatives": 5,
+      "total": {
+        "spend_usd": "0",
+        "installs": {
+          "value": null,
+          "pending": true
+        },
+        "cpi": {
+          "value": null,
+          "pending": true
+        },
+        "creatives": 0,
+        "compared": 0
+      },
+      "coverage": [
+        {
+          "attribute": "hook_type",
+          "labelled": 0
+        },
+        {
+          "attribute": "aspect_ratio",
+          "labelled": 0
+        }
+      ],
+      "groups": [],
+      "creatives": []
+    }
+  },
+  "invalid": {
+    "verdict_unknown": {
+      "base": "compared",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/groups/0/verdict",
+          "value": "winner"
+        }
+      ]
+    },
+    "cpi_as_number": {
+      "base": "compared",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/total/cpi",
+          "value": 0.1
+        }
+      ]
+    },
+    "too_many_samples": {
+      "base": "compared",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/groups/0/samples",
+          "value": [
+            {
+              "creative_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c01",
+              "display_name": "Battery_Emoji_ASMR_9x16_v3",
+              "thumbnail_url": "https://scontent.example.com/t/a.jpg",
+              "spend_usd": "420.5",
+              "installs": {
+                "value": "7010",
+                "pending": false
+              },
+              "cpi": {
+                "value": "0.059986",
+                "pending": false
+              }
+            },
+            {
+              "creative_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c01",
+              "display_name": "Battery_Emoji_ASMR_9x16_v3",
+              "thumbnail_url": "https://scontent.example.com/t/a.jpg",
+              "spend_usd": "420.5",
+              "installs": {
+                "value": "7010",
+                "pending": false
+              },
+              "cpi": {
+                "value": "0.059986",
+                "pending": false
+              }
+            },
+            {
+              "creative_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c01",
+              "display_name": "Battery_Emoji_ASMR_9x16_v3",
+              "thumbnail_url": "https://scontent.example.com/t/a.jpg",
+              "spend_usd": "420.5",
+              "installs": {
+                "value": "7010",
+                "pending": false
+              },
+              "cpi": {
+                "value": "0.059986",
+                "pending": false
+              }
+            },
+            {
+              "creative_id": "0b8f6c1e-3d2a-4f5b-9c7d-1e2f3a4b5c01",
+              "display_name": "Battery_Emoji_ASMR_9x16_v3",
+              "thumbnail_url": "https://scontent.example.com/t/a.jpg",
+              "spend_usd": "420.5",
+              "installs": {
+                "value": "7010",
+                "pending": false
+              },
+              "cpi": {
+                "value": "0.059986",
+                "pending": false
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -281,6 +281,61 @@
   },
   {
     "method": "get",
+    "path": "/apps/{id}/creative-cost",
+    "status": 200,
+    "body": {
+      "app_id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+      "platform": "meta",
+      "platforms": [{ "platform": "meta", "spend_usd": "5230" }],
+      "from": "2026-12-18",
+      "to": "2026-12-31",
+      "min_spend": "20",
+      "min_creatives": 5,
+      "total": {
+        "spend_usd": "5230",
+        "platform_installs": { "value": "1.2345", "pending": false },
+        "platform_cpi": { "value": "1.2345", "pending": false },
+        "creatives": 148,
+        "compared": 46
+      },
+      "coverage": [{ "attribute": "hook_type", "labelled": 31 }],
+      "groups": [
+        {
+          "attribute": "hook_type",
+          "value": "asmr",
+          "creatives": 9,
+          "cheaper": 7,
+          "spend_usd": "1210",
+          "platform_installs": { "value": "1.2345", "pending": false },
+          "platform_cpi": { "value": "1.2345", "pending": false },
+          "ratio": "0.700029",
+          "verdict": "cheaper",
+          "samples": [
+            {
+              "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+              "display_name": "Battery_Emoji_ASMR_9x16_v3",
+              "thumbnail_url": "https://cdn.example.com/thumbs/battery.jpg",
+              "spend_usd": "420.5",
+              "platform_installs": { "value": "1.2345", "pending": false },
+              "platform_cpi": { "value": "1.2345", "pending": false }
+            }
+          ]
+        }
+      ],
+      "creatives": [
+        {
+          "id": "3f2c8a8e-5b1d-4c2a-9a57-0d6f4f1b7c21",
+          "display_name": "Battery_Emoji_ASMR_9x16_v3",
+          "thumbnail_url": "https://cdn.example.com/thumbs/battery.jpg",
+          "spend_usd": "420.5",
+          "platform_installs": { "value": "1.2345", "pending": false },
+          "platform_cpi": { "value": "1.2345", "pending": false }
+        }
+      ]
+    }
+  },
+  {
+    "method": "get",
     "path": "/apps/{id}/revenue-settings",
     "status": 200,
     "body": {
