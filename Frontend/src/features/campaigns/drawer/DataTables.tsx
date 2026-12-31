@@ -6,6 +6,7 @@ import { useCountryName } from "./countryName";
 import { rankCountries } from "./countryRank";
 import { metricColumn, useFigureGroups } from "./figureColumns";
 import { integer, perMille, shortDate } from "./figures";
+import { usePlatformInstallsText } from "./platformInstalls";
 import { FigureTable } from "./SortableFigureTable";
 
 import type { CountryReport, DailyReport, DailyRow } from "../api";
@@ -55,8 +56,9 @@ export function DailyTable({ report }: { report: DailyReport }) {
   );
 }
 
-export function CountryTable({ report }: { report: CountryReport }) {
+export function CountryTable({ report, platform }: { report: CountryReport; platform: string | undefined }) {
   const { t } = useTranslation("campaigns");
+  const platformInstalls = usePlatformInstallsText(platform);
   const nameOf = useCountryName();
   const groups = useFigureGroups<CountryReport["rows"][number]>({
     spend: (row) => row.spend,
@@ -64,12 +66,13 @@ export function CountryTable({ report }: { report: CountryReport }) {
       {
         ...metricColumn<CountryReport["rows"][number]>({
           id: "platform-installs",
-          header: t("drawer.table.platformInstalls"),
+          header: platformInstalls.header,
           pick: (row) => row.platform_installs,
           format: integer,
           priority: 8,
+          reason: platformInstalls.reason,
         }),
-        tip: t("drawer.delivery.platformInstallsTip"),
+        tip: platformInstalls.tip,
       },
     ],
   });

@@ -244,8 +244,11 @@
       "ipm": "IPM",
       "ctr": "CTR",
       "cpm": "CPM",
-      "platformInstalls": "Installs (Meta)",
-      "platformInstallsTip": "Số Meta báo (click-through và view-through), chỉ để đối chiếu với Adjust",
+      "anyPlatform": "Ad Platform",
+      "platformInstalls": "Installs ({{platform}})",
+      "platformInstallsTip": "Số {{platform}} báo, chỉ để đối chiếu với Adjust",
+      "platformInstallsTip_meta": "Số {{platform}} báo (click-through và view-through), chỉ để đối chiếu với Adjust",
+      "pendingPlatformInstalls": "Chưa có số {{platform}} báo",
       "pendingInstalls": "Installs còn Pending"
     },
     "chart": {
@@ -321,7 +324,7 @@
       "installs": "Installs",
       "cpi": "CPI",
       "ipm": "IPM",
-      "platformInstalls": "Meta báo",
+      "platformInstalls": "{{platform}} báo",
       "ads": "Ads",
       "iap": "IAP",
       "sub": "Sub",

@@ -124,7 +124,7 @@ export function DetailTab({ campaign, daily, countries }: DetailTabProps) {
   return (
     <div className="flex flex-col gap-7">
       <DailyBlock daily={daily} />
-      <CountryTablePanel id={COUNTRY_TABLE_ID} query={countries} />
+      <CountryTablePanel id={COUNTRY_TABLE_ID} query={countries} platform={campaign.data?.platform} />
       {panels}
     </div>
   );
