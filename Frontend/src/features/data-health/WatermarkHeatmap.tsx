@@ -63,7 +63,14 @@ function RowNote({ row }: { row: HeatmapRow }) {
   const platform = tc(`filters.${row.account.platform}`, { defaultValue: row.account.platform });
   if (row.blockedBy !== null) {
     return (
-      <p className="mt-1 mb-0.5 text-caption text-destructive">{t(`heatmap.blocked.${row.blockedBy}`, { platform })}</p>
+      <p
+        className={cn(
+          "mt-1 mb-0.5 text-caption",
+          row.blockedBy === "inactive" ? "text-foreground-muted" : "text-destructive",
+        )}
+      >
+        {t(`heatmap.blocked.${row.blockedBy}`, { platform })}
+      </p>
     );
   }
   if (row.retryTime === null) return null;
@@ -81,7 +88,8 @@ interface HeatmapCellProps {
   selection: HourSelection;
 }
 
-// An hour that can be synced again is a toggle; an ok hour, or one of a blocked Ad Account, is only a colour.
+// An hour that can be synced again is a toggle; an ok hour, or one of an Ad Account that is not pulled, is only a
+// colour.
 function HeatmapCell({ slot, status, account, selection }: HeatmapCellProps) {
   const { t } = useTranslation("data-health");
   const key = hourKey(account.id, slot.date, slot.hour);
@@ -270,6 +278,11 @@ export function WatermarkHeatmap({ heatmap, status, onRetry, waitsOf, open, onOp
     >
       <Legend />
       {body}
+      {status === "ready" && heatmap !== null && heatmap.inactiveWithOlderGaps > 0 ? (
+        <p className="mt-3 text-caption text-foreground-muted">
+          {t("heatmap.inactiveHidden", { count: heatmap.inactiveWithOlderGaps })}
+        </p>
+      ) : null}
       {status === "ready" && heatmap !== null && heatmap.structureWaiting > 0 ? (
         <p className="mt-3 text-caption text-foreground-muted">
           {t("heatmap.structureWaiting", { count: heatmap.structureWaiting })}

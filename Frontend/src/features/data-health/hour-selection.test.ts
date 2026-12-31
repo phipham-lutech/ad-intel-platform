@@ -30,7 +30,10 @@ describe("hours picked on the heatmap", () => {
   });
 
   it("offers nothing for an Ad Account that is not pulled", () => {
-    const rows = [row("a", ["gap_retrying", "pending", "pending"], "credential_error")];
+    const rows = [
+      row("a", ["gap_retrying", "pending", "pending"], "credential_error"),
+      row("b", ["ok", "ok", "gap_retrying"], "inactive"),
+    ];
     expect(pickableHours({ slots, rows }).size).toBe(0);
   });
 });

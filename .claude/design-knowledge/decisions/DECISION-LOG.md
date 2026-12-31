@@ -33,5 +33,6 @@ Record decisions that should remain consistent across future screens.
 | 2026-12-29 | Tables | Dòng 48px. Cột `grow` có thể khai `growMinWidth` để giữ tên dài hơn 180px khi bảng đủ rộng, tối đa 30% bề rộng bảng. Bổ sung cho dòng Tables 2026-12-17 | Tên Creative bị cắt còn khoảng 10 ký tự | Product-wide | Accepted |
 | 2026-12-29 | Login | Mảng xanh phẳng với dãy khối dựng thành biểu đồ, form trên nền trắng. Dùng chung cho cài 2FA. Thay dòng Login 2026-12-14 | Minh hoạ cũ không khớp hệ nhìn mới | `/login`, cài 2FA | Accepted |
 | 2026-12-29 | Settings | Menu dọc chia nhóm thay cho 12 tab ngang; mục không có quyền thì không hiện. Dưới 1024px menu thành select | 12 tab một hàng không quét được | Cài đặt | Accepted |
+| 2026-12-31 | Data Health | Ad Account `inactive` còn Gap là trạng thái riêng, chấm xám "Ngừng kéo: account ngừng hoạt động", độ trễ "—", không tính vào "Đúng hạn"; dưới heatmap có dòng ghi số account bị ẩn | Bảng ghi "Rất trễ" trong khi heatmap không có gì, người dùng tưởng số sai | Data Health | Accepted |
 
 When a decision changes, add a new entry rather than silently rewriting history.

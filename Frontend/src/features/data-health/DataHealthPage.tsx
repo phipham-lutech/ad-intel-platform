@@ -130,7 +130,8 @@ export function DataHealthPage() {
   const freshnessRows = useMemo(() => {
     if (!heatmap || !accountList || !freshnessList) return null;
     const gapHours = new Map(heatmap.rows.map((row) => [row.account.id, row.gapHours]));
-    return buildFreshnessRows(awaitedFreshness(freshnessList, accountList, gapHours), updatedAt, gapHours);
+    const awaited = awaitedFreshness(freshnessList, accountList, gapHours);
+    return buildFreshnessRows(awaited, updatedAt, gapHours, accountList);
   }, [heatmap, accountList, freshnessList, updatedAt]);
 
   const listsStatus = statusOf(gaps, holds, alerts);
