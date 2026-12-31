@@ -129,7 +129,10 @@ export class MemoryLlmKeyRepository implements LlmKeyRepository {
       ...row,
       status,
       cooldownUntil: off || outcome.status === null ? row.cooldownUntil : null,
-      lastErrorCode: outcome.errorCode,
+      lastErrorCode:
+        outcome.status === null && row.status === "error"
+          ? (row.lastErrorCode ?? outcome.errorCode)
+          : outcome.errorCode,
       lastTestedAt: outcome.now,
       updatedAt: outcome.now,
     };

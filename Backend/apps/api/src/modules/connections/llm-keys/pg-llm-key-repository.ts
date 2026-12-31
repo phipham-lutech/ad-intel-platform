@@ -75,13 +75,15 @@ UPDATE llm_keys SET secret_enc = $2, key_last4 = $3, status = 'active', cooldown
  WHERE id = $1
 RETURNING id`;
 
+// A test without a verdict ($2 is null) leaves a key in error with the reason it was refused.
 const RECORD_TEST = `
 UPDATE llm_keys SET
        status = CASE WHEN status = 'inactive' THEN 'inactive' ELSE COALESCE($2::text, status) END,
        cooldown_until = CASE WHEN status = 'inactive' THEN cooldown_until
                              WHEN $2::text IS NULL THEN cooldown_until
                              ELSE NULL END,
-       last_error_code = $3::text,
+       last_error_code = CASE WHEN $2::text IS NULL AND status = 'error' THEN COALESCE(last_error_code, $3::text)
+                              ELSE $3::text END,
        last_tested_at = $4::timestamptz,
        updated_at = $4::timestamptz
  WHERE id = $1

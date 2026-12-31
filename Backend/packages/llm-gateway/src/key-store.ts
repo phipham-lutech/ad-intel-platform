@@ -117,7 +117,9 @@ RETURNING id`;
 const FINISH_ATTEMPT_SQL = `
 UPDATE llm_key_attempts SET outcome = $2, tokens = $3, latency_ms = $4, run_id = $5 WHERE id = $1`;
 
-// Không ghi đè khoá admin đã tắt. Chỉ đổi status khi có giá trị; cooldown chỉ có khi cooling (khớp CHECK của bảng).
+// Không ghi đè khoá admin đã tắt. Khoá đã `error` chỉ nhận lỗi `error` khác: một lượt gọi chạy từ trước rồi mới timeout
+// hoặc 429 không được xoá lý do khoá bị từ chối, cũng không được đưa khoá về `cooling`. Chỉ đổi status khi có
+// giá trị; cooldown chỉ có khi cooling (khớp CHECK của bảng).
 const APPLY_FAILURE_SQL = `
 UPDATE llm_keys SET
        status = COALESCE($2::text, status),
@@ -126,7 +128,7 @@ UPDATE llm_keys SET
                              ELSE NULL END,
        last_error_code = COALESCE($4::text, last_error_code),
        updated_at = now()
- WHERE id = $1 AND status <> 'inactive'`;
+ WHERE id = $1 AND status <> 'inactive' AND (status <> 'error' OR $2::text = 'error')`;
 
 const MARK_OK_SQL = `
 UPDATE llm_keys SET status = 'active', cooldown_until = NULL, last_error_code = NULL, updated_at = now()
