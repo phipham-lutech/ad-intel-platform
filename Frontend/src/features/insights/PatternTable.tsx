@@ -100,7 +100,7 @@ export function PatternTable({ pattern, selected, onSelect }: PatternTableProps)
           const entry = typicalEntry(row);
           if (entry === undefined) return "";
           return entry.roas.pending || entry.roas.value === null ? (
-            <PendingValue value={null} reason={t("performance.roasPending")} />
+            <PendingValue value={null} reason={t("performance.pending.cohort")} />
           ) : (
             formatPercent(entry.roas.value, 0)
           );

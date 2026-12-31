@@ -33,16 +33,25 @@ Thêm thanh tab dưới PageHeader, giữ trong URL (`?tab=`): **Attribute Perfo
 
 ### 2.1 Attribute Performance (Team UA)
 
-- Hàng điều khiển: chọn Attribute bằng segmented control 11 mục (cuộn ngang trên mobile); bên phải là tóm tắt phạm vi:
-  "{n} Creative · Spend {x} · ROAS {y} (phủ {z}% Spend)".
-- Bảng (DataTable `layout="even"`), một dòng mỗi giá trị, có dòng "Chưa xác định" luôn ở cuối:
-  Giá trị (`grow`) | Creative | Spend + thanh tỷ trọng mảnh | ROAS (dòng phụ coverage) | CPI | IPM | CTR | Hook Rate (chỉ
-  khi lọc đúng 1 Ad Platform, nếu không ẩn cột). Sắp mặc định Spend giảm dần; cho sắp theo mọi cột số.
-- ROAS của dòng so với ROAS toàn phạm vi: chấm màu nhỏ trước số (cao hơn ≥ 10% success, thấp hơn ≥ 10% destructive).
+Thiết kế lại 2026-12-30: người xem phải biết mỗi con số lấy từ đâu và phần nào còn thiếu trước khi đọc bảng.
+
+- Câu hỏi của tab, ngay dưới tiêu đề: "Creative có cùng một đặc điểm thì tiêu bao nhiêu và thu về bao nhiêu?".
+- Dải nguồn số trên nền `wash`, 3 mục, mỗi mục có InfoTip và một dòng ghi chú đổi theo trạng thái:
+  Spend từ Ad Platform | Đã xác định {Attribute} (% Spend) | Đã có Cohort từ Adjust (% Spend).
+- Chọn Attribute: danh sách dọc 11 mục kèm % Spend đã xác định; khi vùng nội dung hẹp hơn `@4xl` thì thành select.
+  Cạnh tên Attribute đang chọn có một câu nói nó là gì.
+- Attribute mở đầu: Hook type; nếu Hook type chưa có giá trị nào thì Attribute được xác định nhiều nhất.
+- Bảng (DataTable `layout="even"`): dòng đầu "Mức chung" là mốc so sánh, không bấm được; sau đó mỗi giá trị một dòng;
+  "Chưa xác định" luôn ở cuối.
+  Giá trị (`grow`) | Creative | Spend + thanh tỷ trọng mảnh | ROAS kèm mốc Cohort, ví dụ "ROAS D7" (dòng phụ coverage) |
+  CPI | IPM | CTR | Hook Rate (chỉ khi lọc đúng 1 Ad Platform, nếu không ẩn cột). Tooltip của tiêu đề cột nói nguồn và
+  cách tính. Sắp mặc định Spend giảm dần; cho sắp theo mọi cột số.
+- ROAS của dòng so với "Mức chung": chấm màu nhỏ trước số (cao hơn ≥ 10% success, thấp hơn ≥ 10% destructive).
 - Bấm một dòng → trang Creatives lọc sẵn `attribute=value` (bộ lọc Attribute đã có).
 - Hook Timing hiện theo khoảng 0–1s, 1–2s, 2–3s, 3–5s, ≥ 5s, theo thứ tự thời gian thay vì theo Spend.
-- Trạng thái: loading (skeleton 6 dòng), rỗng ("Chưa có Creative có Spend trong phạm vi này"), lỗi có Thử lại, nhóm
-  "Chưa xác định" chiếm > 50% Spend → banner info "Phần lớn Spend chưa có giá trị tin cậy cho {Attribute}".
+- Trạng thái: loading (skeleton 6 dòng), rỗng ("Chưa có Creative có Spend trong phạm vi này"), lỗi có Thử lại. Attribute
+  chưa có giá trị nào → thay bảng bằng lời giải thích, nút sang Attribute được xác định nhiều nhất và nút mở danh sách
+  Creative. Số còn thiếu hiện "—", tooltip nói đang chờ nguồn nào.
 
 ### 2.2 Winning Pattern (Team Mobile)
 
