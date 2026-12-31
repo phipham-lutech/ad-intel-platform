@@ -12,6 +12,7 @@ import { SelectField } from "../../../components/SelectField";
 import { useToast } from "../../../components/Toast";
 import { useDebounced } from "../access/useDebounced";
 
+import { AdAccountsSummary } from "./AdAccountsSummary";
 import { useAdAccounts, useTrackAdAccount, useTrackAllAdAccounts } from "./api";
 import { formatDateTime, StatusPill, Switch, tableStatus } from "./form-kit";
 
@@ -181,6 +182,7 @@ export function AdAccountsPanel({ canManage }: { canManage: boolean }) {
         </span>
       }
     >
+      <AdAccountsSummary />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <label className="relative block min-w-0 max-lg:flex-1 lg:w-80">
           <span className="sr-only">{t("adAccounts.search")}</span>

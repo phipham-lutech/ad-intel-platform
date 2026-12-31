@@ -403,6 +403,19 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
         );
       return HttpResponse.json({ items, next_cursor: null, total: items.length });
     }),
+    http.get(`${ROOT}/ad-accounts/summary`, async ({ request }) => {
+      const forced = await controls(request);
+      if (forced) return forced;
+      const withStatus = (status: Schemas["AdAccount"]["platform_status"]) =>
+        adAccounts.filter((row) => row.platform_status === status).length;
+      return HttpResponse.json({
+        total: adAccounts.length,
+        active: withStatus("active"),
+        inactive: withStatus("inactive"),
+        unknown: withStatus("unknown"),
+        tracked: adAccounts.filter((row) => row.is_tracked).length,
+      } satisfies Schemas["AdAccountSummary"]);
+    }),
     http.post(`${ROOT}/ad-accounts/tracking`, async ({ request }) => {
       const body = (await request.json()) as Schemas["AdAccountBulkTrack"];
       let updated = 0;

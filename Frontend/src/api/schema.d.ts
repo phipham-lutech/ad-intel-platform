@@ -35,6 +35,23 @@ export interface paths {
     patch: operations["updateAdAccount"];
     trace?: never;
   };
+  "/ad-accounts/summary": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    // How many Ad Accounts exist, by platform status and tracking state
+    get: operations["getAdAccountSummary"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/ad-accounts/tracking": {
     parameters: {
       query?: never;
@@ -1405,6 +1422,23 @@ export interface components {
       // @description Accounts matching the filter, across all pages
       // @example 42
       total: number;
+    };
+    AdAccountSummary: {
+      // @description The platform reports the account active
+      // @example 45
+      active: number;
+      // @description The platform reports the account inactive
+      // @example 12
+      inactive: number;
+      // @description Every Ad Account; list filters do not apply
+      // @example 60
+      total: number;
+      // @description Accounts with is_tracked true, whatever their platform status
+      // @example 38
+      tracked: number;
+      // @description No status read from the platform yet
+      // @example 3
+      unknown: number;
     };
     AdAccountUpdate: {
       // @example true
@@ -3929,6 +3963,48 @@ export interface operations {
           //       "status_checked_at": null
           //     }
           "application/json": components["schemas"]["AdAccount"];
+        };
+      };
+      // @description Error: { code, params }
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "code": "VALIDATION_FAILED",
+          //       "params": {
+          //         "field": "email"
+          //       }
+          //     }
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getAdAccountSummary: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      // @description Success
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          // @example {
+          //       "total": 60,
+          //       "active": 45,
+          //       "inactive": 12,
+          //       "unknown": 3,
+          //       "tracked": 38
+          //     }
+          "application/json": components["schemas"]["AdAccountSummary"];
         };
       };
       // @description Error: { code, params }

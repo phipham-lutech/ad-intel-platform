@@ -80,6 +80,38 @@ paths:
       summary: Ad Accounts discovered by credentials
       tags:
         - catalog
+  /ad-accounts/summary:
+    get:
+      operationId: getAdAccountSummary
+      parameters: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdAccountSummary"
+              example:
+                total: 60
+                active: 45
+                inactive: 12
+                unknown: 3
+                tracked: 38
+        default:
+          description: "Error: { code, params }"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: VALIDATION_FAILED
+                params:
+                  field: email
+      security:
+        - session: []
+      summary: How many Ad Accounts exist, by platform status and tracking state
+      tags:
+        - catalog
   /ad-accounts/tracking:
     post:
       operationId: trackAdAccounts
@@ -6556,6 +6588,40 @@ components:
         - items
         - next_cursor
         - total
+    AdAccountSummary:
+      type: object
+      properties:
+        total:
+          type: number
+          minimum: 0
+          example: 60
+          description: Every Ad Account; list filters do not apply
+        active:
+          type: number
+          minimum: 0
+          example: 45
+          description: The platform reports the account active
+        inactive:
+          type: number
+          minimum: 0
+          example: 12
+          description: The platform reports the account inactive
+        unknown:
+          type: number
+          minimum: 0
+          example: 3
+          description: No status read from the platform yet
+        tracked:
+          type: number
+          minimum: 0
+          example: 38
+          description: Accounts with is_tracked true, whatever their platform status
+      required:
+        - total
+        - active
+        - inactive
+        - unknown
+        - tracked
     AdAccountUpdate:
       type: object
       properties:

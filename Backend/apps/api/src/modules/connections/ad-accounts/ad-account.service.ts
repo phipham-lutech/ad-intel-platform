@@ -6,7 +6,7 @@ import { connectionErrors } from "../connections.errors";
 import { adAccountBulkTrackSchema, adAccountListSchema, adAccountUpdateSchema, parseId } from "../connections.schemas";
 import { decodeOffset, encodeOffset } from "../offset-cursor";
 
-import type { AdAccountRecord, AdAccountRepository } from "./ad-account.repository";
+import type { AdAccountRecord, AdAccountRepository, AdAccountSummary } from "./ad-account.repository";
 
 export interface AdAccountView {
   id: string;
@@ -28,6 +28,8 @@ export interface AdAccountPageView {
   next_cursor: string | null;
   total: number;
 }
+
+export type AdAccountSummaryView = AdAccountSummary;
 
 export function toAdAccountView(record: AdAccountRecord): AdAccountView {
   return {
@@ -64,6 +66,10 @@ export class AdAccountService {
       next_cursor: rows.length > query.limit ? encodeOffset(offset + query.limit) : null,
       total,
     };
+  }
+
+  summary(): Promise<AdAccountSummaryView> {
+    return this.accounts.summary();
   }
 
   async setTrackedMany(body: unknown): Promise<{ updated: number }> {

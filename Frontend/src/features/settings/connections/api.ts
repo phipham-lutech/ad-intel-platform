@@ -112,6 +112,13 @@ export const useAdAccounts = (
       ),
   });
 
+// Under AD_ACCOUNTS_KEY so tracking an account or changing a credential refreshes the counts with the list.
+export const useAdAccountSummary = (): UseQueryResult<Schemas["AdAccountSummary"], ApiError> =>
+  useQuery<Schemas["AdAccountSummary"], ApiError>({
+    queryKey: [...AD_ACCOUNTS_KEY, "summary"],
+    queryFn: async () => unwrap(await getApi().GET("/ad-accounts/summary")),
+  });
+
 export const useTrackAdAccount = (): UseMutationResult<
   Schemas["AdAccount"],
   ApiError,

@@ -160,6 +160,22 @@ describe("ad accounts", () => {
     });
   });
 
+  it("sums up every account by platform status and tracking state, whatever the list shows", async () => {
+    const [one, two, three] = [...t.store.accounts.values()];
+    if (one === undefined || two === undefined || three === undefined) throw new Error("accounts not seeded");
+    t.store.accounts.set(one.id, { ...one, platformStatus: "active", isTracked: true });
+    t.store.accounts.set(two.id, { ...two, platformStatus: "inactive", isTracked: true });
+    t.store.accounts.set(three.id, { ...three, platformStatus: "active" });
+    const viewer = await t.addUser("viewer", { roleCode: "viewer", grants: ["connections.view"] });
+    const stranger = await t.addUser("stranger", { roleCode: "viewer" });
+
+    const summary = await t.request("GET", "/ad-accounts/summary", { headers: viewer });
+    const refused = await t.request("GET", "/ad-accounts/summary", { headers: stranger });
+
+    expect(summary).toEqual({ status: 200, body: { total: 4, active: 2, inactive: 1, unknown: 1, tracked: 2 } });
+    expect(refused.status).toBe(403);
+  });
+
   it("refuses a bulk change from a reader", async () => {
     const viewer = await t.addUser("viewer", { roleCode: "viewer", grants: ["connections.view"] });
 

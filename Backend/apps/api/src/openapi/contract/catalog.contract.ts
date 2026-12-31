@@ -225,6 +225,28 @@ export class AdAccountPage extends cursorPage(AdAccount, "AdAccountPageBase") {
   total!: number;
 }
 
+export class AdAccountSummary {
+  @ApiProperty({ type: Number, minimum: 0, example: 60, description: "Every Ad Account; list filters do not apply" })
+  total!: number;
+
+  @ApiProperty({ type: Number, minimum: 0, example: 45, description: "The platform reports the account active" })
+  active!: number;
+
+  @ApiProperty({ type: Number, minimum: 0, example: 12, description: "The platform reports the account inactive" })
+  inactive!: number;
+
+  @ApiProperty({ type: Number, minimum: 0, example: 3, description: "No status read from the platform yet" })
+  unknown!: number;
+
+  @ApiProperty({
+    type: Number,
+    minimum: 0,
+    example: 38,
+    description: "Accounts with is_tracked true, whatever their platform status",
+  })
+  tracked!: number;
+}
+
 export class AdAccountListQuery extends CursorQuery {
   @ApiPropertyOptional({ type: String, example: "meta" })
   platform?: string;

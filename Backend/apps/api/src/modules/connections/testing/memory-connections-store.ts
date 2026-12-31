@@ -6,6 +6,7 @@ import type {
   AdAccountListQuery,
   AdAccountRecord,
   AdAccountRepository,
+  AdAccountSummary,
 } from "../ad-accounts/ad-account.repository";
 import type { CredentialRecord, CredentialRepository, CredentialWrite } from "../credentials/credential.repository";
 import type { MappingChangeNotice, MappingEventPublisher } from "../mappings/mapping-event.publisher";
@@ -95,6 +96,7 @@ export class MemoryConnectionsStore {
   readonly adAccountRepository: AdAccountRepository = {
     list: (query) => this.listAccounts(query),
     count: (filter) => this.countAccounts(filter),
+    summary: () => Promise.resolve(this.summarizeAccounts()),
     setTrackedMany: (filter, isTracked) => this.setTrackedMany(filter, isTracked),
     setTracked: (id, isTracked) => this.setTracked(id, isTracked),
   };
@@ -167,6 +169,19 @@ export class MemoryConnectionsStore {
 
   private countAccounts(filter: AdAccountFilter): Promise<number> {
     return Promise.resolve(this.matchingAccounts(filter).length);
+  }
+
+  private summarizeAccounts(): AdAccountSummary {
+    const rows = [...this.accounts.values()];
+    const withStatus = (status: AdAccountRecord["platformStatus"]): number =>
+      rows.filter((row) => row.platformStatus === status).length;
+    return {
+      total: rows.length,
+      active: withStatus("active"),
+      inactive: withStatus("inactive"),
+      unknown: withStatus("unknown"),
+      tracked: rows.filter((row) => row.isTracked).length,
+    };
   }
 
   private setTrackedMany(filter: AdAccountFilter, isTracked: boolean): Promise<number> {

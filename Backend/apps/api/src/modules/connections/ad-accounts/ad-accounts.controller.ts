@@ -7,12 +7,13 @@ import {
   AdAccountBulkTrack,
   AdAccountBulkTrackResult,
   AdAccountPage,
+  AdAccountSummary,
   AdAccountUpdate,
 } from "../../../openapi/contract/catalog.contract";
 import { ContractTag, Endpoint } from "../../../openapi/contract/endpoint";
 import { RequirePermission } from "../../iam/rbac/access.decorators";
 
-import type { AdAccountPageView, AdAccountView } from "./ad-account.service";
+import type { AdAccountPageView, AdAccountSummaryView, AdAccountView } from "./ad-account.service";
 
 @ContractTag("catalog")
 @Controller()
@@ -27,6 +28,16 @@ export class AdAccountsController {
   })
   list(@Query() query: AdAccountListQuery): Promise<AdAccountPageView> {
     return this.accounts.list(query);
+  }
+
+  @RequirePermission("connections.view")
+  @Endpoint.get("ad-accounts/summary", {
+    operationId: "getAdAccountSummary",
+    summary: "How many Ad Accounts exist, by platform status and tracking state",
+    response: AdAccountSummary,
+  })
+  summary(): Promise<AdAccountSummaryView> {
+    return this.accounts.summary();
   }
 
   @RequirePermission("connections.manage")
