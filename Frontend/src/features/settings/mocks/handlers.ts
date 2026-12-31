@@ -367,8 +367,8 @@ export const createSettingsMock = (now: () => Date = () => new Date()): Settings
         updated_at: stamp,
         ...(broken
           ? { status: "error" as const, last_error_code: "invalid_key" as const }
-          : current.status === "error"
-            ? { status: "active" as const, last_error_code: null }
+          : current.status === "error" || current.status === "cooling"
+            ? { status: "active" as const, cooldown_until: null, last_error_code: null }
             : {}),
       };
       llmKeys[index] = next;

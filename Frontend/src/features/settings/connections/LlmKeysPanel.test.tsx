@@ -119,6 +119,19 @@ describe("settings AI key pool", () => {
     expect(await screen.findByText("Kiểm tra không đạt: Nhà cung cấp từ chối key")).toBeInTheDocument();
   });
 
+  it("does not call a working key fine when the check could not reach the provider", async () => {
+    const user = userEvent.setup();
+    harness.server.use(
+      http.post("*/api/v1/llm-keys/:id/test", ({ params }) =>
+        HttpResponse.json({ id: params["id"], status: "active", last_error_code: "transient" }),
+      ),
+    );
+    await mountSettings("/settings/connections");
+    await user.click(await screen.findByRole("button", { name: "Kiểm tra Gemini chính" }));
+    expect(await screen.findByText("Kiểm tra không đạt: Lỗi mạng tạm thời")).toBeInTheDocument();
+    expect(screen.queryByText("Key hoạt động bình thường")).not.toBeInTheDocument();
+  });
+
   it("replaces the secret of a broken key and brings it back to active", async () => {
     const user = userEvent.setup();
     await mountSettings("/settings/connections");
