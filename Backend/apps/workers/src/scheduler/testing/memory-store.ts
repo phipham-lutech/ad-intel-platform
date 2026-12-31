@@ -1,5 +1,7 @@
 import type {
+  AccountListing,
   AccountState,
+  AccountStatusChanges,
   BackfillDay,
   BackfillKind,
   BackfillPlan,
@@ -27,6 +29,7 @@ interface MemoryAccount {
   credentialId: string | null;
   lastSeenSpendAt: Date | null;
   inactive?: boolean;
+  statusReason?: string | undefined;
 }
 
 interface MemoryCredential extends DiscoveryCredential {
@@ -353,6 +356,33 @@ export class MemorySchedulerStore implements SchedulerStore {
       lastSeenSpendAt: seenSpendAt,
     });
     return Promise.resolve({ id, isTracked: false });
+  }
+
+  saveAccountStatuses(credential: DiscoveryCredential, listing: AccountListing): Promise<AccountStatusChanges | null> {
+    const current = this.credentials.get(credential.id);
+    if (current?.status !== "active" || current.secretEnc !== credential.secretEnc) return Promise.resolve(null);
+    const changes: AccountStatusChanges = { stopped: [], resumed: [] };
+    for (const account of this.accounts.values()) {
+      if (account.credentialId !== credential.id) continue;
+      const was = account.inactive === true;
+      const listed = listing.listedIds.includes(account.externalId);
+      const read = listing.accounts.find((candidate) => candidate.externalId === account.externalId);
+      if (!listed) {
+        if (!listing.exact || listing.listedIds.length === 0 || was) continue;
+        account.inactive = true;
+        account.statusReason = "NOT_LISTED";
+      } else if (read?.status === "active" || read?.status === "inactive") {
+        account.inactive = read.status === "inactive";
+        account.statusReason = read.statusReason;
+      } else if (account.statusReason === "NOT_LISTED") {
+        account.inactive = false;
+        account.statusReason = undefined;
+      }
+      if (account.isTracked && was !== (account.inactive === true)) {
+        (was ? changes.resumed : changes.stopped).push(account.externalId);
+      }
+    }
+    return Promise.resolve(changes);
   }
 
   openUntrackedAlert(adAccountId: string, platform: string): Promise<boolean> {

@@ -2,7 +2,7 @@ import { loadSchedulerConfig } from "./config";
 import { isPositiveMoney, runAccountDiscovery, type AccountDiscoverySource } from "./discovery";
 import { MemorySchedulerStore } from "./testing/memory-store";
 
-import type { DiscoveredAccount } from "./types";
+import type { AccountListing, DiscoveredAccount } from "./types";
 
 const NOW = Date.parse("2026-12-13T02:00:00+07:00");
 const config = loadSchedulerConfig({});
@@ -11,12 +11,16 @@ function discovered(externalId: string, recentSpend: string | null): DiscoveredA
   return { externalId, name: `Account ${externalId}`, currency: "USD", timezone: "Asia/Ho_Chi_Minh", recentSpend };
 }
 
+function listing(accounts: DiscoveredAccount[], overrides: Partial<AccountListing> = {}): AccountListing {
+  return { accounts, listedIds: accounts.map((account) => account.externalId), exact: true, ...overrides };
+}
+
 function sourceOf(accounts: DiscoveredAccount[]): AccountDiscoverySource & { calls: number } {
   const source = {
     calls: 0,
     listAccounts: () => {
       source.calls += 1;
-      return Promise.resolve(accounts);
+      return Promise.resolve(listing(accounts));
     },
   };
   return source;
@@ -120,7 +124,9 @@ describe("runAccountDiscovery", () => {
     const flaky: AccountDiscoverySource = {
       listAccounts: () => {
         call += 1;
-        return call === 1 ? Promise.reject(new Error("token expired")) : Promise.resolve([discovered("act_7", "10")]);
+        return call === 1
+          ? Promise.reject(new Error("token expired"))
+          : Promise.resolve(listing([discovered("act_7", "10")]));
       },
     };
     const report = await run(store, { meta: flaky });
@@ -132,5 +138,89 @@ describe("runAccountDiscovery", () => {
     store.addCredential("cred-g", "google");
     const report = await run(store, { meta: sourceOf([]) });
     expect(report.skippedPlatforms).toEqual(["google"]);
+  });
+
+  describe("account status", () => {
+    const status = (externalId: string, value: "active" | "inactive"): DiscoveredAccount => ({
+      ...discovered(externalId, null),
+      status: value,
+      ...(value === "inactive" ? { statusReason: "META_ACCOUNT_STATUS_2" } : {}),
+    });
+
+    function tracked(inactive = false): MemorySchedulerStore {
+      const store = setup();
+      for (const externalId of ["act_1", "act_2"]) {
+        store.addAccount({
+          id: externalId,
+          platform: "meta",
+          externalId,
+          isTracked: true,
+          credentialId: "cred-1",
+          inactive,
+        });
+      }
+      return store;
+    }
+
+    async function check(
+      store: MemorySchedulerStore,
+      answer: AccountListing,
+    ): Promise<{ report: Awaited<ReturnType<typeof run>>; warnings: string[]; pulled: string[] }> {
+      const warnings: string[] = [];
+      const report = await runAccountDiscovery({
+        store,
+        sources: { meta: { listAccounts: () => Promise.resolve(answer) } },
+        config,
+        now: () => NOW,
+        warn: (message) => warnings.push(message),
+      });
+      return { report, warnings, pulled: (await store.trackedAccounts()).map((account) => account.externalId) };
+    }
+
+    it("stops pulling a tracked Ad Account the platform reports inactive and names it", async () => {
+      const { report, warnings, pulled } = await check(
+        tracked(),
+        listing([status("act_1", "active"), status("act_2", "inactive")]),
+      );
+      expect(report).toMatchObject({ stopped: 1, resumed: 0 });
+      expect(pulled).toEqual(["act_1"]);
+      expect(warnings).toEqual([expect.stringContaining("act_2")]);
+    });
+
+    it("pulls it again once the platform reports it active", async () => {
+      const { report, pulled } = await check(
+        tracked(true),
+        listing([status("act_1", "active"), status("act_2", "inactive")]),
+      );
+      expect(report).toMatchObject({ stopped: 0, resumed: 1 });
+      expect(pulled).toEqual(["act_1"]);
+    });
+
+    it("takes no Ad Account as gone from an empty or a wider list", async () => {
+      expect((await check(tracked(), listing([]))).pulled).toEqual(["act_1", "act_2"]);
+      const store = tracked();
+      const wider = await check(
+        store,
+        listing([status("act_1", "inactive"), status("act_9", "active")], { exact: false }),
+      );
+      expect(wider.pulled).toEqual(["act_2"]);
+      expect(wider.report.discovered).toBe(0);
+      expect(store.accounts.size).toBe(2);
+    });
+
+    it("changes no status and says why when the list cannot be read", async () => {
+      const store = tracked();
+      const warnings: string[] = [];
+      const report = await runAccountDiscovery({
+        store,
+        sources: { meta: { listAccounts: () => Promise.reject(new Error("token expired")) } },
+        config,
+        now: () => NOW,
+        warn: (message) => warnings.push(message),
+      });
+      expect(report).toMatchObject({ stopped: 0, failedCredentialIds: ["cred-1"] });
+      expect(await store.trackedAccounts()).toHaveLength(2);
+      expect(warnings).toEqual(["could not list the Ad Accounts of meta credential cred-1: token expired"]);
+    });
   });
 });

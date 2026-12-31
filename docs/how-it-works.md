@@ -226,7 +226,7 @@ sequenceDiagram
 | `gap-today`            | 5 phút (:04 :09 :14 …)     | Soát riêng hôm nay và hôm qua, kéo lại ngay giờ thiếu hoặc dở dang                                 |
 | `credential-check`     | 5 phút                     | Kiểm tra secret đã lưu còn giải mã được, đồng bộ cảnh báo credential lỗi                           |
 | `credential-recovery`  | 10 phút (:02 :12 :22 …)    | Hỏi lại Ad Platform về credential đang lỗi, được chấp nhận thì bật lại                             |
-| `account-discovery`    | 1 ngày                     | Tìm Ad Account đang có Spend mà chưa được theo dõi                                                 |
+| `account-discovery`    | 6 giờ (01:50, 07:50, …)    | Liệt kê lại Ad Account của từng credential và đọc lại trạng thái hoạt động                         |
 | `reconciliation`       | 03:00 hằng ngày            | Đối soát số liệu với nguồn                                                                         |
 | `reconcile-requests`   | 1 phút                     | Nút Data Health: "ngay" kéo T-0, T-1 rồi T-2…T-7; "hôm nay" chỉ T-0; giờ chọn trên heatmap còn sót |
 | `enrichment-sync`      | 15 phút (:07 :22 :37 :52)  | Kéo Creative Attribute và video facts từ Ads Management (ưu tiên)                                  |
@@ -272,10 +272,15 @@ ngày. Tick đầu giờ của `mmp-today` kéo hôm nay riêng, trước T-7 t�
 **Ad Account nào được xếp lịch?** Chỉ account thoả cả ba điều kiện: admin đã bật theo dõi (`is_tracked`), credential còn
 `active`, và nền tảng không báo account đã ngừng hoạt động (`platform_status <> 'inactive'`).
 
-- `platform_status` được đọc mỗi lần **tạo hoặc xoay key**: Meta `account_status` (2, 100, 101 là inactive), TikTok
-  `status` (`STATUS_DISABLE`, `STATUS_CONFIRM_FAIL*`), Google `customer_client.status` (`CANCELED`, `SUSPENDED`,
-  `CLOSED`). Account mà key mới không còn liệt kê được đánh dấu `NOT_LISTED`. Xoay key lần nữa, account liệt kê lại và
-  hoạt động thì tự chạy lại; cờ `is_tracked` của admin không bị đổi.
+- `platform_status` được đọc khi **tạo hoặc xoay key** và **mỗi 6 giờ** bởi `account-discovery`: Meta `account_status`
+  (2, 100, 101, 202 là inactive), TikTok `status` (`STATUS_DISABLE`, `STATUS_CONFIRM_FAIL*`), Google
+  `customer_client.status` (`CANCELED`, `SUSPENDED`, `CLOSED`). Account mà key không còn liệt kê được đánh dấu
+  `NOT_LISTED`. Account hoạt động lại hoặc được liệt kê lại thì tự chạy lại ở lần kiểm tra kế tiếp; cờ `is_tracked` của
+  admin không bị đổi.
+- Lần kiểm tra định kỳ chỉ đổi trạng thái account thuộc chính credential đó. Nền tảng báo lỗi hoặc trả danh sách rỗng thì
+  giữ nguyên trạng thái cũ và ghi log. Credential Google lưu trước 2026-12-22 chưa có MCC đã nhập
+  (`manager_customer_id`), nên chỉ được cập nhật trạng thái account đã có, không thêm account mới và không đánh dấu
+  `NOT_LISTED`; xoay key một lần là đủ. Lần kiểm tra này chưa đọc Spend, nên chưa mở cảnh báo `untracked_account`.
 - "Theo dõi tất cả" bỏ qua account inactive.
 - **Tắt kết nối** (Cài đặt → Kết nối) chuyển credential sang `disabled`: secret và Ad Account được giữ, lịch dừng cho tới
   khi bấm kết nối lại. Với Ads Management, credential đang tắt cũng chặn luôn kết nối `ADS_MANAGEMENT_*` trong env.

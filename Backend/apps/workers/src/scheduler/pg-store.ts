@@ -1,5 +1,7 @@
 import type {
+  AccountListing,
   AccountState,
+  AccountStatusChanges,
   BackfillDay,
   BackfillKind,
   BackfillPlan,
@@ -18,6 +20,7 @@ import type {
   TrackedAccount,
   WatermarkStatus,
 } from "./types";
+import type { AdAccountStatus } from "@adintel/platform-clients";
 import type { Pool, PoolClient } from "pg";
 
 interface TrackedRow {
@@ -28,7 +31,7 @@ interface TrackedRow {
 }
 
 // An account is pulled when the admin tracks it and the platform has not reported it disabled, suspended, closed or no
-// longer listed (platform_status, read when its credential is created or rotated).
+// longer listed (platform_status, read when its credential is created or rotated and by account-discovery).
 const PULLABLE = "a.is_tracked AND a.platform_status <> 'inactive'";
 
 const TRACKED_FROM = `
@@ -39,6 +42,48 @@ const TRACKED_FROM = `
 
 function trackedOf(row: TrackedRow): TrackedAccount {
   return { id: row.id, platform: row.platform_code, externalId: row.external_id, credentialId: row.credential_id };
+}
+
+// FOR SHARE makes a rotation wait until the statuses are written, so it always has the last word.
+const SAME_CREDENTIAL = "SELECT 1 FROM credentials WHERE id = $1 AND status = 'active' AND secret_enc = $2 FOR SHARE";
+
+// Only accounts this credential owns: another credential that merely sees one does not decide about it. A status that
+// was not read keeps the stored one, except that NOT_LISTED no longer holds for an account that is listed again. $6
+// says whether an account missing from the list is off the credential ($5 is then the whole list).
+const SAVE_STATUSES = `
+  WITH owned AS (
+    SELECT a.id, a.platform_status AS old_status, a.platform_status_reason AS old_reason,
+           r.status AS read_status, r.reason AS read_reason, a.external_id = ANY($5::text[]) AS listed
+    FROM ad_accounts a
+    LEFT JOIN unnest($2::text[], $3::text[], $4::text[]) AS r(external_id, status, reason)
+      ON r.external_id = a.external_id
+    WHERE a.credential_id = $1 AND ($6::boolean OR a.external_id = ANY($5::text[]))
+    ORDER BY a.id
+    FOR UPDATE OF a
+  ), checked AS (
+    SELECT id, old_status,
+           CASE WHEN NOT listed THEN 'inactive'
+                WHEN read_status IS NOT NULL THEN read_status
+                WHEN old_reason = 'NOT_LISTED' THEN 'unknown'
+                ELSE old_status END AS status,
+           CASE WHEN NOT listed THEN
+                  CASE WHEN old_status = 'inactive' THEN COALESCE(old_reason, 'NOT_LISTED') ELSE 'NOT_LISTED' END
+                WHEN read_status IS NOT NULL THEN read_reason
+                WHEN old_reason = 'NOT_LISTED' THEN NULL
+                ELSE old_reason END AS reason
+    FROM owned
+  )
+  UPDATE ad_accounts a
+  SET platform_status = c.status, platform_status_reason = c.reason, status_checked_at = $7
+  FROM checked c
+  WHERE a.id = c.id
+  RETURNING a.external_id, a.is_tracked, c.old_status, c.status`;
+
+interface SavedStatusRow {
+  external_id: string;
+  is_tracked: boolean;
+  old_status: AdAccountStatus;
+  status: AdAccountStatus;
 }
 
 interface HourSyncRow {
@@ -353,6 +398,52 @@ export class PgSchedulerStore implements SchedulerStore {
       throw new Error(`ad account ${account.externalId} was not stored`);
     }
     return { id: row.id, isTracked: row.is_tracked };
+  }
+
+  async saveAccountStatuses(
+    credential: DiscoveryCredential,
+    listing: AccountListing,
+    checkedAt: Date,
+  ): Promise<AccountStatusChanges | null> {
+    const read = new Map<string, DiscoveredAccount>();
+    for (const account of listing.accounts) {
+      if (account.status === "active" || account.status === "inactive") read.set(account.externalId, account);
+    }
+    const readings = [...read.values()];
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const same = await client.query(SAME_CREDENTIAL, [credential.id, credential.secretEnc]);
+      if (same.rowCount === 0) {
+        await client.query("ROLLBACK");
+        return null;
+      }
+      const saved = await client.query<SavedStatusRow>(SAVE_STATUSES, [
+        credential.id,
+        readings.map((account) => account.externalId),
+        readings.map((account) => account.status),
+        readings.map((account) => account.statusReason ?? null),
+        listing.listedIds,
+        // An empty list is taken for a platform fault, not for every account being gone.
+        listing.exact && listing.listedIds.length > 0,
+        checkedAt,
+      ]);
+      await client.query("COMMIT");
+      const tracked = saved.rows.filter((row) => row.is_tracked);
+      return {
+        stopped: tracked
+          .filter((row) => row.old_status !== "inactive" && row.status === "inactive")
+          .map((row) => row.external_id),
+        resumed: tracked
+          .filter((row) => row.old_status === "inactive" && row.status !== "inactive")
+          .map((row) => row.external_id),
+      };
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async openUntrackedAlert(adAccountId: string, platform: string): Promise<boolean> {

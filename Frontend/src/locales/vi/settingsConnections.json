@@ -194,7 +194,7 @@
     },
     "inactive": "Ngừng hoạt động",
     "inactiveTracked": "Ngừng hoạt động · không chạy lịch",
-    "inactiveHint": "Nền tảng báo account này bị tắt, đình chỉ, đóng hoặc không còn trong danh sách của credential ({{reason}}), nên không được chạy lịch kéo dữ liệu. Trạng thái được kiểm tra lại mỗi lần tạo hoặc xoay key.",
+    "inactiveHint": "Nền tảng báo account này bị tắt, đình chỉ, đóng hoặc không còn trong danh sách của credential ({{reason}}), nên không được chạy lịch kéo dữ liệu. Trạng thái được kiểm tra lại mỗi 6 giờ, hoặc ngay khi xoay key.",
     "empty": "Chưa thấy Ad Account nào",
     "emptyHint": "Ad Account hiện ra sau khi credential được kết nối và quét lần đầu.",
     "trackedOn": "Đã bật theo dõi",

@@ -59,7 +59,7 @@ describe("queue definitions (spec 8.2)", () => {
     ["delivery-stabilize", { type: "every", everyMs: 4 * HOUR, offsetMs: 35 * MINUTE }],
     ["structure-sync", { type: "every", everyMs: HOUR, offsetMs: 20 * MINUTE }],
     ["cohort-maturity", { type: "cron", pattern: "0 2 * * *", tz: "Asia/Ho_Chi_Minh" }],
-    ["account-discovery", { type: "every", everyMs: 24 * HOUR }],
+    ["account-discovery", { type: "every", everyMs: 6 * HOUR, offsetMs: 50 * MINUTE }],
     ["mmp-today", { type: "every", everyMs: 15 * MINUTE, offsetMs: 3 * MINUTE }],
     ["mmp-hot", { type: "every", everyMs: HOUR, offsetMs: 8 * MINUTE }],
     ["enrichment-sync", { type: "every", everyMs: 15 * MINUTE, offsetMs: 7 * MINUTE }],

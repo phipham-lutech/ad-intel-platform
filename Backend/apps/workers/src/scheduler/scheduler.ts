@@ -57,6 +57,7 @@ export interface SchedulerDeps {
   config: SchedulerConfig;
   sources?: AccountDiscoverySources;
   now?: () => number;
+  warn?: (message: string) => void;
 }
 
 export interface TierReport {
@@ -195,7 +196,13 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
   };
 
   const runDiscovery = (): Promise<DiscoveryReport> =>
-    runAccountDiscovery({ store: deps.store, sources: deps.sources ?? {}, config: deps.config, now });
+    runAccountDiscovery({
+      store: deps.store,
+      sources: deps.sources ?? {},
+      config: deps.config,
+      now,
+      ...(deps.warn === undefined ? {} : { warn: deps.warn }),
+    });
 
   const tick = (queue: SchedulerTickQueue): Processor => {
     switch (queue) {

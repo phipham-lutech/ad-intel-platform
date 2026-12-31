@@ -54,7 +54,7 @@ describeStack("scheduler on Redis and Postgres (needs REDIS_URL and TEST_DATABAS
       streamName: uniqueName("ingest.raw.test"),
       backoffBaseMs: 5,
     });
-    discoverySource = { listAccounts: () => Promise.resolve([]) };
+    discoverySource = { listAccounts: () => Promise.resolve({ accounts: [], listedIds: [], exact: true }) };
     scheduler = createScheduler({
       store: new PgSchedulerStore(pool),
       sink: new BullJobSink((name) => runtime.queue(name)),
@@ -105,19 +105,22 @@ describeStack("scheduler on Redis and Postgres (needs REDIS_URL and TEST_DATABAS
       const external = `it-new-${credentialId.slice(0, 8)}`;
       discoverySource = {
         listAccounts: (credential) =>
-          Promise.resolve(
-            credential.id === credentialId
-              ? [
-                  {
-                    externalId: external,
-                    name: "New account",
-                    currency: "VND",
-                    timezone: "Asia/Ho_Chi_Minh",
-                    recentSpend: "152.40",
-                  },
-                ]
-              : [],
-          ),
+          Promise.resolve({
+            listedIds: credential.id === credentialId ? [external] : [],
+            exact: true,
+            accounts:
+              credential.id === credentialId
+                ? [
+                    {
+                      externalId: external,
+                      name: "New account",
+                      currency: "VND",
+                      timezone: "Asia/Ho_Chi_Minh",
+                      recentSpend: "152.40",
+                    },
+                  ]
+                : [],
+          }),
       };
       const alertsOf = async (): Promise<{ status: string; ref: Record<string, string> }[]> =>
         (

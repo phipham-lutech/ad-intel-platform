@@ -207,8 +207,9 @@ export class AdAccount {
     enum: ["active", "inactive", "unknown"],
     example: "active",
     description:
-      "What the platform says about the account, read when its credential is created or rotated. An inactive " +
-      "account (disabled, suspended, closed or no longer listed) is not scheduled even when is_tracked is true.",
+      "What the platform says about the account, read when its credential is created or rotated and " +
+      "every 6 hours after that. An inactive account (disabled, suspended, closed or no longer listed) is not " +
+      "scheduled even when is_tracked is true.",
   })
   platform_status!: "active" | "inactive" | "unknown";
 

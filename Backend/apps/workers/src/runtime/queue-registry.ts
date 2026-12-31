@@ -27,7 +27,7 @@ export const DEFAULT_DELIVERY_TODAY_EVERY_MS = 15 * MINUTE_MS;
 // 15-minute queue could tick at :07, :22, ... and two deployments would tick at different minutes. An offset puts the
 // ticks on multiples of the interval plus the offset (UTC; Asia/Ho_Chi_Minh is a whole hour ahead, so an hour slot is
 // the same minute in both). The offsets differ per queue so the queues that share an hour do not all start in the same
-// minute. Short background loops (1 and 5 minutes) and the daily discovery keep no offset: their phase does not matter.
+// minute. Short background loops (1 and 5 minutes) keep no offset: their phase does not matter.
 
 const PRIORITY_CRITICAL = 1;
 const PRIORITY_HOT = 2;
@@ -84,7 +84,13 @@ export const QUEUE_DEFINITIONS = [
     schedule: { type: "cron", pattern: "0 2 * * *", tz: REPORTING_TZ },
     priority: PRIORITY_REGULAR,
   },
-  { name: "account-discovery", schedule: { type: "every", everyMs: 24 * HOUR_MS }, priority: PRIORITY_BACKGROUND },
+  // Lists the Ad Accounts of every credential and reads their status again, at 01:50, 07:50, 13:50 and 19:50 UTC+7: a
+  // few calls per credential, away from the pulls of the full hour (see runAccountDiscovery).
+  {
+    name: "account-discovery",
+    schedule: { type: "every", everyMs: 6 * HOUR_MS, offsetMs: 50 * MINUTE_MS },
+    priority: PRIORITY_BACKGROUND,
+  },
   // Adjust today, on its own queue so the slow T-7..T-0 by-country pulls on mmp-hot never hold it back. Every tick also
   // reads today by country, and the first tick of an hour reads the cohort of T-7..T-1 after it (see planMmpToday).
   {

@@ -1370,7 +1370,7 @@ export interface components {
       name: string;
       // @example meta
       platform: string;
-      // @description What the platform says about the account, read when its credential is created or rotated. An inactive account (disabled, suspended, closed or no longer listed) is not scheduled even when is_tracked is true.
+      // @description What the platform says about the account, read when its credential is created or rotated and every 6 hours after that. An inactive account (disabled, suspended, closed or no longer listed) is not scheduled even when is_tracked is true.
       // @example active
       // @enum {string}
       platform_status: "active" | "inactive" | "unknown";

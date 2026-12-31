@@ -108,7 +108,8 @@ ID dùng làm truy vết cho backlog.
 - **FR-CON-02** Admin thêm Adjust API token và bảng ánh xạ `App + OS → Adjust app token`.
 - **FR-CON-03** Sau khi kết nối, hệ thống liệt kê Ad Account mà credential nhìn thấy; admin chọn Ad Account nào được
   theo dõi và gán App + OS cho từng Ad Account hoặc theo quy tắc ánh xạ Campaign → App.
-- **FR-CON-04** Quét định kỳ (mỗi ngày) phát hiện Untracked Ad Account đang có Spend → cảnh báo.
+- **FR-CON-04** Quét định kỳ (mỗi 6 giờ) đọc lại trạng thái Ad Account và phát hiện Untracked Ad Account đang có Spend →
+  cảnh báo.
 - **FR-CON-05** Thay credential, vô hiệu hóa Ad Account mà không mất lịch sử.
 - **FR-CON-06** Kết nối Ads Management làm Enrichment Source (URL + API key), có thể tắt.
 
@@ -388,7 +389,7 @@ Cost Consumer ──HTTP (API key)──> data-core /api/export/cost
 | `delivery-stabilize` | 4 giờ | Delivery T-8…T-14 |
 | `structure-sync` | 1 giờ | Campaign/Ad/Platform Media + thumbnail |
 | `cohort-maturity` | 02:00 | Adjust cho Cohort chưa Finalized |
-| `account-discovery` | 1 ngày | Tìm Untracked Ad Account |
+| `account-discovery` | 6 giờ | Liệt kê lại Ad Account, đọc lại trạng thái hoạt động, tìm Untracked Ad Account |
 | `mmp-today` | 15 phút | Adjust Cohort T-0; tick đầu giờ T-0…T-7 (ADR 0017) |
 | `mmp-hot` | 1 giờ | Adjust SKAN + Cohort by-country T-0…T-7 |
 | `reconciliation` | 03:00 | Đối soát số liệu với nguồn |
@@ -601,7 +602,7 @@ Header: X-Api-Key, X-Timestamp, X-Signature
 **Tham số**
 - `store_id` — bắt buộc. Mã của App trên store: package name Google Play hoặc App Store ID iOS (xem Store ID trong [GLOSSARY.md](GLOSSARY.md)). Tra cứu `apps` theo `store_id`; mỗi OS có mã store riêng nên tổng cả Android và iOS là hai lần gọi. Thiếu → 400 `STORE_ID_REQUIRED`.
 - `platform` — bắt buộc. Slug cố định: `meta`, `google`, `tiktok`, `mintegral`, `applovin`; nhiều giá trị ngăn cách bằng dấu phẩy. Thiếu → 400 `PLATFORM_REQUIRED`. Không hợp lệ hoặc rỗng → 400 `PLATFORM_INVALID` với `params.value`.
-- `from`, `to` — tùy chọn, dạng `YYYY-MM-DD` theo `Asia/Ho_Chi_Minh`. Không truyền `to` thì lấy hôm nay; không truyền `from` thì lấy 3 tháng trước `to`. Yêu cầu `from ≤ to` và tối đa 92 ngày; vi phạm → 400 `EXPORT_RANGE_INVALID`.
+- `from`, `to` — tùy chọn, dạng `YYYY-MM-DD` theo `Asia/Ho_Chi_Minh`. Không truyền `to` thì lấy hôm nay; không truyền `from` thì lấy 3 tháng trước `to`, nhưng không quá 92 ngày. Yêu cầu `from ≤ to` và tối đa 92 ngày; vi phạm → 400 `EXPORT_RANGE_INVALID`.
 
 **Cost Consumer**
 

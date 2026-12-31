@@ -161,7 +161,7 @@
       "blocked": "Ngừng kéo",
       "inactive": "Ngừng kéo: account ngừng hoạt động"
     },
-    "inactiveNote": "Account ngừng hoạt động: nền tảng báo account đã dừng, hoặc key không còn thấy account. Hệ thống không kéo nữa nên gap cũ không tự hết. Nếu account đã chạy lại, xoay key ở Cài đặt → Kết nối để kéo tiếp.",
+    "inactiveNote": "Account ngừng hoạt động: nền tảng báo account đã dừng, hoặc key không còn thấy account. Hệ thống không kéo nữa nên gap cũ không tự hết. Trạng thái được kiểm tra lại mỗi 6 giờ, account chạy lại thì tự kéo tiếp; muốn kéo ngay, xoay key ở Cài đặt → Kết nối.",
     "blocked": {
       "credential_error": "Credential lỗi",
       "credential_disabled": "Credential đã tắt",

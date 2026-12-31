@@ -49,6 +49,7 @@ import { PgCheckedMarker } from "./runtime/pg-checked-marker";
 import { PgRateLimitMarker } from "./runtime/pg-rate-limit-marker";
 import { QUEUE_NAMES } from "./runtime/queue-registry";
 import { createWorkerRuntime, type WorkerRuntime } from "./runtime/worker-runtime";
+import { createAccountSources } from "./scheduler/account-sources";
 import { createSchedulerHost, type SchedulerHost, type SchedulerRuntime } from "./scheduler/host";
 import { PgSchedulerStore } from "./scheduler/pg-store";
 import { liveValueCheck, VALUE_CHECK_QUEUE } from "./value-check";
@@ -225,13 +226,6 @@ export function createIngestionHost(observability: WorkersObservability, source:
   pool.on("error", (error) => {
     observability.logger.error({ err: error }, "postgres pool error");
   });
-  const scheduler = createSchedulerHost(runtime, {
-    source,
-    store: new PgSchedulerStore(pool),
-    warn: (message, error) => {
-      jobLogger.warn({ err: error }, message);
-    },
-  });
   const requests = new CredentialRequestCounter(new PgCredentialRequestSink(pool), {
     warn: (message, error) => {
       jobLogger.warn({ err: error }, message);
@@ -239,6 +233,14 @@ export function createIngestionHost(observability: WorkersObservability, source:
   });
   const counted = requests.fetchFor();
   const decrypt = (stored: string): string => cipher.decrypt(stored);
+  const scheduler = createSchedulerHost(runtime, {
+    source,
+    store: new PgSchedulerStore(pool),
+    sources: createAccountSources({ encryptionKey: key, fetch: counted }),
+    warn: (message, error) => {
+      jobLogger.warn({ err: error }, message);
+    },
+  });
   const meta = buildMetaPullHandler({
     sql: pool,
     decrypt,
