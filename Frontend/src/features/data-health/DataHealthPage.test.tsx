@@ -37,6 +37,7 @@ const EMPTY_COUNTS = {
   gap: 0,
   anomaly: 0,
   credential_error: 0,
+  ai_key_error: 0,
   orphan_campaign: 0,
   untracked_account: 0,
   unmapped_campaign: 0,
@@ -272,6 +273,17 @@ describe("alert table", () => {
     expect(within(first).getByRole("link", { name: "Mở Kết nối" })).toHaveAttribute("href", "/settings/connections");
   });
 
+  it("names the provider without a working AI key, says why, and links to the connections screen", async () => {
+    await mount();
+    await waitForRows();
+    expect(within(stripCell("ai_key_error")).getByText("1")).toBeInTheDocument();
+    const row = within(alertsTable()).getByText("Gemini (gateway)").closest("tr");
+    if (row === null) throw new Error("no AI key alert row");
+    expect(within(row).getByText("Key AI lỗi")).toBeInTheDocument();
+    expect(within(row).getByText(/Lỗi gần nhất: Nhà cung cấp từ chối key/)).toBeInTheDocument();
+    expect(within(row).getByRole("link", { name: "Mở Kết nối" })).toHaveAttribute("href", "/settings/connections");
+  });
+
   it("releases an Anomaly Hold after confirmation and refreshes the list", async () => {
     const user = userEvent.setup();
     await mount();
@@ -348,7 +360,7 @@ describe("alert table", () => {
     await mount();
     expect(await screen.findByText("Không có cảnh báo")).toBeInTheDocument();
     expect(screen.getByText("Không có mục nào cần xử lý")).toBeInTheDocument();
-    expect(within(okList()).getAllByRole("listitem")).toHaveLength(9);
+    expect(within(okList()).getAllByRole("listitem")).toHaveLength(10);
     expectOk("gap");
   });
 

@@ -91,6 +91,12 @@ function DetailCell({ row }: { row: AlertRow }) {
       </span>
     );
   }
+  if (detail.type === "aiKey") {
+    const reason = t(`llmKeys.errorCode.${detail.code}`, { ns: "settingsConnections", defaultValue: detail.code });
+    return (
+      <span className="block w-72 py-1.5 text-label whitespace-normal xl:w-96">{t("detail.aiKey", { reason })}</span>
+    );
+  }
   const text = detail.entries.map(([key, value]) => `${key}: ${value}`).join(" · ");
   return (
     <span
@@ -152,7 +158,11 @@ export function AlertsPanel({
     })),
   ];
 
-  const subjectOf = (row: AlertRow): string => row.subject ?? t(`kind.${row.kind}`);
+  const nameOf = (row: AlertRow): string | null =>
+    row.kind === "ai_key_error" && row.subject !== null
+      ? t(`providers.${row.subject}`, { ns: "settingsConnections", defaultValue: row.subject })
+      : row.subject;
+  const subjectOf = (row: AlertRow): string => nameOf(row) ?? t(`kind.${row.kind}`);
 
   const confirmRelease = (): void => {
     const target = pending;
@@ -186,8 +196,8 @@ export function AlertsPanel({
         ) : (
           <span className="flex min-w-0 items-baseline gap-1.5">
             {row.platform ? <span className="text-caption text-foreground-muted uppercase">{row.platform}</span> : null}
-            <span className="truncate font-medium" title={row.subject}>
-              {row.subject}
+            <span className="truncate font-medium" title={subjectOf(row)}>
+              {subjectOf(row)}
             </span>
           </span>
         ),

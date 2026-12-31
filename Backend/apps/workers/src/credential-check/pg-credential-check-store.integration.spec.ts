@@ -22,6 +22,34 @@ suite("PgCredentialCheckStore against Postgres", () => {
       LABEL,
     ]);
     await pool.query("DELETE FROM credentials WHERE meta ->> 'label' = $1", [LABEL]);
+    await pool.query("DELETE FROM data_health_alerts WHERE kind = 'ai_key_error' AND ref ->> 'provider' = 'openai'");
+    await pool.query("DELETE FROM llm_keys WHERE provider = 'openai' AND label LIKE $1 || '%'", [LABEL]);
+  };
+
+  const insertKey = async (name: string, status: string, code: string | null = null, minutesAgo = 0) => {
+    await pool.query(
+      `INSERT INTO llm_keys (provider, label, secret_enc, key_last4, model, status, cooldown_until, last_error_code,
+                             rpm_limit, tpm_limit, rpd_limit, updated_at)
+       VALUES ('openai', $1, 'v1:key', '0000', 'gpt-test', $2, CASE WHEN $2 = 'cooling' THEN now() END, $3, 1, 1, 1,
+               now() - make_interval(mins => $4))`,
+      [`${LABEL}-${name}`, status, code, minutesAgo],
+    );
+  };
+
+  const setKey = async (name: string, status: string, code: string | null): Promise<void> => {
+    await pool.query("UPDATE llm_keys SET status = $2, last_error_code = $3, updated_at = now() WHERE label = $1", [
+      `${LABEL}-${name}`,
+      status,
+      code,
+    ]);
+  };
+
+  const keyAlerts = async () => {
+    const result = await pool.query<{ ref: unknown; status: string }>(
+      `SELECT ref, status FROM data_health_alerts
+        WHERE kind = 'ai_key_error' AND ref ->> 'provider' = 'openai' ORDER BY status, created_at`,
+    );
+    return result.rows;
   };
 
   const insert = async (status = "active", meta = {}): Promise<string> => {
@@ -126,5 +154,41 @@ suite("PgCredentialCheckStore against Postgres", () => {
     );
     await store.syncAlerts();
     expect((await alerts(id)).map(({ status }) => status).sort()).toEqual(["open", "resolved"]);
+  });
+
+  it("opens one alert for a provider whose enabled AI keys all fail, with the latest reason", async () => {
+    await insertKey("a", "error", "decrypt_failed", 60);
+    await insertKey("b", "error", "invalid_key", 5);
+    await insertKey("off", "inactive");
+    await store.syncAlerts();
+    await store.syncAlerts();
+    expect(await keyAlerts()).toEqual([{ ref: { provider: "openai", code: "invalid_key" }, status: "open" }]);
+  });
+
+  it.each(["active", "cooling"])("opens no AI key alert while another key is %s", async (status) => {
+    await insertKey("a", "error", "invalid_key");
+    await insertKey("b", status);
+    await store.syncAlerts();
+    expect(await keyAlerts()).toEqual([]);
+  });
+
+  it("opens no AI key alert when every key is turned off", async () => {
+    await insertKey("a", "inactive", "invalid_key");
+    await store.syncAlerts();
+    expect(await keyAlerts()).toEqual([]);
+  });
+
+  it("follows the reason of the AI key alert and resolves it once a key works again", async () => {
+    await insertKey("a", "error", "decrypt_failed");
+    await store.syncAlerts();
+    await setKey("a", "error", "invalid_key");
+    await store.syncAlerts();
+    expect(await keyAlerts()).toEqual([
+      { ref: { provider: "openai", code: "invalid_key" }, status: "open" },
+      { ref: { provider: "openai", code: "decrypt_failed" }, status: "resolved" },
+    ]);
+    await setKey("a", "active", null);
+    await store.syncAlerts();
+    expect((await keyAlerts()).map(({ status }) => status)).toEqual(["resolved", "resolved"]);
   });
 });

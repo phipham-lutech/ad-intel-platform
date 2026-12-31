@@ -154,6 +154,7 @@ const alertsAt = (now: number): Schemas["DataHealthAlert"][] => [
     35,
     now,
   ),
+  makeAlert(7, "ai_key_error", { provider: "gemini_gateway", code: "invalid_key" }, 50, now),
   makeAlert(5, "fx_provisional", { currency: "VND", date: slotAt(now, 3).reporting_date }, 60, now),
 ];
 
@@ -168,6 +169,7 @@ const summaryAt = (now: number, platform: string | null): Schemas["DataHealthSum
       gap: gapsAt(now).filter((gap) => matches(gap.platform, platform)).length,
       anomaly: holdsAt(now).filter((hold) => hold.status === "open" && matches(hold.platform, platform)).length,
       credential_error: alertsOf("credential_error"),
+      ai_key_error: alertsOf("ai_key_error"),
       orphan_campaign: alertsOf("orphan_campaign"),
       untracked_account: alertsOf("untracked_account"),
       unmapped_campaign: alertsOf("unmapped_campaign"),

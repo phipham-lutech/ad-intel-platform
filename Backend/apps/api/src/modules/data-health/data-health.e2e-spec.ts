@@ -266,6 +266,7 @@ describe("data health API", () => {
             fx_provisional: 0,
             app_mapping_conflict: 0,
             credential_error: 0,
+            ai_key_error: 0,
           },
         },
       });

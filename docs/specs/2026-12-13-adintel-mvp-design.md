@@ -514,7 +514,7 @@ Tên cột chi tiết để task migration quyết; dưới đây là khóa và 
 - `spend_revisions(reporting_date, ad_account_id, old_spend_usd, new_spend_usd, detected_at)` — nguồn của Revision
   Stability.
 - `data_health_alerts(id, kind[gap|anomaly|orphan_campaign|untracked_account|unmapped_campaign|enrichment_down|
-  fx_provisional|credential_error], ref,
+  fx_provisional|credential_error|ai_key_error], ref,
   status, created_at)`.
 
 **Truy cập**: mục 11.
@@ -741,7 +741,7 @@ tablet (1024); mobile chỉ cần xem Overview.
 | data-core chậm/dừng | Stream giữ message (consumer group, XPENDING claim lại); workers không chờ |
 | Adjust trễ | Giá trị Pending, Gate G4 trượt, Label không lên winner |
 | Ads Management sập | Alert `enrichment_down`, mọi thứ khác chạy bình thường |
-| LLM lỗi | Fallback provider; hết thì UI báo "AI tạm không khả dụng" |
+| LLM lỗi | Fallback provider; hết thì UI báo "AI tạm không khả dụng". Mọi key đang bật của một provider lỗi: alert `ai_key_error` |
 | Dữ liệu bất thường | Anomaly Hold (FR-ING-08) |
 
 Mọi job idempotent theo (platform, account, date, hour, kind).

@@ -415,6 +415,13 @@ phút, không gọi Ad Platform: hỏng thì ghi `error` với mã `SECRET_UNREA
 đa 5 phút. API và worker phải dùng cùng `CREDENTIAL_ENCRYPTION_KEY`; bật lại một credential mà API không giải mã được
 secret sẽ bị từ chối.
 
+**Hết key AI dùng được thì có cảnh báo.** Khi nhà cung cấp từ chối một key AI hoặc key không giải mã được, key đó chuyển
+sang `error` và không được gọi nữa cho tới khi có người kiểm tra, bật lại hoặc thay key. Queue `credential-check` mở một
+cảnh báo `ai_key_error` ở Data Health cho mỗi nhà cung cấp mà mọi key đang bật đều `error`, kèm lý do của key lỗi gần
+nhất, và tự đóng sau tối đa 5 phút khi có key dùng lại được. Key đang nghỉ (`cooling`) tự quay lại và key đã tắt là do
+người dùng chọn, nên cả hai không sinh cảnh báo. Lượt gọi timeout hoặc hết hạn mức trả về sau khi key đã `error` không
+đổi trạng thái và lý do lỗi của key.
+
 **Credential lỗi thì tự thử lại.** Một credential bị đánh dấu `error` làm mọi Ad Account của nó ngừng kéo, kể cả chạy bù.
 Queue `credential-recovery` gọi lại Ad Platform cho từng credential `error` của Meta, Google Ads, TikTok và Adjust: được
 chấp nhận thì về `active` và `gap-recovery` kéo bù giờ thiếu, chưa được thì giữ nguyên. Credential `disabled`, secret
