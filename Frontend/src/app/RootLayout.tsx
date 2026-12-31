@@ -7,6 +7,7 @@ import { AccountMenu } from "../features/account/AccountMenu";
 import { AuthGate } from "../features/auth/AuthGate";
 import { LOGIN_PATH, TWO_FACTOR_PATH } from "../features/auth/paths";
 
+import { useKeptFilters } from "./keptFilters";
 import { activeKeyFor, permissionsFor, toAppPath, visibleGroups } from "./nav";
 import { NoAccess } from "./NoAccess";
 import { useAccess } from "./permissions";
@@ -15,18 +16,6 @@ import { useUrlFilters } from "./urlFilters";
 
 import type { NavGroup, NavLinkRenderer } from "../components/AppShell";
 import type { NavGroupDefinition } from "./nav";
-
-const renderRouterLink: NavLinkRenderer = ({ item, className, ariaLabel, onClick, children }) => (
-  <Link
-    to={toAppPath(item.to)}
-    activeOptions={{ exact: item.to === "/" }}
-    className={className}
-    aria-label={ariaLabel}
-    onClick={onClick}
-  >
-    {children}
-  </Link>
-);
 
 // The page on screen: the target only once its route has loaded.
 const useShownPathname = (): string =>
@@ -47,10 +36,24 @@ function ShellLayout() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   useScrollToTopOnNewPage();
   const { filters } = useUrlFilters();
+  const keptFiltersFor = useKeptFilters();
   const access = useAccess();
   const groups = visibleGroups(access.canAny);
   const required = permissionsFor(pathname);
   const blocked = access.ready && required !== null && !access.canAny(required);
+
+  const renderRouterLink: NavLinkRenderer = ({ item, className, ariaLabel, onClick, children }) => (
+    <Link
+      to={toAppPath(item.to)}
+      search={keptFiltersFor(item.to)}
+      activeOptions={{ exact: item.to === "/", includeSearch: false }}
+      className={className}
+      aria-label={ariaLabel}
+      onClick={onClick}
+    >
+      {children}
+    </Link>
+  );
 
   const toGroup = (group: NavGroupDefinition): NavGroup => ({
     key: group.key,

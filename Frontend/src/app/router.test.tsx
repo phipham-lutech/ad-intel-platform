@@ -1,5 +1,5 @@
 import { RouterProvider } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -166,6 +166,48 @@ describe("app router: global filters in the URL", () => {
     });
     expect(searchOf(router)).toEqual({ os: "ios", range: "14d" });
     expect(screen.getByRole("combobox", { name: "OS" })).toHaveDisplayValue("iOS");
+  });
+
+  it("keeps the filters of Insights and Creative apart, and gives each its own back", async () => {
+    const user = userEvent.setup();
+    const router = await mount("/insights?os=ios&range=7d");
+    const open = async (name: RegExp, pathname: string) => {
+      const nav = screen.getAllByRole("navigation", { name: "Điều hướng chính" })[0] as HTMLElement;
+      await user.click(within(nav).getByRole("link", { name }));
+      await waitFor(() => {
+        expect(router.state.resolvedLocation?.pathname).toBe(pathname);
+      });
+    };
+    await screen.findByRole("heading", { level: 1, name: "Insight" });
+
+    await open(/Creative/, "/creatives");
+    expect(searchOf(router)).toEqual({});
+    await screen.findByRole("heading", { level: 1, name: "Creative" });
+    await user.selectOptions(screen.getByRole("combobox", { name: "Ad Platform" }), "meta");
+    await waitFor(() => {
+      expect(searchOf(router)).toEqual({ platform: "meta" });
+    });
+
+    await open(/Insight/, "/insights");
+    expect(searchOf(router)).toEqual({ os: "ios", range: "7d" });
+    await open(/Cài đặt/, "/settings");
+    await open(/Creative/, "/creatives");
+    expect(searchOf(router)).toEqual({ platform: "meta" });
+  });
+
+  it("opens Creative from the menu on its own filters after a link from Insights brought others", async () => {
+    const user = userEvent.setup();
+    const router = await mount("/insights?os=ios");
+    await screen.findByRole("heading", { level: 1, name: "Insight" });
+    await act(() => router.navigate({ to: "/creatives", search: { os: "ios", platform: "meta" } }));
+    await screen.findByRole("heading", { level: 1, name: "Creative" });
+    expect(searchOf(router)).toEqual({ os: "ios", platform: "meta" });
+    const creative = screen.getByRole("link", { name: /^Creative$/ });
+    expect(creative).toHaveAttribute("aria-current", "page");
+    await user.click(creative);
+    await waitFor(() => {
+      expect(searchOf(router)).toEqual({});
+    });
   });
 
   it("falls back to defaults for invalid URL values instead of failing", async () => {
