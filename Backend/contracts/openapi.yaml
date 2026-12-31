@@ -4350,6 +4350,7 @@ paths:
                   fx_provisional: 0
                   app_mapping_conflict: 0
                   credential_error: 0
+                  ai_key_error: 0
         default:
           description: "Error: { code, params }"
           content:
@@ -8869,6 +8870,7 @@ components:
         - fx_provisional
         - app_mapping_conflict
         - credential_error
+        - ai_key_error
     DataHealthAlertPage:
       type: object
       properties:
@@ -8935,6 +8937,10 @@ components:
           type: number
           minimum: 0
           example: 0
+        ai_key_error:
+          type: number
+          minimum: 0
+          example: 0
       required:
         - gap
         - anomaly
@@ -8945,6 +8951,7 @@ components:
         - fx_provisional
         - app_mapping_conflict
         - credential_error
+        - ai_key_error
     DeliveryCoverage:
       type: object
       properties:

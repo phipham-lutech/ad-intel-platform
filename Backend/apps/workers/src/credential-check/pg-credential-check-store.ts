@@ -25,14 +25,30 @@ SELECT jsonb_build_object('platform', platform_code, 'credential_id', id, 'label
   FROM credentials
  WHERE status = 'error'`;
 
-const RESOLVE_ALERTS_SQL = `
+// One row per provider whose enabled AI keys are all in error, with the reason of the key that failed last. A cooling
+// key comes back by itself and an inactive one was turned off by a person, so neither is a problem to report.
+const AI_KEY_ERROR_REFS = `
+SELECT jsonb_build_object('provider', provider,
+                          'code', COALESCE((array_agg(last_error_code ORDER BY updated_at DESC, id))[1], 'UNKNOWN')
+                         ) AS ref
+  FROM llm_keys
+ WHERE status <> 'inactive'
+ GROUP BY provider
+HAVING bool_and(status = 'error')`;
+
+const ALERT_SOURCES = [
+  { kind: "credential_error", refs: ERROR_REFS },
+  { kind: "ai_key_error", refs: AI_KEY_ERROR_REFS },
+] as const;
+
+const resolveAlertsSql = (refs: string): string => `
 UPDATE data_health_alerts
    SET status = 'resolved', resolved_at = now()
- WHERE kind = 'credential_error' AND status = 'open' AND ref NOT IN (${ERROR_REFS})`;
+ WHERE kind = $1 AND status = 'open' AND ref NOT IN (${refs})`;
 
-const RAISE_ALERTS_SQL = `
+const raiseAlertsSql = (refs: string): string => `
 INSERT INTO data_health_alerts (kind, ref)
-SELECT 'credential_error', broken.ref FROM (${ERROR_REFS}) broken
+SELECT $1, broken.ref FROM (${refs}) broken
 ON CONFLICT DO NOTHING`;
 
 interface CredentialRow {
@@ -74,7 +90,9 @@ export class PgCredentialCheckStore implements CredentialCheckStore {
   }
 
   async syncAlerts(): Promise<void> {
-    await this.pool.query(RESOLVE_ALERTS_SQL);
-    await this.pool.query(RAISE_ALERTS_SQL);
+    for (const { kind, refs } of ALERT_SOURCES) {
+      await this.pool.query(resolveAlertsSql(refs), [kind]);
+      await this.pool.query(raiseAlertsSql(refs), [kind]);
+    }
   }
 }

@@ -29,6 +29,7 @@ const ALERT_KIND_VALUES = [
   "fx_provisional",
   "app_mapping_conflict",
   "credential_error",
+  "ai_key_error",
 ] as const;
 const ALERT_STATUS_VALUES = ["open", "resolved"] as const;
 const FORMULA_STATUS_VALUES = ["draft", "active", "retired"] as const;
@@ -252,6 +253,9 @@ export class DataHealthSummaryCounts {
 
   @ApiProperty({ type: Number, minimum: 0, example: 0 })
   credential_error!: number;
+
+  @ApiProperty({ type: Number, minimum: 0, example: 0 })
+  ai_key_error!: number;
 }
 
 export class DataHealthSummary {

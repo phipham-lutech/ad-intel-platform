@@ -43,10 +43,10 @@ const useSearchPatch = () => {
   return { search, patch };
 };
 
-const LISTING_PATH_PATTERN = /^\/(campaigns|creatives)(\/|$)/;
+const LISTING_RANGE_PATH_PATTERN = /^\/(campaigns|creatives|insights)(\/|$)/;
 
 export const defaultRangeFor = (pathname: string): RangePreset =>
-  LISTING_PATH_PATTERN.test(pathname) ? LISTING_RANGE : "30d";
+  LISTING_RANGE_PATH_PATTERN.test(pathname) ? LISTING_RANGE : "30d";
 
 // A range the User picked stays in the URL, so it follows them to pages with another default.
 export const nextFilterSearch = (
@@ -67,6 +67,7 @@ export const useUrlFilters = () => {
   const defaultRange = useDefaultRange();
   return {
     filters: parseFilters(search, defaultRange),
+    defaultRange,
     setFilters: (next: FilterState) => {
       patch({ ...nextFilterSearch(search, next, defaultRange) });
     },

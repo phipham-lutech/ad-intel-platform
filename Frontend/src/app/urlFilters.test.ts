@@ -29,7 +29,7 @@ describe("defaultRangeFor", () => {
     ["/creatives", "14d"],
     ["/creatives/c1", "14d"],
     ["/", "30d"],
-    ["/insights", "30d"],
+    ["/insights", "14d"],
     ["/campaigns-old", "30d"],
   ])("opens %s on %s", (path, range) => {
     expect(defaultRangeFor(path)).toBe(range);

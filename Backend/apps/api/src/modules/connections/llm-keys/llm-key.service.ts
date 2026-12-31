@@ -207,7 +207,8 @@ export class LlmKeyService {
   }
 
   // Calls the provider with the stored secret and records the result on the key. A provider that cannot answer says
-  // nothing about the key, so only the code and the time change.
+  // nothing about the key, so its status stays, and so does the reason of a key in error. The answer always carries the
+  // result of this test.
   async test(id: string): Promise<LlmKeyView> {
     const keyId = parseId(id, "id");
     if (this.cipher === null) throw connectionErrors.credentialStoreUnavailable();
@@ -230,7 +231,7 @@ export class LlmKeyService {
     }
     const tested = await this.keys.recordTest(keyId, { ...outcome, now }, this.since());
     if (tested === null) throw connectionErrors.llmKeyNotFound();
-    return toLlmKeyView(tested);
+    return toLlmKeyView({ ...tested, lastErrorCode: outcome.errorCode });
   }
 
   // Tries a secret that is not saved yet (the add form). Nothing is stored; a refused key answers 422.

@@ -72,7 +72,7 @@ export function LlmKeysPanel({ canManage, stepUp }: LlmKeysPanelProps) {
     setBusyId(row.id);
     test.mutate(row.id, {
       onSuccess: (result) => {
-        if (result.status === "error" && result.last_error_code !== null) {
+        if (result.last_error_code !== null) {
           toast({
             message: t("llmKeys.toast.testFailed", { reason: t(`llmKeys.errorCode.${result.last_error_code}`) }),
             kind: "error",

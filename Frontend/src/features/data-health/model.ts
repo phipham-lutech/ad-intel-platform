@@ -15,6 +15,7 @@ const REPORTING_OFFSET_ISO = "+07:00";
 
 export const KIND_ORDER: readonly AlertKind[] = [
   "credential_error",
+  "ai_key_error",
   "anomaly",
   "gap",
   "untracked_account",
@@ -25,11 +26,12 @@ export const KIND_ORDER: readonly AlertKind[] = [
   "enrichment_down",
 ];
 
-// These stop data from coming in; the others leave numbers that need a look.
-export const CRITICAL_KINDS: ReadonlySet<AlertKind> = new Set(["credential_error", "anomaly"]);
+// These stop data from coming in or AI from running; the others leave numbers that need a look.
+export const CRITICAL_KINDS: ReadonlySet<AlertKind> = new Set(["credential_error", "ai_key_error", "anomaly"]);
 
 export const KIND_ACTIONS: Record<AlertKind, "release" | "autoRetry" | "resolve" | "openConnections"> = {
   credential_error: "openConnections",
+  ai_key_error: "openConnections",
   anomaly: "release",
   gap: "autoRetry",
   orphan_campaign: "resolve",
@@ -78,6 +80,7 @@ export type AlertDetail =
   | { type: "anomaly"; rule: string; observed: string; baseline: string }
   | { type: "gap"; status: GapStatus; pull: string; lastSyncedAt: string | null }
   | { type: "credential"; code: string }
+  | { type: "aiKey"; code: string }
   | { type: "ref"; entries: [string, string][] };
 
 export interface AlertRow {
@@ -251,6 +254,18 @@ const refText = (alert: Schemas["DataHealthAlert"], key: string): string | null 
 
 const refPlatform = (alert: Schemas["DataHealthAlert"]): string | null => refText(alert, "platform");
 
+const describeAlert = (alert: Schemas["DataHealthAlert"]): Pick<AlertRow, "subject" | "detail"> => {
+  const code = refText(alert, "code") ?? "UNKNOWN";
+  switch (alert.kind) {
+    case "credential_error":
+      return { subject: refText(alert, "label") ?? refPlatform(alert), detail: { type: "credential", code } };
+    case "ai_key_error":
+      return { subject: refText(alert, "provider"), detail: { type: "aiKey", code } };
+    default:
+      return { subject: null, detail: { type: "ref", entries: flatten(alert.ref) } };
+  }
+};
+
 export interface AlertRowsInput {
   accounts: readonly Schemas["AdAccount"][];
   gaps: readonly Schemas["Gap"][];
@@ -286,16 +301,12 @@ export const buildAlertRows = ({ accounts, gaps, holds, alerts }: AlertRowsInput
   }
   for (const alert of alerts) {
     if (alert.status !== "open" || alert.kind === "gap" || alert.kind === "anomaly") continue;
-    const broken = alert.kind === "credential_error";
     rows.push({
       id: `alert:${alert.id}`,
       kind: alert.kind,
       platform: refPlatform(alert),
-      subject: broken ? (refText(alert, "label") ?? refPlatform(alert)) : null,
+      ...describeAlert(alert),
       time: Date.parse(alert.created_at),
-      detail: broken
-        ? { type: "credential", code: refText(alert, "code") ?? "UNKNOWN" }
-        : { type: "ref", entries: flatten(alert.ref) },
       holdId: null,
     });
   }

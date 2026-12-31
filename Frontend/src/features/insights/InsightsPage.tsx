@@ -18,7 +18,7 @@ export function InsightsPage() {
   const navigate = useNavigate();
   const search: Record<string, unknown> = useSearch({ strict: false });
   const apps = useApps();
-  const { filters, setFilters, clear } = useUrlFilters();
+  const { filters, defaultRange, setFilters, clear } = useUrlFilters();
   const tab = parseInsightsTab(search["tab"]);
 
   const chooseTab = (next: string): void => {
@@ -35,6 +35,7 @@ export function InsightsPage() {
       <ListToolbar
         ariaLabel={t("toolbar.group")}
         filters={filters}
+        defaultRange={defaultRange}
         onFiltersChange={setFilters}
         apps={apps.data ?? []}
         onClear={clear}

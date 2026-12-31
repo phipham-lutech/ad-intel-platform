@@ -11,6 +11,8 @@ import { handlers } from "../../app/mocks/handlers";
 import { createAppRouter } from "../../app/router";
 import { ToastProvider } from "../../components/Toast";
 import { i18n } from "../../i18n";
+import { buildPerformance } from "../attribute-intel/mocks";
+import { ATTRIBUTE_ORDER } from "../attribute-intel/model";
 
 const READY_APP = "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b11";
 const SMALL_APP = "7c1a0b52-3d2e-4f6a-9b81-0a5e4d3c2b13";
@@ -63,23 +65,57 @@ describe("insights tabs", () => {
 });
 
 describe("attribute performance tab", () => {
-  it("lists the values of the chosen Attribute by Spend with the unknown group last", async () => {
+  it("puts the baseline first, then values by Spend, with the unknown group last", async () => {
     await mount("/insights");
     const table = await within(performancePanel()).findByRole("table", { name: /Hook type/ });
     const rows = bodyRows(table);
     expect(rows.at(-1)).toHaveTextContent("Chưa xác định");
-    expect(rows[0]).toHaveTextContent("Cliffhanger");
+    expect(rows[0]).toHaveTextContent("Mức chung");
+    expect(rows[1]).toHaveTextContent("Cliffhanger");
     expect(within(table).queryByRole("columnheader", { name: /Hook Rate/ })).not.toBeInTheDocument();
-    expect(within(performancePanel()).getByText(/Creative · Spend/)).toBeInTheDocument();
+  });
+
+  it("says where the numbers come from and how much of the Spend each source covers", async () => {
+    await mount("/insights");
+    const strip = await within(performancePanel()).findByRole("region", { name: "Số trong bảng lấy từ đâu" });
+    expect(await within(strip).findByText("84% Spend")).toBeInTheDocument();
+    expect(within(strip).getByText("Đã xác định Hook type")).toBeInTheDocument();
+    expect(within(strip).getByText("ROAS, CPI, IPM chỉ tính trên phần này")).toBeInTheDocument();
+  });
+
+  it("opens on an Attribute that has values and explains one that has none", async () => {
+    await mount("/insights?app=" + SMALL_APP);
+    const panel = performancePanel();
+    expect(await within(panel).findByRole("table", { name: /Aspect ratio/ })).toBeInTheDocument();
+    expect(within(panel).getByText("ROAS, CPI, IPM để trống tới khi có Cohort")).toBeInTheDocument();
+    await userEvent.click(within(panel).getByRole("button", { name: /^Hook type/ }));
+    expect(await within(panel).findByText("Chưa Creative nào được xác định Hook type")).toBeInTheDocument();
+    await userEvent.click(within(panel).getByRole("button", { name: /^Xem Aspect ratio/ }));
+    expect(await within(panel).findByRole("table", { name: /Aspect ratio/ })).toBeInTheDocument();
+  });
+
+  it("offers only the Creatives list when no Attribute has a value", async () => {
+    const data = buildPerformance(new URLSearchParams("from=2026-11-18&to=2026-12-17&app_id=" + SMALL_APP));
+    const items = ATTRIBUTE_ORDER.map((attribute) => ({ ...data.total, attribute, value: "unknown" }));
+    server.use(http.get("*/api/v1/creative-attributes/performance", () => HttpResponse.json({ ...data, items })));
+    const router = await mount("/insights?app=" + SMALL_APP);
+    const panel = performancePanel();
+    expect(await within(panel).findByText("Chưa Creative nào được xác định Hook type")).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: /^Xem / })).not.toBeInTheDocument();
+    await userEvent.click(within(panel).getByRole("button", { name: "Mở danh sách Creative" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/creatives");
+    });
+    expect(router.state.location.search).toEqual({ app: SMALL_APP, range: "14d" });
   });
 
   it("orders Hook Timing bands by time and shows Hook Rate for one Ad Platform", async () => {
     await mount("/insights?platform=meta");
     await within(performancePanel()).findByRole("table", { name: /Hook type/ });
-    await userEvent.click(within(performancePanel()).getByRole("button", { name: "Hook Timing" }));
+    await userEvent.click(within(performancePanel()).getByRole("button", { name: /^Hook Timing/ }));
     const table = await within(performancePanel()).findByRole("table", { name: /Hook Timing/ });
     const labels = bodyRows(table).map((row) => within(row).getAllByRole("cell")[0]?.textContent);
-    expect(labels).toEqual(["0–1s", "1–2s", "2–3s", "3–5s", "≥ 5s", "Chưa xác định"]);
+    expect(labels).toEqual(["Mức chung", "0–1s", "1–2s", "2–3s", "3–5s", "≥ 5s", "Chưa xác định"]);
     expect(within(table).getByRole("columnheader", { name: /Hook Rate/ })).toBeInTheDocument();
   });
 

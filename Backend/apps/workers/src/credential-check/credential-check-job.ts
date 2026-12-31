@@ -17,7 +17,8 @@ export interface CredentialCheckStore {
   // Both change nothing when the status or the secret changed since list(), and answer whether they did.
   markUnreadable(credential: StoredCredential): Promise<boolean>;
   clearUnreadable(credential: StoredCredential): Promise<boolean>;
-  // Leaves one open credential_error alert for every credential in error, and none for the others.
+  // Leaves one open credential_error alert for every credential in error, one open ai_key_error alert for every
+  // provider whose enabled AI keys are all in error, and none for the others.
   syncAlerts(): Promise<void>;
 }
 

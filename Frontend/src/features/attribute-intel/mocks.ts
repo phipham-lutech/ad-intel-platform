@@ -26,6 +26,9 @@ const OS_FACTORS: Record<Os, number> = { android: 0.62, ios: 0.38 };
 const PLATFORM_FACTORS: Record<string, number> = { meta: 0.5, tiktok: 0.3, google: 0.2 };
 const READY_CANDIDATES = [16, 12];
 const RANKINGS: readonly RankingMetric[] = ["roas", "spend", "ipm", "ctr", "hook_rate"];
+// The thinnest App stands for a new one: only the ad name gives values, and Adjust has sent no Cohort yet.
+const NEW_APP_INDEX = 2;
+const NAMED_ATTRIBUTES: readonly string[] = ["format", "aspect_ratio"];
 const TYPICAL_INDEX = 1.2;
 const TYPICAL_COUNT = 2;
 const SWATCHES = ["#2f5ec4", "#0e9384", "#7a5af8", "#a14a07", "#11743a", "#b42318", "#475467", "#4d8bf3"];
@@ -35,6 +38,13 @@ const fixed = (value: number, digits = 4): string => value.toFixed(digits);
 
 const metric = (value: number | null): Metric =>
   value === null || !Number.isFinite(value) ? { pending: true, value: null } : { pending: false, value: fixed(value) };
+
+const specsOf = (attribute: string, appIndex: number | null): readonly ValueSpec[] => {
+  const specs = CATALOG[attribute] ?? [];
+  if (appIndex !== NEW_APP_INDEX) return specs;
+  if (!NAMED_ATTRIBUTES.includes(attribute)) return [[UNKNOWN_VALUE, 1, 1, 0]];
+  return specs.map(([value, creatives, spend]) => [value, creatives, spend, 0]);
+};
 
 const jitter = (key: string): number => {
   let hash = 7;
@@ -160,7 +170,7 @@ export const buildPerformance = (params: URLSearchParams): AttributePerformance 
   };
 
   const grouped = ATTRIBUTE_ORDER.filter((name) => only === null || only === name).map((attribute) => {
-    const specs = CATALOG[attribute] ?? [];
+    const specs = specsOf(attribute, appIndex);
     const counts = distribute(
       creatives,
       specs.map((spec) => spec[1]),

@@ -2460,7 +2460,8 @@ export interface components {
       | "enrichment_down"
       | "fx_provisional"
       | "app_mapping_conflict"
-      | "credential_error";
+      | "credential_error"
+      | "ai_key_error";
     DataHealthAlertPage: {
       items: components["schemas"]["DataHealthAlert"][];
       // @example null
@@ -2472,6 +2473,8 @@ export interface components {
       counts: components["schemas"]["DataHealthSummaryCounts"];
     };
     DataHealthSummaryCounts: {
+      // @example 0
+      ai_key_error: number;
       // @example 0
       anomaly: number;
       // @example 0
@@ -8765,7 +8768,8 @@ export interface operations {
           //         "enrichment_down": 0,
           //         "fx_provisional": 0,
           //         "app_mapping_conflict": 0,
-          //         "credential_error": 0
+          //         "credential_error": 0,
+          //         "ai_key_error": 0
           //       }
           //     }
           "application/json": components["schemas"]["DataHealthSummary"];

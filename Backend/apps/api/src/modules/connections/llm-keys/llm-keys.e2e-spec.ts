@@ -222,11 +222,14 @@ describe("llm keys", () => {
     const refused = await t.request("POST", `/llm-keys/${id}/test`, { headers: admin });
     t.connectors.gemini.script = { fail: new PlatformUnavailableError("gemini") };
     const unreachable = await t.request("POST", `/llm-keys/${id}/test`, { headers: admin });
+    const listed = await t.request("GET", "/llm-keys", { headers: admin });
     t.connectors.gemini.script = { accounts: [] };
     const ok = await t.request("POST", `/llm-keys/${id}/test`, { headers: admin });
 
     expect(refused.body).toMatchObject({ status: "error", last_error_code: "invalid_key" });
     expect(unreachable.body).toMatchObject({ status: "error", last_error_code: "transient" });
+    // The list still says why the key does not work, not that the last test could not reach the provider.
+    expect(JSON.stringify(listed.body)).toContain('"last_error_code":"invalid_key"');
     expect(ok.status).toBe(200);
     expect(ok.body).toMatchObject({ status: "active", last_error_code: null });
     expect((ok.body as { last_tested_at: string | null }).last_tested_at).not.toBeNull();

@@ -145,7 +145,7 @@ export function startVideoFacts(runtime: Pick<WorkerRuntime, "startQueueWorker">
 }
 
 // Checks on its own queue (every 5 minutes) that the workers can read every stored secret, and keeps the
-// credential_error alerts in step with the credentials.
+// credential_error and ai_key_error alerts in step with the credentials and the AI keys.
 export function startCredentialCheck(runtime: Pick<WorkerRuntime, "startQueueWorker">, tick: Processor): Worker {
   return runtime.startQueueWorker(CREDENTIAL_CHECK_QUEUE, { tick });
 }
