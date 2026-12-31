@@ -12,6 +12,7 @@ import {
   buildVideoFactsInput,
   type AttributesAnswer,
 } from "./prompt";
+import { ThumbnailError } from "./thumbnail";
 import { MEASURED_ATTRIBUTES, measuredRows, renderVideoFacts } from "./video-facts";
 
 import type {
@@ -126,9 +127,9 @@ export async function runAiAttributes(deps: AiAttributesDeps): Promise<AiAttribu
   if (candidates.length === 0) return outcome;
   let consecutiveProviderFailures = 0;
 
-  async function fail(claimId: string, reason: AnalysisFailureReason): Promise<void> {
+  async function fail(claimId: string, reason: AnalysisFailureReason, thumbnailUrl?: string | null): Promise<void> {
     outcome.failed += 1;
-    await deps.store.recordFailure(claimId, reason, clock());
+    await deps.store.recordFailure(claimId, reason, clock(), thumbnailUrl);
   }
 
   type Generated = { kind: "answer"; result: LlmGenerateResult<AttributesAnswer> } | Step;
@@ -178,9 +179,10 @@ export async function runAiAttributes(deps: AiAttributesDeps): Promise<AiAttribu
     try {
       if (candidate.thumbnailUrl === null) throw new Error("no thumbnail");
       image = await deps.fetchThumbnail(candidate.thumbnailUrl);
-    } catch {
-      warn(`ai-attributes creative=${candidate.creativeId} thumbnail unavailable`);
-      await fail(claimId, "THUMBNAIL_UNAVAILABLE");
+    } catch (error) {
+      const why = error instanceof ThumbnailError ? error.reason : "UNKNOWN";
+      warn(`ai-attributes creative=${candidate.creativeId} thumbnail unavailable: ${why}`);
+      await fail(claimId, "THUMBNAIL_UNAVAILABLE", candidate.thumbnailUrl);
       return { kind: "done" };
     }
     const generated = await ask(candidate, claimId, buildAttributesInput(candidate, catalog, image));
@@ -264,6 +266,7 @@ export async function runAiAttributes(deps: AiAttributesDeps): Promise<AiAttribu
       leaseMs: config.leaseMs,
       promptVersion: facts === null ? THUMBNAIL_PROMPT_VERSION : VIDEO_FACTS_PROMPT_VERSION,
       withVideoFacts: facts !== null,
+      thumbnailUrl: candidate.thumbnailUrl,
     });
     if (claimId === null) {
       outcome.skipped += 1;

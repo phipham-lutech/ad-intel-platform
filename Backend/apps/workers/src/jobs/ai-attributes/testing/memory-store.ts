@@ -23,6 +23,7 @@ export interface StoredAnalysis {
   leaseUntil?: Date;
   write?: AnalysisWrite;
   reason?: AnalysisFailureReason;
+  failedThumbnailUrl?: string | null;
   // What was there before the current claim, given back by release.
   previous?: StoredAnalysis;
 }
@@ -36,7 +37,13 @@ export class MemoryAiAttributeStore implements AiAttributeStore {
   readonly analyses = new Map<string, StoredAnalysis>();
   readonly nameRatios = new Map<string, string>();
 
-  private eligible(creativeId: string, policy: RetryPolicy, version: string, withFacts: boolean): boolean {
+  private eligible(
+    creativeId: string,
+    policy: RetryPolicy,
+    version: string,
+    withFacts: boolean,
+    thumbnailUrl: string | null,
+  ): boolean {
     const existing = this.analyses.get(creativeId);
     if (existing === undefined) return true;
     const now = policy.now.getTime();
@@ -45,7 +52,12 @@ export class MemoryAiAttributeStore implements AiAttributeStore {
     if (existing.reason === "THUMBNAIL_UNAVAILABLE" && withFacts) return true;
     const waited = now - existing.updatedAt.getTime();
     if (existing.reason === PROVIDER_WIDE_FAILURE) return waited >= policy.providerRetryAfterMs;
-    return existing.attempts < policy.maxFailedAttempts && waited >= policy.retryAfterMs;
+    if (waited < policy.retryAfterMs) return false;
+    const replaced =
+      existing.reason === "THUMBNAIL_UNAVAILABLE" &&
+      thumbnailUrl !== null &&
+      (existing.failedThumbnailUrl ?? null) !== thumbnailUrl;
+    return existing.attempts < policy.maxFailedAttempts || replaced;
   }
 
   private byClaim(claimId: string): [string, StoredAnalysis] | undefined {
@@ -69,6 +81,7 @@ export class MemoryAiAttributeStore implements AiAttributeStore {
           query,
           candidate.videoFacts === null ? query.promptVersions.thumbnail : query.promptVersions.videoFacts,
           candidate.videoFacts !== null,
+          candidate.thumbnailUrl,
         ),
       )
       .map((candidate) =>
@@ -84,12 +97,11 @@ export class MemoryAiAttributeStore implements AiAttributeStore {
   }
 
   claim(request: ClaimRequest): Promise<string | null> {
-    if (!this.eligible(request.creativeId, request, request.promptVersion, request.withVideoFacts)) {
-      return Promise.resolve(null);
-    }
+    const { creativeId, promptVersion, withVideoFacts, thumbnailUrl } = request;
+    if (!this.eligible(creativeId, request, promptVersion, withVideoFacts, thumbnailUrl)) return Promise.resolve(null);
     const claimId = randomUUID();
-    const existing = this.analyses.get(request.creativeId);
-    this.analyses.set(request.creativeId, {
+    const existing = this.analyses.get(creativeId);
+    this.analyses.set(creativeId, {
       ...(existing ?? { attempts: 0, updatedAt: request.now }),
       status: "in_progress",
       claimId,
@@ -111,7 +123,12 @@ export class MemoryAiAttributeStore implements AiAttributeStore {
     return Promise.resolve(true);
   }
 
-  recordFailure(claimId: string, reason: AnalysisFailureReason, now: Date): Promise<void> {
+  recordFailure(
+    claimId: string,
+    reason: AnalysisFailureReason,
+    now: Date,
+    failedThumbnailUrl: string | null = null,
+  ): Promise<void> {
     const found = this.byClaim(claimId);
     if (found === undefined) return Promise.resolve();
     const [creativeId, existing] = found;
@@ -120,6 +137,7 @@ export class MemoryAiAttributeStore implements AiAttributeStore {
       attempts: existing.attempts + (reason === PROVIDER_WIDE_FAILURE ? 0 : 1),
       updatedAt: now,
       reason,
+      failedThumbnailUrl,
     });
     return Promise.resolve();
   }
