@@ -27,6 +27,7 @@ const STATE_DOT: Record<FreshnessState, string> = {
   stale: "bg-destructive",
   none: "bg-neutral-badge border border-border-strong",
   blocked: "bg-destructive",
+  inactive: "bg-foreground-subtle",
 };
 
 const PAGE_SIZE = 15;
@@ -56,6 +57,14 @@ function Summary({ rows }: { rows: readonly FreshnessRow[] }) {
       label: t("freshness.summary.onTime"),
       value: t("freshness.summary.onTimeValue", { count: summary.onTime, total: summary.total }),
     },
+    ...(summary.inactive === 0
+      ? []
+      : [
+          {
+            label: t("freshness.summary.inactive"),
+            value: t("freshness.summary.inactiveValue", { count: summary.inactive }),
+          },
+        ]),
   ];
   return (
     <dl className="flex flex-wrap gap-x-5 gap-y-2 text-table">
@@ -147,8 +156,8 @@ export function FreshnessPanel({ rows, status, onRetry, open, onOpenChange }: Fr
       header: t("freshness.columns.state"),
       sortable: true,
       cell: (row) => (
-        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-          <span aria-hidden="true" className={cn("size-2 rounded-badge", STATE_DOT[row.state])} />
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap max-sm:max-w-40 max-sm:whitespace-normal">
+          <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-badge", STATE_DOT[row.state])} />
           {row.blockedBy === null ? t(`freshness.state.${row.state}`) : t(`freshness.blocked.${row.blockedBy}`)}
         </span>
       ),
@@ -202,6 +211,9 @@ export function FreshnessPanel({ rows, status, onRetry, open, onOpenChange }: Fr
         sort={sort}
         onSortChange={setSort}
       />
+      {sorted.some((row) => row.state === "inactive") ? (
+        <p className="text-caption text-foreground-muted">{t("freshness.inactiveNote")}</p>
+      ) : null}
     </AccordionPanel>
   );
 }

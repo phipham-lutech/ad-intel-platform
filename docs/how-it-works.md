@@ -422,6 +422,9 @@ không giải mã được (`SECRET_UNREADABLE`) và Adjust bị từ chối bá
 Cài đặt → Kết nối. Với Google Ads, lỗi 401 của một Customer chỉ đánh dấu credential khi Google cũng từ chối chính key đó.
 Trong lúc ngừng kéo, bảng và heatmap ở Data Health ghi rõ lý do là credential.
 
+Account `inactive` không bị tính là trễ. Nếu còn Gap, bảng ghi "Ngừng kéo: account ngừng hoạt động" và không tính account
+vào tỷ lệ "Đúng hạn"; Gap cũ hơn 48 giờ không có trên heatmap nên dưới heatmap có một dòng ghi số account này.
+
 Trên heatmap, giờ đã hết mà Ad Account chưa sync lại hiện là "chờ đồng bộ". Ô viền đỏ "có số, cần
 kiểm tra" là Anomaly Hold: giờ đó đã có số, không phải giờ thiếu dữ liệu. Heatmap chỉ xét cost theo giờ; danh sách
 Campaign/Ad chờ đồng bộ được báo ở một dòng riêng bên dưới.

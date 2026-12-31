@@ -103,7 +103,8 @@
     "blocked": {
       "credential_error": "Ngừng kéo: credential {{platform}} lỗi, xem Cài đặt → Kết nối",
       "credential_disabled": "Ngừng kéo: credential {{platform}} đang tắt, bật ở Cài đặt → Kết nối",
-      "credential_missing": "Không kéo được: chưa gắn credential {{platform}}, xem Cài đặt → Kết nối"
+      "credential_missing": "Không kéo được: chưa gắn credential {{platform}}, xem Cài đặt → Kết nối",
+      "inactive": "Ngừng kéo: {{platform}} báo account ngừng hoạt động"
     },
     "emptyTitle": "Chưa có Ad Account được theo dõi",
     "emptyDescription": "Kết nối và bật theo dõi Ad Account để xem Watermark",
@@ -114,6 +115,7 @@
       "anomaly_hold": "có số, cần kiểm tra",
       "anomaly_blocked": "đang giữ, cần kiểm tra"
     },
+    "inactiveHidden": "{{count}} Ad Account ngừng hoạt động còn gap cũ hơn 48 giờ, không hiển thị ở đây. Xem ở mục Ad Account đang trễ hoặc còn gap.",
     "structureWaiting": "Danh sách Campaign/Ad: {{count}} Ad Account chờ đồng bộ. Cost theo giờ không bị ảnh hưởng.",
     "issuesHeader": "Số giờ cần chú ý",
     "clearTitle": "Không có giờ nào cần chú ý",
@@ -136,7 +138,9 @@
     "summary": {
       "latestSync": "Đồng bộ gần nhất",
       "onTime": "Đúng hạn",
-      "onTimeValue": "{{count}} / {{total}} tài khoản"
+      "onTimeValue": "{{count}} / {{total}} tài khoản",
+      "inactive": "Ngừng kéo",
+      "inactiveValue": "{{count}} tài khoản"
     },
     "columns": {
       "account": "Tài khoản",
@@ -151,8 +155,10 @@
       "late": "Trễ",
       "stale": "Rất trễ",
       "none": "Chưa có dữ liệu",
-      "blocked": "Ngừng kéo"
+      "blocked": "Ngừng kéo",
+      "inactive": "Ngừng kéo: account ngừng hoạt động"
     },
+    "inactiveNote": "Account ngừng hoạt động: nền tảng báo account đã dừng, hoặc key không còn thấy account. Hệ thống không kéo nữa nên gap cũ không tự hết. Nếu account đã chạy lại, xoay key ở Cài đặt → Kết nối để kéo tiếp.",
     "blocked": {
       "credential_error": "Credential lỗi",
       "credential_disabled": "Credential đã tắt",

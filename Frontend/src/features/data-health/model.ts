@@ -3,6 +3,8 @@ import type { Schemas } from "../../api/client";
 export type AlertKind = Schemas["DataHealthAlertKind"];
 export type GapStatus = Schemas["GapStatus"];
 export type PullBlock = Schemas["PullBlock"];
+// Why nothing is pulled for an Ad Account: its credential, or the platform reports the account itself as inactive.
+export type PullStop = PullBlock | "inactive";
 export type HeatmapStatus = "ok" | "pending" | "gap_retrying" | "anomaly_hold";
 
 export const HEATMAP_HOURS = 48;
@@ -58,8 +60,8 @@ export interface HeatmapRow {
   gapHours: number;
   // The clock time the pulls run again, for a row with missing hours whose account waits for the platform's rate limit.
   retryTime: string | null;
-  // Why no pull runs at all. Its missing hours stay missing until the credential works again.
-  blockedBy: PullBlock | null;
+  // Why no pull runs at all. Its missing hours stay missing until that changes.
+  blockedBy: PullStop | null;
 }
 
 export interface Heatmap {
@@ -67,6 +69,9 @@ export interface Heatmap {
   rows: HeatmapRow[];
   // Ad Accounts whose campaign and ad list still waits for a sync. It says nothing about the cost of any hour.
   structureWaiting: number;
+  // Inactive Ad Accounts without an issue in the window that still miss older hours. Nothing is awaited from them, so
+  // their rows look ok here while the freshness table lists them.
+  inactiveWithOlderGaps: number;
 }
 
 export type AlertDetail =
@@ -130,6 +135,9 @@ const waitOf = (item: Schemas["Freshness"], now: number): number | null => {
   return until > now ? until : null;
 };
 
+const inactiveIds = (accounts: readonly Schemas["AdAccount"][]): ReadonlySet<string> =>
+  new Set(accounts.filter((account) => account.platform_status === "inactive").map((account) => account.id));
+
 export interface RateLimitWaits {
   accounts: number;
   retryTime: string;
@@ -142,6 +150,7 @@ export const rateLimitWaits = (freshness: readonly Schemas["Freshness"][], now: 
 
 export const buildHeatmap = ({ accounts, gaps, holds, freshness, now }: HeatmapInput): Heatmap => {
   const slots = slotsEndingAt(now);
+  const inactive = inactiveIds(accounts);
   const index = new Map(slots.map((slot, position) => [slotKey(slot.date, slot.hour), position]));
   const rows = new Map<string, { account: AccountRef; cells: HeatmapStatus[] }>();
   const olderGaps = new Map<string, number>();
@@ -169,7 +178,7 @@ export const buildHeatmap = ({ accounts, gaps, holds, freshness, now }: HeatmapI
   );
   for (const account of accounts) {
     const synced = syncedAt.get(account.id);
-    if (!account.is_tracked || account.platform_status === "inactive" || synced === undefined) continue;
+    if (!account.is_tracked || inactive.has(account.id) || synced === undefined) continue;
     for (const slot of slots) {
       const end = slotTime(slot.date, slot.hour) + HOUR_MS;
       if (end > synced && end + SYNC_GRACE_MS <= now.getTime()) mark(account, slot.date, slot.hour, "pending");
@@ -204,21 +213,26 @@ export const buildHeatmap = ({ accounts, gaps, holds, freshness, now }: HeatmapI
   );
   const waits = new Map(freshness.map((item) => [item.ad_account_id, waitOf(item, now.getTime())]));
   const blocks = new Map(freshness.map((item) => [item.ad_account_id, item.pull_blocked_by]));
+  const heatmapRows = ordered.map((row): HeatmapRow => {
+    const stopped = inactive.has(row.account.id);
+    const until = stopped ? null : (waits.get(row.account.id) ?? null);
+    const missing = row.cells.filter((status) => status === "pending" || status === "gap_retrying").length;
+    return {
+      account: row.account,
+      cells: row.cells,
+      issues: row.cells.filter((status) => status !== "ok").length,
+      gapHours: missing + (olderGaps.get(row.account.id) ?? 0),
+      retryTime: missing > 0 && until !== null ? formatRetryTime(until, now.getTime()) : null,
+      blockedBy: stopped ? "inactive" : (blocks.get(row.account.id) ?? null),
+    };
+  });
   return {
     slots,
     structureWaiting: new Set(gaps.filter((gap) => gap.kind === "structure").map((gap) => gap.ad_account_id)).size,
-    rows: ordered.map((row) => {
-      const until = waits.get(row.account.id) ?? null;
-      const missing = row.cells.filter((status) => status === "pending" || status === "gap_retrying").length;
-      return {
-        account: row.account,
-        cells: row.cells,
-        issues: row.cells.filter((status) => status !== "ok").length,
-        gapHours: missing + (olderGaps.get(row.account.id) ?? 0),
-        retryTime: missing > 0 && until !== null ? formatRetryTime(until, now.getTime()) : null,
-        blockedBy: blocks.get(row.account.id) ?? null,
-      };
-    }),
+    inactiveWithOlderGaps: heatmapRows.filter(
+      (row) => row.blockedBy === "inactive" && row.issues === 0 && row.gapHours > 0,
+    ).length,
+    rows: heatmapRows,
   };
 };
 
@@ -356,7 +370,8 @@ export const filterAlertsByPlatform = (
 export const FRESH_MAX_MS = HOUR_MS;
 export const LATE_MAX_MS = 4 * HOUR_MS;
 
-export type FreshnessState = "fresh" | "late" | "stale" | "none" | "blocked";
+// "inactive" is not a delay: the platform reports the account as inactive, so nothing is pulled for it.
+export type FreshnessState = "fresh" | "late" | "stale" | "none" | "blocked" | "inactive";
 
 export interface FreshnessRow {
   id: string;
@@ -364,6 +379,7 @@ export interface FreshnessRow {
   name: string;
   latestDate: string | null;
   latestHour: number | null;
+  // Null without data, and for an inactive Ad Account, which no data is awaited from.
   dataLagMs: number | null;
   syncedAt: number | null;
   state: FreshnessState;
@@ -387,12 +403,25 @@ export const freshnessStateOf = (syncedAt: number | null, now: number): Freshnes
   return "stale";
 };
 
+const stateOf = (
+  item: Schemas["Freshness"],
+  syncedAt: number | null,
+  now: number,
+  stopped: boolean,
+): FreshnessState => {
+  if (stopped) return "inactive";
+  return item.pull_blocked_by === null ? freshnessStateOf(syncedAt, now) : "blocked";
+};
+
 export const buildFreshnessRows = (
   items: readonly Schemas["Freshness"][],
   now: number,
   gapHours: ReadonlyMap<string, number> = new Map(),
+  accounts: readonly Schemas["AdAccount"][] = [],
 ): FreshnessRow[] => {
+  const inactive = inactiveIds(accounts);
   const rows = items.map((item): FreshnessRow => {
+    const stopped = inactive.has(item.ad_account_id);
     const dataEnd =
       item.latest_ok_date !== null && item.latest_ok_hour !== null
         ? slotTime(item.latest_ok_date, item.latest_ok_hour) + HOUR_MS
@@ -404,14 +433,19 @@ export const buildFreshnessRows = (
       name: item.ad_account_name,
       latestDate: item.latest_ok_date,
       latestHour: item.latest_ok_hour,
-      dataLagMs: dataEnd === null ? null : Math.max(0, now - dataEnd),
+      dataLagMs: dataEnd === null || stopped ? null : Math.max(0, now - dataEnd),
       syncedAt,
-      state: item.pull_blocked_by === null ? freshnessStateOf(syncedAt, now) : "blocked",
-      blockedBy: item.pull_blocked_by,
+      state: stateOf(item, syncedAt, now, stopped),
+      blockedBy: stopped ? null : item.pull_blocked_by,
       gapHours: gapHours.get(item.ad_account_id) ?? 0,
     };
   });
-  return rows.sort((a, b) => (b.dataLagMs ?? Number.POSITIVE_INFINITY) - (a.dataLagMs ?? Number.POSITIVE_INFINITY));
+  // The most lagging first; the inactive ones last, because waiting does not bring their hours.
+  return rows.sort(
+    (a, b) =>
+      Number(a.state === "inactive") - Number(b.state === "inactive") ||
+      compareNullable(b.dataLagMs ?? Number.MAX_VALUE, a.dataLagMs ?? Number.MAX_VALUE),
+  );
 };
 
 // An inactive Ad Account is not pulled any more, so it is never late; it only counts while one of its hours is a Gap.
@@ -420,9 +454,7 @@ export const awaitedFreshness = (
   accounts: readonly Schemas["AdAccount"][],
   gapHours: ReadonlyMap<string, number>,
 ): Schemas["Freshness"][] => {
-  const inactive = new Set(
-    accounts.filter((account) => account.platform_status === "inactive").map((account) => account.id),
-  );
+  const inactive = inactiveIds(accounts);
   return items.filter((item) => !inactive.has(item.ad_account_id) || (gapHours.get(item.ad_account_id) ?? 0) > 0);
 };
 
@@ -431,19 +463,23 @@ export const needsAttention = (row: FreshnessRow): boolean => row.state !== "fre
 export interface FreshnessSummary {
   latestSyncMs: number | null;
   onTime: number;
+  // The Ad Accounts that are pulled or should be; the inactive ones are counted apart.
   total: number;
+  inactive: number;
 }
 
 export const summarizeFreshness = (rows: readonly FreshnessRow[]): FreshnessSummary => {
+  const inactive = rows.filter((row) => row.state === "inactive").length;
   const synced = rows.flatMap((row) => (row.syncedAt === null ? [] : [row.syncedAt]));
   return {
     latestSyncMs: synced.length === 0 ? null : Math.max(...synced),
     onTime: rows.filter((row) => row.state === "fresh").length,
-    total: rows.length,
+    total: rows.length - inactive,
+    inactive,
   };
 };
 
-const STATE_RANK: Record<FreshnessState, number> = { blocked: 0, none: 1, stale: 2, late: 3, fresh: 4 };
+const STATE_RANK: Record<FreshnessState, number> = { blocked: 0, none: 1, stale: 2, late: 3, inactive: 4, fresh: 5 };
 
 const compareNullable = (a: number | null, b: number | null): number => {
   if (a === null && b === null) return 0;

@@ -182,12 +182,22 @@ describe("needsAttention", () => {
       platform_status_reason: null,
       status_checked_at: null,
     });
+    const accounts = [account("on", "active"), account("off", "inactive"), account("off-gap", "inactive")];
+    const gapHours = new Map([["off-gap", 70]]);
     const awaited = awaitedFreshness(
-      ["on", "off", "off-gap"].map((id) => item({ ad_account_id: id })),
-      [account("on", "active"), account("off", "inactive"), account("off-gap", "inactive")],
-      new Map([["off-gap", 1]]),
+      ["off-gap", "off", "on"].map((id) =>
+        item({ ad_account_id: id, ...(id === "on" ? {} : { last_synced_at: minutesAgo(8000) }) }),
+      ),
+      accounts,
+      gapHours,
     );
-    expect(awaited.map((row) => row.ad_account_id)).toEqual(["on", "off-gap"]);
+    expect(awaited.map((row) => row.ad_account_id)).toEqual(["off-gap", "on"]);
+
+    const rows = buildFreshnessRows(awaited, NOW, gapHours, accounts);
+    expect(rows.map((row) => row.id)).toEqual(["on", "off-gap"]);
+    expect(rows[1]).toMatchObject({ state: "inactive", dataLagMs: null, gapHours: 70 });
+    expect(rows.filter(needsAttention).map((row) => row.id)).toEqual(["off-gap"]);
+    expect(summarizeFreshness(rows)).toMatchObject({ onTime: 1, total: 1, inactive: 1 });
   });
 });
 

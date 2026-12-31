@@ -704,6 +704,52 @@ describe("late Ad Accounts", () => {
     expect(screen.queryByText("Trễ nhất")).not.toBeInTheDocument();
   });
 
+  it("calls an inactive Ad Account stopped, not late, and says the heatmap leaves it out", async () => {
+    const stopped = { ...syncedNow(2, "LT Games SEA 02", 8000), latest_ok_date: "2026-12-01", latest_ok_hour: 5 };
+    serveFreshness([syncedNow(1, "LT Games VN 01", 2), stopped]);
+    const account = (n: number, name: string, status: Schemas["AdAccount"]["platform_status"]) => ({
+      id: `5a1f0000-0000-4000-8000-00000000000${String(n)}`,
+      platform: "meta",
+      external_id: `ext_${String(n)}`,
+      name,
+      currency: "VND",
+      timezone: "Asia/Ho_Chi_Minh",
+      is_tracked: true,
+      credential_id: null,
+      last_seen_spend_at: null,
+      platform_status: status,
+      platform_status_reason: null,
+      status_checked_at: null,
+    });
+    const gap: Schemas["Gap"] = {
+      platform: "meta",
+      ad_account_id: stopped.ad_account_id,
+      ad_account_name: stopped.ad_account_name,
+      reporting_date: "2026-12-01",
+      reporting_hour: 6,
+      kind: "delivery",
+      status: "gap_retrying",
+      last_synced_at: null,
+    };
+    server.use(
+      http.get(`${API}/ad-accounts`, () =>
+        HttpResponse.json({
+          ...emptyPage,
+          items: [account(1, "LT Games VN 01", "active"), account(2, "LT Games SEA 02", "inactive")],
+        }),
+      ),
+      http.get(`${API}/data-health/gaps`, () => HttpResponse.json({ ...emptyPage, items: [gap] })),
+    );
+    await mount("/health?platform=meta");
+    const table = await screen.findByRole("table", { name: /đồng bộ trễ hoặc còn giờ/ });
+    const state = await within(table).findByText("Ngừng kéo: account ngừng hoạt động");
+    expect(state.closest("tr")).toHaveTextContent("LT Games SEA 02");
+    expect(within(table).queryByText("Rất trễ")).not.toBeInTheDocument();
+    expect(screen.getByText("1 / 1 tài khoản")).toBeInTheDocument();
+    expect(screen.getByText(/^1 Ad Account ngừng hoạt động còn gap cũ hơn 48 giờ/)).toBeInTheDocument();
+    expect(screen.getByText(/gap cũ không tự hết/)).toBeInTheDocument();
+  });
+
   it("says so when nothing is late and no hour is missing", async () => {
     serveFreshness([syncedNow(1, "LT Games VN 01", 2), syncedNow(2, "LT Games SEA", 2)]);
     await mount("/health?platform=meta");

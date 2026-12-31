@@ -136,4 +136,31 @@ describe("buildHeatmap gap hours", () => {
     expect(row?.issues).toBe(1);
     expect(row?.gapHours).toBe(2);
   });
+
+  it("counts the inactive Ad Accounts whose only missing hours are older than the window", () => {
+    const gap = (reportingDate: string): Schemas["Gap"] => ({
+      platform: "meta",
+      ad_account_id: ACCOUNT.id,
+      ad_account_name: ACCOUNT.name,
+      reporting_date: reportingDate,
+      reporting_hour: 5,
+      kind: "delivery",
+      status: "gap_retrying",
+      last_synced_at: null,
+    });
+    const heatmapOf = (status: "active" | "inactive", gaps: Schemas["Gap"][]) =>
+      buildHeatmap({
+        accounts: [{ ...ACCOUNT, platform_status: status }],
+        gaps,
+        holds: [],
+        freshness: [{ ...synced(at("10:20")), rate_limited_until: at("10:41") }],
+        now: new Date(at("10:30")),
+      });
+    expect(heatmapOf("inactive", [gap("2026-12-14")]).inactiveWithOlderGaps).toBe(1);
+    expect(heatmapOf("inactive", []).inactiveWithOlderGaps).toBe(0);
+    expect(heatmapOf("active", [gap("2026-12-14")]).inactiveWithOlderGaps).toBe(0);
+    const shown = heatmapOf("inactive", [gap("2026-12-14"), gap("2026-12-19")]);
+    expect(shown.inactiveWithOlderGaps).toBe(0);
+    expect(shown.rows[0]).toMatchObject({ issues: 1, blockedBy: "inactive", retryTime: null });
+  });
 });
